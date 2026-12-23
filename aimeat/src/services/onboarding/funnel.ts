@@ -25,6 +25,7 @@
  *   import { recordFirstMcpCall } from './funnel.js';
  *   void recordFirstMcpCall(storage, config, owner, platform);   // fire-and-forget at MCP init
  * @version-history
+ *   2026-12-23 — The reminder in Spanish and in the approved words; its ChatGPT line is the setup table's.
  *   2026-12-02 — The reminder's checklist says Claude needs Pro or higher (Solo walk C13).
  *   2026-11-30 — FIRST_MCP_CALL_KEY is ONBOARDING_KEYS.firstMcpCall, so home/state.ts reads it without
  *     importing this file.
@@ -73,7 +74,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { nodeContext } from '../node/context.js';
-import { outboundEmailHtml } from '../email/templates.js';
+import { emailTemplateLang, outboundEmailHtml } from '../email/templates.js';
+import { buildAiToolSetup } from '../ai/tool-setup.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail } from '../mail-gate.js';
 import { logger } from '../../utils/logger.js';
@@ -515,20 +517,44 @@ function rescueEmailContent(
                     body: 'Loit tilin, mutta profiilisi on vielä tekemättä. Profiili on yhden sivun käyntikortti: tekoälysi haastattelee sinua työstäsi ja kirjoittaa sen vastauksistasi. Vie kehote omaan tekoälykeskusteluusi ja liitä vastaus takaisin. Sen jälkeen käyntikorttisi on omassa osoitteessaan.',
                 },
                 'first-agent': {
-                    subject: 'Kotisi odottaa ensimmäistä agenttiasi',
+                    subject: 'Yhdistä tekoälysi AIMEATiin',
                     heading: 'Yksi asia kesken',
                     body: profileDone
-                        ? 'Profiilisi on valmis: käyntikortti, jonka tekoälysi kirjoitti haastattelusi pohjalta. Jäljellä on enää yksi asia: kytke tekoälysi agentiksi kotiisi, niin se pääsee lukemaan ja kirjoittamaan asioita puolestasi.'
-                        : 'Jäljellä on enää yksi asia: kytke tekoälysi agentiksi kotiisi, niin se pääsee lukemaan ja kirjoittamaan asioita puolestasi. Siellä tekoälysi voi myös tehdä profiilisi: se haastattelee sinua työstäsi ja kirjoittaa yhden sivun käyntikortin, jota ihmiset ja heidän tekoälynsä voivat lukea.',
+                        ? 'Profiilisi on valmis: käyntikortti, jonka tekoälysi kirjoitti haastattelusi pohjalta. Jäljellä on enää yksi asia: yhdistä tekoälysi agentiksi AIMEAT-tiliisi, niin se voi lukea ja kirjoittaa tietoja puolestasi.'
+                        : 'Jäljellä on enää yksi asia: yhdistä tekoälysi agentiksi AIMEAT-tiliisi, niin se voi lukea ja kirjoittaa tietoja puolestasi. Tekoälysi voi myös tehdä profiilisi: se haastattelee sinua työstäsi ja kirjoittaa yhden sivun käyntikortin, jota ihmiset ja heidän tekoälynsä voivat lukea.',
                 },
             };
             const c = byStep[step];
             return {
                 subject: c.subject,
                 heading: c.heading,
-                paragraphs: [c.body, `Jatka siitä mihin jäit: ${home}`],
+                paragraphs: [c.body, `Jatka siitä, mihin jäit: ${home}`],
                 checklist: [],
-                closing: 'Tämä on ainoa muistutus tästä.',
+                closing: 'Emme lähetä toista muistutusta.',
+            };
+        }
+        if (locale === 'es') {
+            const byStep: Record<string, { subject: string; heading: string; body: string }> = {
+                'welcome-mat': {
+                    subject: 'Crea tu perfil con tu IA',
+                    heading: 'Falta un paso',
+                    body: 'Creaste una cuenta, pero todavía no tienes perfil. Tu perfil es una tarjeta de presentación de una página: tu IA te entrevista sobre tu trabajo y la escribe con tus respuestas. Copia un prompt en el chat de tu propia IA y pega aquí la respuesta. Después, tu tarjeta tendrá su propia dirección.',
+                },
+                'first-agent': {
+                    subject: 'Conecta tu IA a AIMEAT',
+                    heading: 'Falta un paso',
+                    body: profileDone
+                        ? 'Tu perfil está listo: la tarjeta de presentación que tu IA escribió a partir de tu entrevista. Falta un paso: conecta tu IA como agente a tu cuenta de AIMEAT, para que pueda leer y escribir información por ti.'
+                        : 'Falta un paso: conecta tu IA como agente a tu cuenta de AIMEAT, para que pueda leer y escribir información por ti. Tu IA también puede crear tu perfil: te entrevista sobre tu trabajo y escribe una tarjeta de presentación de una página que las personas y sus IA pueden leer.',
+                },
+            };
+            const c = byStep[step];
+            return {
+                subject: c.subject,
+                heading: c.heading,
+                paragraphs: [c.body, `Continúa donde lo dejaste: ${home}`],
+                checklist: [],
+                closing: 'No te enviaremos otro recordatorio.',
             };
         }
         const byStep: Record<string, { subject: string; heading: string; body: string }> = {
@@ -538,11 +564,11 @@ function rescueEmailContent(
                 body: 'You created an account, and your profile is still to do. Your profile is a one-page business card: your AI interviews you about your work and writes it from your answers. You take one prompt to your own AI chat and paste the answer back. After that your card has its own address.',
             },
             'first-agent': {
-                subject: 'Your home is waiting for your first agent',
+                subject: 'Connect your AI to AIMEAT',
                 heading: 'One thing left',
                 body: profileDone
-                    ? 'Your profile is up: the business card your AI wrote from your interview. There is one thing left: connect your AI as an agent to your home, so it can read and write things for you.'
-                    : 'There is one thing left: connect your AI as an agent to your home, so it can read and write things for you. Your AI can also make your profile there: it interviews you about your work and writes a one-page business card that people and their AIs can read.',
+                    ? 'Your profile is up: the business card your AI wrote from your interview. There is one thing left: connect your AI as an agent to your AIMEAT account, so it can read and write things for you.'
+                    : 'There is one thing left: connect your AI as an agent to your AIMEAT account, so it can read and write things for you. Your AI can also make your profile: it interviews you about your work and writes a one-page business card that people and their AIs can read.',
             },
         };
         const c = byStep[step];
@@ -551,43 +577,64 @@ function rescueEmailContent(
             heading: c.heading,
             paragraphs: [c.body, `Carry on where you left off: ${home}`],
             checklist: [],
-            closing: 'This is the only reminder about this.',
+            closing: 'We will not send another reminder.',
         };
     }
 
+    // The setup page's own line about ChatGPT plans, so the mail and the page never disagree.
+    const chatgpt = `ChatGPT: ${buildAiToolSetup(config, { lang: locale }).find(t => t.id === 'chatgpt')?.mcp?.plans ?? ''}`;
+
     if (locale === 'fi') {
         return {
-            subject: 'Tekoälysi ei ole vielä kytketty AIMEAT-tiliisi',
-            heading: 'Kytkös puuttuu vielä',
+            subject: 'Tekoälyäsi ei ole vielä yhdistetty AIMEAT-tiliisi',
+            heading: 'Yhteys puuttuu',
             paragraphs: [
-                'Loit tilin, mutta yhtään tekoälyä ei ole vielä kytketty siihen. Kytkös on se hetki jolloin tästä tulee hyödyllinen: sen jälkeen käytät koko systeemiä siitä chatista jota jo käytät.',
-                `Ohjattu polku on täällä, ja siinä on kolme askelta joista kolmas on nappi: ${link}`,
-                'Yleisimmät kaatumiskohdat, tässä järjestyksessä:',
+                'Loit tilin, mutta siihen ei ole vielä yhdistetty tekoälyä. Kun yhteys on valmis, käytät koko AIMEATia siitä keskusteluohjelmasta, jota jo käytät.',
+                `Ohjeet yhteyden muodostamiseen (kolme vaihetta): ${link}`,
+                'Yleisimmät syyt, joiden vuoksi yhdistäminen epäonnistuu:',
             ],
             checklist: [
-                'Claudessa tarvitset Pro-tason tai ylemmän: ilmaiselle tilille mahtuu yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä.',
-                'ChatGPT vaatii maksullisen tason (Plus tai ylempi) ja toimii vain selaimessa.',
-                'Kytkennän jälkeen aloita UUSI keskustelu. Jo auki ollut chat ei saa työkaluja.',
-                'Valitse työkalusi vahvin malli ja kytke ajattelu päälle. Vahvalla mallilla kytkennän askeleet menevät kerralla oikein.',
+                'Claudessa tarvitset Pro-tason tai ylemmän: ilmaisella tilillä voi olla yksi oma konnektori, mutta sen käyttörajat eivät riitä varsinaiseen työhön.',
+                chatgpt,
+                'Aloita yhdistämisen jälkeen UUSI keskustelu. Jo avoinna olleessa keskustelussa työkalut eivät ole käytettävissä.',
+                'Valitse työkalusi vahvin malli ja ota ajattelu käyttöön. Vahvalla mallilla yhdistäminen onnistuu kerralla.',
             ],
-            closing: 'Tämä on ainoa muistutus tästä. Jos et halua kytkeä tekoälyä, voit jättää viestin huomiotta.',
+            closing: 'Emme lähetä toista muistutusta. Jos et halua yhdistää tekoälyä, voit jättää viestin huomiotta.',
+        };
+    }
+    if (locale === 'es') {
+        return {
+            subject: 'Tu IA todavía no está conectada a tu cuenta de AIMEAT',
+            heading: 'Falta la conexión',
+            paragraphs: [
+                'Creaste una cuenta, pero todavía no tiene ninguna IA conectada. Cuando la conexión esté lista, usarás todo AIMEAT desde el chat que ya usas.',
+                `Instrucciones para la conexión (tres pasos): ${link}`,
+                'Las causas más comunes de que la conexión falle:',
+            ],
+            checklist: [
+                'Claude requiere Pro o un plan superior: una cuenta gratuita admite un conector personalizado, pero sus límites de uso no alcanzan para el trabajo real.',
+                chatgpt,
+                'Después de conectar, empieza una conversación NUEVA. En un chat que ya estaba abierto, las herramientas no están disponibles.',
+                'Elige el modelo más potente que ofrezca tu IA y activa el razonamiento. Con un modelo potente, la conexión sale bien a la primera.',
+            ],
+            closing: 'No te enviaremos otro recordatorio. Si no quieres conectar una IA, puedes ignorar este correo.',
         };
     }
     return {
         subject: 'Your AI is not connected to your AIMEAT account yet',
-        heading: 'The connection is still missing',
+        heading: 'Connection missing',
         paragraphs: [
-            'You created an account, but no AI is connected to it yet. The connection is the moment this becomes useful: after it, you run the whole system from the chat you already use.',
-            `The guided path is here, three steps and the third one is a button: ${link}`,
+            'You created an account, but no AI is connected to it yet. When the connection is ready, you use all of AIMEAT from the chat you already use.',
+            `Instructions for the connection (three steps): ${link}`,
             'The most common failure points, in this order:',
         ],
         checklist: [
             'Claude needs Pro or a higher plan: a free account holds one custom connector, but its limits run out in real work.',
-            'ChatGPT requires a paid tier (Plus or higher) and works only in the browser.',
+            chatgpt,
             'After connecting, start a NEW conversation. A chat that was already open does not get the tools.',
             'Pick the strongest model your AI offers and turn thinking on. The connection steps go right the first time on a strong model.',
         ],
-        closing: 'This is the only reminder about this. If you do not want to connect an AI, you can ignore it.',
+        closing: 'We will not send another reminder. If you do not want to connect an AI, you can ignore it.',
     };
 }
 
@@ -632,7 +679,7 @@ export async function runMcpOnboardingRescueJob(
         // for everyone who never opened the tab is not a side effect to ship quietly.
         if (!await mayEmailOwner(storage, g.ghii, true)) continue;
 
-        const locale = g.locale === 'fi' ? 'fi' : 'en';
+        const locale = emailTemplateLang(g.locale);
         // A remake account gets the message that continues its actual step; a legacy one keeps the
         // wording written for the screens it will actually see.
         const trackVal = (await storage.getMemory(g.ghii, ONBOARDING_KEYS.track))?.value as { track?: string } | undefined;

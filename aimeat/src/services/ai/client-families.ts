@@ -48,7 +48,7 @@ export const AI_CLIENT_FAMILIES: readonly AiClientFamily[] = [
             // table row of the same id (ai-tool-setup.ts) carry the condition, so naming it asks
             // about the conditions rather than sending anyone to the prompt-driven path.
             { id: 'gemini-app', mcp: true, label: { en: 'The Gemini app or gemini.google.com', fi: 'Gemini-sovellus tai gemini.google.com' } },
-            { id: 'gemini-cli', mcp: true, label: { en: 'Gemini CLI, in a terminal', fi: 'Gemini CLI, päätteessä' } },
+            { id: 'gemini-cli', mcp: true, label: { en: 'Gemini CLI, in a terminal', fi: 'Gemini CLI, terminaalissa' } },
         ],
     },
     {

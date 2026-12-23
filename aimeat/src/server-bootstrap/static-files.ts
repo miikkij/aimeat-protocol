@@ -11,6 +11,8 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   v1.23.1 -- 2026-12-23 -- /connect.es.html, the Spanish connect page's template, answers 301 to
+ *     /v1/connect/es like its siblings.
  *   v1.23.0 -- 2026-12-11 -- /locales/<lang>.json?part=first|rest (locale-parts.ts): the SPA draws a
  *     public page with the first part and fetches the rest after the paint. A request without `part`
  *     is the whole file, as before.
@@ -282,6 +284,7 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
       '/terms.fi.html':             '/v1/terms/fi',
       '/connect.html':              '/v1/connect',
       '/connect.fi.html':           '/v1/connect/fi',
+      '/connect.es.html':           '/v1/connect/es',
       '/llms-index-template.txt':   '/llms.txt',
       '/llms-full-template.txt':    '/llms-full.txt',
       '/llms-template.txt':         '/llms-full.txt',

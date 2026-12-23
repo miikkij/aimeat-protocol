@@ -14,6 +14,7 @@
  * @version-history
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  *   v1.1.0 — 2026-08-12 — Spanish (es) defaults added for both templates.
+ *   v1.1.1 — 2026-12-23 — The approved wording of the waiting messages.
  */
 
 import type { Storage } from '../../storage/interface.js';
@@ -41,7 +42,7 @@ const DEFAULTS: Record<string, Record<TemplateId, DefaultTemplate>> = {
       id: 'web_push_mailbox',
       fields: {
         title: 'AIMEAT: Pending messages',
-        body: '{count} message(s) waiting \u2014 {type}',
+        body: 'Messages waiting: {count}. Type: {type}',
       },
       placeholders: ['{count}', '{type}'],
     },
@@ -59,7 +60,7 @@ const DEFAULTS: Record<string, Record<TemplateId, DefaultTemplate>> = {
       id: 'web_push_mailbox',
       fields: {
         title: 'AIMEAT: Odottavia viestej\u00e4',
-        body: '{count} viesti(\u00e4) odottaa \u2014 {type}',
+        body: 'Odottavia viestej\u00e4: {count}. Tyyppi: {type}',
       },
       placeholders: ['{count}', '{type}'],
     },
@@ -67,7 +68,7 @@ const DEFAULTS: Record<string, Record<TemplateId, DefaultTemplate>> = {
       id: 'email_mailbox',
       fields: {
         subject: 'AIMEAT: {count} odottavaa viesti\u00e4 omalle palvelimellesi',
-        body: 'Omalla palvelimellasi "{nodeId}" on {count} odottavaa viesti\u00e4.\n\nKorkein prioriteetti: {type}\nVanhin viesti: {age} minuuttia sitten\n\nYhdist\u00e4 palvelimesi uudelleen hakeaksesi viestit.',
+        body: 'Omalla palvelimellasi "{nodeId}" on {count} odottavaa viesti\u00e4.\n\nKorkein prioriteetti: {type}\nVanhin viesti: {age} minuuttia sitten\n\nMuodosta yhteys palvelimeesi uudelleen, niin saat viestit.',
       },
       placeholders: ['{count}', '{type}', '{nodeId}', '{age}'],
     },
@@ -77,7 +78,7 @@ const DEFAULTS: Record<string, Record<TemplateId, DefaultTemplate>> = {
       id: 'web_push_mailbox',
       fields: {
         title: 'AIMEAT: mensajes en espera',
-        body: '{count} mensaje(s) esperando: {type}',
+        body: 'Mensajes en espera: {count}. Tipo: {type}',
       },
       placeholders: ['{count}', '{type}'],
     },

@@ -8,6 +8,7 @@
  * @structure DigestSection · DIGEST_SECTIONS · notificationDigestEmail
  * @usage const { subject, html, text } = notificationDigestEmail({ count, items, pageUrl }, locale);
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The approved wording.
  *   v1.2.0 — 2026-10-18 — The lines come in three sections, in this order: messages, then what the
  *     owner's apps sent, then everything else, each under its own heading with its count. Asked by
  *     Jouni: a message from a person is what he reads first, and nine lines of agents waiting had
@@ -27,7 +28,7 @@ const STRINGS: Record<string, Record<string, string>> = {
     button: 'Open notifications',
     why: 'You asked for this digest on your Notifications page; turn it off there.',
     'section.messages': 'Messages',
-    'section.apps': 'From your apps',
+    'section.apps': 'Your apps',
     'section.other': 'Everything else',
   },
   fi: {
@@ -35,9 +36,9 @@ const STRINGS: Record<string, Record<string, string>> = {
     heading: 'Odottaa sinua',
     intro: 'Nämä saapuivat poissaollessasi ja ovat yhä lukematta.',
     button: 'Avaa ilmoitukset',
-    why: 'Pyysit tämän koosteen Ilmoitukset-sivullasi; samasta paikasta sen saa pois.',
+    why: 'Tilasit tämän koosteen Ilmoitukset-sivulla, ja voit poistaa sen käytöstä samalla sivulla.',
     'section.messages': 'Viestit',
-    'section.apps': 'Sovelluksistasi',
+    'section.apps': 'Sovelluksesi',
     'section.other': 'Muut',
   },
   es: {
@@ -45,9 +46,9 @@ const STRINGS: Record<string, Record<string, string>> = {
     heading: 'Te esperan',
     intro: 'Llegaron mientras no estabas y siguen sin leer.',
     button: 'Abrir las notificaciones',
-    why: 'Pediste este resumen en tu página de Notificaciones; ahí mismo se apaga.',
+    why: 'Pediste este resumen en tu página de Notificaciones y puedes desactivarlo en la misma página.',
     'section.messages': 'Mensajes',
-    'section.apps': 'De tus aplicaciones',
+    'section.apps': 'Tus aplicaciones',
     'section.other': 'Todo lo demás',
   },
 };

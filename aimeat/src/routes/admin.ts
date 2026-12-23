@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-23 -- GET /v1/admin/setup is in the language of the request (en, fi, es; admin/setup-html-words.ts).
  *   2026-12-22 -- POST /v1/admin/owners/:name/disable takes `stop_paid_contracts`, off unless given
  *     (services/owner/operator-close.ts), and GET /v1/admin/owners answers `paid_contracts_stopped` (Jouni, 2026-12-22).
  *   2026-12-21 -- Mounts admin/owner-connector.ts: the operator gives one person's connector its anchor and
@@ -98,7 +99,6 @@ import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../servic
 import { sign } from '../auth/keypair.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { issueJWT, generateSessionId } from '../auth/jwt.js';
-// i18n imports removed — admin UI is now a client-side SPA
 // admin-dashboard.ts SSR removed — admin UI is now a SPA at /v1/admin
 import type { ConfigProvenance } from '../services/config/provenance.js';
 import type { ConsulConfigService } from '../services/consul-config.js';
@@ -126,6 +126,8 @@ import { adminMemoryRouter } from './admin/memory.js';
 import { adminTestMoneyRouter } from './admin/test-money.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { ADMIN_LOGIN_HTML, ADMIN_SETUP_HTML } from './admin/setup-html.js';
+import { setupPageInLanguage } from './admin/setup-html-words.js';
+import { resolveLocale } from '../i18n.js';
 import { registerSetupRegisterRoute } from './admin/setup-register.js';
 import { logger } from '../utils/logger.js';
 import { isOperatorCaller } from '../services/operator/override.js';
@@ -223,17 +225,20 @@ export function adminRouter(
 
     // GET /v1/admin/setup — setup wizard (password never embedded in HTML)
     router.get('/v1/admin/setup', async (req, res) => {
+        // No account exists yet, so the page takes the request's language (?lang, the language cookie, Accept-Language).
+        const lang = resolveLocale(typeof req.query.lang === 'string' ? req.query.lang : undefined, req.headers.cookie, req.headers['accept-language']);
+        res.vary('Accept-Language');
         // Check if already authenticated via session cookie
         const sessionId = getCookie(req, 'admin_session');
         if (sessionId && validateAdminSession(sessionId)) {
             // A node with no operator opens on the Register tab: the first visit is the one that makes it.
             const { anyOperator } = await storage.operatorAccountState();
-            const page = ADMIN_SETUP_HTML.replace(/\{\{NODE_ID\}\}/g, config.nodeId).replace(/\{\{START_TAB\}\}/g, anyOperator ? 'login' : 'register');
+            const page = setupPageInLanguage(ADMIN_SETUP_HTML, lang).replace(/\{\{NODE_ID\}\}/g, config.nodeId).replace(/\{\{START_TAB\}\}/g, anyOperator ? 'login' : 'register');
             res.type('text/html').send(injectCspNonce(page, res));
             return;
         }
         // Show login page (no password embedded anywhere)
-        res.type('text/html').send(injectCspNonce(ADMIN_LOGIN_HTML, res));
+        res.type('text/html').send(injectCspNonce(setupPageInLanguage(ADMIN_LOGIN_HTML, lang), res));
     });
 
     // POST /v1/admin/setup/register — the first operator (routes/admin/setup-register.ts)

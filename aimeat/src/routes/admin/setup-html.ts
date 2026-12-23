@@ -4,8 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description Admin setup page HTML — the password login page and the setup wizard
  *   (Login + Register tabs) served by the admin setup routes. Extracted from
- *   src/routes/admin.ts to satisfy max-file-lines.
+ *   src/routes/admin.ts to satisfy max-file-lines. The words are in setup-html-words.ts: a {{w.<key>}}
+ *   place in the HTML and the object W in the script, filled by setupPageInLanguage().
  * @version-history
+ *   v1.3.0 -- 2026-12-23 -- The pages are in the reader's language (en, fi, es; setup-html-words.ts), and a
+ *     refusal says its words where the page printed "[object Object]" for too many wrong passwords.
  *   v1.2.0 -- 2026-11-02 -- The Register tab asks for the one-time setup code from the start log and sends
  *     it as setupCode; POST /v1/admin/setup/register asks for it on a node without an operator.
  *   v1.1.0 — 2026-10-23 — The account-key sign-in form is gone (removed from the node in 4.0.0); the
@@ -17,9 +20,9 @@
 
 // ── Admin Login Page HTML ──
 export const ADMIN_LOGIN_HTML = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<html lang="{{LANG}}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<title>AIMEAT Admin</title>
+<title>{{w.title}}</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:#0f172a;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh}
@@ -35,40 +38,41 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .err{color:#ef4444;font-size:.85rem;margin-top:8px;display:none}
 </style></head><body>
 <div class="box">
-<h1>&#x2764;&#xFE0F; AIMEAT Admin</h1>
-<p class="sub">Enter the admin password to continue</p>
+<h1>&#x2764;&#xFE0F; {{w.title}}</h1>
+<p class="sub">{{w.adminLead}}</p>
 <form id="loginForm">
-<input type="password" id="pw" placeholder="Admin password" autofocus autocomplete="current-password"/>
-<button type="submit" id="btn">Continue</button>
+<input type="password" id="pw" placeholder="{{w.adminPassword}}" autofocus autocomplete="current-password"/>
+<button type="submit" id="btn">{{w.adminContinue}}</button>
 </form>
 <p id="errMsg" class="err"></p>
-<p class="hint">Password is printed when the server starts, or set via AIMEAT_ADMIN_PASSWORD</p>
+<p class="hint">{{w.adminHint}}</p>
 </div>
 <script>
+const W={{WORDS}};
 document.getElementById('loginForm').addEventListener('submit', go);
 async function go(e){
   e.preventDefault();
   var pw=document.getElementById('pw').value;
   if(!pw)return;
   var btn=document.getElementById('btn');
-  btn.disabled=true;btn.textContent='Authenticating...';
+  btn.disabled=true;btn.textContent=W.checking;
   document.getElementById('errMsg').style.display='none';
   try{
     var r=await fetch('/v1/admin/setup/auth',{method:'POST',headers:{'Content-Type':'application/json','X-Admin-Password':pw},body:'{}'});
     var d=await r.json();
-    if(!d.ok){document.getElementById('errMsg').textContent=d.error||'Invalid password';document.getElementById('errMsg').style.display='block';btn.disabled=false;btn.textContent='Continue';return;}
+    if(!d.ok){document.getElementById('errMsg').textContent=(d.error&&(W.refused[d.error.code]||d.error.message))||W.wrongAdminPassword;document.getElementById('errMsg').style.display='block';btn.disabled=false;btn.textContent=W.adminContinue;return;}
     // Cookie is set by the server response — just reload the page
-    location.href='/v1/admin/setup';
-  }catch(ex){document.getElementById('errMsg').textContent='Network error';document.getElementById('errMsg').style.display='block';btn.disabled=false;btn.textContent='Continue';}
+    location.href='/v1/admin/setup'+location.search;
+  }catch(ex){document.getElementById('errMsg').textContent=W.networkError;document.getElementById('errMsg').style.display='block';btn.disabled=false;btn.textContent=W.adminContinue;}
 }
 </script>
 </body></html>`;
 
 // ── Admin Setup Wizard HTML (Login + Register tabs) ──
 export const ADMIN_SETUP_HTML = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<html lang="{{LANG}}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<title>AIMEAT Admin</title>
+<title>{{w.title}}</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#e2e8f0;--muted:#94a3b8;
@@ -120,11 +124,11 @@ a:hover{text-decoration:underline}
 </style></head><body>
 <div class="container">
 <h1>&#x2764;&#xFE0F; AIMEAT</h1>
-<p class="sub">Node: <strong>{{NODE_ID}}</strong></p>
+<p class="sub">{{w.server}}: <strong>{{NODE_ID}}</strong></p>
 
 <div class="tabs">
-  <button class="tab active" data-tab="login">Login</button>
-  <button class="tab" data-tab="register">Register</button>
+  <button class="tab active" data-tab="login">{{w.login}}</button>
+  <button class="tab" data-tab="register">{{w.register}}</button>
 </div>
 
 <!-- ═══ LOGIN TAB ═══ -->
@@ -132,21 +136,21 @@ a:hover{text-decoration:underline}
 <div class="card">
   <!-- Password Login (default for humans) -->
   <div id="loginPasswordMode">
-    <p class="desc">Sign in with your username and password.</p>
-    <label>Username</label>
-    <input type="text" id="loginUser" placeholder="e.g. myname" autocomplete="username" autofocus/>
-    <label>Password</label>
-    <input type="password" id="loginPass" placeholder="Your password" autocomplete="current-password"/>
-    <button class="btn-primary" id="btnPwLogin">Login</button>
+    <p class="desc">{{w.loginLead}}</p>
+    <label>{{w.username}}</label>
+    <input type="text" id="loginUser" placeholder="{{w.usernameExample}}" autocomplete="username" autofocus/>
+    <label>{{w.password}}</label>
+    <input type="password" id="loginPass" placeholder="{{w.yourPassword}}" autocomplete="current-password"/>
+    <button class="btn-primary" id="btnPwLogin">{{w.login}}</button>
   </div>
   <div id="loginResult" class="hidden"></div>
   <div id="loginSuccess" class="hidden">
     <div class="success-panel">
-      <h3>&#x2713; Authenticated</h3>
+      <h3>&#x2713; {{w.authenticated}}</h3>
       <p class="roles-text" id="loginRoles"></p>
-      <a id="loginDashLink" href="#" class="btn-green">Open Dashboard &#x2192;</a>
+      <a id="loginDashLink" href="#" class="btn-green">{{w.openDashboard}} &#x2192;</a>
       <div class="jwt-section">
-        <label>JWT Token (for API use)</label>
+        <label>{{w.jwt}}</label>
         <div class="key-box" id="loginJwtBox"></div>
       </div>
     </div>
@@ -157,36 +161,36 @@ a:hover{text-decoration:underline}
 <!-- ═══ REGISTER TAB ═══ -->
 <div class="tab-panel" id="panel-register">
 <div class="card">
-  <p class="desc">Create a new owner account. The first owner gets the <strong>operator</strong> role.</p>
-  <label>Owner Name</label>
-  <input type="text" id="regOwner" placeholder="e.g. myname" autocomplete="off"/>
-  <label>Display Name (optional)</label>
-  <input type="text" id="regDisplay" placeholder="e.g. Node Operator"/>
-  <label>Password</label>
-  <input type="password" id="regPassword" placeholder="Set a login password" autocomplete="new-password"/>
-  <p class="pw-hint">You sign in with your username and this password.</p>
-  <label>Setup code</label>
+  <p class="desc">{{w.registerLead}} <strong>{{w.registerLeadRole}}</strong>{{w.registerLeadEnd}}</p>
+  <label>{{w.ownerName}}</label>
+  <input type="text" id="regOwner" placeholder="{{w.usernameExample}}" autocomplete="off"/>
+  <label>{{w.displayName}}</label>
+  <input type="text" id="regDisplay" placeholder="{{w.displayNameExample}}"/>
+  <label>{{w.password}}</label>
+  <input type="password" id="regPassword" placeholder="{{w.setPassword}}" autocomplete="new-password"/>
+  <p class="pw-hint">{{w.passwordHint}}</p>
+  <label>{{w.setupCode}}</label>
   <input type="text" id="regSetupCode" placeholder="XXXX-XXXX-XXXX" autocomplete="off"/>
-  <p class="pw-hint">The one-time code in the node's start log, on the line that starts with "Setup code". Not needed when you open this page on the node's own machine at a localhost address.</p>
-  <button class="btn-primary" id="btnRegister">Create Account</button>
+  <p class="pw-hint">{{w.setupCodeHint}}</p>
+  <button class="btn-primary" id="btnRegister">{{w.createAccount}}</button>
   <div id="regResult" class="hidden"></div>
   <div id="regKeys" class="hidden">
-    <div class="divider"><span>YOUR KEYS</span></div>
-    <div class="warn">&#x26A0; Save your private key NOW — it cannot be recovered!</div>
-    <label>Private Key</label>
+    <div class="divider"><span>{{w.yourKeys}}</span></div>
+    <div class="warn">&#x26A0; {{w.saveKey}}</div>
+    <label>{{w.privateKey}}</label>
     <div class="key-box" id="regPrivateKey"></div>
-    <label>Public Key</label>
+    <label>{{w.publicKey}}</label>
     <div class="key-box" id="regPublicKey"></div>
-    <div class="divider"><span>CONTINUE</span></div>
-    <button class="btn-primary" id="btnRegToken">Login &amp; Open Dashboard</button>
+    <div class="divider"><span>{{w.continueHead}}</span></div>
+    <button class="btn-primary" id="btnRegToken">{{w.loginAndOpen}}</button>
     <div id="regTokenResult" class="hidden"></div>
     <div id="regSuccess" class="hidden">
       <div class="success-panel">
-        <h3>&#x2713; Authenticated</h3>
+        <h3>&#x2713; {{w.authenticated}}</h3>
         <p class="roles-text" id="regRoles"></p>
-        <a id="regDashLink" href="#" class="btn-green">Open Dashboard &#x2192;</a>
+        <a id="regDashLink" href="#" class="btn-green">{{w.openDashboard}} &#x2192;</a>
         <div class="jwt-section">
-          <label>JWT Token (for API use)</label>
+          <label>{{w.jwt}}</label>
           <div class="key-box" id="regJwtBox"></div>
         </div>
       </div>
@@ -197,6 +201,7 @@ a:hover{text-decoration:underline}
 
 </div>
 <script>
+const W={{WORDS}};
 let regOwner='',regPass='';
 
 function switchTab(name){
@@ -220,10 +225,13 @@ async function apiNoAdmin(method,path,body){
 
 function show(id,html,cls){const el=document.getElementById(id);el.className='result '+(cls||'');el.innerHTML=html;el.classList.remove('hidden');}
 function esc(s){const d=document.createElement('div');d.textContent=String(s??'');return d.innerHTML;}
+function rolesText(roles){return W.roles+': '+[].concat(roles).map(function(r){return r==='owner'?W.roleOwner:r==='operator'?W.roleOperator:r}).join(', ');}
+/* The refusal in the reader's words when the page has them, else the server's own message. */
+function refusal(r,fallback){const e=r.error;return W.refused[(e&&e.code)||r.code]||(e&&e.message)||(typeof e==='string'&&e)||fallback;}
 
 function showLoginSuccess(token,roles,dashUrl){
   document.getElementById('loginResult').classList.add('hidden');
-  document.getElementById('loginRoles').textContent='Roles: '+(Array.isArray(roles)?roles.join(', '):roles);
+  document.getElementById('loginRoles').textContent=rolesText(roles);
   document.getElementById('loginDashLink').href=dashUrl||'/v1/admin';
   document.getElementById('loginJwtBox').textContent=token;
   document.getElementById('loginSuccess').classList.remove('hidden');
@@ -233,15 +241,15 @@ function showLoginSuccess(token,roles,dashUrl){
 async function doPasswordLogin(){
   const user=document.getElementById('loginUser').value.trim();
   const pass=document.getElementById('loginPass').value;
-  if(!user||!pass){show('loginResult','Username and password are required','result-err');return;}
+  if(!user||!pass){show('loginResult',W.loginNeeds,'result-err');return;}
   document.getElementById('btnPwLogin').disabled=true;
-  document.getElementById('btnPwLogin').textContent='Signing in...';
+  document.getElementById('btnPwLogin').textContent=W.signingIn;
   document.getElementById('loginSuccess').classList.add('hidden');
   try{
     const r=await apiNoAdmin('POST','/v1/ghii/login',{username:user,password:pass});
     if(r.error_code||!r.data){
-      show('loginResult',esc((r.error&&r.error.message)||r.error||(r.data&&r.data.error)||'Login failed'),'result-err');
-      document.getElementById('btnPwLogin').disabled=false;document.getElementById('btnPwLogin').textContent='Login';return;
+      show('loginResult',esc(r.error&&r.error.code==='AUTH_REQUIRED'?W.wrongLogin:refusal(r,(r.data&&r.data.error)||W.loginFailed)),'result-err');
+      document.getElementById('btnPwLogin').disabled=false;document.getElementById('btnPwLogin').textContent=W.login;return;
     }
     var d=r.data;
     // Store session in localStorage so aimeat-auth.js picks it up on dashboard load.
@@ -249,9 +257,9 @@ async function doPasswordLogin(){
     // private key is pure XSS-theft surface. Only the non-secret session fields + the JWT.
     try{localStorage.setItem('aimeat_session',JSON.stringify({owner:d.owner.name,gaii:d.agent.gaii,ghii:d.ghii.ghii,jwt:d.token}));}catch(e){}
     showLoginSuccess(d.token,['owner','operator'],'/v1/admin');
-    document.getElementById('btnPwLogin').textContent='Login';
+    document.getElementById('btnPwLogin').textContent=W.login;
     document.getElementById('btnPwLogin').disabled=false;
-  }catch(e){show('loginResult','Network error: '+esc(e.message),'result-err');document.getElementById('btnPwLogin').disabled=false;document.getElementById('btnPwLogin').textContent='Login';}
+  }catch(e){show('loginResult',W.networkError+': '+esc(e.message),'result-err');document.getElementById('btnPwLogin').disabled=false;document.getElementById('btnPwLogin').textContent=W.login;}
 }
 
 /* ── REGISTER ── */
@@ -259,42 +267,41 @@ async function doRegister(){
   const name=document.getElementById('regOwner').value.trim();
   const dname=document.getElementById('regDisplay').value.trim();
   const password=document.getElementById('regPassword').value;
-  if(!name||!password){show('regResult','Owner name and password are required','result-err');return;}
+  if(!name||!password){show('regResult',W.registerNeeds,'result-err');return;}
   document.getElementById('btnRegister').disabled=true;
   try{
     const setupCode=document.getElementById('regSetupCode').value.trim();
     const body={name:name,display_name:dname||undefined,password:password,setupCode:setupCode||undefined};
     const r=await api('POST','/v1/admin/setup/register',body);
-    if(!r.ok){show('regResult',esc((r.error&&r.error.message)||r.error||'Registration failed'),'result-err');document.getElementById('btnRegister').disabled=false;return;}
+    if(!r.ok){show('regResult',esc(refusal(r,W.registerFailed)),'result-err');document.getElementById('btnRegister').disabled=false;return;}
     regOwner=r.owner.name;regPass=password;
-    var roles=r.owner.roles.join(', ');
-    var msg='<strong>Account created!</strong> Roles: '+roles;
-    if(r.has_password)msg+='<br/><span class="label-tag">Password login enabled — you can login with your username and password.</span>';
+    var msg='<strong>'+esc(W.created)+'</strong> '+esc(rolesText(r.owner.roles));
+    if(r.has_password)msg+='<br/><span class="label-tag">'+esc(W.passwordOn)+'</span>';
     show('regResult',msg,'result-ok');
     document.getElementById('regPrivateKey').textContent=r.private_key;
     document.getElementById('regPublicKey').textContent=r.public_key;
     document.getElementById('regKeys').classList.remove('hidden');
-  }catch(e){show('regResult','Network error: '+esc(e.message),'result-err');document.getElementById('btnRegister').disabled=false;}
+  }catch(e){show('regResult',W.networkError+': '+esc(e.message),'result-err');document.getElementById('btnRegister').disabled=false;}
 }
 
 async function doRegToken(){
-  if(!regOwner||!regPass){show('regTokenResult','Register first','result-err');return;}
+  if(!regOwner||!regPass){show('regTokenResult',W.registerFirst,'result-err');return;}
   document.getElementById('btnRegToken').disabled=true;
-  document.getElementById('btnRegToken').textContent='Signing in...';
+  document.getElementById('btnRegToken').textContent=W.signingIn;
   try{
     // The password sign-in, as on the Login tab: the account-key sign-in was removed in 4.0.0.
     const r=await apiNoAdmin('POST','/v1/ghii/login',{username:regOwner,password:regPass});
-    if(r.error_code||!r.data){show('regTokenResult',esc((r.error&&r.error.message)||r.error||'Sign-in failed'),'result-err');document.getElementById('btnRegToken').disabled=false;document.getElementById('btnRegToken').textContent='Login & Open Dashboard';return;}
+    if(r.error_code||!r.data){show('regTokenResult',esc(refusal(r,W.loginFailed)),'result-err');document.getElementById('btnRegToken').disabled=false;document.getElementById('btnRegToken').textContent=W.loginAndOpen;return;}
     var d=r.data;
     try{localStorage.setItem('aimeat_session',JSON.stringify({owner:d.owner.name,gaii:d.agent.gaii,ghii:d.ghii.ghii,jwt:d.token}));}catch(e){}
     regPass='';
     document.getElementById('regTokenResult').classList.add('hidden');
-    document.getElementById('regRoles').textContent='Roles: '+((d.owner&&d.owner.roles)||['owner','operator']).join(', ');
+    document.getElementById('regRoles').textContent=rolesText((d.owner&&d.owner.roles)||['owner','operator']);
     document.getElementById('regDashLink').href='/v1/admin';
     document.getElementById('regJwtBox').textContent=d.token;
     document.getElementById('regSuccess').classList.remove('hidden');
     document.getElementById('btnRegToken').classList.add('hidden');
-  }catch(e){show('regTokenResult','Network error: '+esc(e.message),'result-err');document.getElementById('btnRegToken').disabled=false;document.getElementById('btnRegToken').textContent='Login & Open Dashboard';}
+  }catch(e){show('regTokenResult',W.networkError+': '+esc(e.message),'result-err');document.getElementById('btnRegToken').disabled=false;document.getElementById('btnRegToken').textContent=W.loginAndOpen;}
 }
 
 /* ── Bind event listeners ── */

@@ -25,6 +25,7 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-23 — The retirement mail and the reason of the push are written in the owner's language.
  *   2026-11-10 — The retire push names the document ('Your living document "<title>" stopped updating')
  *     in the owner's language, with the reason as its body; it read 'Living document retired'.
  *   2026-11-09 — CONFIG_RE takes dot-free organism and workspace ids (code scanning alert 1784).
@@ -83,6 +84,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, MemoryRecord, AgentTaskRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import type { Locale } from '../../i18n.js';
+import { calendarDayText } from '../../utils/calendar-day.js';
+import { recipientLocale } from '../notifications/recipient-words.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName, isGEAI, parseGAII } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -175,15 +179,36 @@ async function addLedger(storage: Storage, ownerGaii: string, loc: Loc, event: R
   try { await upsert(storage, ownerGaii, ledgerKey(loc), { ...event, at: new Date().toISOString() }); } catch (err) { logger.warn('addLedger: best-effort', { error: String(err) }); }
 }
 
+/**
+ * What the owner is told when a document stops, in their language. evaluateStop writes the reason in
+ * English; its three forms are read here as the page reads them (views/profile/living-tab.js
+ * stopSentence), and a reason written another way is said as it stands.
+ */
+export function stopWords(lang: Locale, title: string, reason: string): { subject: string; body: string; reason: string } {
+  const say = (en: string, fi: string, es: string): string => ({ en, fi, es })[lang];
+  const max = /^reached max pulses \((\d+)\)$/.exec(reason);
+  const until = /^reached end date \((.+)\)$/.exec(reason);
+  const met = /^condition met: ([\s\S]*)$/.exec(reason);
+  const why = max ? say(`It has been updated ${max[1]} times, the most you set.`, `Dokumentti on päivitetty ${max[1]} kertaa, joka on asettamasi enimmäismäärä.`, `Se actualizó ${max[1]} veces, el máximo que fijaste.`)
+    : until ? say(`It reached its end date, ${calendarDayText(until[1], 'en')}.`, `Dokumentin päättymispäivä oli ${calendarDayText(until[1], 'fi')}.`, `Llegó a su fecha de fin, el ${calendarDayText(until[1], 'es')}.`)
+      : met ? say(`The condition you set was met: ${met[1]}`, `Asettamasi ehto täyttyi: ${met[1]}`, `Se cumplió la condición que fijaste: ${met[1]}`)
+        : reason;
+  return {
+    subject: say(`Your living document "${title}" stopped updating`, `Elävä dokumenttisi "${title}" lakkasi päivittymästä`, `Tu documento vivo "${title}" dejó de actualizarse`),
+    body: `${say(`Your living document "${title}" is no longer updated.`, `Elävää dokumenttiasi "${title}" ei enää päivitetä.`, `Tu documento vivo "${title}" ya no se actualiza.`)} ${why}`,
+    reason: why,
+  };
+}
+
 /** Web-push + email when a living document retires (best-effort; in addition to the UI retired badge). */
 async function notifyStop(services: LivingNotify | undefined, storage: Storage, ownerGaii: string, title: string, reason: string): Promise<void> {
   if (!services) return;
-  const body = `"${title}" stopped refreshing: ${reason}`;
+  const words = stopWords(await recipientLocale(storage, ownerGaii), title, reason);
   try {
     if (services.push?.enabled) {
-      // Named by the document's own title and said in the owner's language; the reason is the charter's words.
+      // Named by the document's own title and said in the owner's language, the reason too.
       await services.push.sendNotification(localAccountName(ownerGaii), {
-        title: `Your living document "${title}" stopped updating`, body: reason, url: '/v1/profile?tab=living', tag: 'living:retired',
+        title: `Your living document "${title}" stopped updating`, body: words.reason, url: '/v1/profile?tab=living', tag: 'living:retired',
         i18n: { title: { key: 'living_retired.title', vars: { title } } },
       });
     }
@@ -192,7 +217,7 @@ async function notifyStop(services: LivingNotify | undefined, storage: Storage, 
     if (services.email?.enabled) {
       // Only an address the owner proved (owner-mail-address.ts); the reason can quote the charter's text.
       const account = await storage.getGHII(ownerGaii);
-      if (provenOwnerAddress(account)) await sendMail(services.email, { kind: 'owner', account }, { form: 'notification', subject: 'Living document retired', body });
+      if (provenOwnerAddress(account)) await sendMail(services.email, { kind: 'owner', account }, { form: 'notification', subject: words.subject, body: words.body });
     }
   } catch (err) { logger.warn('to: email best-effort', { error: String(err) }); }
 }

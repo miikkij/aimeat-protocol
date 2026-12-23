@@ -34,6 +34,7 @@
  *   app-frame-core.js, shared with the App Catalog's preview.
  * @usage Served at /app-frame.js as a module; referenced by app-frame.html.
  * @version-history
+ *   2026-12-23 — The bar's button names what it opens, in English and Spanish as in Finnish.
  *   v1.5.0 — 2026-12-22 — Holds an app on the shared app host too (security review portion 30): the node names
  *     the app and its origin, the consent window opens on the node, and the grant given there is renewed
  *     here. A draft's consent window says the code is unpublished, as the silent sign-in does. A draft has
@@ -313,9 +314,9 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
 
   // ── The bar, when a browser blocks the sign-in window ──
   var WORDS = {
-    en: { text: 'Your browser blocked the sign-in window.', open: 'Open it', later: 'Not now' },
+    en: { text: 'Your browser blocked the sign-in window.', open: 'Open the window', later: 'Not now' },
     fi: { text: 'Selaimesi esti kirjautumisikkunan.', open: 'Avaa ikkuna', later: 'Ei nyt' },
-    es: { text: 'Tu navegador bloqueó la ventana de inicio de sesión.', open: 'Abrirla', later: 'Ahora no' },
+    es: { text: 'Tu navegador bloqueó la ventana de inicio de sesión.', open: 'Abrir la ventana', later: 'Ahora no' },
   };
   /** The app's own language as its library told it, else the address, the stored choice, the browser. */
   function words(appLang) {

@@ -131,7 +131,7 @@ export async function organismArchiveOp(
   }
   // An archived organism keeps no apps: each stays with its responsible person (spec §19, rule 6).
   if (mode === 'archive' && v.target.level === 'organism') {
-    await releaseAppsOfOrganism(deps, organism, caller.principal, `The organism ${organism.name || organism.id} was archived.`);
+    await releaseAppsOfOrganism(deps, organism, caller.principal, 'archived');
   }
   emitChange('organisms');
   // The timeline entry, best effort: a failed snapshot never fails the archive that happened.

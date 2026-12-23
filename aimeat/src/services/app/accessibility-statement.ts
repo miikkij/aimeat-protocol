@@ -24,10 +24,12 @@
  *   const facts = parseStatementFacts(raw); // { facts } | { error }
  *   const markdown = composeStatement(facts, { appName, who, contactHref, today });
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The section headings in the approved words; the day is written by utils/calendar-day.ts.
  *   v1.0.0 — 2026-12-21 — Initial (wish-an-app-s-accessibility-statement-drafted-by-the-node-and-sho).
  */
 import type { AccessibilityStatementFacts, AccessibilityConformance } from '../../storage/types/apps.js';
 import { escapeHtml as esc } from '../../utils/html-escape.js';
+import { calendarDayText } from '../../utils/calendar-day.js';
 
 const CONFORMANCE: readonly AccessibilityConformance[] = ['full', 'partial', 'none'];
 const METHODS = ['self', 'outside'] as const;
@@ -110,16 +112,6 @@ function plain(s: string): string {
   return s.replace(/`/g, "'").replace(/\*/g, '\u2217').replace(/\]\(/g, '] (');
 }
 
-function dayText(day: string, lang: AccessibilityStatementFacts['language']): string {
-  const [y, m, d] = day.split('-').map(Number);
-  if (lang === 'fi') return `${d}.${m}.${y}`;
-  if (lang === 'es') return `${d}/${m}/${y}`;
-  return `${d} ${MONTHS_EN[m - 1]} ${y}`;
-}
-
-/** A calendar day in a statement is a fact of the page, the same for every reader, so no zone or reader's format applies. */
-const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
 interface Words {
   intro: (app: string, who: string) => string;
   statusTitle: string;
@@ -137,62 +129,62 @@ interface Words {
 const WORDS: Record<AccessibilityStatementFacts['language'], Words> = {
   en: {
     intro: (app, who) => `${who} wants everyone to be able to use ${app}, also with a keyboard alone, a screen reader or a large text size. This statement says how far the app meets the accessibility standard WCAG 2.2 at level AA, the level the European Accessibility Act and the EU Web Accessibility Directive refer to.`,
-    statusTitle: 'How far the app meets the standard',
+    statusTitle: 'Compliance status',
     status: {
       full: 'The app meets WCAG 2.2 level AA in full.',
       partial: 'The app meets WCAG 2.2 level AA in part. What does not work yet is listed below.',
       none: 'The app does not yet meet WCAG 2.2 level AA. What does not work is listed below.',
     },
-    gapsTitle: 'What does not work for everyone yet',
+    gapsTitle: 'Non-accessible content',
     noGaps: 'We know of no barriers. If you find one, tell us as below.',
-    checkedTitle: 'How the app was checked',
+    checkedTitle: 'Check of the app',
     checked: {
       self: (day) => `The app's owner checked the app on ${day} (a self-assessment).`,
       outside: (day) => `An independent assessor checked the app on ${day}.`,
     },
-    reportTitle: 'Tell us about a barrier',
+    reportTitle: 'Accessibility feedback',
     report: (where) => `If you cannot use a part of the app, tell us: ${where}. Say which part it was and what happened. You can also ask for the content in another form.`,
-    laterTitle: 'If our answer does not help',
+    laterTitle: 'Accessibility supervision',
     later: 'You can turn to the authority that supervises accessibility in your country.',
   },
   fi: {
     intro: (app, who) => `${who} haluaa, että kaikki voivat käyttää sovellusta ${app}, myös pelkällä näppäimistöllä, ruudunlukijalla tai suurella tekstikoolla. Tämä seloste kertoo, miten hyvin sovellus täyttää saavutettavuusstandardin WCAG 2.2 AA-tason. Tähän tasoon viittaavat EU:n esteettömyysdirektiivi ja saavutettavuusdirektiivi.`,
-    statusTitle: 'Miten hyvin sovellus täyttää vaatimukset',
+    statusTitle: 'Vaatimustenmukaisuuden tila',
     status: {
       full: 'Sovellus täyttää WCAG 2.2:n AA-tason vaatimukset kokonaan.',
       partial: 'Sovellus täyttää WCAG 2.2:n AA-tason vaatimukset osittain. Puutteet ovat alla.',
       none: 'Sovellus ei vielä täytä WCAG 2.2:n AA-tason vaatimuksia. Puutteet ovat alla.',
     },
-    gapsTitle: 'Mikä ei vielä toimi kaikille',
+    gapsTitle: 'Saavutettavuuspuutteet',
     noGaps: 'Emme tiedä puutteista. Jos löydät puutteen, kerro siitä alla olevalla tavalla.',
-    checkedTitle: 'Miten sovellus tarkistettiin',
+    checkedTitle: 'Sovelluksen tarkistus',
     checked: {
       self: (day) => `Sovelluksen omistaja tarkisti sovelluksen itse ${day} (itsearviointi).`,
       outside: (day) => `Ulkopuolinen arvioija tarkisti sovelluksen ${day}.`,
     },
-    reportTitle: 'Kerro meille saavutettavuuspuutteesta',
+    reportTitle: 'Palaute saavutettavuudesta',
     report: (where) => `Jos et pysty käyttämään jotakin sovelluksen osaa, kerro siitä: ${where}. Kerro, mitä osaa asia koskee ja mitä tapahtui. Voit myös pyytää sisältöä toisessa muodossa.`,
-    laterTitle: 'Jos vastauksemme ei auta',
+    laterTitle: 'Saavutettavuuden valvonta',
     later: 'Voit kääntyä oman maasi saavutettavuutta valvovan viranomaisen puoleen.',
   },
   es: {
     intro: (app, who) => `${who} quiere que todas las personas puedan usar ${app}, también solo con el teclado, con un lector de pantalla o con el texto ampliado. Esta declaración indica en qué medida la aplicación cumple el estándar de accesibilidad WCAG 2.2 en el nivel AA, el nivel al que remiten el Acta Europea de Accesibilidad y la Directiva europea de accesibilidad web.`,
-    statusTitle: 'En qué medida la aplicación cumple el estándar',
+    statusTitle: 'Situación en cuanto al cumplimiento',
     status: {
       full: 'La aplicación cumple por completo el nivel AA de las WCAG 2.2.',
       partial: 'La aplicación cumple en parte el nivel AA de las WCAG 2.2. Lo que todavía no funciona se indica más abajo.',
       none: 'La aplicación todavía no cumple el nivel AA de las WCAG 2.2. Lo que no funciona se indica más abajo.',
     },
-    gapsTitle: 'Lo que todavía no funciona para todas las personas',
+    gapsTitle: 'Contenido no accesible',
     noGaps: 'No conocemos ninguna barrera. Si encuentras una, avísanos como se indica abajo.',
-    checkedTitle: 'Cómo se revisó la aplicación',
+    checkedTitle: 'Revisión de la aplicación',
     checked: {
       self: (day) => `El propietario de la aplicación la revisó el ${day} (autoevaluación).`,
       outside: (day) => `Un evaluador independiente revisó la aplicación el ${day}.`,
     },
-    reportTitle: 'Avísanos de una barrera',
+    reportTitle: 'Comentarios sobre la accesibilidad',
     report: (where) => `Si no puedes usar alguna parte de la aplicación, avísanos: ${where}. Indica qué parte era y qué pasó. También puedes pedir el contenido en otro formato.`,
-    laterTitle: 'Si nuestra respuesta no te ayuda',
+    laterTitle: 'Supervisión de la accesibilidad',
     later: 'Puedes dirigirte a la autoridad que supervisa la accesibilidad en tu país.',
   },
 };
@@ -230,7 +222,7 @@ export function statementChrome(
   const server = `<a href="${esc(base)}/">${host}</a>`;
   const terms = (word: string) => `<a href="${esc(base)}/v1/terms">${word}</a>`;
   const privacy = (word: string) => `<a href="${esc(base)}/v1/privacy">${word}</a>`;
-  const day = dayText(c.updated, lang);
+  const day = calendarDayText(c.updated, lang);
   const [who, app, person, org] = [esc(c.who), esc(c.appName), esc(c.person), c.organism ? esc(c.organism) : ''];
   if (lang === 'fi') {
     return {
@@ -274,7 +266,7 @@ export function composeStatement(facts: AccessibilityStatementFacts, ctx: Statem
     `## ${w.gapsTitle}`,
     gaps,
     `## ${w.checkedTitle}`,
-    w.checked[facts.method](dayText(facts.checked, facts.language)),
+    w.checked[facts.method](calendarDayText(facts.checked, facts.language)),
     `## ${w.reportTitle}`,
     w.report(where),
     `## ${w.laterTitle}`,

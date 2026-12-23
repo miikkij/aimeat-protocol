@@ -20,9 +20,11 @@
  *   operator custody. It ends when the organism gives the app to a member (the transfer, keeping the
  *   organism), or when the holder, an owner or admin of the organism, keeps it (`keep`).
  * @structure bindingStatus · organismApps · requestBinding · acceptBinding · declineBinding ·
- *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · notifyManagers · bindApp
+ *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · tellManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2026-12-23 — The request, its answer, the unbinding and the new responsible person are told in the
+ *     recipient's language (notices.ts); tellManagers replaces notifyManagers.
  *   2026-12-22 — The app's push devices go with its revoked grants (security review portion 32).
  *   2026-12-17 — Security review portion 24: a repeat of an open binding request tells the other side
  *     nothing again (F-0b2946162c); unbinding an app whose organism is gone is its owner's or an
@@ -41,8 +43,8 @@ import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
-import { logger } from '../../../utils/logger.js';
-import { notify } from '../../notify.js';
+import { sendLocalizedNotice, type NoticeText, type NoticeVars } from '../../notifications/localized-notice.js';
+import { accessEndedNotice, BINDING_NOTICES, ownAgainNotice, type BindingNoticeKind, type ReleaseReason } from './notices.js';
 import { recordAppAudit } from '../audit.js';
 import { organismOwners } from '../../organism/ownership.js';
 import { storedGroupIds } from '../../organism/groups.js';
@@ -78,12 +80,12 @@ async function actsAsManager(deps: Deps, caller: CallerContext, organism: Organi
 
 const orgName = (o: OrganismRecord) => o.name || o.id;
 
-/** Tell every owner and admin of the organism; a failed notice is logged, never a failure. */
-export async function notifyManagers(deps: Deps, organism: OrganismRecord, msg: { type: string; title: string; body: string }): Promise<void> {
-  const names = [...new Set([...organismOwners(organism), ...(organism.admins ?? [])])];
-  for (const n of names) {
-    await notify(deps.storage, `${n}@${deps.config.nodeId}`, { ...msg, link: '/v1/profile#organisms' })
-      .catch((err: unknown) => logger.warn('organism app: a manager was not told', { organism: organism.id, error: String(err) }));
+const managersOf = (organism: OrganismRecord) => [...new Set([...organismOwners(organism), ...(organism.admins ?? [])])];
+
+/** Tell every owner and admin of the organism, each in their own language; a failed notice is logged, never a failure. */
+export async function tellManagers(deps: Deps, organism: OrganismRecord, type: string, text: NoticeText, vars: NoticeVars): Promise<void> {
+  for (const n of managersOf(organism)) {
+    await sendLocalizedNotice(deps.storage, `${n}@${deps.config.nodeId}`, { type, link: '/v1/profile#organisms', dates: ['date'] }, text, vars);
   }
 }
 
@@ -242,17 +244,9 @@ export async function requestBinding(deps: Deps, ask: { caller: CallerContext; a
   };
   await writeRequest(storage, req);
   if (repeat) return { ok: true as const, bound: false, request: requestView(req) };
-  if (req.askedBy === 'app') {
-    await notifyManagers(deps, organism, {
-      type: 'app_organism_request', title: `${app.ownerName} asks to make ${app.filename} an app of ${orgName(organism)}`,
-      body: `Accept it and the app belongs to the organism: its owners and admins decide who builds it and whether it moves. ${app.ownerName} stays its responsible person. Answer before ${req.expiresAt.slice(0, 10)}.`,
-    });
-  } else {
-    await notify(storage, app.ownerGhii, {
-      type: 'app_organism_request', title: `${orgName(organism)} asks to make ${app.filename} its app`,
-      body: `Accept it and the app belongs to the organism: you stay its responsible person, and the organism's owners and admins decide who builds it and whether it moves. Answer before ${req.expiresAt.slice(0, 10)}.`,
-    }).catch((err: unknown) => logger.warn('organism app: the owner was not told of a request', { appId: app.appId, error: String(err) }));
-  }
+  const vars = { owner: app.ownerName, app: app.filename, place: orgName(organism), date: req.expiresAt };
+  if (req.askedBy === 'app') await tellManagers(deps, organism, 'app_organism_request', BINDING_NOTICES.asked_by_owner, vars);
+  else await sendLocalizedNotice(storage, app.ownerGhii, { type: 'app_organism_request', dates: ['date'] }, BINDING_NOTICES.asked_by_place, vars);
   return { ok: true as const, bound: false, request: requestView(req) };
 }
 
@@ -269,6 +263,15 @@ async function answerable(deps: Deps, caller: CallerContext, appId: string) {
   return { req, app, organism, answers };
 }
 
+/** Tell the side that asked how its request was answered. */
+async function tellAsker(
+  deps: Deps, a: { req: BindingRequest; app: AppIdentityRow; organism: OrganismRecord }, type: string, kind: BindingNoticeKind,
+): Promise<void> {
+  const vars = { owner: a.app.ownerName, app: a.app.filename, place: orgName(a.organism) };
+  if (a.req.askedBy === 'app') await sendLocalizedNotice(deps.storage, a.app.ownerGhii, { type }, BINDING_NOTICES[kind], vars);
+  else await tellManagers(deps, a.organism, type, BINDING_NOTICES[kind], vars);
+}
+
 export async function acceptBinding(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const a = await answerable(deps, ask.caller, ask.appId);
   if ('ok' in a) return a;
@@ -279,14 +282,7 @@ export async function acceptBinding(deps: Deps, ask: { caller: CallerContext; ap
   }
   await bindApp(deps, a.app, a.organism, ask.caller.principal);
   await removeRequest(deps.storage, a.app.appId);
-  const title = `${a.app.filename} is now an app of ${orgName(a.organism)}`;
-  const body = `${a.app.ownerName} is its responsible person. The organism's owners and admins decide who builds it and whether it moves.`;
-  if (a.req.askedBy === 'app') {
-    await notify(deps.storage, a.app.ownerGhii, { type: 'app_organism_bound', title, body })
-      .catch((err: unknown) => logger.warn('organism app: the owner was not told of the binding', { appId: a.app.appId, error: String(err) }));
-  } else {
-    await notifyManagers(deps, a.organism, { type: 'app_organism_bound', title, body });
-  }
+  await tellAsker(deps, a, 'app_organism_bound', 'bound');
   return { ok: true as const, bound: true, app_id: a.app.appId, organism: { id: a.organism.id, name: orgName(a.organism) } };
 }
 
@@ -295,14 +291,7 @@ export async function declineBinding(deps: Deps, ask: { caller: CallerContext; a
   if ('ok' in a) return a;
   if (!a.answers) return refuse(404, 'NOT_FOUND', 'You have no open request to answer for this app.');
   await removeRequest(deps.storage, a.app.appId);
-  const title = `The request to make ${a.app.filename} an app of ${orgName(a.organism)} was declined`;
-  const body = 'Nothing changed: the app stays as it was.';
-  if (a.req.askedBy === 'app') {
-    await notify(deps.storage, a.app.ownerGhii, { type: 'app_organism_declined', title, body })
-      .catch((err: unknown) => logger.warn('organism app: the owner was not told of the decline', { appId: a.app.appId, error: String(err) }));
-  } else {
-    await notifyManagers(deps, a.organism, { type: 'app_organism_declined', title, body });
-  }
+  await tellAsker(deps, a, 'app_organism_declined', 'declined');
   return { ok: true as const, declined: true };
 }
 
@@ -320,7 +309,7 @@ export async function cancelBinding(deps: Deps, ask: { caller: CallerContext; ap
 }
 
 /** Revoke every live grant of the app and tell each person why. The number revoked. */
-export async function revokeGrantsWithNotice(deps: Deps, app: AppIdentityRow, why: string): Promise<number> {
+export async function revokeGrantsWithNotice(deps: Deps, app: AppIdentityRow, place: string, why: ReleaseReason): Promise<number> {
   const ref = `${app.ownerName}/${app.filename}`;
   // The one app's live grants, compared as the revoke compares; every grant of the node was read once
   // per app, so an organism's archive read the whole table once per bound app (F-09ff51d90a).
@@ -328,10 +317,7 @@ export async function revokeGrantsWithNotice(deps: Deps, app: AppIdentityRow, wh
   await deps.storage.revokeAppGrantsForApp(ref);
   await deps.storage.deletePushSubscriptionsForApp(ref); // an app's devices go with its grant (services/app/grant-end.ts)
   for (const p of [...new Set(live.map(g => g.gaii).filter(p => p && p !== app.ownerGhii))]) {
-    await notify(deps.storage, p, {
-      type: 'app_organism_unbound', title: `${app.filename} changed hands`,
-      body: `${why} The access you gave it has ended, and the app asks you again the next time you open it.`,
-    }).catch((err: unknown) => logger.warn('organism app: a grantee was not told', { app: ref, error: String(err) }));
+    await sendLocalizedNotice(deps.storage, p, { type: 'app_organism_unbound' }, accessEndedNotice(why), { app: app.filename, place });
   }
   return live.length;
 }
@@ -341,17 +327,15 @@ export async function revokeGrantsWithNotice(deps: Deps, app: AppIdentityRow, wh
  * record goes, and the grants people gave it are revoked with notice (rule 5). The organism delete and
  * archive (hooks.ts) and the managers' unbind call it.
  */
-export async function releaseApp(deps: Deps, app: AppIdentityRow, organism: OrganismRecord | null, by: string, why: string): Promise<void> {
+export async function releaseApp(deps: Deps, app: AppIdentityRow, organism: OrganismRecord | null, by: string, why: ReleaseReason): Promise<void> {
+  const place = organism ? orgName(organism) : app.organismId ?? '';
   await deps.storage.setAppOrganism(app.appId, null);
   await removeSettings(deps.storage, app.appId);
-  await revokeGrantsWithNotice(deps, app, why);
+  await revokeGrantsWithNotice(deps, app, place, why);
   await recordAppAudit(deps.storage, {
     ownerGhii: app.ownerGhii, filename: app.filename, by, action: 'app.organism_unbound', detail: { organism: organism?.id ?? app.organismId ?? null },
   });
-  await notify(deps.storage, app.ownerGhii, {
-    type: 'app_organism_unbound', title: `${app.filename} is your own app again`,
-    body: `${why} It is no longer an app of ${organism ? orgName(organism) : 'the organism'}; you hold it as before it was bound.`,
-  }).catch((err: unknown) => logger.warn('organism app: the owner was not told of the unbinding', { appId: app.appId, error: String(err) }));
+  await sendLocalizedNotice(deps.storage, app.ownerGhii, { type: 'app_organism_unbound' }, ownAgainNotice(why), { app: app.filename, place });
 }
 
 /** Unbind an app, by an owner or admin of its organism (rule 2). */
@@ -372,12 +356,9 @@ export async function unbindApp(deps: Deps, ask: { caller: CallerContext; appId:
       `The organism of ${app.filename} is gone. The app's owner unbinds it, or an operator.`);
   }
   if (app.custody === 'organism') return refuse(409, 'APP_IN_CUSTODY', 'The app waits for a new responsible person. Give it to a member or keep it first; then unbind it.');
-  await releaseApp(deps, app, organism, ask.caller.principal, `${organism ? orgName(organism) : 'The organism'} released the app ${app.filename}.`);
+  await releaseApp(deps, app, organism, ask.caller.principal, organism ? 'released' : 'deleted');
   if (organism) {
-    await notifyManagers(deps, organism, {
-      type: 'app_organism_unbound', title: `${app.filename} is no longer an app of ${orgName(organism)}`,
-      body: `It stays with ${app.ownerName} as their own app.`,
-    });
+    await tellManagers(deps, organism, 'app_organism_unbound', BINDING_NOTICES.unbound, { app: app.filename, place: orgName(organism), owner: app.ownerName });
   }
   return { ok: true as const, unbound: true, app_id: app.appId, responsible: app.ownerName };
 }
@@ -425,9 +406,6 @@ export async function keepApp(deps: Deps, ask: { caller: CallerContext; appId: s
     return refuse(403, 'FORBIDDEN', 'The app\'s holder keeps it when they are an owner or admin of its organism. Otherwise the organism gives it to a member (aimeat_app_transfer).');
   }
   await storage.setAppCustody(app.appId, null);
-  await notifyManagers(deps, organism, {
-    type: 'app_organism_responsible', title: `${app.ownerName} is the responsible person of ${app.filename}`,
-    body: 'The app\'s paid calls, sales and AI work again.',
-  });
+  await tellManagers(deps, organism, 'app_organism_responsible', BINDING_NOTICES.responsible, { owner: app.ownerName, app: app.filename });
   return { ok: true as const, app_id: app.appId, responsible: app.ownerName };
 }

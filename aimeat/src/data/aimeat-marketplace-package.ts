@@ -20,6 +20,8 @@
  *   Install rewrites `marketplace` → the scoped name in both /v1/ext/… and "ext:…" refs
  *   (component-registrar.rewriteComponentRefs).
  * @version-history
+ *   v1.1.0 - 2026-12-23 - The storefront in English, Finnish and Spanish, with a language button. App
+ *     manifest 1.1.0.
  *   v1.0.0 — 2026-06-26 — initial: extension (post/remove) + multi-seller storefront app.
  *   v1.0.1 — 2026-07-30 — action schemas were declared as `input_schema:`/`output_schema:`, but the
  *     extension manifest parser reads `input:`/`output:` (services/extension-manifest.ts), so both
@@ -98,7 +100,7 @@ const EXTENSION_MARKETPLACE = JSON.stringify({
 const APP_MARKETPLACE = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: marketplace
-version: 1.0.0
+version: 1.1.0
 description: A multi-seller marketplace — browse + search listings, log in to post your own.
 entry: index.html
 -->
@@ -113,15 +115,16 @@ entry: index.html
 </head>
 <body class="bg-base-100 text-base-content min-h-screen flex flex-col">
   <nav class="navbar bg-base-200 px-4 shadow-sm sticky top-0 z-50 gap-2">
-    <div class="flex-1 min-w-0"><span class="text-lg font-bold">Marketplace</span></div>
-    <input id="search" class="input input-bordered input-sm w-40 sm:w-64" placeholder="Search…" />
-    <button id="post-btn" class="btn-primary px-4" hidden>+ Post</button>
+    <div class="flex-1 min-w-0"><span class="text-lg font-bold" data-t="title">Marketplace</span></div>
+    <input id="search" class="input input-bordered input-sm w-40 sm:w-64" data-p="search" />
+    <button id="post-btn" class="btn-primary px-4" data-t="post" hidden>+ Post</button>
+    <button id="lang" class="btn btn-ghost btn-sm px-2 shrink-0">FI</button>
     <span id="login"></span>
   </nav>
 
   <main class="flex-1 w-full max-w-5xl mx-auto p-4">
     <div id="grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
-    <div id="empty" class="text-center opacity-60 py-16" hidden>No listings yet.</div>
+    <div id="empty" class="text-center opacity-60 py-16" data-t="none" hidden>No listings yet.</div>
   </main>
 
   <div id="detail" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4" style="display:none">
@@ -130,14 +133,14 @@ entry: index.html
 
   <div id="post" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4" style="display:none">
     <form id="post-form" class="card bg-base-200 max-w-md w-full"><div class="card-body gap-3">
-      <h3 class="text-lg font-bold">Post a listing</h3>
-      <input id="f-title" class="input input-bordered" placeholder="Title" required />
-      <input id="f-price" class="input input-bordered" placeholder="Price (e.g. 20 €)" />
-      <textarea id="f-desc" class="textarea textarea-bordered" placeholder="Description" rows="3"></textarea>
+      <h3 class="text-lg font-bold" data-t="postTitle">Post a listing</h3>
+      <input id="f-title" class="input input-bordered" data-p="fTitle" required />
+      <input id="f-price" class="input input-bordered" data-p="fPrice" />
+      <textarea id="f-desc" class="textarea textarea-bordered" data-p="fDesc" rows="3"></textarea>
       <input id="f-image" type="file" accept="image/*" class="file-input file-input-bordered" />
       <div class="flex gap-2 justify-end">
-        <button type="button" id="post-cancel" class="btn-ghost px-4">Cancel</button>
-        <button type="submit" id="post-submit" class="btn-primary px-6">Publish</button>
+        <button type="button" id="post-cancel" class="btn-ghost px-4" data-t="cancel">Cancel</button>
+        <button type="submit" id="post-submit" class="btn-primary px-6" data-t="publish">Publish</button>
       </div>
     </div></form>
   </div>
@@ -149,6 +152,42 @@ entry: index.html
     var EXT = '/v1/ext/marketplace';     // rewritten to the scoped instance name on install
     var NS = 'ext:marketplace';          // rewritten too — the shared listings namespace
     var session = null, all = [];
+
+    // The words: en / fi / es. data-t = text, data-p = placeholder.
+    var T = {
+      en: {
+        title: 'Marketplace', search: 'Search…', post: '+ Post', none: 'No listings yet.', postTitle: 'Post a listing',
+        fTitle: 'Title', fPrice: 'Price (e.g. 20 €)', fDesc: 'Description', cancel: 'Cancel', publish: 'Publish',
+        publishing: 'Publishing…', seller: 'Seller: {who}', remove: 'Remove', close: 'Close',
+        removeFailed: 'Could not remove: {why}', publishFailed: 'Could not publish: {why}', postFailed: 'post failed'
+      },
+      fi: {
+        title: 'Kauppapaikka', search: 'Hae…', post: '+ Uusi ilmoitus', none: 'Ilmoituksia ei vielä ole.', postTitle: 'Tee myynti-ilmoitus',
+        fTitle: 'Otsikko', fPrice: 'Hinta (esim. 20 €)', fDesc: 'Kuvaus', cancel: 'Peruuta', publish: 'Julkaise',
+        publishing: 'Julkaistaan…', seller: 'Myyjä: {who}', remove: 'Poista', close: 'Sulje',
+        removeFailed: 'Ilmoitusta ei voitu poistaa: {why}', publishFailed: 'Ilmoitusta ei voitu julkaista: {why}', postFailed: 'tallennus epäonnistui'
+      },
+      es: {
+        title: 'Mercado', search: 'Buscar…', post: '+ Publicar', none: 'Todavía no hay anuncios.', postTitle: 'Publica un anuncio',
+        fTitle: 'Título', fPrice: 'Precio (p. ej., 20 €)', fDesc: 'Descripción', cancel: 'Cancelar', publish: 'Publicar',
+        publishing: 'Publicando…', seller: 'Vende: {who}', remove: 'Eliminar', close: 'Cerrar',
+        removeFailed: 'No se pudo eliminar el anuncio: {why}', publishFailed: 'No se pudo publicar el anuncio: {why}', postFailed: 'no se guardó'
+      }
+    };
+    var LANGS = ['en', 'fi', 'es'];
+    var lang = (navigator.language || 'en').slice(0, 2);
+    if (LANGS.indexOf(lang) === -1) lang = 'en';
+    function nextLang() { return LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; }
+    function t(k, v) { return T[lang][k].replace(/\\{(\\w+)\\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; }); }
+    function words() {
+      document.documentElement.lang = lang;
+      document.title = t('title');
+      document.getElementById('lang').textContent = nextLang().toUpperCase();
+      document.querySelectorAll('[data-t]').forEach(function (e) { e.textContent = t(e.dataset.t); });
+      document.querySelectorAll('[data-p]').forEach(function (e) { e.placeholder = t(e.dataset.p); });
+    }
+    document.getElementById('lang').onclick = function () { lang = nextLang(); words(); };
+    words();
     var gridEl = document.getElementById('grid'), emptyEl = document.getElementById('empty');
 
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -189,10 +228,10 @@ entry: index.html
         '<h2 class="text-xl font-bold">' + esc(it.title) + '</h2>' +
         '<div class="text-primary font-bold text-lg my-1">' + esc(it.price || '') + '</div>' +
         '<p class="whitespace-pre-wrap opacity-90">' + esc(it.desc || '') + '</p>' +
-        '<div class="text-xs opacity-60 mt-3">Seller: ' + esc(it.seller || '') + '</div>' +
+        '<div class="text-xs opacity-60 mt-3">' + esc(t('seller', { who: it.seller || '' })) + '</div>' +
         '<div class="flex justify-between mt-4">' +
-        (mine ? '<button class="btn-danger px-4" id="rm-btn">Remove</button>' : '<span></span>') +
-        '<button class="btn-ghost px-4" onclick="document.getElementById(\\'detail\\').style.display=\\'none\\'">Close</button></div>';
+        (mine ? '<button class="btn-danger px-4" id="rm-btn">' + esc(t('remove')) + '</button>' : '<span></span>') +
+        '<button class="btn-ghost px-4" onclick="document.getElementById(\\'detail\\').style.display=\\'none\\'">' + esc(t('close')) + '</button></div>';
       if (mine) document.getElementById('rm-btn').onclick = function () { removeListing(it.id); };
       show('detail');
     }
@@ -207,14 +246,14 @@ entry: index.html
 
     async function removeListing(id) {
       try { var r = await extCall('remove', { id: id }); if (r && r.data && r.data.ok) { hide('detail'); await load(); } }
-      catch (e) { alert('Could not remove: ' + (e.message || e)); }
+      catch (e) { alert(t('removeFailed', { why: e.message || e })); }
     }
 
     document.getElementById('post-btn').onclick = function () { show('post'); };
     document.getElementById('post-cancel').onclick = function () { hide('post'); };
     document.getElementById('post-form').addEventListener('submit', async function (ev) {
       ev.preventDefault();
-      var btn = document.getElementById('post-submit'); btn.disabled = true; btn.textContent = 'Publishing…';
+      var btn = document.getElementById('post-submit'); btn.disabled = true; btn.textContent = t('publishing');
       try {
         var imageUrl = '';
         var fi = document.getElementById('f-image');
@@ -228,10 +267,10 @@ entry: index.html
           imageUrl: imageUrl
         });
         var d = (r && r.data) || {};
-        if (!d.ok) throw new Error(d.error || 'post failed');
+        if (!d.ok) throw new Error(d.error || t('postFailed'));
         document.getElementById('post-form').reset(); hide('post'); await load();
-      } catch (e) { alert('Could not publish: ' + (e.message || e)); }
-      btn.disabled = false; btn.textContent = 'Publish';
+      } catch (e) { alert(t('publishFailed', { why: e.message || e })); }
+      btn.disabled = false; btn.textContent = t('publish');
     });
 
     var booted = false;

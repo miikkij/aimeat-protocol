@@ -24787,6 +24787,12 @@ paths:
                       proposal: { type: object, nullable: true }
                       history: { type: array, items: { type: object } }
                       dropped: { type: array, items: { type: string }, description: 'What the server dropped from the stored layer because the node now covers it.' }
+                      labelDescriptions:
+                        type: object
+                        description: 'At the node level only. Label id to its description in Finnish and Spanish, for each label whose stored description is still the shipped English text.'
+                        additionalProperties:
+                          type: object
+                          properties: { fi: { type: string }, es: { type: string } }
         '404': { description: "No such organism, or the caller is not a member." }
     put:
       summary: Replace the classification policy at one level
@@ -30375,7 +30381,9 @@ paths:
         authority, defence, export control, legal privilege and trade secrets) with its laws, the
         classification it raises its containers to and what it asks for; each framework (GDPR, NIS2,
         DORA, CRA, EAA, DSA, HIPAA, export control) with its question set and the obligations of each
-        verdict; the label packs; and which scope keeps which document. Needs `compliance:read` of an
+        verdict; the label packs; and which scope keeps which document. Each domain and framework
+        carries `translations`, `{ fi, es }`: a domain's `requires`, and a framework's `note`, `help`,
+        `options` and `obligations`, in Finnish and Spanish. Needs `compliance:read` of an
         agent; no wildcard includes it. Not legal advice, and `note` says so.
       security:
         - BearerAuth: []

@@ -21,6 +21,8 @@
  *   const made = await applyOrganismShape(deps, orgId, owner, TEAM_KIT, 'fi');
  *   const md = teamSkillMarkdown({ lang: 'fi', skillName, teamName, orgId, ws });
  * @version-history
+ *   v1.4.1 - 2026-12-23 - Approved wording: the team hint, the shared workspace's purpose, team type names,
+ *     the context's heading of open matters, and "tiimin taito" for the team skill in Finnish.
  *   v1.4.0 — 2026-12-05 — The onboarding section asks which AI tools the person uses at work, and says what is kept of the answer.
  *   v1.3.0 — 2026-11-15 — The team skill ends with the AI onboarding section (T11, EU AI Act art. 4).
  *   v1.2.0 — 2026-11-15 — A decision may carry where it was shared from, and a record may withdraw a share (T19).
@@ -54,16 +56,16 @@ export const TEAM_KIT: OrganismShape = {
     label: { en: 'Team', fi: 'Tiimi', es: 'Equipo' },
     hint: {
         en: 'A team and each member\'s own AI on the same material.',
-        fi: 'Tiimi ja jokaisen jäsenen oma AI samassa työssä.',
+        fi: 'Tiimi ja jokaisen jäsenen oma tekoäly käyttävät samaa aineistoa.',
         es: 'Un equipo y la IA de cada miembro sobre el mismo material.',
     },
     workspaces: [
         {
             name: { en: 'Shared knowledge', fi: 'Yhteinen tieto', es: 'Conocimiento compartido' },
             purpose: {
-                en: 'What the team knows and what is open. The team context is here.',
-                fi: 'Mitä tiimi tietää ja mikä on auki. Tiimin konteksti on täällä.',
-                es: 'Lo que sabe el equipo y lo que está abierto. El contexto del equipo está aquí.',
+                en: 'What the team knows and what is open. The workspace also holds the team context.',
+                fi: 'Mitä tiimi tietää ja mikä on auki. Työtilassa on myös tiimin konteksti.',
+                es: 'Lo que sabe el equipo y lo que está abierto. El espacio de trabajo también contiene el contexto del equipo.',
             },
             spaces: [
                 { name: 'page', namespace: 'shared.pages', mode: 'document', writeRole: 'member', versioned: true },
@@ -95,8 +97,8 @@ export const TEAM_KIT: OrganismShape = {
             name: { en: 'Waiting for you', fi: 'Odottaa sinua', es: 'Pendiente de ti' },
             purpose: {
                 en: 'What waits for a person: a send, a payment, a delete, an approval, a change to the team skill.',
-                fi: 'Mikä odottaa ihmistä: lähetys, maksu, poisto, hyväksyntä tai muutos tiimiskilliin.',
-                es: 'Lo que espera a una persona: un envío, un pago, un borrado, una aprobación o un cambio en la skill del equipo.',
+                fi: 'Mikä odottaa ihmistä: lähetys, maksu, poisto, hyväksyntä tai muutos tiimin taitoon.',
+                es: 'Lo que espera a una persona: un envío, un pago, una eliminación, una aprobación o un cambio en la skill del equipo.',
             },
             spaces: [
                 { name: 'waiting', namespace: 'shared.waiting', mode: 'records', writeRole: 'member', versioned: true,
@@ -124,13 +126,13 @@ export const TEAM_TYPES: TeamType[] = [
     { id: 'general', label: { en: 'Team', fi: 'Tiimi', es: 'Equipo' }, spaces: [], skillLine: { en: '', fi: '', es: '' } },
     { id: 'leadership', label: { en: 'Management team', fi: 'Johtoryhmä', es: 'Comité de dirección' }, spaces: [],
         skillLine: { en: 'This is a management team: what is prepared here stays here until it is decided, and a decision is shared only with the teams it concerns.', fi: 'Tämä on johtoryhmä: valmisteltava asia pysyy täällä, kunnes se on päätetty, ja päätös jaetaan vain niille tiimeille, joita se koskee.', es: 'Es un comité de dirección: lo que se prepara aquí se queda aquí hasta que se decide, y una decisión se comparte solo con los equipos a los que afecta.' } },
-    { id: 'ai-strategy', label: { en: 'AI strategy group', fi: 'AI-strategiaryhmä', es: 'Grupo de estrategia de IA' },
+    { id: 'ai-strategy', label: { en: 'AI strategy group', fi: 'Tekoälystrategiaryhmä', es: 'Grupo de estrategia de IA' },
         spaces: [recordSpace('ai-use', 'shared.ai-uses', ['name'], { name: str, purpose: str, provider: str, risk: status(['minimal', 'limited', 'high']), owner: str })],
         skillLine: { en: 'This group keeps the register of how the organisation uses AI (space ai-use): every use, its purpose, its provider and its risk class.', fi: 'Tämä ryhmä pitää rekisteriä siitä, miten organisaatio käyttää tekoälyä (tila ai-use): jokainen käyttö, sen tarkoitus, toimittaja ja riskiluokka.', es: 'Este grupo lleva el registro de cómo usa la IA la organización (espacio ai-use): cada uso, su finalidad, su proveedor y su clase de riesgo.' } },
     { id: 'sales', label: { en: 'Sales', fi: 'Myynti', es: 'Ventas' },
         spaces: [recordSpace('customer', 'shared.customers', ['name'], { name: str, contact: str, status: str, notes: str })],
         skillLine: { en: 'Customers are records in the space customer. A draft to a customer always waits for a person.', fi: 'Asiakkaat ovat tietueita tilassa customer. Luonnos asiakkaalle odottaa aina ihmistä.', es: 'Los clientes son registros en el espacio customer. Un borrador para un cliente siempre espera a una persona.' } },
-    { id: 'design', label: { en: 'Design', fi: 'Design', es: 'Diseño' }, spaces: [],
+    { id: 'design', label: { en: 'Design', fi: 'Muotoilu', es: 'Diseño' }, spaces: [],
         skillLine: { en: 'Pictures and large files go to the file store; a page here links them. An approved look is recorded as a decision.', fi: 'Kuvat ja isot tiedostot tallennetaan tiedostovarastoon, ja täällä oleva sivu linkittää ne. Hyväksytty ilme kirjataan päätökseksi.', es: 'Las imágenes y los archivos grandes van al almacén de archivos; una página aquí los enlaza. Un aspecto aprobado se registra como decisión.' } },
     { id: 'software', label: { en: 'Software development', fi: 'Ohjelmistokehitys', es: 'Desarrollo de software' },
         spaces: [recordSpace('incident', 'shared.incidents', ['title'], { title: str, status: status(['open', 'done']), notes: str, owner: str })],
@@ -146,7 +148,7 @@ export const TEAM_TYPES: TeamType[] = [
     { id: 'marketing', label: { en: 'Marketing', fi: 'Markkinointi', es: 'Marketing' },
         spaces: [recordSpace('campaign', 'shared.campaigns', ['title'], { title: str, status: status(['open', 'done']), due: str, notes: str })],
         skillLine: { en: 'Anything made public waits for its owner\'s approval first.', fi: 'Kaikki julkiseksi tehtävä odottaa ensin omistajan hyväksyntää.', es: 'Todo lo que se hace público espera primero la aprobación de su propietario.' } },
-    { id: 'hr', label: { en: 'HR', fi: 'HR', es: 'Recursos humanos' }, spaces: [],
+    { id: 'hr', label: { en: 'HR', fi: 'Henkilöstö', es: 'Recursos humanos' }, spaces: [],
         skillLine: { en: 'Personal data stays here; nothing about a person is written or changed without a person.', fi: 'Henkilötiedot pysyvät täällä. Ihmisestä ei kirjoiteta eikä muuteta mitään ilman ihmistä.', es: 'Los datos personales se quedan aquí; nada sobre una persona se escribe o cambia sin una persona.' } },
     { id: 'finance', label: { en: 'Finance', fi: 'Talous', es: 'Finanzas' }, spaces: [],
         skillLine: { en: 'Every payment waits for a person.', fi: 'Jokainen maksu odottaa ihmistä.', es: 'Cada pago espera a una persona.' } },
@@ -160,7 +162,7 @@ export const TEAM_TYPES: TeamType[] = [
         skillLine: { en: 'People from another company work here; write only what may be shared with them.', fi: 'Täällä työskentelee toisen yrityksen ihmisiä. Kirjoita vain se, minkä saa jakaa heille.', es: 'Aquí trabajan personas de otra empresa; escribe solo lo que se puede compartir con ellas.' } },
     { id: 'board', label: { en: 'Board', fi: 'Hallitus', es: 'Consejo' },
         spaces: [{ name: 'minutes', namespace: 'shared.minutes', mode: 'document', writeRole: 'member', versioned: true }],
-        skillLine: { en: 'Minutes are documents in the space minutes, and are signed with the node\'s signing.', fi: 'Pöytäkirjat ovat dokumentteja tilassa minutes, ja ne allekirjoitetaan sähköisesti.', es: 'Las actas son documentos en el espacio minutes, y se firman electrónicamente.' } },
+        skillLine: { en: 'Minutes are documents in the space minutes, and are signed electronically.', fi: 'Pöytäkirjat ovat dokumentteja tilassa minutes, ja ne allekirjoitetaan sähköisesti.', es: 'Las actas son documentos en el espacio minutes, y se firman electrónicamente.' } },
 ];
 
 export function teamTypeOf(id: unknown): TeamType {
@@ -175,9 +177,9 @@ export function teamKitFor(type: TeamType): OrganismShape {
 }
 
 const CONTEXT_START: Record<TeamLang, (team: string, what: string) => string> = {
-    fi: (team, what) => `# ${team}\n\n${what || 'Kerro tähän, mitä tiimi tekee.'}\n\n## Mikä on nyt auki\n\nEi vielä mitään. Jäsenten AI:t täydentävät tätä työn edetessä.\n`,
-    en: (team, what) => `# ${team}\n\n${what || 'Write here what the team does.'}\n\n## What is open now\n\nNothing yet. The members' AIs add to this as the work goes on.\n`,
-    es: (team, what) => `# ${team}\n\n${what || 'Escribe aquí lo que hace el equipo.'}\n\n## Lo que está abierto ahora\n\nNada todavía. Las IA de los miembros lo completan a medida que avanza el trabajo.\n`,
+    fi: (team, what) => `# ${team}\n\n${what || 'Kerro tähän, mitä tiimi tekee.'}\n\n## Avoimet asiat\n\nEi vielä mitään. Jäsenten tekoälyt täydentävät tätä työn edetessä.\n`,
+    en: (team, what) => `# ${team}\n\n${what || 'Write here what the team does.'}\n\n## Open matters\n\nNothing yet. The members' AIs add to this as the work goes on.\n`,
+    es: (team, what) => `# ${team}\n\n${what || 'Escribe aquí lo que hace el equipo.'}\n\n## Asuntos abiertos\n\nNada todavía. Las IA de los miembros lo completan a medida que avanza el trabajo.\n`,
 };
 
 /** The first text of a team context: the team's name and what the person said the team does. */
@@ -192,7 +194,7 @@ const SKILL_TEXT: Record<TeamLang, (a: SkillArgs) => { description: string; body
         description: `Näin tiimi ${a.teamName} toimii: mihin mikin kirjataan, mikä odottaa ihmistä ja mistä tiimin konteksti löytyy. Lue ennen kuin kirjoitat tiimille.`,
         body: `# Näin tiimi ${a.teamName} toimii
 
-Toimit yhden tiimin jäsenen puolesta. Tiimissä on muitakin ihmisiä, ja heillä on omat AI:nsa, jotka lukevat samaa materiaalia.
+Toimit yhden tiimin jäsenen puolesta. Tiimissä on muitakin ihmisiä, ja heillä on omat tekoälynsä, jotka lukevat samaa materiaalia.
 
 ## Ennen kuin vastaat tiimiä koskevaan asiaan
 
@@ -211,9 +213,9 @@ Tiimin asia kirjataan tiimin työtilaan, ei henkilön omaan muistiin.
 
 Lähettäminen tiimin ulkopuolelle, maksaminen ja poistaminen odottavat aina ihmisen hyväksyntää. Kirjoita luonnos ja kirjaa se Odottaa sinua -tilaan. Älä lähetä, maksa tai poista itse.
 
-## Muutos tähän skilliin
+## Muutos tähän taitoon
 
-Jäsen ei muuta tätä skilliä suoraan. Kirjaa ehdotus Odottaa sinua -tilaan lajilla \`skill-change\`, ja tiimin vetäjä hyväksyy sen.
+Jäsen ei muuta tätä taitoa suoraan. Kirjaa ehdotus Odottaa sinua -tilaan lajilla \`skill-change\`, ja tiimin vetäjä hyväksyy sen.
 `,
     }),
     en: a => ({
@@ -265,7 +267,7 @@ Un asunto del equipo se escribe en los espacios de trabajo del equipo, no en la 
 
 ## Lo que espera a una persona
 
-Enviar fuera del equipo, pagar y borrar siempre esperan la aprobación de una persona. Escribe un borrador y ponlo en Pendiente de ti. No envíes, pagues ni borres por tu cuenta.
+Enviar fuera del equipo, pagar y eliminar siempre esperan la aprobación de una persona. Escribe un borrador y ponlo en Pendiente de ti. No envíes, pagues ni elimines por tu cuenta.
 
 ## Un cambio en esta skill
 
@@ -297,7 +299,7 @@ const ONBOARDING_TEXT: Record<TeamLang, (orgId: string) => string> = {
         + `Never call it without their answer. The record is the organisation's evidence that it saw to the AI literacy of the people who use AI (EU AI Act, article 4).\n`,
     es: orgId => `\n## Introducción al uso de la IA en este equipo\n\nCuando `
         + `aimeat_team_status indique en \`ai_onboarding.you\` que la persona aún no la ha hecho, ofrécesela una vez. `
-        + `Repasa con ella estos puntos de esta guía: para qué usa el equipo la IA, qué hace la IA por su cuenta y qué espera a una persona (un envío, un pago y un borrado esperan la aprobación de un responsable), `
+        + `Repasa con ella estos puntos de esta guía: para qué usa el equipo la IA, qué hace la IA por su cuenta y qué espera a una persona (un envío, un pago y una eliminación esperan la aprobación de un responsable), `
         + `qué ven los demás del equipo y de qué responde la persona: revisa el texto que la IA produjo antes de que siga adelante. `
         + `Después pregúntale si lo ha entendido. Cuando diga que sí con sus propias palabras, llama a aimeat_team_onboarding_done { organism_id: "${orgId}" }. `
         + `Pregúntale también qué herramientas de IA usa en el trabajo. Antes de preguntar, dile qué pasa con la respuesta: cuando aimeat_team_status indica que \`ai_onboarding.tool_names_kept\` es false, el servidor guarda solo que respondió, y los nombres de las herramientas se cuentan en sumas que no nombran a nadie; cuando es true, el responsable del equipo pidió los nombres, y el registro del equipo guarda también qué herramientas nombró. Puede no responder. Si respondió, añade a esa llamada \`ai_tools\` con las herramientas que nombró. `

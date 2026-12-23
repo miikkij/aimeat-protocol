@@ -85,7 +85,7 @@ export async function askBuyerCardAdult(ctx: PaymentContext, buyerGhii: string, 
       why: `You paid ${seller} with a credit card. The payment went through the seller's own card payment account, and only that account says the card was a credit card. If you confirm that you paid with your own card, this server records you as a verified adult, and apps can then show you content meant for adults. If you do not confirm, your adult status stays as it was. Your answer does not change your purchase.`,
       // A fact about the buyer, so the buyer in person allows it; an agent or an app may not (policy.ts).
       in_person: true,
-      labels: { allow: 'I paid with my own card', deny: 'Leave it as it is', key: 'approval_card_adult' },
+      labels: { allow: 'I paid with my own card', deny: 'Leave as is', key: 'approval_card_adult' },
       i18n: { key: 'approval_card_adult', vars: { seller } },
     },
   });

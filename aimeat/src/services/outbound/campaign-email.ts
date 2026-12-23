@@ -68,7 +68,7 @@ export interface CampaignEmailInput {
 const esc = escapeHtml;
 
 const UNSUB: Record<FooterLocale, string> = {
-  fi: 'Et halua näitä viestejä?',
+  fi: 'Etkö halua näitä viestejä?',
   es: '¿No quieres estos mensajes?',
   en: 'Don’t want these messages?',
 };

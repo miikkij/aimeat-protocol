@@ -17,6 +17,7 @@
  * @structure renderPolicyNotSetPage(missing, locale, page)
  * @usage res.status(503).type('text/html').send(renderPolicyNotSetPage(missing, locale, 'privacy'))
  * @version-history
+ *   v1.0.2 — 2026-12-23 — The approved wording of why the page cannot be shown.
  *   v1.0.1 — 2026-12-21 — The content is the page's main region, as on every other page; the nightly
  *     accessibility sweep found none (scripts/a11y-sweep.ts).
  *   v1.0.0 — 2026-10-11 — Moved out of portal.ts and rewritten: the Config page and its labels in
@@ -37,19 +38,19 @@ interface Words {
 const WORDS: Record<Locale, Words> = {
   en: {
     title: { privacy: 'This service has no privacy policy yet', terms: 'This service has no terms of service yet' },
-    why: 'Whoever runs this service has not yet filled in who is responsible for it, so this page cannot be shown. Do not store personal data here until it can.',
+    why: 'Whoever runs this service has not yet filled in who is responsible for it, so this page cannot be shown. Do not store personal data in the service until the page is published.',
     how: '<strong>If you run this service:</strong> sign in to the admin pages, open {config} and fill in the fields below in the section "{group}". The page shows as soon as you save, with no restart.',
     env: 'The same fields can be set as environment variables. The name of each is beside the field.',
   },
   fi: {
     title: { privacy: 'Tällä palvelulla ei ole vielä tietosuojaselostetta', terms: 'Tällä palvelulla ei ole vielä käyttöehtoja' },
-    why: 'Palvelun ylläpitäjä ei ole vielä täyttänyt tietoja siitä, kuka palvelusta vastaa. Siksi tätä sivua ei voi näyttää. Älä tallenna tänne henkilötietoja ennen kuin sivu on paikallaan.',
+    why: 'Palvelun ylläpitäjä ei ole vielä täyttänyt tietoja siitä, kuka palvelusta vastaa. Siksi tätä sivua ei voi näyttää. Älä tallenna palveluun henkilötietoja, ennen kuin sivu on julkaistu.',
     how: '<strong>Jos ylläpidät tätä palvelua:</strong> kirjaudu hallintasivuille, avaa {config} ja täytä alla olevat kentät kohdassa ”{group}”. Sivu näkyy heti, kun tallennat. Uudelleenkäynnistystä ei tarvita.',
     env: 'Samat kentät voi antaa myös ympäristömuuttujina. Muuttujan nimi on kentän vieressä.',
   },
   es: {
     title: { privacy: 'Este servicio aún no tiene política de privacidad', terms: 'Este servicio aún no tiene condiciones de uso' },
-    why: 'Quien gestiona este servicio aún no ha indicado quién responde de él, así que esta página no se puede mostrar. No guardes datos personales aquí hasta que se pueda.',
+    why: 'Quien gestiona este servicio aún no ha indicado quién responde de él, así que esta página no se puede mostrar. No guardes datos personales en el servicio hasta que la página esté publicada.',
     how: '<strong>Si gestionas este servicio:</strong> inicia sesión en las páginas de administración, abre {config} y rellena los campos de abajo en la sección «{group}». La página se muestra en cuanto guardas, sin reiniciar.',
     env: 'Los mismos campos se pueden dar como variables de entorno. El nombre de cada una está junto al campo.',
   },

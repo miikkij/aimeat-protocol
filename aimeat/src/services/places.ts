@@ -88,9 +88,9 @@ function startText(base: string): string {
         '# Where things are: Settings & Controls',
         '',
         'When the person asks where something is on this AIMEAT\'s own pages, answer with the link to the place. Name the place in the person\'s language: the Finnish and Spanish names follow the English one, and the menu shows the name in the language the person chose.',
-        `A section of a page has its own link: add \`&section=<id>\` to the page's link (${base}/v1/profile?tab=agents&section=agp-connect opens the Agents page at "Connect the AI you already use").`,
+        `A section of a page has its own link: add \`&section=<id>\` to the page's link (${base}/v1/profile?tab=agents&section=agp-connect opens the Agents page at "Connect your AI").`,
         'Every signed-in owner has these pages. The admin pages, which only the operator of this AIMEAT opens, are the part `places/admin`.',
-        'On the page itself, the field "Find a place" at the top of the menu finds the same places by name or by another word; the / key moves into it.',
+        'On the page itself, the field "Search the menu" at the top of the menu finds the same places by name or by another word; the / key moves into it.',
         sideText('settings', base),
     ].join('\n');
 }

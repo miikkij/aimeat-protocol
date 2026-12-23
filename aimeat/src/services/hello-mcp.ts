@@ -30,6 +30,7 @@
  *   v1.1.0 — 2026-08-04 — Instruction block gates saving on the user's ask or approval and states
  *     that in-conversation instructions override the block. A persistent "write results there"
  *     read as a standing order to auto-save mid-conversation, over the user's protests.
+ *   v1.1.1 — 2026-12-23 — The three placement texts in Spanish; the block itself stays English there.
  */
 import type { AimeatConfig } from '../config.js';
 
@@ -266,7 +267,11 @@ export function buildInstructionBlocks(
             agentsMd: 'Projektin juureen tiedostoon AGENTS.md. Codex, Cursor ja muut agenttityökalut lukevat sen.',
             chatInstructions: 'AI-chatin asetuksiin, instructions- tai custom instructions -kenttään. Koskee kaikkia keskusteluja, ei vain yhtä projektia.',
         }
-        : {
+        : opts.lang === 'es' ? {
+            claudeMd: 'En el archivo CLAUDE.md, en la raíz de tu proyecto. Claude Code lo lee en cada sesión.',
+            agentsMd: 'En el archivo AGENTS.md, en la raíz de tu proyecto. Codex, Cursor y otras herramientas de agentes lo leen.',
+            chatInstructions: 'En la configuración de tu chat de IA, en el campo de instrucciones o instrucciones personalizadas. Se aplica a todas las conversaciones, no solo a un proyecto.',
+        } : {
             claudeMd: 'Into CLAUDE.md at the root of your project. Claude Code reads it every session.',
             agentsMd: 'Into AGENTS.md at the root of your project. Codex, Cursor and other agent tools read it.',
             chatInstructions: 'Into your AI chat settings, the instructions or custom instructions field. It applies to every conversation, not just one project.',

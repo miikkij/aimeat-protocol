@@ -516,7 +516,7 @@ changed after you fetched it says so.
    offer and tool through the app's adapters). The app plans, routes and runs; these draw.
    An app's own manual is \`handbook({ title, chapters, mode: 'side'|'dialog' })\`: a table of
    contents, one chapter at a time, a search, every word as a string or \`{ en, fi, es }\`, and on a
-   chapter with a \`target\` a "Show me" that marks that place in the app (\`onGo\` lets the app bring
+   chapter with a \`target\` a "Show on screen" that marks that place in the app (\`onGo\` lets the app bring
    it on screen first). It also collects every element with \`data-ak-help="<id>"\` with
    \`data-ak-help-title\` and \`data-ak-help-text\`, so help written on the control is a chapter that
    points at it. \`app({ help: book })\` puts its button in the header. A guided tour (on a yes) is the

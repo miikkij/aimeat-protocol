@@ -13,6 +13,7 @@
  * @structure zod schemas · sendErr mapper · outboundRouter
  * @usage app.use(outboundRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-23 — The unsubscribe page says the same in Spanish too.
  *   2026-10-16 — POST /v1/outbound/unsubscribe: the RFC 8058 one-click opt-out a mail program posts to
  *     the List-Unsubscribe address. GET /v1/outbound/sender: the footer's sender record, validated. The
  *     send takes locale, image_url and image_alt.
@@ -480,11 +481,12 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
       emitChange('outbound', contact.ownerGhii);
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send('<!doctype html><html lang="fi"><head><meta charset="utf-8"><title>Tilaus peruttu</title></head>'
+    res.send('<!doctype html><html lang="fi"><head><meta charset="utf-8"><title>Tilaus peruttu / Unsubscribed / Suscripción cancelada</title></head>'
       + '<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">'
-      + '<h1>Tilaus peruttu / Unsubscribed</h1>'
+      + '<h1>Tilaus peruttu / <span lang="en">Unsubscribed</span> / <span lang="es">Suscripción cancelada</span></h1>'
       + '<p>Et saa enää markkinointiviestejä tältä lähettäjältä. Laskut ja tilausvahvistukset toimitetaan edelleen.</p>'
-      + '<p>You will no longer receive marketing messages from this sender. Invoices and order confirmations are still delivered.</p>'
+      + '<p lang="en">You will no longer receive marketing messages from this sender. Invoices and order confirmations are still delivered.</p>'
+      + '<p lang="es">Ya no recibirás mensajes de marketing de este remitente. Las facturas y las confirmaciones de pedido se siguen enviando.</p>'
       + '</body></html>');
   });
 

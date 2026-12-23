@@ -23,6 +23,7 @@
  * @structure SendKind · SendRequest · listSendRequests · fileSendRequest · clearSendRequest
  * @usage if (!by.inPerson && (await readFinanceSettings(storage, owner)).sendWaitsForOwner) await fileSendRequest(...)
  * @version-history
+ *   v2.0.1 — 2026-12-23 — The owner's notification is written in their language.
  *   v2.0.0 — 2026-12-06 — Quotes too: a request names its kind, and a quote's waiting send moved here
  *     from its row. The settings moved to finance-settings.ts.
  *   v1.1.0 — 2026-12-06 — The setting is `sendWaitsForOwner`, off by default: an agent's send goes out
@@ -34,8 +35,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvoiceDeliveryMethod } from '../../models/finance-schemas.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { notify } from '../notify.js';
-import { logger } from '../../utils/logger.js';
+import type { Locale } from '../../i18n.js';
+import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 
 const REQUESTS_KEY = 'finance.send-requests';
 
@@ -85,6 +86,27 @@ function euros(minor: number): string {
 /** What a request names of its draft: enough for the owner's notification. */
 export interface SendSubject { kind: SendKind; id: string; buyerName: string; totalGrossMinor: number; title?: string }
 
+/** How an invoice is to go out, as the notification says it. */
+const SEND_WAYS: Record<'finvoice' | 'email' | 'manual', Record<Locale, string>> = {
+  finvoice: { en: 'as an e-invoice', fi: 'verkkolaskuna', es: 'como factura electrónica' },
+  email: { en: 'by email', fi: 'sähköpostilla', es: 'por correo electrónico' },
+  manual: { en: 'as delivered by you', fi: 'niin, että toimitat sen itse', es: 'para que tú la entregues' },
+};
+
+/** The owner's notification of a waiting send, with the names the Profit & loss page has in each language. */
+export const SEND_NOTICES: Record<SendKind, NoticeText> = {
+  invoice: {
+    en: { title: 'An invoice waits for your approval: {buyer}, {sum}', body: '{who} asks to send this invoice {how}. Open Profit & loss, Invoices, to send it or to decline.' },
+    fi: { title: 'Lasku odottaa hyväksyntääsi: {buyer}, {sum}', body: '{who} pyytää lupaa lähettää laskun {how}. Avaa Tuloslaskelma-sivun kohta Laskut, ja lähetä lasku tai hylkää pyyntö.' },
+    es: { title: 'Una factura espera tu aprobación: {buyer}, {sum}', body: '{who} pide permiso para enviar esta factura {how}. Abre Pérdidas y ganancias, Facturas, para enviarla o rechazar la solicitud.' },
+  },
+  quote: {
+    en: { title: 'A quote waits for your approval: {buyer}, {sum}', body: '{who} asks to send the quote "{title}" to {buyer}. Open Profit & loss, Quotes, to send it or to decline.' },
+    fi: { title: 'Tarjous odottaa hyväksyntääsi: {buyer}, {sum}', body: '{who} pyytää lupaa lähettää tarjouksen "{title}". Vastaanottaja on {buyer}. Avaa Tuloslaskelma-sivun kohta Tarjoukset, ja lähetä tarjous tai hylkää pyyntö.' },
+    es: { title: 'Un presupuesto espera tu aprobación: {buyer}, {sum}', body: '{who} pide permiso para enviar el presupuesto "{title}" a {buyer}. Abre Pérdidas y ganancias, Presupuestos, para enviarlo o rechazar la solicitud.' },
+  },
+};
+
 /** File (or replace) the request to send this draft, and tell the owner. */
 export async function fileSendRequest(
   deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, subject: SendSubject,
@@ -98,17 +120,15 @@ export async function fileSendRequest(
     requestedBy, requestedAt: new Date().toISOString(),
   };
   await updateRecord(deps.storage, ownerGhii, REQUESTS_KEY, parseRequests, (cur) => ({ ...cur, [keyOf(subject.kind, subject.id)]: request }), { tag: 'finance' });
-  await notify(deps.storage, ownerGhii, subject.kind === 'invoice' ? {
-    type: 'finance_send_request',
-    title: `An invoice waits for your approval: ${subject.buyerName}, ${euros(subject.totalGrossMinor)}`,
-    body: `${requestedBy} asks to send this invoice ${asked.deliveryMethod === 'finvoice' ? 'as an e-invoice' : asked.deliveryMethod === 'email' ? 'by email' : 'as delivered by you'}. Open Profit & loss, Invoices, to send it or to decline.`,
-    link: '/v1/profile?tab=pnl#pnl-invoices',
-  } : {
-    type: 'finance_send_request',
-    title: `A quote waits for your approval: ${subject.buyerName}, ${euros(subject.totalGrossMinor)}`,
-    body: `${requestedBy} asks to send the quote "${subject.title ?? ''}" to ${subject.buyerName}. Open Profit & loss, Quotes, to send it or to decline.`,
-    link: '/v1/profile?tab=pnl#pnl-quotes',
-  }).catch((e: Error) => { logger.warn(`[finance] the send request of ${subject.kind} ${subject.id} was filed, and the owner was not told: ${e.message}`); });
+  await sendLocalizedNotice(
+    deps.storage, ownerGhii,
+    { type: 'finance_send_request', link: `/v1/profile?tab=pnl#pnl-${subject.kind === 'invoice' ? 'invoices' : 'quotes'}` },
+    SEND_NOTICES[subject.kind],
+    {
+      buyer: subject.buyerName, sum: euros(subject.totalGrossMinor), who: requestedBy, title: subject.title ?? '',
+      how: SEND_WAYS[asked.deliveryMethod === 'finvoice' || asked.deliveryMethod === 'email' ? asked.deliveryMethod : 'manual'],
+    },
+  );
   return request;
 }
 

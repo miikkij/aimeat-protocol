@@ -44,6 +44,7 @@
  *   (aliases, resolveAiClient, decideBranch, the question options) is in ai-tool-branch.ts.
  * @usage import { buildAiToolSetup } from './tool-setup.js';
  * @version-history
+ *   v1.12.1 — 2026-12-23 — The approved wording: connect, client program and transport in Finnish, server URL in English.
  *   v1.12.0 — 2026-12-13 — Spanish (?lang=es): a Spanish page showed the agent card's connect panel
  *     in English. The Spanish words are in tool-setup.es.ts, keyed by the English text.
  *   v1.11.3 — 2026-12-02 — Claude's plan line says to use Pro or higher, not that a free account is
@@ -208,7 +209,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
         label: 'Name',
         value: 'AIMEAT',
         note: s(l, 'Free text. It is only the label you will see in the connector list.',
-            'Vapaa teksti. Se on vain nimi jonka näet konnektorilistassa.'),
+            'Vapaa teksti. Se on vain nimi, jonka näet konnektorilistassa.'),
     });
     /**
      * The short way in for one client. The shapes and the link format live in mcp-install.ts, which
@@ -235,7 +236,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     ? s(l, 'Double-click the file: it runs the one command and waits for a key so you can read the result.',
                         'Kaksoisklikkaa tiedostoa: se ajaa yhden komennon ja odottaa näppäintä, jotta ehdit lukea tuloksen.')
                     : s(l, 'Double-click the file. If the Mac refuses a downloaded script, right-click it and choose Open, once.',
-                        'Kaksoisklikkaa tiedostoa. Jos Mac ei suostu avaamaan ladattua skriptiä, klikkaa sitä hiiren oikealla ja valitse Open, kerran.'),
+                        'Kaksoisklikkaa tiedostoa. Jos Mac ei suostu avaamaan ladattua skriptiä, klikkaa sitä hiiren oikealla ja valitse kerran Open.'),
             }];
         });
         return {
@@ -264,7 +265,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
         label: 'Advanced settings: OAuth Client ID / Client Secret',
         value: '',
         note: s(l, 'Leave both empty. This server registers the client automatically (RFC 7591), so there is nothing to paste. If the dialog asks instead which OAuth client to use, keep the default (Use Claude’s published identity) or choose Register automatically: both work here.',
-            'Jätä molemmat tyhjiksi. Tämä palvelin rekisteröi asiakkaan automaattisesti (RFC 7591), joten liitettävää ei ole. Jos ikkuna kysyy sen sijaan, mitä OAuth-asiakasta käytetään, pidä oletus (Use Claude’s published identity) tai valitse Register automatically: kumpikin toimii tässä.'),
+            'Jätä molemmat tyhjiksi. Tämä palvelin rekisteröi asiakasohjelman automaattisesti (RFC 7591), joten liitettävää ei ole. Jos ikkuna kysyy sen sijaan, mitä OAuth-asiakasohjelmaa käytetään, pidä oletus (Use Claude’s published identity) tai valitse Register automatically: kumpikin toimii tässä.'),
     });
 
     return [
@@ -289,9 +290,9 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 ],
                 params: [nameParam(), { label: 'Remote MCP server URL', value: mcpUrl }, oauthParam()],
                 plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold one custom connector, but its limits run out in real work, so use Pro or a higher plan. On Team and Enterprise an owner adds it under Organization settings > Connectors > Add > Custom > Web, and until they do, you cannot. This server must be reachable from the public internet.',
-                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä, joten käytä Pro-tasoa tai ylempää. Team- ja Enterprise-tileillä omistaja lisää sen kohdassa Organization settings > Connectors > Add > Custom > Web, ja ennen sitä sinä et voi. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
+                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla yksi oma konnektori, mutta sen käyttörajat eivät riitä varsinaiseen työhön, joten käytä Pro-tasoa tai ylempää. Team- ja Enterprise-tileillä omistaja lisää sen kohdassa Organization settings > Connectors > Add > Custom > Web, ja ennen sitä et voi lisätä sitä itse. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
-                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`,
+                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla yhdistäminen ja ensimmäiset keskustelut onnistuvat kerralla.`,
                     `Elige ${MODEL.claude} o uno mejor en el menú de modelos, con el razonamiento activado (en los modelos más nuevos siempre está activado). Con un modelo potente, la conexión y las primeras conversaciones salen bien al primer intento.`),
             },
             instructions: {
@@ -312,15 +313,15 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     s(l, 'Fill the fields with the values below and click Add.',
                         'Täytä kentät alla olevilla arvoilla ja klikkaa Add.'),
                     s(l, 'A browser tab opens for sign-in. Sign in to this server with your own account and approve the access it asks for.',
-                        'Selaimeen avautuu välilehti kirjautumista varten. Kirjaudu tälle palvelimelle omalla tililläsi ja hyväksy pyydetty pääsy.'),
+                        'Selaimeen avautuu välilehti kirjautumista varten. Kirjaudu tälle palvelimelle omalla tililläsi ja hyväksy pyydetyt käyttöoikeudet.'),
                     s(l, 'Start a NEW conversation. A chat that was already open does not get the tools.',
-                        'Aloita UUSI keskustelu. Jo auki ollut chat ei saa työkaluja.'),
+                        'Aloita UUSI keskustelu. Jo avoinna olleessa keskustelussa työkalut eivät ole käytettävissä.'),
                 ],
                 params: [nameParam(), { label: 'Remote MCP server URL', value: mcpUrl }, oauthParam()],
                 plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold exactly one custom connector, but its limits run out in real work, so use Pro or a higher plan.',
-                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla tasan yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä, joten käytä Pro-tasoa tai ylempää.'),
+                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla tasan yksi oma konnektori, mutta sen käyttörajat eivät riitä varsinaiseen työhön, joten käytä Pro-tasoa tai ylempää.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
-                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`,
+                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla yhdistäminen ja ensimmäiset keskustelut onnistuvat kerralla.`,
                     `Elige ${MODEL.claude} o uno mejor en el menú de modelos, con el razonamiento activado (en los modelos más nuevos siempre está activado). Con un modelo potente, la conexión y las primeras conversaciones salen bien al primer intento.`),
             },
             instructions: {
@@ -336,26 +337,26 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 docs: 'https://code.claude.com/docs/en/mcp',
                 steps: [
                     s(l, 'Run the command below in a terminal. Add -s user to make it available in all your projects; without it the server is added for the current project only.',
-                        'Aja alla oleva komento terminaalissa. Lisää -s user jos haluat sen kaikkiin projekteihisi; ilman sitä palvelin lisätään vain nykyiseen projektiin.'),
+                        'Aja alla oleva komento terminaalissa. Lisää -s user, jos haluat sen kaikkiin projekteihisi; ilman sitä palvelin lisätään vain nykyiseen projektiin.'),
                     s(l, 'Run claude mcp list. The server should show as Connected. Needs authentication means the sign-in has not been completed yet.',
-                        'Aja claude mcp list. Palvelimen pitäisi näkyä tilassa Connected. Needs authentication tarkoittaa että kirjautumista ei ole viety loppuun.'),
+                        'Aja claude mcp list. Palvelimen pitäisi näkyä tilassa Connected. Needs authentication tarkoittaa, että kirjautumista ei ole viety loppuun.'),
                     s(l, 'Inside Claude Code, type /mcp to see the server and its tool count.',
                         'Claude Coden sisällä kirjoita /mcp, niin näet palvelimen ja sen työkalujen määrän.'),
                 ],
                 command: `claude mcp add --transport http aimeat ${mcpUrl}`,
                 install: install('claude-code',
                     s(l, 'Save it as .mcp.json at the root of a project. Claude Code offers the server to whoever opens that project, and it can be committed: there is nothing private in it.',
-                        'Tallenna se nimellä .mcp.json projektin juureen. Claude Code tarjoaa palvelinta jokaiselle joka avaa projektin, ja tiedoston voi committoida: siinä ei ole mitään yksityistä.')),
+                        'Tallenna se nimellä .mcp.json projektin juureen. Claude Code tarjoaa palvelinta jokaiselle, joka avaa projektin, ja tiedoston voi viedä versionhallintaan: siinä ei ole mitään yksityistä.')),
                 params: [
                     {
                         label: '--transport', value: 'http',
                         note: s(l, 'Streamable HTTP. In JSON config the same transport is also spelled streamable-http.',
-                            'Streamable HTTP. JSON-konfiguraatiossa sama kuljetus kirjoitetaan myös muodossa streamable-http.'),
+                            'Streamable HTTP. JSON-konfiguraatiossa sama siirtotapa kirjoitetaan myös muodossa streamable-http.'),
                     },
                     {
                         label: s(l, 'Server name', 'Palvelimen nimi'), value: 'aimeat',
                         note: s(l, 'Your own choice. It is the name you will see in /mcp.',
-                            'Oma valintasi. Se on nimi jonka näet /mcp-listassa.'),
+                            'Oma valintasi. Se on nimi, jonka näet /mcp-listassa.'),
                     },
                     { label: 'URL', value: mcpUrl },
                     {
@@ -380,13 +381,13 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     s(l, 'Open ChatGPT in a browser. The desktop and mobile apps cannot do this.',
                         'Avaa ChatGPT selaimessa. Työpöytä- ja mobiilisovellukset eivät tähän pysty.'),
                     s(l, 'Go to chatgpt.com/plugins, click + and choose Add custom MCP server. On Business, Enterprise and Edu you can also start from Settings > Apps > Advanced settings: turn Developer mode on, then Apps > Create.',
-                        'Mene osoitteeseen chatgpt.com/plugins, klikkaa + ja valitse Add custom MCP server. Business-, Enterprise- ja Edu-tileillä reitti voi olla myös Settings > Apps > Advanced settings: kytke Developer mode päälle ja valitse sitten Apps > Create.'),
+                        'Mene osoitteeseen chatgpt.com/plugins, klikkaa + ja valitse Add custom MCP server. Business-, Enterprise- ja Edu-tileillä voit aloittaa myös kohdasta Settings > Apps > Advanced settings: kytke Developer mode päälle ja valitse sitten Apps > Create.'),
                     s(l, 'Fill the fields with the values below and choose OAuth as the authentication. The URL must end in /v1/mcp; without the path it will not connect.',
-                        'Täytä kentät alla olevilla arvoilla ja valitse tunnistautumiseksi OAuth. Osoitteen pitää päättyä /v1/mcp; ilman polkua se ei yhdistä.'),
+                        'Täytä kentät alla olevilla arvoilla ja valitse tunnistautumiseksi OAuth. Osoitteen pitää päättyä merkkijonoon /v1/mcp. Ilman polkua yhteys ei toimi.'),
                     s(l, 'Confirm with I understand and want to continue, then Create as a plugin, and complete the sign-in.',
                         'Vahvista valinnalla I understand and want to continue, valitse sitten Create as a plugin ja vie kirjautuminen loppuun.'),
                     s(l, 'Start a new conversation and call it with @AIMEAT.',
-                        'Aloita uusi keskustelu ja kutsu se kirjoittamalla @AIMEAT.'),
+                        'Aloita uusi keskustelu ja kutsu AIMEATia kirjoittamalla @AIMEAT.'),
                 ],
                 params: [
                     { label: 'Name', value: 'AIMEAT' },
@@ -394,21 +395,21 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     {
                         label: 'Authentication', value: 'OAuth',
                         note: s(l, 'This server registers the client itself (RFC 7591), so there is no client ID or secret to paste.',
-                            'Tämä palvelin rekisteröi asiakkaan itse (RFC 7591), joten asiakastunnusta tai salaisuutta ei tarvitse liittää.'),
+                            'Tämä palvelin rekisteröi asiakasohjelman itse (RFC 7591), joten Client ID- tai Client Secret -arvoa ei tarvitse liittää.'),
                     },
                 ],
                 capability: 'plan-dependent',
                 plans: s(l, 'Business, Enterprise and Edu: read and write tools (OpenAI calls it a beta). Pro: tools that only read. OpenAI’s pages do not say whether Plus or the free tier can add one. Browser only, not in the apps.',
                     'Business, Enterprise ja Edu: luku- ja kirjoitustyökalut (OpenAI kutsuu sitä betaksi). Pro: vain lukevat työkalut. OpenAI:n sivut eivät kerro, voiko Plus- tai ilmaisella tasolla lisätä palvelimen. Vain selaimessa, ei sovelluksissa.'),
                 warn: s(l, 'OpenAI marks a custom MCP server as being for people who understand the risk: a server can carry tools that write as well as read. Their own warning is worth reading before you confirm it.',
-                    'OpenAI merkitsee oman MCP-palvelimen niille, jotka ymmärtävät riskin: palvelimella voi olla myös kirjoittavia työkaluja. Heidän oma varoituksensa kannattaa lukea ennen kuin vahvistat sen.'),
+                    'OpenAI:n mukaan oma MCP-palvelin on tarkoitettu niille, jotka ymmärtävät riskin: palvelimella voi olla myös kirjoittavia työkaluja. Lue OpenAI:n varoitus, ennen kuin vahvistat lisäyksen.'),
                 note: s(l, `Use ${MODEL.chatgpt} at the High thinking level or above. A strong model makes the setup and the first conversations go right the first time.`,
-                    `Käytä mallia ${MODEL.chatgpt} ajattelutasolla High tai korkeammalla. Vahva malli vie kytkennän ja ensimmäiset keskustelut kerralla oikein.`,
+                    `Käytä mallia ${MODEL.chatgpt} ajattelutasolla High tai korkeammalla. Vahvalla mallilla yhdistäminen ja ensimmäiset keskustelut onnistuvat kerralla.`,
                     `Usa ${MODEL.chatgpt} con el nivel de razonamiento High o superior. Con un modelo potente, la configuración y las primeras conversaciones salen bien al primer intento.`),
             },
             instructions: {
                 where: s(l, 'Settings > Personalization > Custom instructions, in the field for what ChatGPT should know about you.',
-                    'Settings > Personalization > Custom instructions, kenttään jossa kysytään mitä ChatGPT:n tulisi tietää sinusta.'),
+                    'Settings > Personalization > Custom instructions, kenttään, jossa kysytään, mitä ChatGPT:n tulisi tietää sinusta.'),
             },
         },
         {
@@ -422,7 +423,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     s(l, 'Sign in if the browser asks, approve, and leave the terminal running until it reports the login. If the browser opens nothing, run codex mcp login aimeat.',
                         'Kirjaudu, jos selain pyytää, hyväksy ja jätä terminaali käyntiin, kunnes se kertoo kirjautumisen onnistuneen. Jos selain ei avaudu, aja codex mcp login aimeat.'),
                     s(l, 'Run codex mcp list and check that the server is listed.',
-                        'Aja codex mcp list ja tarkista että palvelin on listalla.'),
+                        'Aja codex mcp list ja tarkista, että palvelin on listalla.'),
                 ],
                 troubleshooting: [
                     s(l, 'The browser says it cannot reach 127.0.0.1: the command stopped before you approved. Nothing is lost. Run codex mcp login aimeat again and leave it running.',
@@ -447,8 +448,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     'Codex CLI, editorin Codex-laajennus ja ChatGPT:n työpöytäsovellus käyttävät samaa konfiguraatiota, joten palvelin lisätään kerran kaikille kolmelle.'),
             },
             instructions: {
-                where: s(l, 'AGENTS.md at the root of the project. Codex reads it before it starts working, and it travels with the repository.',
-                    'AGENTS.md projektin juuressa. Codex lukee sen ennen kuin aloittaa työn, ja se kulkee repositorion mukana.'),
+                where: s(l, 'AGENTS.md at the root of the project. Codex reads it before it starts working, and it is part of the repository.',
+                    'AGENTS.md projektin juuressa. Codex lukee sen, ennen kuin aloittaa työn, ja tiedosto on osa repositoriota.'),
                 docs: 'https://developers.openai.com/codex/concepts/customization',
             },
         },
@@ -459,20 +460,20 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 docs: 'https://cursor.com/docs/mcp',
                 steps: [
                     s(l, 'Use the one-click install button on this server’s connect page: it opens Cursor and pre-fills everything.',
-                        'Käytä tämän palvelimen connect-sivun yhden klikkauksen asennusnappia: se avaa Cursorin ja täyttää kaiken valmiiksi.'),
+                        'Paina asennuspainiketta tämän palvelimen yhdistämissivulla: painike avaa Cursorin ja täyttää tiedot valmiiksi.'),
                     s(l, 'Cursor asks for confirmation. Accept it, and complete the sign-in in the browser.',
                         'Cursor pyytää vahvistuksen. Hyväksy se ja vie kirjautuminen loppuun selaimessa.'),
                     s(l, 'By hand instead: open the Customize page in the sidebar and add an MCP server with the values below, or save the file below as mcp.json.',
-                        'Käsin sen sijaan: avaa sivupalkista Customize-sivu ja lisää MCP-palvelin alla olevilla arvoilla, tai tallenna alla oleva tiedosto nimellä mcp.json.'),
+                        'Jos teet asennuksen käsin, avaa sivupalkista Customize-sivu ja lisää MCP-palvelin alla olevilla arvoilla, tai tallenna alla oleva tiedosto nimellä mcp.json.'),
                 ],
                 install: install('cursor',
                     s(l, 'Save it as mcp.json in the .cursor folder of your home directory, or in .cursor inside a project to keep it to that project.',
-                        'Tallenna se nimellä mcp.json kotihakemistosi .cursor-kansioon, tai projektin .cursor-kansioon jos haluat sen vain siihen projektiin.'),
+                        'Tallenna se nimellä mcp.json kotihakemistosi .cursor-kansioon, tai projektin .cursor-kansioon, jos haluat sen vain siihen projektiin.'),
                     s(l, 'Add to Cursor', 'Lisää Cursoriin')),
                 params: [
                     { label: s(l, 'Server name', 'Palvelimen nimi'), value: 'aimeat' },
                     {
-                        label: s(l, 'Transport', 'Kuljetus'), value: 'HTTP',
+                        label: s(l, 'Transport', 'Siirtotapa'), value: 'HTTP',
                         note: s(l, 'Streamable HTTP. Cursor also takes SSE and stdio; this server speaks HTTP.',
                             'Streamable HTTP. Cursor tukee myös SSE:tä ja stdiota; tämä palvelin käyttää HTTP:tä.'),
                     },
@@ -484,7 +485,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             },
             instructions: {
                 where: s(l, 'AGENTS.md at the root of the project, or Cursor Settings > Rules for a rule that applies to every project.',
-                    'AGENTS.md projektin juuressa, tai Cursor Settings > Rules jos haluat säännön joka koskee kaikkia projekteja.'),
+                    'AGENTS.md projektin juuressa, tai Cursor Settings > Rules, jos haluat säännön, joka koskee kaikkia projekteja.'),
             },
         },
         {
@@ -528,20 +529,20 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             mcp: {
                 docs: 'https://goose-docs.ai/docs/getting-started/using-extensions',
                 steps: [
-                    s(l, 'Let this server write the configuration for you: run `aimeat connect client goose --url <node URL> --owner <your handle>`. It adds the extension and keeps your token out of the file.',
-                        'Anna tämän palvelimen kirjoittaa konfiguraatio puolestasi: aja `aimeat connect client goose --url <palvelimen osoite> --owner <tunnuksesi>`. Se lisää laajennuksen ja pitää tokenin poissa tiedostosta.'),
+                    s(l, 'Let this server write the configuration for you: run `aimeat connect client goose --url <server URL> --owner <your handle>`. It adds the extension and keeps your token out of the file.',
+                        'Anna tämän palvelimen kirjoittaa konfiguraatio puolestasi: aja `aimeat connect client goose --url <palvelimen osoite> --owner <käyttäjätunnuksesi>`. Se lisää laajennuksen ja pitää käyttöavaimesi poissa tiedostosta.'),
                     s(l, 'By hand instead: open the goose config file below and add an extension of type streamable_http with the values here.',
-                        'Käsin sen sijaan: avaa alla oleva goose-konfiguraatiotiedosto ja lisää siihen laajennus, jonka tyyppi on streamable_http, alla olevilla arvoilla.'),
+                        'Jos teet asennuksen käsin, avaa alla oleva goose-konfiguraatiotiedosto ja lisää siihen laajennus, jonka tyyppi on streamable_http, alla olevilla arvoilla.'),
                     s(l, 'Start a session with `goose session` and ask it what AIMEAT tools it can see.',
                         'Käynnistä istunto komennolla `goose session` ja kysy siltä, mitkä AIMEAT-työkalut se näkee.'),
                 ],
-                command: 'aimeat connect client goose --url <node URL> --owner <your handle>',
+                command: 'aimeat connect client goose --url <server URL> --owner <your handle>',
                 params: [
                     { label: s(l, 'Extension name', 'Laajennuksen nimi'), value: 'aimeat' },
                     {
                         label: s(l, 'Type', 'Tyyppi'), value: 'streamable_http',
                         note: s(l, 'goose calls HTTP transport streamable_http. SSE is a different, older setting and does not work here.',
-                            'goose kutsuu HTTP-kuljetusta nimellä streamable_http. SSE on eri ja vanhempi asetus, eikä se toimi tässä.'),
+                            'goose kutsuu HTTP-siirtotapaa nimellä streamable_http. SSE on eri ja vanhempi asetus, eikä se toimi tässä.'),
                     },
                     { label: 'URL', value: mcpUrl },
                     {
@@ -552,7 +553,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     },
                 ],
                 note: s(l, 'Point goose at a strong reasoning model. DeepSeek v4 0813 via OpenRouter is a good pick, with reasoning enabled.',
-                    'Osoita goose vahvaan päättelymalliin. Hyvä valinta on DeepSeek v4 0813 OpenRouterin kautta, päättely päällä.'),
+                    'Valitse gooseen vahva päättelymalli. Hyvä vaihtoehto on DeepSeek v4 0813 OpenRouterin kautta, päättely päällä.'),
             },
             instructions: {
                 where: s(l, '.goosehints at the root of the project, which goose reads at the start of every session there. For something that should apply everywhere, use a recipe instead.',
@@ -576,9 +577,9 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 ],
                 capability: 'yes',
                 plans: s(l, 'Every Grok user. On Business and Enterprise, an admin adds the connector first. The server also has to be reachable from the public internet, so a server on localhost will not work here.',
-                    'Kaikilla Grokin käyttäjillä. Business- ja Enterprise-tasoilla ylläpitäjä lisää liittimen ensin. Palvelimen pitää lisäksi olla saavutettavissa julkisesta internetistä, joten localhostilla ajettava palvelin ei toimi tässä.'),
-                note: s(l, 'Pick Grok’s strongest model, with reasoning on. The cheap default model is where the setup goes wrong.',
-                    'Valitse Grokin vahvin malli, päättely päällä. Halpa oletusmalli on se, jossa kytkentä menee pieleen.'),
+                    'Kaikilla Grokin käyttäjillä. Business- ja Enterprise-tasoilla ylläpitäjä lisää konnektorin ensin. Palvelimen pitää lisäksi olla saavutettavissa julkisesta internetistä, joten localhostilla ajettava palvelin ei toimi tässä.'),
+                note: s(l, 'Pick Grok’s strongest model, with reasoning on. The setup fails on the cheap default model.',
+                    'Valitse Grokin vahvin malli, päättely päällä. Edullisella oletusmallilla yhdistäminen epäonnistuu.'),
             },
             instructions: {
                 where: s(l, 'Open the mode menu next to the chat box, find Custom Instructions and click Customize. Applies to all your conversations.',
@@ -624,7 +625,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 docs: 'https://lmstudio.ai/docs/app/mcp',
                 steps: [
                     s(l, 'Open LM Studio 0.4.10 or later (earlier versions connect but cannot sign in).',
-                        'Avaa LM Studio 0.4.10 tai uudempi (vanhemmat yhdistävät mutta eivät osaa kirjautua).'),
+                        'Avaa LM Studio 0.4.10 tai uudempi (vanhemmat versiot muodostavat yhteyden, mutta niillä ei voi kirjautua).'),
                     s(l, 'In the Program tab of the right-hand sidebar, click Install, then Edit mcp.json.',
                         'Klikkaa oikean sivupalkin Program-välilehdellä Install ja sitten Edit mcp.json.'),
                     s(l, 'Add the server below under mcpServers and save. LM Studio loads it when the file is saved.',
@@ -642,7 +643,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     },
                 ],
                 note: s(l, 'LM Studio runs the model on your own computer, so the answers are only as good as that model. Pick the largest model that runs well and calls tools.',
-                    'LM Studio ajaa mallia omalla tietokoneellasi, joten vastaukset ovat niin hyviä kuin se malli. Valitse suurin malli, joka toimii sujuvasti ja osaa kutsua työkaluja.'),
+                    'LM Studio ajaa mallia omalla tietokoneellasi, joten vastausten laatu riippuu valitsemastasi mallista. Valitse suurin malli, joka toimii sujuvasti ja osaa kutsua työkaluja.'),
             },
             instructions: {
                 where: s(l, 'The System Prompt of a chat (Ctrl+E, on a Mac Cmd+E). Save it as a preset to use it again in other chats.',
@@ -661,7 +662,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     s(l, 'Start gemini and type /mcp auth aimeat, then complete the sign-in in the browser.',
                         'Käynnistä gemini ja kirjoita /mcp auth aimeat, ja vie sitten kirjautuminen loppuun selaimessa.'),
                     s(l, 'Run gemini mcp list and check that the server is listed.',
-                        'Aja gemini mcp list ja tarkista että palvelin on listalla.'),
+                        'Aja gemini mcp list ja tarkista, että palvelin on listalla.'),
                 ],
                 command: `gemini mcp add -s user --transport http aimeat ${mcpUrl}`,
                 params: [
@@ -705,7 +706,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     {
                         label: 'Advanced features', value: '',
                         note: s(l, 'Leave the credentials empty. This server registers the client itself (Dynamic Client Registration, RFC 7591).',
-                            'Jätä tunnukset tyhjiksi. Tämä palvelin rekisteröi asiakkaan itse (Dynamic Client Registration, RFC 7591).'),
+                            'Jätä tunnukset tyhjiksi. Tämä palvelin rekisteröi asiakasohjelman itse (Dynamic Client Registration, RFC 7591).'),
                     },
                 ],
                 capability: 'region-dependent',
@@ -735,7 +736,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     {
                         label: 'Client ID / Client Secret', value: '',
                         note: s(l, 'Leave both empty. This server registers the client itself (RFC 7591).',
-                            'Jätä molemmat tyhjiksi. Tämä palvelin rekisteröi asiakkaan itse (RFC 7591).'),
+                            'Jätä molemmat tyhjiksi. Tämä palvelin rekisteröi asiakasohjelman itse (RFC 7591).'),
                     },
                 ],
                 capability: 'plan-dependent',
@@ -765,8 +766,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     { label: 'transport', value: 'streamable-http' },
                     { label: 'auth', value: 'oauth' },
                 ],
-                note: s(l, 'OpenClaw runs on your own computer or server and brings its own model; use a strong one that calls tools well.',
-                    'OpenClaw toimii omalla tietokoneellasi tai palvelimellasi ja tuo oman mallinsa; käytä vahvaa mallia, joka kutsuu työkaluja hyvin.'),
+                note: s(l, 'OpenClaw runs on your own computer or server and uses its own model; use a strong one that calls tools well.',
+                    'OpenClaw toimii omalla tietokoneellasi tai palvelimellasi ja käyttää omaa malliaan; käytä vahvaa mallia, joka kutsuu työkaluja hyvin.'),
             },
             instructions: {
                 where: s(l, 'AGENTS.md in the agent’s workspace (by default ~/.openclaw/workspace), which OpenClaw loads at the start of every session.',
@@ -792,12 +793,12 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     { label: 'Server URL', value: mcpUrl },
                     {
                         label: 'Authentication', value: 'OAuth 2.0: Dynamic discovery',
-                        note: s(l, 'This server registers the client itself (RFC 7591).', 'Tämä palvelin rekisteröi asiakkaan itse (RFC 7591).'),
+                        note: s(l, 'This server registers the client itself (RFC 7591).', 'Tämä palvelin rekisteröi asiakasohjelman itse (RFC 7591).'),
                     },
                 ],
                 capability: 'plan-dependent',
                 plans: s(l, 'Access to Copilot Studio through your organization. This connects an agent you build there, not the Copilot app itself. This server must be reachable from the public internet.',
-                    'Pääsy Copilot Studioon organisaatiosi kautta. Tämä liittää siellä rakentamasi agentin, ei itse Copilot-sovellusta. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
+                    'Pääsy Copilot Studioon organisaatiosi kautta. Tämä yhdistää siellä rakentamasi agentin, ei itse Copilot-sovellusta. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
             },
             instructions: {
                 where: s(l, 'The agent’s Overview page > Instructions > Edit. Publish the agent again for the change to apply.',

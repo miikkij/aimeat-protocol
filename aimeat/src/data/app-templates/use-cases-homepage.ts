@@ -8,6 +8,7 @@
  * @structure USECASE_HOMEPAGE
  * @usage import { USECASE_HOMEPAGE } from './use-cases.js';
  * @version-history
+ *   v2.0.1 - 2026-12-23 - Approved wording of the draft and save failures.
  *   v2.0.0 — 2026-11-19 — Moved here from use-cases.ts, on the Atelier shell since the Classic
  *     track was retired. Earlier history of this template is in use-cases.ts.
  */
@@ -84,7 +85,7 @@ entry: index.html
         ai: 'Write with AI',
         aiWriting: 'The AI is writing…',
         aiNeedIdea: 'Type a title or an idea first.',
-        aiFailed: 'The AI could not write the draft',
+        aiFailed: 'Writing the draft failed',
         cancel: 'Cancel',
         save: 'Save',
         publish: 'Publish',
@@ -113,13 +114,13 @@ entry: index.html
         ai: 'Kirjoita tekoälyllä',
         aiWriting: 'Tekoäly kirjoittaa…',
         aiNeedIdea: 'Kirjoita ensin otsikko tai aihe.',
-        aiFailed: 'Tekoäly ei saanut luonnosta kirjoitettua',
+        aiFailed: 'Luonnoksen kirjoittaminen epäonnistui',
         cancel: 'Peru',
         save: 'Tallenna',
         publish: 'Julkaise',
         saved: 'Tallennettu.',
         published: 'Kirjoitus on julkaistu.',
-        failed: 'Tallennus ei onnistunut'
+        failed: 'Tallennus epäonnistui'
       }
     });
 

@@ -29,6 +29,8 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The owner's notification of an acceptance is written in their language, and
+ *     the English mail writes the last valid day in words.
  *   v1.2.0 — 2026-12-06 — A quote's waiting send is filed, read and declined through the one service of
  *     invoices and quotes (services/finance/send-approval.ts, kind "quote"), not kept on the quote's row.
  *   v1.1.1 — 2026-12-06 — An agent's send waits only when the owner chose to approve each send
@@ -53,7 +55,8 @@ import { requireOwnCompany } from '../company/company-service.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
 import { createAcceptanceRequest, mintSigningLink, type OpenedLink } from '../docsign/email-link.js';
 import { documentHash, emailIdentity, DocsignError, type DocSignRecord } from '../docsign/records.js';
-import { notify } from '../notify.js';
+import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
+import { calendarDayText } from '../../utils/calendar-day.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import type { LineInput } from '../finance/invoice-service.js';
@@ -242,7 +245,7 @@ function mailWords(q: QuoteRecord, link: string): { subject: string; body: strin
   }
   return {
     subject: `Quote ${q.quoteNumber}: ${q.title}`,
-    body: `Hello,\n\nplease find quote ${q.quoteNumber} attached: ${q.title}.\n\nTotal: ${euros(q.totalGrossMinor)} (incl. VAT)\nValid until: ${q.validUntil}\n\nYou can read and accept the quote through this link:\n${link}\n\nThe link is for you only and works once. The acceptance is recorded for this email address.\n\n${q.seller.name}`,
+    body: `Hello,\n\nplease find quote ${q.quoteNumber} attached: ${q.title}.\n\nTotal: ${euros(q.totalGrossMinor)} (incl. VAT)\nValid until: ${calendarDayText(q.validUntil ?? '', 'en')}\n\nYou can read and accept the quote through this link:\n${link}\n\nThe link is for you only and works once. The acceptance is recorded for this email address.\n\n${q.seller.name}`,
   };
 }
 
@@ -363,6 +366,20 @@ export async function quotePdfByLink(deps: FinanceDeps, rec: Pick<DocSignRecord,
   return q ? { pdf: await renderQuotePdf(q), name: quoteSaveName(q) } : null;
 }
 
+/** The owner's notification of an accepted quote, with the names the Profit & loss page has in each language. */
+export const ACCEPTED_NOTICES: Record<'invoice_made' | 'no_invoice', NoticeText> = {
+  invoice_made: {
+    en: { title: '{buyer} accepted quote {number}: {title}', body: 'Accepted through the email link ({email}). An invoice draft of {sum} is ready: open Profit & loss, Invoices, to send it.' },
+    fi: { title: '{buyer} hyväksyi tarjouksen {number}: {title}', body: 'Asiakas hyväksyi tarjouksen sähköpostin linkistä ({email}). Laskuluonnos on valmis, summa {sum}. Lähetä se Tuloslaskelma-sivun kohdassa Laskut.' },
+    es: { title: '{buyer} aceptó el presupuesto {number}: {title}', body: 'Lo aceptó con el enlace del correo ({email}). El borrador de la factura por {sum} está listo: abre Pérdidas y ganancias, Facturas, para enviarlo.' },
+  },
+  no_invoice: {
+    en: { title: '{buyer} accepted quote {number}: {title}', body: 'Accepted through the email link ({email}). Open Profit & loss, Quotes, to make the invoice.' },
+    fi: { title: '{buyer} hyväksyi tarjouksen {number}: {title}', body: 'Asiakas hyväksyi tarjouksen sähköpostin linkistä ({email}). Tee lasku Tuloslaskelma-sivun kohdassa Tarjoukset.' },
+    es: { title: '{buyer} aceptó el presupuesto {number}: {title}', body: 'Lo aceptó con el enlace del correo ({email}). Abre Pérdidas y ganancias, Presupuestos, para hacer la factura.' },
+  },
+};
+
 /**
  * After the signing service sealed the acceptance: the quote becomes accepted, an invoice draft is
  * made from it, and the owner is told. The acceptance is stored first; a failure to make the draft
@@ -381,14 +398,12 @@ export async function quoteAcceptedByLink(deps: FinanceDeps, rec: DocSignRecord,
   } catch (e) {
     logger.warn(`[quotes] quote ${quote.id} was accepted, and its invoice draft was not made: ${e instanceof Error ? e.message : String(e)}`);
   }
-  await notify(storage, quote.ownerGhii, {
-    type: 'finance_quote_accepted',
-    title: `${quote.buyer.name} accepted quote ${quote.quoteNumber}: ${quote.title}`,
-    body: invoiceMade
-      ? `Accepted through the email link (${opened.email}). An invoice draft of ${euros(quote.totalGrossMinor)} is ready: open Profit & loss, Invoices, to send it.`
-      : `Accepted through the email link (${opened.email}). Open Profit & loss, Quotes, to make the invoice.`,
-    link: invoiceMade ? '/v1/profile?tab=pnl#pnl-invoices' : '/v1/profile?tab=pnl#pnl-quotes',
-  }).catch((e: Error) => { logger.warn(`[quotes] quote ${quote.id} was accepted, and the owner was not told: ${e.message}`); });
+  await sendLocalizedNotice(
+    storage, quote.ownerGhii,
+    { type: 'finance_quote_accepted', link: invoiceMade ? '/v1/profile?tab=pnl#pnl-invoices' : '/v1/profile?tab=pnl#pnl-quotes' },
+    ACCEPTED_NOTICES[invoiceMade ? 'invoice_made' : 'no_invoice'],
+    { buyer: quote.buyer.name, number: quote.quoteNumber ?? '', title: quote.title, email: opened.email, sum: euros(quote.totalGrossMinor) },
+  );
   emitChange('finance', quote.ownerGhii);
   return { quote: accepted, invoiceMade };
 }

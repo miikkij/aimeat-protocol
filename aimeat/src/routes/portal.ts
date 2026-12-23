@@ -14,6 +14,8 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-23 — A language copy of privacy, terms and connect keeps its own title and description;
+ *     it was served as "AIMEAT" with the English text.
  *   2026-12-17 — The privacy pages fill in the usage watch's state, retention and address precision
  *     (services/usage-watch/privacy-words.ts).
  *   2026-12-16 — GET /v1/use-with-ai/:owner/:filename names an app opened to signed-in people or to one
@@ -137,7 +139,7 @@ import { runningBuild } from '../utils/build-stamp.js';
 import { injectAgentFooter } from '../utils/agent-footer.js';
 import { canonicalPageUrl, findPublicPage } from '../data/public-pages.js';
 import { renderPageMarkdown } from './markdown-mirrors.js';
-import { injectPageHead, injectSiteHead } from '../utils/page-head.js';
+import { injectPageHead, injectSiteHead, injectStaticPageHead } from '../utils/page-head.js';
 import { mcpInstallLink } from '../services/mcp/install.js';
 // Shell serving and public-file lookup live in the sibling; re-exported because bootstrap.ts and
 // static-files.ts have imported them from here since before the split.
@@ -784,9 +786,15 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     // No nonce attribute is passed on this path, unlike serveSpa: here the nonce regex below runs
     // AFTER the injection and stamps every script tag, so passing one too would write the
     // attribute twice.
-    html = injectSiteHead(html, config);
     const infoPage = routePath ? findPublicPage(routePath) : undefined;
-    if (infoPage) html = injectPageHead(html, infoPage, config, '');
+    if (servedTag) {
+      // A language copy keeps the title and description written in its own language; the registry
+      // describes the English page only.
+      html = injectStaticPageHead(html, `/v1/${served.replace(/\.html$/, '').replace('.', '/')}`, undefined, config);
+    } else {
+      html = injectSiteHead(html, config);
+      if (infoPage) html = injectPageHead(html, infoPage, config, '');
+    }
 
     if (nonce) {
       html = html.replace(/<script(?=[ >])/g, `<script nonce="${nonce}"`);

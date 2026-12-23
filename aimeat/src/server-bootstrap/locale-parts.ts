@@ -13,6 +13,7 @@
  *   A request without `part` is the whole file, served by express.static as before.
  * @structure LATER_SEGMENTS · FIRST_PAINT_NAMES · isLaterKey() · splitLocale() · localePartsHandler()
  * @version-history
+ *   v1.0.2 -- 2026-12-23 -- `seeded` (the shipped packages, AI functions and basic agents) is in the later part.
  *   v1.0.1 -- 2026-12-11 -- localePartsHandler reads a file from the locale directory's own listing,
  *     and the request only names which one (CodeQL js/path-injection, alerts 1876 and 1877).
  *   v1.0.0 -- 2026-12-11 -- Initial.
@@ -33,6 +34,7 @@ export const LATER_SEGMENTS: ReadonlySet<string> = new Set([
   'organisms', 'dataout', 'accesspage', 'pkpage', 'dwpage', 'aipage', 'kyc', 'secretShares',
   'receivers', 'themes', 'companypage', 'inbox', 'calpage', 'walpage', 'appspage', 'pfpage',
   'contacts', 'agreements', 'extpage', 'exposure', 'capspage', 'emailpage', 'mcpGateway', 'knowledge',
+  'seeded',
 ]);
 
 /**

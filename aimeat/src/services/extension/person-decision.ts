@@ -101,7 +101,7 @@ export async function askPersonToDecide(
       why: `The extension marks this action as the person's own decision, so an AI does not make it alone. If you allow it, the node runs it now as your act, with exactly this input. You can also make the decision yourself at ${where}.`,
       // The decision is the person's own: only they, signed in themselves, allow it; never an agent or an app.
       in_person: true,
-      labels: { allow: 'Run it as my decision', deny: 'Do not run it', key: 'approval_extension_decision' },
+      labels: { allow: 'Run as my decision', deny: 'Do not run', key: 'approval_extension_decision' },
       change: { link: '/v1/profile?tab=extensions', key: 'approval_change.extensions' },
       i18n: { key: 'approval_extension_decision', vars: { extension: ext.name, action: action.id, input: preview } },
     },

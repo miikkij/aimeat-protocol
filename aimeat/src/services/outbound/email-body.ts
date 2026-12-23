@@ -68,7 +68,7 @@ export function buildOutboundBody(input: BodyInput): { htmlBody: string; textBod
     .join('');
 
   const optOutHtml = input.kind === 'marketing'
-    ? `<p style="font-size:12px;color:#888">Et halua näitä viestejä? <a href="${escapeHtml(input.unsubscribeUrl)}">Peru tilaus</a> / Unsubscribe</p>`
+    ? `<p style="font-size:12px;color:#888">Etkö halua näitä viestejä? <a href="${escapeHtml(input.unsubscribeUrl)}">Peru tilaus</a> / Unsubscribe</p>`
     : '';
 
   // alt="" and hidden: somebody who never asked to be counted should at least not be shown a

@@ -727,8 +727,7 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // the roster that names the organism's owners goes (services/app/organism-binding/hooks.ts).
   const organism = await storage.getOrganism(organismId);
   if (organism) {
-    await releaseAppsOfOrganism({ storage, config: config ?? ({ nodeId } as AimeatConfig) }, organism, `system@${nodeId}`,
-      `The organism ${organism.name || organism.id} was deleted.`);
+    await releaseAppsOfOrganism({ storage, config: config ?? ({ nodeId } as AimeatConfig) }, organism, `system@${nodeId}`, 'deleted');
   }
   // Its own MCP servers (with their sign-ins) and its SSO links go first: nothing could reach them
   // once the organism is gone.

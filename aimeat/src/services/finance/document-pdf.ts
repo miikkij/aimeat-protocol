@@ -15,6 +15,8 @@
  * @structure euros · percentLabel · quantityLabel · finDate · localDay · DocumentPdf · renderDocumentPdf
  * @usage const pdf = await renderDocumentPdf({ info, heading: 'LASKU', number, seller, meta, ... });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The layout's own words in English too (`lang`). Without it the page is
+ *     Finnish and its bytes are unchanged.
  *   v1.0.0 — 2026-12-06 — Initial: the layout and the formats moved out of invoice-pdf.ts and
  *     quotes/quote-pdf.ts, unchanged.
  */
@@ -54,8 +56,22 @@ export function localDay(at: Date): string {
 const M = 50;          // page margin
 const W = 495;         // usable width (A4 595 − 2×50)
 
+/** The words of the shared layout. */
+const LAYOUT_WORDS = {
+  fi: {
+    businessId: 'Y-tunnus', vatId: 'ALV-tunnus', description: 'SELITE', quantity: 'MÄÄRÄ', unit: 'YKS.', unitPrice: 'A-HINTA',
+    vat: 'ALV', net: 'NETTO', totalNet: 'Veroton yhteensä', total: 'YHTEENSÄ', payment: 'MAKSUTIEDOT', terms: 'EHDOT',
+  },
+  en: {
+    businessId: 'Business ID', vatId: 'VAT ID', description: 'DESCRIPTION', quantity: 'QTY', unit: 'UNIT', unitPrice: 'UNIT PRICE',
+    vat: 'VAT', net: 'NET', totalNet: 'Total excl. VAT', total: 'TOTAL', payment: 'PAYMENT DETAILS', terms: 'TERMS',
+  },
+} as const;
+
 /** What goes on the page. Everything else is the shared layout. */
 export interface DocumentPdf {
+  /** The language of the layout's own words; Finnish without one. */
+  lang?: keyof typeof LAYOUT_WORDS;
   info: { Title: string; CreationDate?: Date };
   /** The document's title at the top right ("LASKU", "TARJOUS") and its number under it. */
   heading: string;
@@ -79,6 +95,7 @@ export interface DocumentPdf {
 
 /** Renders the document as an A4 PDF. */
 export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
+  const words = LAYOUT_WORDS[d.lang ?? 'fi'];
   return new Promise((resolvePdf, rejectPdf) => {
     const doc = new PDFDocument({ size: 'A4', margin: M, info: d.info });
     const chunks: Buffer[] = [];
@@ -93,8 +110,8 @@ export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
     let y = M + 30;
     doc.fontSize(8).fillColor('#555555');
     const sellerMeta = [
-      d.seller.businessId ? `Y-tunnus ${d.seller.businessId}` : null,
-      d.seller.vatId ? `ALV-tunnus ${d.seller.vatId}` : null,
+      d.seller.businessId ? `${words.businessId} ${d.seller.businessId}` : null,
+      d.seller.vatId ? `${words.vatId} ${d.seller.vatId}` : null,
       [d.seller.streetAddress, d.seller.postalCode, d.seller.city].filter(Boolean).join(', ') || null,
       d.seller.email ?? null,
     ].filter(Boolean) as string[];
@@ -119,7 +136,7 @@ export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
     y += 13;
     doc.font('Helvetica').fontSize(9);
     const buyerMeta = [
-      d.buyer.businessId ? `Y-tunnus ${d.buyer.businessId}` : null,
+      d.buyer.businessId ? `${words.businessId} ${d.buyer.businessId}` : null,
       [d.buyer.streetAddress, d.buyer.postalCode, d.buyer.city].filter(Boolean).join(', ') || null,
       d.buyer.email ?? null,
     ].filter(Boolean) as string[];
@@ -135,12 +152,12 @@ export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
     }
     const cols = { desc: M, qty: 300, unit: 345, price: 380, vat: 440, net: 480 };
     doc.font('Helvetica-Bold').fontSize(8).fillColor('#555555');
-    doc.text('SELITE', cols.desc, y, { width: cols.qty - cols.desc - 8 });
-    doc.text('MÄÄRÄ', cols.qty, y, { width: 40, align: 'right' });
-    doc.text('YKS.', cols.unit, y, { width: 30 });
-    doc.text('A-HINTA', cols.price, y, { width: 55, align: 'right' });
-    doc.text('ALV', cols.vat, y, { width: 35, align: 'right' });
-    doc.text('NETTO', cols.net, y, { width: M + W - cols.net, align: 'right' });
+    doc.text(words.description, cols.desc, y, { width: cols.qty - cols.desc - 8 });
+    doc.text(words.quantity, cols.qty, y, { width: 40, align: 'right' });
+    doc.text(words.unit, cols.unit, y, { width: 30 });
+    doc.text(words.unitPrice, cols.price, y, { width: 55, align: 'right' });
+    doc.text(words.vat, cols.vat, y, { width: 35, align: 'right' });
+    doc.text(words.net, cols.net, y, { width: M + W - cols.net, align: 'right' });
     y += 11;
     doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.5).strokeColor('#999999').stroke();
     y += 6;
@@ -163,16 +180,16 @@ export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
     const totX = 330;
     const totW = M + W - totX;
     doc.fontSize(9);
-    doc.font('Helvetica').text('Veroton yhteensä', totX, y, { width: totW - 90 });
+    doc.font('Helvetica').text(words.totalNet, totX, y, { width: totW - 90 });
     doc.text(euros(d.totalNetMinor), totX, y, { width: totW, align: 'right' });
     y += 13;
     for (const entry of d.vatBreakdown) {
-      doc.text(`ALV ${percentLabel(entry.vatRateBp)}`, totX, y, { width: totW - 90 });
+      doc.text(`${words.vat} ${percentLabel(entry.vatRateBp)}`, totX, y, { width: totW - 90 });
       doc.text(euros(entry.vatMinor), totX, y, { width: totW, align: 'right' });
       y += 13;
     }
     doc.font('Helvetica-Bold').fontSize(11);
-    doc.text('YHTEENSÄ', totX, y, { width: totW - 90 });
+    doc.text(words.total, totX, y, { width: totW - 90 });
     doc.text(euros(d.totalGrossMinor), totX, y, { width: totW, align: 'right' });
     y += 26;
 
@@ -182,7 +199,7 @@ export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
       const boxH = 16 + (d.box.iban ? 15 : 0) + (d.box.bic ? 15 : 0) + 45;
       doc.rect(M, y, W, boxH).lineWidth(0.75).strokeColor('#333333').stroke();
       let py = y + 8;
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#555555').text('MAKSUTIEDOT', M + 10, py);
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#555555').text(words.payment, M + 10, py);
       py += 13;
       doc.fillColor('#000000').fontSize(9);
       for (const [label, value] of d.box.rows) {
@@ -199,7 +216,7 @@ export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
       if (y > 660) { doc.addPage(); y = M; }
       const boxH = doc.heightOfString(d.box.text, { width: W - 20 }) + 30;
       doc.rect(M, y, W, boxH).lineWidth(0.75).strokeColor('#333333').stroke();
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#555555').text('EHDOT', M + 10, y + 8);
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#555555').text(words.terms, M + 10, y + 8);
       doc.font('Helvetica').fontSize(9).fillColor('#000000').text(d.box.text, M + 10, y + 21, { width: W - 20 });
       y += boxH;
       if (d.notes) {

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "AIMEAT.IO",
   "short_name": "AIMEAT.IO",
-  "description": "AI Memory Exchange and Action Transfer — your node, your data",
+  "description": "AI Memory Exchange and Action Transfer: your server, your data",
   "start_url": "/v1/portal",
   "scope": "/",
   "display": "standalone",

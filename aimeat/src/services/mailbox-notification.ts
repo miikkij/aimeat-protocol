@@ -24,6 +24,8 @@
  *   v1.6.0 -- 2026-12-22 -- The web push goes through push-send.ts, the sender services/push.ts uses: the
  *     address is checked at connect, with a deadline and a bounded reply (security review portion 32,
  *     F-bdb03560f2).
+ *   v1.6.1 -- 2026-12-23 -- The email's last lines are in the person's language and name the Notifications
+ *     page, not an API call.
  */
 
 import { createRequire } from 'node:module';
@@ -31,6 +33,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, MailboxItemRecord, PersonalPushSubscriptionRecord, NotificationPreferences } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { resolveTemplate } from './notifications/templates.js';
+import { emailTemplateLang, emailText } from './email/templates.js';
 import { getStats } from './stats.js';
 import { sendWebPush, settlePushFailure } from './notifications/push-send.js';
 import { createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
@@ -73,6 +76,13 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
     return false;
   }
 }
+
+/** The mail's last line, in the language of the person's own notification preferences. */
+const TURN_OFF: Record<string, string> = {
+  en: 'You can turn these emails off on the Notifications page in AIMEAT.',
+  fi: 'Voit poistaa nämä sähköpostit käytöstä AIMEATin Ilmoitukset-sivulla.',
+  es: 'Puedes desactivar estos correos en la página Notificaciones de AIMEAT.',
+};
 
 /** Default notification preferences for a new node */
 function defaultPreferences(personalNodeId: string, config: AimeatConfig): NotificationPreferences {
@@ -288,8 +298,8 @@ export class MailboxNotificationService {
           tpl.body,
           '',
           '---',
-          'This notification was sent by the AIMEAT Protocol.',
-          'To unsubscribe, update your notification preferences via PATCH /v1/personal/anchor/<nodeId>/notifications',
+          emailText(locale, 'footer'),
+          TURN_OFF[emailTemplateLang(locale)] ?? TURN_OFF.en,
         ].join('\n'),
       });
 

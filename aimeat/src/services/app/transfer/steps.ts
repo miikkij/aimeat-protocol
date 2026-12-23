@@ -37,6 +37,7 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-23 — The notifications are written in the recipient's language (notices.ts).
  *   2026-12-20 — The app's error record (services/app/error-reports.ts) moves with the app.
  *   2026-12-17 — The platform records are the list in services/app/platform-records.ts, which the delete
  *     reads too, and a record still under the legacy segment moves with the app; it stayed under the
@@ -77,7 +78,7 @@ import { updateMemoryRecord, UNCHANGED } from '../../record-cas.js';
 import { reconcileOwnerOfferings } from '../../exchange/projection.js';
 import { cancelAppInviteLinks } from '../invite-link.js';
 import { putDevGrant, APP_DEV_LEVELS } from '../dev-grant.js';
-import { notify } from '../../notify.js';
+import { sendTransferNotice } from './notices.js';
 import { moveAppLabels } from '../../held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
@@ -321,10 +322,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
       await c.storage.revokeAppGrantsForApp(c.fromRef);
       const people = [...new Set(live.map(g => g.gaii).filter(p => p && p !== c.to.ownerGhii))];
       for (const p of people) {
-        await notify(c.storage, p, {
-          type: 'app_transferred', title: `${c.filename} has a new owner: ${c.to.ownerName}`,
-          body: `${c.from.ownerName} gave the app ${c.filename} to ${c.to.ownerName}. The access you gave it has ended, and the app asks you again the next time you open it.`,
-        }).catch((err: unknown) => logger.warn('app transfer: a grantee was not told', { app: c.toRef, error: String(err) }));
+        await sendTransferNotice(c.storage, p, 'new_owner', { app: c.filename, from: c.from.ownerName, to: c.to.ownerName });
       }
       return live.length;
     },
@@ -354,10 +352,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
         const person = ownerGhiiOf(e.consumerGaii);
         if (!person.includes('@') || told.has(person)) continue;
         told.add(person);
-        await notify(c.storage, person, {
-          type: 'app_transferred', title: `Your contract with ${c.filename} has ended`,
-          body: `${c.from.ownerName} gave the app ${c.filename} to ${c.to.ownerName}, so the contract you had with ${c.from.ownerName} for its tools has ended. Nothing more is charged under it. A new contract is made with ${c.to.ownerName} when they offer the tools again.`,
-        }).catch((err: unknown) => logger.warn('app transfer: a contract holder was not told', { app: c.toRef, error: String(err) }));
+        await sendTransferNotice(c.storage, person, 'contract_ended', { app: c.filename, from: c.from.ownerName, to: c.to.ownerName });
       }
       return contracts.length + grants.length;
     },

@@ -12,6 +12,8 @@
  * @structure SPACE_LABELS · FIELD_LABELS · manifestI18n
  * @usage const i18n = manifestI18n(shape.workspaces[0].spaces);
  * @version-history
+ *   v1.2.2 - 2026-12-23 - Approved wording: the field labels why, by, who, for and detail name the
+ *     content of the field, and the choice "local" says which place it means.
  *   v1.2.1 — 2026-11-15 — The Spanish label of gateId is "Compuerta de aprobación", the settled word for a gate.
  *   v1.2.0 — 2026-11-14 — The spaces, fields and choices the team types add (ai-use, incident, requirement,
  *     change-request, campaign, ticket, minutes; purpose, provider, risk; minimal, limited, high).
@@ -48,16 +50,16 @@ export const FIELD_LABELS: Record<string, L> = {
     title: { en: 'Title', fi: 'Otsikko', es: 'Título' },
     name: { en: 'Name', fi: 'Nimi', es: 'Nombre' },
     decision: { en: 'Decision', fi: 'Päätös', es: 'Decisión' },
-    why: { en: 'Why', fi: 'Miksi', es: 'Por qué' },
+    why: { en: 'Reason', fi: 'Perustelu', es: 'Motivo' },
     date: { en: 'Date', fi: 'Päivämäärä', es: 'Fecha' },
-    by: { en: 'By', fi: 'Kuka', es: 'Quién' },
-    who: { en: 'Who', fi: 'Kuka', es: 'Quién' },
-    for: { en: 'For', fi: 'Kenelle', es: 'Para' },
+    by: { en: 'Made by', fi: 'Tekijä', es: 'Autor' },
+    who: { en: 'Assigned to', fi: 'Vastuuhenkilö', es: 'Responsable' },
+    for: { en: 'For', fi: 'Vastaanottaja', es: 'Para' },
     owner: { en: 'Owner', fi: 'Vastuuhenkilö', es: 'Responsable' },
     contact: { en: 'Contact', fi: 'Yhteystieto', es: 'Contacto' },
     status: { en: 'Status', fi: 'Tila', es: 'Estado' },
     notes: { en: 'Notes', fi: 'Muistiinpanot', es: 'Notas' },
-    detail: { en: 'Detail', fi: 'Tarkemmin', es: 'Detalle' },
+    detail: { en: 'Detail', fi: 'Lisätiedot', es: 'Detalle' },
     due: { en: 'Due', fi: 'Määräaika', es: 'Fecha límite' },
     done: { en: 'Done', fi: 'Valmis', es: 'Hecho' },
     place: { en: 'Place', fi: 'Paikka', es: 'Lugar' },
@@ -103,7 +105,7 @@ export const VALUE_LABELS: Record<string, L> = {
     asset: { en: 'Asset', fi: 'Aineisto', es: 'Recurso' },
     knowledge: { en: 'Knowledge', fi: 'Tieto', es: 'Conocimiento' },
     link: { en: 'Link', fi: 'Linkki', es: 'Enlace' },
-    local: { en: 'Here', fi: 'Täällä', es: 'Aquí' },
+    local: { en: 'In this workspace', fi: 'Tässä työtilassa', es: 'En este espacio de trabajo' },
     referenced: { en: 'Referenced', fi: 'Viitattu', es: 'Referenciado' },
     private: { en: 'Private', fi: 'Yksityinen', es: 'Privado' },
     owner: { en: 'Owner only', fi: 'Vain omistaja', es: 'Solo el propietario' },
@@ -111,9 +113,9 @@ export const VALUE_LABELS: Record<string, L> = {
     public: { en: 'Public', fi: 'Julkinen', es: 'Público' },
     send: { en: 'Send', fi: 'Lähetys', es: 'Envío' },
     pay: { en: 'Payment', fi: 'Maksu', es: 'Pago' },
-    delete: { en: 'Delete', fi: 'Poisto', es: 'Borrado' },
+    delete: { en: 'Delete', fi: 'Poisto', es: 'Eliminación' },
     approve: { en: 'Approval', fi: 'Hyväksyntä', es: 'Aprobación' },
-    'skill-change': { en: 'Change to the team skill', fi: 'Muutos tiimiskilliin', es: 'Cambio en la skill del equipo' },
+    'skill-change': { en: 'Change to the team skill', fi: 'Muutos tiimin taitoon', es: 'Cambio en la skill del equipo' },
     other: { en: 'Other', fi: 'Muu', es: 'Otro' },
     minimal: { en: 'Minimal', fi: 'Vähäinen', es: 'Mínimo' },
     limited: { en: 'Limited', fi: 'Rajoitettu', es: 'Limitado' },

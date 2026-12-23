@@ -22,6 +22,7 @@
  * @structure desktopAppOffer(lang) -> DesktopAppOffer
  * @usage import { desktopAppOffer } from './desktop-app-offer.js';
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The approved wording.
  *   v1.1.0 — 2026-12-13 — Spanish, beside English and Finnish: a Spanish page showed the offer in
  *     English. The words of each language sit in one table (WORDS).
  *   v1.0.0 — 2026-09-29 — Initial: Windows, Apple-silicon Mac and Linux downloads.
@@ -51,17 +52,17 @@ const FIXED = `${RELEASE}/download/desktop-latest`;
 /** The offer's words in each language the setup table answers in (tool-setup.ts lang()). */
 const WORDS = {
     en: {
-        label: 'Let the AIMEAT app do it',
+        label: 'Connect with the AIMEAT desktop app',
         note: 'The desktop app finds the AI tools on your computer and connects them with one click, with no terminal and no settings file. It is not code-signed yet, so your system asks you to allow it the first time.',
         mac: 'Mac (Apple silicon)',
     },
     fi: {
-        label: 'Anna AIMEAT-sovelluksen tehdä se',
-        note: 'Työpöytäsovellus löytää koneesi tekoälyohjelmat ja kytkee ne yhdellä napsautuksella, ilman terminaalia ja ilman asetustiedostoa. Sitä ei ole vielä allekirjoitettu, joten järjestelmäsi pyytää sinua sallimaan sen ensimmäisellä kerralla.',
+        label: 'Yhdistä AIMEATin työpöytäsovelluksella',
+        note: 'Työpöytäsovellus löytää koneesi tekoälyohjelmat ja yhdistää ne yhdellä napsautuksella, ilman terminaalia ja ilman asetustiedostoa. Sitä ei ole vielä allekirjoitettu, joten järjestelmäsi pyytää sinua sallimaan sen ensimmäisellä kerralla.',
         mac: 'Mac (Apple-siru)',
     },
     es: {
-        label: 'Deja que la aplicación de AIMEAT lo haga',
+        label: 'Conectar con la app de escritorio de AIMEAT',
         note: 'La aplicación de escritorio encuentra las herramientas de IA de tu computadora y las conecta con un clic, sin terminal y sin archivo de configuración. Todavía no tiene firma de código, así que tu sistema te pide que la permitas la primera vez.',
         mac: 'Mac (chip de Apple)',
     },

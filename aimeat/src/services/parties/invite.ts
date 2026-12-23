@@ -30,9 +30,11 @@
  *   will be mailed draws on the account's mail allowance (account-limits.ts takeMailSend, 30 a minute
  *   for the owner and all their agents), the same count POST /v1/outbound/send draws on; past it the
  *   answer is 429 RATE_LIMITED with when to try again, and nothing is written or sent.
- * @structure INVITE_TTL_DAYS · inviteLinkOf · sendShareLink · shareAndSend · previewInvite · redeemInvite
+ * @structure INVITE_TTL_DAYS · inviteLinkOf · shareLinkMail · sendShareLink · shareAndSend · previewInvite · redeemInvite
  * @usage const out = await sendShareLink(ctx, 'matti', { share, email, locale });
  * @version-history
+ *   v1.3.3 — 2026-12-23 — The mail writes its days in its own language (22.12.2026, 22/12/2026, 22 December
+ *     2026), not as ISO text (shareLinkMail).
  *   v1.3.2 — 2026-12-10 — The refusal's details name the mail send limit the node runs (rate_limits.mail_send).
  *   v1.3.1 — 2026-11-28 — The invite refuses c.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.3.0 — 2026-11-08 — A link of a deactivated account answers 403 ACCOUNT_DISABLED, in the preview and
@@ -58,6 +60,7 @@ import { nodeContext } from '../node/context.js';
 import { takeMailSendOnNode, mailSendLimit } from '../account/limits.js';
 import { sendMail, type AccountTurnTaken } from '../mail-gate.js';
 import { logger } from '../../utils/logger.js';
+import { calendarDayText } from '../../utils/calendar-day.js';
 import { EMAIL_RE } from '../datapackage/share-notices.js';
 import { packageFreshness } from '../datapackage/freshness-read.js';
 import { licenceUrlOf } from '../datapackage/licences.js';
@@ -98,6 +101,11 @@ export function inviteLinkOf(config: AimeatConfig, code: string): string {
 
 type Locale = 'en' | 'fi' | 'es';
 interface MailFacts { who: string; owner: string; title: string; until: string; purpose: string; link: string; linkUntil: string }
+/** The link mail's subject and body per language. Its two days arrive as ISO times and are written in that language. */
+export function shareLinkMail(locale: Locale, f: MailFacts): { subject: string; body: string } {
+    const facts = { ...f, until: calendarDayText(f.until, locale), linkUntil: calendarDayText(f.linkUntil, locale) };
+    return { subject: MAIL[locale].subject(facts), body: MAIL[locale].body(facts) };
+}
 const MAIL: Record<Locale, { subject: (f: MailFacts) => string; body: (f: MailFacts) => string }> = {
     en: {
         subject: f => `${f.owner} shared the data "${f.title}" with you`,
@@ -109,16 +117,15 @@ const MAIL: Record<Locale, { subject: (f: MailFacts) => string; body: (f: MailFa
         subject: f => `${f.owner} jakoi sinulle datan "${f.title}"`,
         body: f => `Hei ${f.who},\n\n${f.owner} jakoi sinulle datan "${f.title}" ${f.until} asti. Käyttötarkoitus: ${f.purpose}\n\n`
             + `Avaa tämä linkki, hyväksy ehdot ja ota avain talteen. Et tarvitse tiliä.\n${f.link}\n\n`
-            + `Linkki toimii kerran ${f.linkUntil} asti. ${f.owner} näkee, milloin luet dataa, ja voi lopettaa jaon milloin tahansa.\n`,
+            + `Linkki toimii yhden kerran, ja se on voimassa ${f.linkUntil} asti. ${f.owner} näkee, milloin luet dataa, ja voi lopettaa jaon milloin tahansa.\n`,
     },
     es: {
-        subject: f => `${f.owner} ha compartido contigo los datos "${f.title}"`,
-        body: f => `Hola ${f.who}:\n\n${f.owner} ha compartido contigo los datos "${f.title}" hasta el ${f.until}. La finalidad es: ${f.purpose}\n\n`
+        subject: f => `${f.owner} compartió contigo los datos "${f.title}"`,
+        body: f => `Hola ${f.who}:\n\n${f.owner} compartió contigo los datos "${f.title}" hasta el ${f.until}. La finalidad es: ${f.purpose}\n\n`
             + `Abre este enlace para aceptar las condiciones y guardar tu clave. No necesitas una cuenta.\n${f.link}\n\n`
             + `El enlace funciona una sola vez, hasta el ${f.linkUntil}. ${f.owner} ve cuándo lees los datos y puede terminar el acceso en cualquier momento.\n`,
     },
 };
-const day = (iso: string | null | undefined): string => (iso ? iso.slice(0, 10) : '');
 
 /** The owner's name as the recipient reads it: the profile's display name, else the account name. */
 async function ownerNameOf(storage: Storage, account: string): Promise<string> {
@@ -198,13 +205,14 @@ export async function sendShareLink(
     const d = await descriptorFor(storage, c.ownerGhii, pkg, shareMetaOf(share).pinnedVersion);
     const facts: MailFacts = {
         who: party.displayName || party.name, owner: await ownerNameOf(storage, c.owner), title: d?.title || pkg,
-        until: day(share.expires), purpose: share.purpose, link, linkUntil: day(expiresAt),
+        until: share.expires ?? '', purpose: share.purpose, link, linkUntil: expiresAt,
     };
+    const words = shareLinkMail(locale, facts);
     let sent = false;
     if (mail?.enabled && counted) {
         try {
             sent = await sendMail(mail, { kind: 'third-party', to: email, count: { turn: counted } },
-                { form: 'notification', subject: MAIL[locale].subject(facts), body: MAIL[locale].body(facts) }) === 'sent';
+                { form: 'notification', ...words }) === 'sent';
         } catch (err) {
             logger.warn('party invite: the link could not be mailed', { owner: c.ownerGhii, party: name, error: String(err) });
         }

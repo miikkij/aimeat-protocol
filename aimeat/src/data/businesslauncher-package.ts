@@ -54,7 +54,7 @@ export function businesslauncherPackage(): ExamplePackageDef {
     ],
     templateListing: {
       title: 'Shop (BUSINESSLAUNCHER)',
-      description: 'Two apps and an engine: a shop front anyone can browse without signing in, and a back office where you keep the products, the shelf, your terms and the enquiries that came in. The last unit can only be sold once. Your AI can do the same work from any chat — the back office gives you the prompt.',
+      description: 'Two apps and an engine: a shop front anyone can browse without signing in, and a back office where you keep the products, the stock, your terms and the enquiries that came in. The last unit can only be sold once. Your AI can do the same work from any chat — the back office gives you the prompt.',
       category: 'commerce',
       tags: ['shop', 'commerce', 'storefront', 'stock'],
     },

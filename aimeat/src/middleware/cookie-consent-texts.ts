@@ -16,6 +16,7 @@
  * @structure CONSENT_LANGS · ConsentServices · consentSettingsLabels() · consentTexts(lang, categories, opts)
  * @usage translations[lang] = consentTexts(lang, ['necessary', 'analytics'], { services: { clarity: true, ga4: false } })
  * @version-history
+ *   v1.1.1 — 2026-12-23 — One text of the banner is corrected.
  *   v1.1.0 — 2026-10-11 — The banner always links to a privacy policy: the service's own, in the
  *     reader's language, when the operator set no address (it had no link then).
  *   v1.0.0 — 2026-10-11 — Initial: the banner in en, fi and es, with the analytics services named.
@@ -88,7 +89,7 @@ const WORDS: Record<ConsentLang, Words> = {
     marketing: ['Markkinointi', 'Näillä näytetään ja mitataan mainontaa.'],
     analyticsNamed: 'Tämän sivun omistaja käyttää näitä palveluja nähdäkseen, miten sivua käytetään: {services}. Tiedot menevät {where}.',
     where: ['Microsoftille', 'Googlelle'],
-    clarityRecords: 'Microsoft Clarity tallentaa, miten käytät sivua: klikkauksesi, vierityksesi ja käyntisi toiston.',
+    clarityRecords: 'Microsoft Clarity tallentaa, miten käytät sivua: klikkauksesi, vierityksesi ja koko käyntisi toistettavassa muodossa.',
     and: 'ja',
     policy: 'Tietosuojaseloste',
   },

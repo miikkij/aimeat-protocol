@@ -25,6 +25,7 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-23 — The notifications are written in the recipient's language (notices.ts).
  *   2026-12-22 — moveApp reads the served own domains again after the move (security review portion 30, F-bf85bf7c4b).
  *   2026-12-17 — An accept names the offer it read (`offered_at`); an offer the owner changed since is
  *     refused 409 OFFER_CHANGED, and an accept that names none is taken only while the offer was never
@@ -49,10 +50,9 @@ import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
 import { isOperatorAccount, oldestOperatorAccount } from '../../../utils/operator-account.js';
-import { logger } from '../../../utils/logger.js';
-import { notify } from '../../notify.js';
 import { recordAppAudit } from '../audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';
+import { sendTransferNotice } from './notices.js';
 import { runTransferSteps } from './steps.js';
 import { custodySinceOf } from './sweeps.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../organism-binding/gate.js';
@@ -184,13 +184,7 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
   const changed = !!open && open.to.ownerGhii === offer.to.ownerGhii;
   if (changed) offer.revision = (open!.revision ?? 1) + 1;
   await writeOffer(storage, offer);
-  await notify(storage, rcpt.ghii, changed ? {
-    type: 'app_transfer_offer', title: `${app.ownerName} changed the offer of the app ${app.filename}`,
-    body: `Read the offer again before you accept: what was offered before no longer holds. It is open until ${offer.expiresAt.slice(0, 10)}. Nothing moves until you accept.`,
-  } : {
-    type: 'app_transfer_offer', title: `${app.ownerName} offers you the app ${app.filename}`,
-    body: `Read what moves with it and accept or decline before ${offer.expiresAt.slice(0, 10)}. Nothing moves until you accept.`,
-  }).catch((err: unknown) => logger.warn('app transfer: the recipient was not told of the offer', { appId: app.appId, error: String(err) }));
+  await sendTransferNotice(storage, rcpt.ghii, changed ? 'offer_changed' : 'offered', { from: app.ownerName, app: app.filename, date: offer.expiresAt });
   return { ok: true as const, offer: offerView(offer) };
 }
 
@@ -210,10 +204,7 @@ export async function declineTransfer(deps: Deps, ask: { caller: CallerContext; 
   const offer = await readOffer(deps.storage, ask.appId);
   if (!offer || !actsAs(ask.caller, offer.to.ownerGhii)) return refuse(404, 'NOT_FOUND', 'You have no open offer of this app.');
   await removeOffer(deps.storage, offer.appId);
-  await notify(deps.storage, offer.from.ownerGhii, {
-    type: 'app_transfer_declined', title: `${offer.to.ownerName} declined the app ${offer.filename}`,
-    body: 'The app stays yours, as it was.',
-  }).catch((err: unknown) => logger.warn('app transfer: the owner was not told of the decline', { appId: offer.appId, error: String(err) }));
+  await sendTransferNotice(deps.storage, offer.from.ownerGhii, 'declined', { to: offer.to.ownerName, app: offer.filename });
   return { ok: true as const, declined: true };
 }
 
@@ -284,10 +275,7 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
     });
   }
   await removeOffer(storage, app.appId);
-  await notify(storage, offer.from.ownerGhii, {
-    type: 'app_transferred', title: `${offer.to.ownerName} accepted the app ${app.filename}`,
-    body: 'The app, its versions and its own space are theirs now.',
-  }).catch((err: unknown) => logger.warn('app transfer: the former owner was not told', { appId: app.appId, error: String(err) }));
+  await sendTransferNotice(storage, offer.from.ownerGhii, 'accepted', { to: offer.to.ownerName, app: app.filename });
   return { ok: true as const, app_id: app.appId, app: `${offer.to.ownerName}/${app.filename}`, moved: result.done, failed: result.failed };
 }
 
@@ -359,10 +347,7 @@ export async function placeInCustody(deps: Deps, app: AppIdentityRow, by: string
   await deps.storage.setAppCustody(app.appId, 'operator');
   await recordAppAudit(deps.storage, { ownerGhii: to.ownerGhii, filename: app.filename, by, action: 'app.custody', detail: { app_id: app.appId, from: app.ownerName } });
   for (const o of (await deps.storage.listOwners()).filter(isOperatorAccount)) {
-    await notify(deps.storage, `${o.name}@${deps.config.nodeId}`, {
-      type: 'app_custody', title: `The app ${app.filename} is in operator custody`,
-      body: `${app.ownerName} deleted their account and the app has users, so it is held by ${holder.name} until an operator gives it to someone. Its paid calls, sales and AI use stop until then.`,
-    }).catch((err: unknown) => logger.warn('app transfer: an operator was not told of a custody app', { appId: app.appId, error: String(err) }));
+    await sendTransferNotice(deps.storage, `${o.name}@${deps.config.nodeId}`, 'operator_custody', { app: app.filename, from: app.ownerName, holder: holder.name });
   }
   return { holder: holder.name, failed: result.failed };
 }

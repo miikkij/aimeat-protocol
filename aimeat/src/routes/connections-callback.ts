@@ -15,6 +15,8 @@
  * @structure answerConnectCallback(config, storage, providers)
  * @usage const answer = answerConnectCallback(config, storage, providers); answer(req, res, { state, code, providerError });
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The refusals are written in the reader's language (en, fi, es) by their
+ *     code; the technical reason goes to the log.
  *   v1.1.0 — 2026-10-31 — The callback reads the plain and the `__Host-` round cookie and clears both;
  *     a round bound over https finishes only with the `__Host-` one (secaudit2026oct31w2 round 10, W2-19).
  *   v1.0.0 — 2026-10-09 — Moved from routes/connections.ts; the round binding is checked and its
@@ -23,6 +25,7 @@
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { resolveLocale, type Locale } from '../i18n.js';
 import { logger } from '../utils/logger.js';
 import { requireEncryptionKey } from '../services/connections/credential.js';
 import { completeAuthorization, callbackUrl } from '../services/connections/oauth.js';
@@ -30,6 +33,59 @@ import type { OutboundProvider } from '../services/connections/providers.js';
 import { roundCookiesOf, endRoundBinding } from '../middleware/oauth-round-cookie.js';
 import { sendPlainText } from '../middleware/plain-text.js';
 import { safeRedirectPath } from '../utils/same-origin-path.js';
+
+/** The refusals a person reads in the browser the provider sent back here, in their language. */
+export const CALLBACK_WORDS: Record<Locale, {
+  off: string; noKey: string; provider: string; missing: string; failed: string;
+  /** Why the round could not be finished, by completeAuthorization's code; `other` for the rest. */
+  why: Record<'UNKNOWN_STATE' | 'STATE_EXPIRED' | 'NOT_THIS_BROWSER' | 'PROVIDER_DISABLED' | 'EXCHANGE_FAILED' | 'other', string>;
+}> = {
+  en: {
+    off: 'Connecting outside accounts is switched off on this server.',
+    noKey: 'This server has no encryption key configured, so it cannot store the connection. Tell the operator of the service.',
+    provider: 'The provider did not complete the connection',
+    missing: 'The provider sent an incomplete answer. Start again from the page where you connected the account.',
+    failed: 'Could not finish connecting',
+    why: {
+      UNKNOWN_STATE: 'this sign-in was not started here, or it was already used. Start again.',
+      STATE_EXPIRED: 'the sign-in took too long. Start again.',
+      NOT_THIS_BROWSER: 'this sign-in was not started in this browser, so nothing was connected. Start again from your own account.',
+      PROVIDER_DISABLED: 'that provider is no longer available.',
+      EXCHANGE_FAILED: 'the provider did not accept the sign-in, or it could not be reached. Start again.',
+      other: 'the connection could not be made. Start again, and tell the operator of the service if it fails again.',
+    },
+  },
+  fi: {
+    off: 'Ulkoisten tilien yhdistäminen ei ole käytössä tällä palvelimella.',
+    noKey: 'Palvelimelle ei ole asetettu salausavainta, joten se ei voi tallentaa yhteyttä. Kerro asiasta palvelun ylläpitäjälle.',
+    provider: 'Palveluntarjoaja ei vienyt yhdistämistä loppuun',
+    missing: 'Palveluntarjoajan vastaus oli puutteellinen. Aloita uudelleen sivulta, jolla yhdistit tilin.',
+    failed: 'Yhdistäminen ei onnistunut',
+    why: {
+      UNKNOWN_STATE: 'tätä kirjautumista ei aloitettu täällä, tai se on jo käytetty. Aloita uudelleen.',
+      STATE_EXPIRED: 'kirjautuminen kesti liian kauan. Aloita uudelleen.',
+      NOT_THIS_BROWSER: 'tätä kirjautumista ei aloitettu tässä selaimessa, joten mitään ei yhdistetty. Aloita uudelleen omalta tililtäsi.',
+      PROVIDER_DISABLED: 'palveluntarjoaja ei ole enää käytettävissä.',
+      EXCHANGE_FAILED: 'palveluntarjoaja ei hyväksynyt kirjautumista, tai siihen ei saatu yhteyttä. Aloita uudelleen.',
+      other: 'yhteyttä ei voitu luoda. Aloita uudelleen. Jos se ei onnistu, kerro asiasta palvelun ylläpitäjälle.',
+    },
+  },
+  es: {
+    off: 'La conexión de cuentas externas está desactivada en este servidor.',
+    noKey: 'Este servidor no tiene una clave de cifrado configurada, así que no puede guardar la conexión. Avisa al operador del servicio.',
+    provider: 'El proveedor no completó la conexión',
+    missing: 'El proveedor envió una respuesta incompleta. Empieza de nuevo desde la página donde conectaste la cuenta.',
+    failed: 'No se pudo completar la conexión',
+    why: {
+      UNKNOWN_STATE: 'este inicio de sesión no se empezó aquí o ya se usó. Empieza de nuevo.',
+      STATE_EXPIRED: 'el inicio de sesión tardó demasiado. Empieza de nuevo.',
+      NOT_THIS_BROWSER: 'este inicio de sesión no se empezó en este navegador, así que no se conectó nada. Empieza de nuevo desde tu propia cuenta.',
+      PROVIDER_DISABLED: 'ese proveedor ya no está disponible.',
+      EXCHANGE_FAILED: 'el proveedor no aceptó el inicio de sesión o no se pudo contactar con él. Empieza de nuevo.',
+      other: 'no se pudo crear la conexión. Empieza de nuevo y, si vuelve a fallar, avisa al operador del servicio.',
+    },
+  },
+};
 
 /** The path the round cookie is scoped to: the callback's own, as the provider registration names it. */
 export function connectCallbackPath(config: AimeatConfig): string {
@@ -50,15 +106,16 @@ export function answerConnectCallback(
   config: AimeatConfig, storage: Storage, providers: OutboundProvider[],
 ): (req: Request, res: Response, query: { state: string; code: string; providerError: string }) => Promise<void> {
   return async (req, res, query) => {
+    const words = CALLBACK_WORDS[resolveLocale(undefined, req.headers.cookie, req.headers['accept-language'])];
     if (!config.connectionsEnabled) {
       res.status(503);
-      sendPlainText(res, 'Outbound connections are not enabled on this node.');
+      sendPlainText(res, words.off);
       return;
     }
     const key = requireEncryptionKey(config);
     if (!key) {
       res.status(503);
-      sendPlainText(res, 'This node has no encryption key configured.');
+      sendPlainText(res, words.noKey);
       return;
     }
     const { state, code, providerError } = query;
@@ -74,12 +131,12 @@ export function answerConnectCallback(
       // query input, and an HTML response would execute `?error=<img onerror=…>` on this node's own
       // origin (CodeQL js/reflected-xss, AI-triage 2026-08-23).
       res.status(400);
-      sendPlainText(res, `The provider did not complete the connection: ${providerError}`);
+      sendPlainText(res, `${words.provider}: ${providerError}`);
       return;
     }
     if (!state || !code) {
       res.status(400);
-      sendPlainText(res, 'This connection callback is missing its state or code.');
+      sendPlainText(res, words.missing);
       return;
     }
 
@@ -91,7 +148,10 @@ export function answerConnectCallback(
       // 403 for a browser the round was not bound to: the request was well formed, and this caller
       // may not finish it. Everything else is a round that cannot be finished at all.
       res.status(result.code === 'NOT_THIS_BROWSER' ? 403 : 400);
-      sendPlainText(res, `Could not finish connecting: ${result.reason}`);
+      // The person reads the cause in their language; the technical reason is the operator's.
+      logger.warn('connections: an authorization round was not finished', { code: result.code, reason: result.reason });
+      const why = Object.hasOwn(words.why, result.code) ? words.why[result.code as keyof typeof words.why] : words.why.other;
+      sendPlainText(res, `${words.failed}: ${why}`);
       return;
     }
     // Back to wherever the flow started, when the starter said where that was. Same-origin only, as

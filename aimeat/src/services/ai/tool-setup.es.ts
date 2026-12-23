@@ -10,15 +10,16 @@
  * @structure TOOL_SETUP_ES: Record<English, Spanish>
  * @usage import { TOOL_SETUP_ES } from './tool-setup.es.js';
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The approved wording, and the keys of four English texts that changed.
  *   v1.0.0 — 2026-12-13 — Initial: 128 strings, es-419.
  */
 export const TOOL_SETUP_ES: Readonly<Record<string, string>> = {
     "Free text. It is only the label you will see in the connector list.":
         "Texto libre. Es solo el nombre que verás en la lista de conectores.",
     "Windows: download the install script":
-        "Windows: descarga el script de instalación",
+        "Windows: descargar el script de instalación",
     "Mac: download the install script":
-        "Mac: descarga el script de instalación",
+        "Mac: descargar el script de instalación",
     "Double-click the file: it runs the one command and waits for a key so you can read the result.":
         "Haz doble clic en el archivo: ejecuta el comando y espera a que presiones una tecla, para que alcances a leer el resultado.",
     "Double-click the file. If the Mac refuses a downloaded script, right-click it and choose Open, once.":
@@ -101,8 +102,8 @@ export const TOOL_SETUP_ES: Readonly<Record<string, string>> = {
         "Para un solo proyecto: .codex/config.toml dentro del proyecto (solo en proyectos de confianza).",
     "Codex CLI, the Codex extension in your editor and the ChatGPT desktop app share this configuration, so the server is added once for all three.":
         "Codex CLI, la extensión de Codex en tu editor y la aplicación de escritorio de ChatGPT comparten esta configuración, así que el servidor se agrega una sola vez para las tres.",
-    "AGENTS.md at the root of the project. Codex reads it before it starts working, and it travels with the repository.":
-        "AGENTS.md en la raíz del proyecto. Codex lo lee antes de empezar a trabajar, y el archivo va con el repositorio.",
+    "AGENTS.md at the root of the project. Codex reads it before it starts working, and it is part of the repository.":
+        "AGENTS.md en la raíz del proyecto. Codex lo lee antes de empezar a trabajar, y el archivo forma parte del repositorio.",
     "Use the one-click install button on this server’s connect page: it opens Cursor and pre-fills everything.":
         "Usa el botón de instalación con un clic en la página de conexión de este servidor: abre Cursor y deja todo completado.",
     "Cursor asks for confirmation. Accept it, and complete the sign-in in the browser.":
@@ -137,8 +138,8 @@ export const TOOL_SETUP_ES: Readonly<Record<string, string>> = {
         "Alcance del espacio de trabajo. Para tu perfil de usuario, ejecuta MCP: Open User Configuration.",
     "AGENTS.md at the root of the project, or .github/copilot-instructions.md, which Copilot reads in every chat in that repository.":
         "AGENTS.md en la raíz del proyecto, o .github/copilot-instructions.md, que Copilot lee en cada chat de ese repositorio.",
-    "Let this server write the configuration for you: run `aimeat connect client goose --url <node URL> --owner <your handle>`. It adds the extension and keeps your token out of the file.":
-        "Deja que este servidor escriba la configuración por ti: ejecuta `aimeat connect client goose --url <node URL> --owner <your handle>`. Agrega la extensión y mantiene tu token fuera del archivo.",
+    "Let this server write the configuration for you: run `aimeat connect client goose --url <server URL> --owner <your handle>`. It adds the extension and keeps your token out of the file.":
+        "Deja que este servidor escriba la configuración por ti: ejecuta `aimeat connect client goose --url <dirección del servidor> --owner <tu nombre de usuario>`. Agrega la extensión y mantiene tu token fuera del archivo.",
     "By hand instead: open the goose config file below and add an extension of type streamable_http with the values here.":
         "Si prefieres hacerlo a mano: abre el archivo de configuración de goose que aparece abajo y agrega una extensión de tipo streamable_http con estos valores.",
     "Start a session with `goose session` and ask it what AIMEAT tools it can see.":
@@ -163,7 +164,7 @@ export const TOOL_SETUP_ES: Readonly<Record<string, string>> = {
         "Ingresa la URL del servidor MCP que aparece abajo y termina de iniciar sesión cuando te lo pida.",
     "Every Grok user. On Business and Enterprise, an admin adds the connector first. The server also has to be reachable from the public internet, so a server on localhost will not work here.":
         "Todos los usuarios de Grok. En Business y Enterprise, primero un administrador agrega el conector. Además, el servidor tiene que ser accesible desde internet, así que un servidor en localhost no funciona aquí.",
-    "Pick Grok’s strongest model, with reasoning on. The cheap default model is where the setup goes wrong.":
+    "Pick Grok’s strongest model, with reasoning on. The setup fails on the cheap default model.":
         "Elige el modelo más potente de Grok, con el razonamiento activado. Con el modelo predeterminado, que es el económico, la configuración falla.",
     "Open the mode menu next to the chat box, find Custom Instructions and click Customize. Applies to all your conversations.":
         "Abre el menú de modos junto al cuadro del chat, busca Custom Instructions y haz clic en Customize. Se aplica a todas tus conversaciones.",
@@ -241,7 +242,7 @@ export const TOOL_SETUP_ES: Readonly<Record<string, string>> = {
         "Ejecuta el comando de abajo en la computadora o el servidor donde se ejecuta OpenClaw.",
     "Run openclaw mcp login aimeat and complete the sign-in in the browser.":
         "Ejecuta openclaw mcp login aimeat y termina de iniciar sesión en el navegador.",
-    "OpenClaw runs on your own computer or server and brings its own model; use a strong one that calls tools well.":
+    "OpenClaw runs on your own computer or server and uses its own model; use a strong one that calls tools well.":
         "OpenClaw se ejecuta en tu propia computadora o servidor y usa su propio modelo; elige uno potente que llame bien a las herramientas.",
     "AGENTS.md in the agent’s workspace (by default ~/.openclaw/workspace), which OpenClaw loads at the start of every session.":
         "AGENTS.md en el espacio de trabajo del agente (de forma predeterminada, ~/.openclaw/workspace), que OpenClaw carga al comienzo de cada sesión.",

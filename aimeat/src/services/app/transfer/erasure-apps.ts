@@ -24,6 +24,7 @@
  * @structure LegalConsent · LegalRecordsConsentRequired · handAppsOnBeforeErasure
  * @usage const log = await handAppsOnBeforeErasure(deps, { name, ghii, pseudonym, choices, consent });
  * @version-history
+ *   2026-12-23 — The offer's notification is written in the recipient's language (notices.ts).
  *   2026-12-17 — An app planned for a holder who cannot take it (no custody account, the holder already
  *     has an app of that name, an organism with no interim holder) stays with the person and is deleted
  *     with the account: its records a law asks to keep are now held, or counted in the consent, as for
@@ -41,8 +42,7 @@ import { appTarget } from '../../classification/containers.js';
 import { erasurePlanOf, type ErasureChoice } from './erasure-plan.js';
 import { placeInCustody, custodyAccountOf } from './service.js';
 import { writeOffer } from './offers.js';
-import { notify } from '../../notify.js';
-import { logger } from '../../../utils/logger.js';
+import { sendTransferNotice } from './notices.js';
 
 const HOLD_PREFIX = 'legalhold.';
 const CONSENT_PREFIX = 'legalconsent.';
@@ -224,10 +224,7 @@ export async function handAppsOnBeforeErasure(
           offeredBy: input.by, fromCustody: true, offeredAt: now.toISOString(),
           expiresAt: new Date(now.getTime() + config.appTransferOfferDays * 86_400_000).toISOString(),
         });
-        await notify(storage, `${to.name}@${config.nodeId}`, {
-          type: 'app_transfer_offer', title: `The app ${moved.filename} is offered to you`,
-          body: 'Its owner deleted their account and chose to give the app to you. An operator holds it until you accept or decline.',
-        }).catch((err: unknown) => logger.warn('app transfer: the recipient of an app of an erased account was not told', { appId: moved.appId, error: String(err) }));
+        await sendTransferNotice(storage, `${to.name}@${config.nodeId}`, 'offered_after_erasure', { app: moved.filename });
       }
     }
   }

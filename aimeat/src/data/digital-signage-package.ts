@@ -18,7 +18,7 @@ import type { ExamplePackageDef } from './example-packages.js';
 
 const APP_ADMIN = `<!-- AIMEAT App Manifest
 name: Signage Admin
-version: 2.0.0
+version: 2.1.0
 description: Manage digital signage screens — same public workspace documents an agent edits (Template 3)
 entry: index.html
 -->
@@ -37,6 +37,8 @@ entry: index.html
   @version-history
     v2.0.0 — 2026-07-11 — Rewritten from the memory-key admin panel to the workspace-document,
       agent-faced model (per-user org, public kiosk document, generated agent prompt + setup prompt).
+    v2.1.0 - 2026-12-23 - The page in English, Finnish and Spanish, with a language button; the kiosk
+      URL carries the language. The two AI prompts stay English.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -50,20 +52,89 @@ entry: index.html
 </head>
 <body class="bg-base-100 min-h-screen flex flex-col">
   <nav class="navbar bg-base-200 shadow-sm px-4">
-    <div class="flex-1"><span class="text-lg font-bold">🖥️ Signage Admin</span>
+    <div class="flex-1"><span class="text-lg font-bold">🖥️ <span id="title">Signage Admin</span></span>
       <span id="ws-name" class="ml-3 text-sm opacity-70"></span></div>
     <div class="flex-none gap-2">
       <button id="agent-prompt" class="btn btn-outline btn-sm" style="display:none">🤖 Copy agent prompt</button>
+      <button id="lang" class="btn btn-ghost btn-sm px-2 shrink-0">FI</button>
       <span id="header-auth"></span>
     </div>
   </nav>
-  <div id="app" class="flex-1 p-4 max-w-4xl mx-auto w-full"><p>Loading…</p></div>
+  <div id="app" class="flex-1 p-4 max-w-4xl mx-auto w-full"><p id="loading">Loading…</p></div>
   <script>
     'use strict';
     const SPACE = 'screen';           // document space name in the manifest
     const CONTRACT = 'signage';       // manifest objectType contract that marks the signage space
     let CTX = null;                   // { orgId, wsId }
     let NAMESPACE = null;             // the space namespace (e.g. shared.screen)
+
+    // ── words: en / fi / es ───────────────────────────────────────────────
+    const T = {
+      en: {
+        title: 'Signage Admin', loading: 'Loading…', signIn: 'Sign in to manage your signage.',
+        pick: 'Pick a signage workspace', setupTitle: 'Set up your signage',
+        setupText: 'Signage is stored in a space of your own, so no one else can see or edit it. ' +
+          'This app cannot create that space for you. Paste the prompt below once into your AI that is connected to AIMEAT (Claude, for example), ' +
+          'and it makes your private signage workspace. Then reload this page.',
+        copySetup: 'Copy setup prompt', copyAgent: 'Copy agent prompt', copied: 'Copied',
+        noSpace: 'This workspace has no signage document space. See the setup prompt in /llms.txt.',
+        screens: 'Screens', noScreens: 'No screens yet. Create one below.', view: '1 view', views: '{n} views',
+        edit: 'Edit', copyKiosk: 'Copy kiosk URL', makePublic: 'Make public', isPublic: 'Public',
+        newScreen: 'New screen', editing: 'Edit: {name}',
+        fName: 'Screen name', fNameHint: 'e.g. Lobby', fSlug: 'Readable id (slug)', fSlugHint: 'e.g. lobby',
+        fSeconds: 'Rotation seconds', fViews: 'Views', save: 'Save + publish', cancel: 'Cancel',
+        notJson: 'Views must be a JSON array.', screen: 'Screen', saving: 'Saving…', saved: 'Saved + published (public).',
+        saveFailed: 'Save failed: {why}', needRights: 'You need contributor rights on this workspace.',
+      },
+      fi: {
+        title: 'Infonäyttöjen hallinta', loading: 'Ladataan…', signIn: 'Kirjaudu sisään, niin voit hallita infonäyttöjäsi.',
+        pick: 'Valitse infonäyttöjen työtila', setupTitle: 'Ota infonäytöt käyttöön',
+        setupText: 'Näyttöjen sisältö tallennetaan omaan tilaasi, joten kukaan muu ei voi nähdä tai muokata sitä. ' +
+          'Tämä sovellus ei voi luoda tilaa puolestasi. Liitä alla oleva ohje kerran tekoälyyn, joka on yhdistetty AIMEATiin (esimerkiksi Claude), ' +
+          'niin se tekee sinulle yksityisen työtilan. Lataa sitten tämä sivu uudelleen.',
+        copySetup: 'Kopioi käyttöönotto-ohje', copyAgent: 'Kopioi ohje tekoälylle', copied: 'Kopioitu',
+        noSpace: 'Tässä työtilassa ei ole paikkaa infonäyttöjen dokumenteille. Käyttöönotto-ohje on osoitteessa /llms.txt.',
+        screens: 'Näytöt', noScreens: 'Näyttöjä ei vielä ole. Luo ensimmäinen alta.', view: '1 näkymä', views: '{n} näkymää',
+        edit: 'Muokkaa', copyKiosk: 'Kopioi näytön osoite', makePublic: 'Tee julkiseksi', isPublic: 'Julkinen',
+        newScreen: 'Uusi näyttö', editing: 'Muokkaa: {name}',
+        fName: 'Näytön nimi', fNameHint: 'esim. Aula', fSlug: 'Tunnus osoitteessa', fSlugHint: 'esim. aula',
+        fSeconds: 'Näkymä vaihtuu (sekuntia)', fViews: 'Näkymät', save: 'Tallenna ja julkaise', cancel: 'Peruuta',
+        notJson: 'Näkymien pitää olla JSON-taulukko.', screen: 'Näyttö', saving: 'Tallennetaan…', saved: 'Tallennettu ja julkaistu. Näyttö on julkinen.',
+        saveFailed: 'Tallennus epäonnistui: {why}', needRights: 'Tarvitset muokkausoikeuden tähän työtilaan.',
+      },
+      es: {
+        title: 'Administración de pantallas', loading: 'Cargando…', signIn: 'Inicia sesión para administrar tus pantallas.',
+        pick: 'Elige un espacio de trabajo de pantallas', setupTitle: 'Configura tus pantallas',
+        setupText: 'El contenido de las pantallas se guarda en un espacio tuyo, así que nadie más puede verlo ni editarlo. ' +
+          'Esta aplicación no puede crear ese espacio por ti. Pega una vez las instrucciones de abajo en tu IA conectada a AIMEAT (por ejemplo, Claude) ' +
+          'y ella creará tu espacio de trabajo privado. Después vuelve a cargar esta página.',
+        copySetup: 'Copiar instrucciones de configuración', copyAgent: 'Copiar instrucciones para la IA', copied: 'Copiado',
+        noSpace: 'Este espacio de trabajo no tiene un lugar para los documentos de las pantallas. Consulta las instrucciones de configuración en /llms.txt.',
+        screens: 'Pantallas', noScreens: 'Todavía no hay pantallas. Crea una abajo.', view: '1 vista', views: '{n} vistas',
+        edit: 'Editar', copyKiosk: 'Copiar dirección de la pantalla', makePublic: 'Hacer pública', isPublic: 'Pública',
+        newScreen: 'Nueva pantalla', editing: 'Editar: {name}',
+        fName: 'Nombre de la pantalla', fNameHint: 'p. ej., Recepción', fSlug: 'Identificador en la dirección', fSlugHint: 'p. ej., recepcion',
+        fSeconds: 'Segundos por vista', fViews: 'Vistas', save: 'Guardar y publicar', cancel: 'Cancelar',
+        notJson: 'Las vistas deben ser una lista JSON.', screen: 'Pantalla', saving: 'Guardando…', saved: 'Guardada y publicada. La pantalla es pública.',
+        saveFailed: 'No se pudo guardar: {why}', needRights: 'Necesitas permiso para editar en este espacio de trabajo.',
+      },
+    };
+    const LANGS = Object.keys(T);
+    let lang = (navigator.language || 'en').slice(0, 2);
+    if (!LANGS.includes(lang)) lang = 'en';
+    const nextLang = () => LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length];
+    function t(k, v) { return T[lang][k].replace(/\\{(\\w+)\\}/g, (m, n) => (v && v[n] != null ? String(v[n]) : m)); }
+    let redraw = null;                // draws the page on show again, in the language chosen now
+    function show(draw) { redraw = draw; draw(); }
+    function words() {
+      document.documentElement.lang = lang;
+      document.title = document.getElementById('title').textContent = t('title');
+      document.getElementById('agent-prompt').textContent = '🤖 ' + t('copyAgent');
+      document.getElementById('lang').textContent = nextLang().toUpperCase();
+      const loading = document.getElementById('loading');
+      if (loading) loading.textContent = t('loading');
+    }
+    document.getElementById('lang').onclick = () => { lang = nextLang(); words(); if (redraw) redraw(); };
 
     const $app = () => document.getElementById('app');
     function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
@@ -83,7 +154,7 @@ entry: index.html
       const startOnce = () => { if (!started) { started = true; start(); } };
       AIMEAT.auth.on('login', startOnce);
       const session = await AIMEAT.auth.login();
-      if (session) startOnce(); else if (!started) $app().innerHTML = '<p class="opacity-70">Sign in to manage your signage.</p>';
+      if (session) startOnce(); else if (!started) show(() => { $app().innerHTML = '<p class="opacity-70">' + esc(t('signIn')) + '</p>'; });
     }
 
     // Find the signage workspace: launch context, else any accessible workspace whose manifest
@@ -103,8 +174,11 @@ entry: index.html
         }
       }
       if (candidates.length === 1) return openWorkspace(candidates[0].org.id, candidates[0].w.id);
-      if (candidates.length === 0) return renderSetup();
-      const el = $app(); el.innerHTML = '<h2 class="text-lg font-bold mb-2">Pick a signage workspace</h2>';
+      show(candidates.length === 0 ? renderSetup : () => renderPick(candidates));
+    }
+
+    function renderPick(candidates) {
+      const el = $app(); el.innerHTML = '<h2 class="text-lg font-bold mb-2">' + esc(t('pick')) + '</h2>';
       for (const c of candidates) {
         const btn = document.createElement('button');
         btn.className = 'btn btn-outline btn-block justify-start mb-2';
@@ -117,16 +191,14 @@ entry: index.html
     // Prompt-driven setup: the app (role 'app') cannot create an organism, so guide the owner/agent.
     function renderSetup() {
       const el = $app();
-      el.innerHTML = '<h2 class="text-lg font-bold mb-2">Set up your signage</h2>' +
-        '<p class="opacity-70 mb-3 text-sm">Signage is stored in your OWN organism so no one else can see or edit it. ' +
-        'This app cannot create the organism for you — paste the prompt below into your AIMEAT-connected AI (Claude, etc.) once, ' +
-        'and it will provision your private signage workspace. Then reload this page.</p>' +
+      el.innerHTML = '<h2 class="text-lg font-bold mb-2">' + esc(t('setupTitle')) + '</h2>' +
+        '<p class="opacity-70 mb-3 text-sm">' + esc(t('setupText')) + '</p>' +
         '<div class="mockup-code text-xs whitespace-pre-wrap p-3" id="setup-box"></div>' +
-        '<button class="btn btn-primary btn-sm mt-3" id="copy-setup">📋 Copy setup prompt</button>';
+        '<button class="btn btn-primary btn-sm mt-3" id="copy-setup">📋 ' + esc(t('copySetup')) + '</button>';
       document.getElementById('setup-box').textContent = setupPrompt();
       document.getElementById('copy-setup').onclick = async (e) => {
         await navigator.clipboard.writeText(setupPrompt());
-        e.target.textContent = '✓ Copied'; setTimeout(() => { e.target.textContent = '📋 Copy setup prompt'; }, 1500);
+        e.target.textContent = '✓ ' + t('copied'); setTimeout(() => { e.target.textContent = '📋 ' + t('copySetup'); }, 1500);
       };
     }
 
@@ -136,39 +208,39 @@ entry: index.html
       document.getElementById('ws-name').textContent = ws.manifest?.name || wsId;
       const ot = (ws.manifest?.objectTypes || []).find(o => o.contract === CONTRACT && o.mode === 'document')
         || (ws.manifest?.objectTypes || []).find(o => o.mode === 'document');
-      if (!ot) { $app().innerHTML = '<p>This workspace has no signage document space. See the setup prompt in /llms.txt.</p>'; return; }
+      if (!ot) { show(() => { $app().innerHTML = '<p>' + esc(t('noSpace')) + '</p>'; }); return; }
       NAMESPACE = ot.namespace;
       const space = ws.spaces.find(s => s.name === ot.name);
       const screens = (space?.items || []).map(i => ({ id: i.id || i.value?.id, value: i.value }))
         .filter(s => s.id);
-      renderScreens(screens);
+      show(() => renderScreens(screens));
       const btn = document.getElementById('agent-prompt');
       btn.style.display = '';
-      btn.onclick = async () => { await navigator.clipboard.writeText(agentPrompt()); btn.textContent = '✓ Copied'; setTimeout(() => { btn.textContent = '🤖 Copy agent prompt'; }, 1500); };
+      btn.onclick = async () => { await navigator.clipboard.writeText(agentPrompt()); btn.textContent = '✓ ' + t('copied'); setTimeout(() => { btn.textContent = '🤖 ' + t('copyAgent'); }, 1500); };
     }
 
     function renderScreens(screens) {
-      const el = $app(); el.innerHTML = '<h2 class="text-lg font-bold mb-3">Screens</h2>';
-      if (screens.length === 0) el.innerHTML += '<p class="opacity-60 text-sm mb-3">No screens yet. Create one below.</p>';
+      const el = $app(); el.innerHTML = '<h2 class="text-lg font-bold mb-3">' + esc(t('screens')) + '</h2>';
+      if (screens.length === 0) el.innerHTML += '<p class="opacity-60 text-sm mb-3">' + esc(t('noScreens')) + '</p>';
       for (const s of screens) {
         const payload = parsePayload(s.value?.markdown || '');
         const card = document.createElement('div');
         card.className = 'card bg-base-200 mb-2 p-3';
         card.innerHTML = '<div class="flex items-center justify-between">' +
           '<div><span class="font-semibold">' + esc(s.value?.title || s.id) + '</span>' +
-          ' <span class="badge badge-sm ml-2">' + payload.views.length + ' views</span>' +
+          ' <span class="badge badge-sm ml-2">' + esc(t(payload.views.length === 1 ? 'view' : 'views', { n: payload.views.length })) + '</span>' +
           ' <span class="opacity-50 text-xs ml-2">' + esc(s.id) + '</span></div></div>';
         const row = document.createElement('div'); row.className = 'flex gap-2 mt-2 flex-wrap';
-        const bEdit = document.createElement('button'); bEdit.className = 'btn btn-outline btn-xs'; bEdit.textContent = 'Edit';
+        const bEdit = document.createElement('button'); bEdit.className = 'btn btn-outline btn-xs'; bEdit.textContent = t('edit');
         bEdit.onclick = () => editScreen(s.id, s.value?.title || s.id, payload);
-        const bKiosk = document.createElement('button'); bKiosk.className = 'btn btn-ghost btn-xs'; bKiosk.textContent = '📺 Copy kiosk URL';
-        bKiosk.onclick = async () => { await navigator.clipboard.writeText(kioskUrl(s.id)); bKiosk.textContent = '✓ Copied'; setTimeout(() => { bKiosk.textContent = '📺 Copy kiosk URL'; }, 1500); };
-        const bPub = document.createElement('button'); bPub.className = 'btn btn-success btn-xs'; bPub.textContent = 'Make public';
-        bPub.onclick = async () => { await markPublic(s.id); bPub.textContent = '✓ Public'; };
+        const bKiosk = document.createElement('button'); bKiosk.className = 'btn btn-ghost btn-xs'; bKiosk.textContent = '📺 ' + t('copyKiosk');
+        bKiosk.onclick = async () => { await navigator.clipboard.writeText(kioskUrl(s.id)); bKiosk.textContent = '✓ ' + t('copied'); setTimeout(() => { bKiosk.textContent = '📺 ' + t('copyKiosk'); }, 1500); };
+        const bPub = document.createElement('button'); bPub.className = 'btn btn-success btn-xs'; bPub.textContent = t('makePublic');
+        bPub.onclick = async () => { await markPublic(s.id); bPub.textContent = '✓ ' + t('isPublic'); };
         row.append(bEdit, bKiosk, bPub); card.appendChild(row);
         el.appendChild(card);
       }
-      const add = document.createElement('button'); add.className = 'btn btn-primary btn-sm mt-3'; add.textContent = '+ New screen';
+      const add = document.createElement('button'); add.className = 'btn btn-primary btn-sm mt-3'; add.textContent = '+ ' + t('newScreen');
       add.onclick = () => editScreen(null, '', { config: defaultConfig(), views: [], announcement: null });
       el.appendChild(add);
     }
@@ -180,16 +252,22 @@ entry: index.html
     function editScreen(docId, title, payload) {
       const el = $app();
       const isNew = !docId;
-      el.innerHTML = '<h2 class="text-lg font-bold mb-3">' + (isNew ? 'New screen' : 'Edit: ' + esc(title)) + '</h2>';
+      // A change of language draws the form again and puts back what was typed.
+      redraw = () => {
+        const typed = ['f-title', 'f-slug', 'f-interval', 'f-views'].map((id) => [id, document.getElementById(id)?.value]);
+        editScreen(docId, title, payload);
+        for (const [id, value] of typed) if (value != null) document.getElementById(id).value = value;
+      };
+      el.innerHTML = '<h2 class="text-lg font-bold mb-3">' + esc(isNew ? t('newScreen') : t('editing', { name: title })) + '</h2>';
       const form = document.createElement('div'); form.className = 'flex flex-col gap-3';
       form.innerHTML =
-        '<label class="text-sm">Screen name<input id="f-title" class="input input-bordered w-full mt-1" value="' + esc(title) + '" placeholder="e.g. Lobby" /></label>' +
-        (isNew ? '<label class="text-sm">Readable id (slug)<input id="f-slug" class="input input-bordered w-full mt-1" placeholder="e.g. lobby" /></label>' : '') +
-        '<label class="text-sm">Rotation seconds<input id="f-interval" type="number" min="3" class="input input-bordered w-full mt-1" value="' + (payload.config?.rotationIntervalSec || 8) + '" /></label>' +
-        '<label class="text-sm">Views (JSON: [{ name, type: image|html|url, content, weight, activeFrom, activeUntil }])' +
+        '<label class="text-sm">' + esc(t('fName')) + '<input id="f-title" class="input input-bordered w-full mt-1" value="' + esc(title) + '" placeholder="' + esc(t('fNameHint')) + '" /></label>' +
+        (isNew ? '<label class="text-sm">' + esc(t('fSlug')) + '<input id="f-slug" class="input input-bordered w-full mt-1" placeholder="' + esc(t('fSlugHint')) + '" /></label>' : '') +
+        '<label class="text-sm">' + esc(t('fSeconds')) + '<input id="f-interval" type="number" min="3" class="input input-bordered w-full mt-1" value="' + (payload.config?.rotationIntervalSec || 8) + '" /></label>' +
+        '<label class="text-sm">' + esc(t('fViews')) + ' (JSON: [{ name, type: image|html|url, content, weight, activeFrom, activeUntil }])' +
         '<textarea id="f-views" class="textarea textarea-bordered w-full mt-1 font-mono text-xs" rows="10">' + esc(JSON.stringify(payload.views || [], null, 2)) + '</textarea></label>' +
-        '<div class="flex gap-2"><button id="f-save" class="btn btn-primary btn-sm">Save + publish</button>' +
-        '<button id="f-cancel" class="btn btn-ghost btn-sm">Cancel</button></div>' +
+        '<div class="flex gap-2"><button id="f-save" class="btn btn-primary btn-sm">' + esc(t('save')) + '</button>' +
+        '<button id="f-cancel" class="btn btn-ghost btn-sm">' + esc(t('cancel')) + '</button></div>' +
         '<div id="f-msg" class="text-sm"></div>';
       el.appendChild(form);
       document.getElementById('f-cancel').onclick = () => openWorkspace(CTX.orgId, CTX.wsId);
@@ -197,23 +275,23 @@ entry: index.html
         const msg = document.getElementById('f-msg');
         let views;
         try { views = JSON.parse(document.getElementById('f-views').value || '[]'); if (!Array.isArray(views)) throw 0; }
-        catch { msg.className = 'text-sm text-error'; msg.textContent = 'Views must be a JSON array.'; return; }
-        const name = document.getElementById('f-title').value.trim() || 'Screen';
+        catch { msg.className = 'text-sm text-error'; msg.textContent = t('notJson'); return; }
+        const name = document.getElementById('f-title').value.trim() || t('screen');
         const id = docId || slugify(document.getElementById('f-slug')?.value || name);
         const config = { ...defaultConfig(), ...(payload.config || {}), rotationIntervalSec: Math.max(3, Number(document.getElementById('f-interval').value) || 8) };
         const body = { config, views, announcement: payload.announcement || null };
         const markdown = '\`\`\`json\\n' + JSON.stringify(body, null, 2) + '\\n\`\`\`';
-        msg.className = 'text-sm opacity-70'; msg.textContent = 'Saving…';
+        msg.className = 'text-sm opacity-70'; msg.textContent = t('saving');
         try {
           const written = await AIMEAT.organism.writeDraft(CTX.orgId, CTX.wsId, NAMESPACE, id, { title: name, markdown });
           const realId = (written && (written.id || written.instanceId)) || id;
           await AIMEAT.organism.publish(CTX.orgId, CTX.wsId, NAMESPACE, realId);
           await markPublic(realId);
-          msg.className = 'text-sm text-success'; msg.textContent = 'Saved + published (public).';
+          msg.className = 'text-sm text-success'; msg.textContent = t('saved');
           setTimeout(() => openWorkspace(CTX.orgId, CTX.wsId), 700);
         } catch (e) {
           msg.className = 'text-sm text-error';
-          msg.textContent = 'Save failed: ' + (e && e.message || 'error') + (e && e.code === 'CONSENT_REQUIRED' ? ' — you need contributor rights on this workspace.' : '');
+          msg.textContent = t('saveFailed', { why: e && e.message || 'error' }) + (e && e.code === 'CONSENT_REQUIRED' ? '. ' + t('needRights') : '');
         }
       };
     }
@@ -242,7 +320,7 @@ entry: index.html
       const base = m ? (location.protocol + '//signage-kiosk.apps.' + m[1] + '/')
                      : (location.origin + '/apps/signage-kiosk.html');
       return base + '?org=' + encodeURIComponent(CTX.orgId) +
-        '&ws=' + encodeURIComponent(CTX.wsId) + '&screen=' + encodeURIComponent(docId);
+        '&ws=' + encodeURIComponent(CTX.wsId) + '&screen=' + encodeURIComponent(docId) + '&lang=' + lang;
     }
 
     // The AGENT face is a prompt, not code. Any MCP agent edits the SAME screen documents.
@@ -297,6 +375,7 @@ entry: index.html
       ].join('\\n');
     }
 
+    words();
     boot();
   </script>
 </body>
@@ -305,7 +384,7 @@ entry: index.html
 
 const APP_KIOSK = `<!-- AIMEAT App Manifest
 name: Signage Kiosk
-version: 2.0.1
+version: 2.1.0
 description: Full-screen digital signage display — reads one public screen document, no login
 entry: index.html
 -->
@@ -326,6 +405,8 @@ entry: index.html
       document read, client-side rotation, per-view active window + weight, emergency override.
     v2.0.1 — 2026-09-14 — The poll re-renders only when the screen changed. Every poll used to
       restart the rotation at the first view, so a 30 s poll showed only the first 30 / interval views.
+    v2.1.0 - 2026-12-23 - The status texts in English, Finnish and Spanish. The language is the
+      address's \`lang\` (the admin app adds it), else the browser's.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -360,7 +441,7 @@ entry: index.html
   <div id="clock"></div>
   <div id="banner"></div>
   <div id="status">
-    <div style="font-size:2rem">Signage</div>
+    <div style="font-size:2rem" id="status-title">Signage</div>
     <div class="muted" id="status-msg">Loading…</div>
   </div>
   <script>
@@ -371,9 +452,36 @@ entry: index.html
       const q = new URLSearchParams(location.search);
       const h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
       const get = (k) => q.get(k) || h.get(k) || '';
-      return { org: get('org'), ws: get('ws'), screen: get('screen') };
+      return { org: get('org'), ws: get('ws'), screen: get('screen'), lang: get('lang') };
     }
     const CFG = params();
+
+    // ── words: en / fi / es. A TV has nobody to press a language button, so the address decides. ──
+    const T = {
+      en: {
+        title: 'Signage', loading: 'Loading…',
+        noViews: 'No active views for this screen.',
+        notPublic: 'This screen is not published publicly yet. In the Signage admin, mark it public.',
+        failed: 'Could not load the screen ({why}). Check org / ws / screen.',
+        noAddress: 'Missing screen address. Open the kiosk URL with ?org=<id>&ws=<ws>&screen=<slug> (copy it from the Signage admin).',
+      },
+      fi: {
+        title: 'Infonäyttö', loading: 'Ladataan…',
+        noViews: 'Tällä näytöllä ei ole nyt näytettävää.',
+        notPublic: 'Tätä näyttöä ei ole vielä julkaistu. Tee siitä julkinen infonäyttöjen hallinnassa.',
+        failed: 'Näyttöä ei voitu ladata ({why}). Tarkista osoitteen kohdat org, ws ja screen.',
+        noAddress: 'Näytön osoite puuttuu. Avaa osoite, jossa on ?org=<id>&ws=<ws>&screen=<tunnus>. Voit kopioida sen infonäyttöjen hallinnasta.',
+      },
+      es: {
+        title: 'Pantalla informativa', loading: 'Cargando…',
+        noViews: 'Esta pantalla no tiene nada que mostrar ahora.',
+        notPublic: 'Esta pantalla todavía no es pública. Hazla pública en la administración de pantallas.',
+        failed: 'No se pudo cargar la pantalla ({why}). Revisa org, ws y screen en la dirección.',
+        noAddress: 'Falta la dirección de la pantalla. Abre la dirección con ?org=<id>&ws=<ws>&screen=<id> (cópiala desde la administración de pantallas).',
+      },
+    };
+    const lang = [CFG.lang, (navigator.language || '').slice(0, 2)].find((l) => Object.keys(T).includes(l)) || 'en';
+    const t = (k) => T[lang][k];
     const POLL_MS = 30000;   // re-fetch the screen document to pick up edits
     const SPACE = 'screen';  // the document space name in the manifest
 
@@ -453,7 +561,7 @@ entry: index.html
 
       const stage = $('stage'); stage.innerHTML = '';
       const views = activeViews(payload.views);
-      if (views.length === 0) { showStatus('No active views for this screen.'); return; }
+      if (views.length === 0) { showStatus(t('noViews')); return; }
 
       const nodes = views.map(makeView);
       nodes.forEach((n) => stage.appendChild(n));
@@ -498,14 +606,17 @@ entry: index.html
       } catch (e) {
         shown = null;
         const msg = e && e.message;
-        if (msg === 'not-public') showStatus('This screen is not published publicly yet. In the Signage admin, mark it public.');
-        else showStatus('Could not load the screen (' + (msg || 'error') + '). Check org / ws / screen.');
+        if (msg === 'not-public') showStatus(t('notPublic'));
+        else showStatus(t('failed').replace('{why}', () => msg || 'error'));
       }
     }
 
     function boot() {
+      document.documentElement.lang = lang;
+      document.title = $('status-title').textContent = t('title');
+      $('status-msg').textContent = t('loading');
       if (!CFG.org || !CFG.ws || !CFG.screen) {
-        showStatus('Missing screen address. Open the kiosk URL with ?org=<id>&ws=<ws>&screen=<slug> (copy it from the Signage admin).');
+        showStatus(t('noAddress'));
         return;
       }
       startClock();

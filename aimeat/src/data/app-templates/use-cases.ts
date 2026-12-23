@@ -11,6 +11,7 @@
  * @structure USECASE_REALTIME_SOCIAL · USECASE_MARKETPLACE · USECASE_HOMEPAGE (re-exported from
  *   use-cases-homepage.ts) · USECASE_APP_IAM
  * @version-history
+ *   v2.0.1 - 2026-12-23 - Approved wording of the failure, no-result and refusal texts.
  *   v2.0.0 — 2026-11-19 — The four templates are on the Atelier shell since the Classic track was
  *     retired: kit components instead of Classic class markup, the session from the shell instead of a
  *     hand-mounted sign-in, en and fi dictionaries. Data keys, visibility and roles are unchanged.
@@ -97,7 +98,7 @@ entry: index.html
         emptyHint: 'Kirjoita ensimmäinen.',
         notLive: 'Yhteys live-huoneeseen ei ole vielä auki.',
         closed: 'Live-huone sulkeutui. Lataa sivu uudelleen, niin pääset takaisin.',
-        failed: 'Live-huoneeseen liittyminen ei onnistunut'
+        failed: 'Live-huoneeseen liittyminen epäonnistui'
       }
     });
 
@@ -246,7 +247,7 @@ entry: index.html
         empty: 'No listings yet',
         emptyHint: 'Come back soon.',
         emptySeller: 'Post the first one with the button above.',
-        noMatch: 'Nothing matched',
+        noMatch: 'No results',
         noMatchHint: 'Try another word.',
         seller: 'Seller: {who}',
         close: 'Close',
@@ -269,7 +270,7 @@ entry: index.html
         empty: 'Ei vielä ilmoituksia',
         emptyHint: 'Tule pian uudelleen.',
         emptySeller: 'Lisää ensimmäinen yllä olevalla painikkeella.',
-        noMatch: 'Mikään ei osunut',
+        noMatch: 'Ei hakutuloksia',
         noMatchHint: 'Kokeile toista sanaa.',
         seller: 'Myyjä: {who}',
         close: 'Sulje',
@@ -282,7 +283,7 @@ entry: index.html
         cancel: 'Peru',
         publish: 'Julkaise',
         published: 'Ilmoitus on julkaistu.',
-        failed: 'Julkaisu ei onnistunut'
+        failed: 'Julkaisu epäonnistui'
       }
     });
 
@@ -319,7 +320,7 @@ entry: index.html
 
     // The grid shows the filtered listings through set(), so a search moves the cards rather than
     // rebuilding them. It is built again only when its empty state has to say something else:
-    // "nothing matched" while searching, "no listings yet" otherwise.
+    // "no results" while searching, "no listings yet" otherwise.
     function paint() {
       var items = filtered().map(function (it) { return { id: it.id, title: it.title, sub: it.price || '', image: it.imageUrl || undefined }; });
       var empty = query ? 'search' : 'none';
@@ -498,7 +499,7 @@ entry: index.html
         privateHint: '{{Mitä jäsen tekee täällä}}',
         doIt: '{{Tee se}}',
         result: 'Tulos',
-        denied: 'Sinulla ei ole pääsyä tähän.'
+        denied: 'Sinulla ei ole oikeutta tähän toimintoon.'
       }
     });
 

@@ -18,6 +18,7 @@
  * @structure interimHolderOf · onResponsibleDeparted · handBoundAppOnErasure · releaseAppsOfOrganism
  * @usage await onResponsibleDeparted({ storage, config }, organism, 'bob');
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The owners and admins read both custody notices in their own language (notices.ts).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -27,7 +28,8 @@ import { logger } from '../../../utils/logger.js';
 import { recordAppAudit } from '../audit.js';
 import { organismOwners } from '../../organism/ownership.js';
 import { moveApp } from '../transfer/service.js';
-import { notifyManagers, releaseApp } from './service.js';
+import { BINDING_NOTICES, type ReleaseReason } from './notices.js';
+import { releaseApp, tellManagers } from './service.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 const PAGE = 200;
@@ -75,10 +77,8 @@ export async function onResponsibleDeparted(deps: Deps, organism: OrganismRecord
     held.push(app.filename);
   });
   if (held.length) {
-    await notifyManagers(deps, organism, {
-      type: 'app_custody', title: `${departing} left ${organism.name || organism.id}: ${held.length} app${held.length === 1 ? '' : 's'} need a responsible person`,
-      body: `${held.join(', ')} ${held.length === 1 ? 'stays' : 'stay'} the organism's. Paid calls, sales and AI are stopped until you give each to a member (aimeat_app_transfer, action offer).`,
-    });
+    await tellManagers(deps, organism, 'app_custody', held.length === 1 ? BINDING_NOTICES.left_one : BINDING_NOTICES.left_many,
+      { who: departing, place: organism.name || organism.id, n: held.length, apps: held.join(', ') });
   }
   return held.length;
 }
@@ -96,15 +96,13 @@ export async function handBoundAppOnErasure(deps: Deps, app: AppIdentityRow, era
   const result = await moveApp(deps, app, holder, KEEP_IN_PLACE, by, { keepGrants: true });
   await deps.storage.setAppCustody(app.appId, 'organism');
   if (result.failed.length) logger.warn('organism app: a store did not move to the interim holder', { appId: app.appId, failed: result.failed });
-  await notifyManagers(deps, organism, {
-    type: 'app_custody', title: `${app.filename} of ${organism.name || organism.id} needs a responsible person`,
-    body: `Its responsible person deleted their account. ${holder.ownerName} holds the app until you give it to a member, or keeps it (aimeat_app_organism, action keep). Paid calls, sales and AI are stopped until then.`,
-  });
+  await tellManagers(deps, organism, 'app_custody', BINDING_NOTICES.account_deleted,
+    { app: app.filename, place: organism.name || organism.id, holder: holder.ownerName });
   return true;
 }
 
 /** The organism is deleted or archived: every bound app is unbound and stays with a person. The count. */
-export async function releaseAppsOfOrganism(deps: Deps, organism: OrganismRecord, by: string, why: string): Promise<number> {
+export async function releaseAppsOfOrganism(deps: Deps, organism: OrganismRecord, by: string, why: ReleaseReason): Promise<number> {
   const ownerNames = organismOwners(organism).map(o => o.toLowerCase());
   const apps: AppIdentityRow[] = [];
   await eachAppOf(deps.storage, organism.id, async app => { apps.push(app); });

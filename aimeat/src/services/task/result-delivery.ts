@@ -29,6 +29,7 @@
  *   deliveringSchedule(storage, task) · deliverTaskResult(storage, config, task, message)
  * @usage void deliverTaskResult(storage, config, task, message).catch(…);
  * @version-history
+ *   2026-12-23 — The lines about a result that was not mailed, in the approved words.
  *   2026-11-10 — The bell entry opens the task on the home (/v1/home?agent=&work=), not the list of agents (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
@@ -190,18 +191,18 @@ export async function deliveringSchedule(storage: Storage, task: AgentTaskRecord
 /** The line the bell adds when the result was not mailed because the address is not confirmed. */
 const UNVERIFIED_LINE: Record<string, string> = {
   en: 'Not emailed: confirm your email address on the Email page of your profile.',
-  fi: 'Tätä ei lähetetty sähköpostilla: vahvista sähköpostiosoitteesi profiilisi Sähköposti-sivulla.',
+  fi: 'Tulosta ei lähetetty sähköpostilla: vahvista sähköpostiosoitteesi profiilisi Sähköposti-sivulla.',
   es: 'No se envió por correo: confirma tu dirección en la página Correo de tu perfil.',
 };
 
 /** The line the bell adds when the agent has already used today's mail limit (email.reports_per_sender_day). */
 const LIMIT_LINE: Record<string, (agent: string, n: number) => string> = {
   en: (agent, n) => `Not emailed: ${agent} has already sent ${n} emails today, the most this server sends from one agent in a day. `
-    + 'Every result still comes here. The server\'s operator can change the limit under Admin, Config: "Emails per agent or app in a day" (0 means no limit).',
-  fi: (agent, n) => `Tätä ei lähetetty sähköpostilla: ${agent} on lähettänyt tänään jo ${n} sähköpostia, ja tämä palvelin lähettää yhdeltä agentilta enintään sen verran päivässä. `
-    + 'Jokainen tulos tulee silti tänne. Palvelimen ylläpitäjä voi muuttaa rajaa ylläpidon asetuksista (Config): "Sähköposteja agenttia tai sovellusta kohden päivässä" (0 poistaa rajan).',
+    + 'All results still appear in your notifications. The operator of the service can change the limit on the Settings page of the admin pages: "Emails per agent or app in a day" (0 means no limit).',
+  fi: (agent, n) => `Tulosta ei lähetetty sähköpostilla: ${agent} on lähettänyt tänään jo ${n} sähköpostia, ja tämä palvelin lähettää yhdeltä agentilta enintään sen verran päivässä. `
+    + 'Kaikki tulokset näkyvät silti ilmoituksissa. Palvelun ylläpitäjä voi muuttaa rajaa ylläpidon Asetukset-sivulla: "Sähköposteja agenttia tai sovellusta kohden päivässä" (0 poistaa rajan).',
   es: (agent, n) => `No se envió por correo: ${agent} ya envió ${n} correos hoy, el máximo que este servidor envía de un agente en un día. `
-    + 'Cada resultado sigue llegando aquí. El operador del servidor puede cambiar el límite en Admin, Config: "Correos por agente o aplicación al día" (0 quita el límite).',
+    + 'Todos los resultados siguen apareciendo en tus notificaciones. Quien gestiona este servicio puede cambiar el límite en la página Configuración: "Correos por agente o aplicación al día" (0 quita el límite).',
 };
 
 /** Hand a scheduled task's result to its owner, when its schedule said so. Never throws. */

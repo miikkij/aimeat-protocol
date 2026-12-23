@@ -36,6 +36,7 @@
  * @structure AppPartyCtx · signUp · signIn · verifyLink · partyMe · signOut · appPartyFromRequest · signInWith
  * @usage const out = await signUp(deps, { owner, filename }, body);
  * @version-history
+ *   v1.6.1 — 2026-12-23 — The link mail's words are corrected in Finnish, English and Spanish.
  *   v1.6.0 — 2026-12-22 — Security review portion 30: links per address have the node's hourly count, and
  *     a repeated request mails the open link again (F-818fd414cd); the mail goes out after the answer
  *     (F-3db9a36fee); a full app answers every address alike (F-941d1b66ac); a hidden app answers as a
@@ -131,10 +132,10 @@ const NO_SIGN_INS = 'the app does not take sign-ins now. Your registration stays
 /** The link mail, in the party's language when the app names one. */
 function linkMail(lang: string, app: string, url: string, signin: boolean): { subject: string; html: string; text: string } {
     const t = lang === 'fi'
-        ? { subject: signin ? `Kirjaudu sovellukseen ${app}` : `Vahvista rekisteröitymisesi sovellukseen ${app}`, line: signin ? 'Kirjaudu sisään tästä linkistä:' : 'Vahvista sähköpostiosoitteesi ja kirjaudu sisään tästä linkistä:', note: 'Linkki toimii 30 minuuttia ja kerran. Jos et pyytänyt tätä, voit jättää viestin huomiotta.' }
+        ? { subject: signin ? `Kirjaudu sovellukseen ${app}` : `Vahvista rekisteröitymisesi sovellukseen ${app}`, line: signin ? 'Kirjaudu sisään tästä linkistä:' : 'Vahvista sähköpostiosoitteesi ja kirjaudu sisään tästä linkistä:', note: 'Linkki on voimassa 30 minuuttia ja toimii yhden kerran. Jos et pyytänyt tätä, voit jättää viestin huomiotta.' }
         : lang === 'es'
-            ? { subject: signin ? `Inicia sesión en ${app}` : `Confirma tu registro en ${app}`, line: signin ? 'Inicia sesión con este enlace:' : 'Confirma tu dirección y entra con este enlace:', note: 'El enlace sirve durante 30 minutos y una sola vez. Si no lo pediste, ignora este mensaje.' }
-            : { subject: signin ? `Sign in to ${app}` : `Confirm your registration to ${app}`, line: signin ? 'Sign in with this link:' : 'Confirm your address and sign in with this link:', note: 'The link works for 30 minutes and once. If you did not ask for it, ignore this message.' };
+            ? { subject: signin ? `Inicia sesión en ${app}` : `Confirma tu registro en ${app}`, line: signin ? 'Inicia sesión con este enlace:' : 'Confirma tu dirección e inicia sesión con este enlace:', note: 'El enlace sirve durante 30 minutos y una sola vez. Si no lo pediste, ignora este mensaje.' }
+            : { subject: signin ? `Sign in to ${app}` : `Confirm your registration to ${app}`, line: signin ? 'Sign in with this link:' : 'Confirm your address and sign in with this link:', note: 'The link is valid for 30 minutes and works once. If you did not ask for it, ignore this message.' };
     return {
         subject: t.subject,
         html: `<p>${escapeHtml(t.line)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(url)}</a></p><p>${escapeHtml(t.note)}</p>`,

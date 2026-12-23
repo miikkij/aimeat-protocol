@@ -207,7 +207,7 @@ function maintenancePageHtml(nodeId: string, message: string): string {
 <meta http-equiv="refresh" content="30"/>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/lib/aimeat-fonts.css">
-<title>Down for work — ${esc(nodeId)}</title>
+<title>In maintenance — ${esc(nodeId)}</title>
 <style>
 :root{--text:#1A1A2E;--bg:#FAFAF8;--dim:#6B7280;--accent:#E8564A;--sun:#FFB52E;
 --headline:'Fjalla One','Arial Narrow',sans-serif;--body:'Archivo',system-ui,-apple-system,sans-serif;
@@ -232,7 +232,7 @@ footer{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;padding:14px 
   <span class="crumb">${esc(nodeId)}</span>
 </div>
 <main>
-  <h1>Down for work</h1>
+  <h1>In maintenance</h1>
   <p class="msg">${esc(message)}</p>
   <p class="sub">Your data is untouched and you are still signed in. This page checks every 30 seconds and comes back on its own.</p>
   <div class="rule"></div>

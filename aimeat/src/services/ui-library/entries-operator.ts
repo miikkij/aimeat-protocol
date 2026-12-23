@@ -166,7 +166,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
     },
     {
         id: 'quick-find', name: 'QuickFind', kind: 'component', status: 'active',
-        summary: 'Find a place and jump to it: a search field, a grey line that says how the keys work, and the places found in groups under a row label, each place a row with its name, a grey line and a snippet, the chosen one lit. The field takes the focus when it appears, up and down move the choice, Enter takes it, and the pointer on a place chooses it.',
+        summary: 'Search the menu and jump to it: a search field, a grey line that says how the keys work, and the places found in groups under a row label, each place a row with its name, a grey line and a snippet, the chosen one lit. The field takes the focus when it appears, up and down move the choice, Enter takes it, and the pointer on a place chooses it.',
         module: '/components/QuickFind.js', sheet: '/css/components/quick-find.css',
         data: {
             shape: 'QuickFind({ value, onInput, placeholder, hint, groups, busy, busyLabel, emptyLabel, onPick })',
@@ -219,7 +219,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
             { name: 'nothing found', class: 'menu-find-none', prop: 'onContentSearch', when: 'no place in the menus matches' },
             { name: 'operator', class: 'menu-find--operator', prop: 'tone', when: 'on the admin menu\'s ink ground' },
         ],
-        example: { label: 'Find a place', placeholder: 'agents, key…', groups: [{ key: 'auto', title: 'Automation', items: [{ id: 'agents', label: 'Agents', words: ['bots'] }] }] },
+        example: { label: 'Search the menu', placeholder: 'agents, key…', groups: [{ key: 'auto', title: 'Automation', items: [{ id: 'agents', label: 'Agents', words: ['bots'] }] }] },
         note: 'New for the menus (wish-pikahaku-settings-controls-ja-admin-sivuille, design claude.ai/artifact/ExfoqqeSCQuguJVRdcfWuA approved by Jouni 2026-10-14). The matching is js/menu-find.js; the places, their sections and other words come from public/data/places.json through js/services/places.js, which an AI reads too (aimeat_handbook_get { tier: "places" }). The rows take the side menu\'s and the operator menu\'s values; the clear button is the small icon button, the / key a chip, the nothing-found box the small aside.',
     },
     {
@@ -268,7 +268,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
             { name: 'preview', class: 'status-page-preview-label', prop: 'default', when: 'the page is not served yet: what it would be' },
             { name: 'live', class: 'status-page-preview-live', prop: 'live', when: 'the page is being served now' },
         ],
-        example: { status: '503 Service Unavailable', type: 'text/html', node: 'aimeat-local-001-dev', head: 'Down for work', message: 'Back at 14:00 UTC.', sub: 'Your data is untouched and you are still signed in.', label: 'What they see' },
+        example: { status: '503 Service Unavailable', type: 'text/html', node: 'aimeat-local-001-dev', head: 'In maintenance', message: 'Back at 14:00 UTC.', sub: 'Your data is untouched and you are still signed in.', label: 'What they see' },
         note: 'Replaced the Maintenance page\'s 503 preview (.adm-maint-prev*).',
     },
     {

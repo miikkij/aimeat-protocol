@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-23 — The notice that a timed-out dispute waits for a ruling is in the operator's language
+ *     (services/disputes/timeout-notice.ts).
  *   2026-12-20 — app-version-retention: the published versions of every app past the operator's keep
  *     count or age limit are removed (services/app/version-retention.ts).
  *   2026-12-15 — federation-work-outbox and federation-work-settlement: moves of work between two servers sent again, and the
@@ -591,15 +593,12 @@ async function tellOperatorsTimeoutWaits(config: AimeatConfig, storage: Storage,
   logger.warn(`Dispute ${disputeId} timed out but the provider cannot cover ${amount} morsels; it waits for an operator ruling`);
 
   const { listOperatorGhiis } = await import('./operators.js');
-  const { notify } = await import('./notify.js');
+  const { sendLocalizedNotice } = await import('./notifications/localized-notice.js');
+  const { DISPUTE_TIMEOUT_NOTICE } = await import('./disputes/timeout-notice.js');
+  // The Work page opens this dispute's ruling dialog (work-tab.disputes.js reads ?dispute=).
+  const link = `/v1/admin?tab=work&dispute=${encodeURIComponent(disputeId)}`;
   for (const ghii of await listOperatorGhiis(storage, config)) {
-    await notify(storage, ghii, {
-      type: 'dispute_timeout_waiting',
-      title: `Dispute ${disputeId} needs your ruling`,
-      body: `The dispute timed out after 30 days, but the provider's balance does not cover the refund of ${amount} morsels. Rule it on the Work page, or ask your AI to rule it.`,
-      // The Work page opens this dispute's ruling dialog (work-tab.disputes.js reads ?dispute=).
-      link: `/v1/admin?tab=work&dispute=${encodeURIComponent(disputeId)}`,
-    });
+    await sendLocalizedNotice(storage, ghii, { type: 'dispute_timeout_waiting', link }, DISPUTE_TIMEOUT_NOTICE, { dispute: disputeId, amount });
   }
 }
 

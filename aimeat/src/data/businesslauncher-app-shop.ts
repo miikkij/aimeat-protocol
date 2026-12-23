@@ -12,7 +12,7 @@
 export const APP_SHOP = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Shop
-version: 1.0.0
+version: 1.1.0
 description: The shop front — what is for sale, what is left, the terms, and a way to get in touch. Opens without an account.
 entry: index.html
 -->
@@ -31,6 +31,8 @@ entry: index.html
   @structure boot -> loadPublic -> renderGrid -> openItem -> hold | renderPage | contact
   @usage published app; the address a person gives out is their company's front page.
   @version-history
+    v1.1.0 - 2026-12-23 - Spanish beside English and Finnish, and the language button goes through the three;
+      approved wording of the empty shop and the hold button.
     v1.0.0 — 2026-08-23 — Initial (TARGET-070).
 -->
 <html lang="en" data-theme="dark">
@@ -109,25 +111,38 @@ entry: index.html
 
     var T = {
       en: {
-        empty: 'Nothing is for sale here yet.',
-        left: 'left', soldOut: 'Sold out', hold: 'Hold one while I pay',
-        holding: 'Held for you', signIn: 'Sign in to hold this', signingIn: 'Opening sign-in…', close: 'Close',
+        shop: 'Shop', search: 'Search', empty: 'The shop has no products yet.',
+        left: 'left', soldOut: 'Sold out', hold: 'Hold during payment',
+        holding: 'Held for you', signIn: 'Sign in and hold', signingIn: 'Opening sign-in…', close: 'Close',
         contact: 'Get in touch', send: 'Send', sent: 'Thank you. We will be in touch.',
         name: 'Your name', email: 'Your email', message: 'What would you like to ask?',
         delivery: 'Delivery', terms: 'Terms', privacy: 'Privacy',
         writtenBy: 'Written by', updated: 'Updated', offline: 'This shop is not set up yet.',
       },
       fi: {
-        empty: 'Täällä ei ole vielä mitään myynnissä.',
-        left: 'jäljellä', soldOut: 'Loppu', hold: 'Varaa yksi maksun ajaksi',
-        holding: 'Varattu sinulle', signIn: 'Kirjaudu varataksesi', signingIn: 'Avataan kirjautuminen…', close: 'Sulje',
+        shop: 'Kauppa', search: 'Hae', empty: 'Kaupassa ei ole vielä myytäviä tuotteita.',
+        left: 'jäljellä', soldOut: 'Loppu', hold: 'Varaa maksun ajaksi',
+        holding: 'Varattu sinulle', signIn: 'Kirjaudu ja varaa', signingIn: 'Avataan kirjautuminen…', close: 'Sulje',
         contact: 'Ota yhteyttä', send: 'Lähetä', sent: 'Kiitos. Palaamme asiaan.',
         name: 'Nimesi', email: 'Sähköpostisi', message: 'Mitä haluaisit kysyä?',
         delivery: 'Toimitusehdot', terms: 'Ehdot', privacy: 'Tietosuoja',
         writtenBy: 'Kirjoittanut', updated: 'Päivitetty', offline: 'Tätä kauppaa ei ole vielä otettu käyttöön.',
       },
+      es: {
+        shop: 'Tienda', search: 'Buscar', empty: 'La tienda todavía no tiene productos.',
+        left: 'disponibles', soldOut: 'Agotado', hold: 'Reservar durante el pago',
+        holding: 'Reservado para ti', signIn: 'Iniciar sesión y reservar', signingIn: 'Abriendo el inicio de sesión…', close: 'Cerrar',
+        contact: 'Contacto', send: 'Enviar', sent: 'Gracias. Te responderemos pronto.',
+        name: 'Tu nombre', email: 'Tu correo electrónico', message: '¿Qué quieres preguntar?',
+        delivery: 'Entrega', terms: 'Términos', privacy: 'Privacidad',
+        writtenBy: 'Escrito por', updated: 'Actualizado', offline: 'Esta tienda todavía no está configurada.',
+      },
     };
-    var lang = (navigator.language || 'en').slice(0, 2) === 'fi' ? 'fi' : 'en';
+    var LANGS = ['en', 'fi', 'es'];
+    var lang = (navigator.language || 'en').slice(0, 2);
+    if (LANGS.indexOf(lang) === -1) lang = 'en';
+    /** The language the button changes to: the next of the three. */
+    function nextLang() { return LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; }
     function t(k) { return (T[lang] && T[lang][k]) || T.en[k] || k; }
 
     var session = null, shop = null, cat = null, avail = {}, pages = null, items = [];
@@ -303,8 +318,8 @@ entry: index.html
     }
 
     async function boot() {
-      $('lang').textContent = lang === 'fi' ? 'EN' : 'FI';
-      $('lang').onclick = function () { lang = lang === 'fi' ? 'en' : 'fi'; paint(); };
+      $('lang').textContent = nextLang().toUpperCase();
+      $('lang').onclick = function () { lang = nextLang(); paint(); };
       $('search').oninput = render;
 
       shop = await AIMEAT.shop.shop();
@@ -330,7 +345,10 @@ entry: index.html
     }
 
     function paint() {
-      $('lang').textContent = lang === 'fi' ? 'EN' : 'FI';
+      document.documentElement.lang = lang;
+      $('lang').textContent = nextLang().toUpperCase();
+      $('search').placeholder = t('search');
+      if (!(shop && shop.name)) $('shop-name').textContent = t('shop');
       $('updated').textContent = cat && cat.updated ? t('updated') + ' ' + String(cat.updated).slice(0, 10) : '';
       Array.prototype.forEach.call(document.querySelectorAll('.page-link'), function (btn) {
         var name = btn.getAttribute('data-page');

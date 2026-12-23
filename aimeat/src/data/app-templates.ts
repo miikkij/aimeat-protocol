@@ -13,6 +13,7 @@
  *     - use-case   : composes an app-shell + components (+ optional package) (future).
  * @structure AppTemplate · getAppTemplates() · demonstratesOnlyDeprecated() · getAppTemplateIndex()
  * @version-history
+ *   v2.2.2 - 2026-12-23 - The picker's five templates in Spanish, and approved Finnish wording.
  *   v2.2.1 — 2026-12-19 — comp-data-table names its pack, aimeat-ui-viewers, which is deprecated
  *     (the Atelier kit's table does the job): the index leaves the template out, and it stays
  *     readable by its id.
@@ -234,11 +235,18 @@ const TEMPLATES: AppTemplate[] = [
 // here, keyed by id. Only the picker-visible templates (shells + use-cases) need it.
 const TRANSLATIONS: Record<string, Record<string, { title: string; description?: string }>> = {
   fi: {
-    'shell-atelier': { title: 'Atelier-sovellus — komponenttikitin rata (vibrantti oletuksena)', description: 'Atelier-rakennusrata: kahdeksan rivin head, servattu komponenttikitti (shell, hero, listat, lomakkeet, taulukot, seitsemän ulkoasupresettiä) ja rakenteelliset mobiili- ja saavutettavuustakuut. Ohjeena GET /v1/prompts/build-app-atelier ja node:aimeat-app-builder-atelier, ei vakiorakennusohje.' },
-    'shell-phaser-game': { title: 'Phaser-peli (Atelier-kuori + aimeat-phaser)', description: 'Valmis pieni peli haarautettavaksi: Atelier-kuori ja kirjautuminen, alkuruutu (Pelaa / Asetukset / Tulostaulu), pelattava kenttä ASCII-kartasta, ohjaus näppäimistöltä, ohjaimelta ja kosketusnäytöltä, HUD, kolikko- ja voittoäänet, taukovalikko, yksi tallennustietue pelaajaa kohden ja kenttäkohtaiset ennätykset, asetukset sivupaneelissa sekä julkinen tulostaulu. Vaihda kartta, sanat ja ulkoasu, fysiikka on jo kunnossa.' },
-    'usecase-realtime-social': { title: 'Reaaliaikainen yhteisöhuone', description: 'Live-huone: kirjautuneet käyttäjät saavat live-läsnäolon + chatin pysyvällä historialla. Chatit, läsnäolotaulut, moninpeliaulat.' },
-    'usecase-marketplace': { title: 'Kauppapaikka (yhden myyjän myymälä)', description: 'Kuka tahansa selaa + hakee julkisia ilmoituksia ja avaa yksityiskohdat; myyjä lisää ilmoituksia kuvilla.' },
-    'usecase-homepage': { title: 'Kotisivu / henkilökohtainen sivusto', description: 'Yhden kirjoittajan julkinen sivusto: kuka tahansa katselee profiilia + blogia; omistaja muokkaa ja julkaisee.' },
+    'shell-atelier': { title: 'Atelier-sovellus (valmiit käyttöliittymän osat)', description: 'Atelier-sovelluksen pohja: kahdeksan rivin head-osa, palvelimelta tulevat käyttöliittymän osat (sovelluksen kehys, otsikkokuva, luettelot, lomakkeet, taulukot, seitsemän valmista ulkoasua) sekä rakenne, joka varmistaa mobiilikäytön ja saavutettavuuden. Ohjeet: GET /v1/prompts/build-app-atelier ja node:aimeat-app-builder-atelier, ei tavallinen rakennusohje.' },
+    'shell-phaser-game': { title: 'Phaser-peli (Atelier-kuori + aimeat-phaser)', description: 'Valmis pieni peli kopioitavaksi: Atelier-kuori ja kirjautuminen, alkuruutu (Pelaa / Asetukset / Tulostaulu), pelattava kenttä ASCII-kartasta, ohjaus näppäimistöltä, ohjaimelta ja kosketusnäytöltä, HUD, kolikko- ja voittoäänet, taukovalikko, yksi tallennustietue pelaajaa kohden ja kenttäkohtaiset ennätykset, asetukset sivupaneelissa sekä julkinen tulostaulu. Vaihda kartta, sanat ja ulkoasu, fysiikka on jo kunnossa.' },
+    'usecase-realtime-social': { title: 'Reaaliaikainen yhteisöhuone', description: 'Kirjautuneet käyttäjät näkevät, ketkä ovat paikalla, ja keskustelevat. Keskusteluhistoria säilyy. Sopii keskusteluihin, läsnäolotauluihin ja moninpelien odotushuoneisiin.' },
+    'usecase-marketplace': { title: 'Kauppapaikka (yhden myyjän myymälä)', description: 'Kuka tahansa voi selata ja hakea julkisia ilmoituksia ja avata niiden tiedot. Myyjä lisää ilmoituksia kuvineen.' },
+    'usecase-homepage': { title: 'Kotisivu / henkilökohtainen sivusto', description: 'Yhden kirjoittajan julkinen sivusto. Kuka tahansa voi lukea profiilin ja blogin; omistaja muokkaa ja julkaisee.' },
+  },
+  es: {
+    'shell-atelier': { title: 'Aplicación Atelier (con los componentes de interfaz listos)', description: 'Plantilla de una aplicación Atelier: un head de ocho líneas, los componentes de interfaz que sirve el servidor (marco de la aplicación, imagen de portada, listas, formularios, tablas, siete estilos listos) y una estructura que asegura el uso en el celular y la accesibilidad. Guías: GET /v1/prompts/build-app-atelier y node:aimeat-app-builder-atelier, no la guía de construcción normal.' },
+    'shell-phaser-game': { title: 'Juego con Phaser (marco Atelier + aimeat-phaser)', description: 'Un juego pequeño y completo para copiar: marco Atelier e inicio de sesión, pantalla inicial (Jugar / Ajustes / Tabla de puntos), un nivel que se juega y sale de un mapa ASCII, control con teclado, mando y pantalla táctil, marcador en pantalla, sonidos de moneda y de victoria, menú de pausa, un registro de partida por jugador y récords por nivel, ajustes en el panel lateral y una tabla de puntos pública. Cambia el mapa, los textos y el estilo; la física ya está lista.' },
+    'usecase-realtime-social': { title: 'Sala social en tiempo real', description: 'Quienes inician sesión ven quién está presente y conversan. El historial de la conversación se conserva. Sirve para chats, tableros de presencia y salas de espera de juegos multijugador.' },
+    'usecase-marketplace': { title: 'Tienda (un solo vendedor)', description: 'Cualquiera puede recorrer y buscar los anuncios públicos y abrir sus detalles. Quien vende agrega anuncios con imágenes.' },
+    'usecase-homepage': { title: 'Página personal', description: 'Sitio público de una sola persona que escribe. Cualquiera puede leer el perfil y el blog; quien es su propietario edita y publica.' },
   },
 };
 

@@ -20,6 +20,8 @@
  *   default role · no relationship to app-grant scopes · server-side enforcement.
  *   See docs/internal/aimeat-iam-design.md.
  * @version-history
+ *   v1.7.0 - 2026-12-23 - The dashboard in English, Finnish and Spanish, with a language button; the
+ *     snippet for the AI stays English. App manifest 1.2.0.
  *   v1.6.0 — 2026-10-27 — resolveRole's owner fallback folds a row owner@node into the local account
  *     only when node is this node (read from the local caller's gaii). A row the owner wrote for
  *     another node's GHII named the local account that shares its local part; that person now matches
@@ -356,7 +358,7 @@ const EXTENSION_IAM = JSON.stringify({
 const APP_DASHBOARD = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: iam-dashboard
-version: 1.1.0
+version: 1.2.0
 description: Manage roles, permissions, and user assignments for your app (aimeat-iam).
 entry: index.html
 -->
@@ -371,68 +373,69 @@ entry: index.html
 </head>
 <body class="bg-base-100 text-base-content min-h-screen">
   <nav class="navbar bg-base-200 px-4 shadow-sm sticky top-0 z-50">
-    <div class="flex-1"><span class="text-lg font-bold">IAM — Roles &amp; Permissions</span></div>
+    <div class="flex-1"><span class="text-lg font-bold" data-t="title">IAM — Roles &amp; Permissions</span></div>
+    <button id="lang" class="btn btn-ghost btn-sm px-2 shrink-0">FI</button>
     <div class="flex-none"><span id="login"></span></div>
   </nav>
   <main class="max-w-3xl mx-auto p-4 flex flex-col gap-4">
     <div id="status" class="alert">Loading…</div>
 
     <details class="collapse collapse-arrow bg-base-200">
-      <summary class="collapse-title font-semibold">How this works</summary>
+      <summary class="collapse-title font-semibold" data-t="how"></summary>
       <div class="collapse-content text-sm opacity-80 flex flex-col gap-1">
-        <p>• A <b>role</b> is a named set of <b>permissions</b> (verbs your app cares about, e.g. <code>read</code>, <code>delete</code>). <code>*</code> means all.</p>
-        <p>• You <b>assign</b> a role to each user by their GHII. Unassigned users fall back to the <b>default role</b> below (empty = denied).</p>
-        <p>• Your app asks the server <em>“can this user do X?”</em> by calling <code>check</code>. Enforcement is <b>server-side</b> — the client UI can only hint, never bypass it.</p>
-        <p>• Use the <b>“Use in your app”</b> box to copy a ready snippet (and an AI prompt) once your roles are set.</p>
+        <p data-h="how1"></p>
+        <p data-h="how2"></p>
+        <p data-h="how3"></p>
+        <p data-h="how4"></p>
       </div>
     </details>
 
     <section class="card bg-base-200 shadow"><div class="card-body">
-      <h2 class="card-title">Default role</h2>
-      <p class="text-sm opacity-70">What an unassigned user gets. Empty = no access (deny).</p>
+      <h2 class="card-title" data-t="defaultRole"></h2>
+      <p class="text-sm opacity-70" data-t="defaultRoleText"></p>
       <div class="flex flex-wrap gap-2 items-center mt-2">
         <select id="defaultRole" class="select select-bordered select-sm"></select>
-        <button id="saveDefault" class="btn btn-sm btn-primary">Save</button>
+        <button id="saveDefault" class="btn btn-sm btn-primary" data-t="save"></button>
       </div>
     </div></section>
 
     <section class="card bg-base-200 shadow"><div class="card-body">
-      <h2 class="card-title">Roles &amp; permissions</h2>
-      <p class="text-sm opacity-70">Each role maps to a comma-separated permission list. Use <code>*</code> for all.</p>
+      <h2 class="card-title" data-t="roles"></h2>
+      <p class="text-sm opacity-70" data-h="rolesText"></p>
       <div id="rolesEditor" class="flex flex-col gap-2 mt-2"></div>
       <div class="flex gap-2 mt-2">
-        <button id="addRole" class="btn btn-sm btn-ghost">+ Add role</button>
-        <button id="saveRoles" class="btn btn-sm btn-primary">Save roles</button>
+        <button id="addRole" class="btn btn-sm btn-ghost" data-t="addRole"></button>
+        <button id="saveRoles" class="btn btn-sm btn-primary" data-t="saveRoles"></button>
       </div>
     </div></section>
 
     <section class="card bg-base-200 shadow"><div class="card-body">
-      <h2 class="card-title">User assignments <span id="assignCount" class="badge badge-sm"></span></h2>
-      <p class="text-sm opacity-70">Registered users and their level. Anyone not listed gets the default role.</p>
+      <h2 class="card-title"><span data-t="users"></span> <span id="assignCount" class="badge badge-sm"></span></h2>
+      <p class="text-sm opacity-70" data-t="usersText"></p>
       <div class="flex flex-wrap gap-2 items-end mt-2">
-        <input id="assignGhii" class="input input-bordered input-sm flex-1 min-w-48" placeholder="user GHII (e.g. bob@aimeat-local-001-dev)" />
+        <input id="assignGhii" class="input input-bordered input-sm flex-1 min-w-48" data-p="ghiiHint" />
         <select id="assignRole" class="select select-bordered select-sm"></select>
-        <button id="assignBtn" class="btn btn-sm btn-primary">Assign</button>
+        <button id="assignBtn" class="btn btn-sm btn-primary" data-t="assign"></button>
       </div>
       <div id="assignments" class="mt-3 flex flex-col gap-1"></div>
     </div></section>
 
     <section class="card bg-base-200 shadow"><div class="card-body">
-      <h2 class="card-title">Use in your app <span class="badge badge-sm badge-info">tell your AI</span></h2>
-      <p class="text-sm opacity-70">Paste this into the AI building your app, or into your app's code, to enforce these roles.</p>
+      <h2 class="card-title"><span data-t="use"></span> <span class="badge badge-sm badge-info" data-t="tellAi"></span></h2>
+      <p class="text-sm opacity-70" data-t="useText"></p>
       <textarea id="aiSnippet" class="textarea textarea-bordered font-mono text-xs mt-2" rows="9" readonly></textarea>
-      <button id="copySnippet" class="btn btn-sm mt-2 self-start">Copy</button>
+      <button id="copySnippet" class="btn btn-sm mt-2 self-start" data-t="copy"></button>
     </div></section>
 
     <section class="card bg-base-200 shadow"><div class="card-body">
-      <h2 class="card-title">Test a permission check</h2>
-      <p class="text-sm opacity-70">Runs the server-side <code>check</code> as <em>you</em> (the current user). This is exactly what your app calls — and what "deny" looks like to it.</p>
+      <h2 class="card-title" data-t="test"></h2>
+      <p class="text-sm opacity-70" data-h="testText"></p>
       <div class="flex flex-wrap gap-2 items-center mt-2">
-        <input id="checkPerm" class="input input-bordered input-sm" placeholder="permission (e.g. delete)" />
-        <button id="checkBtn" class="btn btn-sm">Check</button>
+        <input id="checkPerm" class="input input-bordered input-sm" data-p="permHint" />
+        <button id="checkBtn" class="btn btn-sm" data-t="check"></button>
         <span id="checkResult" class="badge"></span>
       </div>
-      <p class="text-xs opacity-60 mt-2">A denied check returns <code>{ allowed: false }</code>. <b>Your app</b> decides what the user sees — hide the control, grey it out, or show "You don't have permission". aimeat-iam just gives the verdict.</p>
+      <p class="text-xs opacity-60 mt-2" data-h="deniedText"></p>
     </div></section>
   </main>
 
@@ -440,6 +443,102 @@ entry: index.html
   <script>
     var EXT = '/v1/ext/iam';
     var session = null, state = null;
+
+    // The words: en / fi / es. data-t = text, data-h = text with markup, data-p = placeholder.
+    var T = {
+      en: {
+        title: 'IAM — Roles & Permissions', how: 'How this works',
+        how1: '• A <b>role</b> is a named set of <b>permissions</b> (verbs your app cares about, e.g. <code>read</code>, <code>delete</code>). <code>*</code> means all.',
+        how2: '• You <b>assign</b> a role to each user by their GHII. Unassigned users fall back to the <b>default role</b> below (empty = denied).',
+        how3: '• Your app asks the server <em>“can this user do X?”</em> by calling <code>check</code>. Enforcement is <b>server-side</b> — the client UI can only hint, never bypass it.',
+        how4: '• Use the <b>“Use in your app”</b> box to copy a ready snippet (and an AI prompt) once your roles are set.',
+        defaultRole: 'Default role', defaultRoleText: 'What an unassigned user gets. Empty = no access (deny).', save: 'Save',
+        roles: 'Roles & permissions', rolesText: 'Each role maps to a comma-separated permission list. Use <code>*</code> for all.',
+        addRole: '+ Add role', saveRoles: 'Save roles', users: 'User assignments',
+        usersText: 'Registered users and their level. Anyone not listed gets the default role.',
+        ghiiHint: 'user GHII (e.g. bob@aimeat-local-001-dev)', assign: 'Assign',
+        use: 'Use in your app', tellAi: 'tell your AI', useText: 'Paste this into the AI building your app, or into your app’s code, to enforce these roles.', copy: 'Copy',
+        test: 'Test a permission check',
+        testText: 'Runs the server-side <code>check</code> as <em>you</em> (the current user). This is exactly what your app calls — and what "deny" looks like to it.',
+        permHint: 'permission (e.g. delete)', check: 'Check',
+        deniedText: 'A denied check returns <code>{ allowed: false }</code>. <b>Your app</b> decides what the user sees — hide the control, grey it out, or show "You don’t have permission". aimeat-iam just gives the verdict.',
+        loading: 'Loading…', signIn: 'Log in to manage roles.', deny: '(deny)', roleHint: 'role', permsHint: 'read, create, … or *',
+        assigned: '{n} assigned', noneAssigned: 'No assignments yet — everyone gets the default role.', remove: 'Remove',
+        owner: 'You are the owner — manage roles below.', notOwner: 'You are not the owner of this IAM instance (read-only).',
+        error: 'Error: {why}', defaultSaved: 'Default role saved.', rolesSaved: 'Roles saved.', copied: 'Snippet copied.',
+        allowed: 'ALLOWED', denied: 'DENIED', role: 'role: {role}', noRole: '(none)'
+      },
+      fi: {
+        title: 'IAM: roolit ja oikeudet', how: 'Näin tämä toimii',
+        how1: '• <b>Rooli</b> on nimetty joukko <b>oikeuksia</b>. Oikeus on teko, jonka sovelluksesi tuntee, esimerkiksi <code>read</code> tai <code>delete</code>. <code>*</code> tarkoittaa kaikkia.',
+        how2: '• <b>Annat</b> käyttäjälle roolin hänen käyttäjätunnuksellaan (GHII). Jos käyttäjällä ei ole roolia, hän saa alla olevan <b>oletusroolin</b>. Tyhjä oletusrooli tarkoittaa, ettei hän pääse sisään.',
+        how3: '• Sovelluksesi kysyy palvelimelta <em>”saako tämä käyttäjä tehdä tämän?”</em> kutsulla <code>check</code>. <b>Palvelin</b> valvoo oikeuksia. Sivu voi vain näyttää tuloksen, ei ohittaa sitä.',
+        how4: '• Kun roolit ovat valmiit, kopioi valmis ohje tekoälylle kohdasta <b>Käytä sovelluksessasi</b>.',
+        defaultRole: 'Oletusrooli', defaultRoleText: 'Tämän roolin saa käyttäjä, jolle et ole antanut roolia. Tyhjä: ei pääsyä.', save: 'Tallenna',
+        roles: 'Roolit ja oikeudet', rolesText: 'Kirjoita roolin oikeudet pilkuilla erotettuina. <code>*</code> tarkoittaa kaikkia.',
+        addRole: '+ Lisää rooli', saveRoles: 'Tallenna roolit', users: 'Käyttäjien roolit',
+        usersText: 'Käyttäjät, joilla on rooli. Kaikki muut saavat oletusroolin.',
+        ghiiHint: 'käyttäjätunnus (GHII), esim. bob@aimeat-local-001-dev', assign: 'Anna rooli',
+        use: 'Käytä sovelluksessasi', tellAi: 'anna tekoälyllesi', useText: 'Liitä tämä tekoälylle, joka tekee sovellustasi, tai sovelluksesi koodiin. Sen jälkeen roolit ovat voimassa sovelluksessa.', copy: 'Kopioi',
+        test: 'Kokeile oikeutta',
+        testText: 'Kutsuu palvelimen toimintoa <code>check</code> <em>sinun</em> nimissäsi. Sovelluksesi tekee saman kutsun ja saa saman vastauksen.',
+        permHint: 'oikeus, esim. delete', check: 'Tarkista',
+        deniedText: 'Kun oikeutta ei ole, vastaus on <code>{ allowed: false }</code>. <b>Sovelluksesi</b> päättää, mitä käyttäjä näkee: piilota painike, näytä se harmaana tai kerro, ettei oikeutta ole. aimeat-iam antaa vain vastauksen.',
+        loading: 'Ladataan…', signIn: 'Kirjaudu sisään, niin voit hallita rooleja.', deny: '(ei pääsyä)', roleHint: 'rooli', permsHint: 'read, create, … tai *',
+        assigned: 'rooleja annettu: {n}', noneAssigned: 'Kenelläkään ei ole vielä omaa roolia. Kaikki saavat oletusroolin.', remove: 'Poista',
+        owner: 'Olet omistaja. Hallitse rooleja alla.', notOwner: 'Et ole tämän rooliluettelon omistaja. Voit vain katsoa.',
+        error: 'Virhe: {why}', defaultSaved: 'Oletusrooli tallennettu.', rolesSaved: 'Roolit tallennettu.', copied: 'Ohje kopioitu.',
+        allowed: 'SAA TEHDÄ', denied: 'EI SAA TEHDÄ', role: 'rooli: {role}', noRole: '(ei roolia)'
+      },
+      es: {
+        title: 'IAM: roles y permisos', how: 'Cómo funciona',
+        how1: '• Un <b>rol</b> es un conjunto de <b>permisos</b> con nombre. Un permiso es una acción que tu aplicación conoce, por ejemplo <code>read</code> o <code>delete</code>. <code>*</code> significa todos.',
+        how2: '• <b>Asignas</b> un rol a cada usuario con su identificador (GHII). Quien no tiene rol recibe el <b>rol predeterminado</b> de abajo. Si está vacío, no tiene acceso.',
+        how3: '• Tu aplicación pregunta al servidor <em>«¿este usuario puede hacer esto?»</em> con la llamada <code>check</code>. El <b>servidor</b> aplica los permisos. La página solo muestra el resultado y no puede saltárselo.',
+        how4: '• Cuando tus roles estén listos, copia las instrucciones para la IA en <b>Úsalo en tu aplicación</b>.',
+        defaultRole: 'Rol predeterminado', defaultRoleText: 'Lo recibe el usuario que no tiene un rol asignado. Vacío: sin acceso.', save: 'Guardar',
+        roles: 'Roles y permisos', rolesText: 'Escribe los permisos de cada rol separados por comas. <code>*</code> significa todos.',
+        addRole: '+ Agregar rol', saveRoles: 'Guardar roles', users: 'Roles de los usuarios',
+        usersText: 'Usuarios que tienen un rol. Los demás reciben el rol predeterminado.',
+        ghiiHint: 'identificador del usuario (GHII), p. ej., bob@aimeat-local-001-dev', assign: 'Asignar',
+        use: 'Úsalo en tu aplicación', tellAi: 'dáselo a tu IA', useText: 'Pega esto en la IA que crea tu aplicación, o en el código de tu aplicación, para aplicar estos roles.', copy: 'Copiar',
+        test: 'Prueba un permiso',
+        testText: 'Llama a <code>check</code> en el servidor en <em>tu</em> nombre. Tu aplicación hace la misma llamada y recibe la misma respuesta.',
+        permHint: 'permiso, p. ej., delete', check: 'Comprobar',
+        deniedText: 'Cuando no hay permiso, la respuesta es <code>{ allowed: false }</code>. <b>Tu aplicación</b> decide qué ve el usuario: ocultar el botón, mostrarlo en gris o avisar que no tiene permiso. aimeat-iam solo da la respuesta.',
+        loading: 'Cargando…', signIn: 'Inicia sesión para administrar los roles.', deny: '(sin acceso)', roleHint: 'rol', permsHint: 'read, create, … o *',
+        assigned: 'asignados: {n}', noneAssigned: 'Todavía nadie tiene un rol propio. Todos reciben el rol predeterminado.', remove: 'Quitar',
+        owner: 'Eres el propietario. Administra los roles abajo.', notOwner: 'No eres el propietario de estos roles. Solo puedes verlos.',
+        error: 'Error: {why}', defaultSaved: 'Rol predeterminado guardado.', rolesSaved: 'Roles guardados.', copied: 'Instrucciones copiadas.',
+        allowed: 'PERMITIDO', denied: 'NO PERMITIDO', role: 'rol: {role}', noRole: '(ninguno)'
+      }
+    };
+    var LANGS = ['en', 'fi', 'es'];
+    var lang = (navigator.language || 'en').slice(0, 2);
+    if (LANGS.indexOf(lang) === -1) lang = 'en';
+    function nextLang() { return LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; }
+    function t(k, v) { return T[lang][k].replace(/\\{(\\w+)\\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; }); }
+    var statusNow = { k: 'loading' }, checked = null;   // not "status": window.status is a string
+    function words() {
+      document.documentElement.lang = lang;
+      document.title = t('title');
+      document.getElementById('lang').textContent = nextLang().toUpperCase();
+      document.querySelectorAll('[data-t]').forEach(function (e) { e.textContent = t(e.dataset.t); });
+      document.querySelectorAll('[data-h]').forEach(function (e) { e.innerHTML = t(e.dataset.h); });
+      document.querySelectorAll('[data-p]').forEach(function (e) { e.placeholder = t(e.dataset.p); });
+      document.getElementById('status').textContent = t(statusNow.k, statusNow.v);
+      if (state) renderAssignments();
+      renderChecked();
+    }
+    // The answer of the last check, kept so that a change of language can write it again.
+    function renderChecked() {
+      if (!checked) return;
+      var b = document.getElementById('checkResult');
+      b.className = 'badge ' + (checked.allowed ? 'badge-success' : 'badge-error');
+      b.textContent = t(checked.allowed ? 'allowed' : 'denied') + ' · ' + t('role', { role: checked.role || t('noRole') });
+    }
+    document.getElementById('lang').onclick = function () { lang = nextLang(); words(); };
+
     function call(action, body) {
       return fetch(EXT + '/' + action, {
         method: 'POST',
@@ -448,13 +547,13 @@ entry: index.html
       }).then(function (r) { return r.json(); });
     }
     function admin(op, extra) { return call('admin', Object.assign({ op: op }, extra || {})); }
-    function setStatus(msg, cls) { var el = document.getElementById('status'); el.className = 'alert ' + (cls || ''); el.textContent = msg; }
+    function setStatus(k, cls, v) { statusNow = { k: k, v: v }; var el = document.getElementById('status'); el.className = 'alert ' + (cls || ''); el.textContent = t(k, v); }
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
     function roleOptions(sel, includeDeny) {
       var names = Object.keys((state && state.roles) || {});
       sel.innerHTML = '';
-      if (includeDeny) sel.appendChild(new Option('(deny)', ''));
+      if (includeDeny) { var none = new Option(t('deny'), ''); none.dataset.t = 'deny'; sel.appendChild(none); }
       names.forEach(function (n) { sel.appendChild(new Option(n, n)); });
     }
     function renderRolesEditor() {
@@ -464,8 +563,8 @@ entry: index.html
     }
     function roleRow(name, perms) {
       var row = el('div', 'flex gap-2 items-center');
-      var n = el('input', 'input input-bordered input-sm w-32'); n.value = name; n.placeholder = 'role';
-      var p = el('input', 'input input-bordered input-sm flex-1'); p.value = perms; p.placeholder = 'read, create, … or *';
+      var n = el('input', 'input input-bordered input-sm w-32'); n.value = name; n.dataset.p = 'roleHint'; n.placeholder = t('roleHint');
+      var p = el('input', 'input input-bordered input-sm flex-1'); p.value = perms; p.dataset.p = 'permsHint'; p.placeholder = t('permsHint');
       var rm = el('button', 'btn btn-xs btn-ghost', '✕');
       rm.onclick = function () { row.remove(); };
       row.dataset.row = '1'; row._name = n; row._perms = p;
@@ -483,13 +582,13 @@ entry: index.html
     function renderAssignments() {
       var host = document.getElementById('assignments'); host.innerHTML = '';
       var a = (state && state.assignments) || {}; var keys = Object.keys(a);
-      document.getElementById('assignCount').textContent = keys.length + ' assigned';
-      if (!keys.length) { host.appendChild(el('div', 'opacity-60 text-sm', 'No assignments yet — everyone gets the default role.')); return; }
+      document.getElementById('assignCount').textContent = t('assigned', { n: keys.length });
+      if (!keys.length) { host.appendChild(el('div', 'opacity-60 text-sm', t('noneAssigned'))); return; }
       keys.forEach(function (ghii) {
         var row = el('div', 'flex items-center gap-2 text-sm');
         row.appendChild(el('span', 'badge badge-info', a[ghii]));
         row.appendChild(el('span', 'flex-1 font-mono', ghii));
-        var rm = el('button', 'btn btn-xs btn-ghost', 'Remove');
+        var rm = el('button', 'btn btn-xs btn-ghost', t('remove'));
         rm.onclick = function () { admin('revoke', { ghii: ghii }).then(function (r) { state.assignments = r.data.assignments; renderAssignments(); }); };
         row.appendChild(rm); host.appendChild(row);
       });
@@ -511,7 +610,7 @@ entry: index.html
       document.getElementById('aiSnippet').value = t;
     }
     function render() {
-      setStatus(state.isOwner ? 'You are the owner — manage roles below.' : 'You are not the owner of this IAM instance (read-only).', state.isOwner ? 'alert-success' : 'alert-warning');
+      setStatus(state.isOwner ? 'owner' : 'notOwner', state.isOwner ? 'alert-success' : 'alert-warning');
       roleOptions(document.getElementById('defaultRole'), true);
       document.getElementById('defaultRole').value = (state.config && state.config.defaultRole) || '';
       roleOptions(document.getElementById('assignRole'), false);
@@ -521,13 +620,13 @@ entry: index.html
 
     function boot(s) {
       session = s;
-      admin('claim').then(refresh).catch(function (e) { setStatus('Error: ' + (e && e.message ? e.message : e), 'alert-error'); });
+      admin('claim').then(refresh).catch(function (e) { setStatus('error', 'alert-error', { why: e && e.message ? e.message : e }); });
       document.getElementById('saveDefault').onclick = function () {
-        admin('setConfig', { config: { defaultRole: document.getElementById('defaultRole').value } }).then(function (r) { state.config = r.data.config; setStatus('Default role saved.', 'alert-success'); });
+        admin('setConfig', { config: { defaultRole: document.getElementById('defaultRole').value } }).then(function (r) { state.config = r.data.config; setStatus('defaultSaved', 'alert-success'); });
       };
       document.getElementById('addRole').onclick = function () { document.getElementById('rolesEditor').appendChild(roleRow('', '')); };
       document.getElementById('saveRoles').onclick = function () {
-        admin('setRoles', { roles: collectRoles() }).then(function (r) { state.roles = r.data.roles; render(); setStatus('Roles saved.', 'alert-success'); });
+        admin('setRoles', { roles: collectRoles() }).then(function (r) { state.roles = r.data.roles; render(); setStatus('rolesSaved', 'alert-success'); });
       };
       document.getElementById('assignBtn').onclick = function () {
         var ghii = document.getElementById('assignGhii').value.trim(); var role = document.getElementById('assignRole').value;
@@ -537,20 +636,19 @@ entry: index.html
       document.getElementById('checkBtn').onclick = function () {
         var perm = document.getElementById('checkPerm').value.trim(); if (!perm) return;
         call('check', { permission: perm }).then(function (r) {
-          var d = r.data; var b = document.getElementById('checkResult');
-          b.className = 'badge ' + (d.allowed ? 'badge-success' : 'badge-error');
-          b.textContent = (d.allowed ? 'ALLOWED' : 'DENIED') + ' · role: ' + (d.role || '(none)');
+          checked = r.data; renderChecked();
         });
       };
       document.getElementById('copySnippet').onclick = function () {
         var ta = document.getElementById('aiSnippet'); ta.select();
-        navigator.clipboard.writeText(ta.value).then(function () { setStatus('Snippet copied.', 'alert-success'); }, function () {});
+        navigator.clipboard.writeText(ta.value).then(function () { setStatus('copied', 'alert-success'); }, function () {});
       };
     }
 
+    words();
     var booted = false;
     function tryBoot() { if (booted) return; var s = AIMEAT.auth.getSession && AIMEAT.auth.getSession(); if (s && s.jwt) { booted = true; boot(s); } }
-    AIMEAT.auth.mountLoginButton('#login', { onLogin: function () { tryBoot(); }, onLogout: function () { booted = false; setStatus('Log in to manage roles.', 'alert-warning'); } });
+    AIMEAT.auth.mountLoginButton('#login', { onLogin: function () { tryBoot(); }, onLogout: function () { booted = false; setStatus('signIn', 'alert-warning'); } });
     // Poll until a session is available — the app-origin grant/silent login resolves async and
     // may take a while (and does not reliably call onLogin), so don't time the poll out early.
     var _biv = setInterval(function () { tryBoot(); if (booted) clearInterval(_biv); }, 300);

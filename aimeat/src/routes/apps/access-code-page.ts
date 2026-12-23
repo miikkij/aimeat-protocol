@@ -9,6 +9,7 @@
  * @structure accessCodeUnlockPage(req, wrongCode, nonce?)
  * @usage res.type('html').send(accessCodeUnlockPage(req, wrongCode, res.locals.cspNonce));
  * @version-history
+ *   2026-12-23 — The page in Spanish too; the words of each language sit in one table (WORDS).
  *   2026-12-16 — The page also says when the caller sent too many wrong codes and must wait (security
  *     review portion 22, F-b23b94a075).
  *   v1.0.1 — 2026-11-22 — Comment only: the old catalogue's secret-field.js is removed; the page
@@ -18,11 +19,37 @@
  *     with the eye).
  */
 import { escapeHtml } from '../../utils/html-escape.js';
+import { detectLocale, type Locale } from '../../i18n.js';
+
+type Words = Record<'title' | 'lead' | 'wrong' | 'tooMany' | 'label' | 'submit' | 'show' | 'hide', string>;
+const WORDS: Record<Locale, Words> = {
+    fi: {
+        title: 'Tämä sovellus on suojattu koodilla',
+        lead: 'Sovelluksen omistaja on asettanut pääsykoodin. Syötä koodi, niin sovellus aukeaa.',
+        wrong: 'Koodi ei ole oikein. Tarkista koodi ja yritä uudelleen.',
+        tooMany: 'Liian monta väärää koodia. Odota 15 minuuttia ja yritä sitten uudelleen.',
+        label: 'Pääsykoodi', submit: 'Avaa sovellus', show: 'Näytä pääsykoodi', hide: 'Piilota pääsykoodi',
+    },
+    es: {
+        title: 'Esta aplicación está protegida con un código',
+        lead: 'El propietario de la aplicación puso un código de acceso. Escríbelo para abrir la aplicación.',
+        wrong: 'El código no es correcto. Revísalo e inténtalo de nuevo.',
+        tooMany: 'Demasiados códigos incorrectos. Espera 15 minutos e inténtalo de nuevo.',
+        label: 'Código de acceso', submit: 'Abrir la aplicación', show: 'Mostrar el código de acceso', hide: 'Ocultar el código de acceso',
+    },
+    en: {
+        title: 'This app is protected by a code',
+        lead: 'The app\'s owner set an access code. Enter it to open the app.',
+        wrong: 'The code is not correct. Check it and try again.',
+        tooMany: 'Too many wrong codes. Wait 15 minutes and try again.',
+        label: 'Access code', submit: 'Open the app', show: 'Show the access code', hide: 'Hide the access code',
+    },
+};
 
 /**
  * The unlock page a BROWSER gets for a protected app instead of raw JSON: a code field that
  * resubmits the same URL as a plain GET, every non-code query param preserved as hidden inputs.
- * Minimal inline style (the global CSP allows 'unsafe-inline' styles). Bilingual by
+ * Minimal inline style (the global CSP allows 'unsafe-inline' styles). In en, fi or es by
  * Accept-Language; `wrongCode` distinguishes a bad code from a missing one, and `'too-many'` says the
  * caller sent too many wrong codes and must wait (services/app/access-code.ts).
  *
@@ -36,27 +63,13 @@ export function accessCodeUnlockPage(
     wrongCode: boolean | 'too-many',
     nonce?: string,
 ): string {
-    const fi = String(req.headers['accept-language'] ?? '').toLowerCase().startsWith('fi');
+    const lang = detectLocale(String(req.headers['accept-language'] ?? ''));
+    const t = WORDS[lang];
     const esc = escapeHtml;
     const hidden = Object.entries(req.query)
         .filter(([k, v]) => k !== 'code' && typeof v === 'string')
         .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v as string)}">`)
         .join('');
-    const t = fi
-        ? {
-            title: 'Tämä sovellus on suojattu koodilla',
-            lead: 'Sovelluksen omistaja on asettanut pääsykoodin. Syötä koodi, niin sovellus aukeaa.',
-            wrong: 'Koodi ei täsmännyt. Tarkista se ja yritä uudelleen.',
-            tooMany: 'Liian monta väärää koodia. Odota 15 minuuttia ja yritä sitten uudelleen.',
-            label: 'Pääsykoodi', submit: 'Avaa sovellus', show: 'Näytä pääsykoodi', hide: 'Piilota pääsykoodi',
-        }
-        : {
-            title: 'This app is protected by a code',
-            lead: 'The app\'s owner set an access code. Enter it to open the app.',
-            wrong: 'That code did not match. Check it and try again.',
-            tooMany: 'Too many wrong codes. Wait 15 minutes and try again.',
-            label: 'Access code', submit: 'Open the app', show: 'Show the access code', hide: 'Hide the access code',
-        };
     const svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" '
         + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
         + '<path d="M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7S4.5 16.5 2 12z"/><circle cx="12" cy="12" r="3"/>'
@@ -70,7 +83,7 @@ export function accessCodeUnlockPage(
             + 'b.addEventListener(\'click\',function(){var on=i.type===\'password\';i.type=on?\'text\':\'password\';'
             + 'b.setAttribute(\'aria-pressed\',on?\'true\':\'false\');b.setAttribute(\'aria-label\',on?h:s);b.title=on?h:s;});})();</script>'
         : '';
-    return `<!DOCTYPE html><html lang="${fi ? 'fi' : 'en'}"><head><meta charset="utf-8">
+    return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(t.title)}</title>
 <style>body{box-sizing:border-box;font-family:system-ui,sans-serif;background:#FAFAF8;color:#1c1c1e;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:1rem}
 .card{background:#fff;border:1px solid #e3e3de;border-radius:12px;padding:2rem;max-width:420px;width:100%}

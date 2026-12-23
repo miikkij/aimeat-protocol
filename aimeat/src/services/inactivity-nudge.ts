@@ -25,11 +25,12 @@
  * @structure
  *   - lastSeenAt(storage, ghii): the max of the three existing signals
  *   - runInactivityNudgeJob(config, storage, opts?): the nightly pass
- *   - nudgeEmailContent(config, locale, prompt): the copy, en + fi
+ *   - nudgeEmailContent(config, locale, prompt): the copy, en + fi + es
  * @usage
  *   // Registered as core handler 'inactivity-nudge' in services/core-jobs.ts.
  *   await runInactivityNudgeJob(config, storage);
  * @version-history
+ *   2026-12-23 — The mail in Spanish for a Spanish account, and the approved words in fi and en.
  *   2026-11-13 — ONBOARDING_KEYS comes from onboarding/markers.ts, not from onboarding-funnel.ts, which
  *     loads this file in its rescue pass (structure programme 2026-11, unit 4).
  *   2026-11-05 — The mail service is read from nodeContext(), the last service-locator call in src/
@@ -50,7 +51,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { GHIIRecord } from '../storage/types/identity.js';
 import { nodeContext } from './node/context.js';
-import { outboundEmailHtml } from './email/templates.js';
+import { emailTemplateLang, outboundEmailHtml } from './email/templates.js';
 import { readNotificationSettings, appendMailLog } from './notifications/settings.js';
 import { provenOwnerAddress } from './owner/mail-address.js';
 import { sendMail } from './mail-gate.js';
@@ -155,27 +156,38 @@ interface NudgeCopy { subject: string; heading: string; paragraphs: string[]; cl
  * The words. Short, not disappointed in anyone, and the prompt is IN the message — the point is
  * that reading the email and doing the thing are the same action.
  */
-export function nudgeEmailContent(config: AimeatConfig, locale: 'en' | 'fi', displayName: string): NudgeCopy {
+export function nudgeEmailContent(config: AimeatConfig, locale: string, displayName: string): NudgeCopy {
     const url = config.baseUrl;
     if (locale === 'fi') {
         return {
-            subject: 'Kotisi odottaa sinua',
+            subject: 'AIMEAT-tilisi on yhä käytössä',
             heading: `Hei ${displayName}`,
             paragraphs: [
-                'Emme ole nähneet sinua vähään aikaan, eikä siinä ole mitään vikaa. Kotisi on yhä pystyssä ja kaikki mitä teit on tallessa.',
-                'Jos haluat tehdä jotain pienen hetken aikana, alla on kehote jonka voit kopioida omaan tekoälykeskusteluusi sellaisenaan. Se päivittää esittelysivusi eli sen sivun jonka muut näkevät sinusta.',
+                'Et ole käynyt AIMEATissa vähään aikaan. Tilisi on yhä käytössä, ja kaikki tekemäsi on tallessa.',
+                'Jos sinulla on hetki aikaa, alla on kehote, jonka voit kopioida sellaisenaan omaan tekoälykeskusteluusi. Se päivittää esittelysivusi eli sen sivun, jonka muut näkevät sinusta.',
             ],
-            closing: `Kotisi on osoitteessa ${url}/v1/home`,
+            closing: `Koti-sivusi osoite: ${url}/v1/home`,
+        };
+    }
+    if (locale === 'es') {
+        return {
+            subject: 'Tu cuenta de AIMEAT sigue disponible',
+            heading: `Hola, ${displayName}`,
+            paragraphs: [
+                'Hace tiempo que no entras en AIMEAT. Tu cuenta sigue disponible y todo lo que hiciste está guardado.',
+                'Si tienes unos minutos, copia el prompt de abajo tal cual en el chat de tu propia IA. Actualiza tu página de presentación, la que ven los demás cuando te buscan.',
+            ],
+            closing: `La dirección de tu página de Inicio: ${url}/v1/home`,
         };
     }
     return {
-        subject: 'Your home is still here',
+        subject: 'Your AIMEAT account is still active',
         heading: `Hello ${displayName}`,
         paragraphs: [
-            'We have not seen you in a while, and that is entirely fine. Your home is still up and everything you made is where you left it.',
+            'You have not visited AIMEAT in a while. Your account is still active, and everything you made is saved.',
             'If you have a few minutes, the prompt below can be copied straight into your own AI chat. It refreshes your introduction page, the page other people see when they look you up.',
         ],
-        closing: `Your home is at ${url}/v1/home`,
+        closing: `The address of your Home page: ${url}/v1/home`,
     };
 }
 
@@ -227,7 +239,7 @@ export async function runInactivityNudgeJob(
 
         if (!await mayEmailOwner(storage, g.ghii)) continue;
 
-        const locale = g.locale === 'fi' ? 'fi' : 'en';
+        const locale = emailTemplateLang(g.locale);
         const c = nudgeEmailContent(config, locale, g.displayName || g.username);
         const prompt = buildWelcomeMatPrompt(config, {
             lang: locale, variant: 'short', displayName: g.displayName || g.username,

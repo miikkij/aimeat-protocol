@@ -32,6 +32,8 @@
  *   listReminders · writeReminderText · sendReminder · dismissReminder
  * @usage const { reminders, settings } = await listReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The owner's notification is written in their language, and the English
+ *     reminder writes the due date in words.
  *   v1.1.0 — 2026-12-06 — The settings are read from and written to the finance settings
  *     (finance-settings.ts), one record and one route with the send setting; writeReminderSettings
  *     stays for the deprecated PUT /v1/finance/reminders/settings.
@@ -48,8 +50,9 @@ import { sellerCompanyOf } from '../finance/finvoice-operator.js';
 import { euros, finDate } from '../finance/invoice-pdf.js';
 import { ensureContact, sendOutbound, OutboundError } from '../outbound/outbound-service.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
-import { notify } from '../notify.js';
+import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { emitChange } from '../event-bus.js';
+import { calendarDayText } from '../../utils/calendar-day.js';
 import { logger } from '../../utils/logger.js';
 
 const KEY = 'finance.reminders';
@@ -123,9 +126,23 @@ function templateText(inv: InvoiceRecord, round: number): { subject: string; mes
   }
   return {
     subject: `${again ? `Payment reminder ${round}` : 'Payment reminder'}: invoice ${inv.invoiceNumber}`,
-    message: `Hello,\n\nour invoice ${inv.invoiceNumber} was due on ${inv.dueDate}, and we have not received the payment yet.\n\nTotal: ${euros(inv.totalGrossMinor)}\nPayment reference: ${inv.referenceNumber}${inv.seller.iban ? `\nAccount: ${inv.seller.iban}` : ''}\n\nIf you have already paid, please disregard this message. The invoice is attached.\n\n${inv.seller.name}`,
+    message: `Hello,\n\nour invoice ${inv.invoiceNumber} was due on ${calendarDayText(inv.dueDate ?? '', 'en')}, and we have not received the payment yet.\n\nTotal: ${euros(inv.totalGrossMinor)}\nPayment reference: ${inv.referenceNumber}${inv.seller.iban ? `\nAccount: ${inv.seller.iban}` : ''}\n\nIf you have already paid, please disregard this message. The invoice is attached.\n\n${inv.seller.name}`,
   };
 }
+
+/** The owner's notification of new proposals, with the names the Profit & loss page has in each language. */
+export const REMINDER_NOTICES: Record<'one' | 'many', NoticeText> = {
+  one: {
+    en: { title: 'Invoice {number} is overdue: a payment reminder waits for your approval', body: '{buyer}, {sum}, was due {due}. Open Profit & loss, Payment reminders, to read the reminder and send it. Your AI can write it in your own tone: say "write the payment reminder for invoice {number}".' },
+    fi: { title: 'Lasku {number} on erääntynyt: maksumuistutus odottaa hyväksyntääsi', body: '{buyer}, {sum}, eräpäivä {due}. Lue ja lähetä muistutus Tuloslaskelma-sivun kohdassa Maksumuistutukset. Tekoälysi voi kirjoittaa sen omalla tyylilläsi. Sano: "kirjoita maksumuistutus laskusta {number}".' },
+    es: { title: 'La factura {number} está vencida: un recordatorio de pago espera tu aprobación', body: '{buyer}, {sum}, venció el {due}. Abre Pérdidas y ganancias, Recordatorios de pago, para leer el recordatorio y enviarlo. Tu IA puede escribirlo con tu propio tono: di "escribe el recordatorio de pago de la factura {number}".' },
+  },
+  many: {
+    en: { title: '{n} invoices are overdue: payment reminders wait for your approval', body: 'Open Profit & loss, Payment reminders, to read each reminder and send it. Your AI can write them in your own tone: say "write my payment reminders".' },
+    fi: { title: '{n} laskua on erääntynyt: maksumuistutukset odottavat hyväksyntääsi', body: 'Lue ja lähetä muistutukset Tuloslaskelma-sivun kohdassa Maksumuistutukset. Tekoälysi voi kirjoittaa ne omalla tyylilläsi. Sano: "kirjoita maksumuistutukseni".' },
+    es: { title: '{n} facturas están vencidas: los recordatorios de pago esperan tu aprobación', body: 'Abre Pérdidas y ganancias, Recordatorios de pago, para leer cada recordatorio y enviarlo. Tu IA puede escribirlos con tu propio tono: di "escribe mis recordatorios de pago".' },
+  },
+};
 
 /** The owner's unpaid invoices past their due date, with the lazy overdue transition applied. */
 async function unpaidPastDue(storage: Storage, ownerGhii: string): Promise<InvoiceRecord[]> {
@@ -191,16 +208,11 @@ export async function ensureReminders(deps: Deps, ownerGhii: string): Promise<{ 
     return { proposed: made.filter((id) => !sent.includes(id)), sent };
   }
   const first = byId.get(made[0] as string) as InvoiceRecord;
-  await notify(storage, ownerGhii, {
-    type: 'finance_reminder_proposed',
-    title: made.length === 1
-      ? `Invoice ${first.invoiceNumber} is overdue: a payment reminder waits for your approval`
-      : `${made.length} invoices are overdue: payment reminders wait for your approval`,
-    body: made.length === 1
-      ? `${first.buyer.name}, ${euros(first.totalGrossMinor)}, was due ${first.dueDate}. Open Profit & loss, Payment reminders, to read the reminder and send it. Your AI can write it in your own tone: say "write the payment reminder for invoice ${first.invoiceNumber}".`
-      : 'Open Profit & loss, Payment reminders, to read each reminder and send it. Your AI can write them in your own tone: say "write my payment reminders".',
-    link: '/v1/profile?tab=pnl#pnl-reminders',
-  }).catch((e: Error) => { logger.warn(`[reminders] reminders were proposed, and the owner was not told: ${e.message}`); });
+  await sendLocalizedNotice(
+    storage, ownerGhii, { type: 'finance_reminder_proposed', link: '/v1/profile?tab=pnl#pnl-reminders', dates: ['due'] },
+    REMINDER_NOTICES[made.length === 1 ? 'one' : 'many'],
+    { n: made.length, number: first.invoiceNumber ?? '', buyer: first.buyer.name, sum: euros(first.totalGrossMinor), due: first.dueDate ?? '' },
+  );
   return { proposed: made, sent: [] };
 }
 

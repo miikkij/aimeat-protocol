@@ -8,6 +8,8 @@
  *   The GET / response includes AI-facing guidance sections (for_ai_assistants, for_ai_agents)
  *   and the full endpoint catalogue grouped by capability domain.
  * @version-history
+ *   2026-12-23 — A static front page has a Spanish version (front-start.es.html, front-os.es.html):
+ *     ?lang=es, a Spanish pick on this device, or a browser that prefers Spanish to English.
  *   2026-12-08 — when_it_goes_wrong: invalid_target_resource_is_required is gone (a missing resource is
  *     no longer refused, mcp/oauth-binding.ts); invalid_target says what a foreign resource means.
  *   2026-11-25 — tool_to_rest_mapping: aimeat_knowledge_contribute is POST /v1/knowledge/{id}/entries.
@@ -111,7 +113,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
-import { acceptLanguageLists, pickedLocale } from '../i18n.js';
+import { acceptLanguageLists, DEFAULT_LOCALE, detectLocale, pickedLocale, toLocale } from '../i18n.js';
 import type { Storage } from '../storage/interface.js';
 import type { TunnelManager } from '../services/personal-tunnel.js';
 import type { SiteService } from '../services/site.js';
@@ -323,8 +325,10 @@ export function bootstrapRouter(
       }
       // The static front pages, behind one switch (AIMEAT_FRONT_PAGE=demo|os|start). Finnish
       // readers get the Finnish sibling: a browser that lists Finnish anywhere, not only first,
-      // since many Finnish browsers list English first (Jouni, 2.11.2026). ?lang beats everything
-      // so each page's own EN/FI links work, and a language picked on this device beats the header.
+      // since many Finnish browsers list English first (Jouni, 2.11.2026). Spanish readers get the
+      // Spanish sibling when their browser prefers Spanish to English. ?lang beats everything
+      // so each page's own language links work, and a language picked on this device beats the header.
+      // A page without the reader's language (front-demo has no Spanish) answers in English.
       // Falls through to the SPA when the file is missing, so a broken deploy shows the classic
       // front rather than nothing.
       if (config.frontPage !== 'classic') {
@@ -332,12 +336,12 @@ export function bootstrapRouter(
         res.vary('Cookie');
         const base = `front-${config.frontPage}`;
         const langParam = typeof _req.query.lang === 'string' ? _req.query.lang.toLowerCase() : '';
-        const picked = pickedLocale(_req.headers.cookie);
-        const wantsFi = langParam === 'fi'
-          || (langParam === '' && (picked
-            ? picked === 'fi'
-            : acceptLanguageLists(_req.headers['accept-language'] as string | undefined, 'fi')));
-        const staticPath = resolvePublicFile(wantsFi ? `${base}.fi.html` : `${base}.html`);
+        const accept = _req.headers['accept-language'] as string | undefined;
+        const wanted = langParam !== ''
+          ? toLocale(langParam)
+          : pickedLocale(_req.headers.cookie) ?? (acceptLanguageLists(accept, 'fi') ? 'fi' : detectLocale(accept));
+        const staticPath = (wanted !== DEFAULT_LOCALE && resolvePublicFile(`${base}.${wanted}.html`))
+          || resolvePublicFile(`${base}.html`);
         if (staticPath) {
           res.set('Cache-Control', 'no-cache');
           const nonce = res.locals.cspNonce as string | undefined;

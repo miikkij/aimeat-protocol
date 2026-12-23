@@ -426,7 +426,7 @@ function readTextAnswer(
 const GENRE_NAME: Record<ProfileGenre, string> = { F: 'Fact', A: 'Analysis', M: 'Opinion', O: 'Instruction', P: 'Decision or plan', K: 'Narrative' };
 /** The nearest coloured square a chat shows for each genre (the screens use their own palette). */
 const GENRE_SQUARE: Record<ProfileGenre, string> = { F: '🟦', A: '🟩', M: '🟧', O: '🟨', P: '🟥', K: '🟪' };
-const MARK_NAME: Record<ProfileMark, string> = { '+': 'source given', '~': 'a person or meeting stands behind it', '?': 'no grounds', x: 'contradicted or replaced' };
+const MARK_NAME: Record<ProfileMark, string> = { '+': 'source given', '~': 'source: a person or a meeting', '?': 'no grounds', x: 'contradicted or replaced' };
 /** The four zones of the three default views, [top left, top right, bottom left, bottom right]. */
 const ZONES: Array<{ x: ProfileAxis; y: ProfileAxis; names: [string, string, string, string] }> = [
   { x: 'konkr', y: 'fakta', names: ['Principles and theory', 'Measured fact', 'Views and visions', 'Examples and experience'] },

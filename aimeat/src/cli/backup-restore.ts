@@ -21,7 +21,7 @@ import { readJsonCapped } from '../utils/read-capped.js';
 export const OPERATOR_TOKEN_ENV = 'AIMEAT_OP_TOKEN';
 
 const TOKEN_HELP = `Pass a personal access token of an operator account with --token <token> or ${OPERATOR_TOKEN_ENV}=<token>. `
-  + 'An operator creates one at <node>/v1/profile?tab=access with the level "Run the whole server", or with '
+  + 'An operator creates one at <node>/v1/profile?tab=access with the level "Whole server administration", or with '
   + 'POST /v1/access/tokens {"label":"backup","grant_operator":true}.';
 
 /** The token from --token, else from AIMEAT_OP_TOKEN; '' when neither is set. */

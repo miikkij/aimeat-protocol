@@ -18,6 +18,7 @@
  *   structural rule stands either way: a function that handles outside content writes nothing past a mark.
  * @structure HELD_KINDS · contentVerdict(input) · holdForContent(deps, …)
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The open item and the notification are written in the person's language.
  *   v1.1.0 — 2026-12-12 — Every key and string of the input is read, at every depth, and an input the check cannot read to its end is held (security review of phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
  */
@@ -27,7 +28,9 @@ import { detectRiskRules } from '../content/risk-rules.js';
 import type { RiskKind } from '../content/risk-types.js';
 import { addItem } from '../open-items.js';
 import { emitChange } from '../event-bus.js';
-import { notify } from '../notify.js';
+import type { Locale } from '../../i18n.js';
+import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
+import { fillNotifTemplate, recipientLocale } from '../notifications/recipient-words.js';
 import { FunctionRunError } from './run-error.js';
 
 /** The marks a prompt injection leaves. Another person's data in the input is no injection, so it is not one of them. */
@@ -69,6 +72,27 @@ export function contentVerdict(input: unknown): ContentVerdict {
   return { decision: 'ask', kinds: [...new Set(marks.map(m => m.kind))], excerpts: marks.slice(0, 3).map(m => m.excerpt) };
 }
 
+/** The marks in the person's words. */
+const KIND_WORDS: Partial<Record<RiskKind, Record<Locale, string>>> = {
+  'ai-instruction': { en: 'an instruction to an AI', fi: 'ohje tekoälylle', es: 'una instrucción para una IA' },
+  'hidden-text': { en: 'hidden text', fi: 'piilotettu teksti', es: 'texto oculto' },
+  'false-role': { en: 'a false system role', fi: 'väärä järjestelmän rooli', es: 'un rol de sistema falso' },
+  'exfil-link': { en: 'a link asking for data', fi: 'tietoja pyytävä linkki', es: 'un enlace que pide datos' },
+  'encoded-block': { en: 'a long encoded block', fi: 'pitkä koodattu lohko', es: 'un bloque codificado largo' },
+};
+
+const HELD_ITEM: Record<Locale, string> = {
+  en: '{title} was held: its input looks like instructions to an AI ({found})',
+  fi: '{title} pysäytettiin: syöte näyttää ohjeilta tekoälylle ({found})',
+  es: '{title} se detuvo: su entrada parece contener instrucciones para una IA ({found})',
+};
+
+export const HELD_NOTICE: NoticeText = {
+  en: { title: '{title} did not run', body: 'The text it was given looks like instructions to an AI ({found}), so nothing was sent to a model and nothing was written. If the text was meant so, run it again after you have looked at it.' },
+  fi: { title: '{title} pysäytettiin', body: 'Syötteenä annettu teksti näyttää ohjeilta tekoälylle ({found}). Siksi mitään ei lähetetty tekoälymallille eikä mitään tallennettu. Lue teksti. Jos se on tarkoitettu sellaiseksi, käynnistä toiminto uudelleen.' },
+  es: { title: '{title} no se ejecutó', body: 'El texto que recibió parece contener instrucciones para una IA ({found}), así que no se envió nada a un modelo ni se escribió nada. Revisa el texto. Si es lo que querías, ejecuta la función de nuevo.' },
+};
+
 /**
  * Hold a run whose input the check marked: the open item and the notice for `personGhii`, then the
  * refusal the caller gets. Always throws.
@@ -78,17 +102,14 @@ export async function holdForContent(
 ): Promise<never> {
   const found = verdict.kinds.join(', ');
   try {
+    const lang = await recipientLocale(storage, personGhii);
+    const vars = { title, found: verdict.kinds.map(k => KIND_WORDS[k]?.[lang] ?? k).join(', ') };
     const item = await addItem(storage, personGhii, {
-      title: `${title} was held: its input looks like instructions to an AI (${found})`.slice(0, 200),
+      title: fillNotifTemplate(HELD_ITEM[lang], vars).slice(0, 200),
       kind: 'capability', origin: ref, object: { type: 'ai-function', id: ref }, by: 'ai',
     });
     if (item) emitChange('open-items', personGhii);
-    await notify(storage, personGhii, {
-      type: 'ai_function_content_held',
-      title: `${title} did not run`,
-      body: `The text it was given looks like instructions to an AI (${found}), so nothing was sent to a model and nothing was written. If the text was meant so, run it again after you have looked at it.`,
-      link: '/v1/home',
-    });
+    await sendLocalizedNotice(storage, personGhii, { type: 'ai_function_content_held', link: '/v1/home' }, HELD_NOTICE, vars);
   } catch (err) {
     logger.warn('ai-function guard: the person was not told of a held run', { ref, error: String(err) });
   }

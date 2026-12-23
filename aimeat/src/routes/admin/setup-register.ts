@@ -19,6 +19,8 @@
  * @structure registerSetupRegisterRoute(router, deps) — the route, with the admin check passed in
  * @usage registerSetupRegisterRoute(router, { config, storage, rateLimiter: adminAuthLimit, admitAdmin });
  * @version-history
+ *   v1.2.2 -- 2026-12-23 -- A taken name, an invalid name and a weak password carry a `code`, so the setup
+ *     page says them in the reader's language. The `error` text is as before.
  *   v1.2.1 -- 2026-11-04 -- admitAdmin is async: the wrong-password count is kept in the node's storage
  *     (codebase analysis 2026-11-03, HA stage 2).
  *   v1.2.0 -- 2026-11-04 -- The admin check is admitAdmin, which answers its own refusal: a wrong
@@ -84,13 +86,13 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
 
         const nameError = validateOwnerName(name);
         if (nameError) {
-            res.status(400).json({ ok: false, error: nameError });
+            res.status(400).json({ ok: false, code: 'INVALID_NAME', error: nameError });
             return;
         }
 
         const existing = await storage.getOwner(name);
         if (existing) {
-            res.status(409).json({ ok: false, error: `Owner "${name}" already exists` });
+            res.status(409).json({ ok: false, code: 'NAME_TAKEN', error: `Owner "${name}" already exists` });
             return;
         }
 
@@ -105,7 +107,7 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
         }
         const pwErr = validatePasswordStrength(password);
         if (pwErr) {
-            res.status(400).json({ ok: false, error: pwErr });
+            res.status(400).json({ ok: false, code: 'WEAK_PASSWORD', error: pwErr });
             return;
         }
 

@@ -6,9 +6,12 @@
  *   downloadable from the API. What goes on an invoice is said here; the page is drawn by the layout
  *   an invoice and a quote share (document-pdf.ts): parties top, line table middle, totals
  *   right-aligned, and the payment box (IBAN/BIC, viite, due date, amount) at the bottom where a
- *   payer's eye looks for it. Money and dates render in Finnish locale.
+ *   payer's eye looks for it. Finnish for a seller in Finland, English for every other; money
+ *   keeps the Finnish format in both.
  * @usage const pdf = await renderInvoicePdf(invoice); // Buffer
  * @version-history
+ *   v1.3.0 — 2026-12-23 — The invoice of a seller outside Finland, and the name it is saved under, are
+ *     in English, as the mail that carries it already was.
  *   v1.2.0 — 2026-12-06 — The page is drawn by document-pdf.ts, shared with the quote PDF; the
  *     formats moved there too and are exported from here as before. The bytes are unchanged.
  *   v1.1.0 — 2026-12-05 — invoiceSaveName() and localDay(): the name a download is saved under says
@@ -18,20 +21,41 @@
 import type { InvoiceRecord } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
 import { documentFileName } from '../../utils/document-file-name.js';
+import { calendarDayText } from '../../utils/calendar-day.js';
 import { renderDocumentPdf, euros, finDate, localDay } from './document-pdf.js';
 
 export { euros, percentLabel, quantityLabel, finDate, localDay } from './document-pdf.js';
 
+/** What an invoice says in each language it is written in. */
+const INVOICE_WORDS = {
+  fi: {
+    invoice: 'Lasku', creditNote: 'Hyvityslasku', invoiceDraft: 'Laskuluonnos', creditNoteDraft: 'Hyvityslaskuluonnos',
+    invoiceDate: 'Laskun päivämäärä', dueDate: 'Eräpäivä', terms: 'Maksuehto', days: (n: number) => `${n} pv netto`,
+    reference: 'Viitenumero', toPay: 'Maksettava', receiver: 'LASKUN SAAJA', date: finDate,
+  },
+  en: {
+    invoice: 'Invoice', creditNote: 'Credit note', invoiceDraft: 'Draft invoice', creditNoteDraft: 'Draft credit note',
+    invoiceDate: 'Invoice date', dueDate: 'Due date', terms: 'Payment terms', days: (n: number) => `${n} days net`,
+    reference: 'Reference', toPay: 'Amount due', receiver: 'BILL TO', date: (day: string | null) => (day ? calendarDayText(day, 'en') : ''),
+  },
+} as const;
+
+/** Finnish for a seller in Finland, English for every other: the same rule the invoice's mail follows. */
+function invoiceLang(inv: InvoiceRecord): keyof typeof INVOICE_WORDS {
+  return (inv.seller.country ?? 'FI').toUpperCase() === 'FI' ? 'fi' : 'en';
+}
+
 /**
- * The name a person saves the PDF under, in the document's language (Finnish): "Lasku 2026-3
+ * The name a person saves the PDF under, in the document's language: "Lasku 2026-3
  * <buyer>", a credit note "Hyvityslasku …". An invoice has no title, so the buyer says which one it
  * is; the seller is the person who saves it, and two company names in a row would not say which is
  * which. A draft has no number, so its name says the day it was made: "Laskuluonnos <buyer> 2026-12-05".
  */
 export function invoiceSaveName(inv: InvoiceRecord, now: Date = new Date()): string {
-  const kind = inv.type === 'credit_note' ? 'Hyvityslasku' : 'Lasku';
-  if (!inv.invoiceNumber) return documentFileName([`${kind}luonnos`, inv.buyer.name, localDay(now)], 'pdf');
-  return documentFileName([kind, inv.invoiceNumber, inv.buyer.name], 'pdf');
+  const w = INVOICE_WORDS[invoiceLang(inv)];
+  const credit = inv.type === 'credit_note';
+  if (!inv.invoiceNumber) return documentFileName([credit ? w.creditNoteDraft : w.invoiceDraft, inv.buyer.name, localDay(now)], 'pdf');
+  return documentFileName([credit ? w.creditNote : w.invoice, inv.invoiceNumber, inv.buyer.name], 'pdf');
 }
 
 /** Renders the invoice as an A4 PDF. The invoice must be sent (number + dates assigned). */
@@ -40,24 +64,28 @@ export function renderInvoicePdf(inv: InvoiceRecord): Promise<Buffer> {
     throw new FinanceError('NOT_SENT', 409, 'A PDF can only be rendered for a sent invoice');
   }
   const referenceNumber = inv.referenceNumber;
+  const lang = invoiceLang(inv);
+  const w = INVOICE_WORDS[lang];
+  const kind = inv.type === 'credit_note' ? w.creditNote : w.invoice;
   const rows: Array<[string, string]> = [];
   if (inv.seller.iban) rows.push(['IBAN', inv.seller.iban]);
   if (inv.seller.bic) rows.push(['BIC', inv.seller.bic]);
-  rows.push(['Viitenumero', referenceNumber]);
-  rows.push(['Eräpäivä', finDate(inv.dueDate)]);
-  rows.push(['Maksettava', euros(inv.totalGrossMinor)]);
+  rows.push([w.reference, referenceNumber]);
+  rows.push([w.dueDate, w.date(inv.dueDate)]);
+  rows.push([w.toPay, euros(inv.totalGrossMinor)]);
   return renderDocumentPdf({
-    info: { Title: `${inv.type === 'credit_note' ? 'Hyvityslasku' : 'Lasku'} ${inv.invoiceNumber}` },
-    heading: inv.type === 'credit_note' ? 'HYVITYSLASKU' : 'LASKU',
+    lang,
+    info: { Title: `${kind} ${inv.invoiceNumber}` },
+    heading: kind.toUpperCase(),
     number: inv.invoiceNumber,
     seller: inv.seller,
     meta: [
-      ['Laskun päivämäärä', finDate(inv.invoiceDate)],
-      ['Eräpäivä', finDate(inv.dueDate)],
-      ['Maksuehto', `${inv.paymentTermsDays} pv netto`],
-      ['Viitenumero', referenceNumber],
+      [w.invoiceDate, w.date(inv.invoiceDate)],
+      [w.dueDate, w.date(inv.dueDate)],
+      [w.terms, w.days(inv.paymentTermsDays)],
+      [w.reference, referenceNumber],
     ],
-    receiverLabel: 'LASKUN SAAJA',
+    receiverLabel: w.receiver,
     buyer: inv.buyer,
     lines: inv.lines,
     totalNetMinor: inv.totalNetMinor, vatBreakdown: inv.vatBreakdown, totalGrossMinor: inv.totalGrossMinor,

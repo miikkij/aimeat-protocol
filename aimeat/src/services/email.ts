@@ -50,6 +50,7 @@
  *     with an app-only Entra token (email.transport = graph). A Graph setting that is missing or wrong
  *     leaves the service disabled and is recorded for the admin Email page (email/transport-health.ts).
  *     Through Graph an unset From becomes the mailbox's address. smtpTransportOptions() moved there.
+ *   2026-12-23 -- The two sign-in subjects come from the template table, so a Spanish reader gets Spanish.
  */
 
 import type { Transporter } from 'nodemailer';
@@ -62,6 +63,7 @@ import type { Storage } from '../storage/interface.js';
 import { setNodeEmailFooter } from './email/templates.js';
 import { createMailSender } from './email/outbox.js';
 import {
+  emailText,
   verificationEmailHtml,
   magicLinkEmailHtml,
   textNotificationEmailHtml,
@@ -166,13 +168,13 @@ export function createEmailService(config: AimeatConfig, storage?: Storage | nul
 
     async sendVerificationCode(to: string, code: string, locale?: string): Promise<boolean> {
       const { html, text } = verificationEmailHtml(code, locale);
-      const subject = locale === 'fi' ? 'AIMEAT-vahvistuskoodisi' : 'Your AIMEAT Verification Code';
+      const subject = emailText(locale, 'verificationSubject');
       return send(to, subject, html, text, 'verification');
     },
 
     async sendMagicLink(to: string, loginUrl: string, locale?: string): Promise<boolean> {
       const { html, text } = magicLinkEmailHtml(loginUrl, locale);
-      const subject = locale === 'fi' ? 'AIMEAT-kirjautumislinkkisi' : 'Your AIMEAT Login Link';
+      const subject = emailText(locale, 'magicLinkSubject');
       return send(to, subject, html, text, 'magic_link');
     },
 

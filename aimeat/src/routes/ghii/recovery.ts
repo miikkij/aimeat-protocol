@@ -6,6 +6,7 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — The username reminder is written in Spanish for an account in Spanish.
  *   2026-12-15 — Each new reset code starts at zero failed tries; it took over the failed tries of the
  *     code it replaced, so anyone who knew the account name could keep the person's reset refused
  *     (F-36d5e168fb). The five reset mails an address gets in an hour still bound a guesser.
@@ -265,10 +266,12 @@ async function mailUsernameReminder(storage: Storage, config: AimeatConfig, emai
             continue;
         }
         const locale = rec.locale;
-        const subject = locale === 'fi' ? 'AIMEAT-tilisi käyttäjätunnus' : 'Your AIMEAT Username';
+        const subject = locale === 'fi' ? 'AIMEAT-tilisi käyttäjätunnus' : locale === 'es' ? 'Tu nombre de usuario de AIMEAT' : 'Your AIMEAT Username';
         const body = locale === 'fi'
             ? `Käyttäjätunnuksesi on: ${rec.username}\n\nJos et pyytänyt tätä, voit ohittaa tämän viestin.`
-            : `Your username is: ${rec.username}\n\nIf you did not request this, you can safely ignore this email.`;
+            : locale === 'es'
+                ? `Tu nombre de usuario es: ${rec.username}\n\nSi no lo pediste, puedes ignorar este mensaje.`
+                : `Your username is: ${rec.username}\n\nIf you did not request this, you can safely ignore this email.`;
         const sent = await sendMail(emailService!, { kind: 'sign-in', to, why: 'The username reminder, to the address the account proved (provenRecoveryAddress) or the invitation that made it was sent to (invitedRecoveryAddress).' },
             { form: 'notification', subject, body }) === 'sent';
         if (sent) await appendMailLog(storage, rec.ghii, { kind: 'username', subject });

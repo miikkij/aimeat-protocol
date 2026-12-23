@@ -18,6 +18,7 @@
  * @structure ORGANISM_SHAPES · shapeById · shapeWorkspaceInput(shape, index, lang) · publicShapes(lang)
  * @usage const input = shapeWorkspaceInput(shapeById('team')!, 0, 'fi');
  * @version-history
+ *   2026-12-23 - Approved wording: the company shape's Finnish hint and the readme heading of current matters.
  *   2026-11-14 — A shaped workspace's manifest carries `i18n`: its spaces' and fields' labels in en, fi
  *     and es (data/shape-labels.ts), so every reader sees them in their own language, not as raw names.
  *   2026-11-14 — ShapeId names 'team-kit', the team setup's shape (data/team-kit.ts), which the
@@ -120,7 +121,7 @@ export const ORGANISM_SHAPES: OrganismShape[] = [
         label: { en: 'Company', fi: 'Yritys', es: 'Empresa' },
         hint: {
             en: 'What the company knows, and its customers, in one place every employee and AI reads.',
-            fi: 'Mitä yritys tietää, ja sen asiakkaat, yhdessä paikassa, jota jokainen työntekijä ja tekoäly lukee.',
+            fi: 'Yrityksen tiedot ja asiakkaat yhdessä paikassa, jota jokainen työntekijä ja tekoäly lukee.',
             es: 'Lo que sabe la empresa, y sus clientes, en un solo lugar que leen todo el personal y las IA.',
         },
         workspaces: [
@@ -186,7 +187,7 @@ const pick = (l: L, lang: string): string => l[(['en', 'fi', 'es'].includes(lang
 
 /** The readme every shaped workspace starts with: what it is for, and where what is current is said. */
 function readmeFor(name: string, purpose: string, lang: string): string {
-    const current = { en: 'What is current', fi: 'Mikä on nyt ajankohtaista', es: 'Qué está vigente' };
+    const current = { en: 'Current matters', fi: 'Ajankohtaista', es: 'Temas actuales' };
     const note = {
         en: 'Write here what matters now. When something stops mattering, say so here, or archive it.',
         fi: 'Kirjoita tähän, mikä on nyt tärkeää. Kun jokin lakkaa olemasta tärkeää, kerro se tässä tai arkistoi se.',

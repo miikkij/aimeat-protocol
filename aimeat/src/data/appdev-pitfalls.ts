@@ -387,7 +387,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     id: 'provenance-without-model',
     enforcedBy: 'ai-model-hints:provenanceModelFindings',
     title: 'The AI label says who served the model and not which model',
-    symptom: 'The app was published with an `ai_provenance` block that gives `level` (and often `provider`) but no `model`. The public "How this was made" page then shows "Served by openai" and no model row, and nobody can tell from the record which model wrote the app. The node cannot fill the gap: it did not watch the generation, and a publish with the owner\'s own token has no agent record to read a model from. Publishing warns (`app_hints`, pitfall `provenance-without-model`).',
+    symptom: 'The app was published with an `ai_provenance` block that gives `level` (and often `provider`) but no `model`. The public "Origin details" page then shows "Served by openai" and no model row, and nobody can tell from the record which model wrote the app. The node cannot fill the gap: it did not watch the generation, and a publish with the owner\'s own token has no agent record to read a model from. Publishing warns (`app_hints`, pitfall `provenance-without-model`).',
     fix: 'Name your own model in every declaration: `ai_provenance: { level: "ai-generated", model: "openai/gpt-6", provider: "openai" }`, with the id as your provider names it. Take it from your own configuration; do not ask the person. The record is bound to one version, so the next publish is where the model appears.',
     appliesTo: ['app', 'ai', 'publish'],
     severity: 'warn',
