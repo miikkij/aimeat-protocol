@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "aimeat-desktop"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "age",
  "auto-launch",
