@@ -3,6 +3,82 @@
   "entries": [
     {
       "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-a-moved-agent-stays-connected",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "A moved agent stays connected",
+        "fi": "Siirretty agentti pysyy yhteydessä"
+      },
+      "body": {
+        "en": "When you give an agent its own key, it goes on working without a restart of the connector. You need the next version of the connector.",
+        "fi": "Kun annat agentille oman avaimen, se jatkaa työtään ilman yhdistimen uudelleenkäynnistystä. Tarvitset yhdistimen seuraavan version."
+      },
+      "summary": {
+        "en": "An agent that gets its own key goes on working without a restart of the connector.",
+        "fi": "Agentti, joka saa oman avaimen, jatkaa työtään ilman yhdistimen uudelleenkäynnistystä."
+      },
+      "impact": {
+        "en": "Update the connector when its next version is out. Until then, restart it after you move an agent.",
+        "fi": "Päivitä yhdistin, kun sen seuraava versio julkaistaan. Käynnistä se siihen asti uudelleen, kun olet siirtänyt agentin."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-the-language-you-pick-stays",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "The language you pick stays",
+        "fi": "Valitsemasi kieli pysyy"
+      },
+      "body": {
+        "en": "The language no longer changes back when you reload a page whose link named another language.",
+        "fi": "Kieli ei enää vaihdu takaisin, kun lataat uudelleen sivun, jonka linkissä oli toinen kieli."
+      },
+      "summary": {
+        "en": "Your language no longer changes back when you reload a page whose link named another one.",
+        "fi": "Kieli ei enää vaihdu takaisin, kun lataat uudelleen sivun, jonka linkissä oli toinen kieli."
+      },
+      "impact": {
+        "en": "You do not need to do anything.",
+        "fi": "Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-after-you-approve-you-know-what-to-do",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "After you approve, you know what to do",
+        "fi": "Hyväksynnän jälkeen tiedät, mitä tehdä"
+      },
+      "body": {
+        "en": "The page says that the permission is given and that you can go back to the program that asked for it.",
+        "fi": "Sivu kertoo, että lupa on annettu ja että voit palata ohjelmaan, joka pyysi sitä."
+      },
+      "summary": {
+        "en": "After you approve an agent, the page tells you to go back to the program that asked.",
+        "fi": "Kun olet hyväksynyt agentin, sivu neuvoo palaamaan ohjelmaan, joka pyysi lupaa."
+      },
+      "impact": {
+        "en": "You do not need to do anything.",
+        "fi": "Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "kind": "feature",
       "id": "2026-12-24-connect-claude-desktop-to-your-own-aimeat-with-one-button",
       "highlight": false,
