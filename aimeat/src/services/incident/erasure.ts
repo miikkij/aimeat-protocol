@@ -14,13 +14,18 @@
  *   loses it when the erasure finishes every step, which `includeReserved` says, and a held name decided
  *   after its account is gone goes with the decision (forgetDecidedName).
  *
+ *   THE START STEPS' RECORDS. A step that runs once per node writes what it did under `system@<node>`
+ *   (`migrations.*`, services/once-only-step.ts), and some name the accounts and agents they kept or
+ *   found; so does the list of spaces held for the operator's decision. They go the same way here.
+ *
  *   Called twice by services/owner/erasure.ts: in its transaction as a step, and after the commit for an
  *   incident recorded meanwhile, up to a line, so the next holder's incidents are not touched.
  *   The answer of that decision is kept a day under a hash of the name, so the same decision sent twice
  *   gets the same answer (decidedNameAnswer).
- * @structure forgetPersonInIncidents · forgetDecidedName · decidedNameAnswer
+ * @structure forgetPersonInIncidents (with forgetInStepRecords) · forgetDecidedName · decidedNameAnswer
  * @usage const n = await forgetPersonInIncidents(storage, { nodeId }, { name, ghii }, pseudonym);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The start steps' records and the held spaces (security review portion 45, round 3).
  *   v1.0.1 — 2026-12-23 — decidedNameAnswer (change-prover, security review portion 45, round 2).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, F-d3eeebaa40).
  */
@@ -28,13 +33,16 @@ import type { Storage } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
 import type { HeldNameOutcome, HeldNameResolution } from '../../storage/types/held-names.js';
 import { oneTimeStore } from '../ephemeral-claims.js';
-import { UNCHANGED } from '../record-cas.js';
+import { WRITE_ROLE_HELD_KEY } from '../organism/write-role.js';
+import { UNCHANGED, updateRecord } from '../record-cas.js';
 import {
   SECURITY_INCIDENT_PREFIX, changeSecurityIncident, everySecurityIncident, findSecurityIncident, securityOwner, type SecurityIncidentValue,
 } from '../security-incident.js';
 import { RESERVED_NAME_TYPE, renamer } from './person-names.js';
 
 const PAGE = 500;
+/** The keys of the once-per-node start steps' records. */
+const STEP_PREFIX = 'migrations.';
 
 /** What a decision on a held name did. */
 export interface DecidedName { resolution: HeldNameResolution; done: HeldNameOutcome }
@@ -69,7 +77,27 @@ export async function forgetPersonInIncidents(
     });
     if (written) changed++;
   }
-  return changed + await dropBinned(storage, config, rename, opts);
+  return changed + await dropBinned(storage, config, rename, opts) + await forgetInStepRecords(storage, config, rename, opts);
+}
+
+/** The records of the start steps, and the spaces one of them holds, without the person's name. */
+async function forgetInStepRecords(storage: Storage, config: { nodeId: string }, rename: ReturnType<typeof renamer>, opts: ForgetOptions): Promise<number> {
+  const owner = `system@${config.nodeId}`;
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const held = await storage.getMemory(owner, WRITE_ROLE_HELD_KEY);
+  let changed = 0;
+  for (const rec of [...await storage.listMemory(owner, { prefix: STEP_PREFIX }), ...(held ? [held] : [])]) {
+    // The ids of the held spaces are what a decision finds them by (organism/write-role.ts).
+    const forget = (v: unknown): unknown => rename.record(v, rec.key !== WRITE_ROLE_HELD_KEY);
+    const at = (rec.value as { at?: unknown } | null)?.at;
+    if ((opts.line && typeof at === 'string' && at > opts.line) || same(forget(rec.value), rec.value)) continue;
+    await updateRecord<unknown>(storage, owner, rec.key, v => v, (cur) => {
+      const next = forget(cur);
+      return cur === undefined || same(next, cur) ? UNCHANGED : next;
+    }, { tag: 'migration', tags: stored => stored?.tags ?? [], visibility: stored => stored?.visibility ?? 'private' });
+    changed++;
+  }
+  return changed;
 }
 
 /**

@@ -13,9 +13,13 @@
  *     ordinary word. So do an extension's name before its action (`weather/forecast`) and the quoted
  *     name of another kind of thing (`the extension "weather"`).
  *   A new incident type that writes a bare account name anywhere else adds its place here.
- * @structure renamer(person, pseudonym) -> { names, incident } · RESERVED_NAME_TYPE
+ * @structure renamer(person, pseudonym) -> { names, incident, record } · RESERVED_NAME_TYPE
  * @usage const next = renamer({ name, ghii }, pseudonym).incident(value);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The account of an extension's address (`alice/weather/forecast`) and of an app whose
+ *     file name starts with a capital; the members a write role incident names; `record` for the records
+ *     of the start steps. The name of a space, an organism, an app or a run stays (change-prover, security
+ *     review portion 45, round 3).
  *   v1.1.0 — 2026-12-23 — The places of every writer of an incident, read one by one: the EXCHANGE
  *     listings and contracts, the installer of a shipped name, the holder of a schema lock, the maker of
  *     a schedule or a knowledge link, a hook binding, and a grant's target without a file. An
@@ -29,6 +33,8 @@ import type { SecurityIncidentValue } from '../security-incident.js';
 export const RESERVED_NAME_TYPE = 'erasure_name_reserved';
 /** The fields of an incident whose whole value is an account. */
 const ACCOUNT_FIELDS = new Set(['actor', 'actor_name', 'owner', 'account', 'user', 'username', 'holder', 'maker']);
+/** The fields that list accounts, as an array or as a sentence's list (`alice, bob and 2 more`). */
+const ACCOUNT_LISTS = new Set(['writers']);
 /** The fields a decision finds its case by: no sentence, so only a full identity is replaced in them. */
 const CASE_FIELDS = new Set(['id', 'where']);
 /** What stands before and after a bare account name in the node's own sentences, as patterns. Both
@@ -43,10 +49,14 @@ const NAMED_IN = [
   ['made by ', ' for '], // erasure-leftover-schedules.ts
   ['linked by ', '; held by '], // knowledge/link-owner-keep.ts
   ['under its current key by ', ' \\('], // packages/sale/package-grant-key-migration.ts
+  ['write it, and (?:[^\\s,]+, )*', '(?:, [^\\s,]+)*(?: and \\d+ more)? wrote there as members'], // workspace/write-role-hold.ts
 ];
-/** What stands before `extension/action` in those sentences: the word before the slash is no account
- *  (exchange/offering-source-check.ts, capabilities/extension-ref.ts). */
+/** What stands before `extension/action` in those sentences: with one slash after it, the word is the
+ *  extension and no account (exchange/offering-source-check.ts, capabilities/extension-ref.ts). With two
+ *  it is the account of an extension's address, `account/extension/action`. */
 const BEFORE_ACTION = ['which names ', ' on ', ', ref '];
+/** What stands before the quoted name of another kind of thing. */
+const OTHER_THING = ['extension', 'cortex', 'schedule', 'address', 'workflow', 'workspace', 'organism', 'space', 'target', 'run', 'in', 'workspace \\S+ of'];
 
 /** The replacements for one person: `names` tells whether a value is them, `incident` rewrites one. */
 export function renamer(person: { name: string; ghii: string }, pseudonym: string) {
@@ -57,8 +67,11 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
   const webhook = `receiver:${person.name}/[a-z0-9_.-]{1,64}${node}`;
   const full = new RegExp(`(?<![a-z0-9-])(?:${webhook}|(?:(?:eco:)?[a-z0-9_.-]{1,64}#)?${literal})(?![a-z0-9-])`, 'g');
   // A quoted word after the name of another kind of thing is that thing's name.
-  const quoted = new RegExp(`(?<=")(?<!\\b(?:extension|cortex|schedule|address|workflow|workspace|organism) ")${person.name}(?=")`, 'g');
-  const beforeSlash = new RegExp(`(?<![a-z0-9/-]|${BEFORE_ACTION.join('|')})${person.name}/(?=[a-z0-9"])`, 'g');
+  // So is one with its place in brackets after it (`"charter" (Charter, Place)`).
+  const quoted = new RegExp(`(?<=")(?<!\\b(?:${OTHER_THING.join('|')}) ")${person.name}(?="(?! \\())`, 'g');
+  // A capability of the person's own names their extension, so its `ref` is theirs with one slash too.
+  const ofAnother = `(?<=${BEFORE_ACTION.join('|')})(?<!\\(owner ${pseudonym}, ref )${person.name}/[\\w.-]+(?![\\w./-])`;
+  const beforeSlash = new RegExp(`(?<![a-z0-9/-])(?!${ofAnother})${person.name}/(?=[a-zA-Z0-9"])`, 'g');
   // `agent#name` and a hook's `action#name`; with a node after it, it is a full identity or another node's.
   const afterHash = new RegExp(`(?<=[a-z0-9_.-]#)${person.name}(?![a-z0-9@-])`, 'g');
   const inSentence = new RegExp(NAMED_IN.map(([before, after]) => `(?<=\\b${before})${person.name}(?=${after})`).join('|'), 'g');
@@ -69,13 +82,18 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
     if (!bare) return swapped;
     return swapped.replace(quoted, pseudonym).replace(beforeSlash, `${pseudonym}/`).replace(afterHash, pseudonym).replace(inSentence, pseudonym);
   };
-  const walk = (v: unknown, bare: boolean): unknown => {
+  const inList = new RegExp(`(?<=^(?:[^\\s,]+, )*)${person.name}(?=(?:, [^\\s,]+)*(?: and \\d+ more)?$)`, 'g');
+  const list = (v: unknown): unknown => (Array.isArray(v) ? v.map(list) : typeof v === 'string' ? text(v, true).replace(inList, pseudonym) : walk(v, true));
+  const field = (k: string, v: unknown, bare: boolean, ids: boolean): unknown => {
+    if (bare && v === person.name && ACCOUNT_FIELDS.has(k)) return pseudonym;
+    return bare && ACCOUNT_LISTS.has(k) ? list(v) : walk(v, bare && (ids || !CASE_FIELDS.has(k)), ids);
+  };
+  /** `ids`: the bare name is replaced in a key and in a case's fields too, in a record that decides nothing. */
+  const walk = (v: unknown, bare: boolean, ids = false): unknown => {
     if (typeof v === 'string') return text(v, bare);
-    if (Array.isArray(v)) return v.map(x => walk(x, bare));
+    if (Array.isArray(v)) return v.map(x => walk(x, bare, ids));
     if (!v || typeof v !== 'object') return v;
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [
-      text(k, false), bare && x === person.name && ACCOUNT_FIELDS.has(k) ? pseudonym : walk(x, bare && !CASE_FIELDS.has(k)),
-    ]));
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [text(k, ids), field(k, x, bare, ids)]));
   };
   const incident = (value: SecurityIncidentValue): SecurityIncidentValue => {
     const deciding = (value.names ?? []).some(n => n.status === 'open' && n.name === person.name);
@@ -93,7 +111,9 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
       ...(value.type === RESERVED_NAME_TYPE ? reserved(next, person.name, pseudonym) : {}),
     };
   };
-  return { names, incident };
+  /** The record of a start step, or of what it holds for a decision: then the ids stay (`ids: false`). */
+  const record = (value: unknown, ids: boolean): unknown => walk(value, true, ids);
+  return { names, incident, record };
 }
 
 /** Whether an entry is about one account's place in a group: its id is `<group>/<account>` (conversation/erased-members.ts). */

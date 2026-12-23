@@ -9,6 +9,8 @@
  *   another account keeps its name.
  * @usage cd aimeat && pnpm exec vitest run test/unit/incident-names-in-own-writers.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Addresses with an account, the members of a write role, and more names of other
+ *     things (change-prover, security review portion 45, round 3).
  *   v1.1.0 — 2026-12-23 — The sentences of the start steps, and the names of other things in them
  *     (change-prover, security review portion 45, round 2).
  *   v1.0.0 — 2026-12-23 — Initial (change-prover, security review portion 45).
@@ -66,12 +68,20 @@ describe('where an incident names a person', () => {
     ['the grant of alice with carol on weather/forecast (0 calls', 'the grant of erased:x with carol on weather/forecast (0 calls'],
     ['extension-name:living-hooks@alice', 'extension-name:living-hooks@erased:x'],
     ['tell#alice, tell#alice-b, tell#alice@another-node', 'tell#erased:x, tell#alice-b, tell#alice@another-node'],
+    ['the listing off-1 of bob, which names alice/weather/forecast', 'the listing off-1 of bob, which names erased:x/weather/forecast'],
+    ['the contract of carol with bob on alice/weather/forecast (0 calls', 'the contract of carol with bob on erased:x/weather/forecast (0 calls'],
+    [`cap-1 (owner alice@${NODE}, ref alice/weather)`, 'cap-1 (owner erased:x, ref erased:x/weather)'],
+    ['which names apptool:alice/Shop.html/search', 'which names apptool:erased:x/Shop.html/search'],
+    ['lets organism admins write it, and bob, alice, carol and 2 more wrote there as members', 'lets organism admins write it, and bob, erased:x, carol and 2 more wrote there as members'],
+    ['lets organism admins write it, and alice wrote there as members', 'lets organism admins write it, and erased:x wrote there as members'],
   ])('a sentence of a start step: %s', (detail, after) => {
     expect(forget('alice', value({ detail })).detail).toBe(after);
   });
 
   it('usage: the name of another thing in a sentence stays when an account has the same name', () => {
     const detail = 'The extension "alice" is one this node ships; the listing off-1 of bob, which names alice/forecast; the contract of bob with carol on alice/forecast (1 calls; cap-1 (owner bob, ref alice/forecast)';
+    const things = 'the space "alice" of the workspace "alice" in "alice": x; have written there: "alice" (alice, alice). workspace ws1 of "alice" has 2; g-1 (target "alice", granted by bob)';
+    expect(forget('alice', value({ detail: things })).detail).toBe(things);
     expect(forget('alice', value({ detail })).detail).toBe(detail);
   });
 
