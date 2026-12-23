@@ -24,9 +24,11 @@
  *
  *   A key that has its hosts is never touched, so a run that stopped in the middle goes on from where
  *   it was, and a key set or allowed meanwhile stays as the owner left it.
- * @structure BIND_STORED_AI_KEYS_KEY · bindStoredAiKeysOnce
+ * @structure BIND_STORED_AI_KEYS_KEY · BIND_DECISION_MODEL_KEYS_KEY · bindDecisionModelKeysOnce · bindStoredAiKeysOnce
  * @usage await bindStoredAiKeysOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — bindDecisionModelKeysOnce: the keys of the node's configured decision model (security
+ *     review portion 42).
  *   v1.1.1 — 2026-12-23 — An agent's OpenRouter key goes to OpenRouter when the account has no provider of
  *     that id: a call uses it at the node's OpenRouter provider (provider-store.ts readAgentProviderKey).
  *   v1.1.0 — 2026-12-23 — A key whose provider has no address to read is held until the owner allows one;
@@ -41,7 +43,7 @@ import { logger } from '../../utils/logger.js';
 import { ownerProvider, PROVIDER_KEY_PREFIX as DECISION_KEY_PREFIX } from '../decide/providers.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import {
-  AGENT_KEY_PREFIX, OLDER_AGENT_KEY_PREFIX, PROVIDER_KEY_PREFIX, bindKey, boundHostsOf, keyHostsOf, storedProvider,
+  AGENT_KEY_PREFIX, OLDER_AGENT_KEY_PREFIX, PROVIDER_KEY_PREFIX, bindKey, boundHostsOf, decisionModelHosts, keyHostsOf, storedProvider,
   type KeyDestination,
 } from './key-binding.js';
 import { isObj } from './provider-common.js';
@@ -49,6 +51,7 @@ import { bindLegacyKeys } from './provider-store.js';
 import { nodeAiProviders, PROVIDER_PREFIX } from './providers.js';
 
 export const BIND_STORED_AI_KEYS_KEY = 'migrations.ai-keys-bound-to-hosts.v1';
+export const BIND_DECISION_MODEL_KEYS_KEY = 'migrations.decision-model-keys-bound-to-host.v1';
 
 /** How many accounts are read and written side by side. */
 const ACCOUNTS_AT_ONCE = 16;
@@ -58,6 +61,34 @@ const isOlder = (key: string): boolean => key === OLDER_KEY || key.startsWith(OL
 
 /** A stored key with nothing written on it about where it may go. */
 const isUnbound = (r: MemoryRecord): boolean => isObj(r.value) && !!r.value.encrypted && !boundHostsOf(r.value);
+
+const DECISION_MODEL_KEY = 'decide.apikey';
+
+/**
+ * The same for the keys of the node's configured decision model (`decide.apikey` and the agents'
+ * `decide.apikey.agent.<name>`): each gets the host that model has now, which is where it goes today. A
+ * step of its own, because a node may have run the one below before these keys carried a host.
+ */
+export async function bindDecisionModelKeysOnce(storage: Storage, config: AimeatConfig): Promise<{ ran: boolean; bound: number }> {
+  const hosts = decisionModelHosts(config);
+  // An address that does not read says nothing about where the keys go: the next start tries again.
+  if (!hosts.length) return { ran: false, bound: 0 };
+  const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, BIND_DECISION_MODEL_KEYS_KEY);
+  if (!claim) return { ran: false, bound: 0 };
+  try {
+    const unbound = (await storage.listAllMemory({ prefix: DECISION_MODEL_KEY, archived: 'include' })).items
+      .filter(r => (r.key === DECISION_MODEL_KEY || r.key.startsWith(`${DECISION_MODEL_KEY}.agent.`)) && isUnbound(r));
+    for (let i = 0; i < unbound.length; i += ACCOUNTS_AT_ONCE) {
+      await Promise.all(unbound.slice(i, i + ACCOUNTS_AT_ONCE).map(r => bindKey(storage, r.ownerGaii, r.key, hosts)));
+    }
+    if (unbound.length) logger.info('[ai] the stored keys of the decision model are bound to the address it has now', { bound: unbound.length, hosts });
+    await claim.finish({ at: new Date().toISOString(), bound: unbound.length });
+    return { ran: true, bound: unbound.length };
+  } catch (err) {
+    await claim.release();
+    throw err;
+  }
+}
 
 /** Bind every stored AI key that has no hosts to the hosts its provider has now. Runs once on a node. */
 export async function bindStoredAiKeysOnce(

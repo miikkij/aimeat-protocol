@@ -19,6 +19,9 @@
  * @structure decideRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.9.0 — 2026-12-23 — A decision and a run a hosted app asked for name the app as who asked, so it no
+ *     longer reviews its own decision. The list of decisions follows the viewer rule of the runs
+ *     (decideReaderOf), with `omitted` and the note (security review portion 42).
  *   v1.8.0 — 2026-12-22 — PUT /v1/ai/decide/providers/:id/key sets a provider's key alone, or lets the
  *     saved one go to the provider's new address; a saved provider is answered as the list shows it
  *     (security review portion 31, F-e3659c17ab).
@@ -99,12 +102,30 @@ export function decideCallerOf(req: Request, nodeId: string, bodyAppId?: unknown
   const appFile = appRef ? appRef.slice(appRef.indexOf('/') + 1) : undefined;
   return {
     gaii: decideOwnerOf(auth, nodeId),
-    principal: resolveIdentity(auth, nodeId),
+    // Who asked, in the form the review compares with: a hosted app by its own GEAI and not as its owner
+    // (security review portion 42, F-bd8c40781d).
+    principal: callerPrincipal(auth, nodeId),
     ...(appRef ? { appRef } : {}),
     // The token's own app wins over anything the body says: an app cannot bill another app's quota.
     appId: appFile ?? (typeof bodyAppId === 'string' && bodyAppId ? bodyAppId : undefined),
     isOwner: isOwnerPrincipal(auth),
   };
+}
+
+/**
+ * The same caller with what it may read: a decision run reads the owner's records, and the runs, the list
+ * of decisions and the quality numbers hold what others of the owner asked. It reads as the owner
+ * (owner-scope-read.ts) when it is the owner in person, an app grant or an agent holding
+ * memory:read-as-owner. Any other caller reads what the memory route would show it and sees what it asked
+ * for itself (secaudit 2026-10, v83, v84; security review portion 42, F-0124176a08).
+ */
+export function decideReaderOf(req: Request, config: AimeatConfig, storage: Storage, bodyAppId?: unknown): DecideCaller {
+  // No real auth (none, or the anonymous identity) reads as nobody; callerOf refuses both.
+  const who = req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage) : null;
+  const readsAll = who ? readsAsOwner(who) : false;
+  // An agent's run reads the owner's records as that agent, so its clearance applies (secaudit2026oct22).
+  const readerAs = who?.kind === 'agent' ? { roles: who.roles, scopes: who.scopes } : undefined;
+  return { ...decideCallerOf(req, config.nodeId, bodyAppId), readsAll, ...(readerAs ? { readerAs } : {}) };
 }
 
 /**
@@ -159,18 +180,7 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
     return res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', (e as Error).message));
   };
 
-  // A decision run reads the owner's records and holds what others of the owner sent, so its routes
-  // carry whether the caller reads as the owner (owner-scope-read.ts): the owner in person, an app
-  // grant, an agent holding memory:read-as-owner. Any other caller reads what the memory route would
-  // show it and sees the runs it started (secaudit 2026-10, v83, v84).
-  const runCallerOf = (req: Request, bodyAppId?: unknown): DecideCaller => {
-    // No real auth (none, or the anonymous identity) reads as nobody; callerOf refuses both.
-    const who = req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage) : null;
-    const readsAll = who ? readsAsOwner(who) : false;
-    // An agent's run reads the owner's records as that agent, so its clearance applies (secaudit2026oct22).
-    const readerAs = who?.kind === 'agent' ? { roles: who.roles, scopes: who.scopes } : undefined;
-    return { ...decideCallerOf(req, config.nodeId, bodyAppId), readsAll, ...(readerAs ? { readerAs } : {}) };
-  };
+  const runCallerOf = (req: Request, bodyAppId?: unknown): DecideCaller => decideReaderOf(req, config, storage, bodyAppId);
   /** A run that is absent, or hidden from this caller, answers the same; a narrowed caller is told why. */
   const noSuchRun = (res: Response, caller: DecideCaller) => res.status(404).json(error(config.nodeId, 'NOT_FOUND',
     runViewerOf(caller).all ? 'No such run.' : `No such run. ${READ_AS_OWNER_NOTE}`));
@@ -193,11 +203,12 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
     if (!assertAiUseAllowed(req, res, config.nodeId)) return;
     const q = req.query as Record<string, string | undefined>;
     try {
-      const r = await listDecisions(storage, decideOwnerOf(req.auth!, config.nodeId), {
+      const caller = runCallerOf(req);
+      const r = await listDecisions(storage, caller.gaii, {
         subject: q.subject, appId: q.app_id, rule: q.rule, principal: q.principal, provider: q.provider, before: q.before,
         limit: q.limit ? parseInt(q.limit, 10) : undefined,
-      });
-      res.json(success(config.nodeId, { decisions: r.items, total: r.total }));
+      }, runViewerOf(caller));
+      res.json(success(config.nodeId, { decisions: r.items, total: r.total, ...(r.omitted > 0 ? { omitted: r.omitted, note: READ_AS_OWNER_NOTE } : {}) }));
     } catch (e) { fail(res, e); }
   });
 

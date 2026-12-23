@@ -41,6 +41,8 @@
  *   const { provider, chosenBy } = await selectProvider(storage, config, { ownerGhii, agent, named });
  *   const problems = providerViolations(provider, state, questions);
  * @version-history
+ *   2026-12-23 — The provider choice is written on its version, so two agents' choices made at the same moment
+ *     both stay (security review portion 42, F-fc88ca3eb5).
  *   2026-12-23 — A key saved for a provider with no address to read is held, never stored without the mark
  *     that says so (ai/key-binding.ts; security review portion 31, D7).
  *   2026-12-22 — A stored record that names another id than its key is no provider, an address is text, and
@@ -88,7 +90,8 @@ import {
   assertHostsConfirmed, bindKey, heldKeysOf, keyHostsOf, openStoredKey, releaseHeldKeys, storedProvider, type HeldKey,
 } from '../ai/key-binding.js';
 import { encrypt, getEncryptionKey } from '../encryption.js';
-import { upsertPrivateRecord } from '../private-record.js';
+import { updatePrivateRecord, upsertPrivateRecord } from '../private-record.js';
+import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { recordAiKeyChanged } from '../ai/settings-trail.js';
 import { logger } from '../../utils/logger.js';
@@ -425,7 +428,11 @@ export function nodeDefaultProvider(config: AimeatConfig): DecisionProvider {
 export interface ProviderChoice { default: string | null; agents: Record<string, string> }
 
 export async function readProviderChoice(storage: Storage, ownerGhii: string): Promise<ProviderChoice> {
-  const v = (await storage.getMemory(ownerGhii, PROVIDER_CHOICE_RECORD))?.value;
+  return choiceOf((await storage.getMemory(ownerGhii, PROVIDER_CHOICE_RECORD))?.value);
+}
+
+/** A stored choice as it reads; what is no choice is an empty one. */
+function choiceOf(v: unknown): ProviderChoice {
   const o = isObj(v) ? v : {};
   const agents = isObj(o.agents)
     ? Object.fromEntries(Object.entries(o.agents).filter((e): e is [string, string] => typeof e[1] === 'string'))
@@ -433,16 +440,10 @@ export async function readProviderChoice(storage: Storage, ownerGhii: string): P
   return { default: typeof o.default === 'string' ? o.default : null, agents };
 }
 
-/**
- * The choice the owner's input would leave, checked and not written, or the refusal. Every id named
- * must be a provider this owner can use now, so a choice never points at nothing. The settings door
- * asks this before it writes anything (settings.ts writeDecideSettings).
- */
-export async function planProviderChoice(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, input: { default?: unknown; agents?: unknown },
-): Promise<ProviderChoice> {
-  const current = await readProviderChoice(storage, ownerGhii);
-  const known = new Set((await listProviders(storage, config, ownerGhii)).map(p => p.id));
+type ChoiceInput = { default?: unknown; agents?: unknown };
+
+/** `current` with the owner's input applied, or the refusal. `known` are the providers this owner can use now. */
+function withChoice(current: ProviderChoice, input: ChoiceInput, known: ReadonlySet<string>): ProviderChoice {
   const check = (v: unknown, field: string): string | null => {
     if (v === null) return null;
     if (typeof v !== 'string' || !known.has(v)) {
@@ -463,14 +464,33 @@ export async function planProviderChoice(
   return next;
 }
 
-/** The owner sets their default, or one agent's provider. `null` removes the choice. Checked first (planProviderChoice). */
-export async function writeProviderChoice(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, input: { default?: unknown; agents?: unknown },
+const knownProviderIds = async (storage: Storage, config: AimeatConfig, ownerGhii: string): Promise<Set<string>> =>
+  new Set((await listProviders(storage, config, ownerGhii)).map(p => p.id));
+
+/**
+ * The choice the owner's input would leave, checked and not written, or the refusal. Every id named
+ * must be a provider this owner can use now, so a choice never points at nothing. The settings door
+ * asks this before it writes anything (settings.ts writeDecideSettings).
+ */
+export async function planProviderChoice(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, input: ChoiceInput,
 ): Promise<ProviderChoice> {
-  const next = await planProviderChoice(storage, config, ownerGhii, input);
-  await upsertPrivateRecord(storage, ownerGhii, PROVIDER_CHOICE_RECORD, { ...next, updatedAt: new Date().toISOString() }, ['decide', 'provider']);
+  return withChoice(await readProviderChoice(storage, ownerGhii), input, await knownProviderIds(storage, config, ownerGhii));
+}
+
+/**
+ * The owner sets their default, or one agent's provider. `null` removes the choice. Checked as
+ * planProviderChoice checks it, and applied to the choice as it is stored, on its version: two agents
+ * whose provider is chosen at the same moment both keep theirs.
+ */
+export async function writeProviderChoice(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, input: ChoiceInput,
+): Promise<ProviderChoice> {
+  const known = await knownProviderIds(storage, config, ownerGhii);
+  const stored = await updatePrivateRecord(storage, ownerGhii, PROVIDER_CHOICE_RECORD,
+    cur => ({ ...withChoice(choiceOf(cur), input, known), updatedAt: new Date().toISOString() }), ['decide', 'provider']);
   emitChange('ai-decisions', ownerGhii);
-  return next;
+  return choiceOf(stored);
 }
 
 export type ProviderChosenBy = 'call' | 'rule' | 'agent' | 'owner' | 'node';
@@ -716,13 +736,15 @@ export async function deleteOwnerProvider(
       action: 'removed', provider: `decide:${id}`, ...(typeof title === 'string' ? { title } : {}), by: acting.by,
     });
   }
-  const choice = await readProviderChoice(storage, ownerGhii);
-  if (choice.default === id || Object.values(choice.agents).includes(id)) {
-    await writeProviderChoice(storage, config, ownerGhii, {
-      ...(choice.default === id ? { default: null } : {}),
-      agents: Object.fromEntries(Object.entries(choice.agents).filter(([, v]) => v === id).map(([k]) => [k, null])),
-    });
-  }
+  // Only the choices that name this provider as the record is stored: one changed meanwhile stays.
+  await updatePrivateRecord(storage, ownerGhii, PROVIDER_CHOICE_RECORD, (cur) => {
+    const { default: chosen, agents } = choiceOf(cur);
+    if (chosen !== id && !Object.values(agents).includes(id)) return UNCHANGED;
+    return {
+      default: chosen === id ? null : chosen, agents: Object.fromEntries(Object.entries(agents).filter(([, v]) => v !== id)),
+      updatedAt: new Date().toISOString(),
+    };
+  }, ['decide', 'provider']);
   emitChange('ai-decisions', ownerGhii);
   return true;
 }

@@ -9,6 +9,7 @@
  *   listAiDecisions · listReviewedAiDecisions · setAiDecisionReview · aiDecisionStats · deleteAiDecisionsBefore
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The list and the counts take `since` (security review portion 42).
  *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the reviewed decisions of one owner or of every owner.
  *   v1.2.0 — 2026-09-23 — Decision providers: the provider and providerKind columns, the list's
  *     provider filter and the count per provider. Schema: 0081_ai_decision_providers.sql.
@@ -116,6 +117,7 @@ export const aiDecisionMethods = {
     if (query.rule !== undefined) base = base.where('rule', '=', query.rule);
     if (query.principal !== undefined) base = base.where('principal', '=', query.principal);
     if (query.provider !== undefined) base = base.where(PROVIDER_EXPR, '=', query.provider);
+    if (query.since !== undefined) base = base.where('createdAt', '>=', query.since);
 
     const counted = await base.select(sql<string>`COUNT(*)`.as('n')).executeTakeFirst();
     let page = base.selectAll();
@@ -161,6 +163,7 @@ export const aiDecisionMethods = {
     if (query.rule !== undefined) base = base.where('rule', '=', query.rule);
     if (query.principal !== undefined) base = base.where('principal', '=', query.principal);
     if (query.provider !== undefined) base = base.where(PROVIDER_EXPR, '=', query.provider);
+    if (query.since !== undefined) base = base.where('createdAt', '>=', query.since);
     if (groupBy === 'rule') base = base.where('rule', 'is not', null);
     // groupBy is one of three literals; the provider column is read through its pre-0081 fallback.
     const key = groupBy === 'provider' ? PROVIDER_EXPR : sql<string | null>`${sql.ref(groupBy)}`;

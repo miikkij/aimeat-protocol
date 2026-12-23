@@ -1814,6 +1814,7 @@ const ALL_SUITES = [
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.
     'test/e2e-ai-decide.ts',
     'test/e2e-ai-decide-decline.ts',           // a rule proposal declined: refused to the agent and another owner, no rule after it
+    'test/e2e-ai-decide-register.ts',          // who reviews and who sees a decision, cached names, a run's size, a key bound to its host
     // The mail refinery: its own node on 28449, the sandbox's test mailbox in process with its
     // decision and completion stand-ins on an ephemeral port, so each queue a message lands in is
     // the pipeline's doing. Follows the runner's backend.

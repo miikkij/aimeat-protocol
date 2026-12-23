@@ -28,6 +28,8 @@
  * @usage
  *   import type { AiDecisionRow } from '../storage/interface.js';
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A review keeps the other verdicts (`history`), an answer the names its options
+ *     were sent under (`optionNames`), and the list and the counts take `since` (security review portion 42).
  *   v1.2.1 — 2026-09-25 — A review's `by` names an app by its GEAI, and is never the principal that
  *     asked for the decision unless that is the owner in person. No field changed.
  *   v1.2.0 — 2026-09-23 — Decision providers: a row carries `provider` and `providerKind`, a key
@@ -57,8 +59,18 @@ export interface AiDecisionQuestion {
   criteria?: unknown;
 }
 
-/** A person's verdict on a decision after the fact. */
-export interface AiDecisionReview {
+/**
+ * The verdict on a decision after the fact: the one in force, which the counts and the export read. The
+ * owner's own stays in force when an agent or an app reviews later (services/decide/register.ts).
+ */
+export interface AiDecisionReview extends AiDecisionVerdict {
+  /** The other verdicts given on this decision, oldest first: the ones this one replaced, and those
+   *  that came after the owner's own. Absent when there was only one. */
+  history?: AiDecisionVerdict[];
+}
+
+/** One verdict on a decision. */
+export interface AiDecisionVerdict {
   outcome: 'confirmed' | 'overridden';
   /** Who reviewed it: the owner's GHII in person, an agent's GAII, or an app's GEAI. Never the
    *  principal that asked for the decision, unless that is the owner in person. */
@@ -83,6 +95,9 @@ export interface AiDecisionRecord {
   questions: Record<string, AiDecisionQuestion>;
   /** Restored to real option names. */
   answers: Record<string, AiDecisionAnswer>;
+  /** Per choice question: an option name in the answer → the name it was sent under, where the two
+   *  differ. A cached answer is given to a later caller in ITS names through this. */
+  optionNames?: Record<string, Record<string, string>>;
   /** Thresholds in force at decision time, as the caller stated them. */
   thresholds: Record<string, unknown> | null;
   /** What the decision gated, in the caller's words. */
@@ -156,6 +171,8 @@ export interface AiDecisionListQuery {
   principal?: string;
   /** Only decisions one provider answered. */
   provider?: string;
+  /** Only decisions made at this ISO time or later. Counts for the total, as every filter above does. */
+  since?: string;
   /** Default 50, max 200. */
   limit?: number;
   before?: string;
@@ -167,6 +184,8 @@ export interface AiDecisionStatsQuery {
   rule?: string;
   principal?: string;
   provider?: string;
+  /** Only decisions made at this ISO time or later. */
+  since?: string;
 }
 
 /** What a quality count is grouped by. */

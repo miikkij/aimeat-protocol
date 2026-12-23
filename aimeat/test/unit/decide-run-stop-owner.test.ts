@@ -12,6 +12,7 @@
  *   is the only thing mocked: which records it is asked about is the evidence that a run went on.
  * @usage cd aimeat && pnpm exec vitest run test/unit/decide-run-stop-owner.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The stand-in storage has the versioned writes a run is saved with.
  *   v1.0.0 — 2026-10-20 — Initial, with the fix.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -52,6 +53,9 @@ function memoryStorage(): Storage {
     return {
         getMemory: async (owner: string, key: string) => rows.get(`${owner}|${key}`) ?? null,
         setMemory: async (r: MemoryRecord) => { rows.set(`${r.ownerGaii}|${r.key}`, r); return r; },
+        createMemoryIfAbsent: async (r: MemoryRecord) => !rows.has(`${r.ownerGaii}|${r.key}`) && !!rows.set(`${r.ownerGaii}|${r.key}`, r),
+        setMemoryIfVersion: async (r: MemoryRecord, version: number) =>
+            rows.get(`${r.ownerGaii}|${r.key}`)?.version === version && !!rows.set(`${r.ownerGaii}|${r.key}`, r),
         deleteMemory: async (owner: string, key: string) => rows.delete(`${owner}|${key}`),
         listMemoryMeta: async (owner: string, opts: { prefix?: string }) => [...rows.values()]
             .filter(r => r.ownerGaii === owner && r.key.startsWith(opts.prefix ?? ''))

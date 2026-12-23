@@ -37,6 +37,9 @@
  *   const agent = agentNameOf(caller.principal, caller.gaii);
  *   const key = agent ? await readAgentKey(storage, config, caller.gaii, agent, 'decide', url) : null;
  * @version-history
+ *   2026-12-23 — holdAgentCapNow is gone: a decision reads the figures again and holds through
+ *     decide/call-hold.ts, with the budget and the allowance; an agent's decision key is stored with the
+ *     host it is for, as its OpenRouter key is (security review portion 42).
  *   2026-12-22 — holdAgentCapNow: the cap is held on what is spent when the call starts, not when it was
  *     planned (services/ai/spend-mark.ts; security review portion 31, round 12).
  *   2026-12-22 — readAgentKey asks for the address the call goes to (security review portion 31).
@@ -72,8 +75,8 @@ import { parseGAII, isValidAgentName } from '../../utils/gaii.js';
 import { nameMap } from '../../utils/name-map.js';
 import { payerOfPrincipal, askerOf, type AiPayer } from '../caller-facts.js';
 import { recordAiKeyChanged } from '../ai/settings-trail.js';
-import { OPENROUTER_HOST, openDecisionModelKey, openStoredKey } from '../ai/key-binding.js';
-import { hasSpendMoved, markSpend, MAX_SPEND_READS, type SpendMark } from '../ai/spend-mark.js';
+import { OPENROUTER_HOST, decisionModelHosts, openDecisionModelKey, openStoredKey } from '../ai/key-binding.js';
+import { markSpend, type SpendMark } from '../ai/spend-mark.js';
 
 /** The two models an agent may hold a key for. */
 export type AgentAiModel = 'decide' | 'openrouter';
@@ -141,7 +144,7 @@ export async function readAgentKey(
   const record = agentKeyRecord(model, agent);
   const encKey = () => encryptionKeyOf(config);
   return model === 'decide'
-    ? openDecisionModelKey(storage, config, encKey, ownerGhii, record, sendTo)
+    ? openDecisionModelKey(storage, config, encKey, ownerGhii, record, sendTo, agent)
     : openStoredKey(storage, encKey, ownerGhii, record, { type: 'openai-compatible', baseUrl: sendTo });
 }
 
@@ -191,7 +194,8 @@ export async function writeAgentKey(
       next.set_at = new Date().toISOString();
       // The page asks for the text model's OpenRouter key, so OpenRouter is where it goes and nowhere
       // else (services/ai/key-binding.ts; security review portion 31, F-0ab4094c3f).
-      if (model === 'openrouter') next.hosts = [OPENROUTER_HOST];
+      // A decision model key goes to the node's configured one, the only address it is ever opened for.
+      next.hosts = model === 'openrouter' ? [OPENROUTER_HOST] : decisionModelHosts(config);
     }
     if (env === null) delete next.env;
     else if (env !== undefined) next.env = env;
@@ -301,18 +305,6 @@ export function holdAgentCap(s: AgentCapStanding | undefined): { refusal: string
       if (left > 1e-12) heldByAgent.set(s.key, left); else heldByAgent.delete(s.key);
     },
   };
-}
-
-/**
- * holdAgentCap for a caller that did other work since it read the standing: when a call of the account was
- * recorded meanwhile, the standing is read again first (services/ai/spend-mark.ts).
- */
-export async function holdAgentCapNow(storage: Storage, standing: AgentCapStanding | undefined): Promise<ReturnType<typeof holdAgentCap>> {
-  let s = standing;
-  for (let reads = 0; s && reads < MAX_SPEND_READS && hasSpendMoved(s.mark); reads++) {
-    s = (await agentCapStanding(storage, s.mark.account, s.agent, s.holdUsd)).standing;
-  }
-  return holdAgentCap(s);
 }
 
 /** The agent's daily cap in USD, or null when the owner set none. */

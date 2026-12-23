@@ -23,6 +23,8 @@
  * @structure decideTools -- AimeatToolDefinition[]
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-23 — Who sees which decisions, which review stands, and the size of a run and how long it
+ *     keeps its content (security review portion 42).
  *   2026-12-22 — aimeat_decide_settings explains `auth.key_held` (security review portion 31, F-e3659c17ab).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
@@ -75,7 +77,7 @@ export const decideTools = [
     },
     {
         name: 'aimeat_decision_list',
-        description: 'Read what the decision model decided for this owner, newest first: the model version that answered, the questions as sent, every answer with its probabilities, the thresholds in force, what it gated, whether a person reviewed it, and what personal data was removed first. Give `decision_id` for one decision, or filter by `subject` to answer "what did an AI decide about this record".',
+        description: 'Read what the decision model decided for this owner, newest first: the model version that answered, the questions as sent, every answer with its probabilities, the thresholds in force, what it gated, whether a person reviewed it, and what personal data was removed first. Give `decision_id` for one decision, or filter by `subject` to answer "what did an AI decide about this record". Without the permission to read as the owner you see the decisions you asked for yourself; when others were left out, the answer has `omitted` (how many) and `note` (the permission that shows them).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List AI Decisions', readOnlyHint: true },
@@ -95,7 +97,7 @@ export const decideTools = [
     },
     {
         name: 'aimeat_decision_review',
-        description: 'Record that a person looked at a decision and confirmed it or overrode it. This is the one change a decision record accepts, and it is what makes the record say whether a human was in the loop. Record it when the person actually decided, not on their behalf. A decision you asked for yourself is refused with OWN_DECISION: the owner reviews it, in person or through another of their agents. The review names you as the one who recorded it.',
+        description: 'Record that a person looked at a decision and confirmed it or overrode it. This is the one change a decision record accepts, and it is what makes the record say whether a human was in the loop. Record it when the person actually decided, not on their behalf. A decision you asked for yourself is refused with OWN_DECISION: the owner reviews it, in person or through another of their agents. The review names you as the one who recorded it. A verdict the owner recorded in person stays the one in force, and yours is then kept beside it in `history`.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Review an AI Decision', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -105,12 +107,12 @@ export const decideTools = [
             decision_id: { type: 'string', required: true, description: 'The decision.' },
             outcome: { type: 'string', required: true, description: 'confirmed | overridden', enum: ['confirmed', 'overridden'] },
             note: { type: 'string', description: 'Why, in the person\'s words.' },
-            override: { type: 'object', description: 'What the person decided instead, when overridden.' },
+            override: { type: 'object', description: 'What the person decided instead, when overridden. At most 4 kB.' },
         },
     },
     {
         name: 'aimeat_decide_run',
-        description: `Ask the same questions of MANY records in the background: the node keeps at most a few requests open, waits out rate limits, records every decision, and keeps progress so a stopped run resumes where it stopped. action="start" with the questions and exactly one of \`items\` ([{subject, state}]), \`keys\` (owner memory keys, each value one state) or \`prefix\` (every owner record under it); \`fields\` narrows each state to the named fields. It answers at once with a run id; read it with action="get". action="list", "resume" and "stop" do what they say. At most 1000 items per run. ${QUESTIONS_HELP}`,
+        description: `Ask the same questions of MANY records in the background: the node keeps at most a few requests open, waits out rate limits, records every decision, and keeps progress so a stopped run resumes where it stopped. action="start" with the questions and exactly one of \`items\` ([{subject, state}]), \`keys\` (owner memory keys, each value one state) or \`prefix\` (every owner record under it); \`fields\` narrows each state to the named fields. It answers at once with a run id; read it with action="get". action="list", "resume" and "stop" do what they say. At most 1000 items per run. A run keeps every state of \`items\` in its record, so a very large one is refused with RUN_TOO_LARGE: split it, or save the items as memory records and use \`keys\` or \`prefix\`, which keep only the names. A day after a run ended its decided items keep their results and decision ids, and their states are removed. ${QUESTIONS_HELP}`,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Run a Decision over Many Records', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -125,7 +127,7 @@ export const decideTools = [
             items: { type: 'array', description: 'For start: [{ subject, state }].', zod: z.array(z.object({ subject: z.string().max(INPUT_LIMITS.line), state: z.unknown().optional() })) },
             keys: { type: 'array', description: 'For start: owner memory keys; each record\'s value is one state. A key the node reads to decide what it does (its AI and decision keys, a payout record) is refused.', zod: z.array(z.string().max(INPUT_LIMITS.key)) },
             prefix: { type: 'string', description: 'For start: every owner record under this key prefix, less the records the node reads to decide what it does.' },
-            fields: { type: 'array', description: 'For start: keep only these top-level fields of each state.', zod: z.array(z.string().max(INPUT_LIMITS.id)) },
+            fields: { type: 'array', description: 'For start: keep only these top-level fields of each state, or of each row when the state is a list.', zod: z.array(z.string().max(INPUT_LIMITS.id)) },
             gates: { type: 'string', description: 'What the answers decide.' },
             thresholds: { type: 'object', description: 'The thresholds you will apply.' },
             names: { type: 'array', description: 'Extra person names to remove before sending.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },

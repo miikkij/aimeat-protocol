@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-23 — ai.chat_max_message_kb (AIMEAT_CHAT_MAX_MESSAGE_KB, 0-5120, default 512, 0 = no limit).
+ *   2026-12-23 — decide.max_run_kb (AIMEAT_DECIDE_MAX_RUN_KB, 0-1048576, default 5120, 0 = no limit).
  *   2026-12-22 — features.capability_log_retention_days (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 0-3650, default 365).
  *   2026-12-23 — An on or off setting given as text is read by readSwitch (True, 1, yes, on; False, 0, no,
  *     off), and another text is no value; federation.member_accounts, open_join and book_listed take only
@@ -789,7 +791,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'decideJeffKey', dotPath: 'decide.jeff_key', envVar: 'AIMEAT_DECIDE_JEFF_KEY', type: 'string', validate: () => true, immutable: true, description: "The built-in jeff's bearer key, its JEFF_API_KEYS value (required when jeff is on)", adminDisplay: 'configured' },
   { key: 'decideLayaKey', dotPath: 'decide.laya_key', envVar: 'AIMEAT_DECIDE_LAYA_KEY', type: 'string', validate: () => true, immutable: true, description: "The built-in laya's bearer key, its LAYA_API_KEY value (empty sends none)", adminDisplay: 'configured' },
   { key: 'decideVonKey', dotPath: 'decide.von_key', envVar: 'AIMEAT_DECIDE_VON_KEY', type: 'string', validate: () => true, immutable: true, description: "The built-in von's bearer key, its VON_API_KEY value (empty sends none)", adminDisplay: 'configured' },
-  { key: 'decideRetentionDays', dotPath: 'decide.retention_days', envVar: 'AIMEAT_DECIDE_RETENTION_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 36500, immutable: false, description: 'Days a decision record is kept before the nightly prune removes it', range: '1-36500' },
+  { key: 'decideRetentionDays', dotPath: 'decide.retention_days', envVar: 'AIMEAT_DECIDE_RETENTION_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 36500, immutable: false, description: 'Days a decision record and a decision run are kept before the nightly prune removes them', range: '1-36500' },
+  { key: 'decideMaxRunKb', dotPath: 'decide.max_run_kb', envVar: 'AIMEAT_DECIDE_MAX_RUN_KB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1048576, immutable: false, description: 'The most one decision run may hold in kB, its items with their content and its questions. A run by keys or prefix stores only the names. 0 = no limit', range: '0-1048576' },
 
   // ── AI: the built-in chat agent (a `goose acp` child process) ──
   { key: 'gooseBin', dotPath: 'ai.chat_agent_bin', envVar: 'AIMEAT_GOOSE_BIN', type: 'string', validate: () => true, immutable: false, description: 'Path to the goose binary. EMPTY DISABLES THE CHAT ENTIRELY. Takes effect on the next agent start' },
@@ -803,6 +806,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
     description: 'Environment variable names the chat agent may see beside its allow-list, for a provider key passed in the environment. Set by whoever runs this node' },
   { key: 'gooseProviderApiKey', dotPath: 'ai.chat_agent_key', envVar: 'AIMEAT_GOOSE_PROVIDER_API_KEY', type: 'string', validate: () => true, immutable: false, description: "For a special case only. When set, EVERY chat turn is spent from this key and BYPASSES METERING: no allowance, daily budget or model policy applies to the chat. Empty (the default): each person's chat calls this node's /v1/llm, and the use is metered to that person", adminDisplay: 'configured' },
   { key: 'chatMaxLiveThreads', dotPath: 'ai.chat_max_live_threads', envVar: 'AIMEAT_CHAT_MAX_LIVE_THREADS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'How many conversations stay open before the oldest rolls into a per-month archive record', range: '1-1000' },
+  { key: 'chatMaxMessageKb', dotPath: 'ai.chat_max_message_kb', envVar: 'AIMEAT_CHAT_MAX_MESSAGE_KB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'The longest message one person may send to the chat at once, in kB. A longer one is refused before anything is stored, and the person is told to attach the text as a file. 0 = no limit', range: '0-5120' },
 
   // The site links (the apps, the store and the people the public pages point at) are in
   // config-schema-site-links.ts, spread here in the place they always stood.

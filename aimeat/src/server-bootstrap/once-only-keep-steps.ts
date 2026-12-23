@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-23 -- bindDecisionModelKeysOnce, after bindStoredAiKeysOnce: the stored keys of the node's configured
+ *     decision model get its host (services/ai/bind-stored-keys-once.ts; security review portion 42).
  *   2026-12-23 -- removeOrphanInstructionHolds, near the end, on every start: the held instructions of deleted
  *     schedules leave the node's namespace (services/schedule/forget.ts; security review portion 40, C7).
  *   2026-12-23 -- keepWorkflowRecordsForAppsOnce, last in the scope chain: the published apps whose workflows
@@ -215,7 +217,7 @@ import { freezeInterfaceVersionsOnce } from '../services/app/frozen-interfaces.j
 import { clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
 import { moveAllowancesOnce } from '../services/ai/allowance.js';
 import { movePublishRequestsOnce } from '../services/publish-requests/records.js';
-import { bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
+import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
 import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -499,6 +501,8 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // can change a provider's address before its key is bound.
   await bindStoredAiKeysOnce(storage, config)
     .catch(err => logger.error('Failed to bind the stored AI keys to their addresses; the next boot tries again', { error: String(err) }));
+  await bindDecisionModelKeysOnce(storage, config)
+    .catch(err => logger.error('Failed to bind the stored decision model keys to its address; the next boot tries again', { error: String(err) }));
   // What agents removed before 2026-12-22 had been given by name is cleared, only for a GAII no agent
   // has, and a removal that stopped halfway is finished (services/agent/clear-removed-agent-grants-once.ts).
   // After the erased members of the group threads, because a removed agent's place in a group goes to its

@@ -24,6 +24,8 @@
  * @structure DECIDE_SKILL_ENTRY
  * @usage import { DECIDE_SKILL_ENTRY } from './builtin-skills.decide.js';
  * @version-history
+ *   v1.4.4 — 2026-12-23 — Who sees which decisions, which review stands, and what a run keeps and for how
+ *     long (security review portion 42).
  *   v1.4.3 — 2026-12-22 — When the model is unavailable: the key of the owner's own provider counts, and
  *     one saved for another address waits (security review portion 31, F-e3659c17ab).
  *   v1.4.2 — 2026-11-15 — The rule's `use` is enforced on every route and MCP tool, not "every door".
@@ -262,7 +264,15 @@ pass that on to the owner as it is, and do not retry.
 
 Every decision is recorded (model version, questions, answers with probabilities, thresholds, what it
 gated, whether a person reviewed it): pass \`subject\` and \`gates\`, and record a person's verdict with
-\`AIMEAT.decide.review(id, "confirmed" | "overridden")\`. Many records at once: \`AIMEAT.decide.run.start()\`.
+\`AIMEAT.decide.review(id, "confirmed" | "overridden")\`. A verdict the owner recorded in person stays
+the one in force; a later one from an agent or an app is kept beside it in the review's \`history\`.
+An agent without the permission to read as the owner lists, and gets the numbers of, the decisions it
+asked for itself; \`omitted\` in the answer says how many others there are.
+
+Many records at once: \`AIMEAT.decide.run.start()\`. The run keeps the states of its \`items\` in its own
+record, so a very large run is refused with \`RUN_TOO_LARGE\`: split it, or save the items as memory
+records and start the run with \`keys\` or \`prefix\`. A day after a run ended, its decided items keep
+their results and decision ids, and their states are removed.
 
 **Do not publish your own measurements of the model** (accuracy, speed, cost): TypeSafe's customer
 agreement forbids it. Keep them in a draft. **Figures TypeSafe publishes itself** (on its site or its

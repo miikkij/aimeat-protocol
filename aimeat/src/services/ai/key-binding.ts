@@ -39,12 +39,14 @@
  *   A DECISION PROVIDER of the owner's own keeps its key at `decide.apikey.provider.<id>` and follows the
  *   same rule through the same functions (services/decide/providers.ts).
  * @structure keyHostsOf · boundHostsOf · isKeyHeld · storedProvider · SendTo · openStoredKey ·
- *   openDecisionModelKey · assertHostsConfirmed · releaseHeldKeys · bindKey ·
+ *   decisionModelAddress · decisionModelHosts · heldDecisionModelKey · openDecisionModelKey · assertHostsConfirmed · releaseHeldKeys · bindKey ·
  *   keyGivenFor · providerKeyRecords · bindUnboundKeys · bindAwaitingKeys · olderKeyHosts · olderAgentKeyHosts ·
  *   bindOlderAgentKeys · bindExtensionProviderKeys · isKeyNowHeld · HeldKey · heldKeysOf ·
  *   heldKeyRefusal · PROVIDER_KEY_PREFIX · AGENT_KEY_PREFIX · OLDER_AGENT_KEY_PREFIX · OPENROUTER_HOST
  * @usage const key = await openStoredKey(storage, encKey, ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`, p);
  * @version-history
+ *   v1.6.0 — 2026-12-23 — The key of the node's configured decision model is bound to its host too: it followed
+ *     the operator's change of address to another vendor (security review portion 42).
  *   v1.5.0 — 2026-12-23 — keyGivenFor and bindAwaitingKeys: a key saved while its provider has no address
  *     goes to the first address the provider's settings then get. heldKeyRefusal takes the words of what
  *     is held, so a key nothing says the address of is not refused as one whose address changed
@@ -70,6 +72,7 @@ import { findExtension } from '../component/address.js';
 import { aiProviderDeclarationOf } from '../extension/ai-provider-declaration.js';
 import { updatePrivateRecord } from '../private-record.js';
 import { UNCHANGED } from '../record-cas.js';
+import { DecideError } from '../decide/errors.js';
 import { AiCompletionError } from './errors.js';
 import { isObj, providerIdOf } from './provider-common.js';
 import { PROVIDER_PREFIX } from './providers.js';
@@ -150,16 +153,46 @@ export async function openStoredKey(
   return boundHostsOf(value) && !isKeyHeld(value, hosts) ? plainKey(value, encKey) : null;
 }
 
+/** The node's configured decision model as a key destination: the one address the operator's environment names. */
+export const decisionModelAddress = (config: AimeatConfig): SendTo => ({ type: 'openai-compatible', baseUrl: config.decideBaseUrl });
+
+/** The hosts a key saved now for the configured decision model is given for; empty when its address does not read. */
+export const decisionModelHosts = (config: AimeatConfig): string[] =>
+  (URL.canParse(config.decideBaseUrl) ? [new URL(config.decideBaseUrl).host.toLowerCase()] : []);
+
+/**
+ * What to say when a stored key of the decision model (the value of its record) was given for another host
+ * than the model has now, or undefined when it is not held. `agent` is the agent whose own key it is.
+ */
+export function heldDecisionModelKey(config: AimeatConfig, value: unknown, agent?: string): HeldKey | undefined {
+  const hosts = decisionModelHosts(config);
+  if (!isObj(value) || !value.encrypted || !hosts.length || !isKeyHeld(value, hosts)) return undefined;
+  const givenFor = boundHostsOf(value) ?? [];
+  return {
+    given_for: givenFor, sends_to: hosts, own: !agent, agents: agent ? [agent] : [],
+    message: `This server's decision model moved to ${hosts.join(', ')}. The saved key was given for ${givenFor.join(', ') || 'no address'}, so it is not sent there. `
+      + (agent
+        ? `The owner saves the key of the agent "${agent}" again on the agent's page (Profile, Agents, ${agent}, AI keys), or removes it.`
+        : 'Save the key again under Settings, AI models, Decision model, or remove it.'),
+  };
+}
+
 /**
  * The key of the node's configured decision model (`decide.apikey`, an agent's `decide.apikey.agent.<name>`).
- * It is given for the one address the operator's environment names (`decideBaseUrl`, which no request and
- * no record changes), so it is opened only for a request to that address.
+ * It is opened only for a request to the address the operator's environment names (`decideBaseUrl`), and only
+ * while that address has the host the key was given for: an operator who points the node at another vendor's
+ * decision model does not send that vendor the keys the accounts saved for the first one. A held key is
+ * refused in words and never passed over, so a call does not move to another key without the owner knowing.
  */
 export async function openDecisionModelKey(
-  storage: Storage, config: AimeatConfig, encKey: () => Buffer, ownerGhii: string, recordKey: string, sendTo: string,
+  storage: Storage, config: AimeatConfig, encKey: () => Buffer, ownerGhii: string, recordKey: string, sendTo: string, agent?: string,
 ): Promise<string | null> {
   if (sendTo !== config.decideBaseUrl) return null;
-  return plainKey((await storage.getMemory(ownerGhii, recordKey))?.value, encKey);
+  const key = await openStoredKey(storage, encKey, ownerGhii, recordKey, decisionModelAddress(config));
+  if (key) return key;
+  const held = heldDecisionModelKey(config, (await storage.getMemory(ownerGhii, recordKey))?.value, agent);
+  if (held) throw new DecideError('NO_API_KEY', 400, held.message, { reason: 'KEY_HELD', given_for: held.given_for, sends_to: held.sends_to });
+  return null;
 }
 
 /**

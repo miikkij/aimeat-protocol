@@ -24,6 +24,8 @@
  * @structure decideRulesRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The quality numbers count the decisions the caller may see, with `omitted` and
+ *     the note for one that does not read as the owner (security review portion 42, F-0124176a08).
  *   v1.3.0 — 2026-10-05 — The AI call limit is counted per account in the service, so the MCP tools share it (secaudit 2026-10, C5).
  *     The rule try route has no path limiter: decideForOwner counts, as it does for aimeat_decide.
  *   v1.2.0 — 2026-09-23 — The quality numbers group by provider too (`group_by=provider`).
@@ -41,12 +43,14 @@ import { success, error } from '../middleware/envelope.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { AiCompletionError } from '../services/ai/completion.js';
-import { decideForOwner, decisionStats, ruleCallerKind, DecideError } from '../services/decide/service.js';
+import { decideForOwner, decisionStats, decisionStatsFor, ruleCallerKind, DecideError } from '../services/decide/service.js';
+import { runViewerOf } from '../services/decide/viewer.js';
+import { READ_AS_OWNER_NOTE } from '../services/owner/scope-read.js';
 import {
   listRules, getRule, putRule, deleteRule, rulesRunnableBy, useAllows,
   proposeRule, listRuleProposals, approveRuleProposal, declineRuleProposal,
 } from '../services/decide/rules.js';
-import { decideOwnerOf, decideCallerOf } from './ai-decide.js';
+import { decideOwnerOf, decideCallerOf, decideReaderOf } from './ai-decide.js';
 
 /**
  * Why an agent is refused here, in its own terms.
@@ -83,11 +87,12 @@ export function decideRulesRouter(config: AimeatConfig, storage: Storage): Route
       return res.status(400).json(error(config.nodeId, 'INVALID_QUERY', "group_by is 'rule', 'principal' or 'provider'."));
     }
     try {
-      const groups = await decisionStats(storage, decideOwnerOf(req.auth!, config.nodeId), {
+      const caller = decideReaderOf(req, config, storage);
+      const { groups, omitted } = await decisionStatsFor(storage, caller.gaii, runViewerOf(caller), {
         groupBy: q.group_by, ...(q.rule ? { rule: q.rule } : {}), ...(q.principal ? { principal: q.principal } : {}),
         ...(q.provider ? { provider: q.provider } : {}),
       });
-      res.json(success(config.nodeId, { groups }));
+      res.json(success(config.nodeId, { groups, ...(omitted > 0 ? { omitted, note: READ_AS_OWNER_NOTE } : {}) }));
     } catch (e) { fail(res, e); }
   });
 

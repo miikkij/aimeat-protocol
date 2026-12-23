@@ -29,7 +29,7 @@
  *        called "Call Anna Virtanen" is personal data in the one place a builder would not look;
  *     5. the cache (the record table itself): an identical scrubbed question already answered;
  *     6. the key: the owner's own, then the node's if they have allowance left, which goes to the
- *        configured endpoint only; then the per-key minute window;
+ *        configured endpoint only; the hold of what the call may cost; then the per-key minute window;
  *     7. the call, retried the way TypeSafe's SDKs retry;
  *     8. put real option names back into the answers, meter, record.
  *   A decision that happened is always recorded; a record that failed to write is logged loudly and
@@ -50,12 +50,17 @@
  *   THE KEY, STRONGEST FIRST: the agent's own (services/agent/ai-keys.ts), the owner's own, the
  *   node's. `key_source` and the record's keyScope say which one paid.
  * @structure
- *   DecideInput · DecideCaller · DecideResult · decideForOwner · listDecisions · getDecision ·
- *   DecisionReviewer · reviewDecision · decisionStats · canonicalJson
+ *   DecideInput · DecideCaller · DecideResult · decideForOwner · canonicalJson · ruleCallerKind.
+ *   The option names there and back are answers.ts, the holds call-hold.ts, the list, the numbers and
+ *   the review register.ts (exported from here too).
  * @usage
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-23 — A cached answer is given in the caller's own option names (answers.ts). A decision holds its
+ *     price against the owner's budget, the app's cap and the allowance too (call-hold.ts), and on the
+ *     operator's key has its account's part of the minute (pacer.ts). Thresholds have a size limit. The
+ *     register moved to register.ts (security review portion 42).
  *   2026-12-22 — The agent's cap is read again when a call was recorded since (holdAgentCapNow; security
  *     review portion 31, round 12).
  *   2026-12-22 — The stored keys are read for the address the decision goes to (services/ai/key-binding.ts).
@@ -110,19 +115,22 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type {
-  Storage, AiDecisionRow, AiDecisionAnswer, AiDecisionQuestion, AiDecisionReview,
-  AiDecisionKeyScope, AiDecisionOutcome, AiDecisionStatsGroup, AiDecisionStatsGroupBy,
+  Storage, AiDecisionRow, AiDecisionAnswer, AiDecisionQuestion,
+  AiDecisionKeyScope, AiDecisionOutcome,
 } from '../../storage/interface.js';
-import { assertAppAllowed, assertWithinBudget, getTodayUsage, AiCompletionError, PROVIDER_KEY_REFUSED_STATUS } from '../ai/completion.js';
-import { watchAccount } from '../ai/account-watch.js';
+import { assertAppAllowed, assertWithinBudget, AiCompletionError, PROVIDER_KEY_REFUSED_STATUS } from '../ai/completion.js';
+import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
+import type { UnattendedWork } from '../ai/budget-hold.js';
 import { assertNodeMayPay, settleDecideCall } from './settlement.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { canonicalAiAppId } from '../ai/app-id.js';
 import { createScrubber } from './scrub.js';
-import { checkDecideRequest, DEFAULT_DECIDE_LIMITS, type JevQuestion } from './limits.js';
-import { callSystemOne, SystemOneError, type SystemOneAnswer } from './systemone-client.js';
+import { answersForCaller, optionNamesOf, scrubQuestions, toRecordAnswer } from './answers.js';
+import { holdDecision, readDecisionMoney, type DecisionCall, type DecisionMoney } from './call-hold.js';
+import { checkDecideRequest, DEFAULT_DECIDE_LIMITS, estimateTokens, type JevQuestion } from './limits.js';
+import { callSystemOne, SystemOneError } from './systemone-client.js';
 import {
   selectProvider, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
   type DecisionProvider, type ProviderChosenBy,
@@ -130,8 +138,7 @@ import {
 import { takeSlot } from './pacer.js';
 import { readDecidePolicy, readOwnDecideKey } from './settings.js';
 import { DecideError } from './errors.js';
-import { agentNameOf, readAgentKey, agentCapStanding, holdAgentCapNow, type AgentCapStanding } from '../agent/ai-keys.js';
-import { noteCallEnded } from '../ai/spend-mark.js';
+import { agentNameOf, readAgentKey } from '../agent/ai-keys.js';
 import { ruleForCaller, type RuleCallerKind } from './rules.js';
 import { evaluateRule, fieldsOutside, type DecisionRule } from './rule-validate.js';
 import { gateSettingOf, gateApplies, openGateItem } from './gate.js';
@@ -139,6 +146,11 @@ import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits
 import { noticeBareNameMatch } from '../ai/app-name-notice.js';
 import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
 import { principalCaller } from '../caller-facts.js';
+
+/** How many characters of `subject` and `gates` a record keeps. */
+const MAX_LABEL_CHARS = 500;
+/** How many bytes of JSON the thresholds a caller states may have. */
+const MAX_THRESHOLDS_BYTES = 16 * 1024;
 
 export interface DecideCaller {
   /** The resolved identity whose account pays and owns the record. */
@@ -169,6 +181,9 @@ export interface DecideCaller {
    *  the decision counts against the account's AI call limit (services/account/limits.ts). Set by
    *  the code that builds the caller, never read from a request body. */
   limit?: AiCallLimitMark;
+  /** The decision run this call is an item of. Such a call waits for the calls in flight instead of being
+   *  refused for what they hold, and ends with the run (call-hold.ts). Never read from a request body. */
+  work?: UnattendedWork;
 }
 
 export interface DecideInput {
@@ -295,53 +310,26 @@ async function assertDeclaredInDataMap(storage: Storage, config: AimeatConfig, a
   }
 }
 
-/** Build the scrubbed question map and the reverse map for choice option names. */
-function scrubQuestions(
-  questions: Record<string, JevQuestion>, scrub: ReturnType<typeof createScrubber> | null,
-): { sent: Record<string, JevQuestion>; optionBack: Map<string, Map<string, string>> } {
-  const sent: Record<string, JevQuestion> = {};
-  const optionBack = new Map<string, Map<string, string>>();
-  for (const [id, q] of Object.entries(questions)) {
-    const instructions = scrub ? scrub.value(q.instructions) : q.instructions;
-    if (q.type === 'choice' && q.criteria && typeof q.criteria === 'object' && !Array.isArray(q.criteria)) {
-      const back = new Map<string, string>();
-      const criteria: Record<string, unknown> = {};
-      for (const [opt, desc] of Object.entries(q.criteria as Record<string, unknown>)) {
-        const s = scrub ? scrub.text(opt) : opt;
-        if (back.has(s)) {
-          throw new DecideError('INVALID_REQUEST', 400,
-            `Choice question '${id}' has two options that are the same once personal data is removed. Name the options by role, not by person.`);
-        }
-        back.set(s, opt);
-        criteria[s] = scrub ? scrub.value(desc) : desc;
-      }
-      optionBack.set(id, back);
-      sent[id] = { type: q.type, instructions, criteria };
-    } else {
-      sent[id] = {
-        type: q.type, instructions,
-        ...(q.criteria !== undefined ? { criteria: scrub ? scrub.value(q.criteria) : q.criteria } : {}),
-      };
-    }
+/**
+ * The bands a caller states go into the record as they are. They are a few numbers per question, and were
+ * stored whatever their size (security review portion 42, F-97a0217c93).
+ */
+function assertThresholdsFit(thresholds: unknown): void {
+  if (thresholds === undefined || thresholds === null) return;
+  if (estimateTokens(thresholds) * 4 > MAX_THRESHOLDS_BYTES) {
+    throw new DecideError('INVALID_REQUEST', 400,
+      `thresholds are the numbers your answers are held to, at most ${MAX_THRESHOLDS_BYTES / 1024} kB. Keep anything longer in a memory record.`);
   }
-  return { sent, optionBack };
 }
 
-/** One answer in the record's shape, with the real option names put back. */
-function toRecordAnswer(a: SystemOneAnswer, back: Map<string, string> | undefined): AiDecisionAnswer {
-  const name = (k: string): string => back?.get(k) ?? k;
-  if (a.type === 'noul') return { type: 'noul', value: a.noul ?? 0 };
-  const probabilities = a.probabilities
-    ? Object.fromEntries(Object.entries(a.probabilities).map(([k, p]) => [a.type === 'choice' ? name(k) : k, p]))
-    : undefined;
-  return {
-    type: a.type,
-    value: a.type === 'choice' ? name(a.choice ?? '') : (a.score ?? 0),
-    ...(probabilities ? { probabilities } : {}),
-    ...(typeof a.confidence === 'number' ? { confidence: a.confidence } : {}),
-    ...(a.legend ? { legend: a.legend } : {}),
-  };
+/** Whether the call waits, and for which calls (call-hold.ts): an item of a run, or the node's own work. */
+function waitOf(caller: DecideCaller, account: AccountWatch): DecisionCall['wait'] {
+  if (caller.work) return { work: caller.work };
+  return caller.limit === 'exempt' ? { work: { account, ended: async () => false }, beside: true } : undefined;
 }
+
+/** What the operator's key may still pay, for the hold (call-hold.ts). */
+type NodeMoney = NonNullable<DecisionMoney['node']>;
 
 /**
  * Which key pays, strongest first: the agent's own, the owner's own, then the node's while the
@@ -349,7 +337,7 @@ function toRecordAnswer(a: SystemOneAnswer, back: Map<string, string> | undefine
  */
 async function resolveDecideKey(
   storage: Storage, config: AimeatConfig, gaii: string, agent: string | null, sendTo: string,
-): Promise<{ key: string; scope: AiDecisionKeyScope }> {
+): Promise<{ key: string; scope: AiDecisionKeyScope; node?: NodeMoney }> {
   const agentKey = agent ? await readAgentKey(storage, config, gaii, agent, 'decide', sendTo) : null;
   if (agentKey) return { key: agentKey, scope: 'agent' };
   const own = await readOwnDecideKey(storage, config, gaii, sendTo);
@@ -362,8 +350,8 @@ async function resolveDecideKey(
   }
   // The same answer as every other call on the node's key: the allowance, then the operator's mode
   // and daily limits once it is spent (ai-allowance.ts nodeKeyStanding; secaudit 2026-10, AI-1).
-  await assertNodeMayPay(storage, config, gaii, 'decide');
-  return { key: nodeKey, scope: 'node' };
+  const standing = await assertNodeMayPay(storage, config, gaii, 'decide');
+  return { key: nodeKey, scope: 'node', node: { which: 'decide', standing } };
 }
 
 /**
@@ -372,14 +360,14 @@ async function resolveDecideKey(
  */
 async function resolveProviderKey(
   storage: Storage, config: AimeatConfig, gaii: string, agent: string | null, provider: DecisionProvider,
-): Promise<{ key: string | null; scope: AiDecisionKeyScope }> {
+): Promise<{ key: string | null; scope: AiDecisionKeyScope; node?: NodeMoney }> {
   if (provider.auth.type === 'none') return { key: null, scope: 'none' };
   if (provider.auth.type === 'env') {
     // The operator's variable. An optional one left unset sends no key; a required one is refused.
     const key = envKeyOf(provider);
     // It spends as the node's, so the allowance answers first. A local model costs nothing.
-    if (key && provider.kind !== 'local') await assertNodeMayPay(storage, config, gaii, 'provider');
-    return key ? { key, scope: 'node' } : { key: null, scope: 'none' };
+    const standing = key && provider.kind !== 'local' ? await assertNodeMayPay(storage, config, gaii, 'provider') : null;
+    return key ? { key, scope: 'node', ...(standing ? { node: { which: 'provider', standing } } : {}) } : { key: null, scope: 'none' };
   }
   if (provider.source === 'owner') {
     const key = await readOwnerProviderKey(storage, config, gaii, provider);
@@ -459,6 +447,10 @@ export async function decideForOwner(
   if (violations.length) {
     throw new DecideError('INVALID_REQUEST', 400, violations.map(v => v.message).join(' '), { violations });
   }
+  assertThresholdsFit(input.thresholds);
+  // Held to one length here, for the callers that do not go through the REST route (MCP, a run).
+  const subject = input.subject?.slice(0, MAX_LABEL_CHARS) ?? null;
+  const gates = input.gates?.slice(0, MAX_LABEL_CHARS) ?? null;
 
   // 1b ── the provider, strongest choice first, and what it can carry, before anything is read
   const { provider, chosenBy } = await selectProvider(storage, config, {
@@ -487,13 +479,16 @@ export async function decideForOwner(
   if (custodyRef && await appInCustody(storage, config.nodeId, custodyRef)) throw new DecideError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);
   // Another author's app let in by its file name alone: the owner is told once (secaudit2026oct26).
   if (caller.appId) void noticeBareNameMatch(storage, caller.gaii, prefs, caller.appId);
-  const usageToday = await getTodayUsage(storage, caller.gaii);
-  let agentCap: AgentCapStanding | undefined;
+  // An item of a run and the node's own work wait for the calls in flight; one that asks hears at once.
+  const wait = waitOf(caller, account);
+  const { money, refusal } = await readDecisionMoney({ storage }, caller.gaii, agent, 0);
+  let dailyBudgetUsd = 0;
   if (!local) {
-    assertWithinBudget(usageToday, prefs, caller.appId, caller.gaii);
-    const cap = await agentCapStanding(storage, caller.gaii, agent);
-    if (cap.refusal) throw new DecideError('AGENT_QUOTA_EXHAUSTED', 402, cap.refusal);
-    agentCap = cap.standing;
+    dailyBudgetUsd = assertWithinBudget(money.usage, prefs, caller.appId, caller.gaii);
+    // The cap reached by what is spent, or by what the calls in flight hold for one that does not wait.
+    if (refusal && !(wait && money.agentCap && money.agentCap.spentUsd < money.agentCap.capUsd)) {
+      throw new DecideError('AGENT_QUOTA_EXHAUSTED', 402, refusal);
+    }
   }
 
   // 4 ── scrub
@@ -516,13 +511,13 @@ export async function decideForOwner(
   const stateHash = sha256(stateJson);
   const base = {
     id: randomUUID(), ownerGhii: caller.gaii, principal: caller.principal,
-    appId: caller.appId ?? null, subject: input.subject ?? null, cacheKey,
+    appId: caller.appId ?? null, subject, cacheKey,
     createdAt: new Date().toISOString(),
   };
   const recordCommon = {
     spec: 'aimeat.decision/v1' as const, provider: provider.id, providerKind: provider.kind,
     questions: sent as Record<string, AiDecisionQuestion>,
-    thresholds: input.thresholds ?? null, gates: input.gates ?? null, subject: input.subject ?? null,
+    thresholds: input.thresholds ?? null, gates, subject,
     // `allowed` names the classes the owner let through, so "0 removed" is not read as "none
     // found" (incident 2026-09-27: an address left while the record said nothing was removed).
     stateHash, scrub: { removed: scrubReport.removed as Record<string, number>, total: scrubReport.total, allowed: scrubReport.allowed },
@@ -538,19 +533,21 @@ export async function decideForOwner(
   if (input.cache !== false && config.decideCacheHours > 0) {
     const since = new Date(Date.now() - config.decideCacheHours * 3_600_000).toISOString();
     const hit = await storage.findCachedAiDecision(caller.gaii, cacheKey, since);
-    if (hit) {
-      const j = await judge(hit.record.answers);
+    // In this call's own option names; an answer that cannot be told in them is asked for anew.
+    const answers = hit ? answersForCaller(hit.record, optionBack) : null;
+    if (hit && answers) {
+      const j = await judge(answers);
       const row: AiDecisionRow = {
         ...base, model: hit.model, ...j.columns, keyScope: hit.keyScope, provider: provider.id, providerKind: provider.kind,
         record: {
-          ...recordCommon, model: hit.model, answers: hit.record.answers,
+          ...recordCommon, model: hit.model, answers, ...optionNamesOf(answers, optionBack),
           usage: { inputTokens: 0, costUsd: 0 }, requestId: hit.record.requestId,
           keyScope: hit.keyScope, cachedFrom: hit.id, ...j.record,
         },
       };
       await writeRecord(storage, row);
       return {
-        decision_id: row.id, model: hit.model, answers: hit.record.answers, cached: true,
+        decision_id: row.id, model: hit.model, answers, cached: true,
         scrub: { ...recordCommon.scrub, skipped: skipScrub },
         usage: { input_tokens: 0, cost_usd: 0 }, key_source: hit.keyScope, request_id: hit.record.requestId,
         provider: { id: provider.id, kind: provider.kind, chosen_by: chosenBy },
@@ -559,66 +556,74 @@ export async function decideForOwner(
     }
   }
 
-  // 6 ── the key, and the minute window for that key (a keyless provider's window is its address)
+  // 6 ── the key, and what the call may cost, held until it is metered (call-hold.ts): of the decisions
+  //      sent side by side, each sees the ones still running. A local provider costs nothing.
   assertProviderReachable(provider, config);
-  const { key, scope } = await resolveProviderKey(storage, config, caller.gaii, agent, provider);
-  const wait = takeSlot(sha256(key ?? `${provider.id}\n${provider.url}`), config.decideRequestsPerMinute);
-  if (wait > 0) {
-    throw new DecideError('RATE_LIMITED', 429,
-      `This node has sent its minute's worth of decisions on this key. Try again in ${Math.ceil(wait / 1000)} s.`,
-      { retry_after_ms: wait });
-  }
+  const { key, scope, node } = await resolveProviderKey(storage, config, caller.gaii, agent, provider);
+  const estimateUsd = (estimateTokens({ state, questions: sent }) / 1_000_000) * provider.pricePerMtok;
+  if (money.agentCap) money.agentCap.holdUsd = Math.max(money.agentCap.holdUsd, estimateUsd);
+  const held = local ? { money, release: () => {} } : await holdDecision({ storage, config }, {
+    gaii: caller.gaii, agent, prefs, dailyBudgetUsd, estimateUsd,
+    ...(caller.appId ? { appId: caller.appId } : {}), ...(wait ? { wait } : {}),
+  }, node ? { ...money, node } : money);
 
-  // 7 ── the call, held against the agent's daily cap until it is metered (holdAgentCapNow): of the
-  //      decisions an agent sends side by side, each sees the ones still running.
-  const capHeld = await holdAgentCapNow(storage, agentCap);
-  if ('refusal' in capHeld) throw new DecideError('AGENT_QUOTA_EXHAUSTED', 402, capHeld.refusal);
-  let res;
-  try {
-    res = await callSystemOne({
-      url: provider.url, key, request: { model, state, questions: sent },
-      allowOrigins: providerAllowOrigins(provider, config),
-      providerName: provider.id === 'typesafe' ? 'TypeSafe' : provider.title,
-      ...(provider.adapter ? { adapter: provider.adapter } : {}),
-    });
-  } catch (e) {
-    capHeld.release();
-    await account.mustBeThere();
-    if (e instanceof SystemOneError) {
-      if (scope === 'node' && (e.code === 'JEV_UNAUTHORIZED' || e.code === 'JEV_FORBIDDEN')) {
-        logger.error('[decide] a provider refused the node key', { provider: provider.id, requestId: e.requestId });
-      }
-      throw mapProviderError(e, scope, provider);
-    }
-    throw e;
-  }
-
-  // 8 ── real names back, meter, record. A local provider is free and touches no ledger.
   const answers: Record<string, AiDecisionAnswer> = {};
-  const inputTokens = res.usage.input_tokens;
-  const costUsd = local ? 0 : (inputTokens / 1_000_000) * provider.pricePerMtok;
+  let res;
+  let costUsd: number;
   try {
+    // The minute window for that key (a keyless provider's window is its address). The operator's key and
+    // model serve every account, so each account that asks has a part of the minute (pacer.ts).
+    const shared = scope === 'node' || (scope === 'none' && provider.source !== 'owner');
+    const waitMs = takeSlot(sha256(key ?? `${provider.id}\n${provider.url}`), config.decideRequestsPerMinute, Date.now(),
+      shared ? { account: caller.gaii, background: !!caller.work } : undefined);
+    if (waitMs > 0) {
+      throw new DecideError('RATE_LIMITED', 429,
+        `This node has sent its minute's worth of decisions on this key. Try again in ${Math.ceil(waitMs / 1000)} s.`,
+        { retry_after_ms: waitMs });
+    }
+
+    // 7 ── the call
+    try {
+      res = await callSystemOne({
+        url: provider.url, key, request: { model, state, questions: sent },
+        allowOrigins: providerAllowOrigins(provider, config),
+        providerName: provider.id === 'typesafe' ? 'TypeSafe' : provider.title,
+        ...(provider.adapter ? { adapter: provider.adapter } : {}),
+      });
+    } catch (e) {
+      await account.mustBeThere();
+      if (e instanceof SystemOneError) {
+        if (scope === 'node' && (e.code === 'JEV_UNAUTHORIZED' || e.code === 'JEV_FORBIDDEN')) {
+          logger.error('[decide] a provider refused the node key', { provider: provider.id, requestId: e.requestId });
+        }
+        throw mapProviderError(e, scope, provider);
+      }
+      throw e;
+    }
+
+    // 8 ── real names back, meter, record. A local provider is free and touches no ledger.
+    costUsd = local ? 0 : (res.usage.input_tokens / 1_000_000) * provider.pricePerMtok;
     for (const [id, a] of Object.entries(res.answers)) answers[id] = toRecordAnswer(a, optionBack.get(id));
     // The app the credential names, never a body's app_id: an ecosystem app is the asker in the ledger.
     const verifiedApp = caller.appRef ?? principalCaller(caller.principal).payer.ecoApp;
     // Erased while the model worked: this throws, so no open item and no decision is stored either.
     await settleDecideCall(storage, config, account, caller.gaii, {
-      scope: local ? 'none' : scope, usageToday, source: 'ai-decide',
-      costUsd, tokens: inputTokens, appId: caller.appId, model: res.model, provider: provider.id,
-      promptTokens: inputTokens, completionTokens: res.usage.output_tokens,
+      scope: local ? 'none' : scope, usageToday: held.money.usage, source: 'ai-decide',
+      costUsd, tokens: res.usage.input_tokens, appId: caller.appId, model: res.model, provider: provider.id,
+      promptTokens: res.usage.input_tokens, completionTokens: res.usage.output_tokens,
       ...(agent ? { agent } : {}), ...(verifiedApp ? { verifiedApp } : {}),
     });
   } finally {
-    // The spend is metered (or failed to be): the hold ends, and a call planned before that reads again.
-    capHeld.release();
-    noteCallEnded(caller.gaii);
+    // The spend is metered (or nothing was spent): the hold ends, and a call planned before that reads again.
+    held.release();
   }
 
   const j = await judge(answers);
+  const inputTokens = res.usage.input_tokens;
   const row: AiDecisionRow = {
     ...base, model: res.model, ...j.columns, keyScope: scope, provider: provider.id, providerKind: provider.kind,
     record: {
-      ...recordCommon, model: res.model, answers,
+      ...recordCommon, model: res.model, answers, ...optionNamesOf(answers, optionBack),
       usage: { inputTokens, costUsd }, requestId: res.requestId, keyScope: scope, ...j.record,
     },
   };
@@ -716,89 +721,8 @@ async function writeRecord(storage: Storage, row: AiDecisionRow): Promise<void> 
   }
 }
 
-/** The owner's own decisions, newest first. */
-export async function listDecisions(
-  storage: Storage, gaii: string,
-  q: { subject?: string; appId?: string; rule?: string; principal?: string; provider?: string; limit?: number; before?: string },
-): Promise<{ items: AiDecisionRow[]; total: number }> {
-  const limit = Math.min(200, Math.max(1, Math.floor(q.limit ?? 50)));
-  return storage.listAiDecisions({
-    ownerGhii: gaii, subject: q.subject, appId: canonicalAiAppId(q.appId, gaii), limit, before: q.before,
-    ...(q.rule ? { rule: q.rule } : {}), ...(q.principal ? { principal: q.principal } : {}),
-    ...(q.provider ? { provider: q.provider } : {}),
-  });
-}
-
-/**
- * The quality numbers, counted in the store: per rule (all of them, or one agent's share of each),
- * for one principal as a whole, or per provider. The owner's own rows only.
- */
-export async function decisionStats(
-  storage: Storage, gaii: string,
-  q: { rule?: string; principal?: string; provider?: string; groupBy: AiDecisionStatsGroupBy },
-): Promise<AiDecisionStatsGroup[]> {
-  return storage.aiDecisionStats({
-    ownerGhii: gaii, ...(q.rule ? { rule: q.rule } : {}), ...(q.principal ? { principal: q.principal } : {}),
-    ...(q.provider ? { provider: q.provider } : {}),
-  }, q.groupBy);
-}
-
-/** One decision, or null for "absent" and "not yours" alike. */
-export async function getDecision(storage: Storage, gaii: string, id: string): Promise<AiDecisionRow | null> {
-  const row = await storage.getAiDecision(id);
-  return row && row.ownerGhii === gaii ? row : null;
-}
-
-/** Who records a review, as the door that took it knows them. */
-export interface DecisionReviewer {
-  /** The exact principal: the owner's GHII in person, an agent's GAII, an app's GEAI. Recorded as `by`. */
-  principal: string;
-  /** The account holder in person, and nothing acting in their name (auth/effective-scopes.ts isOwnerInPerson). */
-  inPerson: boolean;
-}
-
-/** A person confirmed or overrode what the model decided. The one change a decision record accepts. */
-export async function reviewDecision(
-  storage: Storage, gaii: string, reviewer: DecisionReviewer, id: string,
-  input: { outcome?: unknown; note?: unknown; override?: unknown },
-): Promise<AiDecisionRow | null> {
-  if (input.outcome !== 'confirmed' && input.outcome !== 'overridden') {
-    throw new DecideError('INVALID_BODY', 400, "outcome must be 'confirmed' or 'overridden'.");
-  }
-  if (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 2000)) {
-    throw new DecideError('INVALID_BODY', 400, 'note must be text of at most 2000 characters.');
-  }
-  // THE ONE WHO ASKED DOES NOT ANSWER. A gate stops an agent so that a person decides, and the agent
-  // it stopped could record that review itself, on either door, and close the owner's item. Asked
-  // here, once, so REST and MCP answer alike, and by the full identity, never a name. The owner in
-  // person may review what they asked themselves; any other of their agents may review this one.
-  const row = await getDecision(storage, gaii, id);
-  if (!row) return null;
-  if (!reviewer.inPerson && row.principal === reviewer.principal) {
-    throw new DecideError('OWN_DECISION', 403,
-      'An agent does not review a decision it asked for itself. The owner reviews it, in person or through another of their agents.');
-  }
-  const review: AiDecisionReview = {
-    outcome: input.outcome, by: reviewer.principal, at: new Date().toISOString(),
-    ...(typeof input.note === 'string' ? { note: input.note } : {}),
-    ...(input.override !== undefined ? { override: input.override } : {}),
-  };
-  const ok = await storage.setAiDecisionReview(id, gaii, review);
-  if (!ok) return null;
-  emitChange('ai-decisions', gaii);
-  // A gate stop put this decision on the owner's open items. They have now answered it, so the row
-  // goes: here, so that the web, MCP and REST reviews all behave the same. Best-effort — the review
-  // is recorded either way, and a list that would not update must not undo it. The list says who
-  // closed it: the person, or the AI acting for them.
-  try {
-    const { closeItemsForDecision } = await import('../open-items.js');
-    if (await closeItemsForDecision(storage, gaii, id, reviewer.inPerson ? 'person' : 'ai')) emitChange('open-items', gaii);
-  } catch (err) {
-    logger.warn('[decide] the review was recorded and its open item could not be closed', {
-      owner: gaii, decision: id, error: String(err),
-    });
-  }
-  return getDecision(storage, gaii, id);
-}
-
 export { DecideError, AiCompletionError };
+// The register of what was decided (register.ts), under the names its callers have always imported here.
+export {
+  listDecisions, decisionStats, decisionStatsFor, getDecision, reviewDecision, type DecisionReviewer,
+} from './register.js';

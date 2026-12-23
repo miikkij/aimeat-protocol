@@ -11,6 +11,8 @@
  * @structure UsageRecord · todayKey · parseUsageRecord · getTodayUsage · OTHER_APPS · USAGE_NAME_LIMITS · recordAiUsage
  * @usage import { getTodayUsage, recordAiUsage, type UsageRecord } from './completion.js';
  * @version-history
+ *   v1.8.1 — 2026-12-23 — A negative or non-finite cost, token count or audio length is counted as 0 with a
+ *     warning, so no provider's figure lowers the day (security review portion 42).
  *   v1.8.0 — 2026-12-22 — The stored day is parsed (parseUsageRecord): one broken entry the account wrote
  *     made every later call fail to be recorded, after its provider was paid. A day that cannot be
  *     written is logged, and the ledger event is still written (security review portion 31).
@@ -214,9 +216,27 @@ async function writeDay(
   }
 }
 
+/** The figures one call adds to a day: each a finite number of 0 or more. */
+const CALL_FIGURES = ['costUsd', 'tokens', 'audioSeconds', 'promptTokens', 'completionTokens'] as const;
+
+/**
+ * The call with every figure that cannot be an amount counted as 0. The figures come from providers'
+ * answers: a negative one would lower the day's spend and open a full budget again, and one that is no
+ * number would make every later sum of the day no number.
+ */
+function countable<T extends Partial<Record<typeof CALL_FIGURES[number], number>>>(gaii: string, call: T): T {
+  const broken = CALL_FIGURES.filter(k => call[k] !== undefined && !(Number.isFinite(call[k]) && (call[k] as number) >= 0));
+  if (!broken.length) return call;
+  logger.warn('[ai] a call was recorded with a figure that is no amount; it is counted as 0', {
+    gaii, figures: broken.map(k => `${k}=${String(call[k])}`).join(', '),
+  });
+  return { ...call, ...Object.fromEntries(broken.map(k => [k, 0])) };
+}
+
 /** Serialize the read/modify/write across overlapping voice stages on this node. */
 export async function recordAiUsage(...args: Parameters<typeof appendAiUsage>): Promise<UsageRecord> {
   const [storage, gaii] = args;
+  args[3] = countable(gaii, args[3]);
   // Read in the caller's own call chain, before the write waits for the one before it: the highest
   // classification of the stored content this chain gave to a model (classification/ai-use-rank.ts).
   if (args[3].labelRank === undefined) args[3] = { ...args[3], labelRank: aiContentRank() };

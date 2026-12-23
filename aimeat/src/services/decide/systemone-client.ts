@@ -49,6 +49,9 @@
  *   const res = await callSystemOne({ url: 'https://api.typesafe.ai/v1/systemone', key, request, providerName: 'TypeSafe' });
  *   res.answers.topic.choice; // 'billing'
  * @version-history
+ *   v2.3.0 — 2026-12-23 — An answer outside its scale is refused (JEV_BAD_RESPONSE): a yes/no past 0 to 1, an
+ *     option that was not offered, a score past its levels, a token count that is not a whole number of 0 or more.
+ *     Only the questions asked are kept (security review portion 42, F-986f4a3f5c).
  *   v2.2.0 — 2026-09-26 — The answer is read through readBodyCapped up to OUTBOUND_READ_MAX_BYTES
  *     (utils/read-capped.ts, 4 MB); past it the call fails with JEV_TOO_LARGE, not retried
  *     (secaudit 2026-09, N3).
@@ -263,8 +266,25 @@ function isObj(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
+/** More input tokens than one decision can have; a larger count is a broken answer, not a price. */
+const MAX_TOKENS = 10_000_000;
+/** What a provider may round past 0 or 1 in a probability it computed. */
+const ROUNDING = 1e-6;
+/** The longest model name and request id kept, and the longest text of one legend entry. */
+const MAX_NAME = 200;
+
+const isTokenCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_TOKENS;
+const isShare = (v: unknown): v is number => typeof v === 'number' && v >= -ROUNDING && v <= 1 + ROUNDING;
+const share = (v: number): number => Math.max(0, Math.min(1, v));
+
+/** The levels of a score question. Providers count them from 0 or from 1, so both ends are included. */
+const levelCount = (q: JevQuestion): number => (Array.isArray(q.criteria) ? q.criteria.length : 0);
+const isOption = (q: JevQuestion, name: string): boolean => isObj(q.criteria) && Object.hasOwn(q.criteria, name);
+
 /**
- * Check a 2xx body. Returns a reason string when it is not a usable answer, else null.
+ * Check a 2xx body. Returns a reason string when it is not a usable answer, else null. A number outside
+ * its scale or an option that was not offered is refused here, because a rule's thresholds and the
+ * spend record both take the answer as it stands.
  * @param {unknown} body
  * @param {Record<string, JevQuestion>} questions
  * @returns {string|null}
@@ -274,26 +294,50 @@ function validateAnswers(body: unknown, questions: Record<string, JevQuestion>):
   if (typeof body.model !== 'string') return "the body has no 'model' string";
   if (!isObj(body.answers)) return "the body has no 'answers' object";
   if (!isObj(body.usage) || typeof body.usage.input_tokens !== 'number') return "the body has no 'usage.input_tokens' number";
+  if (!isTokenCount(body.usage.input_tokens)) return `'usage.input_tokens' is not a whole number from 0 to ${MAX_TOKENS}`;
   for (const [id, q] of Object.entries(questions)) {
-    const a = body.answers[id];
+    const a = Object.hasOwn(body.answers, id) ? body.answers[id] : undefined;
     if (!isObj(a)) return `question '${id}' has no answer`;
-    if (a.type !== q.type) return `question '${id}' was asked as ${q.type} and answered as ${String(a.type)}`;
-    if (q.type === 'noul' && typeof a.noul !== 'number') return `question '${id}' has no numeric noul`;
-    if (q.type === 'choice' && typeof a.choice !== 'string') return `question '${id}' has no choice`;
-    if (q.type === 'score' && typeof a.score !== 'number') return `question '${id}' has no numeric score`;
+    if (a.type !== q.type) return `question '${id}' was asked as ${q.type} and answered as ${String(a.type).slice(0, MAX_NAME)}`;
+    if (q.type === 'noul') {
+      if (typeof a.noul !== 'number') return `question '${id}' has no numeric noul`;
+      if (!isShare(a.noul)) return `question '${id}' has a noul outside 0 to 1`;
+    }
+    if (q.type === 'choice') {
+      if (typeof a.choice !== 'string') return `question '${id}' has no choice`;
+      if (!isOption(q, a.choice)) return `question '${id}' was answered with an option that was not offered`;
+    }
+    if (q.type === 'score') {
+      if (typeof a.score !== 'number') return `question '${id}' has no numeric score`;
+      if (!(a.score >= 0 && a.score <= levelCount(q))) return `question '${id}' has a score outside its ${levelCount(q)} levels`;
+    }
   }
   return null;
 }
 
-/** Copy the documented fields of one answer; drops anything else the provider added. */
-function toAnswer(a: Record<string, unknown>): SystemOneAnswer {
-  const out: SystemOneAnswer = { type: a.type as JevQuestionType };
-  if (typeof a.noul === 'number') out.noul = a.noul;
-  if (typeof a.choice === 'string') out.choice = a.choice;
-  if (typeof a.score === 'number') out.score = a.score;
-  if (isObj(a.probabilities)) out.probabilities = a.probabilities as Record<string, number>;
-  if (typeof a.confidence === 'number') out.confidence = a.confidence;
-  if (isObj(a.legend)) out.legend = a.legend;
+/**
+ * Copy the documented fields of one answer; drops anything else the provider added. Beside the answer
+ * itself, a value outside its scale is left out: a probability of an option or a level the question
+ * does not have, a confidence that is no share, a legend entry past the levels asked.
+ */
+function toAnswer(q: JevQuestion, a: Record<string, unknown>): SystemOneAnswer {
+  const out: SystemOneAnswer = { type: q.type };
+  if (q.type === 'noul') out.noul = share(a.noul as number);
+  if (q.type === 'choice') out.choice = a.choice as string;
+  if (q.type === 'score') out.score = a.score as number;
+  const isLevel = (k: string): boolean => /^\d{1,4}$/.test(k) && Number(k) <= levelCount(q);
+  if (isObj(a.probabilities)) {
+    const known = (k: string): boolean => q.type === 'noul' ? k === 'true' || k === 'false' : q.type === 'choice' ? isOption(q, k) : isLevel(k);
+    out.probabilities = Object.fromEntries(Object.entries(a.probabilities)
+      .filter((e): e is [string, number] => known(e[0]) && isShare(e[1])).map(([k, v]) => [k, share(v)]));
+  }
+  if (isShare(a.confidence)) out.confidence = share(a.confidence);
+  if (q.type === 'score' && isObj(a.legend)) {
+    // The legend repeats the levels as they were sent; a provider that writes more than that is not kept.
+    const longest = JSON.stringify(q.criteria ?? null).length + MAX_NAME;
+    out.legend = Object.fromEntries(Object.entries(a.legend)
+      .filter(([k, v]) => isLevel(k) && (JSON.stringify(v) ?? '').length <= longest));
+  }
   return out;
 }
 
@@ -372,8 +416,8 @@ async function attempt(a: {
   const parsed = a.adapter && res.status >= 200 && res.status < 300 && isObj(raw.json)
     ? { json: a.adapter(raw.json) as unknown, ok: raw.ok } : raw;
   const bodyObj = isObj(parsed.json) ? parsed.json : null;
-  const requestId = (typeof bodyObj?.request_id === 'string' ? bodyObj.request_id : null)
-    ?? res.headers.get('x-typesafe-request-id') ?? null;
+  const requestId = ((typeof bodyObj?.request_id === 'string' ? bodyObj.request_id : null)
+    ?? res.headers.get('x-typesafe-request-id'))?.slice(0, MAX_NAME) ?? null;
 
   if (res.status < 200 || res.status >= 300) {
     const m = statusCode(res.status);
@@ -395,14 +439,15 @@ async function attempt(a: {
   }
   const answersIn = bodyObj.answers as Record<string, Record<string, unknown>>;
   const answers: Record<string, SystemOneAnswer> = {};
-  for (const [id, ans] of Object.entries(answersIn)) if (isObj(ans)) answers[id] = toAnswer(ans);
+  // The questions that were asked, and no other: validateAnswers found an answer for each.
+  for (const [id, q] of Object.entries(a.request.questions)) answers[id] = toAnswer(q, answersIn[id]);
   const usage = bodyObj.usage as Record<string, unknown>;
   return {
-    model: bodyObj.model as string,
+    model: (bodyObj.model as string).slice(0, MAX_NAME),
     answers,
     usage: {
       input_tokens: usage.input_tokens as number,
-      output_tokens: typeof usage.output_tokens === 'number' ? usage.output_tokens : 0,
+      output_tokens: isTokenCount(usage.output_tokens) ? usage.output_tokens : 0,
     },
     requestId,
     evaluationTimeMs: typeof bodyObj.evaluation_time_ms === 'number' ? bodyObj.evaluation_time_ms : null,

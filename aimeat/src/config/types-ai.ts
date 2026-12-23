@@ -11,6 +11,7 @@
  * @structure AiCapabilityConfig — extended by AimeatConfig in config-types.ts
  * @usage config.modelDefaultChat, config.openrouterInstanceKey, … (unchanged; the split is invisible)
  * @version-history
+ *   2026-12-23 — chatMaxMessageKb (security review portion 42, F-5572626f9b).
  *   2026-12-23 — aiLegacySettingsRoutes is gone with the code of the removed routes (security review portion 31, D2).
  *   2026-12-16 — aiPrivacyDemoNotice: a demonstration server says so on its privacy page.
  *   2026-11-07 — aiAllowedModels and aiModelsLocked: the operator's model rules (Jouni, 2026-11-07).
@@ -51,6 +52,8 @@ export interface AiCapabilityConfig extends DecideConfig {
    * a day is 1825 in a year.
    */
   chatMaxLiveThreads: number;
+  /** The longest message one chat turn takes, in kB. 0 = no limit. A longer text goes as an attached file. */
+  chatMaxMessageKb: number;
   /** GOOSE_PATH_ROOT for the child: its own config and session store, away from any human's. */
   goosePathRoot: string;
   /** The provider key the agent calls with. Who may spend it is decided before a turn starts. */

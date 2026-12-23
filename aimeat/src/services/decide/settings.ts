@@ -24,6 +24,8 @@
  *   const policy = await readDecidePolicy(storage, gaii);
  *   const own = await readOwnDecideKey(storage, config, gaii, provider.url); // string | null, never logged
  * @version-history
+ *   v1.4.2 — 2026-12-23 — The policy is written on its version (security review portion 42, F-288a10a6b8), and
+ *     the owner's key carries the host it was given for; a held one is said in the availability answer.
  *   v1.4.1 — 2026-12-22 — readOwnDecideKey asks for the address the request goes to (security review portion 31).
  *   v1.4.0 — 2026-12-22 — When the provider in use is one of the owner's own with a key, the answer speaks of
  *     that key: usable, it is enough without a TypeSafe key; held after a change of address, the reason
@@ -45,15 +47,15 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { encrypt, getEncryptionKey } from '../encryption.js';
-import { upsertPrivateRecord } from '../private-record.js';
+import { updatePrivateRecord, upsertPrivateRecord } from '../private-record.js';
 import { emitChange } from '../event-bus.js';
 import { PII_CLASSES, type PiiClass } from './scrub.js';
 import { DecideError } from './errors.js';
-import { agentAiView } from '../agent/ai-keys.js';
+import { agentAiView, agentKeyRecord } from '../agent/ai-keys.js';
 import { recordAiKeyChanged } from '../ai/settings-trail.js';
 import { gateSettingOf, type GateSetting } from './gate.js';
 import { DECIDE_SETUP_ORDER, type SetupStep } from './setup-order.js';
-import { openDecisionModelKey, type HeldKey } from '../ai/key-binding.js';
+import { decisionModelHosts, heldDecisionModelKey, openDecisionModelKey, type HeldKey } from '../ai/key-binding.js';
 import { ownerProviderKeyState, planProviderChoice, providersView, selectProvider, takesNoOwnerKey, writeProviderChoice } from './providers.js';
 import { logger } from '../../utils/logger.js';
 
@@ -122,22 +124,25 @@ function checkDecidePolicy(input: PolicyInput): void {
 /** Write the policy, checked first (checkDecidePolicy). */
 export async function writeDecidePolicy(storage: Storage, gaii: string, input: PolicyInput): Promise<DecidePolicy> {
   checkDecidePolicy(input);
-  const current = await readDecidePolicy(storage, gaii);
-  const allow = input.allow !== undefined ? [...new Set(input.allow as PiiClass[])] : current.allow;
-  const next: DecidePolicy = {
-    allow,
-    storeState: typeof input.storeState === 'boolean' ? input.storeState : current.storeState,
-    allowPublicOptOut: typeof input.allowPublicOptOut === 'boolean' ? input.allowPublicOptOut : current.allowPublicOptOut,
-    updatedAt: new Date().toISOString(),
-  };
-  await upsert(storage, gaii, DECIDE_POLICY_RECORD, next as unknown as Record<string, unknown>, ['decide', 'policy']);
-  return next;
+  // Merged into the policy as it is stored, on its version: two settings changed at the same moment both
+  // stay, so a class the owner stopped letting through is not let through again by the other change.
+  const stored = await updatePrivateRecord(storage, gaii, DECIDE_POLICY_RECORD, (value) => {
+    const current = normalisePolicy(value);
+    return {
+      allow: input.allow !== undefined ? [...new Set(input.allow as PiiClass[])] : current.allow,
+      storeState: typeof input.storeState === 'boolean' ? input.storeState : current.storeState,
+      allowPublicOptOut: typeof input.allowPublicOptOut === 'boolean' ? input.allowPublicOptOut : current.allowPublicOptOut,
+      updatedAt: new Date().toISOString(),
+    };
+  }, ['decide', 'policy']);
+  emitChange('ai-decisions', gaii);
+  return normalisePolicy(stored);
 }
 
 /**
  * The owner's own key, decrypted, or null. `sendTo` is the address the request goes to; the key is for
- * the node's configured provider and no other (services/ai/key-binding.ts). The caller never logs or
- * returns it.
+ * the node's configured provider and no other (services/ai/key-binding.ts), and one given for another host
+ * than that provider has now is refused as held. The caller never logs or returns it.
  */
 export async function readOwnDecideKey(storage: Storage, config: AimeatConfig, gaii: string, sendTo: string): Promise<string | null> {
   return openDecisionModelKey(storage, config, () => {
@@ -169,7 +174,7 @@ export async function writeOwnDecideKey(
 ): Promise<void> {
   const { key, encKey } = checkOwnDecideKey(config, apiKey);
   await upsert(storage, gaii, DECIDE_KEY_RECORD,
-    { encrypted: encrypt(key, encKey), set_at: new Date().toISOString() }, ['decide', 'secret']);
+    { encrypted: encrypt(key, encKey), set_at: new Date().toISOString(), hosts: decisionModelHosts(config) }, ['decide', 'secret']);
   await recordAiKeyChanged(storage, gaii, { action: 'set', provider: 'decide', by: acting.by });
 }
 
@@ -260,7 +265,11 @@ export async function decideSettingsView(storage: Storage, config: AimeatConfig,
   const effective = providers.providers.find(p => p.id === (providers.this_agent ?? providers.default));
   const auth = effective?.auth as { type?: unknown; optional?: unknown; has_key?: boolean; key_held?: HeldKey } | undefined;
   const keyless = takesNoOwnerKey(auth);
-  const ownProviderKey = effective?.source === 'owner' && auth?.type === 'key' ? { hasKey: !!auth.has_key, held: auth.key_held } : null;
+  // The key that pays first at the node's configured model: the agent's own, else the owner's.
+  const first = !mine?.decide.has_key ? keyRec?.value : (await storage.getMemory(gaii, agentKeyRecord('decide', agent as string)))?.value;
+  const heldFirst = heldDecisionModelKey(config, first, mine?.decide.has_key ? agent as string : undefined);
+  const ownProviderKey = effective?.source === 'owner' && auth?.type === 'key' ? { hasKey: !!auth.has_key, held: auth.key_held }
+    : heldFirst && !keyless && effective?.source !== 'owner' ? { hasKey: true, held: heldFirst } : null;
   // An agent with a key of its own can ask even when the owner and the node have none.
   const { available, reason } = decideAvailability(config, hasOwnKey || !!mine?.decide.has_key, keyless, ownProviderKey);
   return {
@@ -292,7 +301,9 @@ export async function decideAvailableFor(storage: Storage, config: AimeatConfig,
       return { provider: null };
     }),
   ]);
-  return decideAvailability(config, typeof (keyRec?.value as { encrypted?: unknown } | undefined)?.encrypted === 'string',
-    takesNoOwnerKey(provider?.auth),
-    provider?.source === 'owner' && provider.auth.type === 'key' ? await ownerProviderKeyState(storage, gaii, provider) : null);
+  const keyless = takesNoOwnerKey(provider?.auth);
+  const held = !keyless && provider?.source !== 'owner' ? heldDecisionModelKey(config, keyRec?.value) : undefined;
+  return decideAvailability(config, typeof (keyRec?.value as { encrypted?: unknown } | undefined)?.encrypted === 'string', keyless,
+    provider?.source === 'owner' && provider.auth.type === 'key' ? await ownerProviderKeyState(storage, gaii, provider)
+      : held ? { hasKey: true, held } : null);
 }

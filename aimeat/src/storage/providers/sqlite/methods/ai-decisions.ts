@@ -9,6 +9,7 @@
  *   listAiDecisions · listReviewedAiDecisions · setAiDecisionReview · aiDecisionStats · deleteAiDecisionsBefore
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The list and the counts take `since` (security review portion 42).
  *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the reviewed decisions of one owner or of every owner.
  *   v1.2.0 — 2026-09-23 — Decision providers: the provider and providerKind columns, the list's
  *     provider filter and the count per provider.
@@ -102,6 +103,7 @@ export const aiDecisionMethods = {
     if (query.rule !== undefined) { where.push('rule = ?'); params.push(query.rule); }
     if (query.principal !== undefined) { where.push('principal = ?'); params.push(query.principal); }
     if (query.provider !== undefined) { where.push(`${PROVIDER_EXPR} = ?`); params.push(query.provider); }
+    if (query.since !== undefined) { where.push('createdAt >= ?'); params.push(query.since); }
     const clause = where.join(' AND ');
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM ai_decisions WHERE ${clause}`)
       .get(...params) as { n: number }).n;
@@ -146,6 +148,7 @@ export const aiDecisionMethods = {
     if (query.rule !== undefined) { where.push('rule = ?'); params.push(query.rule); }
     if (query.principal !== undefined) { where.push('principal = ?'); params.push(query.principal); }
     if (query.provider !== undefined) { where.push(`${PROVIDER_EXPR} = ?`); params.push(query.provider); }
+    if (query.since !== undefined) { where.push('createdAt >= ?'); params.push(query.since); }
     if (groupBy === 'rule') where.push('rule IS NOT NULL');
     // groupBy is one of three literals, never caller text, so it is safe in the statement.
     const col = groupBy === 'provider' ? PROVIDER_EXPR : groupBy;

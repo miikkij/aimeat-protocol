@@ -94,7 +94,8 @@ Sources: `aimeat/src/services/ai/roles.ts`, `aimeat/src/services/ai/policy.ts`, 
 | Personal data | known identifier patterns (e-mail, phone, identity codes, IBAN, street address, name-type fields, the owner's contacts' names) are replaced before sending; other personal data in the content is sent, and the default provider may keep its input | sent as the caller put it in the call; no scrubbing on this path |
 | Local option | `AIMEAT_DECIDE_BUILTIN_PROVIDERS` and `AIMEAT_DECIDE_PROVIDER_EGRESS` | `local` providers |
 | Key of a provider a person added | an encrypted record `decide.apikey.provider.<id>`, sent only to the host it was saved for; after a change of host it is held until the person allows the new host or saves a key again | the same rule, `ai.apikey.provider.<id>` |
-| Retention | `AIMEAT_DECIDE_RETENTION_DAYS` (365) | usage records ([05 Data protection](05-data-protection.md)) |
+| Key a person or their agent has for the node's configured decision service | an encrypted record `decide.apikey` (an agent's `decide.apikey.agent.<name>`), sent only to the host it was saved for; after the operator points `AIMEAT_DECIDE_BASE_URL` at another host it is held until it is saved again | a key saved as `openrouter.apikey` follows the same rule |
+| Retention | `AIMEAT_DECIDE_RETENTION_DAYS` (365), for decisions and decision runs | usage records ([05 Data protection](05-data-protection.md)) |
 
 Sources: `aimeat/src/services/decide/scrub.ts`, `aimeat/src/config/decide.ts`.
 

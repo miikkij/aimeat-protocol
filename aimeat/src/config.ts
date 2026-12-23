@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-23 — chatMaxMessageKb (AIMEAT_CHAT_MAX_MESSAGE_KB, 512, 0 = no limit).
  *   2026-12-22 — capabilityLogRetentionDays (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 365) with the nightly job that acts on it.
  *   2026-12-22 — The two storage overage prices in morsels are removed (services/quota.ts; Jouni, 2026-12-22).
  *   2026-12-21 — extensionMaxInstalled defaults to 500 and maxExtensionsPerOwner to 100: package installs count against them now.
@@ -423,6 +424,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     sttMaxSeconds: parseInt(process.env.AIMEAT_STT_MAX_SECONDS ?? '600', 10),
     voiceMsgMaxSeconds: parseInt(process.env.AIMEAT_VOICE_MSG_MAX_SECONDS ?? '300', 10),
     chatMaxLiveThreads: parseInt(process.env.AIMEAT_CHAT_MAX_LIVE_THREADS ?? '50', 10),
+    chatMaxMessageKb: parseInt(process.env.AIMEAT_CHAT_MAX_MESSAGE_KB ?? '512', 10),
     gooseBin: process.env.AIMEAT_GOOSE_BIN ?? '',
     goosePathRoot: process.env.AIMEAT_GOOSE_PATH_ROOT ?? '',
     gooseProviderApiKey: process.env.AIMEAT_GOOSE_PROVIDER_API_KEY ?? '',

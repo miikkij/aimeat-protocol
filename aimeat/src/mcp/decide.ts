@@ -16,6 +16,9 @@
  * @structure registerDecideTools(mcp, storage, config, getAgentGaii, sessionCaller)
  * @usage registerDecideTools(mcp, storage, config, () => agentGaii, caller);
  * @version-history
+ *   2026-12-23 — aimeat_decision_list and its numbers follow the viewer rule of the runs: without
+ *     memory:read-as-owner an agent sees what it asked for, with `omitted` and the note (security review
+ *     portion 42, F-0124176a08).
  *   2026-12-22 — aimeat_decide_settings says what a provider's `auth.key_held` means and how the owner
  *     allows the key (security review portion 31, F-e3659c17ab).
  *   2026-10-25 — aimeat_decide_run reads the owner's records as the session's agent (readerAs), so its
@@ -49,7 +52,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { localAccountName, isGEAI } from '../utils/gaii.js';
 import { AiCompletionError } from '../services/ai/completion.js';
 import {
-  decideForOwner, listDecisions, getDecision, reviewDecision, decisionStats, ruleCallerKind, DecideError, type DecideCaller,
+  decideForOwner, listDecisions, getDecision, reviewDecision, decisionStatsFor, ruleCallerKind, DecideError, type DecideCaller,
 } from '../services/decide/service.js';
 import { getRule, useAllows, rulesRunnableBy, listRuleProposals, proposeRule } from '../services/decide/rules.js';
 import { agentNameOf } from '../services/agent/ai-keys.js';
@@ -145,11 +148,14 @@ export function registerDecideTools(
           const row = await getDecision(storage, ownerGhii, a.decision_id);
           return row ? text(row) : err('No such decision.');
         }
+        // The list and the numbers follow the viewer rule of the runs (services/decide/viewer.ts).
+        const viewer = runViewerOf(runCaller());
         if (a.stats_by) {
-          return text({ groups: await decisionStats(storage, ownerGhii, {
+          const { groups, omitted } = await decisionStatsFor(storage, ownerGhii, viewer, {
             groupBy: a.stats_by, ...(a.rule ? { rule: a.rule } : {}), ...(a.principal ? { principal: a.principal } : {}),
             ...(a.provider ? { provider: a.provider } : {}),
-          }) });
+          });
+          return text({ groups, ...(omitted > 0 ? { omitted, note: READ_AS_OWNER_NOTE } : {}) });
         }
         const r = await listDecisions(storage, ownerGhii, {
           ...(a.subject !== undefined ? { subject: a.subject } : {}),
@@ -159,8 +165,8 @@ export function registerDecideTools(
           ...(a.app_id !== undefined ? { appId: a.app_id } : {}),
           ...(a.limit !== undefined ? { limit: a.limit } : {}),
           ...(a.before !== undefined ? { before: a.before } : {}),
-        });
-        return text({ decisions: r.items, total: r.total });
+        }, viewer);
+        return text({ decisions: r.items, total: r.total, ...(r.omitted > 0 ? { omitted: r.omitted, note: READ_AS_OWNER_NOTE } : {}) });
       } catch (e) {
         return failed(e);
       }

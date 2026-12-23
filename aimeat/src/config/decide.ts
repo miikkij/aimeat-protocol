@@ -21,6 +21,7 @@
  *   import { decideDefaults } from './decide.js';
  *   const config = { ...decideDefaults(), ... };
  * @version-history
+ *   v1.4.0 — 2026-12-23 — decideMaxRunKb: how large one decision run may be (security review portion 42).
  *   v1.3.0 — 2026-09-24 — decideJeffKey, decideLayaKey, decideVonKey: the built-in local models'
  *     bearer keys, so the Config tab says whether each is set. laya's and von's are optional.
  *   v1.2.0 — 2026-09-23 — decideProviderEgress: the exact addresses of the operator's own local
@@ -60,8 +61,10 @@ export interface DecideConfig {
   decideConcurrency: number;
   /** How long an identical decision (same owner, model, scrubbed state and questions) is reused. 0 = never. */
   decideCacheHours: number;
-  /** How many days a decision record is kept before the nightly prune removes it. */
+  /** How many days a decision record and a decision run are kept before the nightly prune removes them. */
   decideRetentionDays: number;
+  /** The most one decision run may hold in kB: its items with their content, and its questions. 0 = no limit. */
+  decideMaxRunKb: number;
   /**
    * The id the provider above (`decideBaseUrl`, `decideModel`, the key chain) is known by. It is
    * written into every decision it answers. `typesafe` unless the operator points it elsewhere.
@@ -111,6 +114,7 @@ export function decideDefaults(): DecideConfig {
     decideConcurrency: parseInt(process.env.AIMEAT_DECIDE_CONCURRENCY ?? '4', 10),
     decideCacheHours: parseFloat(process.env.AIMEAT_DECIDE_CACHE_HOURS ?? '24') || 0,
     decideRetentionDays: parseInt(process.env.AIMEAT_DECIDE_RETENTION_DAYS ?? '365', 10),
+    decideMaxRunKb: parseInt(process.env.AIMEAT_DECIDE_MAX_RUN_KB ?? '5120', 10),
     decideProviderId: process.env.AIMEAT_DECIDE_PROVIDER_ID ?? 'typesafe',
     decideProviderKind: process.env.AIMEAT_DECIDE_PROVIDER_KIND === 'local' ? 'local' : 'hosted',
     decideProviders: process.env.AIMEAT_DECIDE_PROVIDERS ?? '',

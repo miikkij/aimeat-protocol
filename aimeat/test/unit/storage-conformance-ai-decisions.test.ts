@@ -13,6 +13,7 @@
  *   fails the suite, as in storage-conformance.test.ts.
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-ai-decisions.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — `since` in the list and the counts, and the history of a review (security review portion 42).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -110,5 +111,28 @@ describe('the reviewed AI decisions, on every provider', () => {
     expect(r.all).toEqual(['b7:confirmed', 'a4:confirmed', 'a2:confirmed', 'a1:overridden']);
     expect(r.note).toEqual({ note: 'it was billing', by: 'helper#alice-T@test-node', at: at(31) });
     expect(r.none).toEqual([]);
+  });
+
+  it('counts and lists one principal\'s decisions from a time on, and keeps a review\'s earlier verdicts', async () => {
+    const r = same(await onEach(async (s, tag) => {
+      const carol = `carol-${tag}@test-node`;
+      for (let i = 1; i <= 4; i++) await s.createAiDecision(decision(`${tag}-c${i}`, carol, at(i)));
+      await s.createAiDecision({ ...decision(`${tag}-c5`, carol, at(5)), principal: `other#${carol}` });
+      const own = { ownerGhii: carol, principal: `claude#${carol}` };
+      const review = { outcome: 'overridden' as const, by: carol, at: at(40), history: [{ outcome: 'confirmed' as const, by: `helper#${carol}`, at: at(39) }] };
+      expect(await s.setAiDecisionReview(`${tag}-c3`, carol, review)).toBe(true);
+      const list = await s.listAiDecisions({ ...own, since: at(3), limit: 1 });
+      const counted = async (q: { since?: string }) => (await s.aiDecisionStats({ ...own, ...q }, 'rule')).map(g => [g.key, g.decisions, g.confirmed, g.overridden]);
+      const stored = (await s.getAiDecision(`${tag}-c3`))?.record.review;
+      return {
+        first: list.items.map(x => x.id.slice(tag.length + 1)), total: list.total,
+        all: (await s.listAiDecisions(own)).total, fromThree: await counted({ since: at(3) }), whole: await counted({}),
+        history: stored?.history?.map(h => [h.outcome, h.by.replace(tag, 'T'), h.at]),
+      };
+    }));
+    expect(r).toEqual({
+      first: ['c4'], total: 2, all: 4, fromThree: [['send-reply', 2, 0, 1]], whole: [['send-reply', 4, 0, 1]],
+      history: [['confirmed', 'helper#carol-T@test-node', at(39)]],
+    });
   });
 });

@@ -25,6 +25,7 @@
  *   - entryMatches / pageRank / groupOfPath / domainOf / groupRank / partsOf
  * @usage import { DOMAINS, groupOfPath, partsOf } from './config-layout.js';
  * @version-history
+ *   2026-12-23 -- ai.chat_max_message_kb in the chat part (security review portion 42, F-5572626f9b).
  *   2026-12-23 -- ai.legacy_settings_routes is gone with its setting (security review portion 31, D2).
  *   2026-12-19 -- Initial: DOMAINS, PAGE_GROUPS, pageRank, groupOfPath and domainOf moved here from
  *     config-tab.js; eleven headings in place of eight, the groups in a set order, START_HERE, and
@@ -136,7 +137,7 @@ export const GROUP_PARTS = {
     { id: 'region', paths: ['ai.region_mode', 'ai.openrouter_region*'] },
     { id: 'media', paths: ['ai.model_default_image', 'ai.gen_rules', 'ai.model_default_stt', 'ai.stt_*', 'ai.model_default_tts', 'ai.tts_*', 'ai.voice_message_max_seconds'] },
     { id: 'jobs', paths: ['ai.job_*'] },
-    { id: 'chat', paths: ['ai.chat_agent_*', 'ai.chat_max_live_threads'] },
+    { id: 'chat', paths: ['ai.chat_agent_*', 'ai.chat_max_live_threads', 'ai.chat_max_message_kb'] },
     { id: 'transparency', paths: ['ai.label_public', 'ai.provenance', 'ai.provenance_detail', 'ai.cop_*', 'ai.supervisory_*', 'ai.privacy_demo_notice'] },
   ],
   site: [

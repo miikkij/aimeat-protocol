@@ -29,6 +29,8 @@
  * @structure CollectAsk · Collected · CollectStopped · collectApprovalRows
  * @usage const { rows, stopped } = await collectApprovalRows(deps, { reach: 'own', ownerGhii, span, maxRows });
  * @version-history
+ *   v1.2.2 — 2026-12-23 — Every verdict on an AI decision is a row, not only the one in force (security review
+ *     portion 42, F-fab52585d1).
  *   v1.2.1 — 2026-12-23 — An account's own export holds no decision of an earlier, erased holder of its name (change
  *     prover, portion 39 round 2).
  *   v1.2.0 — 2026-12-23 — The workflow answers come from the run logs (workflow-answers.ts), the reach own holds the
@@ -92,9 +94,10 @@ async function aiReviewRows(deps: Deps, ownerGhii: string | undefined, span: Spa
     const items = await deps.storage.listReviewedAiDecisions({ ...(ownerGhii ? { ownerGhii } : {}), limit: DECISION_PAGE, ...(before ? { before } : {}) });
     if (!items.length) return;
     for (const d of items) {
-      const review = d.record.review;
-      if (!review || !inSpan(review.at, span)) continue;
-      out.rows.push({
+      if (!d.record.review) continue;
+      // Every verdict is a row: the one in force, and the others the decision keeps (decide/register.ts).
+      const { history = [], ...inForce } = d.record.review;
+      for (const review of [inForce, ...history].filter(r => inSpan(r.at, span))) out.rows.push({
         at: review.at, source: 'ai-decision-reviews', verdict: review.outcome,
         kind: d.rule ? `ai-decision:${d.rule}` : 'ai-decision',
         decided_by: review.by, decided_by_kind: kindOfIdentity(review.by),

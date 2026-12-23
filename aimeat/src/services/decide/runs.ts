@@ -22,14 +22,23 @@
  *   conveniences. `fields` narrows each state to the named top-level fields: the model's accuracy
  *   falls as unrelated content grows, and the cost is in the state.
  *
- *   THE KEY CEILING. One record per run, and only the newest RUNS_KEPT per owner are kept, so a
- *   scheduled run every day does not fill the owner's 1000 keys in three years.
+ *   The record of a run, its size, how many are kept and for how long: run-store.ts.
+ *
+ *   ONE WORKER PER RUN. A start and a resume claim the run in this process in one step, before anything
+ *   is awaited, so of two resumes one works and the other answers with the run it works on.
+ *
+ *   WHO STARTED IT IS ASKED AGAIN before every item (run-starter.ts): an agent that was removed or lost
+ *   "ai:use" sends nothing more.
+ *
+ *   `fields` HOLDS OR NOTHING IS SENT. It narrows one record, and each row of a list of records. A value
+ *   that has no fields (a text, a list with a text in it) is that item's error: the caller named what may
+ *   leave, and the whole of it was sent.
  *
  *   WHO READS WHAT. A run lives in the owner's namespace whoever started it, and reads `keys` and
  *   `prefix` there. A caller that does not read as the owner (owner-scope-read.ts: an agent without
  *   memory:read-as-owner) reads only the records the memory route would show it: a private record of
  *   the owner is left out of a prefix and answers as an absent one on keys, with the note that names
- *   the permission. It sees, resumes and stops only the runs it started itself (RunViewer). The owner
+ *   the permission. It sees, resumes and stops only the runs it started itself (viewer.ts). The owner
  *   in person, an app grant and an agent holding the word read and see everything, as before.
  * @structure
  *   startDecideRun · getDecideRun · resumeDecideRun · stopDecideRun · listDecideRuns · runViewerOf
@@ -37,6 +46,9 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   v1.8.0 — 2026-12-23 — The record moved to run-store.ts and the viewer to viewer.ts. A run is held to a
+ *     size and to the memory quota, one of two resumes works, who started it is asked before each item,
+ *     and `fields` narrows a list or refuses the item (security review portion 42).
  *   2026-12-22 — A run whose account is erased stops, sends no further item and does not write its record
  *     again (ai/account-watch.ts; security review portion 31).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
@@ -71,9 +83,8 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { upsertPrivateRecord } from '../private-record.js';
-import { emitChange } from '../event-bus.js';
 import { watchAccount } from '../ai/account-watch.js';
+import { WORK_ENDED } from '../ai/budget-hold.js';
 import { canonicalAiAppId } from '../ai/app-id.js';
 import type { JevQuestion } from './limits.js';
 import { decideForOwner, ruleCallerKind, type DecideCaller } from './service.js';
@@ -88,51 +99,16 @@ import { localAccountName } from '../../utils/gaii.js';
 import { ClassificationError } from '../classification/labels.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { ownerScopeView, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
+import { assertRunFits, decideRunKey, pruneRuns, RUN_PREFIX, saveEvery, saveRun, type DecideRun, type RunItem } from './run-store.js';
+import { starterNow } from './run-starter.js';
+import { readsEverything, runViewerOf, viewerSees, type RunViewer } from './viewer.js';
 
-const RUN_PREFIX = 'decide.runs.';
-const RUNS_KEPT = 50;
+// What a run is and who may see it: the routes, the MCP tools and the tests ask for both here.
+export type { DecideRun, RunItem, RunResult, RunState } from './run-store.js';
+export { runViewerOf, type RunViewer } from './viewer.js';
+
 const MAX_ITEMS = 1000;
 const MAX_RATE_RETRIES = 5;
-const SAVE_EVERY = 10;
-
-export type RunState = 'running' | 'done' | 'stopped' | 'interrupted';
-
-export interface RunItem { subject: string; state?: unknown }
-export interface RunResult {
-  decision_id?: string;
-  /** One value per question: the choice, the score, or the yes-probability. The record has the rest. */
-  values?: Record<string, number | string>;
-  cached?: boolean;
-  /** When the run named a decision rule: what its bands made of this item, and whether a gate stopped it. */
-  outcome?: 'act' | 'ask' | 'stop';
-  proceed?: boolean;
-  error?: { code: string; message: string };
-}
-export interface DecideRun {
-  id: string;
-  state: RunState;
-  /** The owner's decision rule every item is run through, or null when the run carries its own questions. */
-  rule?: string | null;
-  /** The decision provider every item is asked on, when the run named one. */
-  provider?: string | null;
-  questions: Record<string, JevQuestion>;
-  /** Items the caller sent carry their state; key items are read when their turn comes. */
-  items: RunItem[];
-  source: 'items' | 'keys' | 'prefix';
-  fields: string[] | null;
-  gates: string | null;
-  thresholds: Record<string, unknown> | null;
-  names: string[];
-  results: Record<string, RunResult>;
-  counts: { total: number; done: number; failed: number; pending: number };
-  cost_usd: number;
-  principal: string;
-  app_id: string | null;
-  created_at: string;
-  updated_at: string;
-  /** The warning-classified records the run sent to the decision model. Absent when there were none. */
-  classification_warnings?: NonNullable<ReturnType<typeof warningsNote>['classification_warnings']>;
-}
 
 export interface StartRunInput {
   /** One of the owner's decision rules, in place of questions, thresholds and gates. */
@@ -149,35 +125,11 @@ export interface StartRunInput {
   names?: string[];
 }
 
-/** Runs this process is working on right now, by id, with the flag that stops them. */
-const active = new Map<string, { stop: boolean }>();
+/** A run this process works on: the flag that stops it, and its last save while that is being written. */
+interface Working { stop: boolean; ending?: Promise<void> }
 
-// Named for this module: the workflow store exports a `runKey` too, and a scanner that resolves
-// builders by name read this one as the workflows prefix.
-const decideRunKey = (id: string) => `${RUN_PREFIX}${id}`;
-
-/**
- * True when the caller reads every record and every run in the owner's namespace: it reads as the
- * owner (`readsAll`, set by the REST route and the MCP tool from owner-scope-read.ts readsAsOwner),
- * or the namespace is its own (the owner's own sessions, a visitor whose runs are keyed by its home
- * GHII). Absent, a caller of another identity reads only what the memory route would show it.
- */
-function readsEverything(caller: Pick<DecideCaller, 'gaii' | 'principal' | 'readsAll'>): boolean {
-  return caller.readsAll === true || caller.principal === caller.gaii;
-}
-
-/** Who is reading runs under an owner GHII: every run, or only the runs this principal started. */
-export interface RunViewer { principal: string; all: boolean }
-
-/** The viewer a caller reads runs as. */
-export function runViewerOf(caller: Pick<DecideCaller, 'gaii' | 'principal' | 'readsAll'>): RunViewer {
-  return { principal: caller.principal, all: readsEverything(caller) };
-}
-
-/** A run another same-owner principal started is a private owner record: hidden as the memory route hides it. */
-function runVisible(run: DecideRun, viewer?: RunViewer): boolean {
-  return !viewer || viewer.all || run.principal === viewer.principal;
-}
+/** Runs this process is working on right now, by id. A run is in it from its claim to its last save. */
+const active = new Map<string, Working>();
 
 /** What a hidden record and an absent one answer to a caller that does not read as the owner: the same. */
 const NOT_YOURS_OR_GONE = `No such record. ${READ_AS_OWNER_NOTE}`;
@@ -188,30 +140,17 @@ function reservedSubjectMessage(keys: string[]): string {
     + 'to decide what it does, so a decision run does not send it to a decision provider.';
 }
 
-async function save(storage: Storage, owner: string, run: DecideRun): Promise<void> {
-  run.updated_at = new Date().toISOString();
-  const done = Object.values(run.results).filter(r => r.decision_id).length;
-  const failed = Object.values(run.results).filter(r => r.error).length;
-  run.counts = { total: run.items.length, done, failed, pending: run.items.length - done - failed };
-  await upsertPrivateRecord(storage, owner, decideRunKey(run.id), run, ['decide', 'run']);
-  emitChange('ai-decisions', owner);
-}
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
+/** What the caller let out of a value: the named fields of a record, or of every row of a list of records. */
 function project(value: unknown, fields: string[] | null): unknown {
-  if (!fields || !value || typeof value !== 'object' || Array.isArray(value)) return value;
-  const o = value as Record<string, unknown>;
-  return Object.fromEntries(fields.filter(f => f in o).map(f => [f, o[f]]));
-}
-
-/** Keep the newest RUNS_KEPT runs; a finished older one is deleted. A running one is never touched. */
-async function pruneRuns(storage: Storage, owner: string): Promise<void> {
-  const runs = await storage.listMemoryMeta(owner, { prefix: RUN_PREFIX });
-  if (runs.length <= RUNS_KEPT) return;
-  const old = [...runs].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(RUNS_KEPT);
-  for (const r of old) {
-    const id = r.key.slice(RUN_PREFIX.length);
-    if (!active.has(id)) await storage.deleteMemory(owner, r.key);
-  }
+  if (!fields) return value;
+  const narrow = (o: Record<string, unknown>) => Object.fromEntries(fields.filter(f => f in o).map(f => [f, o[f]]));
+  if (isRecord(value)) return narrow(value);
+  if (Array.isArray(value) && value.every(isRecord)) return value.map(narrow);
+  throw new DecideError('FIELDS_NOT_APPLICABLE', 400,
+    `This item is ${Array.isArray(value) ? 'a list whose rows are not all records' : 'not a record with fields'}, so "fields" cannot narrow it. `
+    + 'Nothing was sent. Leave fields out to send it whole.');
 }
 
 /** The reader's warning-classified records join the run's, one entry per key, so a save carries them. */
@@ -223,34 +162,54 @@ function noteWarnings(run: DecideRun, reader: ContentReader): void {
   if (more.length) run.classification_warnings = [...had, ...more];
 }
 
-async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller, run: DecideRun): Promise<void> {
-  const flag = { stop: false };
-  active.set(run.id, flag);
+/** Work a run that this process has claimed: `flag` is in `active`, and leaves it after the last save. */
+async function work(storage: Storage, config: AimeatConfig, starter: DecideCaller, run: DecideRun, flag: Working): Promise<void> {
   const gate = new Semaphore(config.decideConcurrency);
   let sinceSave = 0;
   const pending = run.items.filter(i => !run.results[i.subject]?.decision_id);
+  const every = saveEvery(run, pending.length);
   // The one loader of what a model reads (services/ai/inputs.ts) asks with a reader for the agent
   // that started or resumed the run, so its clearance and the labels' audience apply as on an AI
   // job's input_keys (secaudit2026oct22); the owner in person and an app grant read with the node's
   // own reader, as before. One reader for the run, so the warning-classified records it sent are
-  // collected in one place and kept on the run (TARGET-082 review, item 2).
-  const reader = caller.readerAs
+  // collected in one place and kept on the run (TARGET-082 review, item 2). An agent whose permissions
+  // the owner narrowed meanwhile gets a reader for what is left; what the first one sent stays on the run.
+  const readerOf = (caller: DecideCaller): ContentReader => (caller.readerAs
     ? readerForCaller({ storage, config }, {
       gaii: caller.principal, owner: localAccountName(caller.gaii),
       roles: [...caller.readerAs.roles], scopes: [...caller.readerAs.scopes],
     })
-    : systemReader({ storage, config }, caller.gaii);
+    : systemReader({ storage, config }, caller.gaii));
+  const scopesOf = (caller: DecideCaller): string => JSON.stringify(caller.readerAs?.scopes ?? null);
+  let caller = starter;
+  let reader = readerOf(caller);
+  /** Is the caller that started the run still there and allowed to ask? Takes what the owner took away. */
+  const mayGoOn = async (): Promise<boolean> => {
+    const now = await starterNow(storage, starter);
+    if ('stop' in now) {
+      flag.stop = true;
+      run.stop_reason = now.stop;
+      if (now.gone && !starter.appRef) run.principal_removed = true;
+      return false;
+    }
+    if (scopesOf(now.caller) !== scopesOf(caller)) {
+      noteWarnings(run, reader);
+      reader = readerOf(now.caller);
+    }
+    caller = now.caller;
+    return true;
+  };
   // One watch for the whole run (ai/account-watch.ts): a decision watches its own call only, so the
   // item after an erasure would start with no account and be recorded under the freed name, and the
   // run's own record would be written there again.
   const account = watchAccount(storage, caller.gaii);
   const keep = async (): Promise<void> => {
     noteWarnings(run, reader);
-    if (!(await account.gone())) await save(storage, caller.gaii, run);
+    if (!(await account.gone())) await saveRun(storage, starter.gaii, run);
   };
 
   const one = async (item: RunItem): Promise<void> => {
-    if (flag.stop) return;
+    if (flag.stop || !(await mayGoOn())) return;
     let state = item.state;
     if (run.source !== 'items') {
       // Checked again at the read, where the record would leave: a run stored before startDecideRun
@@ -288,11 +247,11 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
     }
     for (let attempt = 0; ; attempt++) {
       if (await account.gone()) flag.stop = true;
-      if (flag.stop) return;
+      if (flag.stop || (attempt > 0 && !(await mayGoOn()))) return;
       try {
         // A run that names a rule sends each state and nothing else, exactly as a single call does.
         // The run's start or resume counted the AI call limit once; its items are not counted again.
-        const r = await decideForOwner(storage, config, { ...caller, limit: 'exempt' }, {
+        const r = await decideForOwner(storage, config, { ...caller, limit: 'exempt', work: { account, ended: async () => flag.stop } }, {
           state: project(state, run.fields), subject: item.subject,
           ...(run.rule ? { rule: run.rule } : {
             questions: run.questions,
@@ -311,6 +270,8 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
         return;
       } catch (e) {
         const de = e as DecideError & { status?: number; code?: string; details?: { retry_after_ms?: number } };
+        // The run was stopped while the item waited for the calls in flight: nothing was sent, and it stays open.
+        if (de.code === WORK_ENDED) return;
         // A rate limit is a wait, not a failure. Everything else is this item's answer.
         if (de.code === 'RATE_LIMITED' && attempt < MAX_RATE_RETRIES) {
           await new Promise(r => setTimeout(r, Math.min(60_000, de.details?.retry_after_ms ?? 5_000)));
@@ -330,7 +291,7 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
   try {
     await Promise.all(pending.map(item => gate.run(async () => {
       await one(item);
-      if (++sinceSave >= SAVE_EVERY) {
+      if (++sinceSave >= every) {
         sinceSave = 0;
         await keep().catch(err =>
           logger.warn('[decide] run progress save failed; it is saved again at the end', { id: run.id, error: String(err) }));
@@ -341,9 +302,12 @@ async function work(storage: Storage, config: AimeatConfig, caller: DecideCaller
     run.state = 'interrupted';
     logger.error('[decide] run failed', { id: run.id, error: String(err) });
   } finally {
+    // The run is given back after its last save, so a resume does not write between the two.
+    flag.ending = keep().catch(err => {
+      logger.error('[decide] run final save failed', { id: run.id, error: String(err) });
+    });
+    await flag.ending;
     active.delete(run.id);
-    await keep().catch(err =>
-      logger.error('[decide] run final save failed', { id: run.id, error: String(err) }));
   }
 }
 
@@ -437,10 +401,19 @@ export async function startDecideRun(
     counts: { total: items.length, done: 0, failed: 0, pending: items.length },
     cost_usd: 0, principal: caller.principal, app_id: canonicalAiAppId(caller.appId, caller.gaii) ?? null, created_at: now, updated_at: now,
   };
-  await save(storage, caller.gaii, run);
-  await pruneRuns(storage, caller.gaii).catch(err =>
+  await assertRunFits(storage, config, caller.gaii, run);
+  // Claimed before it is stored, so a resume that finds the record finds its worker too.
+  const flag: Working = { stop: false };
+  active.set(run.id, flag);
+  try {
+    await saveRun(storage, caller.gaii, run);
+  } catch (err) {
+    active.delete(run.id);
+    throw err;
+  }
+  await pruneRuns(storage, caller.gaii, caller.principal, id => active.has(id)).catch(err =>
     logger.warn('[decide] run prune failed', { owner: caller.gaii, error: String(err) }));
-  void work(storage, config, caller, run);
+  void work(storage, config, caller, run, flag);
   return run;
 }
 
@@ -452,7 +425,8 @@ export async function getDecideRun(storage: Storage, owner: string, id: string, 
   const rec = await storage.getMemory(owner, decideRunKey(id));
   const run = rec?.value as DecideRun | undefined;
   if (!run || typeof run !== 'object') return null;
-  if (!runVisible(run, viewer)) return null;
+  // A run another same-owner principal started is a private owner record: hidden as the memory route hides it.
+  if (!viewerSees(viewer, run)) return null;
   if (run.state === 'running' && !active.has(id)) run.state = 'interrupted';
   return run;
 }
@@ -474,7 +448,7 @@ export async function listDecideRuns(storage: Storage, owner: string, viewer?: R
   const all = recs
     .map(r => r.value as DecideRun)
     .filter(r => r && typeof r === 'object' && typeof r.id === 'string');
-  const shown = all.filter(r => runVisible(r, viewer));
+  const shown = all.filter(r => viewerSees(viewer, r));
   return {
     runs: shown
       .map(r => ({ ...runSummary(r), state: r.state === 'running' && !active.has(r.id) ? 'interrupted' as const : r.state }))
@@ -490,18 +464,34 @@ export async function listDecideRuns(storage: Storage, owner: string, viewer?: R
 export async function resumeDecideRun(
   storage: Storage, config: AimeatConfig, caller: DecideCaller, id: string,
 ): Promise<DecideRun | null> {
-  const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
-  if (!run) return null;
-  if (active.has(id)) return run;
-  if (run.state === 'done') return run;
-  // A resume starts the work again: counted once, as the start was, before anything is written.
-  await requireAiCallTurnOnNode(config, caller.gaii, caller.limit);
-  // Failed items get another chance too: the reason they failed (money, a key) may be fixed now.
-  for (const [k, r] of Object.entries(run.results)) if (r.error) delete run.results[k];
-  run.state = 'running';
-  await save(storage, caller.gaii, run);
-  void work(storage, config, caller, run);
-  return run;
+  const viewer = runViewerOf(caller);
+  if (!(await getDecideRun(storage, caller.gaii, id, viewer))) return null;
+  // A run that is writing its end is over in a moment, and may then be resumed.
+  await active.get(id)?.ending;
+  // From here to the claim nothing is awaited: of two resumes one works the run.
+  if (active.has(id)) return getDecideRun(storage, caller.gaii, id, viewer);
+  const flag: Working = { stop: false };
+  active.set(id, flag);
+  try {
+    // Read again under the claim: the run as its last worker left it.
+    const run = await getDecideRun(storage, caller.gaii, id, viewer);
+    if (!run || run.state === 'done') {
+      active.delete(id);
+      return run;
+    }
+    // A resume starts the work again: counted once, as the start was, before anything is written.
+    await requireAiCallTurnOnNode(config, caller.gaii, caller.limit);
+    // Failed items get another chance too: the reason they failed (money, a key) may be fixed now.
+    for (const [k, r] of Object.entries(run.results)) if (r.error) delete run.results[k];
+    delete run.stop_reason;
+    run.state = 'running';
+    await saveRun(storage, caller.gaii, run);
+    void work(storage, config, caller, run, flag);
+    return run;
+  } catch (err) {
+    active.delete(id);
+    throw err;
+  }
 }
 
 /**

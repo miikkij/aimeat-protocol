@@ -13,11 +13,13 @@
  *     - how much money it may spend in a day: `commerce.agent-limits`
  *     - which permissions it was seen using, which the offer to narrow `*` is made from: `scope-use.agents`
  *     - the content risk marks of the messages it was sent, which are deleted with it: `contentclass.risk`
+ *     - the decision runs it started: `decide.runs.*`. They stay the owner's, marked as of a removed agent
  *   What it spent today (`commerce.agent-spend`) stays: it is what the money was used for, and the record
  *   starts over at the next day.
  * @structure forgetAgentOwnerRecords(storage, ownerGhii, agent)
  * @usage await forgetAgentOwnerRecords(storage, ownerGhiiOf(agent.gaii), agent);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — The decision runs it started (security review portion 42, F-b9de6a9a78).
  *   v1.4.0 — 2026-12-23 — The marks of its messages: they stayed in the owner's list of marked content with
  *     no message behind them (security review portion 41).
  *   v1.3.0 — 2026-12-22 — The steps have the names of clearing.ts REMOVAL_STEPS (security review portion 31, round 11).
@@ -31,6 +33,7 @@ import { isValidAgentName } from '../../utils/gaii.js';
 import { isObj } from '../ai/provider-common.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 import { forgetToolLimitNotice } from '../crews/tool-limit-notice.js';
+import { forgetRunsOf } from '../decide/run-store.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { flushScopeUse, SCOPE_USE_KEY } from '../scope/use.js';
 import { agentSkillsKey } from '../skill/agent-link-records.js';
@@ -64,5 +67,6 @@ export async function forgetAgentOwnerRecords(
   });
   await step('tool limit notice', () => forgetToolLimitNotice(storage, ownerGhii, agent.name));
   await step('message marks', () => dropPersonRiskPrefix(storage, ownerGhii, `agent-message:${agent.gaii}:`, scope.before));
+  await step('decision runs', () => forgetRunsOf(storage, ownerGhii, agent.gaii, scope.before));
   return left;
 }

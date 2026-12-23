@@ -34,6 +34,8 @@
  * @usage
  *   const rule = await ruleForCaller(storage, caller.gaii, 'send-reply', callerKind(caller));
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A rule is written on the version it was read from, so two edits at once keep the version
+ *     count and an approval never replaces a rule (security review portion 42, F-ea29f067bc).
  *   2026-11-04 — The rule count reads at most MAX_RULES rows (codebase analysis 2026-11-03, item C1).
  *   v1.1.0 — 2026-09-23 — A rule that names a decision provider is refused at write time when the
  *     provider does not exist or cannot carry its questions.
@@ -43,6 +45,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { upsertPrivateRecord } from '../private-record.js';
+import { updateRecord } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { addItem, closeItem, getItem } from '../open-items.js';
 import { logger } from '../../utils/logger.js';
@@ -94,7 +97,7 @@ export async function getRule(storage: Storage, ownerGhii: string, id: string): 
  */
 export async function putRule(
   storage: Storage, config: AimeatConfig, ownerGhii: string, id: string, raw: unknown,
-  meta: { proposedBy?: string } = {},
+  meta: { proposedBy?: string; /** Refuse with RULE_EXISTS when the account has the rule already. */ createOnly?: boolean } = {},
 ): Promise<{ rule: DecisionRule; created: boolean }> {
   const body = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Record<string, unknown>), id } : raw;
   const v = validateRule(body, limitsOf(config));
@@ -112,26 +115,38 @@ export async function putRule(
     }
   }
 
-  const existing = await getRule(storage, ownerGhii, id);
-  // `limit` stops the read at the ceiling: the comparison needs to know only whether there are that many.
-  if (!existing && (await storage.listMemoryMeta(ownerGhii, { prefix: RULE_PREFIX, limit: MAX_RULES })).length >= MAX_RULES) {
-    throw new DecideError('TOO_MANY_RULES', 409, `An account holds at most ${MAX_RULES} decision rules. Delete one you no longer use.`);
-  }
-  const now = new Date().toISOString();
-  const questionsChanged = !!existing && canonicalJson(existing.questions) !== canonicalJson(v.rule.questions);
-  const rule: DecisionRule & { proposedBy?: string } = {
-    spec: 'aimeat.decision-rule/v1',
-    ...v.rule,
-    version: existing ? existing.version + (questionsChanged ? 1 : 0) : 1,
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-    ...((existing as { proposedBy?: string } | null)?.proposedBy ?? meta.proposedBy
-      ? { proposedBy: (existing as { proposedBy?: string } | null)?.proposedBy ?? meta.proposedBy } : {}),
-  };
-  await upsertPrivateRecord(storage, ownerGhii, ruleKey(id), rule, ['decide', 'rule']);
+  const input = v.rule;
+  let created = false;
+  // Written on the version it was read from: the version number counts the changes of the questions, so two
+  // writes at once must not both start from the same one, and an approval must not replace a rule that was
+  // created after it looked (services/record-cas.ts).
+  const rule = await updateRecord<StoredRule | null>(storage, ownerGhii, ruleKey(id), value => asRule(value), async (existing) => {
+    if (existing && meta.createOnly) throw ruleExists(id);
+    // `limit` stops the read at the ceiling: the comparison needs to know only whether there are that many.
+    if (!existing && (await storage.listMemoryMeta(ownerGhii, { prefix: RULE_PREFIX, limit: MAX_RULES })).length >= MAX_RULES) {
+      throw new DecideError('TOO_MANY_RULES', 409, `An account holds at most ${MAX_RULES} decision rules. Delete one you no longer use.`);
+    }
+    created = !existing;
+    const now = new Date().toISOString();
+    const questionsChanged = !!existing && canonicalJson(existing.questions) !== canonicalJson(input.questions);
+    const proposedBy = existing?.proposedBy ?? meta.proposedBy;
+    return {
+      spec: 'aimeat.decision-rule/v1',
+      ...input,
+      version: existing ? existing.version + (questionsChanged ? 1 : 0) : 1,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      ...(proposedBy ? { proposedBy } : {}),
+    };
+  }, { tag: 'decide', tags: ['decide', 'rule'] });
   emitChange('ai-decisions', ownerGhii);
-  return { rule, created: !existing };
+  return { rule: rule as DecisionRule, created };
 }
+
+type StoredRule = DecisionRule & { proposedBy?: string };
+
+const ruleExists = (id: string): DecideError => new DecideError('RULE_EXISTS', 409,
+  `A rule '${id}' was created since this was proposed. Decline the proposal, or delete the rule first.`);
 
 export async function deleteRule(storage: Storage, ownerGhii: string, id: string): Promise<boolean> {
   if (!(await getRule(storage, ownerGhii, id))) return false;
@@ -262,10 +277,8 @@ export async function approveRuleProposal(
 ): Promise<DecisionRule | null> {
   const proposal = await readProposal(storage, ownerGhii, id);
   if (!proposal) return null;
-  if (await getRule(storage, ownerGhii, proposal.rule.id)) {
-    throw new DecideError('RULE_EXISTS', 409, `A rule '${proposal.rule.id}' was created since this was proposed. Decline the proposal, or delete the rule first.`);
-  }
-  const { rule } = await putRule(storage, config, ownerGhii, proposal.rule.id, proposal.rule, { proposedBy: proposal.proposed_by });
+  const { rule } = await putRule(storage, config, ownerGhii, proposal.rule.id, proposal.rule,
+    { proposedBy: proposal.proposed_by, createOnly: true });
   await settle(storage, ownerGhii, proposal);
   return rule;
 }
