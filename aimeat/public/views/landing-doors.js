@@ -20,6 +20,7 @@
  * @structure storeWish · hasStoredWish · wishPath · hasJwt · WishBox · ConnectInvite · BuildHero
  * @usage import { WishBox, ConnectInvite, BuildHero, storeWish, hasStoredWish, wishPath } from './landing-doors.js';
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v1.1.1 — 2026-11-28 — The connect block's note is common.aiWorksWith, the one statement of which
  *     AIs connect; landing.connectWorks is gone.
  *   v1.1.0 — 2026-11-28 — wishPath(): a signed-in person with a waiting wish goes to the chat while it
@@ -112,7 +113,7 @@ export function ConnectInvite({ onNavigate }) {
     <section class="ld-invite">
       <${Collapsible}
         title=${html`
-          <span class="ld-invite-title">${tr('landing.connectTitle', 'Connect the AI you already use')}</span>
+          <span class="ld-invite-title">${tr('landing.connectTitle', 'Connect your AI')}</span>
           <span class="ld-invite-sub">${tr('landing.connectSub', 'Five minutes. After it, you run all of this from your own chat: notes, documents, team knowledge, agents.')}</span>
         `}
         open=${open} onToggle=${() => setOpen(o => !o)}>

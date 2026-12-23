@@ -24,7 +24,7 @@ AIMEAT began at the end of February 2026 as the AI Memory Exchange and Action Tr
 
 ## Three ways to start
 
-### 1. Connect the AI you already use
+### 1. Connect your AI
 
 Add this address to your AI as a connector (some tools call it a custom connector or an MCP server):
 

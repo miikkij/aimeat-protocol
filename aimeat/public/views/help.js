@@ -13,6 +13,7 @@
  *   - AgentHelp — the copyable prompt + the machine-readable entry points (AGENTS.md, llms.txt)
  * @usage import HelpView from '/views/help.js'
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v3.1.0 -- 2026-11-28 -- "For me" opens with the one first step every public page offers,
  *       "Connect the AI you already use" (common.connectAiCta, to /v1/connect-your-ai), and the
  *       getting-started text starts there too. The page's own FI/EN/ES switch is gone: the top bar has
@@ -120,7 +121,7 @@ function HumanHelp({ onAskAi }) {
   return html`
     <div class="hlp-human">
       <div class="hlp-first">
-        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai">${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+        <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai">${tr('common.connectAiCta', 'Connect your AI →')}</a>
       </div>
       <nav class="hlp-toc" aria-label=${tr('help.tocLabel', 'On this page')}>
         ${sections.filter(s => s.id).map(s => html`<a key=${s.id} href=${`#${s.id}`}

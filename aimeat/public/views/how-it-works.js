@@ -9,6 +9,7 @@
  *   it. No protocol terms in body copy.
  * @usage routed at /v1/how-it-works by spa.html
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   2026-12-13 -- The map is drawn again in HTML (Jouni, 2026-12-13): it starts from the person and
  *     the AI they already use (over MCP or a copied prompt) instead of "AI models", shows the node's
  *     four parts with the approval as the person's own setting rather than a gate every step passes,
@@ -175,7 +176,7 @@ export default function HowItWorks({ navigate }) {
         <h1 class="ld-h1">${tr('hiw.title2', 'Your AI gets a memory and a place to work. What it makes stays yours.')}</h1>
         <p class="ld-hero-sub">${tr('hiw.intro2', 'The AI you already use gets a memory here and a place to work for you. Everything it writes and builds stays in your account, even when you change to another AI.')}</p>
         <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai"
-          onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+          onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect your AI →')}</a>
       </section>
 
       <div class="ld-paths">

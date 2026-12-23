@@ -22,6 +22,7 @@
  * @structure ShowroomHero · WallIntro · ShowroomClose · AgentDoor (private)
  * @usage import { ShowroomHero, WallIntro, ShowroomClose } from '/views/landing-showroom.js';
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   2026-12-13 -- The hero shows the product film (landing-film.js) in place of the ribbon-cutting
  *     picture; `picture` still turns it off.
  *   2026-11-28 -- The connect link reads common.connectAiCta, the one name of that action on every
@@ -125,7 +126,7 @@ export function ShowroomHero({ navigate, picture = true }) {
           </p>
           <div class="ld-sh-doors">
             <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('landing.showGetOwn', 'Get your own →')} />
-            <a class="ld-sh-door showroom-door" href="/v1/connect-your-ai" onClick=${go('/v1/connect-your-ai')}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+            <a class="ld-sh-door showroom-door" href="/v1/connect-your-ai" onClick=${go('/v1/connect-your-ai')}>${tr('common.connectAiCta', 'Connect your AI →')}</a>
             ${session ? '' : html`
               <a class="ld-sh-door showroom-door" href="#agent-door" aria-expanded=${agentOpen}
                 onClick=${(e) => { e.preventDefault(); setAgentOpen(o => !o); }}>

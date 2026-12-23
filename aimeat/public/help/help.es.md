@@ -13,7 +13,7 @@ Tu [Inicio](/v1/home) muestra cuatro primeros pasos en Para empezar. Hazlos en e
 4. **Invita a alguien.** Crea un lugar compartido en la [página Lugares compartidos](/v1/profile?tab=organisms) e invita allí a una persona por correo. El paso está hecho cuando se une.
 <!--/store-->
 <!--nostore-->
-Empieza por conectar la IA que ya usas, por ejemplo ChatGPT, Claude o Grok. [Conecta la IA que ya usas](/v1/connect-your-ai): la página muestra cada paso. Después, tu IA ve aquí tu información y trabaja por ti desde tu propio chat.
+Empieza por conectar la IA que ya usas, por ejemplo ChatGPT, Claude o Grok. [Conecta tu IA](/v1/connect-your-ai): la página muestra cada paso. Después, tu IA ve aquí tu información y trabaja por ti desde tu propio chat.
 
 Cuando la conexión funcione, di en una frase lo que quieres conseguir. Escríbela en el chat de tu IA o en tu [Inicio](/v1/home), tu propia página aquí, por ejemplo:
 
@@ -86,7 +86,7 @@ Puedes traer a tu AIMEAT IA y agentes de otros sitios. Usan la misma memoria, lo
 
 **Una IA que ya usas.** Claude, ChatGPT, Grok y Cursor se conectan por MCP. MCP (Model Context Protocol) es un estándar abierto con el que una IA se conecta a otros servicios. Más información en [modelcontextprotocol.io](https://modelcontextprotocol.io) (en inglés). Abre [Conecta tu IA](/v1/profile?tab=mcp) y elige tu IA: la página te muestra los pasos. Al final tu AIMEAT te pregunta qué puede hacer la IA, y tú apruebas la conexión.
 
-**Un agente que funciona en otro sitio**, por ejemplo un bot de Grok o un agente de CrewAI. Las instrucciones están en la [página de Agentes](/v1/profile?tab=agents), en Conecta la IA que ya usas. El agente pide acceso, y la solicitud aparece en la misma página, en Solicitudes de agentes pendientes. Tú la apruebas.
+**Un agente que funciona en otro sitio**, por ejemplo un bot de Grok o un agente de CrewAI. Las instrucciones están en la [página de Agentes](/v1/profile?tab=agents), en Conecta tu IA. El agente pide acceso, y la solicitud aparece en la misma página, en Solicitudes de agentes pendientes. Tú la apruebas.
 
 Al aprobar, eliges qué puede hacer la IA o el agente: Solo lectura, Estándar, Acceso total o A medida. Con acceso total puede hacer en tu AIMEAT casi todo lo que haces tú: escribir en la memoria, crear agentes y aplicaciones, y hacer trabajo por ti. La seguridad de tu cuenta, los secretos, los pagos, lo que compartes y los cambios de permisos siguen siendo tuyos, salvo que los permitas uno a uno en A medida.
 

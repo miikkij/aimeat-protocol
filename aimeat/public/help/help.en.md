@@ -13,7 +13,7 @@ Your [Home](/v1/home) shows four first steps under Getting started. Do them in a
 4. **Invite someone in.** Create a shared place on the [Shared places page](/v1/profile?tab=organisms) and invite a person there by email. The step is done when they join.
 <!--/store-->
 <!--nostore-->
-Start by connecting the AI you already use, such as ChatGPT, Claude or Grok. [Connect the AI you already use](/v1/connect-your-ai): the page shows every step. After that, your AI sees your information here and works for you from your own chat.
+Start by connecting the AI you already use, such as ChatGPT, Claude or Grok. [Connect your AI](/v1/connect-your-ai): the page shows every step. After that, your AI sees your information here and works for you from your own chat.
 
 When the connection works, say in one sentence what you want done. Write it in your AI's chat or on your [Home](/v1/home), your own page here, for example:
 
@@ -86,7 +86,7 @@ You can bring AIs and agents from elsewhere into your AIMEAT. They use the same 
 
 **An AI you already use.** Claude, ChatGPT, Grok and Cursor connect over MCP. MCP (Model Context Protocol) is an open standard that lets an AI connect to other services. Read more at [modelcontextprotocol.io](https://modelcontextprotocol.io). Open [Connect your AI](/v1/profile?tab=mcp) and pick your AI, and the page shows the steps. At the end your AIMEAT asks what the AI may do, and you approve the connection.
 
-**An agent that runs elsewhere**, for example a Grok bot or a CrewAI agent. The instructions are on the [Agents page](/v1/profile?tab=agents), under Connect the AI you already use. The agent asks for access, and the request shows on the same page under Pending Agent Requests. You approve it.
+**An agent that runs elsewhere**, for example a Grok bot or a CrewAI agent. The instructions are on the [Agents page](/v1/profile?tab=agents), under Connect your AI. The agent asks for access, and the request shows on the same page under Pending Agent Requests. You approve it.
 
 When you approve, you choose what the AI or agent may do: Read only, Standard, Full access or Custom. With full access it can do almost everything you can in your AIMEAT: write to memory, make agents and apps, and do work for you. Your account's security, secrets, payments, sharing and changes to permissions stay with you, unless you allow them one by one under Custom.
 

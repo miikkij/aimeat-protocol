@@ -86,3 +86,4 @@ forbidden, and how a row is added or changed. `language-context.md` lists the ot
 | when an agent starts a task it was given | the two values of one setting, said as nouns and never as sentences (2026-12-23) | After approval; Automatically | Hyväksynnän jälkeen; Automaattisesti | Tras la aprobación; Automáticamente |
 | a task that stopped moving, and one the agent refused | one word each (2026-12-23) | Stalled; Declined | Keskeytynyt; Hylätty | Atascada; Rechazada |
 | the steps that take a new agent into use | the onboarding of an agent; *perehdytys* stays for people learning to use AI (2026-12-23) | onboarding | käyttöönotto | alta |
+| the button that starts connecting the person's own AI | one label on every page and in every heading; a sentence may still say *the AI you already use* (2026-12-23) | Connect your AI | Yhdistä tekoälysi | Conecta tu IA |

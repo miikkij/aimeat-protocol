@@ -27,6 +27,7 @@
  * @usage
  *   const verdict = classifyUseCase({ id: 'nis2', title: 'NIS2', answers }, frameworkById('nis2')!.questionnaire);
  * @version-history
+ *   v1.1.2 — 2026-12-23 — The Spanish names of the CRA and the DSA are the official ones (Reglamento de …).
  *   v1.1.1 — 2026-12-23 — The Finnish and Spanish text of the notes, help, options and obligations
  *     (compliance-frameworks-words.ts).
  *   v1.1.0 — 2026-11-19 — The anti-money-laundering regulation (AMLR), at the node and organism
@@ -121,7 +122,7 @@ export const COMPLIANCE_FRAMEWORKS: readonly ComplianceFramework[] = [
     },
   },
   {
-    id: 'cra', name: { fi: 'Kyberkestävyyssäädös (CRA)', en: 'Cyber Resilience Act', es: 'Ley de Ciberresiliencia' },
+    id: 'cra', name: { fi: 'Kyberkestävyyssäädös (CRA)', en: 'Cyber Resilience Act', es: 'Reglamento de Ciberresiliencia' },
     laws: ['Regulation (EU) 2024/2847'], jurisdictions: ['eu'], scopes: ['node', 'organism'],
     questionnaire: {
       version: V, updatedAt: V, note: 'Whether software or hardware the organisation places on the EU market is a product with digital elements, and its class. This node\'s own software is one such product for whoever distributes it commercially.',
@@ -163,7 +164,7 @@ export const COMPLIANCE_FRAMEWORKS: readonly ComplianceFramework[] = [
     },
   },
   {
-    id: 'dsa', name: { fi: 'Digipalvelusäädös (DSA)', en: 'Digital Services Act', es: 'Ley de Servicios Digitales' },
+    id: 'dsa', name: { fi: 'Digipalvelusäädös (DSA)', en: 'Digital Services Act', es: 'Reglamento de Servicios Digitales' },
     laws: ['Regulation (EU) 2022/2065'], jurisdictions: ['eu'], scopes: ['node', 'organism'],
     questionnaire: {
       version: V, updatedAt: V, note: 'Which intermediary service the node or the organism provides.',

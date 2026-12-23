@@ -15,6 +15,7 @@
  * @structure FrameworkWords · FRAMEWORK_WORDS
  * @usage FRAMEWORK_WORDS.nis2.fi.options['q-sector-medium'].annex1
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The Finnish DORA text says finanssiyhteisö everywhere, the word of the regulation.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 
@@ -113,7 +114,7 @@ export const FRAMEWORK_WORDS: Readonly<Record<string, { fi: FrameworkWords; es: 
       note: 'Onko organisaatio finanssiyhteisö tai kolmas osapuoli, joka tarjoaa finanssiyhteisölle tieto- ja viestintätekniikan (TVT) palveluja.',
       obligations: {
         'ict-third-party': [
-          'Sopimusehdot, jotka finanssialan asiakkaan on vaadittava (30 artikla).',
+          'Sopimusehdot, jotka finanssiyhteisön on vaadittava (30 artikla).',
           'Tuki asiakkaan poikkeamaraportoinnille ja testaukselle.',
         ],
         'financial-entity': [

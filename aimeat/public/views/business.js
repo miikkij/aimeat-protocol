@@ -14,6 +14,7 @@
  *   explained on first use.
  * @usage routed at /v1/business by spa.html
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   2026-11-28 - One next step: the hero's loud button is "Connect the AI you already use"
  *     (common.connectAiCta, to /v1/connect-your-ai); "Book a demo", the assessment and pricing are
  *     links. Every case button that opens the contact mailto says the same thing (biz.caseCta), so
@@ -121,7 +122,7 @@ export default function Business({ navigate }) {
           <h1 class="ld-h1">${tr('biz.heroTitle', 'A digital employee that never sleeps')}</h1>
           <p class="ld-hero-sub">${tr('biz.heroSub', 'Scheduled agents fetch, write, report and ship while you do something else. Every step traceable, and what they produce is yours.')}</p>
           <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai"
-            onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+            onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect your AI →')}</a>
           ${CONTACT ? html`<a class="ld-sh-door showroom-door" href=${CONTACT}>${tr('biz.ctaDemo', 'Book a demo →')}</a>` : ''}
         </div>
       </section>

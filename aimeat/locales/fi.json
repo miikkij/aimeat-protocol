@@ -7120,8 +7120,8 @@
           },
           "dora": {
             "not-in-scope": "Ei soveltamisalassa",
-            "ict-third-party": "ICT-palvelun tarjoaja",
-            "financial-entity": "Finanssialan toimija"
+            "ict-third-party": "TVT-palveluntarjoajana oleva kolmas osapuoli",
+            "financial-entity": "Finanssiyhteisö"
           },
           "cra": {
             "not-in-scope": "Ei soveltamisalassa",
@@ -7380,8 +7380,8 @@
             "q-always-in-scope": "Koosta riippumatta: onko se DNS-palvelu, ylätason verkkotunnusrekisteri, hyväksytty luottamuspalvelu tai yleisen viestintäverkon tarjoaja, tai onko viranomainen nimennyt sen?"
           },
           "dora": {
-            "q-financial-entity": "Onko organisaatio finanssialan yhteisö (pankki, maksu- tai sähkörahalaitos, sijoituspalveluyritys, vakuutusyhtiö, kryptopalvelujen tarjoaja, rahastonhoitaja)?",
-            "q-ict-to-financial": "Tarjoaako se tieto- ja viestintätekniikan palveluja, myös tämän asennuksen, finanssialan yhteisölle?"
+            "q-financial-entity": "Onko organisaatio finanssiyhteisö (pankki, maksu- tai sähkörahalaitos, sijoituspalveluyritys, vakuutusyhtiö, kryptopalvelujen tarjoaja, rahastonhoitaja)?",
+            "q-ict-to-financial": "Tarjoaako se tieto- ja viestintätekniikan (TVT) palveluja, myös tämän asennuksen, finanssiyhteisölle?"
           },
           "cra": {
             "q-places-product": "Saattaako organisaatio ohjelmistoja tai laitteita EU:n markkinoille osana kaupallista toimintaa?",
@@ -10518,7 +10518,7 @@
     "error": "Virhe",
     "copyPrompt": "Kopioi kehote",
     "copyForAi": "Kopioi kehote tekoälyllesi",
-    "connectAiCta": "Yhdistä tekoäly, jota jo käytät →",
+    "connectAiCta": "Yhdistä tekoälysi →",
     "aiWorksWith": "MCP-yhteydellä yhdistyvät Claude Pro -tasolla tai ylemmällä, maksullinen ChatGPT ja maksullinen Grok sekä Claude Code, Cursor, VS Code ja Codex CLI. Vain kopioidulla kehotteella toimivat Gemini, Microsoft 365 Copilot ja muut keskustelutekoälyt, joissa ei ole MCP-yhteyttä. Silloin liität kehotteen keskusteluun ja tuot vastauksen takaisin tänne.",
     "copyLink": "Kopioi linkki",
     "copyUrl": "Kopioi URL",
@@ -16916,7 +16916,7 @@
   "appcat.appdata.outside": "Sovelluksella on vielä {files} ({bytes}) henkilökohtaisessa tallennustilassa, oman tilansa ulkopuolella. Sano tekoälyllesi: \"Siirrä sovelluksen {app} sisältö sen omaan tilaan.\"",
   "appcat.msc.title": "Microservices Central",
   "appcat.msc.term": "Tietoa Microservices Centralista",
-  "appcat.msc.lead": "Tämä sovellus käyttää Microservices Centralia. Se on erillinen palvelin, jossa sovellukset toimivat omissa osoitteissaan ja palvelut säilyttävät tietonsa. Tämä palvelin ei ota siihen yhteyttä: selaimesi avaa sovelluksen, ja sovellus saa nimesi tai tallennusalueen vain, jos sallit sen.",
+  "appcat.msc.lead": "Tämä sovellus käyttää Microservices Centralia. Se on erillinen palvelin, jossa sovellukset toimivat omissa osoitteissaan ja palvelut säilyttävät tietonsa. Selaimesi avaa sovelluksen, ja sovellus saa nimesi tai tallennusalueen vain, jos sallit sen. Tämä palvelin ottaa yhteyden Centraliin vain sovelluksen puolesta: kun sovelluksen laajennus kutsuu siellä olevaa palvelua ja kun palvelin lukee palvelun roolit. Yhteydessä käytetään laajennuksen avainta.",
   "appcat.msc.shownTitle": "Sovellukset",
   "appcat.msc.storage": "Tallennusalue",
   "appcat.msc.record": "Jokaisen käyttäjän tallennusalue on hänen oma yksityinen muistitietueensa: {key}.",
@@ -19903,7 +19903,7 @@
     "cfgDesc_extensions_max_api_calls": "API-kutsujen enimmäismäärä laajennuksen suoritusta kohden.",
     "cfgDesc_extensions_max_code_size_kb": "Laajennuksen koodin kokoraja (kt).",
     "cfgDesc_extensions_zip_max_files": "Määrittää, montako tiedostoa yhdessä laajennuksen tai cortex-moduulin ZIP-paketissa saa olla manifesti mukaan lukien. Suurempi paketti hylätään. Muutos koskee seuraavaa lähetystä.",
-    "cfgDesc_extensions_microservices_central_url": "Microservices Central -palvelun osoite, jota tämä palvelin tarjoaa käyttäjilleen. Kun sovelluksen palvelinpuolen työ kasvaa liian suureksi laajennukselle tai käyttäjällä on muualla tehty kokonainen sovellus, sovelluskehityksen ohje ohjaa rakentajan sinne. Tyhjä: osoitetta ei ole. Tämä palvelin ei itse ota yhteyttä siihen.",
+    "cfgDesc_extensions_microservices_central_url": "Microservices Central -palvelun osoite, jota tämä palvelin tarjoaa käyttäjilleen. Kun sovelluksen palvelinpuolen työ kasvaa liian suureksi laajennukselle tai käyttäjällä on muualla tehty kokonainen sovellus, sovelluskehityksen ohje ohjaa rakentajan sinne. Tyhjä: osoitetta ei ole. Tämä palvelin ottaa yhteyden Centraliin vain sellaisen sovelluksen puolesta, jonka laajennuksella on siihen avain.",
     "cfgDesc_extensions_max_installed": "Asennettujen laajennusten enimmäismäärä.",
     "cfgDesc_extensions_install_role": "Määrittää, kuka asentaa laajennuksia ja muuttaa niiden koodia. operator: vain operaattorin tili ja sen agentit. owner: jokainen tilin haltija sekä agentti, jolle omistaja on antanut asennusluvan.",
     "cfgDesc_extensions_max_per_owner": "Laajennusten enimmäismäärä omistajaa kohden.",
@@ -25289,7 +25289,7 @@
     "wallSortNewest": "Viimeksi päivitetyt",
     "wallSortPopular": "Eniten avatut",
     "wallShowAll": "Näytä loput {n} sovellusta",
-    "connectTitle": "Yhdistä tekoäly, jota jo käytät",
+    "connectTitle": "Yhdistä tekoälysi",
     "connectSub": "Viisi minuuttia. Sen jälkeen käytät kaikkea tätä omasta chatistasi: muistiinpanot, dokumentit, tiimin tieto, agentit.",
     "connectLoop1": "Lisää AIMEATisi konnektoriksi tekoälytyökaluusi",
     "connectLoop2": "Aja yksi kehote, joka todistaa, että yhteys toimii",
@@ -29534,7 +29534,7 @@
           "node": "Tässä AIMEATissa",
           "nodeHint": "Mitään ei asenneta. Käyttää omaa tekoälyavaintasi."
         },
-        "machineResult": "Agentti toimii omalla tietokoneellasi. Yhdistin on pieni ohjelma, joka pitää yhden yhteyden auki tietokoneeltasi AIMEATiisi, ja agenttisi toimivat sen sisällä. Asenna se kerran näillä kahdella komennolla ja pidä tietokone päällä, kun agentit tekevät työtä.",
+        "machineResult": "Agentti toimii omalla tietokoneellasi. Yhdistin on pieni ohjelma, joka pitää yhden yhteyden auki tietokoneeltasi AIMEATiisi, ja agenttisi saavat työnsä sen kautta. Asenna se kerran näillä kahdella komennolla ja pidä tietokone päällä, kun agentit tekevät työtä.",
         "machineDoor": "Luo agentti",
         "nodeResult": "Ajastettu tekoälytyö tässä AIMEATissa. Se toimii täällä omalla tekoälyavaimellasi, joten et asenna mitään ja tietokoneesi voi olla kiinni. Jokainen ajo tekee yhden kehotteen asettamanasi aikana.",
         "noTunnel": "Tämä palvelin ei vielä ota tietokoneita vastaan. Palvelun ylläpitäjän pitää ottaa tietokoneyhteydet käyttöön ja käynnistää palvelin uudelleen. Pyydä sitä ylläpitäjältä. Sen jälkeen lisäät tietokoneesi tällä sivulla.",
@@ -31231,7 +31231,7 @@
       "usageAiLeftOf": "jäljellä, myönnetty saldo",
       "usageAiSpent": "Tekoälysaldo on käytetty. Voit jatkaa kahdella tavalla:",
       "usageAiOwnKeyCta": "Tuo oma OpenRouter-avain",
-      "usageAiConnectCta": "Yhdistä tekoäly, josta jo maksat"
+      "usageAiConnectCta": "Yhdistä tekoälysi"
     },
     "mcpConnected": "MCP yhdistetty",
     "aiConnected": "Tekoälysi on yhdistetty",
@@ -38532,7 +38532,7 @@
         "microservices_central_url": {
           "title": "Microservices Centralin osoite",
           "short": "Central, jota tämä palvelin tarjoaa kaikille palveluihin ja sovelluksiin, jotka eivät sovi tänne. Tyhjä: ei mitään.",
-          "what": "Kun sovelluksen palvelinpuolen työ kasvaa liian suureksi laajennukselle tai käyttäjällä on muualla tehty kokonainen sovellus, sitä rakentava tekoäly ehdottaa Microservices Centralia. Kun annat osoitteen tähän, jokaiselle tämän palvelimen käyttäjälle tarjotaan tätä Centralia, ellei hän ole nimennyt omaansa. Tekoäly ottaa yhteyden Centraliin käyttäjän omalla avaimella, jonka Centralin ylläpitäjä hyväksyy. Tämä palvelin ei itse ota yhteyttä Centraliin eikä säilytä sen avainta. Jos kenttä on tyhjä, tekoäly ei tarjoa Centralia ja kertoo, että operaattori voi nimetä sellaisen.",
+          "what": "Kun sovelluksen palvelinpuolen työ kasvaa liian suureksi laajennukselle tai käyttäjällä on muualla tehty kokonainen sovellus, sitä rakentava tekoäly ehdottaa Microservices Centralia. Kun annat osoitteen tähän, jokaiselle tämän palvelimen käyttäjälle tarjotaan tätä Centralia, ellei hän ole nimennyt omaansa. Tekoäly ottaa yhteyden Centraliin käyttäjän omalla avaimella, jonka Centralin ylläpitäjä hyväksyy. Tällä palvelimella ei ole omaa avainta Centraliin. Se ottaa yhteyden vain sovelluksen puolesta: kun sovelluksen laajennus kutsuu siellä olevaa palvelua ja kun palvelin lukee palvelun roolit. Yhteydessä käytetään laajennuksen avainta. Jos kenttä on tyhjä, tekoäly ei tarjoa Centralia ja kertoo, että operaattori voi nimetä sellaisen.",
           "range": "http- tai https-osoite ilman käyttäjätunnusta tai salasanaa, enintään 300 merkkiä, tai tyhjä.",
           "ex1": "https://msc.example.org: tämän palvelimen käyttäjät rakentavat siellä palveluja ja julkaisevat sovelluksia. Centralin ylläpitäjä hyväksyy jokaisen käyttäjän pääsyn.",
           "tip": "Nimeä Central vain, kun sen ylläpitäjät ovat suostuneet ottamaan käyttäjiä tältä palvelimelta. Muu tällä palvelimella ei muutu."
@@ -45739,7 +45739,10 @@
   "seeded.package.company-brain.part.app-brain.html": "Yrityksen muisti",
   "seeded.package.business-starter.title": "Business starter: pienyrityksen perustiedot (esimerkki)",
   "seeded.package.business-starter.summary": "Oma paikka pienen yrityksen perustiedoille: kuka olet, mitä myyt ja mihin hintaan ja ketkä ovat asiakkaitasi. Paikassa on valmiina esimerkkirivejä, ja tekoälysi korvaa ne omilla tiedoillasi.",
-  "seeded.package.business-starter.description": "Esimerkki paketista, joka tuo mukanaan yhteisen paikan ja työtilan. Asennus luo sinulle paikan nimeltä \"My business\" ja siihen yhden työtilan: yrityksesi tiedot, palvelut ja hinnat, asiakkaat ja tilan muistiinpanoille. Jokaisessa listassa on valmiina muutama esimerkkirivi. Sano tekoälyllesi: \"Täytä omat tietoni paikkaan, jonka Business starter -paketti teki.\" Tekoälysi kysyy tiedot ja kirjoittaa ne esimerkkien tilalle.",
+  "seeded.package.business-starter.description": "Esimerkki paketista, joka tuo mukanaan yhteisen paikan ja työtilan. Asennus luo sinulle paikan nimeltä \"Oma yritykseni\" ja siihen yhden työtilan: yrityksesi tiedot, palvelut ja hinnat, asiakkaat ja tilan muistiinpanoille. Jokaisessa listassa on valmiina muutama esimerkkirivi. Sano tekoälyllesi: \"Täytä omat tietoni paikkaan, jonka Business starter -paketti teki.\" Tekoälysi kysyy tiedot ja kirjoittaa ne esimerkkien tilalle.",
+  "seeded.package.business-starter.sheet.outcome": "Yksi paikka, josta tekoälysi löytää yrityksesi perustiedot: omat tietosi, palvelut ja hinnat sekä asiakkaat.",
+  "seeded.package.business-starter.sheet.prompt.1": "Täytä omat tietoni paikkaan, jonka Business starter -paketti teki.",
+  "seeded.package.business-starter.sheet.prompt.2": "Paljonko perushuolto maksaa?",
   "seeded.package.business-starter.part.install-bundle": "Asennuksen sisältö",
   "seeded.package.aimeat-functions.title": "Tekoälyfunktiot",
   "seeded.package.aimeat-functions.summary": "Kymmenen tekoälyfunktiota arjen toistuviin töihin: tiivistä, poimi kentät, luokittele, käännä, pisteytä kriteerien mukaan, pseudonymisoi, vertaa kahta tekstiä, luonnostele vastaus, tarkista selkeä kieli ja tarkista, onko tekoälyllä tehty työ valmis kollegalle. Jokainen ottaa vastaan sovitut tiedot ja vastaa aina samassa muodossa, joten tekoälysi, agenttisi, sovelluksesi ja työnkulkusi voivat käyttää sitä nimellä.",

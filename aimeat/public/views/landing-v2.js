@@ -21,6 +21,7 @@
  * @structure Hero2 · Steps2 · WishBox2 · TenSeconds · LinuxLine · Close2
  * @usage import { Hero2, TenSeconds, LinuxLine, Close2 } from '/views/landing-v2.js';
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v1.7.0 - 2026-12-13 - The hero shows the product film (landing-film.js) in place of the
  *     ribbon-cutting picture; `picture` still turns it off.
  *   v1.6.0 - 2026-11-28 - The connect action has one name on every public page (common.connectAiCta,
@@ -64,7 +65,7 @@ import { HeroFilm } from '/views/landing-film.js';
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 // The one name of the action that connects the visitor's AI, and the one statement of which AIs
 // connect: the same keys every public page reads (common.connectAiCta, common.aiWorksWith).
-const CONNECT_AI = 'Connect the AI you already use →';
+const CONNECT_AI = 'Connect your AI →';
 const AI_WORKS_WITH = 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.';
 
 const hasJwt = () => {

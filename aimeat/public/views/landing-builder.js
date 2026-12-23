@@ -22,6 +22,7 @@
  *   OtherAi · BuildAppPrompt · BuildInvite
  * @usage import { BuildInvite } from './landing-builder.js';
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v2.3.1 — 2026-12-20 — The prompt preview, a box that scrolls, takes the keyboard focus and is a
  *     named region, so a keyboard can scroll it (WCAG 2.1.1).
  *   v2.3.0 — 2026-11-28 — The connect button reads common.connectAiCta ("Connect the AI you already
@@ -211,7 +212,7 @@ function BuildAppPrompt({ numbered = true }) {
       ${first ? html`<div class="ld-gen-step">
         <${StepHead} n=${1} numbered=${numbered}>${tr('landing.genConnectStep', 'Connect your AI')}<//>
         <p class="ld-gen-hint">${tr('landing.genConnectHint', 'Claude, ChatGPT and many other AIs connect to this server. You do it once, and after that your AI builds, publishes and fixes your apps.')}</p>
-        <a class="btn-outline ld-gen-action" href="/v1/connect-your-ai">${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+        <a class="btn-outline ld-gen-action" href="/v1/connect-your-ai">${tr('common.connectAiCta', 'Connect your AI →')}</a>
       </div>` : ''}
 
       <div class="ld-gen-step">

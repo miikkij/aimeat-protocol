@@ -13,7 +13,7 @@ Sinä päätät, kuka näkee mitä ja mitä tekoäly saa tehdä, ja näet, mitä
 4. **Kutsu joku mukaan.** Perusta yhteinen paikka [Yhteiset paikat -sivulla](/v1/profile?tab=organisms) ja kutsu sinne ihminen sähköpostilla. Askel on tehty, kun hän liittyy.
 <!--/store-->
 <!--nostore-->
-Aloita kytkemällä tekoäly, jota jo käytät, esimerkiksi ChatGPT, Claude tai Grok. [Kytke tekoäly, jota jo käytät](/v1/connect-your-ai): sivu näyttää jokaisen vaiheen. Sen jälkeen tekoälysi näkee täällä olevat tietosi ja tekee työtä puolestasi omasta chatistasi.
+Aloita yhdistämällä tekoäly, jota jo käytät, esimerkiksi ChatGPT, Claude tai Grok. [Yhdistä tekoälysi](/v1/connect-your-ai): sivu näyttää jokaisen vaiheen. Sen jälkeen tekoälysi näkee täällä olevat tietosi ja tekee työtä puolestasi omasta chatistasi.
 
 Kun yhteys toimii, kerro yhdellä lauseella, mitä haluat saada tehdyksi. Kirjoita lause tekoälysi chatiin tai [Kotiin](/v1/home), joka on oma sivusi täällä, esimerkiksi:
 
@@ -86,7 +86,7 @@ Voit tuoda AIMEATiisi tekoälyjä ja agentteja muualta. Ne käyttävät samaa mu
 
 **Tekoäly, jota jo käytät.** Claude, ChatGPT, Grok ja Cursor yhdistyvät MCP:llä. MCP (Model Context Protocol) on avoin standardi, jolla tekoäly saa yhteyden muihin palveluihin. Lue lisää: [modelcontextprotocol.io](https://modelcontextprotocol.io) (englanniksi). Avaa [Yhdistä tekoälysi](/v1/profile?tab=mcp) ja valitse tekoälysi, niin sivu näyttää vaiheet. Lopuksi AIMEATisi kysyy, mitä tekoäly saa tehdä, ja sinä hyväksyt yhteyden.
 
-**Agentti, joka toimii muualla**, esimerkiksi Grok-botti tai CrewAI-agentti. Ohjeet ovat [Agentit-sivulla](/v1/profile?tab=agents) kohdassa Liitä tekoäly, jota jo käytät. Agentti pyytää pääsyä, ja pyyntö näkyy samalla sivulla kohdassa Odottavat agenttipyynnöt. Sinä hyväksyt sen.
+**Agentti, joka toimii muualla**, esimerkiksi Grok-botti tai CrewAI-agentti. Ohjeet ovat [Agentit-sivulla](/v1/profile?tab=agents) kohdassa Yhdistä tekoälysi. Agentti pyytää pääsyä, ja pyyntö näkyy samalla sivulla kohdassa Odottavat agenttipyynnöt. Sinä hyväksyt sen.
 
 Kun hyväksyt, valitset, mitä tekoäly tai agentti saa tehdä: Vain luku, Vakio, Täysi pääsy tai Mukautettu. Täydellä pääsyllä se voi tehdä AIMEATissasi lähes kaiken, mitä sinäkin: kirjoittaa muistiin, tehdä agentteja ja sovelluksia ja hoitaa töitä puolestasi. Tilisi turvallisuus, salaisuudet, maksut, jakaminen ja lupien muuttaminen jäävät sinulle, ellet salli niitä erikseen kohdassa Mukautettu.
 

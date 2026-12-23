@@ -17,6 +17,7 @@
  * @structure aiRegionNotice(config, locale)
  * @usage vars.aiRegionNotice = aiRegionNotice(config, locale)
  * @version-history
+ *   v1.3.1 — 2026-12-23 — One Spanish verb follows the word the product uses (agrega).
  *   v1.3.0 — 2026-12-16 — ai.privacy_demo_notice: a demonstration server's paragraph says the model and
  *     its provider can change and a server of one's own can use any provider or the EU region.
  *   v1.2.1 — 2026-11-01 — The paragraph also names the model that reads pictures, when it is another one.
@@ -124,7 +125,7 @@ const WORDS: Record<Lang, Words> = {
     tail: 'Sea cual sea la región, OpenRouter guarda los registros de cuenta, facturación y seguridad en Estados Unidos. Esa transferencia, y toda solicitud procesada fuera del EEE, se basa en las cláusulas contractuales tipo de la UE del acuerdo de tratamiento de datos de OpenRouter. Cada respuesta registra dónde se procesó.',
     or: 'o',
     euOnly: 'Este servidor se configuró para usar la IA solo en la UE. Por eso aquí no funcionan el dictado por voz, la lectura en voz alta, la generación de imágenes, las incrustaciones ni los modelos gratuitos: la región de la UE no ofrece ninguno de ellos.',
-    own: 'Este servidor no tiene una clave de IA compartida. Cada persona añade su propia clave de OpenRouter en sus ajustes de IA y la usa según su propio acuerdo con OpenRouter, Inc., una empresa de Estados Unidos. Tú eliges en tus ajustes de IA dónde se procesan tus solicitudes.',
+    own: 'Este servidor no tiene una clave de IA compartida. Cada persona agrega su propia clave de OpenRouter en sus ajustes de IA y la usa según su propio acuerdo con OpenRouter, Inc., una empresa de Estados Unidos. Tú eliges en tus ajustes de IA dónde se procesan tus solicitudes.',
     model: 'El chat y los agentes usan el modelo {model}, salvo que elijas otro en tus ajustes de IA.',
     picture: 'Las imágenes las lee el modelo {model}.',
     demo: 'Este servidor es un servidor de demostración. El modelo y su proveedor pueden cambiar. En un servidor propio puedes usar cualquier otro proveedor o la región de la UE.',

@@ -19,6 +19,7 @@
  * @structure default export BuildStory({ navigate })
  * @usage routed at /v1/how-an-app-builds by spa.html; listed in routes/portal.ts spaRoutes
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v1.3.0 -- 2026-11-28 -- One numbered list on the page: the four steps. The builder at the end
  *     draws no line of steps and no numbers of its own (BuildInvite numbered=false), and the
  *     headline says "No coding needed." where it said no connector was needed next to a step that
@@ -148,7 +149,7 @@ export default function BuildStory({ navigate }) {
             <div class="bs-door bs-door--coral">
               <span class="bs-door-title">${tr('story.b3ByAi', 'By your AI')}</span>
               <span class="bs-door-text">${tr('landing.genStep3Mcp', 'If the AI you pasted the prompt into is connected to AIMEAT over MCP, it can publish the app for you, with no file to move by hand.')} ${tr('story.b3Connect', 'Connecting takes five minutes and is the better choice for everything after this.')}</span>
-              <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot bs-door-btn" href="/v1/connect-your-ai" onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
+              <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot bs-door-btn" href="/v1/connect-your-ai" onClick=${(e) => { e.preventDefault(); navigate('/v1/connect-your-ai'); }}>${tr('common.connectAiCta', 'Connect your AI →')}</a>
             </div>
             <div class="bs-door bs-door--ink">
               <span class="bs-door-title">${tr('story.b3ByHand', 'By hand')}</span>

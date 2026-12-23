@@ -123,3 +123,4 @@ forbidden, and how a row is added or changed. `language-context.md` lists the ot
 | the value a setting has until somebody changes it | an adjective that agrees, and "de forma predeterminada" as the adverb; never *por defecto* (2026-12-23) | default | oletus | predeterminado |
 | when something that runs on a clock runs | the thing is *ajastus*, its times are *aikataulu*; how often a living document or a status view refreshes is *päivitysväli*, never *tahti* (2026-12-23) | schedule; cadence | ajastus, aikataulu; päivitysväli | programación, horario; ritmo |
 | what makes an automation start | (2026-12-23) | trigger | käynnistin | desencadenador |
+| the documents a seller sends | written in the language of the seller's country (`services/finance/seller-language.ts`), never the reader's (2026-12-23) | invoice; credit note; quote; payment reminder | lasku; hyvityslasku; tarjous; maksumuistutus | factura; nota de crédito; cotización; recordatorio de pago |

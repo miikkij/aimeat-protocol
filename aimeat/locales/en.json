@@ -6981,7 +6981,7 @@
           },
           "dora": {
             "not-in-scope": "Not in scope",
-            "ict-third-party": "ICT service provider",
+            "ict-third-party": "ICT third-party service provider",
             "financial-entity": "Financial entity"
           },
           "cra": {
@@ -9739,7 +9739,7 @@
     "error": "Error",
     "copyPrompt": "Copy prompt",
     "copyForAi": "Copy the prompt for your AI",
-    "connectAiCta": "Connect the AI you already use →",
+    "connectAiCta": "Connect your AI →",
     "aiWorksWith": "Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.",
     "copyLink": "Copy link",
     "copyUrl": "Copy URL",
@@ -16137,7 +16137,7 @@
   "appcat.appdata.outside": "{files} ({bytes}) of this app are still in personal storage, outside its own space. Say to your AI: \"Move the content of {app} into its own space.\"",
   "appcat.msc.title": "Microservices Central",
   "appcat.msc.term": "About Microservices Central",
-  "appcat.msc.lead": "This app uses a Microservices Central, a separate server where applications run at addresses of their own and services keep their data. This server never connects to it: your browser opens the application, and the application gets your name or a storage area only when you allow it.",
+  "appcat.msc.lead": "This app uses a Microservices Central, a separate server where applications run at addresses of their own and services keep their data. Your browser opens the application, and the application gets your name or a storage area only when you allow it. This server contacts the Central only for the app: when its extension calls a service there, and to read which roles the service has. It uses the key the extension holds.",
   "appcat.msc.shownTitle": "Applications",
   "appcat.msc.storage": "Storage area",
   "appcat.msc.record": "Each person's storage for it is a private memory record of their own: {key}.",
@@ -19124,7 +19124,7 @@
     "cfgDesc_extensions_max_api_calls": "Max API calls per extension execution",
     "cfgDesc_extensions_max_code_size_kb": "Max code size per extension (KB)",
     "cfgDesc_extensions_zip_max_files": "Sets how many files one extension or cortex ZIP may hold, its manifest included. A larger ZIP is refused. Applies to the next upload.",
-    "cfgDesc_extensions_microservices_central_url": "The address of a Microservices Central that this server offers its people. When an app's server-side work outgrows an extension, or a person has a whole application made elsewhere, the app-building guidance points the builder there. Empty: none. This server never connects to it.",
+    "cfgDesc_extensions_microservices_central_url": "The address of a Microservices Central that this server offers its people. When an app's server-side work outgrows an extension, or a person has a whole application made elsewhere, the app-building guidance points the builder there. Empty: none. This server contacts a Central only for an app whose extension holds a key for it.",
     "cfgDesc_extensions_max_installed": "Max installed extensions",
     "cfgDesc_extensions_install_role": "Sets who installs extensions and changes their code. operator: only the operator's account, its agents included. owner: every account holder, and an agent its owner allowed to install.",
     "cfgDesc_extensions_max_per_owner": "Max extensions per owner",
@@ -24360,7 +24360,7 @@
     "wallSortNewest": "Recently updated",
     "wallSortPopular": "Most opened",
     "wallShowAll": "Show the other {n} apps",
-    "connectTitle": "Connect the AI you already use",
+    "connectTitle": "Connect your AI",
     "connectSub": "Five minutes. After it, you run all of this from your own chat: notes, documents, team knowledge, agents.",
     "connectLoop1": "Add your AIMEAT as a connector in your AI tool",
     "connectLoop2": "Run one prompt that proves the connection works",
@@ -28601,7 +28601,7 @@
           "node": "On this AIMEAT",
           "nodeHint": "Nothing to install. Uses your own AI key."
         },
-        "machineResult": "A worker on your computer. The connector is a small program that keeps one connection open from your computer to your AIMEAT, and your agents run inside it. Install it once with these two commands, then keep the computer on while the agents work.",
+        "machineResult": "A worker on your computer. The connector is a small program that keeps one connection open from your computer to your AIMEAT, and your agents get their work through it. Install it once with these two commands, then keep the computer on while the agents work.",
         "machineDoor": "Make an agent",
         "nodeResult": "A scheduled AI job on this AIMEAT. It runs here with your own AI key, so you install nothing and your computer can be off. Each run does one prompt, at the times you set.",
         "noTunnel": "This server does not take computers yet. The people who run it must turn on computer connections and restart the server. Ask them to do it, and then add your computer here.",
@@ -30302,7 +30302,7 @@
       "usageAiLeftOf": "left of",
       "usageAiSpent": "The AI allowance is used up. You can continue in two ways:",
       "usageAiOwnKeyCta": "Bring your own OpenRouter key",
-      "usageAiConnectCta": "Connect the AI you already pay for"
+      "usageAiConnectCta": "Connect your AI"
     },
     "mcpConnected": "MCP connected",
     "aiConnected": "Your AI is connected",
@@ -37597,7 +37597,7 @@
         "microservices_central_url": {
           "title": "Microservices Central Address",
           "short": "The Central this server offers everybody for services and applications that do not fit here. Empty: none.",
-          "what": "When an app's server-side work outgrows an extension, or a person has a whole application made elsewhere, the AI building it suggests a Microservices Central. With an address here, every person on this server is offered that Central, unless they named one of their own. The AI then connects to it with the person's own key, which an admin of that Central approves. This server never connects to the Central and holds no key for it. Empty: the AI offers no Central, and says that the operator can name one.",
+          "what": "When an app's server-side work outgrows an extension, or a person has a whole application made elsewhere, the AI building it suggests a Microservices Central. With an address here, every person on this server is offered that Central, unless they named one of their own. The AI then connects to it with the person's own key, which an admin of that Central approves. This server has no key of its own for the Central. It contacts one only for an app: when the app's extension calls a service there, and to read which roles the service has, with the key the extension holds. Empty: the AI offers no Central, and says that the operator can name one.",
           "range": "An http or https address without a user name or password, at most 300 characters, or empty.",
           "ex1": "https://msc.example.org: people here build services and publish applications there, and an admin of that Central approves each person's access.",
           "tip": "Name a Central only when its admins have agreed to take people from this server. Nothing else changes on this server."
@@ -44804,6 +44804,9 @@
   "seeded.package.business-starter.title": "Business starter (example)",
   "seeded.package.business-starter.summary": "A place of your own for the basics of a small business: who you are, what you sell and at what price, and who your customers are. It arrives with example rows, and your AI replaces them with your own details.",
   "seeded.package.business-starter.description": "An example of a package that brings a shared place and a workspace. Installing it makes a place you own, \"My business\", with one workspace: your business details, your services and prices, your customers, and a space for notes. Each list arrives with a few example rows. Say to your AI \"Fill in my own details in the place the Business starter package made\", and it asks you for them and puts them where the examples are.",
+  "seeded.package.business-starter.sheet.outcome": "One place where your AI finds the basics of your business: your details, your services and prices, and your customers.",
+  "seeded.package.business-starter.sheet.prompt.1": "Fill in my own details in the place the Business starter package made.",
+  "seeded.package.business-starter.sheet.prompt.2": "What do I charge for a basic service?",
   "seeded.package.business-starter.part.install-bundle": "What the install makes",
   "seeded.package.aimeat-functions.title": "AI functions",
   "seeded.package.aimeat-functions.summary": "Ten AI functions people repeat every day: summarise, extract fields, classify, translate, score against criteria, pseudonymise, compare two texts, draft a reply, check plain language, and tell whether AI-made work is ready for a colleague. Each one takes a fixed input and always answers in the same shape, so your AI, your agents, your apps and your workflows call it by name.",

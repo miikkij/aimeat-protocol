@@ -25,6 +25,7 @@
  * @structure parseAppPath · exampleInput · prompts · ToolRow · SkillRow · default export UseWithAi
  * @usage routed at /v1/use-with-ai/<owner>/<file> by spa.html; served by routes/portal.ts
  * @version-history
+ *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   2026-12-16 -- The listing is read with the session when there is one: the node describes an app
  *     opened to signed-in people or to one organism only to the readers its audience admits.
  *   v1.3.0 -- 2026-11-28 -- Which AIs connect is said once, in the words every public page uses
@@ -289,7 +290,7 @@ export default function UseWithAi({ navigate }) {
           <div class="ld-sh-box poster-aside">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')}</div>
           <div class="cs-door-actions">
             ${signedIn
-              ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${signIn('signin')}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>`
+              ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${signIn('signin')}>${tr('common.connectAiCta', 'Connect your AI →')}</a>`
               : html`
                 <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/portal" onClick=${signIn('register')}>${tr('useWithAi.create', 'Create your account →')}</a>
                 <a class="ld-sh-door showroom-door" href="/v1/portal" onClick=${signIn('signin')}>${tr('useWithAi.signIn', 'Sign in →')}</a>`}
