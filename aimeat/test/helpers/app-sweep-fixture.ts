@@ -27,6 +27,9 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.7.0 — 2026-12-23 — Two stores join, and attachApp opens each app once to fill them: the open
+ *     count, removed, and the monthly visit counts, kept. The visit counts are written up to ten
+ *     seconds after an open, so the sweep met them only when the machine was slow.
  *   v1.6.0 — 2026-12-12 — The store "the feedback", removed, and "the feedback threads", kept: the Messages
  *     threads feedback travelled in stay with the people in them (services/app/feedback.ts).
  *   v1.5.0 — 2026-12-08 — The store "the legal hold", kept: an erasure holds the records a law asks to keep.
@@ -139,7 +142,9 @@ export const STORES: Store[] = [
     { name: 'the own addresses', table: 'appdomain', fate: 'removed', fixture: true },
     // The app's stable id (storage AppIdentity), given at its first save; the sweep's last step deletes it.
     { name: 'the stable id', table: 'appidentity', fate: 'removed', fixture: true },
+    { name: 'the open count', table: 'appdownload', fate: 'removed', fixture: true },
     // Kept on purpose.
+    { name: 'the monthly visit counts', table: 'memory', key: () => /^signals\.visibility\.month\./, fate: 'kept', why: 'the owner\'s own totals over every app and page, with no visitor in them; a month goes after thirteen months, and all of them with the account', fixture: true },
     { name: 'the audit log', table: 'memory', key: under(a => `audit.apps.${a.file}`), fate: 'kept', why: 'audit information stays unless the owner sets a limit (ruling 2026-10-01)' },
     { name: 'the grants people gave', table: 'appgrant', fate: 'kept', why: 'revoked, never removed: the proof of the consent given', fixture: true },
     { name: 'the site change log', table: 'sitechangelog', fate: 'kept', why: 'the record of the delete itself' },
@@ -276,6 +281,7 @@ export async function attachApp(kit: SweepKit, owner: SweepOwner, other: SweepOw
     const p = (s: string) => `/v1/apps/${O.name}/${a.file}${s}`;
     const pub = await json(base, '/v1/apps', { method: 'POST', headers: auth(O.token), body: JSON.stringify({ filename: a.file, name: `Sweep ${letter}`, description: 'delete sweep e2e', content: page(`Sweep ${letter}`) }) });
     assert(pub.status === 201, `publish ${a.file}: ${show(pub)}`);
+    await countOneOpen(base, storage, O, a);
     // Feedback is off until the owner turns it on, and the feedback step below needs it on.
     const fbOn = await json(base, `/v1/apps/${a.file}`, { method: 'PATCH', headers: auth(O.token), body: JSON.stringify({ marks: { feedback: 'hidden' } }) });
     assert(fbOn.status === 200, `feedback on ${a.file}: ${show(fbOn)}`);
@@ -340,6 +346,26 @@ export async function attachApp(kit: SweepKit, owner: SweepOwner, other: SweepOw
         record: { spec: 'aimeat.app-domain/v1', domain: `sweep-${letter}-${stamp}.example.com`.toLowerCase(), owner: O.name, filename: a.file },
         createdAt: now, updatedAt: now, version: 1,
     });
+}
+
+/**
+ * Open the app once and wait until its open count and the owner's monthly visit counts name it. The
+ * node keeps a visit in memory for up to ten seconds, and the visibility report writes what is
+ * waiting before it reads, so the record is there on a fast machine and on a slow one. Both counts
+ * are written without holding the page's answer, which is why they are read until they are there.
+ */
+async function countOneOpen(base: string, storage: Storage, owner: SweepOwner, a: AppNames): Promise<void> {
+    const open = await fetch(`${base}/v1/apps/${owner.name}/${a.file}`, { headers: auth(owner.token) });
+    assert(open.status === 200, `${a.file} opens: ${open.status}`);
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+        const report = await json(base, '/v1/visibility/report', { headers: auth(owner.token) });
+        const paths = (report.body?.data?.top_paths ?? []) as Array<{ target: string }>;
+        const opens = await storage.getAppDownloads(owner.ghii, a.file);
+        if (opens > 0 && paths.some(p => p.target === a.file)) return;
+        assert(Date.now() < deadline, `the counts name ${a.file}: ${opens} open(s), ${show(report)}`);
+        await new Promise(r => setTimeout(r, 100));
+    }
 }
 
 /** `person`'s AI settings name every app of `apps` in one record each. */

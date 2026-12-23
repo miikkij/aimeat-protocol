@@ -19,6 +19,8 @@
  *   Each refusal is followed by a read that shows nothing changed; each write is read back.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-owner-acts
  * @version-history
+ *   2026-12-23 — The second notice is waited for: the helper returned at the first one found, and the
+ *     test was red when the node wrote the second one a moment later.
  *   2026-12-17 — Initial (security review portion 24, fix agent FYD).
  */
 import { BASE, assert, expectRefusal, finish, json as harnessJson, test, type JsonResponse } from './helpers/harness.js';
@@ -69,15 +71,18 @@ const appPath = (file: string, sub = '') => `/v1/apps/${alice.name}/${file}${sub
 const versionCount = async (file: string) => ((await json(appPath(file, 'versions'), { token: alice.token })).body?.data?.versions ?? []).length as number;
 const spec = (file: string) => json(appPath(file, 'design-spec'), { method: 'PUT', token: alice.token, body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nA shop.\n' }) });
 
-/** Alice's notices of one type naming one app; the notice is written after the publish answers, so it is waited for. */
-async function noticesAbout(type: string, file: string): Promise<any[]> {
-    for (let i = 0; i < 20; i++) {
+/**
+ * Alice's notices of one type naming one app, read until there are `count` of them. The notice is
+ * written after the publish answers, so an earlier notice says nothing about the one waited for.
+ */
+async function noticesAbout(type: string, file: string, count: number): Promise<any[]> {
+    const deadline = Date.now() + 15_000;
+    for (;;) {
         const n = await json('/v1/notifications?limit=50', { token: alice.token });
         const items = ((n.body?.data?.notifications ?? n.body?.data?.items ?? []) as any[]).filter(x => x.type === type && JSON.stringify(x).includes(file));
-        if (items.length) return items;
+        if (items.length >= count || Date.now() > deadline) return items;
         await new Promise(r => setTimeout(r, 100));
     }
-    return [];
 }
 
 console.log('\n=== APP OWNER ACTS E2E (portion 23 decisions a, d, e) ===\n');
@@ -125,7 +130,7 @@ await test('a: a builder\'s update without the data map, the skill and the face 
     assert(Array.isArray(owes?.items) && owes.items.includes('data_map') && owes.items.includes('bound_skill') && owes.items.includes('agent_face') && owes.owner_notified === true,
         `the answer names what only the owner writes: ${short(owes)}`);
     assert(await versionCount(SHOP) === 2, 'the owner\'s app has the builder\'s version');
-    const told = await noticesAbout('app_owes_owner_items', SHOP);
+    const told = await noticesAbout('app_owes_owner_items', SHOP, 1);
     assert(told.length === 1, `alice has one notice: ${short(told)}`);
 });
 
@@ -133,7 +138,8 @@ await test('a (MCP): a builder\'s agent publishes the same way, and the owner is
     const r = await callTool(bobSession, 'aimeat_app_publish', { owner: alice.name, filename: SHOP, name: `Owner acts ${SHOP}`, description: `An owner-acts fixture ${stamp}.`, content: page(SHOP, 'third'), roadmap: 'The page says third.' });
     assert(!r.isError, `bob's agent publishes: ${r.text.slice(0, 300)}`);
     assert(await versionCount(SHOP) === 3, 'the owner\'s app has the agent\'s version');
-    assert((await noticesAbout('app_owes_owner_items', SHOP)).length === 2, 'alice has a second notice');
+    const told = await noticesAbout('app_owes_owner_items', SHOP, 2);
+    assert(told.length === 2, `alice has a second notice: ${short(told)}`);
 });
 
 await test('a: a builder is still refused for the design spec, which a builder writes, and nothing is stored', async () => {

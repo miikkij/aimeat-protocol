@@ -33,6 +33,9 @@
  *     beneficiary's share agreement: receipts and bookkeeping for sales already made.
  *   - Usage calls and their roll-ups: the metering ledger. Visits fold after thirteen months by the
  *     retention job (core:usage-visit-retention).
+ *   - The owner's monthly visit counts, `signals.visibility.month.<month>`: one record per month with
+ *     the totals of every app and page of the owner, and no visitor in it. It names the app until the
+ *     month is thirteen months old, and goes with the account (services/visibility/visibility-counter.ts).
  *   - The revoked grants: a grant is revoked, never removed (storage/repositories/app-grant.repository.ts),
  *     and the row is the proof of the consent the person gave, and when.
  *   - Sent app invitations (the invitations table): the record of a mail the node sent in the
@@ -57,6 +60,7 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-23 — Comment only: WHAT STAYS names the owner's monthly visit counts.
  *   2026-12-20 — Step 'msc roles': the app's roles in Central services go with the app (services/app/msc-roles/).
  *   2026-12-20 — Step 'owner records' also deletes the app's error record (services/app/error-reports.ts).
  *   2026-12-17 — Step 'platform records' reaches the legacy segment of every namespace the shared list

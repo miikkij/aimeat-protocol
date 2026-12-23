@@ -21,11 +21,12 @@
  *   released for reuse, so the erasure holds it for nobody: the next holder of the name must not get
  *   the origin, and what visitors kept in their browsers there, back.
  *
- *   WHAT AN ERASURE KEEPS differs from what an app delete keeps in three stores: the design spec,
- *   the roadmap and the app's audit log are the author's records, and an erased author's go with the
- *   account. The rest of the kept stores are kept for the same reasons (STORES says each one).
+ *   WHAT AN ERASURE KEEPS differs from what an app delete keeps in four stores: the design spec,
+ *   the roadmap, the app's audit log and the monthly visit counts are the author's records, and an
+ *   erased author's go with the account. The rest of the kept stores are kept for the same reasons (STORES says each one).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-erasure-apps
  * @version-history
+ *   v1.5.0 — 2026-12-23 — The monthly visit counts are in the fixture, and must go with the account.
  *   v1.4.0 — 2026-12-22 — An address the operator chose for B becomes a publisher's address (Jouni,
  *     2026-12-22); the 2026-11-20 test held the earlier behaviour.
  *   v1.3.0 — 2026-12-08 — The erasure chooses delete for both apps: they have other users, and with no
@@ -54,10 +55,11 @@ const setupOwner = (label: string) => registerSweepOwner(BASE, NODE_ID, label);
 
 /**
  * The stores an erasure keeps on purpose: the ones STORES keeps on an app delete, less the author's
- * own records (the design spec, the roadmap and the audit log), which go with the erased account.
+ * own records (the design spec, the roadmap, the audit log and the monthly visit counts), which go
+ * with the erased account.
  */
 const ERASURE_KEPT = new Set(STORES
-    .filter(s => s.fate === 'kept' && !['the design spec', 'the roadmap', 'the audit log'].includes(s.name))
+    .filter(s => s.fate === 'kept' && !['the design spec', 'the roadmap', 'the audit log', 'the monthly visit counts'].includes(s.name))
     .map(s => s.name));
 
 const provider = (process.env.AIMEAT_DB ?? 'memory') as StorageProvider;
