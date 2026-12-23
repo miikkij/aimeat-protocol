@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:282c6721b66ccd422bedc359"
+      "digest": "sha256:ccc6ab78e22c41e9802a86d8"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-16",
@@ -335,7 +335,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:ecd2837c067985d5d3dc8e6a"
+      "digest": "sha256:599b11fa46560a1aad87952e"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -699,7 +699,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "4c250f3db2dd4201",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "22c6095d2ba2362e",
+      "aimeat/security/process-local-baseline.json": "f0573b9385901dbb",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
