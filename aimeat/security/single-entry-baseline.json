@@ -539,9 +539,9 @@
         "count": 1,
         "why": "The claims of a token being minted, not a caller. The role list stays literal so this mint can be diffed against the other mints (security.md: a role is granted, never inherited at mint time)."
       },
-      "src/services/workflow/fresh-clear.ts": {
+      "src/services/workflow/step-authority.ts": {
         "count": 1,
-        "why": "The actor of a run an AI function started in its owner's name: the owner's account with only the words the owner gave the function (run.principal.scopes). No session exists, and the agent role is what makes those words count."
+        "why": "listedRights, moved from fresh-clear.ts: the actor of a run an AI function started in its owner's name: the owner's account with only the words the owner gave the function (run.principal.scopes). No session exists, and the agent role is what makes those words count."
       }
     },
     "request-caller-built": {

@@ -43,7 +43,8 @@
  * @version-history
  *   v1.5.0 — 2026-12-23 — askFirst: the run's principal and its account are asked before each judge call too, and a
  *     dispatch asks for ai:use when the workflow's checks spend it, and for the read of a loop's `while`
- *     (security review portion 39, F-52b550b562, F-7ceb6034d2).
+ *     (security review portion 39, F-52b550b562, F-7ceb6034d2). A refused run skips a step that waits for its doer
+ *     and a fan-out's open branches too (join-rule.ts closeOpenSteps, coherence C1).
  *   v1.4.0 — 2026-12-21 — waits(): a run deleted since it was read or saved dispatches no step (an erasure
  *     during a step's success check no longer sends the next step to the erased account's agent).
  *   v1.3.0 — 2026-12-12 — A run of an AI function in its owner's name is asked again with the words the owner gave the function (AI functions phase 3).
@@ -65,6 +66,7 @@ import { saverOfDef, saverAuthority, openInFlightRefusal, type SaverNow, type Tr
 import type { WorkflowDef, WorkflowRun, WorkflowSaver, WorkflowStep } from '../../models/workflow-schemas.js';
 import { setFailure } from './step-outcome.js';
 import { runIsGone } from './run-store.js';
+import { closeOpenSteps } from './join-rule.js';
 import { judgedStep } from './cost-guards.js';
 import type { SignalEvalCtx } from './signal-eval.js';
 
@@ -98,13 +100,7 @@ function stoppedReason(stepId: string, name: string, missing: string[], gone: bo
  * a call or a task still running finds its step no longer waiting and ends there.
  */
 function endRefused(run: WorkflowRun, principal: WorkflowSaver, now: SaverNow, missing: string[], stepId: string, nowIso: string): void {
-  for (const rs of Object.values(run.steps)) {
-    if (rs.state === 'pending' || rs.state === 'dispatched' || rs.state === 'waiting-human') {
-      rs.state = 'skipped';
-      rs.endedAt = nowIso;
-      rs.notBefore = undefined;
-    }
-  }
+  closeOpenSteps(run, nowIso);
   run.status = 'refused';
   run.endedAt = nowIso;
   run.reason = stoppedReason(stepId, now.name, missing, now.gone);

@@ -53,7 +53,8 @@ export interface SeedRun {
 export function workflowUnit(over: { storage?: Storage; config?: Partial<AimeatConfig> } = {}) {
   const storage = over.storage ?? new SqliteStorage(':memory:');
   const config = { nodeId: NODE, ...over.config } as AimeatConfig;
-  const owner = `alice@${NODE}`;
+  // `config.nodeId` other than NODE: a test that names an agent by its identity needs a whole node id, with a hyphen.
+  const owner = `alice@${config.nodeId}`;
   const engine = new WorkflowEngine(config, storage);
   const signalsOf = (s: WorkflowStep): ResolvedStepSignals => {
     const key = s.action && 'result_to_key' in s.action ? (s.action.result_to_key as string | undefined) : undefined;
@@ -87,7 +88,7 @@ export function workflowUnit(over: { storage?: Storage; config?: Partial<AimeatC
         mode: 'full-live', keyPrefix: '', status: 'waiting-step', steps, startedAt: at, ...o.run,
       } as WorkflowRun;
       await saveRun(storage, who, run);
-      await reconcileActiveRun(storage, NODE, who, run);
+      await reconcileActiveRun(storage, config.nodeId, who, run);
       return run;
     },
     read: async (runId = 'r1', workflowId = 'wf', who = owner): Promise<WorkflowRun> => (await readRun(storage, who, workflowId, runId))!,

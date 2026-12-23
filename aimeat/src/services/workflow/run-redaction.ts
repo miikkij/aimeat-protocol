@@ -16,9 +16,12 @@
  *   value of one of the owner's records, and an llm leaf's `reason` can quote what the model read.
  *   A caller that does not read the owner's records as the owner (services/owner/scope-read.ts) gets
  *   those values withheld, and keeps every step's green or red state.
- * @structure shownRun(run) · withoutObservedValues(run)
+ * @structure shownRun(run) · withoutObservedValues(run, opts)
  * @usage return shownRun(rec.value as WorkflowRun);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — withoutObservedValues takes the note a withheld value reads as and the steps it is for,
+ *     so the label's pass (run-served.ts) serves a step whose list is hidden the same way; the keys of the lists
+ *     above a child run are withheld (security review portion 39, coherence C4).
  *   v1.4.0 — 2026-12-23 — The fields come from one list (run-holds.ts): what a step's `when` read is redacted as
  *     its other checks are, and withoutObservedValues also withholds a person's answer, why an earlier answer was
  *     refused, the fingerprint of the content a review question is about, a loop's output fingerprints, and the
@@ -73,42 +76,49 @@ export const WITHHELD_NOT_AS_OWNER = 'withheld: this session does not read the o
  * and the verdict fields the page draws green or red from; only what was READ out of the record is
  * removed, because that is the record's content and not the run's outcome.
  */
-function withoutLeafValues(observed: unknown): unknown {
-    if (Array.isArray(observed)) return observed.map(withoutLeafValues);
+function withoutLeafValues(observed: unknown, note: string): unknown {
+    if (Array.isArray(observed)) return observed.map(o => withoutLeafValues(o, note));
     if (!observed || typeof observed !== 'object') return observed;
     const leaf = observed as Record<string, unknown>;
     const out: Record<string, unknown> = {};
-    for (const [field, value] of Object.entries(leaf)) out[field] = withoutLeafValues(value);
+    for (const [field, value] of Object.entries(leaf)) out[field] = withoutLeafValues(value, note);
     if (typeof leaf.key === 'string') {
-        if ('value' in out) { out.value = null; out.withheld = WITHHELD_NOT_AS_OWNER; }
-        if ('reason' in out) { out.reason = WITHHELD_NOT_AS_OWNER; out.withheld = WITHHELD_NOT_AS_OWNER; }
+        if ('value' in out) { out.value = null; out.withheld = note; }
+        if ('reason' in out) { out.reason = note; out.withheld = note; }
     }
     return out;
 }
 
 /**
- * A run as a door may serve it to a caller that does not read the owner's records as the owner: the
- * steps, their states and their keys, without the values the signals read out of the records.
+ * A run as a route or a tool may serve it to a caller that does not read the owner's records as the owner:
+ * the steps, their states and their keys, without the values the signals read out of the records.
+ * `opts.note` is what a withheld value reads as. `opts.only` names the steps this is done for (the ones
+ * whose list a label hides, run-served.ts); every other step, the variables and the loops stay as they are.
  */
-export function withoutObservedValues(run: WorkflowRun): WorkflowRun {
-    const out = mapObservations(run, withoutLeafValues);
+export function withoutObservedValues(run: WorkflowRun, opts: { note?: string; only?: ReadonlySet<string> } = {}): WorkflowRun {
+    const { note = WITHHELD_NOT_AS_OWNER, only } = opts;
+    const out = mapObservations(run, o => withoutLeafValues(o, note), only);
     if (!out || typeof out !== 'object' || !out.steps || typeof out.steps !== 'object') return out;
-    const items = itemVars(run);
+    const items = only ? new Set<string>() : itemVars(run);
     // A failure's message can quote what the step's work read or wrote (a schema refusal, a provider's
     // answer), so it goes as an observed value does; its code and time stay.
     for (const [id, step] of Object.entries(out.steps)) {
-        if (step?.failure) out.steps[id] = { ...step, failure: { ...step.failure, message: WITHHELD_NOT_AS_OWNER } };
-        if (step?.human) out.steps[id] = { ...out.steps[id]!, human: withoutAnswer(run, id, step.human, items) };
+        if (only && !only.has(id)) continue;
+        if (step?.failure) out.steps[id] = { ...step, failure: { ...step.failure, message: note } };
+        if (step?.human) out.steps[id] = { ...out.steps[id]!, human: withoutAnswer(run, id, step.human, items, note) };
         // A fan-out step's items were read out of a record, and a branch's failure can quote it. The keys
         // its branches read and wrote hold the items too, so they are served as their templates. The keys
         // of a child run started for an item hold the item the same way.
         const s = out.steps[id];
-        if (s?.branches?.length || (s && items.size)) out.steps[id] = withoutItemKeys(run, id, s, items);
+        if (s?.branches?.length || (s && items.size)) out.steps[id] = withoutItemKeys(run, id, s, items, note);
         if (s?.branches?.length) {
-            out.steps[id] = { ...out.steps[id]!, branches: s.branches.map(b => ({ ...b, value: WITHHELD_NOT_AS_OWNER, ...(b.failure ? { failure: { ...b.failure, message: WITHHELD_NOT_AS_OWNER } } : {}) })) };
+            out.steps[id] = { ...out.steps[id]!, branches: s.branches.map(b => ({ ...b, value: note, ...(b.failure ? { failure: { ...b.failure, message: note } } : {}) })) };
         }
     }
-    if (items.size) out.vars = { ...run.vars, ...Object.fromEntries([...items].map(name => [name, WITHHELD_NOT_AS_OWNER])) };
+    if (only) return out;
+    if (items.size) out.vars = { ...run.vars, ...Object.fromEntries([...items].map(name => [name, note])) };
+    // The key of a list above can itself be completed with an item of a list above that.
+    if (run.parent?.lists?.length) out.parent = { ...run.parent, lists: [] };
     // An unkeyed sha256 of an output confirms a guessed value, as the run log's fingerprint does.
     if (run.loops) out.loops = Object.fromEntries(Object.entries(run.loops).map(([id, l]) => [id, l?.prints ? without(l, 'prints') : l]));
     return out;
@@ -141,18 +151,18 @@ function varsWithout(run: WorkflowRun, hidden: Set<string>): Record<string, stri
  * why an earlier answer was refused, which quotes it. The question stays; one whose text holds a list's
  * item is served with the variable's name in its place.
  */
-function withoutAnswer(run: WorkflowRun, id: string, h: NonNullable<WorkflowRunStep['human']>, items: Set<string>): NonNullable<WorkflowRunStep['human']> {
+function withoutAnswer(run: WorkflowRun, id: string, h: NonNullable<WorkflowRunStep['human']>, items: Set<string>, note: string): NonNullable<WorkflowRunStep['human']> {
     const a = run.defSnapshot?.steps?.find(s => s.id === id)?.action;
     // A question the node itself put on the step (a loop's limit, the cost cap) is made of no variable.
     const own = a?.kind === 'human-input' && !h.loop && !h.cost;
     return {
         ...h,
         ...(items.size && own ? { question: { ...h.question, prompt: template(a.question.prompt, varsWithout(run, items)) } } : {}),
-        ...(h.answer ? { answer: { ...without(h.answer, 'other'), picks: [], pick: WITHHELD_NOT_AS_OWNER } } : {}),
-        ...(h.previousFailure ? { previousFailure: WITHHELD_NOT_AS_OWNER } : {}),
+        ...(h.answer ? { answer: { ...without(h.answer, 'other'), picks: [], pick: note } } : {}),
+        ...(h.previousFailure ? { previousFailure: note } : {}),
         // An unkeyed sha256 of the reviewed content confirms a guessed value, and the key can hold the item.
         ...(h.reviews ? { reviews: {
-            ...h.reviews, hash: h.reviews.hash && WITHHELD_NOT_AS_OWNER,
+            ...h.reviews, hash: h.reviews.hash && note,
             ...(items.size && own && a.reviews_key ? { key: (run.keyPrefix ?? '') + template(a.reviews_key, varsWithout(run, items)) } : {}),
         } } : {}),
     };
@@ -170,7 +180,7 @@ function templatesIn(value: unknown): string[] {
  * template, with the run's variables in and the item's variables as `{<name>}` (security review of L4,
  * F4). Any other key that holds an item is withheld.
  */
-function withoutItemKeys(run: WorkflowRun, id: string, rs: WorkflowRunStep, hidden: Set<string>): WorkflowRunStep {
+function withoutItemKeys(run: WorkflowRun, id: string, rs: WorkflowRunStep, hidden: Set<string>, note: string): WorkflowRunStep {
     const step = run.defSnapshot?.steps?.find(s => s.id === id);
     const fe = step?.for_each;
     const branches = fe ? rs.branches ?? [] : [];
@@ -186,7 +196,7 @@ function withoutItemKeys(run: WorkflowRun, id: string, rs: WorkflowRunStep, hidd
         }
     }
     const values = [...branches.map(b => b.value), ...[...hidden].map(name => vars[name] ?? '')].filter(v => v.length > 0);
-    const serve = (k: string): string => finished.get(k) ?? (values.some(v => k.includes(v)) ? WITHHELD_NOT_AS_OWNER : k);
+    const serve = (k: string): string => finished.get(k) ?? (values.some(v => k.includes(v)) ? note : k);
     const observedKeys = (node: unknown): unknown => {
         if (Array.isArray(node)) return node.map(observedKeys);
         if (!node || typeof node !== 'object') return node;
@@ -198,12 +208,12 @@ function withoutItemKeys(run: WorkflowRun, id: string, rs: WorkflowRunStep, hidd
     return out;
 }
 
-/** Apply one observation rewrite to every field of every step that holds what a check read (run-holds.ts). */
-function mapObservations(run: WorkflowRun, rewrite: (observed: unknown) => unknown): WorkflowRun {
+/** Apply one observation rewrite to every field of every step (or of the steps in `only`) that holds what a check read (run-holds.ts). */
+function mapObservations(run: WorkflowRun, rewrite: (observed: unknown) => unknown, only?: ReadonlySet<string>): WorkflowRun {
     if (!run || typeof run !== 'object' || !run.steps || typeof run.steps !== 'object') return run;
     const steps: WorkflowRun['steps'] = {};
     for (const [id, step] of Object.entries(run.steps)) {
-        if (!step || typeof step !== 'object') { steps[id] = step; continue; }
+        if (!step || typeof step !== 'object' || (only && !only.has(id))) { steps[id] = step; continue; }
         const next = { ...step };
         for (const f of OBSERVED_FIELDS) if (step[f] !== undefined) next[f] = rewrite(step[f]);
         steps[id] = next;

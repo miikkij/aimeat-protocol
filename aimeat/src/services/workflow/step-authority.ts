@@ -18,11 +18,13 @@
  *   (trigger-authority.ts).
  * @structure WORKFLOW_AUTHORITY_VERSION · STEP_KIND_SCOPES · stepKindScopes(kind, authority) · LLM_SCOPES ·
  *   MEMORY_READ_SCOPES · READ_AS_OWNER_SCOPES · WorkflowCaller · ownerInPerson(caller) · saverFromCaller(caller, ownerGhii) ·
- *   missingFreshScopes(caller) · missingStepScopes(def, caller, mode) · stepScopeRefusal(missing)
+ *   listedRights(words) · functionListNote(word, baseUrl) · missingFreshScopes(caller) · missingStepScopes(def, caller, mode) · stepScopeRefusal(missing)
  * @usage
  *   const missing = missingStepScopes(def, caller, 'full');
  *   if (missing.length > 0) return stepScopeRefusal(missing);   // 403 SCOPE_DENIED, the words named
  * @version-history
+ *   v1.11.0 — 2026-12-23 — listedRights: what an AI function's run in its owner's name may do; functionListNote: where the word
+ *     its list lacks is added (coherence review, portion 39, C2).
  *   v1.10.0 — 2026-12-23 — `fresh` costs memory:delete (and memory:write-as-owner, for all but an app) when it
  *     deletes a key no step writes; `for_each.from_key` and a loop's `while` cost the read of a record
  *     (security review portion 39, F-540bfd58ab, F-7ceb6034d2).
@@ -181,6 +183,25 @@ export function saverFromCaller(caller: WorkflowCaller, ownerGhii: string): Work
     if (caller.roles.includes('app')) return { kind: 'app', id: caller.appGrant ?? caller.principal ?? '' };
     if (caller.roles.includes('ecosystem')) return { kind: 'ecosystem', id: caller.principal ?? '' };
     return { kind: 'agent', id: caller.principal ?? '' };
+}
+
+/**
+ * The rights of a run in the owner's name with a list of words: an agent's, holding only those words. The
+ * one place that says so, for a step's write (step-write.ts), a `fresh` delete (fresh-clear.ts) and an
+ * extension step's reads (extension/system-run.ts).
+ */
+export function listedRights(words: readonly string[]): { roles: string[]; scopes: string[] } {
+    return { roles: ['agent'], scopes: [...words] };
+}
+
+/**
+ * What a refusal adds for a run in the owner's name with a list of words (an AI function's `runAs:
+ * owner`): the word the list lacks, when one word decides it, and the page where the function's owner
+ * changes the list.
+ */
+export function functionListNote(word: string | null, baseUrl: string | undefined): string {
+    return "This run acts in your name for an AI function, with only the permissions on the function's list (runAs.ownerScopes). "
+        + `${word ? `To allow this, add "${word}" to the list` : 'The list is'} at ${(baseUrl ?? '').replace(/\/$/, '')}/v1/profile?tab=capabilities.`;
 }
 
 /**

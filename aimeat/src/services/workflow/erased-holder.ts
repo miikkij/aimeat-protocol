@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What an erased account leaves in the workflow engine outside its own keyspace. Its
  *   definitions, runs and run logs go with the keyspace and the run rows (services/owner/erasure.ts);
- *   two things do not:
+ *   three things do not:
  *     - THE NODE'S LISTS. Records of system@<node> name every holder: the events that wait for a run to
  *       end with what they carried, the two trigger indexes, the open runs, the installed workspace
  *       workflows, the drafts and the refused triggers. The name is released for reuse, so an entry
@@ -14,13 +14,21 @@
  *       row means no limit, so such a child went on with nothing to hold it to the limit and nobody to
  *       read its result. It is cancelled, as the engine cancels every child nothing waits for
  *       (engine-child.ts orphanChildren), and its own children with it.
- * @structure forgetWorkflowHolder(storage, nodeId, ownerGhii) · cancelRunsWithoutParent(storage, nodeId, ownerGhii)
+ *     - THE QUESTIONS PUT TO THE PERSON. An open run of a workspace workflow another member holds names
+ *       who may answer its waiting questions, and each save writes the node's list of open runs from
+ *       those names. The name is taken out of the run itself, under the run's lock.
+ * @structure forgetWorkflowHolder(storage, nodeId, ownerGhii) · forgetAskedInOpenRuns(storage, nodeId, ownerGhii, line)
+ *   · cancelRunsWithoutParent(storage, nodeId, ownerGhii)
  * @usage n += await forgetWorkflowHolder(storage, nodeId, ghii);      // erasure-shared-records.ts
+ *   await forgetAskedInOpenRuns(storage, nodeId, ghii, line);         // erasure-sweeps.ts, after the commit
  *   await cancelRunsWithoutParent(storage, nodeId, ghii);             // erasure-sweeps.ts, after the commit
  * @version-history
+ *   v1.1.0 — 2026-12-23 — forgetAskedInOpenRuns: a run's next save put the erased name back into the list of
+ *     open runs (security review portion 39, change prover round 1).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 39, F-3af283db3b).
  */
 import type { Storage } from '../../storage/interface.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { forgetWaitingEventsOf } from './engine-coalesce.js';
 import { forgetHolderInIndexes, readActiveRuns } from './lifecycle.js';
@@ -34,6 +42,25 @@ export async function forgetWorkflowHolder(storage: Storage, nodeId: string, own
   n += await forgetTeamHolder(storage, nodeId, ownerGhii);
   if (await forgetWaitingEventsOf(storage, nodeId, ownerGhii)) n++;
   if (await forgetRefusalsOf(storage, nodeId, ownerGhii)) n++;
+  return n;
+}
+
+/**
+ * Take an erased account's name out of the waiting questions of every open run another member holds,
+ * child runs included: each is in the list of open runs by itself. Every run of a workspace workflow is
+ * read, since the list no longer says which of them asked the person (forgetHolderInIndexes). Called
+ * after the erasure has committed, when no question can be put to the account any more; `line` keeps the
+ * questions of an account that took the name since. Answers how many runs named the person.
+ */
+export async function forgetAskedInOpenRuns(storage: Storage, nodeId: string, ownerGhii: string, line: string): Promise<number> {
+  const engine = nodeContext().workflow;
+  if (!engine) return 0;
+  const name = localAccountName(ownerGhii);
+  let n = 0;
+  for (const open of await readActiveRuns(storage, nodeId)) {
+    if (!open.asks || open.ownerGhii === ownerGhii) continue;
+    if (await engine.forgetAsked(open.ownerGhii, open.workflowId, open.runId, name, line)) n++;
+  }
   return n;
 }
 

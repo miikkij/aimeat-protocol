@@ -22,6 +22,8 @@
  * @structure clearRunOutputs(deps, ownerGhii, run)
  * @usage if (run.defSnapshot.fresh) await clearRunOutputs(deps, ownerGhii, run);   // engine.ts startRun, once
  * @version-history
+ *   v1.0.1 -- 2026-12-23 -- An AI function's run deletes as stepWriter answers, with no rule of its own here;
+ *     runActor is renamed clearingActor (coherence review, portion 39, C2 and remark 4).
  *   v1.0.0 -- 2026-12-23 -- Moved from engine-steps.ts clearRunOutputs, with the permission of each delete.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -43,13 +45,11 @@ interface Deps { storage: Storage; config: AimeatConfig }
 /** Who a delete is made as. */
 interface Actor { principal: string; roles: string[]; scopes: string[] }
 
-/** The run's principal, with the permissions it holds now; `person` is the owner in person. */
-async function runActor(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<Actor & { person: boolean }> {
+/** Who the run deletes as: the writer of its steps' answers (step-write.ts); `person` is the owner in person. */
+async function clearingActor(storage: Storage, ownerGhii: string, run: WorkflowRun): Promise<Actor & { person: boolean }> {
   const p = run.principal;
-  // An AI function in its owner's name: the owner's account with only the words the owner gave it.
-  if (p?.kind === 'owner' && p.scopes) return { principal: ownerGhii, roles: ['agent'], scopes: [...p.scopes], person: false };
   const w = await stepWriter(storage, ownerGhii, run);
-  return { principal: w.principal, roles: w.roles, scopes: w.scopes, person: !p || p.kind === 'owner' };
+  return { principal: w.principal, roles: w.roles, scopes: w.scopes, person: !p || (p.kind === 'owner' && !p.scopes) };
 }
 
 /** Each key the workflow produces, with the agents whose offer declares it (none for a key the author or a step names). */
@@ -81,7 +81,7 @@ export async function clearRunOutputs(deps: Deps, ownerGhii: string, run: Workfl
   if (produced.size === 0) return;
   const { storage, config } = deps;
   const ownerName = localAccountName(ownerGhii);
-  const actor = await runActor(storage, ownerGhii, run);
+  const actor = await clearingActor(storage, ownerGhii, run);
   // The start asked these words already; a run that lost one since clears only what its steps produce.
   const whole = actor.person || missingFreshScopes(actor).length === 0;
   const written = new Set(run.defSnapshot.steps.map(stepOutputKey).filter((k): k is string => !!k));

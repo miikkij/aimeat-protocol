@@ -32,6 +32,8 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-23 — The run log is served by the reader's classification labels, as the run is (security review portion
+ *     39, coherence C4).
  *   2026-12-23 — run-as-owner starts the definition that was compared (trigger-authority.ts; security review
  *     portion 39, F-871db78284).
  *   2026-12-09 — Integrity and measurement (landing L6): GET /:id/check answers { ok, findings, graph } (integrity-check.ts);
@@ -793,7 +795,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const id = idOf(req);
     const runId = req.params.runId as string;
     const num = (v: unknown): number | undefined => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : undefined);
-    const log = await readRunLog(storage, ownerGhiiOf(req), id, runId, { limit: num(req.query.limit), offset: num(req.query.offset), asOwner: readsOwnerRecords(req) });
+    const log = await readRunLog(storage, ownerGhiiOf(req), id, runId, { limit: num(req.query.limit), offset: num(req.query.offset), asOwner: readsOwnerRecords(req), reader: readerFor({ storage, config }, req.auth) });
     if (!log) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Run "${runId}" not found`)); return; }
     res.json(success(config.nodeId, log, [
       { description: 'The run', method: 'GET', url: at(req, `/runs/${runId}`) },

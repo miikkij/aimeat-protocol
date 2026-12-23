@@ -8,6 +8,7 @@
  *   portion 39).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-call-bound.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- A sandbox run's prompt record is counted (coherence C5).
  *   v1.0.0 -- 2026-12-23 -- Initial.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -101,6 +102,23 @@ describe('F-5a01849b73: the bound holds for any script', () => {
     const none = (await boundOf(loopRun(1, { input_keys: ['in.none'] })))!;
     const held = (await boundOf(loopRun(1, { input_keys: ['in.rows'] })))! - none;
     expect(held).toBeGreaterThanOrEqual(JSON.stringify(value, null, 2).length * IN_CHEAP / 1e6);
+  });
+
+  /** A sandbox run: what its steps write is behind the run's prefix, and the prompt record is the live one (coherence C5). */
+  const inSandbox = (run: WorkflowRun): WorkflowRun => ({ ...run, mode: 'full-sandbox', keyPrefix: 'wf-test.b1.' });
+
+  it('DENIAL: a sandbox run holds the prompt record\'s whole size, as a live run does', async () => {
+    await w.put('prompts.letter', 'x'.repeat(CHARS));
+    const byRecord = (): WorkflowRun => loopRun(1, { prompt: undefined, prompt_key: 'prompts.letter' });
+    const live = (await boundOf(byRecord()))!;
+    expect(live).toBeGreaterThanOrEqual(TEXT);
+    expect(await boundOf(inSandbox(byRecord()))).toBe(live);
+  });
+
+  it('usage: a sandbox run\'s input_keys are counted from what its own steps wrote', async () => {
+    await w.put('in.text', 'x'.repeat(CHARS));
+    await w.put('wf-test.b1.in.text', 'short');
+    expect((await boundOf(inSandbox(loopRun(1, { input_keys: ['in.text'] }))))!).toBeLessThan((await boundOf(loopRun(1, { input_keys: ['in.text'] })))! - TEXT / 2);
   });
 
   it('DENIAL: a judge call over a text in such a script is held at no less than one token a character', async () => {

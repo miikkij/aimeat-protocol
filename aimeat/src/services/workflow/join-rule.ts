@@ -8,17 +8,48 @@
  *   enough produced, and can no longer hold when the produced and the open together are too few. Mode
  *   `all` is today's rule and is not a join here. Imported by engine-readiness.ts (readiness, the skip
  *   of a failed subtree, the run's outcome), engine-join.ts (what the engine does when a join decides)
- *   and engine-loops.ts.
- * @structure OPEN_STEP_STATES · endedWell · predecessorJoin · joinTally · joinMet · joinUnreachable
+ *   and engine-loops.ts. Also the one list of the states a step is open or failed in, the states a run is live in, and
+ *   the one function that skips what is still open when a run ends (closeOpenSteps), which every writer of an end by
+ *   cancel, cap, refusal, full log or answer calls.
+ * @structure OPEN_STEP_STATES · FAILED_STEP_STATES · LIVE_RUN_STATES · closeStep · closeOpenSteps · endedWell ·
+ *   predecessorJoin · joinTally · joinMet · joinUnreachable
  * @usage if (predecessorJoin(step)) return joinMet(joinTally(step, run.steps));
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- closeOpenSteps and closeStep: six copies of the skip at a run's end, three of which left a
+ *     step that waits for its doer open and all of which left a fan-out step's branches open, are one (security review
+ *     portion 39, coherence C1). FAILED_STEP_STATES and LIVE_RUN_STATES have their home here.
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L4).
  */
-import { SETTLED_SKIPS, joinNeed, type WorkflowJoin } from '../../models/workflow-fanout.js';
-import type { WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
+import { SETTLED_SKIPS, joinNeed, type WorkflowJoin, type WorkflowRunBranch } from '../../models/workflow-fanout.js';
+import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
 
 /** A step that has not ended: it may still produce. */
 export const OPEN_STEP_STATES = new Set<WorkflowRunStep['state']>(['pending', 'dispatched', 'waiting-human', 'waiting-doer']);
+/** A step that ended without what it was to produce. */
+export const FAILED_STEP_STATES = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
+/** A run that has not ended. */
+export const LIVE_RUN_STATES = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
+const OPEN_BRANCH_STATES = new Set<WorkflowRunBranch['state']>(['pending', 'dispatched']);
+
+/**
+ * Skip one open step, and the branches of a fan-out that are open with it. A step that waited for its doer waits for
+ * nobody now, so the reason goes. `reason` is why, when the skip has one of its own (a join's cancel).
+ */
+export function closeStep(rs: WorkflowRunStep, now: string, reason?: string): void {
+  rs.state = 'skipped'; rs.endedAt = now;
+  if (reason) rs.skipReason = reason;
+  delete rs.waitingDoer; delete rs.notBefore;
+  for (const b of rs.branches ?? []) {
+    if (!OPEN_BRANCH_STATES.has(b.state)) continue;
+    b.state = 'skipped'; b.endedAt = now;
+    if (reason) b.skipReason = reason;
+  }
+}
+
+/** The run ends before its steps do: every step still open is skipped. The caller writes the run's own end. */
+export function closeOpenSteps(run: Pick<WorkflowRun, 'steps'>, now: string): void {
+  for (const rs of Object.values(run.steps ?? {})) if (rs && OPEN_STEP_STATES.has(rs.state)) closeStep(rs, now);
+}
 
 /**
  * A step a later step may build on: it produced, its `when` kept it out of the run, or it was skipped

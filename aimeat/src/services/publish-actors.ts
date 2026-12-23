@@ -32,6 +32,8 @@
  *   const actors = [invokingActor(storage, config.nodeId, caller)];
  *   const ask = askActors({ storage, config }, actors);   // allowed | refused | ask (requester)
  * @version-history
+ *   2026-12-23 — runActor answers the same for a workflow run's own steps, so the gate is asked about an
+ *     AI function's run in its owner's name (coherence review, portion 39, C2).
  *   2026-12-22 — principalActor answers a session with the named words for a run in the owner's name that
  *     holds a list of words (an AI function's), and not the owner in person (security review portion 33, C2).
  *   v1.0.1 — 2026-10-27 — installerActor passes the extension's installedAt to the keep check
@@ -125,7 +127,7 @@ export async function runActor(
     storage: Storage, nodeId: string, ownerName: string, run: Pick<WorkflowRun, 'principal' | 'defSnapshot'>,
 ): Promise<PublishActor | null> {
     const principal = run.principal;
-    if (!principal || principal.kind === 'owner') return null;
+    if (!principal || (principal.kind === 'owner' && !principal.scopes)) return null;
     if (await definitionPredatesPublishGate(storage, nodeId, run.defSnapshot)) return null;
     return principalActor(storage, nodeId, ownerName, principal);
 }

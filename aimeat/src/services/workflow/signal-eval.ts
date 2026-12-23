@@ -20,6 +20,8 @@
  *   import { evaluateSignal } from '../workflow/signal-eval.js';
  *   const { ok, observed } = await evaluateSignal(step.success_signal, ctx);
  * @version-history
+ *   2026-12-23 — SignalEvalCtx.readInput: a record that becomes the step's input, read for the run's principal
+ *     (security review portion 39, coherence C3).
  *   2026-12-23 — signalKeyRefusal: the rule of a key that cannot be built, in one place for the evaluation and for
  *     the start of a run; an llm leaf's observation says what it was judged on (`of`) and whether the model was asked
  *     (security review portion 39, F-19cbc959ce, F-d0051034e2).
@@ -62,6 +64,11 @@ export interface KeptVerdicts { get: (of: string) => { ok: boolean; reason: stri
 export interface SignalEvalCtx {
   /** Read one exact owner-memory key (already namespaced by the caller). */
   read: (key: string) => Promise<MemoryValue | null>;
+  /**
+   * Read one record whose content goes into the run's work (the list of a fan-out): `read`, asked for the
+   * principal the run acts for. It throws when the record is hidden from that principal. Absent: `read`.
+   */
+  readInput?: (key: string) => Promise<MemoryValue | null>;
   /** List owner-memory records whose key matches a glob (caller maps glob → listMemory). */
   listGlob: (glob: string) => Promise<MemoryValue[]>;
   /** Run params for {var} templating. */

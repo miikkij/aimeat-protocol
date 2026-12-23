@@ -6,6 +6,8 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A comment only: who an extension step reads as, and who the engine reads as for it
+ *     (coherence review, portion 39, remark 15).
  *   2026-12-23 — clearRunOutputs moved to fresh-clear.ts, where each delete answers to a permission
  *     (security review portion 39, F-540bfd58ab). A question that names reviews_key keeps which content it is
  *     about (review-ask.ts; F-a9a850d003).
@@ -379,9 +381,12 @@ export function dispatchExtensionStep(
   // Beside the extension's installer, the run's principal is who a public file or package of this
   // step is published for: the node's publish gate is asked about both (publish-actors.ts runActor).
   let alsoPublishFor: PublishActor[] = [];
-  // An agent's or an ecosystem app's run reads as that principal, as the run's other steps read
-  // (run-reader.ts); a definition saved before the rule keeps the owner's reach
-  // (services/extension/acts-for-keep.ts; coherence review C2). Asked in fire().
+  // What the extension reads through ctx: an agent's or an ecosystem app's run reads as that principal,
+  // and an AI function's run in its owner's name with the words of the function's list; a definition saved
+  // before the rule keeps the owner's reach (services/extension/acts-for-keep.ts; coherence review C2). The
+  // records the ENGINE reads for the step (`input_from`) are read with run-reader.ts, which reads as the
+  // agent for an agent's run and as the node's own work for every other, an ecosystem app's included.
+  // Asked in fire().
   let actsFor: ActsFor | undefined;
   const runOnce = (input: Record<string, unknown>, label: string) => runExtensionActionAsSystem(
     { storage: deps.storage, config: deps.config, emailService: deps.emailService },

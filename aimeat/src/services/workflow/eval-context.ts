@@ -12,6 +12,8 @@
  * @structure buildEvalCtx(storage, config, ownerGhii, run) → SignalEvalCtx
  * @usage import { buildEvalCtx } from './eval-context.js';
  * @version-history
+ *   2026-12-23 — readInput: the list of a fan-out is read for the principal the run acts for (security review
+ *     portion 39, coherence C3).
  *   2026-12-23 — The judge passes a leaf only with a clear yes: an answer with no readable yes or no is asked for once
  *     more and then fails the leaf; the record is marked as data in the prompt, and the verdict says when the text was
  *     cut (F-a60adb26c9). Each value a check reads carries which record it is and its version, so an unchanged record
@@ -64,6 +66,7 @@ import { workflowAiCaller } from './ai-caller.js';
 import { admitJudgeCall, noteJudgeCost, hasPaidRepetition } from './cost-guards.js';
 import { treeJudgeAnswered, rootOf } from './tree-ledger.js';
 import { buildTeamEvalCtx } from './team-data.js';
+import { runReader, hiddenStepInputError } from './run-reader.js';
 import { jsonObjectIn } from '../llm-strip.js';
 
 /** The most characters of a record the judge is sent; past them its verdict says that the text was cut. */
@@ -196,6 +199,15 @@ export function buildEvalCtx(storage: Storage, config: AimeatConfig, ownerGhii: 
       const rec = stored ? await presentMemory(reader, stored) : null;
       if (rec) read.set(key, memoryTarget(rec.ownerGaii, rec.key));
       return rec ? { key, value: rec.value, stamp: stampOf(rec) } : null;
+    },
+    // A list that becomes the step's branches goes into the run's work, so its label is asked for the
+    // principal the run acts for (run-reader.ts), as a step's input_keys are; the refusal is the same one.
+    readInput: async (key) => {
+      const stored = await getOwnerScopeMemory(storage, config.nodeId, ownerName, prefix + key);
+      if (!stored) return null;
+      const rec = await presentMemory(runReader({ storage, config }, run, ownerGhii), stored);
+      if (!rec) throw hiddenStepInputError(prefix + key, run, config.baseUrl);
+      return { key, value: rec.value, stamp: stampOf(rec) };
     },
     listGlob: async (glob) => {
       const full = prefix + glob;

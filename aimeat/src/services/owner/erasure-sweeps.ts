@@ -12,6 +12,8 @@
  * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog });
  * @version-history
+ *   2026-12-23 — The name is taken out of the waiting questions of other members' open workflow runs
+ *     (security review portion 39, change prover round 1).
  *   2026-12-23 — The open child runs others hold of the account's runs are cancelled (security review
  *     portion 39, F-3af283db3b).
  *   2026-12-23 — The incidents and the operator's notices written beside the cascade, and the incident of a
@@ -34,7 +36,7 @@ import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { eraseFromMatters } from '../matters/store.js';
 import { emitChange } from '../event-bus.js';
-import { cancelRunsWithoutParent } from '../workflow/erased-holder.js';
+import { cancelRunsWithoutParent, forgetAskedInOpenRuns } from '../workflow/erased-holder.js';
 import { isErasureReservation } from './erasure-pending.js';
 
 /** The account that was erased: its freed name, the GHII the name gives, and its agents. */
@@ -133,6 +135,13 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const runs = runsLine ? await storage.deleteWorkflowRunsByOwner(ghii, runsLine)
     .catch(err => { failed.push('workflow_runs_after_commit'); logger.warn('owner-erasure: the workflow runs were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
   if (runs) deletionLog.push(`workflow_runs_after_commit:${runs}`);
+  //    The questions other members' open runs put to this person: the name goes out of the run, or the
+  //    run's next save puts it back into the node's list of open runs, for the next holder of the name.
+  const askedLine = await sweepLine();
+  if (!askedLine) failed.push('workflow_questions_after_commit');
+  const asked = askedLine ? await forgetAskedInOpenRuns(storage, nodeId, ghii, askedLine)
+    .catch(err => { failed.push('workflow_questions_after_commit'); logger.warn('owner-erasure: the name was not taken out of the open workflow questions', { name, error: String(err) }); return 0; }) : 0;
+  if (asked) deletionLog.push(`workflow_questions_after_commit:${asked}`);
   //    A run another person holds as a child of one of these runs is cancelled: the limit on what its
   //    tree may spend was on the run that is gone. Nothing of the erased account is in it, so a failure
   //    is logged and does not keep the name reserved.

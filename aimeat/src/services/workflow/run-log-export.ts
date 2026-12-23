@@ -21,9 +21,13 @@
  *   and the output fingerprint (`output_hash` reads 'withheld': an unkeyed sha256 confirms a guessed value).
  *   The event hashes are made of those fields, so they read 'withheld' from the first such event on. The
  *   chain verdict is computed on the stored events, so it holds for what was withheld too.
+ *   A caller that reads as the owner, and from whom a classification label hides a record a step read, gets
+ *   that step's failure events without the message, and their hashes the same way.
  * @structure RUN_LOG_PAGE_DEFAULT · RUN_LOG_PAGE_MAX · RunLogExport · readRunLog · servedEvent
  * @usage const log = await readRunLog(storage, holderGhii, workflowId, runId, { limit, offset, asOwner });
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A failure message of a step that read a record hidden from the reader is withheld, as the
+ *     run withholds it (`reader`; security review portion 39, coherence C4).
  *   v1.2.0 — 2026-12-23 — The verdict covers the log's end too (verifyLog), and a caller that does not read as the
  *     owner is served no event hash made of a withheld field (security review portion 39, F-dc62a5f7e2 and
  *     F-e3c756d493).
@@ -32,7 +36,9 @@
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L2).
  */
 import type { Storage, WorkflowRunEventRow } from '../../storage/interface.js';
-import { readRunHead } from './run-store.js';
+import type { ContentReader } from '../classification/reader.js';
+import { readRun, readRunHead } from './run-store.js';
+import { hiddenFailureSteps, saysOnlyTheLabel, WITHHELD_CLASSIFIED } from './run-served.js';
 import { verifyLog, type LogVerdict } from './run-log-chain.js';
 import { MAX_EVENTS_PER_RUN } from './run-log.js';
 import { WITHHELD_NOT_AS_OWNER } from './run-redaction.js';
@@ -74,6 +80,17 @@ function servedHashes(row: WorkflowRunEventRow, firstWithheld: number | null): {
   return { prev_hash: row.seq === firstWithheld || row.prevHash === null ? row.prevHash : 'withheld', hash: 'withheld' };
 }
 
+/** An event whose failure's message can quote a record that the reader's label hides (`hidden`: the steps that read one). */
+const quotesHidden = (row: WorkflowRunEventRow, hidden: ReadonlySet<string>): boolean =>
+  !!row.stepId && hidden.has(row.stepId) && !!row.detail && !!row.detail.failure && typeof row.detail.failure === 'object' && !saysOnlyTheLabel(row.detail.failure);
+
+/** That event for that reader: without the message, and without a hash made of it, as servedHashes says. The rest stays. */
+function servedToLabelled(row: WorkflowRunEventRow, hidden: ReadonlySet<string>, first: number): Record<string, unknown> {
+  const quotes = quotesHidden(row, hidden);
+  const detail = quotes ? { ...row.detail, failure: { ...row.detail!.failure as Record<string, unknown>, message: WITHHELD_CLASSIFIED }, withheld: WITHHELD_CLASSIFIED } : row.detail;
+  return { ...servedEvent(row, true), detail, ...servedHashes(row, first) };
+}
+
 /** One stored event as the export serves it. `firstWithheld` is the seq of the log's first event with a withheld field. */
 export function servedEvent(row: WorkflowRunEventRow, asOwner: boolean, firstWithheld: number | null = isWithheld(row) ? row.seq : null): Record<string, unknown> {
   return {
@@ -88,10 +105,12 @@ export function servedEvent(row: WorkflowRunEventRow, asOwner: boolean, firstWit
 /**
  * One run's log, or null when this holder has no such run of this workflow (nor a row kept for its
  * log whose time is not up). `limit` and `offset` page the events; the chain verdict covers them all.
+ * `reader`: whose classification labels the failure messages are served by, as the run itself is
+ * (run-served.ts). A row kept for its log alone has no run left that says what a step read.
  */
 export async function readRunLog(
   storage: Storage, holderGhii: string, workflowId: string, runId: string,
-  opts: { limit?: number; offset?: number; asOwner: boolean; now?: string },
+  opts: { limit?: number; offset?: number; asOwner: boolean; now?: string; reader?: ContentReader },
 ): Promise<RunLogExport | null> {
   const head = await readRunHead(storage, holderGhii, workflowId, runId);
   if (!head) return null;
@@ -108,7 +127,12 @@ export async function readRunLog(
   const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? RUN_LOG_PAGE_DEFAULT)), RUN_LOG_PAGE_MAX);
   const offset = Math.max(0, Math.floor(opts.offset ?? 0));
   const firstWithheld = all.find(isWithheld)?.seq ?? null;
-  const events = all.slice(offset, offset + limit).map(r => servedEvent(r, opts.asOwner, firstWithheld));
+  // A caller that does not read as the owner is served no failure message at all, so the label is asked for the others.
+  const run = opts.reader && opts.asOwner && all.some(r => r.stepId && r.detail?.failure) ? await readRun(storage, holderGhii, workflowId, runId) : null;
+  const hidden = run ? await hiddenFailureSteps(storage, opts.reader!, holderGhii, run) : new Set<string>();
+  const firstHidden = hidden.size ? all.find(r => quotesHidden(r, hidden))?.seq : undefined;
+  const events = all.slice(offset, offset + limit)
+    .map(r => (firstHidden !== undefined ? servedToLabelled(r, hidden, firstHidden) : servedEvent(r, opts.asOwner, firstWithheld)));
   return {
     run: {
       runId: head.runId, workflowId: head.workflowId, defVersion: head.defVersion, status: head.status,

@@ -20,10 +20,12 @@
  * @structure settleJoins
  * @usage for (const id of settleJoins(run, now)) await onStepFail(...);   // engine.ts tick
  * @version-history
+ *   v1.0.1 -- 2026-12-23 -- A cancelled fan-out step's open branches are skipped with it (join-rule.ts closeStep; security
+ *     review portion 39, coherence C1).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L4).
  */
 import type { WorkflowRun, WorkflowStep } from '../../models/workflow-schemas.js';
-import { OPEN_STEP_STATES, predecessorJoin, joinTally, joinMet, joinUnreachable } from './join-rule.js';
+import { OPEN_STEP_STATES, closeStep, predecessorJoin, joinTally, joinMet, joinUnreachable } from './join-rule.js';
 import { failDownstream } from './engine-readiness.js';
 import { setFailure } from './step-outcome.js';
 
@@ -49,7 +51,7 @@ function cancelRest(run: WorkflowRun, join: WorkflowStep, now: string): boolean 
   for (const id of cancel) {
     const rs = run.steps[id];
     if (!rs) continue;
-    rs.state = 'skipped'; rs.skipReason = 'join-cancelled'; rs.endedAt = now;
+    closeStep(rs, now, 'join-cancelled');
   }
   return true;
 }

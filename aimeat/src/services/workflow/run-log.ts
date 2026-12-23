@@ -35,6 +35,8 @@
  *   appendRunLog(deps, holderGhii, run)
  * @usage await appendRunLog({ storage, config }, ownerGhii, run);   // engine.ts persist, before saveRun
  * @version-history
+ *   v1.6.1 — 2026-12-23 — The states that failed, the live run states and the closing of open steps are join-rule.ts's
+ *     (security review portion 39, coherence C1). The key an action writes is fresh-keys.ts stepOutputKey's (remark 5).
  *   v1.6.0 — 2026-12-09 — A sub-workflow step's child runs are logged (run-log-children.ts): child-started with the child
  *     run's id, workflow, version and workspace, and child-ended with its status; the first event names the bound
  *     versions of the run's sub-workflows (`subflows`) and a child run's parent (`parent_run`, `parent_step`) (L5).
@@ -71,7 +73,9 @@ import { resolveTeamKey } from './team-data.js';
 import { isAgentStep } from './engine-reachability.js';
 import { doerOwnerOf } from './team-doer.js';
 import { template } from './engine-util.js';
+import { stepOutputKey } from './fresh-keys.js';
 import { settleFailures } from './step-outcome.js';
+import { closeOpenSteps, FAILED_STEP_STATES, LIVE_RUN_STATES } from './join-rule.js';
 import { sealEvent, sha256Hex, MAX_EVENTS_PER_RUN } from './run-log-chain.js';
 import { isKeyPattern } from './signal-eval.js';
 import { runIdHeldByAnother } from './run-store.js';
@@ -96,17 +100,13 @@ export const DETAIL_MAX = 2000;
 /** The most events one run's log takes (run-log-chain.ts); the last slot is kept for `log-full`. */
 export { MAX_EVENTS_PER_RUN };
 
-const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
-
 /**
  * A run whose log is full stops, rather than go on with nothing written of what it does: its open steps
  * are skipped, and it ends `stopped` with the reason. Nothing it already dispatched is called back.
  */
 export function stopForFullLog(run: WorkflowRun, now: string): void {
-  if (!LIVE.has(run.status)) return;
-  for (const rs of Object.values(run.steps ?? {})) {
-    if (rs && (rs.state === 'pending' || rs.state === 'dispatched' || rs.state === 'waiting-human' || rs.state === 'waiting-doer')) { rs.state = 'skipped'; rs.endedAt = now; }
-  }
+  if (!LIVE_RUN_STATES.has(run.status)) return;
+  closeOpenSteps(run, now);
   run.status = 'stopped'; run.endedAt = now;
   run.reason = `The run's log is full (${MAX_EVENTS_PER_RUN} events), so the run stopped: a run does not go on with what it does unrecorded.`;
 }
@@ -122,7 +122,6 @@ export interface DraftEvent {
   branch?: number;
 }
 
-const FAILED = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
 const ENDED = new Set<WorkflowRun['status']>(['done', 'partial', 'red', 'stopped', 'refused']);
 
 /** The mark of a run's log after these events: what each step and the run look like now. */
@@ -291,7 +290,7 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
       const fan = rs.branches?.length ? { branches: rs.branches.length, produced: rs.branches.filter(b => b.state === 'green').length } : null;
       out.push({ ...base('step-produced', step.id, actor, behalf), at: end, model: m.model, provider: m.provider, provenanceId: rs.provenanceId ?? null,
         fingerprint: !fan, detail: { attempt, ...(m.source ? { model_source: m.source } : {}), ...cost, ...(fan ?? {}) } });
-    } else if (FAILED.has(rs.state)) {
+    } else if (FAILED_STEP_STATES.has(rs.state)) {
       const m = modelOf(step, rs);
       out.push({ ...base('step-failed', step.id, actor, behalf), at: end, model: m.model, provider: m.provider,
         detail: { state: rs.state, attempt, ...(rs.failure ? { failure: rs.failure } : {}), ...(m.source ? { model_source: m.source } : {}), ...cost } });
@@ -318,12 +317,7 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
 
 /** The keys a step's output is: its deliverable key and the key its action writes its result or answer to, finished with the run's variables. */
 function outputKeys(run: WorkflowRun, step: WorkflowStep): string[] {
-  const a = step.action;
-  const keys = [
-    run.resolved?.find(r => r.stepId === step.id)?.deliverableKey,
-    a && (a.kind === 'ai' || a.kind === 'extension') ? a.result_to_key : undefined,
-    a?.kind === 'human-input' ? a.answer_to_key : undefined,
-  ].filter((k): k is string => !!k).map(k => template(k, run.vars ?? {}));
+  const keys = [run.resolved?.find(r => r.stepId === step.id)?.deliverableKey, stepOutputKey(step)].filter((k): k is string => !!k).map(k => template(k, run.vars ?? {}));
   return [...new Set(keys)].sort();
 }
 

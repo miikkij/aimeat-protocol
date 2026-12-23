@@ -7,12 +7,15 @@
  *   methods of the same names call these with its lock, its save and its pass. A run cancelled here cancels its
  *   open sub-workflow runs through the engine's save (engine-child.ts afterPersist).
  *   saveAlone holds the rule of one live run per workflow at the save, for a rerun here and for startRun.
- * @structure RerunDenied · RunOpsDeps · saveAlone · rerunRunStep · cancelOneRun
+ *   forgetAskedAccount takes an erased account out of the waiting questions of one open run.
+ * @structure RerunDenied · RunOpsDeps · saveAlone · rerunRunStep · cancelOneRun · forgetAskedAccount
  * @usage return rerunRunStep(this.opsDeps(), ownerGhii, workflowId, runId, stepId, caller, by);
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- forgetAskedAccount (security review portion 39, change prover round 1).
  *   v1.1.0 -- 2026-12-23 -- saveAlone: the overlap check and the save are one step per workflow (F-6642d506d3); whoever
  *     reruns a workspace workflow's step is the run's starter from there on (F-cca9ed39f3; security review portion 39);
- *     a rerun is not asked for the rights of `fresh`, which deletes at a run's start only.
+ *     a rerun is not asked for the rights of `fresh`, which deletes at a run's start only. A cancel skips a step that
+ *     waits for its doer and a fan-out's open branches too (join-rule.ts closeOpenSteps, coherence C1).
  *   v1.0.0 -- 2026-12-09 -- Moved from engine.ts, unchanged.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -22,6 +25,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { readRun } from './run-store.js';
+import { closeOpenSteps, LIVE_RUN_STATES } from './join-rule.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { runPrincipalAtStart } from './dispatch-authority.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -102,16 +106,38 @@ export async function cancelOneRun(d: RunOpsDeps, ownerGhii: string, workflowId:
   return d.withLock(runId, async () => {
     const run = await readRun(d.storage, ownerGhii, workflowId, runId);
     if (!run) return false;
-    if (run.status !== 'running' && run.status !== 'waiting-step') return false;
+    if (!LIVE_RUN_STATES.has(run.status)) return false;
     const now = new Date().toISOString();
-    for (const rs of Object.values(run.steps)) {
-      if (rs.state === 'pending' || rs.state === 'dispatched' || rs.state === 'waiting-human') { rs.state = 'skipped'; rs.endedAt = now; }
-    }
+    closeOpenSteps(run, now);
     run.status = 'cancelled';
     run.endedAt = now;
     await d.persist(ownerGhii, run);
     emitChange('workflows');
     logger.info(`workflow ${workflowId} run ${runId} cancelled by owner`);
     return true;
+  });
+}
+
+/**
+ * Take an erased account out of the questions one open run waits on: out of those who may answer, and out of
+ * those the question was first put to. The save writes the node's list of open runs from these names, so a name
+ * taken out of the list alone came back with the run's next save. A question put or moved on after `line` keeps
+ * the name: it is the next holder's. A question nobody is left to answer goes on as when a member left the
+ * organism: it moves on by its `escalate`, or ends by its timeout. Answers false when nothing changed.
+ */
+export async function forgetAskedAccount(d: Pick<RunOpsDeps, 'storage' | 'withLock' | 'persist'>, ownerGhii: string, workflowId: string, runId: string, name: string, line: string): Promise<boolean> {
+  return d.withLock(runId, async () => {
+    const run = await readRun(d.storage, ownerGhii, workflowId, runId);
+    if (!run || !LIVE_RUN_STATES.has(run.status)) return false;
+    let changed = false;
+    for (const rs of Object.values(run.steps)) {
+      const human = rs.state === 'waiting-human' ? rs.human : undefined;
+      if (!human || !(human.to?.includes(name) || human.escalatedFrom?.includes(name)) || (human.escalatedAt ?? human.askedAt) > line) continue;
+      const { to, escalatedFrom, ...rest } = human;
+      const from = escalatedFrom?.filter(n => n !== name) ?? [];
+      rs.human = { ...rest, ...(to ? { to: to.filter(n => n !== name) } : {}), ...(from.length > 0 ? { escalatedFrom: from } : {}) };
+      changed = true;
+    }
+    return changed && d.persist(ownerGhii, run);
   });
 }

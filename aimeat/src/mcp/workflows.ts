@@ -11,6 +11,8 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-23 — aimeat_workflow_run_log passes the session's classification reader, as aimeat_workflow_run_get does
+ *     (security review portion 39, coherence C4).
  *   2026-12-09 — Integrity and measurement (landing L6): aimeat_workflow_check calls what GET /v1/workflows/:id/check
  *     calls (integrity-check.ts) and aimeat_workflow_health what GET /v1/workflows/:id/health calls (the trend and the
  *     metrics from the run logs); aimeat_workflow_get's blueprint is the integrity graph, walked with the session's
@@ -307,7 +309,7 @@ export function registerWorkflowTools(
     if (failed(s)) return s;
     const log = await readRunLog(storage, s.ghii, s.id, str(a.run_id), {
       ...(typeof a.limit === 'number' ? { limit: a.limit } : {}), ...(typeof a.offset === 'number' ? { offset: a.offset } : {}),
-      asOwner: s.team ? true : readsAsOwner(caller()),
+      asOwner: s.team ? true : readsAsOwner(caller()), reader: readerForAgent({ storage, config }, agentGaii, [...caller().scopes]),
     });
     if (!log) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found, or its log is no longer kept.`);
     return text(log);

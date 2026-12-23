@@ -52,6 +52,9 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-23 -- actsFor names an AI function's workflow run in its owner's name: it reads with the words
+ *     of the function's list, and narrowing is told by the role, not by another identity (coherence
+ *     review, portion 39, C2).
  *   2026-12-22 -- The result says who may read what the run read (readAudiences, ./read-trail.ts), so a
  *     data product built from the answer is published no wider than that.
  *   2026-12-17 -- SystemRunArgs.actsFor: a run an agent or an ecosystem app of the owner started (its
@@ -114,8 +117,10 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord, ContentLabelTarget } from '../../storage/interface.js';
-import { isGEAI, ownerGhiiOf } from '../../utils/gaii.js';
+import { isGEAI, isOwnerInPerson, ownerGhiiOf } from '../../utils/gaii.js';
 import { saverAuthority } from '../workflow/trigger-authority.js';
+import { functionListNote, listedRights } from '../workflow/step-authority.js';
+import type { ActsFor } from './acts-for-keep.js';
 import { executeExtensionAction } from './runtime.js';
 import { trackMemoryAccess } from './runtime-tracking.js';
 import type { ExtensionCtx } from './runtime.js';
@@ -208,11 +213,12 @@ export interface SystemRunArgs {
     /**
      * The agent or ecosystem app this run acts for: the maker of a schedule, the principal of a
      * workflow run, the caller of a data product build. Its reads are judged against that principal
-     * with the scopes it holds now, as its direct call is (coherence review C2). Absent for the owner
-     * in person, and for a schedule, a workflow or a data product saved before the rule
-     * (services/extension/acts-for-keep.ts unattendedActsFor).
+     * with the scopes it holds now, as its direct call is (coherence review C2). For an AI function's
+     * workflow run in its owner's name it is the owner's account with the words of the function's list.
+     * Absent for the owner in person, and for a schedule, a workflow or a data product saved before the
+     * rule (services/extension/acts-for-keep.ts unattendedActsFor).
      */
-    actsFor?: { kind: 'agent' | 'ecosystem'; id: string };
+    actsFor?: ActsFor;
 }
 
 export interface SystemRunResult {
@@ -272,6 +278,8 @@ export async function unattendedExtensionReader(
     // A run an agent or an ecosystem app of this owner started reads as that principal, with the
     // scopes it holds now, as its direct call reads (coherence review C2).
     if (actsFor && ownerGhiiOf(actsFor.id) === ownerGhii) {
+        // An AI function in its owner's name: the owner's account, with the words of its list only.
+        if (actsFor.kind === 'owner') return { gaii: ownerGhii, owner: ownerName, ...listedRights(actsFor.scopes) };
         const now = await saverAuthority(storage, { kind: actsFor.kind, id: actsFor.id });
         return { gaii: actsFor.id, owner: ownerName, roles: [actsFor.kind], scopes: now.gone ? [] : now.scopes };
     }
@@ -337,12 +345,14 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     // before ctx.files or ctx.datapackage makes anything public (services/publish-actors.ts; secaudit
     // 2026-10, v68 and v69). Asked again on every run, like the reader.
     const publishers = [await installerActor(storage, config, ext, ownerName), ...(args.alsoPublishFor ?? [])];
-    // The owner's reach is `reader.gaii === storageOwnerGhii`; anything else is the narrowing the
-    // owner chose, and every read this run makes through a node service follows it.
-    const narrowed = reader.gaii === storageOwnerGhii ? undefined : reader;
+    // The owner's reach is the role `owner`, which unattendedExtensionReader gives nobody else; anything
+    // else is narrower, and every read this run makes through a node service follows it. The identity does
+    // not say it: an AI function's run in its owner's name has the owner's identity and only its list's words.
+    const narrowed = isOwnerInPerson(reader) ? undefined : reader;
     const ai = typeof args.ai === 'function' ? args.ai(narrowed) : args.ai;
-    // Why the run reads less than the owner: the agent that started it, or the owner's 'installer' choice.
-    const narrowedWhy = narrowed && args.actsFor && narrowed.gaii === args.actsFor.id
+    // Why the run reads less than the owner: an AI function's list, the agent that started it, or the owner's 'installer' choice.
+    const forFunction = !!narrowed && args.actsFor?.kind === 'owner';
+    const narrowedWhy = forFunction ? functionListNote(null, config.baseUrl) : narrowed && args.actsFor && narrowed.gaii === args.actsFor.id
         ? `This extension runs unattended for ${narrowed.gaii}, which started it, and reads what that principal may read. Give it the permission at /profile?tab=${args.actsFor.kind === 'ecosystem' ? 'ecosystem' : 'agents'}.`
         : `This extension runs unattended with the reach of ${narrowed?.gaii ?? ''}, because you set it to read as its installer. Change it on the extension's page at /profile?tab=extensions.`;
 
@@ -435,7 +445,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
             reads,
             ...(narrowed ? {
                 reader: { sub: narrowed.gaii, owner: narrowed.owner, roles: narrowed.roles, scopes: narrowed.scopes },
-                narrowedNote: args.actsFor && narrowed.gaii === args.actsFor.id
+                narrowedNote: forFunction ? functionListNote('storage:read', config.baseUrl) : args.actsFor && narrowed.gaii === args.actsFor.id
                     ? `${narrowedWhy} The storage:read permission lets it read data packages.`
                     : `This extension runs unattended with the reach of ${narrowed.gaii}, because you set it to read as its installer. `
                         + 'Change it on the extension\'s page at /profile?tab=extensions, or give that agent the storage:read permission.',

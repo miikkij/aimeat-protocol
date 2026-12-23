@@ -24,7 +24,7 @@
  *   writer wins, as the memory write always did), and a key the other process's start step moved and
  *   binned is not brought back: the next try finds its row and writes there.
  * @structure RUN_KEY_PREFIX · runKeyPrefix · runKey · StoredRun · hasRunTable · runRow · isLogOnly · readStoredRun ·
- *   readRun · wasRead · runIsGone · createRunOnce · saveRun · listStoredRuns · ownerRunRecords · deleteRun · RunHead · readRunHead · keepLogOnly ·
+ *   readRun · wasRead · runIsGone · createRunOnce · saveRun · listStoredRuns · ownerRunRecords · runsWithLogs · deleteRun · RunHead · readRunHead · keepLogOnly ·
  *   LOG_ONLY · dropExpiredLogsEverywhere · dropExpiredLogs · runIdHeldByAnother · deleteRunsOf
  *
  *   A RUN KEY IN MEMORY. The `workflows.` prefix is reserved, and yet the account holder in person (and an
@@ -53,6 +53,8 @@
  *   const run = await readRun(storage, ownerGhii, workflowId, runId);
  *   await saveRun(storage, ownerGhii, run);
  * @version-history
+ *   v1.8.0 — 2026-12-23 — runsWithLogs: the runs and the rows kept for their log, for the approvals export (coherence review
+ *     of portion 39, C6).
  *   v1.7.0 — 2026-12-23 — RunHead.logged, and a row kept for its log keeps where the log ended (security review
  *     portion 39, F-dc62a5f7e2).
  *   v1.6.0 — 2026-12-21 — A run that was read or saved, and deleted since, is not written again (wasRead,
@@ -317,6 +319,44 @@ export async function* ownerRunRecords(storage: Storage, ownerGhii: string): Asy
       };
     }
     if (page.length < PAGE) return;
+  }
+}
+
+/** A run as the readers of its log need it: the run itself, or null for a row kept for its log alone. */
+export interface RunWithLog {
+  workflowId: string; runId: string; startedAt: string; endedAt: string | null;
+  run: WorkflowRun | null;
+}
+
+/**
+ * Every run whose log can be read, a page at a time: the whole runs, and the rows kept for their log alone
+ * whose time is not up. One workflow's, or with no workflow every one of the holder's, also those of a
+ * definition that was deleted while its runs were kept. Checks are left out: a check asks nobody.
+ */
+export async function* runsWithLogs(storage: Storage, ownerGhii: string, workflowId?: string, nowIso = new Date().toISOString()): AsyncGenerator<RunWithLog> {
+  const seen = new Set<string>();
+  if (hasRunTable(storage)) {
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await storage.listWorkflowRuns({ ownerGhii, ...(workflowId !== undefined ? { workflowId } : {}), limit: PAGE, offset });
+      for (const r of page) {
+        // A run that starts between two pages moves the last rows of one page to the next.
+        if (seen.has(r.runId)) continue;
+        seen.add(r.runId);
+        const kept = isLogOnly(r.value) ? r.value as { endedAt?: string | null; logOnly: { until: string } } : null;
+        if (kept && kept.logOnly.until <= nowIso) continue;
+        yield {
+          workflowId: r.workflowId, runId: r.runId, startedAt: r.startedAt, endedAt: kept ? kept.endedAt ?? null : r.endedAt,
+          run: kept ? null : marked(r.value as unknown as WorkflowRun),
+        };
+      }
+      if (page.length < PAGE) break;
+    }
+  }
+  for (const rec of await storage.listMemory(ownerGhii, { prefix: workflowId !== undefined ? runKeyPrefix(workflowId) : RUN_KEY_PREFIX })) {
+    const r = rec.value as WorkflowRun | null;
+    if (!r?.runId || isCheck(r) || seen.has(r.runId) || rec.key !== runKey(r.workflowId, r.runId)) continue;
+    if (!await memoryRunIsOwn(storage, ownerGhii, r.workflowId, r.runId, r)) continue;
+    yield { workflowId: r.workflowId, runId: r.runId, startedAt: r.startedAt, endedAt: r.endedAt ?? null, run: marked(r) };
   }
 }
 

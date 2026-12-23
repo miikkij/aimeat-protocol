@@ -38,7 +38,8 @@
  * @version-history
  *   v1.3.0 -- 2026-12-23 -- Security review portion 39: a condition whose key cannot be built fails the loop's last step with
  *     the reason (F-19cbc959ce), a condition with no verdict leaves the loop undecided (it ended the loop), and the
- *     judge's verdict on a condition is kept for the round (F-d0051034e2).
+ *     judge's verdict on a condition is kept for the round (F-d0051034e2). The stop at a loop's question skips the open
+ *     steps through join-rule.ts closeOpenSteps, and the state sets are the ones there (coherence C1).
  *   v1.2.1 -- 2026-12-22 -- A round numbers its calls after every call the round before may have made (run-cost.ts
  *     pastEveryCall), so its live calls are not taken for ended ones (security review portion 31, round 6).
  *   v1.2.0 -- 2026-12-08 -- No progress in a loop that spends AI: the loop ends by default (tellNoProgress), or with
@@ -62,7 +63,7 @@ import { setFailure } from './step-outcome.js';
 import { freshStep } from './engine-rerun.js';
 import { pastEveryCall } from './run-cost.js';
 import { loopBlocks } from './loop-validation.js';
-import { endedWell } from './join-rule.js';
+import { closeOpenSteps, endedWell, FAILED_STEP_STATES, LIVE_RUN_STATES } from './join-rule.js';
 import { paidInBlock, roundPrints, sameOutput } from './loop-progress.js';
 import { tellAskees } from './team-doer.js';
 import { limitAskees } from './limit-askees.js';
@@ -75,9 +76,6 @@ import { logger } from '../../utils/logger.js';
 /** What the loop half needs of the engine: its storage, config, a save of the run log before a change, and the word to the owner of a step that failed. */
 export interface LoopDeps { storage: Storage; config: AimeatConfig; flush: () => Promise<void>; onFail?: (stepId: string) => Promise<void> }
 
-const FAILED = new Set<StepState>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
-const OPEN = new Set<StepState>(['pending', 'dispatched', 'waiting-human', 'waiting-doer']);
-const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
 const ANSWERS = new Set(['accept', 'more', 'stop']);
 
 /** A loop's state at the start of a run, and the count a `for` loop reads from its variable. */
@@ -266,7 +264,7 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
     const st = run.loops[l.id];
     const block = blocks.get(l.id);
     if (!st || !block) continue;
-    const failed = block.some(id => FAILED.has(run.steps[id]?.state as StepState));
+    const failed = block.some(id => FAILED_STEP_STATES.has(run.steps[id]?.state as StepState));
     // A rerun of the failed step opened the block again: the loop goes on in the round it was in.
     if (st.status === 'ended' && st.endReason === 'failed' && !failed) { st.status = 'running'; delete st.endReason; changed = true; }
     if (st.status !== 'running') continue;
@@ -298,7 +296,7 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
       if (!holds.ok) { await end('condition-false'); continue; }
       if (capped || st.round >= (l.max ?? 1) + (st.extra ?? 0)) {
         await deps.flush();
-        if (!LIVE.has(run.status)) return true;
+        if (!LIVE_RUN_STATES.has(run.status)) return true;
         await askAtLimit(deps, ownerGhii, run, l, st, now);
         changed = true;
         continue;
@@ -312,7 +310,7 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
       st.prints = prints; changed = true;
       if (same && run.defSnapshot.on_no_progress === 'ask') {
         await deps.flush();
-        if (!LIVE.has(run.status)) return true;
+        if (!LIVE_RUN_STATES.has(run.status)) return true;
         await askNoProgress(deps, ownerGhii, run, l, st, now, paid);
         continue;
       }
@@ -321,7 +319,7 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
     }
     await deps.flush();
     // The run log was full and the run stopped (run-log.ts): no round starts after that.
-    if (!LIVE.has(run.status)) return true;
+    if (!LIVE_RUN_STATES.has(run.status)) return true;
     nextRound(run, l, st, blocks);
     changed = true;
   }
@@ -379,7 +377,7 @@ export async function answerLoopLimit(deps: LoopDeps, run: WorkflowRun, stepId: 
 /** End the loop and cancel the run: its open steps are skipped. The caller saves it without a pass. */
 function stopAtLoop(run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, now: string, reason: string): LoopAnswerResult {
   st.status = 'ended'; st.endReason = 'stopped';
-  for (const s of Object.values(run.steps)) if (OPEN.has(s.state)) { s.state = 'skipped'; s.endedAt = now; }
+  closeOpenSteps(run, now);
   run.status = 'cancelled'; run.endedAt = now;
   run.reason = reason;
   return { ok: true, stopped: true };

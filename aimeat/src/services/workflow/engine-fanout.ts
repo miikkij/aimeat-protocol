@@ -30,6 +30,8 @@
  *   decideBranches · branchAnswered · branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine-pass.ts runPass, then dispatchBranches
  * @version-history
+ *   v1.4.1 -- 2026-12-23 -- The list's label is asked for the principal the run acts for; a hidden list fails the step
+ *     CLASSIFIED, as a hidden input_keys record does (security review portion 39, coherence C3).
  *   v1.4.0 -- 2026-12-23 -- Security review portion 39: a branch's model call is handed to the pass, which starts it after the
  *     save (Defer; F-8c13c8c0ef); a branch waiting for room asks the run's authority before its hold (F-b0ca80bb28); the
  *     watchdog leaves a branch whose workspace requires a model report to its task's end (F-db5fb05362); a check with no
@@ -51,7 +53,7 @@ import type { AgentTaskRecord } from '../../storage/interface.js';
 import { isTerminalTaskStatus } from '../../storage/interface.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
 import { BRANCH_VALUE_MAX, branchVars, branchRunView, joinNeed, type WorkflowRunBranch } from '../../models/workflow-fanout.js';
-import { isKeyPattern, type SignalEvalCtx } from './signal-eval.js';
+import { isKeyPattern, type MemoryValue, type SignalEvalCtx } from './signal-eval.js';
 import { evalSignal, type Observed } from './engine-observe.js';
 import { template } from './engine-util.js';
 import { atPath } from './engine-step-rows.js';
@@ -122,7 +124,14 @@ async function readList(run: WorkflowRun, step: WorkflowStep, ctx: SignalEvalCtx
     where = `"${key}"`;
     if (key.includes('::')) return { code: 'LIST_NOT_FOUND', message: `${where}: a list key does not hold "::"` };
     reads.add(key);
-    const rec = await ctx.read(key);
+    let rec: MemoryValue | null;
+    try { rec = await (ctx.readInput ?? ctx.read)(key); }
+    catch (err) {
+      const f = failureOf('LIST_NOT_READ', err);
+      // Hidden from the agent the run acts for: the step ends with it. Any other error goes on to the caller, as before.
+      if (f.code !== 'CLASSIFIED') throw err;
+      return f;
+    }
     if (!rec) return { code: 'LIST_NOT_FOUND', message: `there is no record at ${where}, so the step has no list to fan out over` };
     value = rec.value;
   }

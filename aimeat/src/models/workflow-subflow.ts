@@ -15,6 +15,8 @@
  *   CHILD_STARTS_PER_PASS · CHILD_ENDED
  * @usage import { WorkflowChildActionSchema, type WorkflowChildAction } from './workflow-subflow.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- WorkflowRunParent.lists: the records a child run's variables came from (security review
+ *     portion 39, coherence C4).
  *   v1.1.0 -- 2026-12-09 -- Security review of L5: WorkflowTreeLedger (the tree's spend on its root, CAS), the tree's
  *     size limit SUBFLOW_TREE_MAX and CHILD_STARTS_PER_PASS, WorkflowRunTreeCost.heldElsewhereUsd.
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L5).
@@ -92,6 +94,12 @@ export interface WorkflowRunParent {
   /** 1 for a child of the root, 2 for its child, and so on. */
   depth: number;
   root: { runId: string; workflowId: string; holderGhii: string };
+  /**
+   * The records whose lists gave this run its variables: the list of the fan-out step that started it, and
+   * those of every fan-out above it. The run is shown by their labels (run-served.ts). Absent on a run
+   * started before 2026-12-23, whose parent run is asked instead.
+   */
+  lists?: Array<{ holderGhii: string; key: string }>;
 }
 
 /**

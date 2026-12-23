@@ -186,6 +186,7 @@
  *     (sweep-round.ts). startRun refuses a start whose check keys cannot be built (start-keys.ts), and checks the
  *     overlap rule as one step with the save (engine-ops.ts saveAlone). A judge that may not be asked leaves no
  *     verdict; a key that cannot be built fails the step with its reason and no retry (security review portion 39).
+ *   2026-12-23 — forgetAsked: an erased account's name goes out of the questions an open run waits on (engine-ops.ts).
  *   2026-12-23 — sweep removes an active-run entry whose run has ended or no longer exists (lifecycle.ts
  *     dropEndedRun), and starts what waited for that run. Such an entry stopped a scheduled workflow for good.
  */
@@ -256,7 +257,7 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
 import { failDownstream } from './engine-readiness.js';
 import type { RerunReset } from './engine-rerun.js';
-import { rerunRunStep, cancelOneRun, saveAlone, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
+import { rerunRunStep, cancelOneRun, forgetAskedAccount, saveAlone, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
 import { startChild, settleChildren } from './engine-child.js';
 import { treeAnswered, type RootRef } from './tree-ledger.js';
 import { admitPaid } from './call-bound.js';
@@ -659,6 +660,11 @@ export class WorkflowEngine {
   /** Cancel an in-flight run (engine-ops.ts cancelOneRun); its open sub-workflow runs are cancelled with it (persist). */
   async cancelRun(ownerGhii: string, workflowId: string, runId: string): Promise<boolean> {
     return cancelOneRun(this.opsDeps(), ownerGhii, workflowId, runId);
+  }
+
+  /** Take an erased account's name out of the questions an open run waits on (engine-ops.ts forgetAskedAccount). */
+  async forgetAsked(ownerGhii: string, workflowId: string, runId: string, name: string, line: string): Promise<boolean> {
+    return forgetAskedAccount(this.opsDeps(), ownerGhii, workflowId, runId, name, line);
   }
 
   private opsDeps(): RunOpsDeps {

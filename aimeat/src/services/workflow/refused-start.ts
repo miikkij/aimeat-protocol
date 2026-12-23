@@ -10,13 +10,15 @@
  * @structure refusedRunId · RefusedStart · recordRefusedStart
  * @usage return recordRefusedStart(deps, ownerGhii, def, version, { code: 'COST_CAP_REQUIRED', reason, body, i18n }, logRun);
  * @version-history
+ *   v1.0.1 -- 2026-12-23 -- The refused run is saved again after its log, so it keeps where the log ended (security
+ *     review portion 39, coherence C8).
  *   v1.0.0 -- 2026-12-23 -- Moved out of cost-guards.ts refuseUncappedStart, unchanged but for the reason, which the
  *     caller gives (security review portion 39, F-19cbc959ce).
  */
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
-import { listStoredRuns, createRunOnce } from './run-store.js';
+import { listStoredRuns, createRunOnce, saveRun } from './run-store.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { openItemLink } from '../notifications/links.js';
@@ -61,6 +63,10 @@ export async function recordRefusedStart(
   if (!await createRunOnce(deps.storage, ownerGhii, run)) return { runId: run.runId, skipped: true, refused: why.reason };
   // The refused start has a run log like any run, as a refused trigger start has (trigger-authority.ts).
   await logRun(ownerGhii, run);
+  // The run is written first, because that decides which of two triggers records it; the second write keeps
+  // where its log ended (WorkflowRun.logged), which the log's check compares with (run-log-chain.ts verifyLog).
+  try { await saveRun(deps.storage, ownerGhii, run); }
+  catch (err) { logger.warn('workflow: the refused start did not keep where its log ended', { runId: run.runId, error: String(err) }); }
   emitChange('workflows');
   logger.warn(`workflow "${def.id}": the trigger's start was refused: ${why.code}`);
   try {

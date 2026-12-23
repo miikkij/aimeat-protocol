@@ -27,6 +27,10 @@
  * @structure ChildDeps · startChild · settleChildren · openChildren · orphanChildren · afterPersist
  * @usage await startChild(deps, ownerGhii, run, step);   // engine-steps.ts dispatchStep, engine-fanout.ts per branch
  * @version-history
+ *   v1.3.2 -- 2026-12-23 -- A run stopped by the sub-workflow run of another account tells its own holder (coherence review
+ *     of portion 39, remark 10).
+ *   v1.3.1 -- 2026-12-23 -- Security review portion 39, coherence: a branch of a run that was stopped is known by the one
+ *     list of live states (C1); a child run names the lists its variables came from (C4).
  *   v1.3.0 -- 2026-12-23 -- Security review portion 39: one attempt of a step has one child run id, so a pass cut off
  *     before its save goes on with the child it started (F-8c13c8c0ef); a step whose own check has no verdict now, or a
  *     key that cannot be built, is settled as any step's is (F-52b550b562, F-19cbc959ce).
@@ -52,13 +56,14 @@ import type { StepDeps } from './engine-steps.js';
 import { onStepFail } from './engine-steps.js';
 import { branchAnswered, type FanDeps } from './engine-fanout.js';
 import { evalSignal, keyFailure } from './engine-observe.js';
-import { judgeHeld } from './cost-guards.js';
+import { judgeHeld, tellStoppedAtCap } from './cost-guards.js';
 import { template } from './engine-util.js';
 import { failDownstream } from './engine-readiness.js';
 import { setFailure, checkFailure, type StepFailureInput } from './step-outcome.js';
 import { callIdOf, runCapUsd, spentUsd, stopAtCostCap, usd } from './run-cost.js';
 import { findChild, childDefAt } from './subflow-validation.js';
 import { readRun } from './run-store.js';
+import { listOf, listsAbove } from './run-lists.js';
 import { mayRunIn } from './team-store.js';
 import { principalActor } from '../publish-actors.js';
 import { notifyRunEnded } from './run-end.js';
@@ -97,6 +102,8 @@ export async function startChild(deps: ChildDeps, ownerGhii: string, run: Workfl
     deps.childEnded(parent);
   };
   try {
+    // The child holds the item in its variables, so it names the list the item came from, and the lists above it.
+    parent.lists = [...await listsAbove(deps.storage, run), ...(b ? listOf(run, step, ownerGhii) : [])];
     // The tree's depth is asked again at the start, whatever the save checked (security review of L5, finding 1).
     if ((run.parent?.depth ?? 0) >= SUBFLOW_MAX_DEPTH) { fail({ code: 'CHILD_NOT_STARTED', message: `Sub-workflows nest at most ${SUBFLOW_MAX_DEPTH} levels below the top, and this run is at level ${run.parent?.depth ?? 0}` }); return; }
     const scope = run.defSnapshot.scope;
@@ -235,9 +242,12 @@ export async function settleChildren(fd: FanDeps): Promise<boolean> {
     const rs = run.steps[step.id];
     if (!rs || rs.state !== 'dispatched') continue;
     let treeStopped = false;
+    /** This run's own account holds a child that stopped, so it was told there. */
+    let toldHere = false;
     if (rs.branches) {
       for (const b of rs.branches) {
-        if (b.state !== 'dispatched' || !b.child || b.child.status) continue;
+        // A run stopped by an earlier branch of this pass closed its branches; a child of theirs that ended still says how.
+        if (!b.child || b.child.status || (b.state !== 'dispatched' && LIVE.has(run.status))) continue;
         const end = await childEnd(fd.storage, b.child, run);
         if (!end) continue;
         b.child.status = end.status; b.child.endedAt = now;
@@ -246,6 +256,7 @@ export async function settleChildren(fd: FanDeps): Promise<boolean> {
           `workflow ${run.workflowId} run ${run.runId}: step "${step.id}"`);
         if ((b.state as string) === 'dispatched' && LIVE.has(run.status)) notSettled(b.child);
         treeStopped ||= end.treeStopped;
+        toldHere ||= end.treeStopped && b.child.holderGhii === fd.ownerGhii;
         changed = true;
       }
     } else if (rs.child && !rs.child.status && rs.child.call === callIdOf(rs)) {
@@ -254,6 +265,7 @@ export async function settleChildren(fd: FanDeps): Promise<boolean> {
       rs.child.status = end.status; rs.child.endedAt = now;
       if (!await settleStep(fd, step, rs, end, now) && LIVE.has(run.status)) notSettled(rs.child);
       treeStopped = end.treeStopped;
+      toldHere = rs.child.holderGhii === fd.ownerGhii;
       changed = true;
     }
     // A child stopped at the tree's cost cap: this run is at the same cap, and stops too unless it asks at its cap.
@@ -261,6 +273,7 @@ export async function settleChildren(fd: FanDeps): Promise<boolean> {
       const cap = runCapUsd(run) ?? 0;
       stopAtCostCap(run, step.id, now, cap, spentUsd(run));
       run.reason = `cost-cap-reached: a sub-workflow run of step "${step.id}" stopped at the cost limit of this run and its sub-workflows, ${usd(cap)} (maxCostUsd), so this run stopped too.`;
+      if (!toldHere) await tellStoppedAtCap(fd, fd.ownerGhii, run, { stepId: step.id, capUsd: cap, spentUsd: run.costCap?.spentUsd ?? spentUsd(run) });
     }
   }
   return changed;

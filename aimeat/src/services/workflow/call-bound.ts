@@ -22,6 +22,8 @@
  * @structure boundedRun · callMaxTokens · pinCallBound · admitPaid
  * @usage if (spendsAi(step) && await admitPaid(deps, ownerGhii, run, step)) waiting.add(step.id);
  * @version-history
+ *   v1.1.1 -- 2026-12-23 -- In a sandbox run the prompt record is counted at the key the call reads it from (security
+ *     review portion 39, coherence C5).
  *   v1.1.0 -- 2026-12-23 -- The bound is of the model the call uses (F-bccf7dcdc2), counts bytes, the records as they are
  *     sent and the longest branch (F-5a01849b73; security review portion 39).
  *   v1.0.0 -- 2026-12-09 -- Initial (security review of landing L5).
@@ -88,16 +90,21 @@ export async function pinCallBound(deps: Deps, ownerGhii: string, run: WorkflowR
  * records, each in the form engine-ai-step.ts sends it. In a fan-out step, of the longest branch still to start.
  */
 async function mostPromptTokens(deps: Deps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep, a: Extract<NonNullable<WorkflowStep['action']>, { kind: 'ai' }>): Promise<number> {
-  const ctx = buildEvalCtx(deps.storage, deps.config, ownerGhii, run);
-  const reads = new Map<string, unknown>();
-  const valueOf = async (key: string): Promise<unknown> => {
-    if (!reads.has(key)) reads.set(key, (await ctx.read(key))?.value);
-    return reads.get(key);
+  const reader = (of: WorkflowRun): ((key: string) => Promise<unknown>) => {
+    const ctx = buildEvalCtx(deps.storage, deps.config, ownerGhii, of);
+    const reads = new Map<string, unknown>();
+    return async key => {
+      if (!reads.has(key)) reads.set(key, (await ctx.read(key))?.value);
+      return reads.get(key);
+    };
   };
+  const valueOf = reader(run);
+  // The call reads its prompt record without a sandbox run's prefix (engine-ai-step.ts): no step of the run writes it.
+  const promptOf = reader({ ...run, keyPrefix: '' });
   const sizeWith = async (vars: Record<string, string>): Promise<number> => {
     let tokens = a.prompt && !a.prompt_key ? mostTokensIn(template(a.prompt, vars)) : 0;
     if (a.prompt_key) {
-      const v = await valueOf(template(a.prompt_key, vars));
+      const v = await promptOf(template(a.prompt_key, vars));
       const text = typeof v === 'string' ? v : (v as { prompt?: unknown } | undefined)?.prompt;
       tokens += typeof text === 'string' ? mostTokensIn(template(text, vars)) : 0;
     }

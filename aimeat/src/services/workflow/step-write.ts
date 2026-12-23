@@ -25,9 +25,10 @@
  *   and no workflow trigger, push or recipe starts from any of them (`noTriggers`), as none did.
  *
  *   WHO WRITES. The run's principal (run.principal): an agent, an app or an ecosystem app with the
- *   permissions it holds now, or the owner. A run started before runs recorded a principal acts for
- *   the owner. A human-input answer given by the owner in person is written as the owner, because
- *   the person's answer is not the agent's work. The scope the write answers to is the one the step's
+ *   permissions it holds now, or the owner. An AI function's run in its owner's name holds only the
+ *   words of the function's list, as an agent with those words does. A run started before runs recorded
+ *   a principal acts for the owner. A human-input answer given by the owner in person is written as the
+ *   owner, because the person's answer is not the agent's work. The scope the write answers to is the one the step's
  *   kind costs (step-authority.ts): ext:invoke, ai:use, and workflow:write for an answer, which the
  *   principal held when the run started or was asked again before the step (dispatch-authority.ts).
  * @structure StepWriteRefused · StepWriter · StepMemoryWrite · setStepMemoryWrite(fn) ·
@@ -36,12 +37,16 @@
  *   await writeStepValue(deps, ownerGhii, run, { key, value, visibility: 'private', tags: ['workflow-extension-result'],
  *     authorisingScope: 'ext:invoke', pipeline: `workflow:${run.workflowId}/${stepId}` });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A run in the owner's name with a list of words writes with those words, not as
+ *     the owner in person, and a refusal names the word and where it is added (coherence review, portion 39, C2).
  *   v1.0.1 — 2026-12-23 — The step's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, r66).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
+import { DIRECT_WRITE_SCOPE } from '../fenced-space.js';
+import { functionListNote, listedRights } from './step-authority.js';
 import { saverAuthority } from './trigger-authority.js';
 
 /** The writer, in the shape services/memory/write.ts MemoryWriteCaller takes. */
@@ -65,7 +70,7 @@ export type StepMemoryWrite = (
     key: string; value: unknown; visibility: MemoryRecord['visibility']; tags?: string[]; ttlHours?: number | null;
     authorisingScope?: string; noTriggers?: boolean; pipeline: string; declaredProvenanceId?: string;
   },
-) => Promise<{ ok: true } | { ok: false; status: number; code: string; message: string }>;
+) => Promise<{ ok: true } | { ok: false; status: number; code: string; message: string; details?: unknown }>;
 
 let sharedWrite: StepMemoryWrite | null = null;
 
@@ -91,7 +96,9 @@ export async function stepWriter(
 ): Promise<StepWriter> {
   const owner: StepWriter = { principal: ownerGhii, targetGaii: ownerGhii, roles: ['owner'], scopes: [] };
   const p = run.principal;
-  if (opts.answeredInPerson || !p || p.kind === 'owner') return owner;
+  if (opts.answeredInPerson || !p) return owner;
+  // An AI function in its owner's name writes with only the words of its list, as an agent with them does.
+  if (p.kind === 'owner') return p.scopes ? { ...owner, ...listedRights(p.scopes) } : owner;
   const now = await saverAuthority(storage, p);
   const scopes = now.gone ? [] : [...now.scopes];
   if (p.kind === 'app') {
@@ -155,6 +162,11 @@ export async function writeStepValue(
     ...(w.provenanceId ? { declaredProvenanceId: w.provenanceId, declaredProvenanceIdFromNode: true } : {}),
   });
   if (!out.ok) {
-    throw new StepWriteRefused(out.code, out.status, `"${w.key}" was not written for ${writer.principal}: ${out.message}`);
+    // The rules a word of the function's list answers; every other refusal is the same for any principal.
+    const reason = (out.details as { reason?: unknown } | undefined)?.reason;
+    const word = out.code === 'SCOPE_DENIED' ? w.authorisingScope
+      : reason === 'FENCED_SPACE' || reason === 'FENCE_CHANGE' ? DIRECT_WRITE_SCOPE : null;
+    const note = word && !w.answeredInPerson && run.principal?.kind === 'owner' && run.principal.scopes ? ` ${functionListNote(word, config.baseUrl)}` : '';
+    throw new StepWriteRefused(out.code, out.status, `"${w.key}" was not written for ${writer.principal}: ${out.message}${note}`);
   }
 }

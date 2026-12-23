@@ -32,11 +32,13 @@
  * @usage
  *   const capped = await atCostCap(deps, ownerGhii, run, waiting, now);   // 'stopped' | 'paused' | null
  * @version-history
+ *   v1.4.1 -- 2026-12-23 -- tellStoppedAtCap is a function of its own: engine-child.ts sends it for a run that another
+ *     account's sub-workflow run stopped (coherence review of portion 39, remark 10).
  *   v1.4.0 -- 2026-12-23 -- Security review portion 39: the record of a refused start moved to refused-start.ts, which a
  *     start with a check key that cannot be built uses too; a judge call of a loop's condition names the loop's last
  *     step, so with on_cost_limit 'ask' that step is put on hold (it named no step, and the pass threw). admitJudgeCall
  *     holds the call at the price of the model it goes to (call-model.ts), a token a byte, and a check without a run
- *     sends no notice.
+ *     sends no notice. The stop at the cost question skips the open steps through join-rule.ts closeOpenSteps.
  *   v1.3.2 -- 2026-12-20 -- refuseUncappedStart writes the refused run once per definition version and newest run:
  *     its id is refusedRunId (owner, workflow, version, the newest run's id) and createRunOnce writes it only when absent, and the log and the notice follow only that write.
  *     Two triggers at once on PostgreSQL both passed the run-list read and wrote two refused runs.
@@ -57,6 +59,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { Signal, StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
 import { COST_RAISE_MAX_USD, COST_WARN_SHARE } from '../../models/workflow-cost.js';
 import { capUsd, runCapUsd, spentUsd, reservedUsd, usd, noRoomComes, stopWhenNoRoomComes, stopAtCostCap } from './run-cost.js';
+import { closeOpenSteps, LIVE_RUN_STATES } from './join-rule.js';
 import { recordRefusedStart, refusedRunId } from './refused-start.js';
 import { paidSteps, paidRepetitions } from './cost-paid.js';
 import { mostTokensIn, outputLimitOf } from './cost-estimate.js';
@@ -111,8 +114,6 @@ export function hasPaidRepetition(run: Pick<WorkflowRun, 'defSnapshot' | 'resolv
   return paidRepetitions(run.defSnapshot, paidSteps(run.defSnapshot, run.resolved ?? [])).length > 0;
 }
 
-const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
-
 /**
  * Tell the run's holder, once per run, when what the run spent and holds reaches 80 % of its cap. The
  * notice is kept on the run (`costGuard.warnedAt`), which the engine saves with the pass. Returns whether
@@ -120,7 +121,7 @@ const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
  */
 export async function watchCost(deps: Deps, holderGhii: string, run: WorkflowRun): Promise<boolean> {
   const cap = runCapUsd(run);
-  if (cap === null || run.costGuard?.warnedAt || !LIVE.has(run.status) || run.mode === 'signals-only' || !hasPaidRepetition(run)) return false;
+  if (cap === null || run.costGuard?.warnedAt || !LIVE_RUN_STATES.has(run.status) || run.mode === 'signals-only' || !hasPaidRepetition(run)) return false;
   // What is held counts only where a past run gave the step its estimate: a first run's step holds an equal
   // share of the whole cap, which says nothing about what it will spend.
   const held = Object.values(run.steps).reduce((n, s) => n + ((s.estimateUsd ?? 0) > 0 ? (s.openCalls ?? []).reduce((m, c) => m + (c.reservedUsd > 0 ? c.reservedUsd : 0), 0) : 0), 0);
@@ -207,6 +208,15 @@ async function followCostLimit(deps: Deps, holderGhii: string, run: WorkflowRun,
 async function stopAtCap(deps: Deps, holderGhii: string, run: WorkflowRun, at: CapPoint, now: string): Promise<void> {
   stopAtCostCap(run, at.stepId, now, at.capUsd, at.spentUsd, at.neededUsd);
   run.reason = `cost-cap-reached: ${run.reason ?? ''}`;
+  await tellStoppedAtCap(deps, holderGhii, run, at);
+}
+
+/**
+ * The notice of a run that ended at its cap: to the members whose AI pays a step, and to the holder unless the
+ * finish notice tells them. Also for a run that stopped because another account's sub-workflow run of it did
+ * (engine-child.ts settleChildren): that run's own notice went to the other account.
+ */
+export async function tellStoppedAtCap(deps: Deps, holderGhii: string, run: WorkflowRun, at: CapPoint): Promise<void> {
   const name = loc(run.defSnapshot.title) || run.workflowId;
   const vars = { name, step: at.stepId, spent: usd(at.spentUsd), cap: usd(at.capUsd) };
   const notice = {
@@ -254,7 +264,7 @@ export async function tellRaised(deps: Deps, holderGhii: string, run: WorkflowRu
 
 /** Has a judge call (or the cap) taken this step, or the whole run, out of the caller's hands? The caller then applies no verdict. */
 export function judgeHeld(run: Pick<WorkflowRun, 'status'>, rs: WorkflowRunStep | undefined): boolean {
-  return !LIVE.has(run.status) || (!!rs && rs.state === 'waiting-human' && !!rs.human?.cost);
+  return !LIVE_RUN_STATES.has(run.status) || (!!rs && rs.state === 'waiting-human' && !!rs.human?.cost);
 }
 
 /** The asks of a signal's llm leaves. */
@@ -364,9 +374,7 @@ export function answerCostCap(run: WorkflowRun, stepId: string, answer: { picks:
     rs.state = rs.human.cost!.held as StepState;
     return { ok: true, stopped: false };
   }
-  for (const s of Object.values(run.steps)) {
-    if (s.state === 'pending' || s.state === 'dispatched' || s.state === 'waiting-human' || s.state === 'waiting-doer') { s.state = 'skipped'; s.endedAt = now; }
-  }
+  closeOpenSteps(run, now);
   run.status = 'cancelled'; run.endedAt = now;
   run.reason = `Stopped at the cost limit (${usd(rs.human.cost!.capUsd)} per run) by ${answer.by}.`;
   return { ok: true, stopped: true };

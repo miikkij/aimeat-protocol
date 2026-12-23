@@ -22,6 +22,8 @@
  *   await keepUnattendedActsForOnce(storage, config);
  *   const actsFor = await unattendedActsFor(storage, nodeId, makerOf(job), job.createdAt);
  * @version-history
+ *   2026-12-23 — ActsFor names a run in the owner's name with a list of words, an AI function's
+ *     (coherence review, portion 39, C2).
  *   2026-12-18 — unattendedActsFor: the one decision the three callers ask; a data product definition
  *     saved before the step keeps the owner's reach too (security review portion 27, the owner's decision).
  *   2026-12-17 — Initial (security review portion 26, coherence review C2; the owner's decision).
@@ -59,17 +61,23 @@ export async function savedBeforeActsFor(storage: Storage, nodeId: string, at: s
 }
 
 /** The principal an unattended run reads as (services/extension/system-run.ts SystemRunArgs.actsFor). */
-export interface ActsFor { kind: 'agent' | 'ecosystem'; id: string }
+export type ActsFor =
+    | { kind: 'agent' | 'ecosystem'; id: string }
+    /** An AI function in its owner's name: the owner's account with only the words of the function's list. */
+    | { kind: 'owner'; id: string; scopes: string[] };
 
 /**
- * Who an unattended run started by `principal` reads as: the agent or the ecosystem app itself, or
- * undefined (the owner's reach) for the owner in person, an app grant, and anything saved at `savedAt`
- * before the rule. The one decision the schedule, the workflow step and the data product source ask.
+ * Who an unattended run started by `principal` reads as: the agent or the ecosystem app itself, an AI
+ * function's run in its owner's name with the words of its list, or undefined (the owner's reach) for the
+ * owner in person, an app grant, and anything saved at `savedAt` before the rule. The one decision the
+ * schedule, the workflow step and the data product source ask.
  */
 export async function unattendedActsFor(
-    storage: Storage, nodeId: string, principal: { kind: string; id: string } | null | undefined, savedAt: string | undefined,
+    storage: Storage, nodeId: string, principal: { kind: string; id: string; scopes?: string[] } | null | undefined, savedAt: string | undefined,
 ): Promise<ActsFor | undefined> {
-    if (!principal || (principal.kind !== 'agent' && principal.kind !== 'ecosystem') || !principal.id) return undefined;
-    if (await savedBeforeActsFor(storage, nodeId, savedAt)) return undefined;
-    return { kind: principal.kind, id: principal.id };
+    if (!principal?.id) return undefined;
+    const actsFor: ActsFor | undefined = principal.kind === 'agent' || principal.kind === 'ecosystem' ? { kind: principal.kind, id: principal.id }
+        : principal.kind === 'owner' && principal.scopes ? { kind: 'owner', id: principal.id, scopes: [...principal.scopes] } : undefined;
+    if (!actsFor || await savedBeforeActsFor(storage, nodeId, savedAt)) return undefined;
+    return actsFor;
 }

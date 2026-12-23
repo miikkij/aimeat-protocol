@@ -69,6 +69,8 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   v1.11.1 — 2026-12-23 — A run stopped at its cap skips a step that waits for its doer and a fan-out's open branches
+ *     too (join-rule.ts closeOpenSteps; security review portion 39, coherence C1).
  *   v1.11.0 — 2026-12-22 — pastEveryCall: a loop's next round numbers its calls past every earlier one, answered
  *     or not (security review portion 31, round 6).
  *   v1.10.0 — 2026-12-12 — spendsAi counts a function step (AI functions phase 2).
@@ -118,6 +120,7 @@
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { paidSteps, paidRepetitions, repeated } from './cost-paid.js';
+import { closeOpenSteps } from './join-rule.js';
 
 /** How many of the workflow's latest finished runs an ai step's estimate is read from. */
 export const COST_HISTORY_RUNS = 10;
@@ -485,12 +488,7 @@ export function noRoomComes(run: WorkflowRun, waitingIds: readonly string[]): { 
  * waiting and ends there. `neededUsd` is the step's estimate when that is what did not fit.
  */
 export function stopAtCostCap(run: WorkflowRun, stepId: string, nowIso: string, cap: number, spent: number, neededUsd?: number): void {
-  for (const rs of Object.values(run.steps)) {
-    if (rs.state === 'pending' || rs.state === 'dispatched' || rs.state === 'waiting-human') {
-      rs.state = 'skipped';
-      rs.endedAt = nowIso;
-    }
-  }
+  closeOpenSteps(run, nowIso);
   run.status = 'stopped';
   run.endedAt = nowIso;
   run.costCap = { capUsd: cap, spentUsd: spent, stoppedBefore: stepId, ...(neededUsd ? { neededUsd } : {}) };

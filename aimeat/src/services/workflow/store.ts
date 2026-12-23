@@ -19,6 +19,7 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-23 — withheldFor gets the storage: a child run stored before it kept its lists asks its parent run (coherence C4).
  *   2026-12-23 — servedRun and withheldFor moved to run-served.ts (max-file-lines; security review portion 39).
  *   2026-12-12 — A function step: its keys, its default output gate, and its version bound at save (function-step-validation.ts; AI functions phase 2).
  *   2026-12-09 — Integrity (workflow pipelines plan, L6): saveWorkflow asks integrity-graph.ts after the cost guard and
@@ -844,7 +845,7 @@ export async function listRuns(
   const runs = (await listStoredRuns(storage, ownerGhii, id, { checks })).map(r => servedRun(r, opts.asOwner))
     .filter(r => checks === 'include' || (checks === 'only') === isCheckRun(r))
     .sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
-  return opts.reader ? withheldFor(opts.reader, ownerGhii, runs) : runs;
+  return opts.reader ? withheldFor(storage, opts.reader, ownerGhii, runs) : runs;
 }
 
 /**
@@ -858,7 +859,7 @@ export async function getRun(
 ): Promise<WorkflowRun | null> {
   const stored = await readRun(storage, ownerGhii, id, runId);
   const run = stored ? servedRun(stored, opts.asOwner) : null;
-  return run && reader ? (await withheldFor(reader, ownerGhii, [run]))[0]! : run;
+  return run && reader ? (await withheldFor(storage, reader, ownerGhii, [run]))[0]! : run;
 }
 
 // How a stored run is served (servedRun, withheldFor) lives in run-served.ts since 2026-12-23 (max-file-lines).

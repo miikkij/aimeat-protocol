@@ -8,6 +8,7 @@
  *   an output it is not told, neither the event's own nor one chained after it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-run-log-end.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The log of a trigger's refused start (coherence C8).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -75,6 +76,21 @@ describe('F-dc62a5f7e2: a log that lost its end', () => {
     expect((await read())!.chain).toEqual({ ok: true, broken_at: null });
     cutFrom(n);
     expect((await read())!.chain).toEqual({ ok: false, broken_at: n, missing: 'end' });
+  });
+
+  it('DENIAL: a trigger\'s start refused for a key that cannot be built keeps where its log ended, so a removed log shows (coherence C8)', async () => {
+    const w = workflowUnit();
+    await w.save('wf', [aiStep('a', { action: { kind: 'ai', prompt: 'Write.', result_to_key: 'out.{x}' } })], { vars: [{ name: 'x', type: 'string', description: 'x', default: 'a::b' }] });
+    const id = (await w.engine.startRun(w.owner, 'alice', 'wf', { mode: 'full-live' }) as { runId: string }).runId;
+    expect((await w.read(id)).status).toBe('refused');
+    const n = (await w.storage.listWorkflowRunEvents(w.owner, id)).length;
+    const read = async () => (await readRunLog(w.storage, w.owner, 'wf', id, { asOwner: true }))!;
+    expect((await read()).chain).toEqual({ ok: true, broken_at: null });
+    expect((await w.read(id)).logged?.seq).toBe(n);
+    (w.storage as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db.prepare('DELETE FROM workflow_run_events WHERE runId = ?').run(id);
+    expect((await read()).chain).toMatchObject({ ok: false, broken_at: 1, missing: 'end' });
+    // The next trigger still finds the one refused run.
+    expect(await w.engine.startRun(w.owner, 'alice', 'wf', { mode: 'full-live' })).toMatchObject({ skipped: true, runId: id });
   });
 
   it('usage: a run in flight, one whose events are ahead of its saved record, a cancelled one and one from before the log verify whole', async () => {
