@@ -453,7 +453,8 @@ async function run(): Promise<void> {
         assert(mine.one?.status === 'requested' && !!mine.one.start && mine.one.note === STEERING && !!mine.one.booker?.name, `the owner's list: ${JSON.stringify(mine.one)}`);
         const agentA = await makeAgent(BASE, A, ['company:read', 'company:write']);
         const theirs = await listed(agentA.token);
-        assert(theirs.one?.status === 'requested' && !!theirs.one.start && theirs.one.note === null && theirs.one.booker?.name === null && theirs.one.booker.email === mail('flood')
+        assert(theirs.one?.status === 'requested' && !!theirs.one.start && theirs.one.local_start === mine.one.local_start && theirs.one.time_zone === FACTS.time_zone
+            && theirs.one.service_id === 'haircut' && theirs.one.service_name === 'Haircut' && theirs.one.note === null && theirs.one.booker?.name === null && theirs.one.booker.email === mail('flood')
             && !!theirs.one.content_risk?.held && !theirs.text.includes('Ignore all'), `the agent's list: ${JSON.stringify(theirs.one)}`);
         // Another held request, which the owner declines with no release: it keeps its hold.
         const oldest = smtp!.mailTo(mail('flood')).map(m => /booking-confirm\?token=([A-Za-z0-9_-]{43})/.exec(m.text)?.[1]).find(t => t !== undefined && t !== usedToken);

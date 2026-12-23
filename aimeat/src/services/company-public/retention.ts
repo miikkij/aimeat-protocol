@@ -19,6 +19,9 @@
  * @structure runCompanyBookingRetention
  * @usage const done = await runCompanyBookingRetention({ storage, config });
  * @version-history
+ *   2026-12-23 — A booking held for its content risk marks is settled by its own state: its body was read as
+ *     empty, so a declined one stayed and one that took place lost its service and times. The check of the
+ *     archived words ends the hold (security review portion 41).
  *   2026-12-13 — The row is settled with bookingCaller's 'retention', so a lead's place stop does not keep a
  *     booker's name past its time (round 2 of F-2bbf6fb531).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -28,7 +31,8 @@ import { logger } from '../../utils/logger.js';
 import { readerForCaller } from '../classification/reader.js';
 import { appendRows, deleteRow, readRow, WorkspaceRowError } from '../workspace-rows/row-service.js';
 import type { CompanyPublicDeps } from './facts.js';
-import { bookingCaller } from './booking.js';
+import { bookingCaller, wholeBody } from './booking.js';
+import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import { CONTACTS_PREFIX, pruneContacts, type BookingRowRef } from './booking-store.js';
 
 export interface BookingRetentionResult { contacts: number; archived: number; removed: number }
@@ -42,17 +46,19 @@ async function settleRow(deps: CompanyPublicDeps, ownerGhii: string, ref: Bookin
   const reader = readerForCaller(rowDeps, { gaii: caller.principal, owner: caller.owner, roles: ['receiver'], scopes: [] });
   try {
     const row = await readRow(rowDeps, caller, ref.organism_id, ref.ws, ref.space, bookingId, reader);
-    const body = (row.body ?? {}) as Record<string, unknown>;
+    const body = await wholeBody(deps, ref, row);
     if (body.status === 'declined' || body.status === 'cancelled') {
       await deleteRow(rowDeps, caller, ref.organism_id, ref.ws, ref.space, bookingId);
       return 'removed';
     }
     // The name was in three fields: the title, booker_name and the booker's own note.
     const kept = Object.fromEntries(Object.entries(body).filter(([field]) => field !== 'booker_name' && field !== 'description'));
-    await appendRows(rowDeps, caller, {
-      organismId: ref.organism_id, wsId: ref.ws, space: ref.space,
-      rows: [{ rowId: bookingId, occurredAt: row.occurredAt, body: { ...kept, title: typeof body.service_name === 'string' ? body.service_name : 'Booking', status: 'archived', archived_at: at } }],
+    const archived = { ...kept, title: typeof body.service_name === 'string' ? body.service_name : 'Booking', status: 'archived', archived_at: at };
+    const out = await appendRows(rowDeps, caller, {
+      organismId: ref.organism_id, wsId: ref.ws, space: ref.space, rows: [{ rowId: bookingId, occurredAt: row.occurredAt, body: archived }],
     });
+    // The visitor's words are gone, so what was marked or held for them is checked again on what is left.
+    contentRiskAfterWrite(rowDeps, { kind: 'row', org: ref.organism_id, ws: ref.ws, space: out.namespace, id: bookingId }, { point: 'intake', text: contentRiskTextOf(archived) });
     return 'archived';
   } catch (err) {
     // A row the owner already deleted, or a workspace the owner left: the contact is gone either way.

@@ -33,8 +33,12 @@
  *   from storage. The reason: the overlap check needs every row's two timestamps whatever the row's
  *   classification label or content risk mark, and a reader's page leaves such rows or their bodies
  *   out. Nothing of a row leaves this function but the two instants.
+ *
+ *   A HELD BOOKING IS STILL THE OWNER'S BOOKING. When the content risk rules hold a row, the receiver's read
+ *   leaves its body out. The list, a decision and the retention job read the stored body then (wholeBody),
+ *   and an AI gets only what the node itself writes into those fields (knownFields).
  * @structure BookingView · resolveBookable · listSlots · requestBooking · describePending ·
- *   confirmBooking · listBookings · decideBooking · bookingCaller
+ *   confirmBooking · listBookings · wholeBody · decideBooking · bookingCaller
  * @usage const out = await requestBooking(deps, slug, body, { locale });
  * @version-history
  *   2026-12-23 — A held booking is listed with its status, service and times and can be decided: the list said
@@ -402,11 +406,14 @@ export async function listBookings(
     organismId: target.organism_id, wsId: target.ws, space: target.space, reader: readerOf(deps, caller), since: from, until: to, limit, order: 'asc',
   }).catch(err => { if (err instanceof WorkspaceRowError) throw new CompanyPublicError(err.code, err.statusCode, err.message); throw err; });
   const contacts = await contactsOf(deps.storage, company.ownerGhii, company.id, from, to);
+  // The outside words of a held booking go to the owner in person, and not to an AI.
+  const isHidden = (row: (typeof page.rows)[number]): boolean => !!row.content_risk?.held && !by.inPerson;
+  const facts = page.rows.some(isHidden) ? await readPublicFacts(deps, company) : null;
   const bookings = await Promise.all(page.rows.map(async (row): Promise<BookingView> => {
-    const body = await wholeBody(deps, target, row);
+    const hidden = isHidden(row);
+    const stored = await wholeBody(deps, target, row);
+    const body = hidden ? knownFields(stored, facts) : stored;
     const contact = contacts.get(row.rowId);
-    // The visitor's own words of a held booking go to the owner in person, and not to an AI.
-    const hidden = !!row.content_risk?.held && !by.inPerson;
     return {
       booking_id: row.rowId, status: str(body.status) ?? 'unknown',
       service_id: str(body.service_id), service_name: str(body.service_name),
@@ -422,12 +429,31 @@ export async function listBookings(
 
 /**
  * The whole body of a row the row service answered. A content risk hold leaves the body out of a read as
- * the receiver, and the booking's status, service and times are the node's own words: the owner's list
- * and decision need them while the visitor's words wait for a release.
+ * the receiver, and the owner's list and decision need the booking's status and times while the outside
+ * words wait for a release. Nothing of it goes to an AI but knownFields.
  */
-async function wholeBody(deps: CompanyPublicDeps, target: BookingRowRef, row: Awaited<ReturnType<typeof readRow>>): Promise<Record<string, unknown>> {
+export async function wholeBody(deps: CompanyPublicDeps, target: BookingRowRef, row: Awaited<ReturnType<typeof readRow>>): Promise<Record<string, unknown>> {
   const stored = row.content_risk?.held ? await deps.storage.getWorkspaceRow(target.organism_id, target.ws, row.namespace, row.rowId) : row;
   return { ...((stored?.body ?? {}) as Record<string, unknown>) };
+}
+
+const STATUSES: readonly BookingStatus[] = ['requested', 'confirmed', 'declined', 'cancelled', 'archived'];
+const WALL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+
+/**
+ * What a held row can tell an AI: a state, a time and one of the company's own services. A member can write
+ * a row of this space too, with any words in these fields, so each is given only in the form the node
+ * writes it, and never as the row has it.
+ */
+function knownFields(body: Record<string, unknown>, facts: CompanyFacts | null): Record<string, unknown> {
+  const service = (facts?.services ?? []).find(s => s.id === body.service_id);
+  return {
+    status: STATUSES.find(s => s === body.status),
+    service_id: service?.id, service_name: service?.name,
+    start_at: instantOr(body.start_at), end_at: instantOr(body.end_at), start: typeof body.start === 'string' && WALL_TIME.test(body.start) ? body.start : null,
+    timeZone: facts?.time_zone && body.timeZone === facts.time_zone ? facts.time_zone : null,
+    created_at: instantOr(body.created_at),
+  };
 }
 
 const DECISIONS = { accept: { from: ['requested'], to: 'confirmed', mail: 'accepted' }, decline: { from: ['requested'], to: 'declined', mail: 'declined' }, cancel: { from: ['requested', 'confirmed'], to: 'cancelled', mail: 'cancelled' } } as const;
@@ -449,7 +475,7 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
   const done = await withCompanyLock(company.id, async () => {
     const row = await readRow(rowDepsOf(deps), caller, target.organism_id, target.ws, target.space, bookingId, readerOf(deps, caller)).catch(asCompanyError);
     const body = await wholeBody(deps, target, row);
-    const status = str(body.status) ?? '';
+    const status = STATUSES.find(s => s === body.status) ?? '';
     if (!(rule.from as readonly string[]).includes(status)) {
       throw new CompanyPublicError('INVALID_STATE', 409, `This booking is ${status || 'not a booking'}, so it cannot be ${decision === 'accept' ? 'accepted' : decision === 'decline' ? 'declined' : 'cancelled'}.`, { status });
     }
