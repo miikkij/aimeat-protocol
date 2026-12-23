@@ -10,6 +10,7 @@
  * @structure VENDORED_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-23 - Approved wording of the Leaflet description.
  *   2026-12-11 — In place: Tailwind browser 4.3.5, daisyUI 5.8.3, chart.js 4.6.3, pdf.js 6.5.438,
  *     d3 7.9.2, Mermaid 12.4.1.
  *   2026-11-19 — The Classic track is retired: no tierHint, the demos that were the Classic shells
@@ -742,7 +743,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
     kind: 'vendored',
     category: 'maps',
     title: 'Leaflet (real maps on OpenStreetMap)',
-    description: 'The standard interactive web map: pan, zoom, markers, popups, GeoJSON — served by this node, drawing OpenStreetMap street tiles. When an app needs an actual map of the actual world, this is it. (Atelier-track apps get the same thing as the `map` block with kit styling built in.)',
+    description: 'The standard interactive web map: pan, zoom, markers, popups, GeoJSON, served by this server, drawing OpenStreetMap street tiles. For an app that needs a real map. (Atelier-track apps get the same thing as the `map` block with kit styling built in.)',
     url: '/lib/leaflet@1/leaflet.js',
     include: [
       '<link rel="stylesheet" href="{{BASE_URL}}/lib/leaflet@1/leaflet.css">',

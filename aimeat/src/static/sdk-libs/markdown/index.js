@@ -13,6 +13,8 @@
  *   renderToString/renderRich; the loaders of the rich pipeline's scripts; live memory embeds; attach('md', …).
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script>  AIMEAT.md.render(md, '#out')
  * @version-history
+ *   v1.4.2 — 2026-12-23 — The words of a live memory block in Finnish and Spanish, in the page's
+ *     language (memory-words.js); the approved English wording.
  *   v1.4.1 — 2026-12-22 — The rich pipeline loads DOMPurify 3.5.2, highlight.js 11.13.0 (backtracking
  *     regular expressions bounded in more grammars) and markdown-it-footnote 4.1.0 (no content lost
  *     around a nested footnote definition).
@@ -55,6 +57,8 @@
 import { NODE_URL } from '../_core/config.js';
 import { publicFetch } from '../_core/public-fetch.js';
 import { attach } from '../_core/namespace.js';
+import { pageLang } from '../_core/lang.js';
+import { memoryWords } from './memory-words.js';
 import { wikiLinks } from './wiki-links.js';
 
 var BT = String.fromCharCode(96); // backtick
@@ -457,7 +461,7 @@ function buildMemBody(spec, value) {
       })),
     ]);
     var out = [table];
-    if (rows.length > 200) out.push(el('div', { 'class': 'md-mem-more' }, '… ' + (rows.length - 200) + ' more rows'));
+    if (rows.length > 200) out.push(el('div', { 'class': 'md-mem-more' }, '… ' + (rows.length - 200) + ' ' + memoryWords(pageLang()).moreRows));
     return el('div', null, out);
   }
   if (view === 'props') {
@@ -474,16 +478,17 @@ function buildMemBody(spec, value) {
 }
 function renderOneEmbed(preEl) {
   var spec = parseEmbedSpec(preEl.textContent || '');
+  var w = memoryWords(pageLang());
   var box = el('div', { 'class': 'md-mem' });
   var title = el('span', { 'class': 'md-mem-title' }, spec.title || spec.key || 'aimeat-memory');
-  var refresh = el('button', { type: 'button', 'class': 'md-mem-refresh', title: 'Refresh' }, '↻');
+  var refresh = el('button', { type: 'button', 'class': 'md-mem-refresh', title: w.refresh }, '↻');
   box.appendChild(el('div', { 'class': 'md-mem-head' }, [title, refresh]));
-  var body = el('div', { 'class': 'md-mem-note' }, 'Loading…');
+  var body = el('div', { 'class': 'md-mem-note' }, w.loading);
   box.appendChild(body);
   function setBody(node) { box.replaceChild(node, body); body = node; }
   function note(msg, err) { setBody(el('div', { 'class': 'md-mem-note' + (err ? ' md-mem-err' : '') }, msg)); }
   async function load() {
-    if (!spec.key) { note('The block declares no key', true); return; }
+    if (!spec.key) { note(w.noKey, true); return; }
     try {
       var envl;
       if (spec.owner) {
@@ -492,25 +497,25 @@ function renderOneEmbed(preEl) {
       } else {
         var auth = window.AIMEAT && window.AIMEAT.auth;
         var s = auth && auth.getSession && auth.getSession();
-        if (!s || !s.jwt) { note('Sign in to view this data', true); return; }
+        if (!s || !s.jwt) { note(w.signIn, true); return; }
         // owner_scope: resolve keys across the owner's identities (agents included)
         envl = await s.fetch('/v1/memory/' + encodeURIComponent(spec.key) + '?owner_scope=true');
         if (envl && typeof envl.json === 'function') envl = await envl.json();
       }
       if (!envl || envl.ok === false) {
         var code = (envl && envl.error && envl.error.code) || '';
-        if (code === 'NOT_FOUND') note('Key not found', true);
-        else if (code === 'AUTH_REQUIRED') note('Sign in to view this data', true);
-        else if (/SCOPE|FORBIDDEN|CONSENT|ACCESS|DENIED/.test(code)) note('🔒 No permission to read this key', true);
-        else note('Could not load (' + ((envl && envl.error && envl.error.message) || code || '?') + ')', true);
+        if (code === 'NOT_FOUND') note(w.notFound, true);
+        else if (code === 'AUTH_REQUIRED') note(w.signIn, true);
+        else if (/SCOPE|FORBIDDEN|CONSENT|ACCESS|DENIED/.test(code)) note(w.noPermission, true);
+        else note(w.failed + ' (' + ((envl && envl.error && envl.error.message) || code || '?') + ')', true);
         return;
       }
       var value = envl.data ? envl.data.value : undefined;
-      if (value == null) { note('(empty)'); return; }
+      if (value == null) { note(w.empty); return; }
       setBody(buildMemBody(spec, value));
-    } catch (e) { note('Could not load (' + ((e && e.message) || '?') + ')', true); }
+    } catch (e) { note(w.failed + ' (' + ((e && e.message) || '?') + ')', true); }
   }
-  refresh.addEventListener('click', function () { note('Loading…'); load(); });
+  refresh.addEventListener('click', function () { note(w.loading); load(); });
   preEl.replaceWith(box);
   load();
 }

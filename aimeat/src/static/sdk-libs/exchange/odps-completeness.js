@@ -16,11 +16,14 @@
  *   ODPS v4.2 path it lands on, so "missing" names a real place in a real document. `<lang>` in a
  *   path stands for the listing's language key (`odps.language`, `en` when unstated).
  *
- *   Deliberately dependency-free (no `window`, no fetch, no imports): the same function runs in the
- *   browser bundle and in a Node test that checks it against the projection it describes.
- * @structure ODPS_AUTHORED_FIELDS · valueAt · odpsCompleteness(offering)
- * @usage const { percent, missing } = odpsCompleteness(offering);
+ *   Deliberately environment-free (no `window`, no fetch; the one import is a table of words): the
+ *   same function runs in the browser bundle and in a Node test that checks it against the
+ *   projection it describes. The caller names the language of the labels.
+ * @structure ODPS_AUTHORED_FIELDS · valueAt · odpsCompleteness(offering, lang)
+ * @usage const { percent, missing } = odpsCompleteness(offering, 'fi');
  * @version-history
+ *   v1.2.0 — 2026-12-23 — odpsCompleteness(offering, lang): the labels in Finnish and Spanish
+ *     (odps-words.js), English without a language.
  *   v1.1.0 — 2026-11-18 — ODPS v4.2 paths: the language key in `details`, `dataHolder` and the pricing
  *     plans, `SLA.declarative.default`, `dataAccess.default`. A listing with no stamped version reads
  *     4.2, the version its document is projected in.
@@ -28,6 +31,7 @@
  *     Field set mirrors OdpsExtrasSchema + ProvenanceSchema + the listing's own framing, i.e. the
  *     "provider must author" column of tools/odps-coverage.ts for ODPS v4.1.
  */
+import { ODPS_LABELS } from './odps-words.js';
 
 /**
  * One measurable field: where it lives on the offering, where it lands in the ODPS document, and
@@ -140,14 +144,16 @@ function isFilled(v) {
  * an app usually has the latter in hand and should not have to remember which.
  *
  * @param {any} offering
+ * @param {string} [lang]  the language of the labels: 'fi' or 'es', and English for anything else
  * @returns {{ percent: number, filled: number, total: number,
  *             missing: Array<{ key: string, path: string, group: string, label: string }>,
  *             present: Array<{ key: string, path: string, group: string, label: string }>,
  *             byGroup: Record<string, { filled: number, total: number, percent: number }>,
  *             odpsVersion: string }}
  */
-export function odpsCompleteness(offering) {
+export function odpsCompleteness(offering, lang) {
   const o = (offering && offering.offering) ? offering.offering : (offering || {});
+  const labels = ODPS_LABELS[String(lang || '')];
   const missing = [];
   const present = [];
   const byGroup = /** @type {Record<string, { filled: number, total: number, percent: number }>} */ ({});
@@ -155,11 +161,12 @@ export function odpsCompleteness(offering) {
   for (const field of ODPS_AUTHORED_FIELDS) {
     const g = byGroup[field.group] || (byGroup[field.group] = { filled: 0, total: 0, percent: 0 });
     g.total += 1;
+    const shown = labels && labels[field.key] ? { ...field, label: labels[field.key] } : field;
     if (isFilled(valueAt(o, field.key))) {
       g.filled += 1;
-      present.push(field);
+      present.push(shown);
     } else {
-      missing.push(field);
+      missing.push(shown);
     }
   }
   for (const k of Object.keys(byGroup)) {

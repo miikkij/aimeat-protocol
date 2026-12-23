@@ -11,6 +11,7 @@
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script><script src="/v1/libs/aimeat-editor.js"></script>
  *   const { adapter } = AIMEAT.editor.split(host, { value: md, onChange: t => dirty = true });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The loading note, the placeholder and the link text in the page's language.
  *   v1.2.0 — 2026-12-20 — toolbar(adapter, opts): the words in English, Finnish and Spanish from the
  *     page's language or opts.lang (toolbar-words.js), each button with an aria-label; opts.pickPage
  *     adds a page-link button that writes [[target]] or [[target|label]], and opts.pickKey makes the
@@ -26,7 +27,7 @@
  */
 import { attach } from '../_core/namespace.js';
 import { NODE_URL } from '../_core/config.js';
-import { toolbarWords, BUTTON_ORDER } from './toolbar-words.js';
+import { toolbarWords, toolbarLang, EDITOR_TEXTS, BUTTON_ORDER } from './toolbar-words.js';
 import { pageLinkText, liveDataBlock, runPicker, pickerButton } from './toolbar-pickers.js';
 
 var BT = String.fromCharCode(96); // backtick
@@ -165,14 +166,14 @@ function mount(host, opts) {
   host.innerHTML = '';
   var loading = document.createElement('div');
   loading.className = 'aimeat-ed-loading';
-  loading.textContent = 'Loading editor…';
+  loading.textContent = EDITOR_TEXTS[toolbarLang()].loading;
   host.appendChild(loading);
   function emit() { if (opts.onChange) opts.onChange(A.getValue()); }
   function mountTa() {
     if (A.cm || A.ta || !host.isConnected) return;
     var ta = document.createElement('textarea');
     ta.className = 'aimeat-ed-ta';
-    ta.placeholder = opts.placeholder || 'Write in markdown…';
+    ta.placeholder = opts.placeholder || EDITOR_TEXTS[toolbarLang()].placeholder;
     ta.value = A._initial;
     ta.addEventListener('input', emit);
     host.innerHTML = ''; host.appendChild(ta); A.ta = ta;
@@ -245,7 +246,7 @@ function toolbar(A, opts) {
       if (typeof opts.pickPage !== 'function') return null;
       return pickerButton(w.pageLink, function () { return runPicker(opts.pickPage, pageLinkText, insert); });
     },
-    link: function () { return b('link', function () { A.wrap('[', '](https://)', 'link text'); }); },
+    link: function () { return b('link', function () { A.wrap('[', '](https://)', EDITOR_TEXTS[toolbarLang(opts.lang)].linkText); }); },
     divider: function () { return b('divider', function () { A.prefixLine('\n---\n'); }); },
   };
   var bar = document.createElement('div');

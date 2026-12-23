@@ -56,7 +56,8 @@ import { makeSession } from '../_core/session.js';
 import { APEX_URL, NODE_URL } from '../_core/config.js';
 import { attach } from '../_core/namespace.js';
 import { mountConnectPanel } from './panel.js';
-import { PROVIDER_NOTES } from './notes.js';
+import { providerNotes } from './notes.js';
+import { pageLang } from '../_core/lang.js';
 
 const { authFetch } = makeSession('aimeat-connect.js');
 
@@ -512,8 +513,8 @@ const connect = {
   list, providers, capabilities, start, attach: attachAccount, revoke, publish, on, off, settingsUrl,
   clients, setClient, removeClient,
   history, measure, series, replies,
-  /** Per-provider things a user must be told BEFORE they try. See notes.js. */
-  notes: PROVIDER_NOTES,
+  /** Per-provider things a user must be told BEFORE they try, in the page's language. See notes.js. */
+  get notes() { return providerNotes(pageLang()); },
   /** Mount the ready-made panel. See panel.js. */
   panel: (opts) => mountConnectPanel(connect, opts),
 };

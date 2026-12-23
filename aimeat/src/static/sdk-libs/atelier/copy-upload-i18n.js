@@ -9,6 +9,7 @@
  *   import { tu } from './copy-upload-i18n.js';
  *   tu('upload.saved', { key: 'photos/cat.png' });
  * @version-history
+ *   2026-12-23 — The approved vocabulary in the three languages.
  *   v0.62.0 — 2026-10-01 — Initial: dropzone uploads and the kit's copy helper, and the dropzone's
  *     own label and refusals (`drop.`), whose English is the text the zone always had.
  */
@@ -18,38 +19,38 @@ const STRINGS = {
   en: {
     'drop.label': 'Drop the file, or press to pick',
     'drop.tooBig': '{name} is over {mb} MB.',
-    'drop.wrongKind': '{name} is not a kind this takes.',
+    'drop.wrongKind': 'File type not accepted: {name}.',
     'upload.waiting': 'Waiting',
     'upload.sending': 'Uploading…',
     'upload.percent': 'Uploading… {n}%',
     'upload.saved': 'Saved as {key}',
     'upload.open': 'Open',
-    'upload.failed': 'Did not upload: {why}',
+    'upload.failed': 'Upload failed: {why}',
     'copy.promptByHand': 'The browser did not allow copying. The whole prompt is selected: press Ctrl+C, or Cmd+C on a Mac.',
   },
   fi: {
     'drop.label': 'Pudota tiedosto tähän tai valitse se painamalla',
     'drop.tooBig': '{name} on yli {mb} Mt.',
-    'drop.wrongKind': 'Tämä ei ota vastaan tiedostoa {name}: tiedostotyyppi ei käy.',
+    'drop.wrongKind': 'Tiedostotyyppi ei kelpaa: {name}.',
     'upload.waiting': 'Odottaa vuoroaan',
     'upload.sending': 'Lähetetään…',
     'upload.percent': 'Lähetetään… {n} %',
     'upload.saved': 'Tallennettu nimellä {key}',
     'upload.open': 'Avaa',
-    'upload.failed': 'Lähetys ei onnistunut: {why}',
+    'upload.failed': 'Lähetys epäonnistui: {why}',
     'copy.promptByHand': 'Selain ei sallinut kopiointia. Koko kehote on valittu: paina Ctrl+C tai Macissa Cmd+C.',
   },
   es: {
     'drop.label': 'Suelta el archivo o presiona para elegirlo',
     'drop.tooBig': '{name} pesa más de {mb} MB.',
-    'drop.wrongKind': '{name} no es de un tipo que se acepte aquí.',
+    'drop.wrongKind': 'Tipo de archivo no admitido: {name}.',
     'upload.waiting': 'En espera',
     'upload.sending': 'Subiendo…',
     'upload.percent': 'Subiendo… {n} %',
     'upload.saved': 'Guardado como {key}',
     'upload.open': 'Abrir',
-    'upload.failed': 'No se subió: {why}',
-    'copy.promptByHand': 'El navegador no permitió copiar. La instrucción completa está seleccionada: pulsa Ctrl+C, o Cmd+C en un Mac.',
+    'upload.failed': 'No se pudo subir: {why}',
+    'copy.promptByHand': 'El navegador no permitió copiar. El prompt completo está seleccionado: presiona Ctrl+C, o Cmd+C en un Mac.',
   },
 };
 

@@ -14,6 +14,7 @@
  *   twf('wf.answer');
  *   twf('wf.deadline', { when: '2 Oct 2026, 10:00' });
  * @version-history
+ *   2026-12-23 — The approved vocabulary in the three languages.
  *   v0.61.0 — 2026-10-01 — Initial (the workflowInput block).
  */
 import { i18n, t as kitWord } from './i18n.js';
@@ -25,8 +26,8 @@ const STRINGS = {
     'wf.noLib': 'This block needs aimeat-workflows.js on the page.',
     'wf.signIn': 'Sign in to see the steps that wait for your answer.',
     'wf.loading': 'Loading…',
-    'wf.none': 'Nothing is waiting for your answer.',
-    'wf.noneRun': 'Nothing in this run is waiting for your answer.',
+    'wf.none': 'No steps are waiting for your answer.',
+    'wf.noneRun': 'No steps in this run are waiting for your answer.',
     'wf.untitled': 'A workflow',
     'wf.run': 'run {id}',
     'wf.testRun': 'test run',
@@ -60,11 +61,11 @@ const STRINGS = {
   fi: {
     'wf.title': 'Odottaa vastaustasi',
     'wf.intro': 'Työnkulku pysähtyy näihin vaiheisiin ja odottaa, että vastaat. Kun vastaat, ajo jatkuu.',
-    'wf.noLib': 'Tämä lohko tarvitsee sivulle aimeat-workflows.js-kirjaston.',
+    'wf.noLib': 'Tämä osio tarvitsee sivulle aimeat-workflows.js-kirjaston.',
     'wf.signIn': 'Kirjaudu sisään, niin näet vaiheet, jotka odottavat vastaustasi.',
     'wf.loading': 'Ladataan…',
-    'wf.none': 'Mikään ei odota vastaustasi.',
-    'wf.noneRun': 'Mikään tämän ajon vaihe ei odota vastaustasi.',
+    'wf.none': 'Ei vastausta odottavia vaiheita.',
+    'wf.noneRun': 'Tässä ajossa ei ole vastausta odottavia vaiheita.',
     'wf.untitled': 'Työnkulku',
     'wf.run': 'ajo {id}',
     'wf.testRun': 'koeajo',
@@ -101,8 +102,8 @@ const STRINGS = {
     'wf.noLib': 'Este bloque necesita aimeat-workflows.js en la página.',
     'wf.signIn': 'Inicia sesión para ver los pasos que esperan tu respuesta.',
     'wf.loading': 'Cargando…',
-    'wf.none': 'Nada espera tu respuesta.',
-    'wf.noneRun': 'Nada en esta ejecución espera tu respuesta.',
+    'wf.none': 'No hay pasos que esperen tu respuesta.',
+    'wf.noneRun': 'En esta ejecución no hay pasos que esperen tu respuesta.',
     'wf.untitled': 'Un flujo de trabajo',
     'wf.run': 'ejecución {id}',
     'wf.testRun': 'ejecución de prueba',

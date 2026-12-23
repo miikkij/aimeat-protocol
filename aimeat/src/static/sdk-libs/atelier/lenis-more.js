@@ -32,12 +32,14 @@
  *     onPick(id) { track(id); } });
  *   toc.set({ current: 'chapter-2' });   toc.destroy();   p.destroy();
  * @version-history
+ *   2026-12-23 — The reading rail's accessible name is in the kit's language.
  *   v0.46.1 — 2026-09-02 — parallax takes a `subject`: the element whose travel is measured, so a
  *     box pinned in a director's hold follows the hold instead of standing at 0.5 forever.
  *   v0.46.0 — 2026-09-02 — Initial (wish-atelier-story-director-show): the parallax box and the
  *     reading rail, beside the director's snap and sideways chapter.
  */
 import { el, resolve, reducedMotion, uid } from './dom.js';
+import { partWords } from './part-words.js';
 
 /** The travel a heading jump takes, in SECONDS: what Lenis measures duration in. */
 const JUMP = 0.9;
@@ -251,7 +253,7 @@ export function readingRail(spec) {
     return el('li', { class: 'ak-reading__item' + (items[i].deep ? ' ak-reading__item--deep' : '') }, [a]);
   }));
   const nav = el('nav', {
-    class: 'ak-reading' + (s.target ? ' ak-reading--inset' : ''), 'aria-label': 'Contents',
+    class: 'ak-reading' + (s.target ? ' ak-reading--inset' : ''), 'aria-label': partWords().contents,
   }, [line, list]);
 
   const parent = /** @type {HTMLElement} */ (s.target ? resolve(s.target) : document.body);

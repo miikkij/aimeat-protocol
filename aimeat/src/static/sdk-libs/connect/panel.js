@@ -13,8 +13,12 @@
  * @structure mountConnectPanel(connect, opts)
  * @usage AIMEAT.connect.panel({ target: '#accounts' })
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The panel's words in Finnish and Spanish, in the page's language; the
+ *     approved English wording.
  *   v1.0.0 — 2026-08-02 — Initial (TARGET-057 phase 3).
  */
+
+import { pageLang } from '../_core/lang.js';
 
 const STYLE_ID = 'aimeat-connect-style';
 
@@ -60,20 +64,53 @@ function injectStyle() {
   document.head.appendChild(style);
 }
 
-const DEFAULT_STRINGS = {
-  title: 'Connected accounts',
-  intro: 'Accounts you have connected so apps can act at those services on your behalf. The account credential stays on this server; an app is only ever told which account it may use.',
-  empty: 'You have not connected any accounts yet.',
-  add: 'Connect',
-  connecting: 'Connecting…',
-  disconnect: 'Disconnect',
-  reconnect: 'Reconnect',
-  needsReauth: 'needs reconnecting',
-  instancePlaceholder: 'instance address, e.g. mastodon.social',
-  confirm: 'Disconnect this account? Apps that publish to it will stop being able to.',
-  toldProvider: 'Disconnected, and the service was told.',
-  notToldProvider: 'Disconnected here. The service could not be reached to be told, so check it there too.',
-  unavailable: 'Connecting accounts is not enabled on this server.',
+/** @type {Record<string, Record<string, string>>} */
+const STRINGS = {
+  en: {
+    title: 'Connected accounts',
+    intro: 'Accounts that apps can use at other services on your behalf. The account credential stays on this server. An app only learns which account it may use.',
+    empty: 'No connected accounts.',
+    add: 'Connect',
+    connecting: 'Connecting…',
+    disconnect: 'Disconnect',
+    reconnect: 'Reconnect',
+    needsReauth: 'needs reconnecting',
+    instancePlaceholder: 'server address, e.g. mastodon.social',
+    confirm: 'Disconnect this account? Apps can no longer publish to it.',
+    toldProvider: 'Disconnected, and the service was told.',
+    notToldProvider: 'Disconnected here. The service could not be reached, so check it there too.',
+    unavailable: 'Connecting accounts is not enabled on this server.',
+  },
+  fi: {
+    title: 'Yhdistetyt tilit',
+    intro: 'Tilit, joilla sovellukset voivat toimia puolestasi muissa palveluissa. Tilin tunnistetiedot pysyvät tällä palvelimella. Sovellus saa tietää vain, mitä tiliä se saa käyttää.',
+    empty: 'Ei yhdistettyjä tilejä.',
+    add: 'Yhdistä',
+    connecting: 'Yhdistetään…',
+    disconnect: 'Katkaise yhteys',
+    reconnect: 'Yhdistä uudelleen',
+    needsReauth: 'yhdistettävä uudelleen',
+    instancePlaceholder: 'palvelimen osoite, esim. mastodon.social',
+    confirm: 'Katkaistaanko yhteys tähän tiliin? Sovellukset eivät voi enää julkaista sillä.',
+    toldProvider: 'Yhteys on katkaistu, ja palvelu sai siitä tiedon.',
+    notToldProvider: 'Yhteys on katkaistu täällä. Palveluun ei saatu yhteyttä, joten tarkista tilanne myös siellä.',
+    unavailable: 'Tilien yhdistäminen ei ole käytössä tällä palvelimella.',
+  },
+  es: {
+    title: 'Cuentas conectadas',
+    intro: 'Cuentas que las aplicaciones pueden usar en otros servicios en tu nombre. La credencial de la cuenta se queda en este servidor. Una aplicación solo sabe qué cuenta puede usar.',
+    empty: 'No hay cuentas conectadas.',
+    add: 'Conectar',
+    connecting: 'Conectando…',
+    disconnect: 'Desconectar',
+    reconnect: 'Volver a conectar',
+    needsReauth: 'requiere nueva conexión',
+    instancePlaceholder: 'dirección del servidor, p. ej. mastodon.social',
+    confirm: '¿Desconectar esta cuenta? Las aplicaciones ya no podrán publicar en ella.',
+    toldProvider: 'Desconectada, y el servicio recibió el aviso.',
+    notToldProvider: 'Desconectada aquí. No se pudo contactar con el servicio, así que revísalo también allí.',
+    unavailable: 'Conectar cuentas no está habilitado en este servidor.',
+  },
 };
 
 /**
@@ -88,7 +125,7 @@ export async function mountConnectPanel(connect, opts = {}) {
   // and the selector is usually a typo.
   if (!host) throw new Error('aimeat-connect: panel target not found');
   if (opts.styles !== false) injectStyle();
-  const s = { ...DEFAULT_STRINGS, ...(opts.strings || {}) };
+  const s = { ...STRINGS.en, ...STRINGS[pageLang()], ...(opts.strings || {}) };
 
   const root = el('div', { cls: 'aim-conn' });
   host.replaceChildren(root);

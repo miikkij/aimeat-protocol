@@ -7,6 +7,7 @@
  * @structure OFFLINE_PACKS
  * @usage Spread into SDK_PACKS by library-packs/sdk.ts.
  * @version-history
+ *   v1.0.3 - 2026-12-23 - Approved wording of the title, and the description says "server".
  *   v1.0.2 - 2026-12-14 - aiDoc: a calls part with every call's arguments and answer, offline.shell.*
  *     included, read from the library source. No library changed.
  *   v1.0.1 — 2026-11-11 — The doc says that only parts from the app's own address are kept.
@@ -19,8 +20,8 @@ export const OFFLINE_PACKS: LibraryPack[] = [
     id: 'aimeat-offline',
     kind: 'sdk',
     category: 'core',
-    title: 'Works with no connection',
-    description: 'The app opens and keeps working with no connection: its page is kept on the device, a person\'s data has a copy there, and changes wait in order until the node can be reached.',
+    title: 'Use with no connection',
+    description: 'The app opens and keeps working with no connection: its page is kept on the device, a person\'s data has a copy there, and changes wait in order until the server can be reached.',
     url: '/v1/libs/aimeat-offline.js',
     include: ['<script src="{{BASE_URL}}/v1/libs/aimeat-offline.js"></script>'],
     requires: ['aimeat-auth'],

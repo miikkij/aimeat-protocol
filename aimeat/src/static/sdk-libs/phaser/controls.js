@@ -32,9 +32,11 @@
  *   // in update(): c.update(); if (c.left) player.x -= 3; if (c.jump) jump();
  *   c.on('pause', () => this.scene.pause());
  * @version-history
+ *   v1.0.1 - 2026-12-23 - The touch overlay's words are in the page's language (words.js).
  *   v1.0.0 - 2026-09-02 - Initial: the seven actions, the rebindable scheme, gamepad stick and
  *     d-pad, and the DOM touch overlay.
  */
+import { gameWords } from './words.js';
 
 /** The keys each action answers to until the game or the player says otherwise. */
 const DEFAULT_SCHEME = {
@@ -118,7 +120,7 @@ function buildOverlay(host) {
   const stick = doc.createElement('div');
   stick.className = 'ak-touchpad__stick';
   stick.setAttribute('role', 'application');
-  stick.setAttribute('aria-label', 'Movement stick');
+  stick.setAttribute('aria-label', gameWords().stick);
   const knob = doc.createElement('div');
   knob.className = 'ak-touchpad__knob';
   stick.appendChild(knob);
@@ -128,11 +130,11 @@ function buildOverlay(host) {
   const jumpBtn = doc.createElement('button');
   jumpBtn.type = 'button';
   jumpBtn.className = 'ak-touchpad__btn ak-touchpad__btn--jump';
-  jumpBtn.textContent = 'Jump';
+  jumpBtn.textContent = gameWords().jump;
   const actionBtn = doc.createElement('button');
   actionBtn.type = 'button';
   actionBtn.className = 'ak-touchpad__btn ak-touchpad__btn--action';
-  actionBtn.textContent = 'Act';
+  actionBtn.textContent = gameWords().act;
   bank.appendChild(jumpBtn);
   bank.appendChild(actionBtn);
 

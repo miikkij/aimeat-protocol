@@ -40,6 +40,7 @@
  *   fillable elements through slotInto, declare the lines — and describe() picks them up from
  *   the JSDoc on the next `pnpm build:atelier-parts`.
  * @version-history
+ *   2026-12-23 — The schedule's default weekdays are in the kit's language.
  *   v0.71.0 — 2026-11-21 — kanban onOpen(card): a card opens on a click, Enter or Space, and is
  *     focusable with it, also on a board without onMove (appdev pitfall
  *     atelier/atelier-kit-migration-traps, part 4: apps made cards pressable by hand after render).
@@ -64,6 +65,7 @@
  */
 import { el, clear, resolve, reducedMotion, motionOff } from './dom.js';
 import { t } from './i18n.js';
+import { partWords } from './part-words.js';
 import { emptyState } from './state.js';
 import { flipFrom } from './flow-parts.js';
 import { scheduleLanes } from './planner-lanes.js';
@@ -333,7 +335,7 @@ export function schedule(spec) {
   function render(data) {
     if (emptyCard) { emptyCard.destroy(); emptyCard = null; }
     clear(root);
-    const days = (data && Array.isArray(data.days) && data.days.length ? data.days : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']).slice(0, 7);
+    const days = (data && Array.isArray(data.days) && data.days.length ? data.days : partWords().weekdays).slice(0, 7);
     const events = (data && Array.isArray(data.events) ? data.events : [])
       .map((e) => ({ ...e, fromMin: minutes(e.from), toMin: minutes(e.to) }))
       .filter((e) => e && typeof e.day === 'number' && e.day >= 0 && e.day < days.length

@@ -9,6 +9,7 @@
  * @structure PICTURE_PACKS
  * @usage Spread into SDK_PACKS by library-packs/sdk.ts.
  * @version-history
+ *   v1.0.1 - 2026-12-23 - The description says "server".
  *   v1.0.0 - 2026-12-20 - Initial (wish-kirjasto-kuvan-ottoon-pienennykseen-ja-tallennukseen).
  */
 import type { LibraryPack } from './types.js';
@@ -19,7 +20,7 @@ export const PICTURE_PACKS: LibraryPack[] = [
     kind: 'sdk',
     category: 'media',
     title: 'Pictures: take, shrink, store',
-    description: 'Let a person pick a picture or take one with the phone camera, make it smaller (the long side and the file size held to a limit, a phone photo stood the right way up), drop the location data and every other metadata in the file, and store it on the node through aimeat-storage, answering its address.',
+    description: 'Let a person pick a picture or take one with the phone camera, make it smaller (the long side and the file size held to a limit, a phone photo stood the right way up), drop the location data and every other metadata in the file, and store it on the server through aimeat-storage, answering its address.',
     url: '/v1/libs/aimeat-picture.js',
     include: [
       '<script src="{{BASE_URL}}/v1/libs/aimeat-storage.js"></script>',

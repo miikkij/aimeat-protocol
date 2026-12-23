@@ -7,6 +7,8 @@
  * @structure DECIDE_WORDS · sayDecide(key, langs, values)
  * @usage  import { sayDecide } from './decide-words.js';
  * @version-history
+ *   v0.8.7 — 2026-12-23 — Spanish, English for a language the table does not carry (the first
+ *     language in the table, Finnish, answered before), and the approved vocabulary.
  *   v0.8.0 — 2026-09-19 — Initial (living 0.8.0).
  */
 import { pickLang } from './i18n.js';
@@ -15,7 +17,7 @@ export const DECIDE_WORDS = {
   fi: {
     'status.': 'Ei vielä kysytty',
     'status.asking': 'Kysyy päätösmallilta',
-    'status.moved': 'Siirsi tilaa',
+    'status.moved': 'Tila vaihtui',
     'status.stayed': 'Tila pysyi ennallaan',
     'status.person': 'Odottaa ihmisen päätöstä',
     'status.decided': 'Arvioitu',
@@ -25,12 +27,12 @@ export const DECIDE_WORDS = {
     'unavailable': 'Päätösmalli ei ole käytettävissä tällä tilillä, joten mitään ei kysytty.',
     'proposal': 'Malli ehdottaa siirtoa {event}, mutta varmuus {conf} jää alle kynnyksen {t}. Sinä päätät.',
     'proposalNone': 'Malli ei löytänyt sopivaa siirtoa tarpeeksi varmasti. Sinä päätät.',
-    'byHand': 'Päätösmalli ei vastannut. Valitse seuraava askel itse.',
+    'byHand': 'Päätösmalli ei vastannut. Valitse seuraava siirto itse.',
     'confirm': 'Hyväksy {event}',
     'keep': 'Pidä tila',
-    'gates': 'Ratkaisee',
+    'gates': 'Päätettävä asia',
     'thresholds': 'Kynnykset',
-    'step': 'Askel {event}',
+    'step': 'Siirto {event}',
     'removedNone': 'Henkilötietoja ei löytynyt, joten tekstistä ei poistettu mitään ennen lähetystä.',
     'removedLead': 'Poistettiin tekstistä ennen lähetystä: ',
     'removedTail': '. Ruudulla viesti näkyy sellaisena kuin kirjoitit sen.',
@@ -44,7 +46,7 @@ export const DECIDE_WORDS = {
   en: {
     'status.': 'Nothing asked yet',
     'status.asking': 'Asking the decision model',
-    'status.moved': 'Moved the state',
+    'status.moved': 'State changed',
     'status.stayed': 'The state stayed',
     'status.person': 'Waiting for a person',
     'status.decided': 'Judged',
@@ -70,10 +72,40 @@ export const DECIDE_WORDS = {
     'kind.iban.1': 'account number', 'kind.iban.n': 'account numbers',
     'kind.address.1': 'street address', 'kind.address.n': 'street addresses',
   },
+  es: {
+    'status.': 'Todavía no se ha preguntado nada',
+    'status.asking': 'Preguntando al modelo de decisión',
+    'status.moved': 'El estado cambió',
+    'status.stayed': 'El estado no cambió',
+    'status.person': 'Espera la decisión de una persona',
+    'status.decided': 'Evaluado',
+    'status.unavailable': 'El modelo de decisión no está disponible',
+    'status.failed': 'La pregunta falló',
+    'noLib': 'Esta página no carga la biblioteca del modelo de decisión (aimeat-decide.js), así que no se preguntó nada.',
+    'unavailable': 'El modelo de decisión no está disponible en esta cuenta, así que no se preguntó nada.',
+    'proposal': 'El modelo propone {event}, pero su confianza {conf} está por debajo del umbral {t}. Tú decides.',
+    'proposalNone': 'El modelo no encontró ningún paso con suficiente confianza. Tú decides.',
+    'byHand': 'El modelo de decisión no respondió. Elige tú el siguiente paso.',
+    'confirm': 'Aceptar {event}',
+    'keep': 'Mantener el estado',
+    'gates': 'Asunto por decidir',
+    'thresholds': 'Umbrales',
+    'step': 'Paso {event}',
+    'removedNone': 'No se encontraron datos personales, así que no se quitó nada del texto antes de enviarlo.',
+    'removedLead': 'Se quitó del texto antes de enviarlo: ',
+    'removedTail': '. En la pantalla, el mensaje aparece tal como lo escribiste.',
+    'kind.person.1': 'nombre', 'kind.person.n': 'nombres',
+    'kind.email.1': 'dirección de correo', 'kind.email.n': 'direcciones de correo',
+    'kind.phone.1': 'número de teléfono', 'kind.phone.n': 'números de teléfono',
+    'kind.hetu.1': 'número de identidad', 'kind.hetu.n': 'números de identidad',
+    'kind.iban.1': 'número de cuenta', 'kind.iban.n': 'números de cuenta',
+    'kind.address.1': 'dirección postal', 'kind.address.n': 'direcciones postales',
+  },
 };
 
 /**
- * One string in the language in force, with its `{holes}` filled.
+ * One string in the language in force, with its `{holes}` filled. English answers when the table
+ * carries none of the languages asked for.
  * @param {string} key @param {string[]} langs @param {Record<string, any>} [values]
  * @returns {string}
  */
@@ -82,7 +114,7 @@ export function sayDecide(key, langs, values) {
   for (const lang of Object.keys(DECIDE_WORDS)) {
     if (DECIDE_WORDS[lang][key] != null) map[lang] = DECIDE_WORDS[lang][key];
   }
-  const got = pickLang(map, langs || []);
+  const got = pickLang(map, (langs || []).concat('en'));
   const text = got ? String(got.text) : String(key);
   return text.replace(/\{([A-Za-z0-9_]+)\}/g, function (whole, name) {
     const v = values ? values[name] : undefined;

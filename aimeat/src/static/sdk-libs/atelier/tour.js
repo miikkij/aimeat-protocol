@@ -47,6 +47,7 @@
  *   AIMEAT.atelier.app({ title: 'Errands', tour: tr });   // its own button in the header, and the invitation
  *   AIMEAT.atelier.tour({ steps: [{ target: '#a', text: 'Here' }] }).start();   // the form the kit has always taken
  * @version-history
+ *   2026-12-23 — The approved vocabulary in Spanish.
  *   v0.76.1 — 2026-12-20 — A place as tall as the window with less room than the card's width on
  *     both sides (a whole view in the middle of the page) got the card at the top edge over it. The
  *     card is now narrowed to the wider side's room, down to 220 px (MIN_SIDE_PX), and stands there;
@@ -101,8 +102,8 @@ const STRINGS = {
   },
   es: {
     button: 'Recorrido', open: 'Empezar el recorrido', choose: 'Elige un recorrido', close: 'Cerrar',
-    step: 'Paso {n} de {total}', tryIt: 'Pruébalo: pulsa el lugar resaltado.', gotIt: 'Entendido',
-    inviteTitle: '¿Eres nuevo aquí?', inviteText: 'Haz un recorrido corto por esta aplicación: {n} pasos.',
+    step: 'Paso {n} de {total}', tryIt: 'Pruébalo: presiona el lugar resaltado.', gotIt: 'Entendido',
+    inviteTitle: '¿Es tu primera vez aquí?', inviteText: 'Haz un recorrido corto por esta aplicación: {n} pasos.',
     inviteStart: 'Empezar el recorrido', inviteLater: 'Ahora no',
   },
 };

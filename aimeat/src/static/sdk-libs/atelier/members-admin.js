@@ -27,6 +27,7 @@
  *   AIMEAT.atelier.members({ target, app, roles, roleLabels: { member: { en: 'Member', fi: 'Jäsen' } } });
  *   AIMEAT.atelier.members({ target, app, roles, variant: 'table', columns: (m) => m.role === 'admin' ? 'keys' : '', actions: [{ label: 'Message', run: (m) => open(m) }] });
  * @version-history
+ *   2026-12-23 — The sample's admin is an invented person.
  *   v0.76.1 — 2026-12-20 — members() takes `roleLabels`, the option joinRequest takes: the role
  *     selects, the raise question, invitation rows, history lines and the plan's rows name each role
  *     in the page's language, and the stored name stays what the node is sent.
@@ -51,13 +52,13 @@ const SAMPLE = {
   requests: [{ owner: 'kim', displayName: 'Kim Laine', email: 'kim.laine@example.com', note: 'I run the bakery next door and order every week.', at: '2026-09-29T08:12:00Z' }],
   seen: { alex: { visits: 3, lastSeen: '2026-09-30T17:40:00Z', displayName: 'Alex Berg', email: null } },
   members: [
-    { owner: 'jouni', displayName: 'Jouni Miikki', email: 'jouni.miikki@aimeat.io', role: 'admin', since: '2026-07-01T09:00:00Z' },
+    { owner: 'alice', displayName: 'Alice Koski', email: 'alice.koski@example.com', role: 'admin', since: '2026-07-01T09:00:00Z' },
     { owner: 'robin', displayName: 'Robin Aho', email: 'robin.aho@example.com', role: 'member', since: '2026-08-12T10:00:00Z' },
   ],
   invites: [{ id: 'i1', emailShown: 'pia@example.com', role: 'member', at: '2026-09-30T09:00:00Z', expiresAt: '2026-10-30T09:00:00Z' }],
   audit: [
-    { at: '2026-09-30T09:00:00Z', by: 'jouni', action: 'invite.sent', account: null, detail: { email: 'pia@example.com' }, to: 'member' },
-    { at: '2026-08-12T10:00:00Z', by: 'jouni', action: 'member.approved', account: 'robin', to: 'member' },
+    { at: '2026-09-30T09:00:00Z', by: 'alice', action: 'invite.sent', account: null, detail: { email: 'pia@example.com' }, to: 'member' },
+    { at: '2026-08-12T10:00:00Z', by: 'alice', action: 'member.approved', account: 'robin', to: 'member' },
   ],
   plan: { access: 'members-free', rosterVisibility: 'owner', manageRoles: ['admin'], seats: {}, terms: {}, roles: {} },
 };

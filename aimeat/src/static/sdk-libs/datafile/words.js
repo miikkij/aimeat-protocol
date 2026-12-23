@@ -7,6 +7,7 @@
  * @structure WORDS · say(key, vars, lang?) · langOf(lang?)
  * @usage import { say } from './words.js';  say('required', { row: 4, column: 'email' })
  * @version-history
+ *   2026-12-23 — The approved vocabulary: "aplicación" in Spanish.
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-tietojen-vientiin-ja-tuontiin-json-csv).
  */
 import { pageLang } from '../_core/lang.js';
@@ -78,7 +79,7 @@ export const WORDS = {
     notJson: 'El archivo no es JSON válido: {reason}',
     notRows: 'El archivo no tiene filas de tabla.',
     wrongApp: 'Este archivo lo guardó {found}, no {app}.',
-    newerVersion: 'Este archivo es de una versión más reciente ({found}) que la que lee esta app ({version}).',
+    newerVersion: 'Este archivo es de una versión más reciente ({found}) que la que lee esta aplicación ({version}).',
     missingColumn: 'El archivo no tiene la columna {column}.',
     fieldCount: 'La fila {row} tiene {found} campos, y la fila de cabecera tiene {expected}.',
     required: 'Fila {row}: falta {column}.',

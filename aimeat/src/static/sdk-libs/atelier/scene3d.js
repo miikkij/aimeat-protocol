@@ -20,6 +20,7 @@
  * @structure scene3d(spec) → { el, set, destroy }
  * @usage  AIMEAT.atelier.scene3d({ target: host, kind: 'bars', data: { items: rows } });
  * @version-history
+ *   2026-12-23 — The empty states are in the kit's language, with the approved English wording.
  *   v0.36.3 — 2026-12-21 — A browser that gives no WebGL context gets its own hint ("This browser
  *     cannot draw 3D here") instead of the library-load one, and the stage is emptied first.
  *   v0.36.2 — 2026-09-08 — Release the WebGL context on teardown as well as its resources.
@@ -38,6 +39,7 @@
 import { el, clear, resolve, reducedMotion } from './dom.js';
 import { NODE_URL } from '../_core/config.js';
 import { skeleton, emptyState } from './state.js';
+import { partWords } from './part-words.js';
 import { tokenColor } from './token-color.js';
 
 /** One shared load of the three-world bundle, whoever asks first. */
@@ -113,9 +115,9 @@ export function scene3d(spec) {
     clear(stage);
     emptyState({
       target: stage,
-      title: (spec.empty && spec.empty.title) || '3D is resting',
+      title: (spec.empty && spec.empty.title) || partWords().noView3d,
       hint: (spec.empty && spec.empty.hint)
-        || (loadFailed ? 'The scene library could not load here.' : 'This browser cannot draw 3D here.'),
+        || (loadFailed ? partWords().noLibrary3d : partWords().noBrowser3d),
     });
   });
 
@@ -297,8 +299,8 @@ function buildWorld(THREE, stage, kind, spec, root) {
         wake(reducedMotion() ? 0 : 950);
       }, undefined, function () {
         shimmer.destroy();
-        emptyState({ target: stage, title: (spec.empty && spec.empty.title) || '3D is resting',
-          hint: (spec.empty && spec.empty.hint) || 'The model could not load from its address.' });
+        emptyState({ target: stage, title: (spec.empty && spec.empty.title) || partWords().noView3d,
+          hint: (spec.empty && spec.empty.hint) || partWords().noModel3d });
       });
       applyEntrance = function () {};
       return; // the loader's callback finishes the build

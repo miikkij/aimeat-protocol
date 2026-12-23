@@ -33,6 +33,7 @@
  *   AIMEAT.atelier.app({ title: 'Errands', help: book });   // a button in the header opens it
  *   <button data-ak-help="save" data-ak-help-title="Save" data-ak-help-text="Keeps the board.">
  * @version-history
+ *   2026-12-23 — The approved vocabulary in the three languages.
  *   v0.65.0 — 2026-10-03 — Initial (wish-ohjekirja-komponentti-atelieriin-sis-llysluettelo-ohjeet-app).
  */
 import { el, clear, wearLook, reducedMotion, attention } from './dom.js';
@@ -46,17 +47,17 @@ const MARK_MS = 2600;
 const STRINGS = {
   en: {
     title: 'Guide', open: 'Open the guide', close: 'Close', contents: 'Contents', search: 'Search the guide',
-    show: 'Show me', back: 'Contents', empty: 'Nothing in the guide matches.', none: 'This app has no guide yet.',
+    show: 'Show on screen', back: 'Contents', empty: 'No matches.', none: 'This app has no guide yet.',
     away: 'That place is not on the screen right now.', group: 'General',
   },
   fi: {
     title: 'Opas', open: 'Avaa opas', close: 'Sulje', contents: 'Sisällys', search: 'Hae oppaasta',
-    show: 'Näytä missä', back: 'Sisällys', empty: 'Oppaasta ei löydy tällaista.', none: 'Tällä appilla ei ole vielä opasta.',
-    away: 'Se kohta ei ole nyt näkyvissä.', group: 'Yleistä',
+    show: 'Näytä kohta', back: 'Sisällys', empty: 'Ei osumia.', none: 'Sovelluksella ei ole vielä opasta.',
+    away: 'Kohta ei ole nyt näkyvissä.', group: 'Yleistä',
   },
   es: {
     title: 'Guía', open: 'Abrir la guía', close: 'Cerrar', contents: 'Contenido', search: 'Buscar en la guía',
-    show: 'Muéstrame dónde', back: 'Contenido', empty: 'Nada en la guía coincide.', none: 'Esta app aún no tiene guía.',
+    show: 'Mostrar en pantalla', back: 'Contenido', empty: 'Sin coincidencias.', none: 'Esta aplicación aún no tiene guía.',
     away: 'Ese lugar no está en la pantalla ahora.', group: 'General',
   },
 };
@@ -116,13 +117,13 @@ function collect(root) {
 function sampleChapters() {
   return [
     { id: 's-ask', group: { en: 'Start', fi: 'Aloitus' }, title: { en: 'Ask for something', fi: 'Pyydä jotain' },
-      body: { en: 'Type what you want in your own words. The app shows its plan before it does anything.', fi: 'Kirjoita omin sanoin, mitä haluat. Appi näyttää suunnitelmansa ennen kuin tekee mitään.' } },
+      body: { en: 'Type what you want in your own words. The app shows its plan before it does anything.', fi: 'Kirjoita omin sanoin, mitä haluat. Sovellus näyttää suunnitelmansa, ennen kuin se tekee mitään.' } },
     { id: 's-data', group: { en: 'Start', fi: 'Aloitus' }, title: { en: 'Add from your data', fi: 'Lisää omasta datasta' },
       body: { en: 'Pick a memory key or a workspace, and a panel is built from its real fields.', fi: 'Valitse muistiavain tai työtila, niin paneeli rakentuu sen oikeista kentistä.' } },
-    { id: 's-move', group: { en: 'The board', fi: 'Lauta' }, title: { en: 'Move and Use', fi: 'Siirrä ja Käytä' },
+    { id: 's-move', group: { en: 'The board', fi: 'Taulu' }, title: { en: 'Move and Use', fi: 'Siirrä ja Käytä' },
       body: { en: 'Move drags frames; Use lets you click inside them.', fi: 'Siirrä raahaa kehyksiä, Käytä päästää klikkaamaan niiden sisällä.' } },
-    { id: 's-share', group: { en: 'Together', fi: 'Yhdessä' }, title: { en: 'Share a board', fi: 'Jaa lauta' },
-      body: { en: 'Invite people to the workspace that holds the board.', fi: 'Kutsu ihmisiä työtilaan, jossa lauta on.' } },
+    { id: 's-share', group: { en: 'Together', fi: 'Yhdessä' }, title: { en: 'Share a board', fi: 'Jaa taulu' },
+      body: { en: 'Invite people to the workspace that holds the board.', fi: 'Kutsu ihmisiä työtilaan, jossa taulu on.' } },
   ];
 }
 

@@ -32,6 +32,7 @@
  *   await AIMEAT.labels.set({ key: 'notes.2026-09', label: picked });   // from the person's own pick
  *   AIMEAT.labels.renderWarning(item, cardEl);
  * @version-history
+ *   v1.2.2 - 2026-12-23 - The refusals in Finnish and Spanish, in the page's language (human.js).
  *   v1.2.1 - 2026-12-14 - scan()'s comment says what the node does: 3 named keys are judged inside the
  *     request (NOW_MAX in services/classification-run/scan.ts), not 20. Comments only.
  *   v1.2.0 - 2026-09-30 - exceptions(), except() and withdrawException(): the exceptions list
@@ -43,33 +44,11 @@
  */
 import { makeSession } from '../_core/session.js';
 import { attach } from '../_core/namespace.js';
+import { pageLang } from '../_core/lang.js';
+import { humanWords } from './human.js';
 import { warningOf, renderWarning } from './warning.js';
 
 const { authFetch } = makeSession('aimeat-labels.js');
-
-/**
- * Words for the refusals a person can act on. The node's own message wins when it sends one.
- * @type {Record<string, string>}
- */
-const HUMAN = {
-  CLASSIFIED: 'This content is classified so that an AI may not read it. Nothing was sent to the AI.',
-  AUDIENCE_LOCKOUT: 'This label limits who may read the content, and you are not among them. Pick another label, or add yourself to its audience first.',
-  JUSTIFICATION_REQUIRED: 'Lowering this label needs a written reason: why the content is less sensitive than its label says.',
-  POLICY_DILUTES: 'A lower level may only make this server\'s policy stricter.',
-  INVALID_POLICY: 'The policy is not valid.',
-  PERSON_REQUIRED: 'A person decides this, signed in themselves.',
-  AI_LABELLING_OFF: 'The classification policy does not let an AI set labels. A person sets the label.',
-  LABEL_UNKNOWN: 'That label is not active in the policy that applies here.',
-  CLASSIFICATION_OFF: 'Classification is off on this server.',
-  NO_SUGGESTION: 'Nothing is waiting for a review on this content.',
-  NO_PROPOSAL: 'Nothing is waiting for a review on this policy.',
-  OPERATOR_REQUIRED: 'Only an operator of this server changes this server\'s policy.',
-  NOT_FOUND: 'No such content, or it is not yours to label.',
-  FOREIGN_VISITOR: 'A visitor from another server labels nothing here.',
-  AUTH_REQUIRED: 'Sign in to see or change a classification.',
-  INVALID_INPUT: 'The request does not name the content the way this server expects.',
-  EXCEPTION_LIMIT: 'This month already holds as many exceptions as it may. Withdraw ones that are no longer needed.',
-};
 
 /**
  * Turn an error envelope into an Error with the node's code on .code.
@@ -80,7 +59,7 @@ function labelsError(r) {
   const e = r && r.error;
   const code = (e && e.code) || 'UNKNOWN';
   const err = /** @type {Error & { code?: string, details?: any }} */ (
-    new Error((e && e.message) || HUMAN[code] || 'The classification call failed'));
+    new Error((e && e.message) || humanWords(code, pageLang())));
   err.code = code;
   if (e && e.details !== undefined && e.details !== null) err.details = e.details;
   return err;

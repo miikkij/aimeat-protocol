@@ -34,6 +34,7 @@
  *   }, { subject: mail.key, gates: 'which folder the mail goes to', app_id: 'mail-sorter' });
  *   if (r.answers.urgent.value > 0.8) { ... }
  * @version-history
+ *   v1.4.1 - 2026-12-23 - The refusals in Finnish and Spanish, in the page's language.
  *   v1.4.0 - 2026-10-01 - settingsUrl(): the owner's AI settings opened at the decision model card,
  *     so a page (the kit's decision block) can send the person there without naming a node path.
  *   v1.3.0 - 2026-09-23 - Decision providers: providers(), `provider` on ask() and decisions(), and
@@ -48,16 +49,15 @@ import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-decide.js');
 import { attach } from '../_core/namespace.js';
 import { APEX_URL, NODE_URL } from '../_core/config.js';
+import { pageLang } from '../_core/lang.js';
 
 /**
- * Turn an error envelope into an Error a person can act on, with the node's code on `.code`.
- * @param {any} r
- * @returns {Error & { code?: string, details?: any }}
+ * Words for the refusals a person can act on, by the page's language and the node's code. The
+ * node's own message wins when it sends one; UNKNOWN is the answer to a code not listed here.
+ * @type {Record<string, Record<string, string>>}
  */
-function decideError(r) {
-  const code = (r && r.error && r.error.code) || 'UNKNOWN';
-  const said = r && r.error && r.error.message;
-  const human = {
+const HUMAN = {
+  en: {
     DECIDE_DISABLED: 'The decision model is turned off on this server.',
     NO_API_KEY: 'No TypeSafe key is set. The owner adds one in AI settings, or the operator gives the server one.',
     QUOTA_EXHAUSTED: 'The AI budget or allowance is used up for now.',
@@ -68,8 +68,46 @@ function decideError(r) {
     PROVIDER_CANNOT_CARRY: 'The chosen decision provider cannot take these questions. Use another provider, or ask fewer options.',
     UNKNOWN_PROVIDER: 'That decision provider is not available on this server.',
     PRIVATE_EGRESS_REQUIRED: 'The decision provider runs on this machine, and the operator has not allowed the server to reach it.',
-  }[code];
-  const err = /** @type {Error & { code?: string, details?: any }} */ (new Error(said || human || 'The decision call failed'));
+    UNKNOWN: 'The decision call failed',
+  },
+  fi: {
+    DECIDE_DISABLED: 'Päätösmalli ei ole käytössä tällä palvelimella.',
+    NO_API_KEY: 'TypeSafe-avain puuttuu. Omistaja lisää sen tekoälyasetuksissa, tai palvelun ylläpitäjä antaa palvelimelle oman avaimen.',
+    QUOTA_EXHAUSTED: 'Tekoälybudjetti tai tekoälysaldo on toistaiseksi käytetty.',
+    APP_QUOTA_EXHAUSTED: 'Sovellus on käyttänyt tämän päivän tekoälybudjettinsa.',
+    DATAMAP_REQUIRED: 'Sovelluksen tietokartassa pitää lukea, että tietoja lähtee TypeSafelle. Vasta sitten sovellus voi kysyä.',
+    RATE_LIMITED: 'Liian monta päätöstä yhtä aikaa. Yritä hetken kuluttua uudelleen.',
+    INVALID_REQUEST: 'Kysymykset eivät mahdu päätösmallin rajoihin.',
+    PROVIDER_CANNOT_CARRY: 'Valittu päätösmallin tarjoaja ei voi ottaa näitä kysymyksiä vastaan. Käytä toista tarjoajaa tai anna vähemmän vaihtoehtoja.',
+    UNKNOWN_PROVIDER: 'Tämä päätösmallin tarjoaja ei ole käytettävissä tällä palvelimella.',
+    PRIVATE_EGRESS_REQUIRED: 'Päätösmallin tarjoaja toimii tällä koneella, eikä palvelun ylläpitäjä ole sallinut palvelimen ottaa siihen yhteyttä.',
+    UNKNOWN: 'Päätöksen haku epäonnistui',
+  },
+  es: {
+    DECIDE_DISABLED: 'El modelo de decisión está desactivado en este servidor.',
+    NO_API_KEY: 'Falta la clave de TypeSafe. La persona propietaria la agrega en la configuración de IA, o quien gestiona este servicio le da una al servidor.',
+    QUOTA_EXHAUSTED: 'El presupuesto o el saldo de IA se agotó por ahora.',
+    APP_QUOTA_EXHAUSTED: 'Esta aplicación ya usó su presupuesto de IA de hoy.',
+    DATAMAP_REQUIRED: 'El mapa de datos de esta aplicación debe decir que se envían datos a TypeSafe. Solo entonces puede preguntar.',
+    RATE_LIMITED: 'Demasiadas decisiones a la vez. Inténtalo de nuevo en un momento.',
+    INVALID_REQUEST: 'Las preguntas superan los límites del modelo.',
+    PROVIDER_CANNOT_CARRY: 'El proveedor del modelo de decisión elegido no puede recibir estas preguntas. Usa otro proveedor o da menos opciones.',
+    UNKNOWN_PROVIDER: 'Ese proveedor del modelo de decisión no está disponible en este servidor.',
+    PRIVATE_EGRESS_REQUIRED: 'El proveedor del modelo de decisión funciona en esta máquina, y quien gestiona este servicio no ha permitido que el servidor se conecte a él.',
+    UNKNOWN: 'No se pudo obtener la decisión',
+  },
+};
+
+/**
+ * Turn an error envelope into an Error a person can act on, with the node's code on `.code`.
+ * @param {any} r
+ * @returns {Error & { code?: string, details?: any }}
+ */
+function decideError(r) {
+  const code = (r && r.error && r.error.code) || 'UNKNOWN';
+  const said = r && r.error && r.error.message;
+  const words = HUMAN[pageLang()] || HUMAN.en;
+  const err = /** @type {Error & { code?: string, details?: any }} */ (new Error(said || words[code] || words.UNKNOWN));
   err.code = code;
   if (r && r.error && r.error.details) err.details = r.error.details;
   return err;

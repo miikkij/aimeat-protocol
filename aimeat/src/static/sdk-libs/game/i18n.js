@@ -16,6 +16,7 @@
  * @usage  AIMEAT.game.i18n.use({ fi: { play: 'Pelaa' }, en: { play: 'Play' } });
  *         AIMEAT.game.i18n.t('play');
  * @version-history
+ *   2026-12-23 — The approved vocabulary in the three languages.
  *   v1.3.0 — 2026-10-11 — pacingAmount (en/fi/es) for morsels(n, { pacing: true }): "pacing {amount}",
  *     "tahdistus {amount}", "{amount} de ritmo".
  *   v1.2.1 — 2026-10-05 — The language comes from _core/lang.js, the one resolver (secaudit 2026-10, M7).
@@ -40,11 +41,11 @@ const BASE = {
     now: 'Now',
     later: 'Later',
     comingSoon: 'Coming soon',
-    notifyMe: 'Tell me when this opens',
+    notifyMe: 'Notify me',
     notified: 'We will tell you',
     eta: 'Expected {when}',
     empty: 'Nothing here yet',
-    nobodyYet: 'No one on the board yet — the first entry sets the mark',
+    nobodyYet: 'No scores yet. The first one sets the record.',
     you: 'You',
     total: 'Total',
     points: '{a} / {b}',
@@ -57,7 +58,7 @@ const BASE = {
     morsels: 'morsels',
     pacingAmount: 'pacing {amount}',
     target: 'Target {n}',
-    fix: 'Fix this',
+    fix: 'Fix',
   },
   fi: {
     close: 'Sulje',
@@ -71,11 +72,11 @@ const BASE = {
     now: 'Nyt',
     later: 'Myöhemmin',
     comingSoon: 'Tulossa',
-    notifyMe: 'Kerro kun tämä aukeaa',
+    notifyMe: 'Ilmoita minulle',
     notified: 'Ilmoitamme sinulle',
     eta: 'Arvio {when}',
     empty: 'Täällä ei ole vielä mitään',
-    nobodyYet: 'Taululla ei ole vielä ketään — ensimmäinen asettaa rajan',
+    nobodyYet: 'Ei tuloksia vielä. Ensimmäinen tulos on ennätys.',
     you: 'Sinä',
     total: 'Yhteensä',
     points: '{a} / {b}',
@@ -88,7 +89,7 @@ const BASE = {
     morsels: 'murusta',
     pacingAmount: 'tahdistus {amount}',
     target: 'Tavoite {n}',
-    fix: 'Korjaa tämä',
+    fix: 'Korjaa',
   },
   es: {
     close: 'Cerrar',
@@ -102,11 +103,11 @@ const BASE = {
     now: 'Ahora',
     later: 'Después',
     comingSoon: 'Próximamente',
-    notifyMe: 'Avísame cuando abra',
+    notifyMe: 'Avisarme',
     notified: 'Te avisamos',
     eta: 'Previsto {when}',
     empty: 'Aquí todavía no hay nada',
-    nobodyYet: 'Todavía no hay nadie en la tabla: el primero pone la marca',
+    nobodyYet: 'Todavía no hay resultados. El primero marca el récord.',
     you: 'Tú',
     total: 'Total',
     points: '{a} / {b}',
@@ -119,7 +120,7 @@ const BASE = {
     morsels: 'morsels',
     pacingAmount: '{amount} de ritmo',
     target: 'Objetivo {n}',
-    fix: 'Corrige esto',
+    fix: 'Corregir',
   },
 };
 

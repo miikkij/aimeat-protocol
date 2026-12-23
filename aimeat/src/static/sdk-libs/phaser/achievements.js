@@ -49,6 +49,7 @@
  *   ach.stat('coins', 1); ach.set('time', 48); ach.on('unlock', (t) => console.log(t.title));
  *   AIMEAT.phaser.trophyRoom(this, ach);
  * @version-history
+ *   v1.2.2 — 2026-12-23 — The default labels are in the page's language (words.js).
  *   v1.2.1 — 2026-11-28 — The medal is drawn through bake() (sharp.js): at the screen's density
  *     in a sharp game. The banner rests below the page's bar (inset.js).
  *   v1.2.0 — 2026-09-02 — Initial: the four condition kinds, the once-only unlock, the banner
@@ -59,6 +60,7 @@ import { look, cssColour, ms, curve, OVERLAY_DEPTH } from './tokens.js';
 import { toneColour, motionPool } from './status-parts.js';
 import { bake } from './sharp.js';
 import { safeTop } from './inset.js';
+import { gameWords } from './words.js';
 
 /** The banner: above hud()'s figures (900) and under its toast (950). */
 const BANNER_DEPTH = 945;
@@ -308,7 +310,7 @@ export function achievements(scene, spec) {
     if (dead || showing || !queue.length) return;
     const t = queue.shift();
     const tone = toneColour(th, /** @type {any} */ (t.tone), th.accent);
-    const caption = scene.add.text(0, 0, bannerOpts.caption || 'Trophy unlocked', {
+    const caption = scene.add.text(0, 0, bannerOpts.caption || gameWords().trophyUnlocked, {
       fontFamily: th.fontMono, fontSize: '11px', color: cssColour(th.inkDim),
     }).setOrigin(0, 0);
     const title = scene.add.text(0, 0, t.title, {
@@ -509,13 +511,13 @@ export function trophyRoom(scene, ach, opts) {
   shield.setInteractive();
   root.add([panel, shield]);
 
-  const title = scene.add.text(x0 + ROOM_PAD, y0 + ROOM_PAD, o.title || 'Trophies', {
+  const title = scene.add.text(x0 + ROOM_PAD, y0 + ROOM_PAD, o.title || gameWords().trophies, {
     fontFamily: th.fontDisplay, fontSize: '20px', color: cssColour(th.ink),
   }).setOrigin(0, 0);
   const tally = scene.add.text(x0 + w - ROOM_PAD, y0 + ROOM_PAD + 5, doneCount + ' / ' + rows.length, {
     fontFamily: th.fontMono, fontSize: '13px', color: cssColour(th.inkDim),
   }).setOrigin(1, 0);
-  const closeText = scene.add.text(x0 + w - ROOM_PAD, y0 + h - ROOM_PAD, o.closeLabel || 'Close', {
+  const closeText = scene.add.text(x0 + w - ROOM_PAD, y0 + h - ROOM_PAD, o.closeLabel || gameWords().close, {
     fontFamily: th.fontMono, fontSize: '12px', color: cssColour(th.accent),
   }).setOrigin(1, 1);
   closeText.setInteractive({ useHandCursor: true });
@@ -536,7 +538,7 @@ export function trophyRoom(scene, ach, opts) {
   listBox.setMask(shape.createGeometryMask());
 
   const dimKey = medalTexture(scene, th, th.line);
-  const unlockedLabel = o.unlockedLabel || 'Unlocked';
+  const unlockedLabel = o.unlockedLabel || gameWords().unlocked;
   rows.forEach(function (r, i) {
     const rowBox = scene.add.container(0, i * ROW_H);
     const medal = scene.add.image(MEDAL / 2 + 2, ROW_H / 2,

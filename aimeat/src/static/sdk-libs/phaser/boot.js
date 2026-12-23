@@ -32,6 +32,7 @@
  *   const h = await game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  *   h.theme.accent   // 0xe8564a on the default palette, a number Phaser accepts anywhere
  * @version-history
+ *   2026-12-23 — The full-screen button's default label is in the page's language (words.js).
  *   v1.3.0 — 2026-11-28 — Sharp drawing also under 'resize' (the box in CSS pixels stays the
  *     unit, the buffer holds the device pixels), and a game is registered as sharp in Phaser's
  *     preBoot, before its first scene is created: registered later, that scene's generated art
@@ -49,6 +50,7 @@
 import { NODE_URL } from '../_core/config.js';
 import { el, clear, reducedMotion } from '../atelier/dom.js';
 import { mobile } from './mobile.js';
+import { gameWords } from './words.js';
 import { supported as sharpSupported, prepare as prepareSharp, install as installSharp, boxOf } from './sharp.js';
 
 /** The vendored engine, served by this node. The phaser@4 filename is the compatibility
@@ -548,8 +550,8 @@ function whenReady(g) {
  */
 function wire(g, frame, parent, look, mode, s, view) {
   let destroyed = false;
-  const enterLabel = s.fullscreenLabel || 'Full screen';
-  const leaveLabel = s.exitFullscreenLabel || 'Leave full screen';
+  const enterLabel = s.fullscreenLabel || gameWords().fullscreen;
+  const leaveLabel = s.exitFullscreenLabel || gameWords().exitFullscreen;
 
   /** @type {HTMLElement|null} */
   let button = null;

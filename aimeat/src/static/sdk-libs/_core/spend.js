@@ -14,12 +14,15 @@
  *   return once(keyOf(['ai', prompt]), run);          // one click = one call
  *   if (!await confirmSpend({ what: 'Summarise 200 rows' })) return;
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The confirm dialog in Spanish, its language from _core/lang.js, and the
+ *     approved vocabulary.
  *   v1.0.1 — 2026-11-21 — esc() is the shared escape (_core/escape.js).
  *   v1.0.0 — 2026-07-31 — Initial: in-flight/settle dedupe + the spend-confirm dialog, so an app
  *     cannot fire the same paid call five times from five clicks.
  */
 import { namespace, attach } from './namespace.js';
 import { escapeHtml } from './escape.js';
+import { pageLang } from './lang.js';
 
 /** Milliseconds the confirm button stays disabled, so a double-click cannot reach it. */
 const ARM_MS = 400;
@@ -109,25 +112,32 @@ export function cancelledError(what) {
 
 function esc(s) { return escapeHtml(s); }
 
+/** The dialog's language: the auth library's answer, else the shared resolver, else English. */
 function lang() {
   try {
     const a = window.AIMEAT && window.AIMEAT.auth;
     const l = a && a.getLang && a.getLang();
-    if (l === 'fi' || l === 'en') return l;
+    if (l && Object.prototype.hasOwnProperty.call(STRINGS, l)) return l;
   } catch { /* auth not loaded */ }
-  try { return (navigator.language || '').toLowerCase().startsWith('fi') ? 'fi' : 'en'; } catch { return 'en'; }
+  const p = pageLang();
+  return Object.prototype.hasOwnProperty.call(STRINGS, p) ? p : 'en';
 }
 
 const STRINGS = {
   en: {
-    title: 'Confirm', cost: 'This spends from your own account.',
+    title: 'Confirm', cost: 'The cost is paid from your own account.',
     ok: 'Continue', cancel: 'Cancel', remember: "Don't ask again in this session",
     budget: 'AI budget today', left: 'left',
   },
   fi: {
-    title: 'Vahvista', cost: 'Tämä kuluttaa omalta tililtäsi.',
+    title: 'Vahvista', cost: 'Kulu maksetaan omalta tililtäsi.',
     ok: 'Jatka', cancel: 'Peruuta', remember: 'Älä kysy uudelleen tässä istunnossa',
-    budget: 'AI-budjetti tänään', left: 'jäljellä',
+    budget: 'Tekoälybudjetti tänään', left: 'jäljellä',
+  },
+  es: {
+    title: 'Confirmar', cost: 'El costo se paga desde tu propia cuenta.',
+    ok: 'Continuar', cancel: 'Cancelar', remember: 'No volver a preguntar en esta sesión',
+    budget: 'Presupuesto de IA de hoy', left: 'restante',
   },
 };
 

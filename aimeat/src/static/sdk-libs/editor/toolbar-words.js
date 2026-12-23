@@ -6,9 +6,10 @@
  *   then the person's stored choice, the node's language and the browser's), and
  *   toolbar(adapter, { lang }) can name one. A language the toolbar does not carry falls back to
  *   English.
- * @structure BUTTON_ORDER · LABELS · TITLES · toolbarLang(lang?) · toolbarWords(lang?)
+ * @structure BUTTON_ORDER · LABELS · TITLES · EDITOR_TEXTS · toolbarLang(lang?) · toolbarWords(lang?)
  * @usage import { toolbarWords } from './toolbar-words.js';  const w = toolbarWords('fi');  w.bold.title
  * @version-history
+ *   v1.1.0 — 2026-12-23 — EDITOR_TEXTS: the loading note, the placeholder and the link text.
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-markdown-and-aimeat-editor-serve-their-libraries-from).
  */
 import { pageLang } from '../_core/lang.js';
@@ -114,6 +115,17 @@ export const TITLES = {
     link: 'Enlace',
     divider: 'Separador',
   },
+};
+
+/**
+ * The words of the editor itself: the note while it loads, the placeholder of the plain text field
+ * and the text the link button puts between the brackets.
+ * @type {Record<string, { loading: string, placeholder: string, linkText: string }>}
+ */
+export const EDITOR_TEXTS = {
+  en: { loading: 'Loading editor…', placeholder: 'Write in markdown…', linkText: 'link text' },
+  fi: { loading: 'Ladataan editoria…', placeholder: 'Kirjoita markdownia…', linkText: 'linkin teksti' },
+  es: { loading: 'Cargando el editor…', placeholder: 'Escribe en markdown…', linkText: 'texto del enlace' },
 };
 
 /**

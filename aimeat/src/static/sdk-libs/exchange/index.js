@@ -27,6 +27,8 @@
  *   const { offerings } = await AIMEAT.exchange.list({ q: 'company' });
  *   const contract = await AIMEAT.exchange.accept(offerings[0].offeringId, { capUnits: 500 });
  * @version-history
+ *   v1.1.3 — 2026-12-23 — odpsCompleteness(offering, lang) labels its fields in the page's language
+ *     (en, fi, es); a second argument picks another.
  *   v1.1.2 — 2026-12-14 — publish() sends buyersWithoutAccount, perBuyerDailyLimit and deliversData
  *     (sell.js 1.1.1); info()'s comment names the fields the node answers (browse.js 1.0.2).
  *   v1.1.1 — 2026-10-11 — fmtPacing(n) is exported: "pacing 5 morsels", for an amount in morsels where a
@@ -54,6 +56,7 @@ import {
 import { needs, postNeed, closeNeed, bids, bid, acceptBid } from './demand.js';
 import { fmtUnit, fmtMorsels, fmtPacing } from './format.js';
 import { odpsCompleteness, ODPS_AUTHORED_FIELDS } from './odps-completeness.js';
+import { pageLang } from '../_core/lang.js';
 
 const exchange = {
   // ── Browsing (public where the route is public) ──
@@ -79,7 +82,9 @@ const exchange = {
   needs, postNeed, closeNeed, bids, bid, acceptBid,
 
   // ── Helpers ──
-  fmtUnit, fmtMorsels, fmtPacing, odpsCompleteness, ODPS_AUTHORED_FIELDS,
+  fmtUnit, fmtMorsels, fmtPacing, ODPS_AUTHORED_FIELDS,
+  /** @param {any} offering @param {string} [lang] */
+  odpsCompleteness: (offering, lang) => odpsCompleteness(offering, lang || pageLang()),
 };
 
 attach('exchange', exchange);

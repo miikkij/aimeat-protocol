@@ -36,6 +36,7 @@
  *
  *   AIMEAT.atelier.micro(page, { selector: '.ak-btn, .ak-card', hover: 'lift', press: 'squash' });
  * @version-history
+ *   2026-12-23 — The swipe stack's labels are in the kit's language.
  *   v0.74.1 — 2026-12-11 — Loads Motion 15 (/lib/motion@15.min.js); animate, hover and press keep
  *     their v13 form.
  *   2026-11-28 — Comment only: swipeStack's JSDoc says the rules are in the stylesheet.
@@ -45,6 +46,7 @@ import { el, clear, resolve, reducedMotion } from './dom.js';
 import { svg } from './chart-core.js';
 import { emptyState } from './state.js';
 import { t } from './i18n.js';
+import { partWords } from './part-words.js';
 import { spring, drag } from './motion.js';
 import { flipFrom } from './flow-parts.js';
 import { NODE_URL } from '../_core/config.js';
@@ -366,12 +368,11 @@ export function swipeStack(spec) {
   const root = el('section', { class: 'ak-root ak-swipe', 'aria-roledescription': 'card stack' });
   if (s.target) resolve(s.target).appendChild(root);
 
-  const deck = el('div', { class: 'ak-swipe__deck', tabindex: '0', role: 'group', 'aria-label': 'Cards' });
-  // The kit's dictionary carries no directional throw pair, and a part does not extend it: these
-  // two labels say what the button DOES rather than borrowing "previous" and "next", which mean
-  // something else. A host that translates them does it with i18n.use() over its own keys.
-  const left = deckButton('left', 'Swipe left');
-  const right = deckButton('right', 'Swipe right');
+  const deck = el('div', { class: 'ak-swipe__deck', tabindex: '0', role: 'group', 'aria-label': partWords().cards });
+  // These two labels say what the button DOES rather than borrowing "previous" and "next" from the
+  // kit's dictionary, which mean something else. The words are in part-words.js.
+  const left = deckButton('left', partWords().swipeLeft);
+  const right = deckButton('right', partWords().swipeRight);
   const controls = el('div', { class: 'ak-swipe__controls' }, [left, right]);
   root.appendChild(deck);
   root.appendChild(controls);

@@ -11,13 +11,14 @@
  *   an app overrides any of them with AIMEAT.atelier.i18n.use().
  * @structure refineryConsole(api, spec)
  * @version-history
+ *   2026-12-23 — The approved vocabulary in the three languages: the batch's heading.
  *   v1.0.0 - 2026-09-29 - Initial (wish aimeat-refinery).
  */
 
 const WORDS = {
   en: {
     'refinery.run': 'Process the next batch', 'refinery.idle': 'Ready to process', 'refinery.processing': 'Processing',
-    'refinery.batch': 'In this batch', 'refinery.empty': 'No messages in this batch yet.',
+    'refinery.batch': 'Messages in this batch', 'refinery.empty': 'No messages in this batch yet.',
     'refinery.done': 'Batch done', 'refinery.processedN': '{n} messages processed', 'refinery.none': 'No new messages were found.',
     'refinery.failed': 'The batch stopped',
     'refinery.step.read': 'reading', 'refinery.step.classify': 'classifying', 'refinery.step.attach': 'reading attachments',
@@ -27,7 +28,7 @@ const WORDS = {
   },
   fi: {
     'refinery.run': 'Käsittele seuraava erä', 'refinery.idle': 'Valmis käsittelemään', 'refinery.processing': 'Käsitellään',
-    'refinery.batch': 'Tässä erässä', 'refinery.empty': 'Tässä erässä ei ole vielä viestejä.',
+    'refinery.batch': 'Erän viestit', 'refinery.empty': 'Tässä erässä ei ole vielä viestejä.',
     'refinery.done': 'Erä valmis', 'refinery.processedN': '{n} viestiä käsitelty', 'refinery.none': 'Uusia viestejä ei löytynyt.',
     'refinery.failed': 'Erä pysähtyi',
     'refinery.step.read': 'luetaan', 'refinery.step.classify': 'luokitellaan', 'refinery.step.attach': 'luetaan liitteitä',
@@ -37,7 +38,7 @@ const WORDS = {
   },
   es: {
     'refinery.run': 'Procesar el siguiente lote', 'refinery.idle': 'Listo para procesar', 'refinery.processing': 'Procesando',
-    'refinery.batch': 'En este lote', 'refinery.empty': 'Todavía no hay mensajes en este lote.',
+    'refinery.batch': 'Mensajes del lote', 'refinery.empty': 'Todavía no hay mensajes en este lote.',
     'refinery.done': 'Lote terminado', 'refinery.processedN': '{n} mensajes procesados', 'refinery.none': 'No se encontraron mensajes nuevos.',
     'refinery.failed': 'El lote se detuvo',
     'refinery.step.read': 'leyendo', 'refinery.step.classify': 'clasificando', 'refinery.step.attach': 'leyendo adjuntos',

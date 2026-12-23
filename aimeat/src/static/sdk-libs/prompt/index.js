@@ -26,6 +26,7 @@
  *     onResult: (plan) => showPlan(plan),
  *   });
  * @version-history
+ *   2026-12-23 — The approved vocabulary: the Finnish sentence for a failed copy.
  *   v1.0.1 — 2026-10-25 — Finnish strings use the decided words: "kehote" for a prompt and "tekoälysi" for
  *     the person's AI, never "prompti" or "AI:ta" (language context, skill aimeat-writing).
  *   v1.0.0 — 2026-09-18 — Initial. Item 10 of the instruction review: the portal's PromptCard is a
@@ -67,7 +68,7 @@ const TEXT = {
     hint: 'Kopioi kehote, anna se omalle tekoälyllesi ja liitä koko vastaus alle.',
     hintCopyOnly: 'Kopioi kehote ja anna se omalle tekoälyllesi.',
     answer: 'Liitä vastaus tähän', use: 'Käytä tätä vastausta',
-    copyFailed: 'Kopiointi ei onnistunut. Valitse kehotteen teksti ja kopioi se käsin.',
+    copyFailed: 'Kopiointi epäonnistui. Valitse kehotteen teksti ja kopioi se käsin.',
     empty: 'Liitä ensin vastaus.',
     notJson: 'Vastauksesta ei löytynyt JSONia. Pyydä tekoälyäsi vastaamaan pelkällä JSONilla ja liitä vastaus uudelleen.',
     building: 'Kehotetta valmistellaan…',

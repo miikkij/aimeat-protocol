@@ -25,6 +25,7 @@
  *     { id: 'a', title: 'Harbour', sub: 'May', image: '/files/harbour.jpg' } ] },
  *     onPick(item) { AIMEAT.atelier.lightbox({ items, from: document.activeElement }); } });
  * @version-history
+ *   2026-12-23 — The carousel's and the lightbox's accessible names are in the kit's language.
  *   v0.74.1 — 2026-12-11 — Loads Motion 15 (/lib/motion@15.min.js); Motion.animate keeps its v13 form.
  *   v0.59.0 — 2026-09-29 — The lightbox wears the app's look (wearLook): it sits on the body,
  *     outside the frame that carries the look's tokens.
@@ -34,6 +35,7 @@ import { el, clear, resolve, uid, reducedMotion, wearLook } from './dom.js';
 import { svg } from './chart-core.js';
 import { emptyState } from './state.js';
 import { t } from './i18n.js';
+import { partWords } from './part-words.js';
 import { drag } from './motion.js';
 import { NODE_URL } from '../_core/config.js';
 
@@ -171,7 +173,7 @@ export function carousel(spec) {
     role: 'region',
     'aria-roledescription': 'carousel',
     'aria-labelledby': s.title ? titleId : null,
-    'aria-label': s.title ? null : 'Media',
+    'aria-label': s.title ? null : partWords().media,
   });
   if (s.target) resolve(s.target).appendChild(root);
   if (s.title) root.appendChild(el('h3', { class: 'ak-carousel__title', id: titleId }, String(s.title)));
@@ -444,7 +446,7 @@ export function lightbox(spec) {
   let index = Math.max(0, Math.min(s.index || 0, Math.max(items.length - 1, 0)));
 
   const node = /** @type {HTMLDialogElement} */ (el('dialog', {
-    class: 'ak-root ak-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Picture',
+    class: 'ak-root ak-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': partWords().picture,
   }));
   const image = /** @type {HTMLImageElement} */ (el('img', { class: 'ak-lightbox__image', alt: '' }));
   const label = el('span', { class: 'ak-lightbox__label' });
