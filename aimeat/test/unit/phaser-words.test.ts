@@ -93,7 +93,7 @@ const SETTINGS_ENGLISH = [
   'Display', 'Fullscreen', 'The game fills the screen until you leave it.',
   'Controls', 'On-screen buttons', 'Show the touch controls over the game.',
   'Action', 'Key', 'Change', 'Rebind', 'Move left', 'Move right', 'Move up', 'Move down', 'Jump', 'Pause',
-  'Change the key for Jump', 'LEFT / A', 'SPACE / UP / W', 'ESC / P',
+  'Rebind the key for Jump', 'LEFT / A', 'SPACE / UP / W', 'ESC / P',
   'Motion', 'Less motion', 'Menus and scene changes stop moving; the game itself is unchanged.', 'Reset to defaults',
 ];
 

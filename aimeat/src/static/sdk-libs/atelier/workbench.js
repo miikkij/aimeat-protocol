@@ -63,6 +63,7 @@
  * @fork callout A tinted box with an icon; copy .ak-callout* out of workbench.css.
  * @use callout notify · explain
  * @version-history
+ *   v0.3.1 — 2026-12-23 — A progress bar has a name for a screen reader: the title or label beside it.
  *   v0.3.0 — 2026-11-21 — choiceCards: `value: null` or `allowNone: true` starts with no card chosen
  *     (the first was always chosen), and `keepKicker: true` keeps an item's own kicker on the chosen card.
  *   v0.2.0 — 2026-09-28 — settingsGroup names `.ak-setgroups`, the one-card container for a
@@ -209,8 +210,9 @@ export function sideNav(spec) {
  * A progress bar with its numbers on the element, so a screen reader hears "3 of 10".
  * @param {string} cls  the component's own class prefix
  * @param {{ value: number, total: number, tone?: string }|number|null|undefined} p
+ * @param {string} name  what the bar measures, for a screen reader: the title beside it
  */
-function progressBar(cls, p) {
+function progressBar(cls, p, name) {
   if (p == null) return null;
   const value = typeof p === 'number' ? p : Number(p.value) || 0;
   const total = typeof p === 'number' ? 1 : Math.max(Number(p.total) || 0, 0);
@@ -218,7 +220,7 @@ function progressBar(cls, p) {
   const tone = typeof p === 'object' && p.tone ? toneOf(p.tone) : (ratio >= 1 ? 'ok' : 'accent');
   const fill = el('div', { class: cls + '__fill ak-tone-fill--' + tone, 'data-ak-part': 'fill', vars: { '--ak-fill': (ratio * 100).toFixed(1) + '%' } });
   return el('div', {
-    class: cls + '__bar', 'data-ak-part': 'bar', role: 'progressbar',
+    class: cls + '__bar', 'data-ak-part': 'bar', role: 'progressbar', 'aria-label': name,
     'aria-valuemin': '0', 'aria-valuemax': String(total || 1), 'aria-valuenow': String(value),
     'aria-valuetext': total ? t('ofTotal', { value: value, total: total }) : null,
   }, fill);
@@ -259,7 +261,7 @@ export function statusBand(spec) {
     slotInto(actions, s, 'actions', null, { cls: 'ak-band__own', tag: 'span' });
     if (actions.firstChild) head.appendChild(actions);
     root.appendChild(head);
-    const bar = progressBar('ak-band', s.progress);
+    const bar = progressBar('ak-band', s.progress, s.title);
     if (bar) root.appendChild(bar);
     root.appendChild(body);
     slotInto(root, s, 'after', null, { cls: 'ak-band__after', tag: 'div' });
@@ -516,7 +518,7 @@ export function progressFigure(spec) {
       ]),
       actions.firstChild ? actions : null,
     ]));
-    root.appendChild(progressBar('ak-progress', { value: s.value, total: s.total, tone: 'accent' }));
+    root.appendChild(progressBar('ak-progress', { value: s.value, total: s.total, tone: 'accent' }, s.label || t('ofTotal', { value: s.value, total: s.total })));
     if (s.now || (s.steps && s.steps.length)) {
       root.appendChild(el('div', { class: 'ak-progress__now', 'data-ak-part': 'now' }, [
         el('div', { class: 'ak-progress__now-label', 'data-ak-part': 'nowLabel', text: t('now') }),

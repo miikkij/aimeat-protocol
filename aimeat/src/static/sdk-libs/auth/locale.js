@@ -20,6 +20,8 @@
  * @usage import { langSwitchHtml, wireLangSwitch } from './locale.js';
  *   In the app: window.addEventListener('aimeat-lang-change', e => render(e.detail.lang));
  * @version-history
+ *   v2.1.2 — 2026-12-23 — A language button's name holds the letters on it: "FI, Suomi" (WCAG 2.5.3), and the
+ *     list of four or more languages is a named group of toggle buttons, as the look chooser is.
  *   v2.1.1 — 2026-10-05 — The language comes from _core/lang.js, the one resolver (secaudit 2026-10, M7).
  *   v2.1.0 — 2026-10-01 — aimeatRestoreLang: <html lang> names the starting language at load. It
  *     was set only by aimeatApplyLang, so after a reload with Finnish or Spanish stored the page
@@ -89,18 +91,18 @@ export function langSwitchHtml(i, locales) {
     return '<span id="aimeat-lang-switch" class="aimeat-seg" role="group" aria-label="' + escHtml(group) + '">'
       + locales.map(function (c) {
         return '<button type="button" data-lang="' + escHtml(c) + '" aria-pressed="' + (c === cur) + '" '
-          + 'title="' + escHtml(langName(c)) + '" aria-label="' + escHtml(langName(c)) + '">'
+          + 'title="' + escHtml(langName(c)) + '" aria-label="' + escHtml(c.toUpperCase() + ', ' + langName(c)) + '">'
           + escHtml(c.toUpperCase()) + '</button>';
       }).join('')
       + '</span>';
   }
   return '<span id="aimeat-lang-switch" class="aimeat-pop-wrap">'
-    + '<button type="button" class="aimeat-pop-btn" aria-haspopup="listbox" aria-expanded="false" '
+    + '<button type="button" class="aimeat-pop-btn" aria-expanded="false" '
     + 'title="' + escHtml(group) + '" aria-label="' + escHtml(group) + '">'
     + escHtml(cur.toUpperCase()) + ' <span aria-hidden="true">▾</span></button>'
-    + '<span class="aimeat-pop aimeat-pop-list" role="listbox">'
+    + '<span class="aimeat-pop aimeat-pop-list" role="group" aria-label="' + escHtml(group) + '">'
     + locales.map(function (c) {
-      return '<button type="button" role="option" data-lang="' + escHtml(c) + '" aria-pressed="' + (c === cur) + '">'
+      return '<button type="button" data-lang="' + escHtml(c) + '" aria-pressed="' + (c === cur) + '">'
         + escHtml(c.toUpperCase()) + ' · ' + escHtml(langName(c)) + '</button>';
     }).join('')
     + '</span></span>';

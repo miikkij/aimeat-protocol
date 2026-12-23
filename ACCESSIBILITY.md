@@ -22,9 +22,11 @@ What we do today:
 - **An accessibility sweep of every page.** `pnpm a11y:sweep` opens every page of a node in Chromium,
   signed out and signed in, and checks it with axe-core against the WCAG 2.2 A and AA rules. It also
   checks that a page with navigation before its content starts with a "Skip to content" link, that
-  the page has one main region and one top-level heading, and that it says its language. It runs
-  every night on GitHub against a fresh test node, and a red night opens an issue that names the
-  pages. It is not part of the checks that run on every change.
+  the page has one main region and one top-level heading, and that it says its language. Each page is
+  opened in the light theme, in the dark theme and at phone width, and its folds, menus and dialogs
+  are opened and checked too. It runs every night on GitHub in two parts: every page of a fresh test
+  node together with every page an app can be started from, and the public pages of aimeat.io. A red
+  night opens an issue that names the pages. It is not part of the checks that run on every change.
 - **Keyboard and screen readers.** Every page with a top bar starts with a "Skip to content" link,
   the web app and the standalone pages (front pages, Connect, Privacy, Terms, the API reference)
   alike. Every page has one main region and one top-level heading, and every operator page has a
@@ -78,17 +80,19 @@ them are the gaps in how we check:
    method labels have too little contrast, the summary of an operation holds a control inside
    another control, and the small links of its own menu are under 24 pixels. We style the page from
    outside and do not change the library's markup.
-2. **The Privacy and Terms pages were not measured.** The test node does not serve them. They have
-   the same skip link and main region as the other standalone pages.
+2. **The sweep does not open everything.** It opens at most 14 folds, menus and dialogs on a page, one
+   of each kind, and lists the rest in its report. A dialog that opens only from another dialog, and
+   a page that needs content the test node does not have, are not measured. In the dark theme it
+   checks colours only, because the structure is the same page's.
 3. **Most accessibility checks do not run on every change.** A machine checks contrast and the
    documentation on every change. The sweep runs every night, so a defect it finds can reach the
    main branch for up to a day. Tests with a screen reader are made by hand, and so far they cover
    the front page, the sign-in dialog and the feature list, all signed out.
 4. **Apps built with the kit are not checked as a whole.** The kit gives accessible parts, and the
    guide that apps are built by asks a keyboard walk before publishing, but no machine checks a
-   finished app except the contrast of its look. Three of the kit's starting pages (genres) were
-   measured on their own address with no finding (Quarterly, Almanac, Drop); the others have not
-   been measured yet.
+   finished app except the contrast of its look. The pages an app is started from are checked every
+   night: all 24 genres and both app shells were measured on 2026-12-23, and what was found was
+   fixed. An app that was started from one of them before that day keeps the page it was given.
 
 ## Report a barrier
 

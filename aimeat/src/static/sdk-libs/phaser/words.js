@@ -9,6 +9,8 @@
  * @usage import { gameWords } from './words.js';  gameWords().fullscreen;
  *   fillWords(gameWords().phase, { n: 2 });   // 'phase 2'
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The key button's name in English holds the word on it, as in Finnish and
+ *     Spanish, so a person who says "Rebind" by voice reaches it (WCAG 2.5.3).
  *   v1.1.0 — 2026-12-23 — The pause menu, the cutscene, the quest list, the boss phase, the
  *     orientation prompt, the settings page and the key names.
  *   v1.0.0 — 2026-12-23 — Initial: words that were English literals in boot, controls and achievements.
@@ -29,7 +31,7 @@ export const WORDS = {
     // The settings page.
     moveLeft: 'Move left', moveRight: 'Move right', moveUp: 'Move up', moveDown: 'Move down',
     action: 'Action', pause: 'Pause',
-    key: 'Key', change: 'Change', changeKeyFor: 'Change the key for {action}',
+    key: 'Key', change: 'Change', changeKeyFor: 'Rebind the key for {action}',
     rebind: 'Rebind', pressKey: 'Press a key', unbound: 'Unbound',
     sound: 'Sound', volume: 'Overall volume', music: 'Music', effects: 'Effects', muteAll: 'Mute everything',
     display: 'Display', fullscreenSwitch: 'Fullscreen',

@@ -11,6 +11,7 @@
  * @structure ensureClusterStyles() — idempotent <style> injector.
  * @usage import { ensureClusterStyles } from './cluster.js';   (pill.js calls it once per render)
  * @version-history
+ *   v1.5.2 — 2026-12-23 — A segment that is not chosen is at 75% opacity: at 60% its letters read under 4.5:1 on paper.
  *   v1.5.1 — 2026-12-21 — The popover trigger's focus ring stands 2px outside its frame: drawn over the
  *     frame it had the frame's colour and width, and a focused trigger looked unfocused (Firefox 162
  *     and Safari 26.4 by hand, WCAG 2.4.7).
@@ -45,7 +46,7 @@ export function ensureClusterStyles() {
       'border:var(--shape-frame,2px) solid var(--shape-frame-colour,currentColor);border-radius:var(--aimeat-pill-radius,0);',
       'overflow:hidden;background:transparent}',
     '.aimeat-seg button{appearance:none;border:0;background:transparent;color:currentColor;',
-      'opacity:.6;font:700 11px/1 "Inter","Segoe UI",system-ui,sans-serif;letter-spacing:.4px;',
+      'opacity:.75;font:700 11px/1 "Inter","Segoe UI",system-ui,sans-serif;letter-spacing:.4px;',
       'padding:0 10px;margin:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;',
       'transition:opacity var(--motion-fast,120ms) ease,background var(--motion-fast,120ms) ease}',
     '.aimeat-seg button:hover{opacity:.9}',

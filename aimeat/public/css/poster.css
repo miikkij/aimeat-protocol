@@ -3,6 +3,7 @@
  * @description Shared poster and showroom shapes. Views compose these classes and own their layout.
  * @usage Linked immediately after theme.css in spa.html.
  * @version-history
+ *   v1.40.3 -- 2026-12-23 -- Small words and an action under the pointer in a chosen tile are dark on the sun.
  *   v1.40.2 -- 2026-11-25 -- Under 560px a large section title breaks a word that is longer than its column (overflow-wrap), so a long compound word no longer makes the page scroll sideways.
  *   v1.40.1 -- 2026-11-22 -- The @app-catalog range markers go with the build that read them (scripts/build-app-catalog.ts, removed with /app-catalog.html). The rules between them stay unchanged.
  *   v1.40.0 -- 2026-10-25 -- Library sizes (Jouni): the Status reads --text-2xs (11px, was .66rem, 10.6px); on a touch screen the action link and the tab take the finger in an area 44px high around their words, with no change to their look. Outside the app-catalog ranges.
@@ -350,7 +351,9 @@
 .poster-choice b { display: block; font-weight: var(--weight-heavy); font-size: .88rem; color: var(--text); margin-bottom: .2rem; }
 .poster-choice:hover { border-color: var(--accent); }
 .poster-choice.on { background: var(--sun); color: var(--on-sun); box-shadow: var(--shape-shadow-chosen); }
-.poster-choice.on b { color: var(--on-sun); }
+.poster-choice.on b, .poster-choice.on small { color: var(--on-sun); }
+/* The accent is no colour for words on the sun: 1.4:1 in dark mode, 2.9:1 in light. */
+.poster-choice.on .poster-action:hover { color: var(--on-sun); border-color: var(--on-sun); }
 .poster-sticker { display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; background: var(--sun); color: var(--on-sun); border: var(--shape-frame) solid var(--shape-frame-colour); border-radius: var(--shape-corner); padding: .6rem .9rem; box-shadow: 4px 4px 0 var(--text); }
 .poster-sticker .poster-stat-number { color: var(--on-sun); margin: 0; white-space: nowrap; }
 .poster-sticker .poster-action, .poster-sticker .og-door { color: var(--on-sun); border-bottom-color: var(--on-sun); font-size: .74rem; }

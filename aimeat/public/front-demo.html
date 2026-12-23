@@ -9,6 +9,7 @@
     sibling: front-demo.fi.html. The only JS is /front-demo.js (same-origin, CSP-clean):
     live numbers, the public app list, and the signed-in "Your home" chip.
   @version-history
+    v1.2.4 - 2026-12-23 - The coral button's words are dark: cream on coral read 2.8:1.
     v1.2.3 - 2026-11-15 - The own-AIMEAT and privacy sections say what you get in plain words: a
       public demo and a private AIMEAT of your own, in place of a public square, a clubhouse, a
       house, a toy box and a super-squad (Jouni's ruling).
@@ -123,7 +124,7 @@
       transition: transform 120ms ease, box-shadow 120ms ease;
     }
     .fd-btn:hover { transform: translate(2px, 2px); box-shadow: 3px 3px 0 var(--shadow); }
-    .fd-btn-hot { background: var(--coral); color: var(--cream); }
+    .fd-btn-hot { background: var(--coral); color: var(--shadow); }
     .fd-btn-cool { background: var(--teal); color: var(--shadow); }
     .fd-hero-img {
       display: block; width: min(1100px, 96%); margin: 0 auto;
@@ -174,7 +175,7 @@
       background: var(--cream); border: 3px dashed var(--magenta); border-radius: 10px;
       padding: 1rem 1.2rem; font-size: 0.98rem; line-height: 1.6;
     }
-    .fd-ideas strong { color: var(--magenta); text-transform: uppercase; letter-spacing: 0.04em; }
+    .fd-ideas strong { color: #b8257d; text-transform: uppercase; letter-spacing: 0.04em; }
     .fd-alt { background: linear-gradient(160deg, #fdeadd, #ffd9e8); }
     .fd-teal { background: linear-gradient(160deg, #d9f6f2, #fdf3d7); }
 

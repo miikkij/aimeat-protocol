@@ -26,6 +26,7 @@
  * @usage  const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  *         a.main.appendChild(view);   // the main element is yours to fill
  * @version-history
+ *   v0.78.0 — 2026-12-23 — The app's name is the page's level-1 heading while the page has no h1 (app-heading.js).
  *   v0.77.0 — 2026-12-21 — The sign-in card has its own button: Sign in (or Review and allow, for a
  *     new permission), which opens the node's window with AIMEAT.auth.signIn(). `signInWhy` gives the
  *     app's reason for the account in place of the general sentence. The card no longer sends the
@@ -102,6 +103,7 @@
  *   v0.1.0 — 2026-08-27 — Initial (TARGET-074 phase 1, slice 1).
  */
 import { el, clear, resolve, uid, injectStyle, enter, setMotion, setMotionDefaults } from './dom.js';
+import { appHeading } from './app-heading.js';
 import { t, i18n } from './i18n.js';
 import { emptyState } from './state.js';
 import { screenTransition, curtain } from './transitions.js';
@@ -298,6 +300,7 @@ export function app(spec) {
   }
 
   const heading = el('span', { class: 'ak-app__title', id: titleId, text: words(state.title) });
+  const stopHeading = appHeading(heading);
   const pill = el('span', { class: 'ak-app__pill', id: 'login' });
 
   // The LESS-MOTION switch, beside the account pill's own theme control: one small button, its
@@ -779,6 +782,7 @@ export function app(spec) {
 
     destroy() {
       stopLang();
+      stopHeading();
       // A tour the shell made is the shell's to end; one the app handed over stays the app's.
       if (appTour && appTour !== spec.tour && typeof appTour.destroy === 'function') appTour.destroy();
       else if (tourBtn) tourBtn.remove();

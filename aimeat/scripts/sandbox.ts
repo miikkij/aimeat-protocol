@@ -72,6 +72,9 @@
  *   cd aimeat && pnpm sandbox --demo all               # up, then every demo (not the by-name ones)
  *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   v1.18.0 -- 2026-12-23 -- The operator's country, hosting and supervisory authority are set (invented
+ *     facts), so /v1/privacy and /v1/terms answer here: without them both answer 503, and the nightly
+ *     accessibility sweep never saw them.
  *   v1.17.0 -- 2026-12-17 -- AIMEAT_SANDBOX_WEB_HOST: a named sandbox at a loopback address of its own
  *     (127.0.0.2, 127.0.0.3, ...), so several sandboxes federate with each other on one machine: a
  *     browser keeps each one's cookies apart (cookies ignore the port), and the node's outbound guard
@@ -345,6 +348,10 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         AIMEAT_OPERATOR_NAME: 'AIMEAT Sandbox Operator',
         AIMEAT_OPERATOR_EMAIL: 'operator@localhost',
         AIMEAT_OPERATOR_ADDRESS: 'Testikatu 1, Localhost',
+        AIMEAT_OPERATOR_COUNTRY: 'Finland',
+        AIMEAT_OPERATOR_HOSTING_NAME: 'This computer', AIMEAT_OPERATOR_HOSTING_LOCATION: 'Localhost',
+        AIMEAT_OPERATOR_SUPERVISORY_NAME: 'Sandbox Data Protection Authority', AIMEAT_OPERATOR_SUPERVISORY_URL: 'https://example.org/',
+        AIMEAT_OPERATOR_EFFECTIVE_DATE: '2026-01-01',
         // THE APP ORIGIN IS ON, at apps.aimeat.localhost: every browser resolves *.localhost to
         // loopback with no hosts file, so an app runs at <name>.apps.aimeat.localhost:<port> and signs
         // in the way it does on aimeat.io, silently too (WEB_HOST says why not apps.localhost). Off, an

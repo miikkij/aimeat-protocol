@@ -195,6 +195,8 @@
     overflow-x: auto;
     font-family: 'JetBrains Mono', monospace;
   }
+  /* On a phone a long command wraps: a box that scrolls sideways cannot be reached with the keyboard. */
+  @media (max-width: 640px) { .client-card pre, details pre { white-space: pre-wrap; overflow-wrap: anywhere; } }
 
   footer { padding: 40px 0; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 14px; }
   footer a { color: var(--indigo); text-decoration: none; }

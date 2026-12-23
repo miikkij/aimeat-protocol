@@ -13,6 +13,7 @@
  *   renderToString/renderRich; the loaders of the rich pipeline's scripts; live memory embeds; attach('md', …).
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script>  AIMEAT.md.render(md, '#out')
  * @version-history
+ *   v1.4.3 — 2026-12-23 — A link in text is underlined, and a code block takes the keyboard focus (WCAG 1.4.1, 2.1.1).
  *   v1.4.2 — 2026-12-23 — The words of a live memory block in Finnish and Spanish, in the page's
  *     language (memory-words.js); the approved English wording.
  *   v1.4.1 — 2026-12-22 — The rich pipeline loads DOMPurify 3.5.2, highlight.js 11.13.0 (backtracking
@@ -209,9 +210,9 @@ function parseBlocks(src) {
       if (fence.lang === 'aimeat-memory') {
         // live-data embed marker — renderRich's post-pass resolves it; plain render() leaves
         // the spec visible as a code-style block (safe degrade).
-        blocks.push(el('pre', { 'class': 'md-pre md-mem-src' }, el('code', { 'class': 'md-code' }, code.join('\n'))));
+        blocks.push(el('pre', { 'class': 'md-pre md-mem-src', tabindex: '0' }, el('code', { 'class': 'md-code' }, code.join('\n'))));
       } else {
-        blocks.push(el('pre', { 'class': 'md-pre' }, el('code', { 'class': 'md-code' }, code.join('\n'))));
+        blocks.push(el('pre', { 'class': 'md-pre', tabindex: '0' }, el('code', { 'class': 'md-code' }, code.join('\n'))));
       }
       continue;
     }
@@ -447,7 +448,7 @@ function buildMemBody(spec, value) {
     else if (isPlainObj(value)) view = 'props';
     else view = 'value';
   }
-  if (view === 'json') return el('pre', { 'class': 'md-pre' }, el('code', { 'class': 'md-code' }, JSON.stringify(value, null, 2)));
+  if (view === 'json') return el('pre', { 'class': 'md-pre', tabindex: '0' }, el('code', { 'class': 'md-code' }, JSON.stringify(value, null, 2)));
   if (view === 'table') {
     var rows = (Array.isArray(value) ? value : []).filter(isPlainObj);
     var cols = (spec.fields && spec.fields.length) ? spec.fields : [];
@@ -599,7 +600,7 @@ var CSS = '.md-body{line-height:1.6;color:var(--color-base-content,#e6e6e6);word
   '.md-body h3{font-size:1.13rem;}.md-body h4{font-size:1rem;}.md-body h5{font-size:.9rem;}.md-body h6{font-size:.85rem;opacity:.7;}' +
   '.md-body p{margin:.85em 0;}.md-body ul,.md-body ol{margin:.7em 0;padding-left:1.7em;}' +
   '.md-body ul{list-style:disc;}.md-body ol{list-style:decimal;}.md-body li{margin:.32em 0;padding-left:.2em;}' +
-  '.md-body a{color:var(--color-primary,#4f9eff);text-decoration:none;}.md-body a:hover{text-decoration:underline;}' +
+  '.md-body a{color:var(--color-primary,#4f9eff);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em;}.md-body a:hover{text-decoration-thickness:2px;}' +
   '.md-body strong{font-weight:700;}.md-body em{font-style:italic;}' +
   '.md-body .md-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;background:var(--color-base-200,#1c1c1c);padding:.12em .42em;border-radius:4px;border:1px solid var(--color-base-300,#3a3a3a);}' +
   '.md-body .md-pre{background:var(--color-base-200,#1c1c1c);border:1px solid var(--color-base-300,#3a3a3a);border-radius:8px;padding:.9em 1.1em;overflow-x:auto;margin:1em 0;line-height:1.5;}' +

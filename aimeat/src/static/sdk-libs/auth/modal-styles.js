@@ -10,6 +10,7 @@
  * @structure HEART_SVG, RULE_MARKS (the dialog's two marks) · MODAL_CSS (one string, injected by modal.js into its own <style>).
  * @usage import { MODAL_CSS } from './modal-styles.js';
  * @version-history
+ *   v1.11.1 — 2026-12-23 — Labels, errors, numbers and hover words use --accent-text: the accent on paper gave small text 3.4:1.
  *   v1.11.0 — 2026-12-22 — The sentence that stays on every step (.aimeat-notice, modal.js opts.notice).
  *   v1.10.0 — 2026-12-22 — The line that says a second Escape closes (.aimeat-esc-note, modal-speech.js).
  *   v1.9.0 — 2026-12-21 — The scrim's top and height follow the visual viewport (modal-focus.js): on an
@@ -54,6 +55,8 @@ var paper = 'var(--aimeat-paper)';
 var dim = 'var(--text-dim,#6B7280)';
 var line = 'var(--border,#E5E7EB)';
 var accent = 'var(--accent,#E8564A)';
+// The accent as words: small text needs 4.5:1, which the coral of the rules and marks does not give on paper.
+var accentText = 'var(--accent-text,var(--accent,#E8564A))';
 var sun = 'var(--sun,#FFB52E)';
 var onSun = 'var(--on-sun,#1A1A2E)';
 var okc = 'var(--success-fg,#047857)';
@@ -98,9 +101,9 @@ export var MODAL_CSS = [
   '.aimeat-close{appearance:none;width:26px;height:26px;padding:0;margin:0;display:inline-flex;align-items:center;justify-content:center;',
     'border:2px solid ' + ink + ';background:transparent;color:' + ink + ';cursor:pointer;transition:color .12s,border-color .12s}',
   '.aimeat-close svg{width:12px;height:12px;stroke:currentColor;stroke-width:2.5;fill:none;stroke-linecap:square}',
-  '.aimeat-close:hover{color:' + accent + ';border-color:' + accent + '}',
+  '.aimeat-close:hover{color:' + accentText + ';border-color:' + accent + '}',
   '.aimeat-langsw{display:inline-flex;align-items:stretch;height:26px;flex:0 0 auto;border:2px solid ' + ink + '}',
-  '.aimeat-lang{appearance:none;border:0;background:transparent;color:' + ink + ';opacity:.6;font:700 11px/1 ' + font + ';',
+  '.aimeat-lang{appearance:none;border:0;background:transparent;color:' + ink + ';opacity:.75;font:700 11px/1 ' + font + ';',
     'letter-spacing:.4px;padding:0 10px;margin:0;cursor:pointer;display:inline-flex;align-items:center;transition:opacity .12s}',
   '.aimeat-lang:hover{opacity:.9}',
   '.aimeat-lang.active{opacity:1;background:' + ink + ';color:' + paper + ';cursor:default}',
@@ -117,7 +120,7 @@ export var MODAL_CSS = [
   '.aimeat-body{padding:22px 28px 26px}',
   '.aimeat-field{margin-bottom:18px}',
   '.aimeat-label{display:flex;align-items:baseline;gap:8px;margin:0 0 2px;font:700 11.5px/1.4 ' + font + ';',
-    'letter-spacing:.1em;text-transform:uppercase;color:' + accent + '}',
+    'letter-spacing:.1em;text-transform:uppercase;color:' + accentText + '}',
   '.aimeat-opt{font:400 11px/1.4 ' + mono + ';letter-spacing:0;text-transform:none;color:' + dim + '}',
   '.aimeat-inp{display:block;width:100%;box-sizing:border-box;background:transparent;border:0;border-bottom:3px solid ' + ink + ';',
     'border-radius:0;padding:9px 0;font:400 16px/1.4 ' + font + ';color:' + ink + ';outline:none;transition:border-color .15s}',
@@ -128,7 +131,7 @@ export var MODAL_CSS = [
      missed it (usability review, 2026-11-28). */
   '.aimeat-hint{margin:7px 0 0;font:400 12.5px/1.45 ' + font + ';color:' + dim + '}',
   '.aimeat-hint a{color:' + ink + ';text-decoration:underline;overflow-wrap:anywhere}',
-  '.aimeat-hint a:hover{color:' + accent + '}',
+  '.aimeat-hint a:hover{color:' + accentText + '}',
   /* The passkey's hint stands between its button and the first field: space under it. */
   '.aimeat-oauth-btn + .aimeat-hint{margin:0 0 22px}',
   /* The username rules: shown from the first typed character, each turning green as it is met, and
@@ -153,12 +156,12 @@ export var MODAL_CSS = [
   '.aimeat-cancel{appearance:none;background:none;border:0;border-bottom:2px solid ' + ink + ';border-radius:0;padding:0 0 1px;',
     'cursor:pointer;font:600 12.5px/1.5 ' + font + ';text-transform:uppercase;letter-spacing:.04em;color:' + ink + ';',
     'max-width:100%;text-align:left}',
-  '.aimeat-cancel:hover{color:' + accent + ';border-bottom-color:' + accent + '}',
+  '.aimeat-cancel:hover{color:' + accentText + ';border-bottom-color:' + accent + '}',
   '.aimeat-links{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:16px}',
   '.aimeat-link{font:600 11.5px/1.5 ' + font + ';text-transform:uppercase;letter-spacing:.04em;color:' + dim + ';',
     'text-decoration:none;border-bottom:2px solid ' + dim + ';padding-bottom:1px;cursor:pointer}',
-  '.aimeat-link:hover{color:' + accent + ';border-bottom-color:' + accent + '}',
-  '.aimeat-err{margin:10px 0 0;font:600 13px/1.45 ' + font + ';color:' + accent + ';display:none}',
+  '.aimeat-link:hover{color:' + accentText + ';border-bottom-color:' + accent + '}',
+  '.aimeat-err{margin:10px 0 0;font:600 13px/1.45 ' + font + ';color:' + accentText + ';display:none}',
   '.aimeat-msg{margin:10px 0 0;font:600 13px/1.45 ' + font + ';color:' + okc + ';display:none}',
   // Never display:none while empty: a screen reader reads a change only in a line it already knows.
   '.aimeat-esc-note{margin:0;font:600 13px/1.45 ' + font + ';color:' + ink + '}',
@@ -166,11 +169,11 @@ export var MODAL_CSS = [
   /* Social sign-in: a mono "or" between hairlines, then ink-framed boxes. */
   '.aimeat-or{display:flex;align-items:center;gap:12px;margin:22px 0 18px}',
   '.aimeat-or span{flex:1;height:1px;background:' + line + '}',
-  '.aimeat-or b{flex:0 0 auto;font:500 11px/1 ' + mono + ';letter-spacing:.1em;text-transform:uppercase;color:' + accent + '}',
+  '.aimeat-or b{flex:0 0 auto;font:500 11px/1 ' + mono + ';letter-spacing:.1em;text-transform:uppercase;color:' + accentText + '}',
   '.aimeat-oauth-btn{appearance:none;width:100%;box-sizing:border-box;min-height:44px;display:flex;align-items:center;justify-content:center;',
     'gap:10px;margin-bottom:8px;padding:8px 12px;background:transparent;border:2px solid ' + ink + ';border-radius:0;color:' + ink + ';',
     'cursor:pointer;font:600 14px/1.2 ' + font + ';transition:border-color .15s,color .15s}',
-  '.aimeat-oauth-btn:hover{border-color:' + accent + ';color:' + accent + '}',
+  '.aimeat-oauth-btn:hover{border-color:' + accent + ';color:' + accentText + '}',
   /* The provider buttons open the body; the "or" line under them parts them from the form. */
   '.aimeat-providers .aimeat-or{margin:14px 0 18px}',
   /* The sub-views (reset, recover, email code) open with a section headline. */
@@ -185,7 +188,7 @@ export var MODAL_CSS = [
     'border-bottom:1px solid ' + line + ';font:400 13.5px/1.45 ' + font + ';color:' + ink + '}',
   '.aimeat-why-row:last-child{border-bottom:0}',
   '.aimeat-why-row.strong{font-weight:600}',
-  '.aimeat-why-num{font:400 12px/1.45 ' + mono + ';color:' + accent + '}',
+  '.aimeat-why-num{font:400 12px/1.45 ' + mono + ';color:' + accentText + '}',
   /* The two-step enrolment step (modal-two-step.js): the QR on paper with a quiet zone, the key in the
      mono face so a hand-typed copy is legible, and the backup codes as a two-column list. */
   '.aimeat-ts-qr{display:block;width:180px;height:180px;margin:0 0 12px;padding:8px;background:#fff;border:2px solid ' + ink + '}',

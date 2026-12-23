@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.12.4 — 2026-12-23 — The language buttons are in --text-dim: on a page that links theme.css alone they read 2.5:1.
  *   v1.12.3 — 2026-12-22 — The wordmark's parts sit in one image inside the link, laid out as before.
  *   v1.12.2 — 2026-12-21 — A language button is at least 24px high; the EN, FI and ES buttons touch and were 22px (iPhone by hand).
  *   v1.12.1 — 2026-12-20 — Small coral words (the morsel count, the account name, a hovered link) are in --accent-text (5.1:1); the wordmark keeps the coral.
@@ -442,7 +443,8 @@ button.notif-item-title { cursor: pointer; }
   font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
   text-decoration: none;
-  color: var(--text-muted);
+  /* --text-dim reads at 4.5:1 or more on the bar; --text-muted read 2.5 on a page that links theme.css alone. */
+  color: var(--text-dim);
   transition: all 0.15s;
   cursor: pointer;
   background: transparent;

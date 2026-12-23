@@ -21,6 +21,8 @@
  * @usage import { PALETTES, aimeatApplyPalette, aimeatRestorePalette } from './palette.js';
  *   In the app: nothing — the login pill renders the picker and the CSS follows.
  * @version-history
+ *   v1.5.1 — 2026-12-23 — The popover is a named group of toggle buttons; as a listbox it held children a
+ *     listbox may not hold, and a screen reader could leave them out (pnpm a11y:sweep --open).
  *   v1.5.0 — 2026-12-13 — A shipped theme's and style's name in the page's language (`names` from the
  *     node, lookName), so the picker says Clear or Claro, not Selkeä, on an English or Spanish page.
  *   v1.4.1 — 2026-11-21 — esc() is the shared escape (_core/escape.js): it goes into title,
@@ -218,11 +220,12 @@ export function paletteControlHtml(i, autoRow) {
   var themes = s && s.themes.length > 1 ? s.themes : null;
   var head = function (text) { return '<span class="aimeat-pop-head">' + esc(text) + '</span>'; };
   return '<span id="aimeat-palette-switch" class="aimeat-pop-wrap">'
-    + '<button type="button" class="aimeat-pop-btn" aria-haspopup="listbox" aria-expanded="false" '
+    + '<button type="button" class="aimeat-pop-btn" aria-expanded="false" '
     + 'title="' + esc(label) + '" aria-label="' + esc(label) + '">'
     + paletteIconHtml(curAcc) + '</button>'
-    // An option's chosen state is aria-selected for a screen reader; aria-pressed stays as the CSS hook.
-    + '<span class="aimeat-pop" role="listbox" aria-label="' + esc(label) + '">'
+    // A named group of toggle buttons, not a listbox: it also holds headings, a note and the
+    // Automatic row, which a listbox may not hold, and an option may not be aria-pressed.
+    + '<span class="aimeat-pop" role="group" aria-label="' + esc(label) + '">'
     + (autoRow || '')
     // A style with one mode says so here too: the light/dark switch beside the picker is off.
     + (s && s.only ? '<span class="aimeat-pop-note">' + esc(s.only === 'light' ? ((i && i.styleLightOnly) || 'This style has a light mode only')
@@ -231,14 +234,14 @@ export function paletteControlHtml(i, autoRow) {
       ? head((i && i.lookThemes) || 'Themes')
         + themes.map(function (t) {
           var def = t.styles.find(function (x) { return x.id === t.defaultStyle; }) || t.styles[0];
-          return '<button type="button" role="option" data-look-theme="' + esc(t.id) + '" aria-label="' + esc(lookName(t)) + '" aria-pressed="' + (t.id === s.theme) + '" aria-selected="' + (t.id === s.theme) + '">'
+          return '<button type="button" data-look-theme="' + esc(t.id) + '" aria-label="' + esc(lookName(t)) + '" aria-pressed="' + (t.id === s.theme) + '">'
             + (def ? chipHtml(def.swatch[mode]) : '') + esc(lookName(t)) + '</button>';
         }).join('')
         // "Styles in this theme": the built-in theme and its first style share the name AIMEAT.
         + head((i && i.lookStyles) || 'Styles in this theme')
       : '')
     + list.map(function (p) {
-      return '<button type="button" role="option" data-palette="' + esc(p.id) + '" aria-label="' + esc(p.label) + '" aria-pressed="' + (p.id === cur) + '" aria-selected="' + (p.id === cur) + '">'
+      return '<button type="button" data-palette="' + esc(p.id) + '" aria-label="' + esc(p.label) + '" aria-pressed="' + (p.id === cur) + '">'
         + chipHtml(p.swatch[mode]) + esc(p.label) + '</button>';
     }).join('')
     + '</span></span>';
@@ -266,7 +269,6 @@ export function wirePaletteControl(container, clampPopover) {
     if (dot) dot.setAttribute('fill', p.swatch[mode].accent);
     root.querySelectorAll('button[data-palette]').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.getAttribute('data-palette') === cur));
-      b.setAttribute('aria-selected', String(b.getAttribute('data-palette') === cur));
       // Re-tint the chips for the mode in effect, so the picker always previews truthfully.
       var pp = list.find(function (x) { return x.id === b.getAttribute('data-palette'); });
       if (!pp) return;

@@ -10,6 +10,15 @@
 <link rel="alternate" hreflang="en" href="{{nodeUrl}}/v1/privacy">
 <link rel="alternate" hreflang="fi" href="{{nodeUrl}}/v1/privacy/fi">
 <link rel="alternate" hreflang="es" href="{{nodeUrl}}/v1/privacy/es">
+<!-- The stored light or dark choice, on the page before the first paint (the same rule as spa.html). -->
+<script>
+  (function () {
+    var stored = null;
+    try { stored = localStorage.getItem('aimeat-theme'); } catch (e) { /* storage blocked: light */ }
+    var auto = stored === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = stored === 'dark' || auto ? 'dark' : 'light';
+  })();
+</script>
 <link rel="stylesheet" href="/lib/aimeat-theme.css">
 <link rel="stylesheet" href="/css/theme.css">
 <!-- The shell block: the rules theme.css held, in its order (see spa.html). -->

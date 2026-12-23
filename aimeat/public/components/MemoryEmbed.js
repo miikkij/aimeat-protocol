@@ -22,6 +22,7 @@
  *     ```
  *   Optional `owner: <gaii>` reads another identity's PUBLIC key via /v1/memory/:gaii/:key.
  * @version-history
+ *   v1.0.2 — 2026-12-23 — The stored value's block takes the keyboard focus, to scroll it.
  *   v1.0.1 — 2026-11-27 — The error note drops its lock emoji; the message stands alone. The refresh
  *     button draws the refresh Glyph instead of ↻ and has an accessible name.
  *   v1.0.0 — 2026-07-02 — Initial: live data embeds for organism/workspace documents.
@@ -101,7 +102,7 @@ function renderList(value) {
   return html`<ul>${arr.slice(0, MAX_ROWS).map((v, i) => html`<li key=${i}>${cellText(v)}</li>`)}</ul>`;
 }
 function renderJson(value) {
-  return html`<pre class="md-pre"><code class="md-code">${JSON.stringify(value, null, 2)}</code></pre>`;
+  return html`<pre class="md-pre" tabindex="0"><code class="md-code">${JSON.stringify(value, null, 2)}</code></pre>`;
 }
 
 /** MemoryEmbed — fetch a memory key at render time and show it as live data. */

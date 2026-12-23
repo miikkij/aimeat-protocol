@@ -23,6 +23,7 @@
  *   html`<${PromptCard} label=${t('...')} prompt=${text} />`   (the copy reads common.copyForAi)
  *   html`<${PromptCard} loud=${!copied} quiet=${copied} label=… prompt=… copyLabel=… />`
  * @version-history
+ *   2026-12-23: The prompt's box takes the keyboard focus, to scroll it.
  *   2026-11-28: The copy's words default to common.copyForAi ("Copy the prompt for your AI"), the one
  *     name of every prompt copy on the Settings pages and the home; a caller passes copyLabel only
  *     when its copy is not that.
@@ -146,7 +147,7 @@ export function PromptCard({
         </div>`}
 
       ${bodyShown && html`
-        <pre class="poster-prompt-body">${prompt || loadingLabel || tr('home.mat.loading', 'Loading…')}</pre>`}
+        <pre class="poster-prompt-body" tabindex="0">${prompt || loadingLabel || tr('home.mat.loading', 'Loading…')}</pre>`}
     </div>`;
 }
 

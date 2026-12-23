@@ -48,6 +48,7 @@
  *     text the URL parser reads (tabs and newlines removed, C0 controls trimmed).
  *   v1.8.2 -- 2026-11-01 -- A bare URL or host inside a link's label stays text: it was autolinked into a
  *     second <a> nested in the first.
+ *   v1.8.3 -- 2026-12-23 -- A code block takes the keyboard focus, to scroll it
  */
 import { h } from 'preact';
 import { Mermaid } from './Mermaid.js';
@@ -324,7 +325,7 @@ function parseBlocks(src, onWikiLink) {
         // server's memory read (workspace rules + entry visibility) — denials render a placeholder.
         blocks.push(h(MemoryEmbed, { spec: codeLines.join('\n') }));
       } else {
-        blocks.push(h('pre', { class: 'md-pre' }, h('code', { class: 'md-code' }, codeLines.join('\n'))));
+        blocks.push(h('pre', { class: 'md-pre', tabindex: 0 }, h('code', { class: 'md-code' }, codeLines.join('\n'))));
       }
       continue;
     }

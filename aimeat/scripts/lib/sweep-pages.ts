@@ -15,6 +15,8 @@
  *   const pages = await pageList({ base, signedIn: true, only: '' });
  *   const last = trackRequests(page); await page.goto(url); await settle(page, last);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The three static front pages are in the list: the sandbox serves the web app's
+ *     own front page, so a defect on the others was seen only in production.
  *   v1.0.0 — 2026-12-20 — Moved from scripts/safari-sweep.ts v1.0.1. One change on top of the move:
  *     with --sandbox the browser opens the sandbox's web address (sweepAddresses), because at its
  *     localhost address the web app does not start and the sweep judged empty pages.
@@ -31,7 +33,9 @@ const AIMEAT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** Public SPA views the sitemap leaves out (it lists what a search engine should find). Not
  *  /v1/spec: it answers the OpenAPI file as text/yaml, which a browser shows as plain text. */
 const PUBLIC_EXTRA = ['/v1/connect-your-ai', '/v1/aimeat-os', '/v1/appcat', '/v1/appcat?view=community', '/v1/start',
-  '/v1/publicknowledgeviewer', '/v1/portfolio'];
+  '/v1/publicknowledgeviewer', '/v1/portfolio',
+  // The front pages a node can choose (AIMEAT_FRONT_PAGE); a node serves one of them at its root.
+  '/front-os.html', '/front-start.html', '/front-demo.html'];
 /** The home's own pages (public/spa.html matchRoute). */
 const HOME_PAGES = ['/v1/home', '/v1/home?agents=1', '/v1/home?computers=1', '/v1/home?history=1', '/v1/home?trail=1',
   '/v1/home?overview=1', '/v1/home?new-agent=1', '/v1/home?new-goal=1'];
@@ -60,7 +64,10 @@ function tabIds(file: string, anchor: string): string[] {
   return [...new Set([...src.slice(at).matchAll(/^\s*\{ id: '([A-Za-z0-9-]+)'/gm)].map(m => m[1]))];
 }
 
-/** Which pages a sweep visits: `base` is the node's address, `only` keeps the paths that contain it.
+/** Whether a path has one of the comma-separated texts in it; no text keeps every path. */
+export const matchesOnly = (path: string, only: string): boolean => !only || only.split(',').some(t => t && path.includes(t));
+
+/** Which pages a sweep visits: `base` is the node's address, `only` keeps the paths that contain it, or one of several with commas between.
  *  `fetchBase` is the address Node reads the sitemap from when it differs from the browser's: a
  *  sandbox's pages run only at aimeat.localhost (at localhost the web app does not start, and a
  *  sweep judged 147 empty pages on 2026-12-20), and Node on Windows does not resolve that name. */
@@ -84,7 +91,7 @@ export async function pageList(scope: SweepScope): Promise<{ path: string; signe
     // The front page looks different signed in, so it is judged both ways.
     list.push(...['/', ...priv].map(path => ({ path, signedIn: true })));
   }
-  return scope.only ? list.filter(p => p.path.includes(scope.only)) : list;
+  return list.filter(p => matchesOnly(p.path, scope.only));
 }
 
 // ── Settle ───────────────────────────────────────────────────────────────────────────────────

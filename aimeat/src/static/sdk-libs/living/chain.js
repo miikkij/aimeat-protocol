@@ -35,6 +35,7 @@
  *   and the flash are still the kit's; a small document goes on using the kit's own layout, which
  *   is the better picture at that size.
  * @version-history
+ *   v0.5.1 — 2026-12-23 — The drawing's box takes the keyboard focus and has a name: it scrolls sideways on a phone.
  *   v0.5.0 — 2026-09-06 — The frame grows when the drawing does (chain-draw.js), and chainData
  *     hands out `col` and `row` beside the percentages so the measured frame knows how deep each
  *     column is before it decides how tall to be.
@@ -143,7 +144,8 @@ export function chainData(graph, langs) {
  * @returns {{ el: HTMLElement, set: () => void, flash: (ids: string[]) => void, destroy: () => void }}
  */
 export function chain(host, spec) {
-  const root = el('div', { class: 'ak-living__chain', 'data-ak-part': 'chain' });
+  // On a phone the drawing scrolls sideways inside this box, so the box takes the keyboard focus.
+  const root = el('div', { class: 'ak-living__chain', 'data-ak-part': 'chain', tabindex: '0', role: 'group', 'aria-label': spec.title || 'Chain' });
   const target = typeof host === 'string' ? document.querySelector(host) : host;
   if (target) target.appendChild(root);
 

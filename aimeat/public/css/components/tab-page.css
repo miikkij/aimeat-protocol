@@ -10,6 +10,7 @@
  *   that draws the kit writes them. Corners, frames, shadows and letter case read the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.10.3 — 2026-12-23 — A rail's notice line is the bright accent on the ink rail; the paper's darker one read under 4.5:1.
  *   v1.10.2 — 2026-12-20 — A contents rail link is at least 24 px tall, a place to press under WCAG 2.5.8,
  *     and does not shrink: in a long rail (Config) the flex column squeezed every link to 6 px and drew
  *     the words over each other; now the rail scrolls, as its overflow-y already allowed.
@@ -64,7 +65,9 @@
    identifier, in the typewriter letters as written (.wp-rail-key); one that asks for a look, coral (.wp-bad). */
 .og-rail-plain { cursor: default; }
 .og-rail-code { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; text-transform: none; overflow-wrap: anywhere; }
-.og-rail-notice { color: var(--accent-text); }
+/* The rail stands on ink in both themes, where the bright coral reads and the darker one for paper does not. */
+.og-rail-notice { color: var(--accent-bright); }
+.og-rail--light .og-rail-notice { color: var(--accent-text); }
 /* Small grey words under the item above, indented to its label (the Boards poster's standing,
    formerly .og-bp .bp-rail-note; added by page group G7). */
 .og-rail-note { padding: .3rem 0 0 1.7rem; font-size: .78rem; line-height: 1.5; color: var(--text-dim); }

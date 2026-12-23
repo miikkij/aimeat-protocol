@@ -26,6 +26,9 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.6.1 — 2026-12-23 — In the dark, a chosen card's action and the masthead's button under the
+ *     pointer have words that read (1.1:1 and 4.2:1 before), and a choice card under the pointer has the
+ *     sun's dark words in both modes.
  *   v1.6.0 — 2026-12-13 — The theme reaches every page (service.ts INNER_PATHS), so the theme CSS ends
  *     with the rules for the public pages, the classic shell, the account controls and the operator
  *     menu (selkea-public.ts publicCss), appended last so they override what comes before.
@@ -223,6 +226,8 @@ function themeCss(): string {
 :root .poster-slab:hover, :root .btn-primary:hover, :root .poster-prompt-actions > .poster-action:hover, :root .field-row > .poster-action:hover { background: var(--accent); color: var(--card-bg); }
 :root .og-mast .poster-slab { background: var(--accent); }
 :root .og-mast .poster-slab:hover { background: var(--accent-deep); }
+/* In the dark the deeper coral gave the dark words 4.2:1, so the button goes brighter under the pointer there. */
+:root[data-theme="dark"] .og-mast .poster-slab:hover { background: var(--accent-bright); }
 /* An action that deletes is red with white words: the filled ink above, written for every slab, had covered the danger tone. */
 :root .poster-slab--danger, :root .poster-slab--danger:hover { background: color-mix(in srgb, var(--danger) 80%, black); color: var(--on-ink-ground); }
 
@@ -263,6 +268,9 @@ function themeCss(): string {
 /* A choice card and the classic outline button take the ink frame. */
 :root .poster-choice { border: 1.5px solid var(--text); }
 :root .poster-choice:hover { background: var(--sun); }
+:root .poster-choice:hover, :root .poster-choice:hover b, :root .poster-choice:hover small { color: var(--on-sun); }
+/* An action in the chosen card is a button on its own card ground, so its words are the card's, not the sun's: in the dark they read 1.1:1. */
+:root .road.on .poster-action:not(:hover) { color: var(--text); }
 :root .btn-outline { padding: 6px 12px; border: 1.5px solid var(--text); border-radius: var(--shape-corner-control); background: var(--card-bg); color: var(--text); font-weight: 700; text-transform: none; letter-spacing: 0; text-decoration: none; }
 :root .btn-outline:hover { background: var(--sun); color: var(--on-sun); }
 /* The access sticker and the quick-install box: no hard shadow, the theme's corner and frame. */
@@ -289,6 +297,7 @@ function themeCss(): string {
 :root .poster-slab:hover, :root .btn-primary:hover, :root .poster-prompt-actions > .poster-action:hover, :root .field-row > .poster-action:hover { border-color: var(--accent); }
 :root .og-mast .poster-slab { border-color: var(--accent); }
 :root .og-mast .poster-slab:hover { border-color: var(--accent-deep); }
+:root[data-theme="dark"] .og-mast .poster-slab:hover { border-color: var(--accent-bright); }
 :root .poster-slab--danger, :root .poster-slab--danger:hover { border-color: color-mix(in srgb, var(--danger) 80%, black); }
 :root .poster-action, :root .poster-action--small, :root .btn-outline, :root .poster-tab { padding-left: 14px; padding-right: 14px; }
 :root .og-mast--low .og-mast-actions .og-doors .poster-action, :root .tab-row.tab-row--caption > .poster-tab.poster-tab--line { padding: 6px 12px; }

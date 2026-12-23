@@ -11,6 +11,7 @@
  *   v1.1.0 — 2026-06-09 — Continuous stacked-page layout (scroll-margin + per-page spacing so every
  *     shared page prints in one go); action-button group for "Copy AI link" + "Print".
  *   v1.2.0 — 2026-07-10 — TARGET-025: access-gate states (password form + sign-in required).
+ *   v1.2.1 — 2026-12-23 — A link in a page is underlined, as in every Markdown text (markdown.css).
  */
 
 .pwv-container {
@@ -144,8 +145,7 @@
 .pwv-doc .md-body li { margin: 0.32em 0; padding-left: 0.2em; }
 .pwv-doc .md-body li > ul,
 .pwv-doc .md-body li > ol { margin: 0.32em 0; }
-.pwv-doc .md-body a { color: var(--accent-text); text-decoration: none; }
-.pwv-doc .md-body a:hover { text-decoration: underline; }
+.pwv-doc .md-body a { color: var(--accent-text); }
 .pwv-doc .md-body strong { font-weight: 700; color: var(--text); }
 .pwv-doc .md-body em { font-style: italic; }
 .pwv-doc .md-body .md-code { font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace); font-size: 0.85em; background: var(--bg-dim); padding: 0.12em 0.42em; border-radius: 4px; border: 1px solid var(--border); }

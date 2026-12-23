@@ -22,6 +22,7 @@
  *     agents-detail.css .pf-agd-readme (a move).
  *   v1.5.0 — 2026-10-05 — The scroll cut keeps air under its last line, so a document scrolled to its
  *     end does not stop flush against the edge and read as cut off.
+ *   v1.5.1 — 2026-12-23 — A link in text is underlined: in dark mode its colour alone did not part it from the words around it.
  */
 
 .md-body {
@@ -67,10 +68,11 @@
 .md-body--small ul,
 .md-body--small ol { margin: 0.5rem 0; }
 
+/* Underlined, because in a sentence a colour alone does not tell a link from the words around it. */
 .md-body a,
-.md-body .md-wikilink { color: var(--accent-text); text-decoration: none; }
+.md-body .md-wikilink { color: var(--accent-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; }
 .md-body a:hover,
-.md-body .md-wikilink:hover { text-decoration: underline; }
+.md-body .md-wikilink:hover { text-decoration-thickness: 2px; }
 .md-body strong { font-weight: var(--weight-bold); color: var(--text); }
 .md-body em { font-style: italic; }
 

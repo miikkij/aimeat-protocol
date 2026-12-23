@@ -36,6 +36,7 @@
  *   Label({ htmlFor, block, ruled, children }) · Code({ block, scroll, tall, blurred, change, children })
  * @usage html`<${Mark} tone="sun">${t('x.mine')}<//>` · html`<${Mark} kind="status" tone="fine">OK<//>`
  * @version-history
+ *   v1.17.1 — 2026-12-23 — A code block that scrolls takes the keyboard focus.
  *   v1.17.0 — 2026-09-27 — The tag's 'name' tone: one name among several (the old app catalogue's
  *     .aga-chip); additive, mark.css, appcat parity (sections-d).
  *   v1.16.0 — 2026-09-27 — Label `ruled`: a block label over the ink rule (the old app catalogue's
@@ -152,7 +153,7 @@ export function Code({ block, scroll, tall, blurred, change, children }) {
     const edge = change === 'added' || change === 'removed' ? `code-block--${change}` : null;
     // A `scroll` size (added by the fix pass): 'medium' 300px, 'large' 400px, 'page' 32rem (main's caps).
     const size = SCROLL_SIZES.has(scroll) ? `code-block--scroll-${scroll}` : null;
-    return block ? html`<pre class=${cx('code-block', scroll && 'code-block--scroll', size, tall && 'code-block--tall', edge)}>${children}</pre>` : html`<code class=${cx('code-inline', blurred && 'code-inline--blurred')}>${children}</code>`;
+    return block ? html`<pre class=${cx('code-block', scroll && 'code-block--scroll', size, tall && 'code-block--tall', edge)} tabindex=${scroll || tall ? 0 : null}>${children}</pre>` : html`<code class=${cx('code-inline', blurred && 'code-inline--blurred')}>${children}</code>`;
 }
 
 export default Mark;

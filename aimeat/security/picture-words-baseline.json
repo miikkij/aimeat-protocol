@@ -72,6 +72,7 @@
   "src/services/design-book/preview-stages.ts::oven::08a893831067": "Sample content of a Design Book preview: a theatre's doors, a bakery's oven.",
   "src/services/design-book/preview-stages.ts::oven::a4c0290fee12": "Sample content of a Design Book preview: a theatre's doors, a bakery's oven.",
   "src/services/design-book/preview-stages.ts::oven::aa70b20d6a76": "Sample content of a Design Book preview: a theatre's doors, a bakery's oven.",
+  "src/services/themes/selkea.ts::road::2b669c652597": "A code name: the CSS class .road of the start cards, in a theme rule.",
   "src/services/ui-library/entries-catalogue.ts::doors::43b3da09373b": "A code name: the component's `doors` prop or its Doors part, as the catalogue lists the API.",
   "src/services/ui-library/entries-kit.ts::doors::04fdb9678ffa": "A code name: the component's `doors` prop or its Doors part, as the catalogue lists the API.",
   "src/services/ui-library/entries-kit.ts::doors::b4fd604c06cf": "A code name: the BoxLine's `doors` prop, as the catalogue lists the API.",

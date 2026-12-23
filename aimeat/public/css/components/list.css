@@ -15,6 +15,7 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.19.4 — 2026-12-23 — An opened row's words and arrow are dark on the sun: in dark mode its number read 2.3:1.
  *   v1.19.3 — 2026-12-22 — A faded row's own buttons are not faded: they looked disabled.
  *   v1.19.2 — 2026-12-20 — A faded row's meta cells start from the text colour, as its name's small line does: from the dim grey they read 2.74:1.
  *   v1.19.1 — 2026-12-20 — A faded row's parts at opacity .62 (was .6), at 4.5:1 on white.
@@ -399,7 +400,7 @@ span.list-flag:not(.list-before) { display: inline-block; }
 .listing.list--index > .listing-row > div:not(.listing-open) { padding: 0; border-bottom: 0; min-width: 0; }
 .listing.list--index > .listing-row:hover { background: var(--bg-surface); }
 .listing.list--index > .listing-row.is-open { background: var(--shape-chosen-ground); color: var(--on-sun); }
-.listing.list--index > .listing-row.is-open .listing-name small, .listing.list--index > .listing-row.is-open > .listing-desc { color: var(--on-sun); }
+.listing.list--index > .listing-row.is-open .listing-name small, .listing.list--index > .listing-row.is-open > div:not(.listing-open), .listing.list--index > .listing-row.is-open > .listing-name .list-name-link { color: var(--on-sun); }
 .listing.list--index > .listing-row.is-faded .avatar { border-style: dashed; border-color: var(--muted); }
 /* A thing only the node's signed-in members see (appcat's Community listing): a double edge, so it
    reads apart from the faded row's dashed one at a glance (Jouni's choice, 2026-10-12). */

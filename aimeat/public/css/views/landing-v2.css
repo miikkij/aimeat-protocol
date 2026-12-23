@@ -8,6 +8,7 @@
  *   offset shadows in ink, sun and coral, and every colour a theme token so the dark theme inverts.
  *   Mobile first: the base rules are the phone, and the wider screens add columns.
  * @version-history
+ *   2026-12-23 - A lit word keeps its dark letters under the pointer (1.5:1 in dark mode before).
  *   2026-12-20 - A card's picture shows the pointer only when it opens the app (role button), as the
  *     keyboard reaches it only then.
  *   2026-11-28 - The quiet wish box (ld-wish--quiet): connecting the AI is the page's one loud step.
@@ -179,7 +180,7 @@
   border: 2px solid var(--border);
   transition: background 200ms ease, color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
-.ld-v2-word:hover { border-color: var(--text); color: var(--text); }
+.ld-v2-word:not(.is-lit):hover { border-color: var(--text); color: var(--text); }
 .ld-v2-word:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .ld-v2-cloud--apps { order: 4; }
 /* Zero specificity on purpose, so the lit word's composed sun class wins over the resting colours. */

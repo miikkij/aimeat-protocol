@@ -11,6 +11,7 @@
  * @structure GaiiChip({ gaii, label, copiedLabel })
  * @usage html`<${GaiiChip} gaii=${agentGaii(agent)} />`
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The button's name holds the address it shows (WCAG 2.5.3).
  *   v1.0.0 — 2026-09-26 — Moved out of views/profile/agents/gaii-chip.js with its markup and behaviour;
  *     its classes lose the page prefix (pf-agd-gaii → gaii-chip), page group G1a.
  */
@@ -48,7 +49,7 @@ export function GaiiChip({ gaii, label, copiedLabel }) {
   return html`
     <button type="button" class=${cx('gaii-chip', copied && 'gaii-chip--copied')}
             title=${copied ? (copiedLabel || t('profile.agents.gaiiCopied')) : what}
-            aria-label=${what}
+            aria-label=${`${gaii}, ${what}`}
             onClick=${copy}>
       <code class="gaii-chip-value">${gaii}</code>
       <span class="gaii-chip-mark">${copied ? '✓' : CopyMark}</span>

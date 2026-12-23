@@ -11,6 +11,8 @@
  *   .page-content), because theme.css makes body itself never scroll.
  *   The vocabulary is the one .claude/skills/aimeat-design-language names as the showroom face.
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The other language's link and the contents rail read at 4.5:1 or more; at 60%
+ *     opacity they read 4.4:1.
  *   v1.0.0 — 2026-08-29 — Initial (design canvas "AIMEAT Dev and Terms Pages").
  */
 
@@ -30,10 +32,10 @@
 .sp-seg a {
   display: inline-flex; align-items: center; padding: 0 10px;
   font-family: var(--font-showroom-body); font-size: .7rem; font-weight: 700; letter-spacing: .4px; line-height: 1;
-  color: var(--text); opacity: .6; text-decoration: none;
+  color: var(--text-dim); text-decoration: none;
 }
-.sp-seg a:hover { opacity: 1; }
-.sp-seg a.on { opacity: 1; background: var(--text); color: var(--bg); pointer-events: none; }
+.sp-seg a:hover { color: var(--text); }
+.sp-seg a.on { background: var(--text); color: var(--bg); pointer-events: none; }
 .sp-title {
   margin: 0; font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase;
   font-size: clamp(2.2rem, 5vw, 3.5rem); line-height: 1; color: var(--text);
@@ -71,16 +73,17 @@
 }
 
 /* ── The contents rail ─────────────────────────────────────────────────────────────────────── */
+/* Ink in both themes, as the web app's rail: the sun numbers do not read on a light ground. */
 .sp-rail {
   position: sticky; top: 1rem; display: flex; flex-direction: column; gap: .4rem;
-  padding: 1.1rem 1.25rem; background: var(--text); color: var(--bg);
+  padding: 1.1rem 1.25rem; background: var(--ink-ground); color: var(--on-ink-ground);
   border: 3px solid var(--text); box-shadow: 8px 8px 0 var(--sun);
 }
 .sp-rail-label { font-family: var(--font-showroom); text-transform: uppercase; font-size: .75rem; letter-spacing: .06em; color: var(--sun); margin-bottom: .25rem; }
 .sp-rail a {
   display: flex; align-items: baseline; gap: .6rem;
   font-family: var(--font-showroom-body); font-size: .8rem; font-weight: 800; line-height: 1.4;
-  color: var(--bg); text-decoration: none; opacity: .6;
+  color: var(--on-ink-ground); text-decoration: none; opacity: .8;
 }
 .sp-rail a:hover, .sp-rail a.on { opacity: 1; }
 .sp-rail a i { flex: 0 0 auto; min-width: 18px; font-family: var(--font-mono); font-size: .7rem; font-style: normal; color: var(--sun); }
@@ -90,7 +93,7 @@
   .sp-grid { grid-template-columns: 1fr; gap: 1.5rem; padding-top: 1.5rem; }
   .sp-rail { position: static; order: -1; flex-direction: row; flex-wrap: wrap; gap: .4rem; box-shadow: 6px 6px 0 var(--sun); }
   .sp-rail-label { width: 100%; }
-  .sp-rail a { padding: .2rem .5rem; border: 2px solid var(--bg); font-size: 0; gap: 0; }
+  .sp-rail a { padding: .2rem .5rem; border: 2px solid var(--on-ink-ground); font-size: 0; gap: 0; }
   .sp-rail a i { font-size: .75rem; min-width: 0; }
   .sp-title { text-shadow: .06em .06em 0 var(--sun); }
 }

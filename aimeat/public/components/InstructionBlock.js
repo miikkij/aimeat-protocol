@@ -19,6 +19,7 @@
  * @structure InstructionBlock({ orgId }) — format tabs + block + copy + placement line
  * @usage import { InstructionBlock } from '/components/InstructionBlock.js';
  * @version-history
+ *   v1.0.2 — 2026-12-23 — The text's box takes the keyboard focus, to scroll it.
  *   v1.0.1 — 2026-09-27 — Draws its own class names (.ib-* → .instruction-block-*, .ib-block →
  *     .instruction-block-text), its sheet css/components/instruction-block.css, moved unchanged out
  *     of hello-mcp.css (a move, same look).
@@ -84,7 +85,7 @@ export function InstructionBlock({ orgId }) {
           items=${FORMATS.map(f => ({ value: f.id, key: f.id, label: tr(f.labelKey, f.labelFallback) }))} />
       </div>
       <p class="instruction-block-place">${placement}</p>
-      <pre class="instruction-block-text">${text}</pre>
+      <pre class="instruction-block-text" tabindex="0">${text}</pre>
       <div class="instruction-block-actions">
         <${Action} small copy=${text} copiedLabel=${tr('common.copied', 'Copied')}>${tr('instrBlock.copy', 'Copy the block')}<//>
         <span class="instruction-block-meta">${tr('instrBlock.from', 'Generated from')} ${data.organism_name || data.organism_id}${
