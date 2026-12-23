@@ -44,6 +44,8 @@
  *   await settleCredentialsAtStart(storage);
  *   await openHeldNamesIncident(config, storage);
  * @version-history
+ *   2026-12-23 — The same decision again gets its answer also when the incident forgot the name with it
+ *     (change-prover, security review portion 45, round 2).
  *   2026-12-23 — A name decided when no account holds it leaves the incident with the decision
  *     (incident/erasure.ts forgetDecidedName; change-prover, security review portion 45).
  *   2026-12-23 — A decision marks its name first and is written on the incident as it is then, and a start
@@ -75,7 +77,7 @@ import {
   type IncidentBinding, type IncidentHeldName, type SecurityIncidentValue,
 } from './security-incident.js';
 import { claimCase, finishCase, releaseCase } from './incident/cases.js';
-import { forgetDecidedName } from './incident/erasure.js';
+import { decidedNameAnswer, forgetDecidedName } from './incident/erasure.js';
 import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 import { parseRecordedTime } from '../utils/recorded-time.js';
@@ -338,13 +340,16 @@ export async function resolveHeldName(
   if (!rec) return { ok: false, code: 'NOT_FOUND', message: 'Incident not found' };
   const value = rec.value as SecurityIncidentValue;
   const entry = value.names?.find(n => n.name === name);
-  if (!entry) return { ok: false, code: 'NOT_FOUND', message: `This incident names no account "${name}" to decide.` };
-  if (entry.status !== 'open') {
-    if (entry.status === resolution && entry.done) {
-      await forgetDecidedName(storage, config, input.incidentId, name);
-      return { ok: true, name, resolution, done: entry.done, bindings_moved: [], incident_status: value.status === 'open' ? 'open' : 'resolved' };
+  const before = entry ? null : await decidedNameAnswer(input.incidentId, name);
+  if (!entry && !before) return { ok: false, code: 'NOT_FOUND', message: `This incident names no account "${name}" to decide.` };
+  if (!entry || entry.status !== 'open') {
+    const decidedAs = entry ? entry.status : before!.resolution;
+    const did = entry ? entry.done : before!.done;
+    if (decidedAs === resolution && did) {
+      if (entry) await forgetDecidedName(storage, config, input.incidentId, name, { resolution, done: did });
+      return { ok: true, name, resolution, done: did, bindings_moved: [], incident_status: value.status === 'open' ? 'open' : 'resolved' };
     }
-    return { ok: false, code: 'CONFLICT', message: `"${name}" was decided as "${entry.status}" on ${entry.resolvedAt ?? 'an earlier day'}.` };
+    return { ok: false, code: 'CONFLICT', message: `"${name}" was decided as "${decidedAs}" on ${entry?.resolvedAt ?? 'an earlier day'}.` };
   }
 
   const rows = holdsRows(entry);
@@ -387,7 +392,7 @@ export async function resolveHeldName(
   }
 
   const status = await finishCase(storage, rec, 'names', claim.token, { status: resolution, resolvedAt: new Date().toISOString(), done });
-  await forgetDecidedName(storage, config, input.incidentId, name);
+  await forgetDecidedName(storage, config, input.incidentId, name, { resolution, done });
   emitChange('work');
   logger.info(`held-account-names: a name decided as ${resolution}: ${JSON.stringify(done)}`);
   return { ok: true, name, resolution, done, bindings_moved: bindingsMoved, incident_status: status === 'open' ? 'open' : 'resolved' };

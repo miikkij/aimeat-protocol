@@ -16,13 +16,18 @@
  *
  *   Called twice by services/owner/erasure.ts: in its transaction as a step, and after the commit for an
  *   incident recorded meanwhile, up to a line, so the next holder's incidents are not touched.
- * @structure forgetPersonInIncidents · forgetDecidedName
+ *   The answer of that decision is kept a day under a hash of the name, so the same decision sent twice
+ *   gets the same answer (decidedNameAnswer).
+ * @structure forgetPersonInIncidents · forgetDecidedName · decidedNameAnswer
  * @usage const n = await forgetPersonInIncidents(storage, { nodeId }, { name, ghii }, pseudonym);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — decidedNameAnswer (change-prover, security review portion 45, round 2).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, F-d3eeebaa40).
  */
 import type { Storage } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
+import type { HeldNameOutcome, HeldNameResolution } from '../../storage/types/held-names.js';
+import { oneTimeStore } from '../ephemeral-claims.js';
 import { UNCHANGED } from '../record-cas.js';
 import {
   SECURITY_INCIDENT_PREFIX, changeSecurityIncident, everySecurityIncident, findSecurityIncident, securityOwner, type SecurityIncidentValue,
@@ -30,6 +35,12 @@ import {
 import { RESERVED_NAME_TYPE, renamer } from './person-names.js';
 
 const PAGE = 500;
+
+/** What a decision on a held name did. */
+export interface DecidedName { resolution: HeldNameResolution; done: HeldNameOutcome }
+const ANSWER_MS = 24 * 60 * 60 * 1000;
+const answers = oneTimeStore<DecidedName>('held-name-decided');
+const answerId = (incidentId: string, name: string): string => `${incidentId} ${name}`;
 
 export interface ForgetOptions {
   /** Only incidents created at or before this time. */
@@ -64,16 +75,26 @@ export async function forgetPersonInIncidents(
 /**
  * A held name was decided. When no account holds it now, the case has no more use for it: the incident
  * takes the pseudonym the erasure wrote, or one of its own. Asked after the decision is stored, so an
- * erasure that ends beside it finds a decided case, or this finds the account gone.
+ * erasure that ends beside it finds a decided case, or this finds the account gone. `decided` answers
+ * the same decision for a day more.
  */
-export async function forgetDecidedName(storage: Storage, config: { nodeId: string }, incidentId: string, name: string): Promise<void> {
+export async function forgetDecidedName(
+  storage: Storage, config: { nodeId: string }, incidentId: string, name: string, decided: DecidedName,
+): Promise<void> {
   if (await storage.getOwner(name)) return;
   const rec = await findSecurityIncident(storage, config, incidentId);
   if (!rec) return;
+  await answers.put(answerId(incidentId, name), decided, Date.now() + ANSWER_MS);
   const held = (rec.value as SecurityIncidentValue).names?.find(n => n.name === name)?.holder_ghii;
   const pseudonym = held?.startsWith(ERASED_PARTY_PREFIX) ? held : erasedPartyPseudonym();
   const rename = renamer({ name, ghii: `${name}@${config.nodeId}` }, pseudonym);
   await changeSecurityIncident(storage, rec, cur => rename.incident(cur));
+}
+
+/** What the decision on `name` did, for a day after the incident forgot the name; null otherwise. */
+export async function decidedNameAnswer(incidentId: string, name: string): Promise<DecidedName | null> {
+  const kept = await answers.get(answerId(incidentId, name));
+  return kept && kept.expiresAt > Date.now() ? kept.data : null;
 }
 
 /** An incident in the bin that names the person: a restore would bring them back, so it goes for good. */

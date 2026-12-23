@@ -9,6 +9,8 @@
  *   another account keeps its name.
  * @usage cd aimeat && pnpm exec vitest run test/unit/incident-names-in-own-writers.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The sentences of the start steps, and the names of other things in them
+ *     (change-prover, security review portion 45, round 2).
  *   v1.0.0 — 2026-12-23 — Initial (change-prover, security review portion 45).
  */
 import { describe, it, expect } from 'vitest';
@@ -54,6 +56,23 @@ describe('where an incident names a person', () => {
     expect(v.detail).toBe('1. g-1 (target "a.html", granted by erased:x); 2. erased:x/notes.html; the account erased:x that holds the name now; bob/alice.html');
     expect(v.params).toEqual({ app: 'erased:x/notes.html, bob/alice.html' });
     expect(v.entries!.map(e => [e.id, e.params!.account])).toEqual([['thread-1/erased:x', 'erased:x'], ['thread-1/bob', 'bob']]);
+  });
+
+  it.each([
+    [`1. notes.a -> notes.b (linked by alice; held by alice@${NODE})`, '1. notes.a -> notes.b (linked by erased:x; held by erased:x)'],
+    [`the agent schedule "Daily" made by alice for alice@${NODE}, on`, 'the agent schedule "Daily" made by erased:x for erased:x, on'],
+    ['node-b was registered under its current key by alice (introduce) after this grant was made', 'node-b was registered under its current key by erased:x (introduce) after this grant was made'],
+    ['the contract of carol with alice on aifn:alice/sum/run (0 calls', 'the contract of carol with erased:x on aifn:erased:x/sum/run (0 calls'],
+    ['the grant of alice with carol on weather/forecast (0 calls', 'the grant of erased:x with carol on weather/forecast (0 calls'],
+    ['extension-name:living-hooks@alice', 'extension-name:living-hooks@erased:x'],
+    ['tell#alice, tell#alice-b, tell#alice@another-node', 'tell#erased:x, tell#alice-b, tell#alice@another-node'],
+  ])('a sentence of a start step: %s', (detail, after) => {
+    expect(forget('alice', value({ detail })).detail).toBe(after);
+  });
+
+  it('usage: the name of another thing in a sentence stays when an account has the same name', () => {
+    const detail = 'The extension "alice" is one this node ships; the listing off-1 of bob, which names alice/forecast; the contract of bob with carol on alice/forecast (1 calls; cap-1 (owner bob, ref alice/forecast)';
+    expect(forget('alice', value({ detail })).detail).toBe(detail);
   });
 
   it('usage: an account named like an ordinary word changes no other sentence', () => {

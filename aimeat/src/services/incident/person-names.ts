@@ -8,12 +8,18 @@
  *   - every full identity of theirs, the account's and its agents', ecosystem apps' and incoming
  *     webhooks', in any text;
  *   - the bare account name in the fields that hold an account, where a sentence quotes it, as the
- *     account of `name/thing`, and in the sentences the node's own writers put it in (NAMED_IN). A
- *     word of any other text stays, because an account can have the name of an ordinary word.
+ *     account of `name/thing` and of `agent#name`, and in the sentences the node's own writers put it
+ *     in (NAMED_IN). A word of any other text stays, because an account can have the name of an
+ *     ordinary word. So do an extension's name before its action (`weather/forecast`) and the quoted
+ *     name of another kind of thing (`the extension "weather"`).
  *   A new incident type that writes a bare account name anywhere else adds its place here.
  * @structure renamer(person, pseudonym) -> { names, incident } · RESERVED_NAME_TYPE
  * @usage const next = renamer({ name, ghii }, pseudonym).incident(value);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The places of every writer of an incident, read one by one: the EXCHANGE
+ *     listings and contracts, the installer of a shipped name, the holder of a schema lock, the maker of
+ *     a schedule or a knowledge link, a hook binding, and a grant's target without a file. An
+ *     extension's name before its action stays (change-prover, security review portion 45, round 2).
  *   v1.0.0 — 2026-12-23 — Initial: moved from incident/erasure.ts, with the bare names of the stop report,
  *     the incoming webhook and the start steps (change-prover, security review portion 45).
  */
@@ -22,13 +28,25 @@ import type { SecurityIncidentValue } from '../security-incident.js';
 /** The incident type of services/owner/erasure-pending.ts; a literal, because that module imports the incidents. */
 export const RESERVED_NAME_TYPE = 'erasure_name_reserved';
 /** The fields of an incident whose whole value is an account. */
-const ACCOUNT_FIELDS = new Set(['actor', 'actor_name', 'owner', 'account', 'user', 'username', 'holder']);
+const ACCOUNT_FIELDS = new Set(['actor', 'actor_name', 'owner', 'account', 'user', 'username', 'holder', 'maker']);
 /** The fields a decision finds its case by: no sentence, so only a full identity is replaced in them. */
 const CASE_FIELDS = new Set(['id', 'where']);
-/** What stands before and after a bare account name in the node's own sentences (agent/stop-report.ts,
- *  csm/erased-lock-holders.ts, app-space/id-migration.ts). Both sides, because "the account that" with an
- *  account named "that" is not about that account. */
-const NAMED_IN = [['every agent of ', '[ .]'], ['the account ', ' that holds the name'], ['granted by ', '\\)']];
+/** What stands before and after a bare account name in the node's own sentences, as patterns. Both
+ *  sides, because "the account that" with an account named "that" is not about that account. */
+const NAMED_IN = [
+  ['every agent of ', '[ .]'], // agent/stop-report.ts
+  ['the account ', ' that holds the name'], ['held by ', ', was set on '], // csm/erased-lock-holders.ts
+  ['granted by ', '\\)'], // app-space/id-migration.ts
+  ['the listing \\S+ of ', ', which names '], // exchange/offering-source-check.ts
+  ['the (?:grant|contract) of ', ' with '], ['the (?:grant|contract) of \\S+ with ', ' on '],
+  ['was installed by ', '\\. '], ['(?:extension|cortex)-name:[^\\s@]+@', '$'], // the two seeders of shipped names
+  ['made by ', ' for '], // erasure-leftover-schedules.ts
+  ['linked by ', '; held by '], // knowledge/link-owner-keep.ts
+  ['under its current key by ', ' \\('], // packages/sale/package-grant-key-migration.ts
+];
+/** What stands before `extension/action` in those sentences: the word before the slash is no account
+ *  (exchange/offering-source-check.ts, capabilities/extension-ref.ts). */
+const BEFORE_ACTION = ['which names ', ' on ', ', ref '];
 
 /** The replacements for one person: `names` tells whether a value is them, `incident` rewrites one. */
 export function renamer(person: { name: string; ghii: string }, pseudonym: string) {
@@ -38,15 +56,18 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
   const node = literal.slice(literal.indexOf('@'));
   const webhook = `receiver:${person.name}/[a-z0-9_.-]{1,64}${node}`;
   const full = new RegExp(`(?<![a-z0-9-])(?:${webhook}|(?:(?:eco:)?[a-z0-9_.-]{1,64}#)?${literal})(?![a-z0-9-])`, 'g');
-  const quoted = `"${person.name}"`;
-  const beforeSlash = new RegExp(`(?<![a-z0-9/-])${person.name}/(?=[a-z0-9])`, 'g');
+  // A quoted word after the name of another kind of thing is that thing's name.
+  const quoted = new RegExp(`(?<=")(?<!\\b(?:extension|cortex|schedule|address|workflow|workspace|organism) ")${person.name}(?=")`, 'g');
+  const beforeSlash = new RegExp(`(?<![a-z0-9/-]|${BEFORE_ACTION.join('|')})${person.name}/(?=[a-z0-9"])`, 'g');
+  // `agent#name` and a hook's `action#name`; with a node after it, it is a full identity or another node's.
+  const afterHash = new RegExp(`(?<=[a-z0-9_.-]#)${person.name}(?![a-z0-9@-])`, 'g');
   const inSentence = new RegExp(NAMED_IN.map(([before, after]) => `(?<=\\b${before})${person.name}(?=${after})`).join('|'), 'g');
 
   const names = (id: string): boolean => id === person.name || (id !== '' && id.replace(full, '') === '');
   const text = (s: string, bare: boolean): string => {
     const swapped = s.replace(full, pseudonym);
     if (!bare) return swapped;
-    return swapped.split(quoted).join(`"${pseudonym}"`).replace(beforeSlash, `${pseudonym}/`).replace(inSentence, pseudonym);
+    return swapped.replace(quoted, pseudonym).replace(beforeSlash, `${pseudonym}/`).replace(afterHash, pseudonym).replace(inSentence, pseudonym);
   };
   const walk = (v: unknown, bare: boolean): unknown => {
     if (typeof v === 'string') return text(v, bare);

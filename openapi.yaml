@@ -23288,7 +23288,7 @@ paths:
         - { name: cursor, in: query, required: false, schema: { type: string }, description: The last account name of the page before }
       responses:
         '200':
-          description: '`{ service, enabled, accounts: [{ account, ghii, state, at, by?, reason? }], next_cursor, total }`. In state operator_off, `at` is when the operator switched it off, `by` who did and `reason` why (at most 300 characters, or null); the three go when the operator switches it on again.'
+          description: '`{ service, enabled, accounts: [{ account, ghii, state, at, by?, reason? }], next_cursor, total }`. In state operator_off, `at` is when the operator switched it off, `by` who did and `reason` why (at most 300 characters, or null); the three go when the operator switches it on again. `by` and `reason` are in the answer to the operator and an operator''s agent, never in the answer to the service''s own agent.'
         '401':
           description: No credential
         '403':
@@ -37697,12 +37697,13 @@ paths:
       summary: The Dataspace Protocol provider's status (operator)
       description: |
         Whether it is on, the protocol base and the version endpoint, the node's participant id and
-        DID document address, the verifiers in force, the trusted issuers of each data space, the
-        participant ids of the static tokens (never the tokens), the callback origins, the TCK mode
+        DID document address, the verifiers in force, the trusted issuers of each data space, what is
+        wrong with the trusted-issuer setting (null when it is read whole; a setting with no readable
+        entry admits nobody), the participant ids of the static tokens (never the tokens), the callback origins, the TCK mode
         (set, in force, or refused and why), and the last TCK run recorded.
       tags: [Dataspace]
       responses:
-        '200': { description: '`{ enabled, protocol, participant_id, did_document, auth, trusted_issuers, static_participants, callback_origins, tck_mode, last_tck_result }`' }
+        '200': { description: '`{ enabled, protocol, participant_id, did_document, auth, trusted_issuers, trusted_issuers_problem, static_participants, callback_origins, tck_mode, last_tck_result }`' }
         '403': { description: Not an operator }
   /v1/admin/dataspace/tck-result:
     put:
@@ -98815,6 +98816,18 @@ paths:
                                   active: { type: array, items: { type: string } }
                                   zone: { type: string, enum: [healthy, critical] }
                                   messages: { type: array, items: { type: string } }
+                              x402_test_network:
+                                type: object
+                                description: >-
+                                  x402 payments on a test network (AIMEAT_X402_NETWORK) of a node whose public URL is
+                                  not a loopback address: buyers pay with test tokens that have no value. A warning,
+                                  zone watch; the payments keep working. Healthy on a test node, on a real network and
+                                  with x402 off.
+                                properties:
+                                  active: { type: boolean }
+                                  network: { type: string, nullable: true }
+                                  zone: { type: string, enum: [healthy, watch] }
+                                  message: { type: string, nullable: true }
                           refusals:
                             type: object
                             description: Bounded sample filtered to the last 24 hours, grouped by endpoint, source, credential kind and fingerprint; count_kind=sample, sample_limit=1000, window_total=null; the readable span and its mean per day; the newest 200 lines
@@ -99075,7 +99088,9 @@ paths:
         lines deleted, its cortexes and ecosystem apps deleted with what they hold, its older app
         grants and access tokens deleted). The incident closes when its last name is decided;
         resolving it without a name before that answers 409. Deciding a name again the same way answers what that decision
-        did; deciding it the other way answers 409.
+        did; deciding it the other way answers 409. A name that no account holds when it is decided is
+        replaced by a pseudonym in the incident, and the name can be decided again with these answers
+        for one day more; after that it answers 404.
 
         A node that ran before its classifications could limit who sees their content opens one
         incident of type `classification_default_caps` once classification is in use: at its first
