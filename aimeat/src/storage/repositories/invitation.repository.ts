@@ -131,7 +131,8 @@ export interface InvitationRepository {
    * (no organism) is deleted with the address and the message it held. One an accept holds at this moment
    * (accepted, with nobody named yet) ends too, so an accept that fails does not open it again. A code
    * key (type 'code') is left out: its account exists already, and it has a cancel of its own.
-   * `sentUpTo`: only the invitations created up to that time. Returns how many ended.
+   * `sentUpTo`: only the invitations sent up to that time, and one an admin renewed
+   * is sent at its renewal (meta.renewed_at). Returns how many ended.
    */
   endInvitationsOf(inviters: string[], sentUpTo?: string): Promise<number>;
   /** Give back to 'pending' every claim older than `claimedBeforeIso` (see InvitationCondition). Returns count. */

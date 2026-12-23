@@ -8,7 +8,8 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
- *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo.
+ *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
+ *     renewed invitation's time from its renewal.
  *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
  *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
  *     (security review portion 37).
@@ -22,7 +23,7 @@
  *     (migration 0020), so the owner's client can render the label from the message itself.
  *   v1.0.0 — 2026-07-15 — Phase 5: agent-message + dispute + invitation domains on Postgres+Kysely.
  */
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { AgentMessageRecord, DisputeRecord, DisputeAuditEntry } from '../../../interface.js';
 import type { InvitationCondition, InvitationRecord, InvitationWorkspaceGrant } from '../../../repositories/invitation.repository.js';
 import type { AgentMessage, Dispute, DisputeAudit, Invitation } from '../db-types.js';
@@ -301,15 +302,19 @@ export const invitationMethods = {
   },
   async endInvitationsOf(this: PostgresKyselyStorage, inviters: string[], sentUpTo?: string): Promise<number> {
     if (inviters.length === 0) return 0;
-    const upTo = sentUpTo ? new Date(sentUpTo) : null;
+    // An admin's edit renews an invitation and makes the admin its sender (services/invitation/standing.ts).
+    const upTo = sentUpTo ? new Date(sentUpTo) : new Date();
+    const sentBefore = sentUpTo
+      ? sql<boolean>`CASE WHEN "meta"->>'renewed_at' IS NULL THEN "createdAt" <= ${upTo} ELSE "meta"->>'renewed_at' <= ${upTo.toISOString()} END`
+      : sql<boolean>`TRUE`;
     const cancelled = await this.db.updateTable('Invitation').set({ status: 'cancelled', acceptedAt: null })
       .where(eb => eb.or([eb('status', '=', 'pending'), eb.and([eb('status', '=', 'accepted'), eb('acceptedBy', 'is', null)])]))
       .where('type', '!=', 'code').where('organismId', 'is not', null)
-      .where('invitedBy', 'in', inviters).$if(!!upTo, q => q.where('createdAt', '<=', upTo!)).executeTakeFirst();
+      .where('invitedBy', 'in', inviters).where(sentBefore).executeTakeFirst();
     const deleted = await this.db.deleteFrom('Invitation')
       .where(eb => eb.or([eb('status', '!=', 'accepted'), eb('acceptedBy', 'is', null)]))
       .where('type', '!=', 'code').where('organismId', 'is', null)
-      .where('invitedBy', 'in', inviters).$if(!!upTo, q => q.where('createdAt', '<=', upTo!)).executeTakeFirst();
+      .where('invitedBy', 'in', inviters).where(sentBefore).executeTakeFirst();
     return Number(cancelled.numUpdatedRows ?? 0) + Number(deleted.numDeletedRows ?? 0);
   },
   async releaseInvitationClaims(this: PostgresKyselyStorage, claimedBeforeIso: string): Promise<number> {

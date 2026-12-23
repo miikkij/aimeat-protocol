@@ -27,6 +27,8 @@
  *   v1.24.1 — 2026-12-23 — An invoice sent with no text of its own gets the words of the invoice's mail, in the
  *     invoice's language; it was Finnish for every seller.
  *   2026-12-23 — The invoice mail's ready words write the due date as Finnish does (22.12.2026).
+ *   2026-12-23 — The place in the shared sender's ceiling is taken before that mark, so a mail the ceiling
+ *     refuses leaves nothing on the contact.
  *   2026-12-23 — A send marks its contact before the mail leaves, so a contact removed meanwhile keeps the
  *     unsubscribe link of that mail, and one removed before it gets no mail (security review portion 37, change-prover).
  *   2026-12-22 — Security review portion 37. The unsubscribe and the bounce stop belong to the address in the
@@ -723,8 +725,16 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
         ...disclosureHeaders(aiDisclosure, config),
         ...(input.kind === 'marketing' ? listUnsubscribeHeaders(unsubscribeUrl) : {}),
       };
-      // From here a removal of the contact keeps the token of the link in this mail. A contact removed
-      // while the message was composed is no recipient any more.
+      // The node's shared sender has a ceiling per account, asked before the contact is marked.
+      if (!mailbox && !companySender && !await places.takeShared(bookOwner)) {
+        watchSignal({ name: 'mail_refused', actor: ownerGhii, owner: bookOwner, target: contact.id, code: 'daily_limit', entry: 'mail', outcome: 'refused' });
+        throw new OutboundError('DAILY_LIMIT', 429,
+          `This account has sent ${sharedSenderCeiling(config)} messages from this server's shared address in 24 hours, the most one account may, over all its companies. `
+          + 'Send from a connected mailbox (connection_id) or from a company with its own mail server, which this limit does not count, or send again when the 24 hours are over.');
+      }
+      // From here a removal of the contact keeps the token of the link in this mail. The mark stays when
+      // the send fails: a mail server can report a failure after it delivered the message, and then the
+      // link is in somebody's inbox. A contact removed while the message was composed gets nothing.
       if (!await storage.markOutboundContactMailed(contact.id, new Date().toISOString())) {
         throw new OutboundError('NOT_FOUND', 404, 'Contact not found');
       }
@@ -750,12 +760,6 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
         status = res.ok ? 'sent' : 'failed';
         if (!res.ok) error = res.error;
       } else if (emailSvc?.enabled) {
-        if (!await places.takeShared(bookOwner)) {
-          watchSignal({ name: 'mail_refused', actor: ownerGhii, owner: bookOwner, target: contact.id, code: 'daily_limit', entry: 'mail', outcome: 'refused' });
-          throw new OutboundError('DAILY_LIMIT', 429,
-            `This account has sent ${sharedSenderCeiling(config)} messages from this server's shared address in 24 hours, the most one account may, over all its companies. `
-            + 'Send from a connected mailbox (connection_id) or from a company with its own mail server, which this limit does not count, or send again when the 24 hours are over.');
-        }
         const ok = await sendMail(emailSvc, { kind: 'third-party', to: contact.email, count: { turn } }, { form: 'attachments', subject, html, text, attachments, opts: {
           replyTo: input.replyTo, fromName: input.fromName,
           ...(Object.keys(extraHeaders).length ? { headers: extraHeaders } : {}),

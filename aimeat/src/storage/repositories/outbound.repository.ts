@@ -60,8 +60,8 @@ export interface OutboundRepository {
    */
   markOutboundContactMailed(id: string, at: string): Promise<boolean>;
   /**
-   * Remove a contact from the book. When the address opted out or bounced, or a mail to it left or is
-   * on its way (its unsubscribe link has to keep working), the row stays with an empty card and the marks, and
+   * Remove a contact from the book. When the address opted out or bounced, or a mail to it was tried,
+   * also one that is on its way or that the mail server reported as failed after it may have delivered it (its unsubscribe link has to keep working), the row stays with an empty card and the marks, and
    * only the token lookup and reviveOutboundContact see it. Otherwise the row is deleted.
    */
   removeOutboundContact(id: string, emailHash: string, at: string): Promise<void>;

@@ -23,6 +23,9 @@
  *   const taken = await use.take(); if (!taken) return refuse();
  *   try { ...; await use.finish(owner); } finally { await use.giveBack(); }
  * @version-history
+ *   v1.2.0 — 2026-12-23 — finish() writes who used the invitation also when it was ended while the accept ran
+ *     (the erasure of its sender): the person has joined, and their recovery address is read from it
+ *     (security review portion 37, change-prover).
  *   v1.1.0 — 2026-12-22 — withdrawInvitation: the cancel's conditional write, moved out of
  *     cancelEmailInvitation, for an organism's invitation and a contact's (security review portion 37, C10).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37, F-a086179a48 and F-9ff56a7b23).
@@ -30,6 +33,8 @@
 import type { Storage } from '../../storage/interface.js';
 import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
 import { logger } from '../../utils/logger.js';
+
+type UseStorage = Pick<Storage, 'updateInvitationIf' | 'createInvitation'>;
 
 /**
  * How long an accept holds an invitation it has not finished with. An accept takes seconds, also with
@@ -68,8 +73,9 @@ export async function withdrawInvitation(storage: Pick<Storage, 'updateInvitatio
 /** One accept's hold on one invitation. */
 export class InvitationUse {
   private claimedAt: string | null = null;
+  private taken: InvitationRecord | null = null;
 
-  constructor(private readonly storage: Pick<Storage, 'updateInvitationIf'>, private readonly id: string) {}
+  constructor(private readonly storage: UseStorage, private readonly id: string) {}
 
   /**
    * Take the invitation. Answers the row as it is at that moment, so what an admin edited since the
@@ -81,7 +87,7 @@ export class InvitationUse {
     const claim = { status: 'accepted', acceptedAt: at, acceptedBy: null } as const;
     const taken = await this.storage.updateInvitationIf(this.id, { status: 'pending' }, claim)
       ?? await this.storage.updateInvitationIf(this.id, { claimedBefore: claimedBefore(now) }, claim);
-    if (taken) this.claimedAt = at;
+    if (taken) { this.claimedAt = at; this.taken = taken; }
     return taken;
   }
 
@@ -89,10 +95,20 @@ export class InvitationUse {
    * The accept is done: write who used the invitation. The time is now and not the time of the claim,
    * because the account made in between must not be newer than its own invitation's accept
    * (services/owner/recovery-address.ts compares the two).
+   *
+   * The erasure of the sender ends an invitation while an accept holds it (storage endInvitationsOf):
+   * cancelled when it is an organism's, deleted when it was the sender's own. The accept that is done has
+   * made the account and joined it, so the record of it is written all the same.
    */
   async finish(owner: string): Promise<void> {
     if (!this.claimedAt) return;
-    const done = await this.storage.updateInvitationIf(this.id, { claimedAt: this.claimedAt }, { acceptedAt: new Date().toISOString(), acceptedBy: owner });
+    const used = { status: 'accepted', acceptedAt: new Date().toISOString(), acceptedBy: owner } as const;
+    let done = await this.storage.updateInvitationIf(this.id, { claimedAt: this.claimedAt }, used)
+      ?? await this.storage.updateInvitationIf(this.id, { status: 'cancelled' }, used);
+    if (!done && this.taken?.organismId === null) {
+      // Refused by the row's key when the invitation is still there: another accept took it over.
+      done = await this.storage.createInvitation({ ...this.taken, ...used }).then(() => this.taken, () => null);
+    }
     if (!done) logger.warn('invitation: an accept ended after its hold on the invitation did', { invitation: this.id });
     this.claimedAt = null;
   }

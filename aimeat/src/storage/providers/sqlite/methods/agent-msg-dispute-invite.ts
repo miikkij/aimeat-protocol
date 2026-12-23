@@ -9,7 +9,8 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
- *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo.
+ *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
+ *     renewed invitation's time from its renewal.
  *   2026-12-22 — updateInvitationIf, endInvitationsOf, releaseInvitationClaims and
  *     deleteUnusedRegistrationInvitations; an invitation's update writes invitedBy and meta too
  *     (security review portion 37).
@@ -301,7 +302,7 @@ export const invitationMethods = {
 
   async endInvitationsOf(this: SqliteStorage, inviters: string[], sentUpTo?: string): Promise<number> {
     if (inviters.length === 0) return 0;
-    const sent = `type != 'code' AND invitedBy IN (${inviters.map(() => '?').join(', ')})${sentUpTo ? ' AND julianday(createdAt) <= julianday(?)' : ''}`;
+    const sent = `type != 'code' AND invitedBy IN (${inviters.map(() => '?').join(', ')})${sentUpTo ? " AND julianday(COALESCE(json_extract(meta, '$.renewed_at'), createdAt)) <= julianday(?)" : ''}`;
     const params = sentUpTo ? [...inviters, sentUpTo] : inviters;
     const cancelled = this.db.prepare(
       `UPDATE invitations SET status = 'cancelled', acceptedAt = NULL WHERE (status = 'pending' OR (status = 'accepted' AND acceptedBy IS NULL)) AND organismId IS NOT NULL AND ${sent}`
