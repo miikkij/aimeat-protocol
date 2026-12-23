@@ -13,6 +13,9 @@
  * @usage
  *   import { recordUsageEvent } from './metering.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-23 -- A reported call without a cost is priced by the model catalogue before the
+ *     old table, so the ledger holds one price per model. Stored events keep theirs (security review
+ *     portion 38, coherence C4).
  *   v1.4.1 -- 2026-12-22 -- The daily row of a call an agent reports is not under the node's key
  *     (key-scope.ts); the event keeps what was reported (security review portion 31).
  *   v1.4.0 -- 2026-12-05 -- `region` and `labelRank` on the input and the event (privacy proof).
@@ -27,6 +30,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, AgentUsageEvent } from '../../storage/interface.js';
 import { priceUsd } from '../llm-pricing.js';
+import { cataloguedTextPrice } from '../ai/catalog/price.js';
 import { emitChange } from '../event-bus.js';
 import { evaluateBudgetAlerts } from '../ledger/budget-alerts.js';
 import { dailyKeyScope, TELEMETRY_SOURCE } from './key-scope.js';
@@ -90,7 +94,11 @@ export async function recordUsageEvent(storage: Storage, input: UsageEventInput)
   const promptTokens = nonNegInt(input.promptTokens);
   const completionTokens = nonNegInt(input.completionTokens);
 
-  const { costUsd, priceRef } = priceUsd({
+  // Without a reported cost, the catalogue's price comes first, as for a call the node makes itself
+  // (ai/catalog/price.ts callCost). With no price anywhere the cost stays null, never a guess.
+  const reported = typeof input.providerCostUsd === 'number' && isFinite(input.providerCostUsd) && input.providerCostUsd >= 0;
+  const catalogued = reported || provider === 'local' ? null : cataloguedTextPrice(provider, input.model, promptTokens, completionTokens);
+  const { costUsd, priceRef } = catalogued ?? priceUsd({
     model: input.model,
     provider,
     promptTokens,

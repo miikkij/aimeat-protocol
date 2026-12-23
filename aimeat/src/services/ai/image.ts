@@ -22,6 +22,8 @@
  *   import { generateForOwner } from './image.js';
  *   const out = await generateForOwner(storage, config, gaii, { prompt: 'a red bicycle' });
  * @version-history
+ *   2026-12-23 — A picture on a paid key is never recorded at $0: it is priced by its tokens, or at what
+ *     the call held (call-run.ts priceOf; security review portion 38, F-aac3d756a9).
  *   2026-12-22 — A picture is stored through writeStorageFile (image-store.ts): the key rules, the
  *     account's storage size, the closed node and the hold on a public file apply to it, and the key is
  *     asked before anything is spent. The call is settled before the store (security review portion 33,
@@ -98,7 +100,6 @@ import { image as gatewayImage, type MaskMode } from './gateway.js';
 import type { ImageInput } from './call-files.js';
 import type { AiRoute } from './route-run.js';
 import { providerFailureOf } from './errors.js';
-import { callCost } from './catalog/price.js';
 import { contentHashOf } from './provenance.js';
 import type { CallerClass } from './policy.js';
 import type { RequestLanguage } from './ai-fix-words.js';
@@ -341,8 +342,9 @@ export async function generateForOwner(
   })).catch((e: unknown) => { throw providerFailureOf(e); });
   const { result, answered, route } = call;
 
-  // The provider's own charge, then the catalogue's price per picture (services/ai/catalog/price.ts).
-  const price = callCost({ type: answered.providerType, model: result.model, requestedModel: answered.model, images: 1, reported: result.costUsd });
+  // The provider's own charge, then the catalogue's price for the picture or its tokens, then what the
+  // call held (services/ai/catalog/price.ts settledCost).
+  const price = call.priceOf({ model: result.model, images: 1, promptTokens: result.inputTokens, completionTokens: result.outputTokens, reported: result.costUsd });
   const costExact = price.costSource === 'provider';
   const costUsd = price.costUsd;
 

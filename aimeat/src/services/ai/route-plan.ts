@@ -37,6 +37,8 @@
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   v1.15.2 — 2026-12-23 — The same model for a fallback is asked with its date and `:free`
+ *     (catalog/equivalence.ts answersAsSameModel; security review portion 38, F-53615d6e54).
  *   v1.15.1 — 2026-12-22 — A provider whose saved key cannot be used now is not one without a key, and an
  *     embedding follows to the node only with the model the policy lets it have there, compared with the
  *     provider it stands in for (security review portion 31, round 12).
@@ -122,7 +124,7 @@ import { UNSET_MODEL } from './unset-model.js';
 import { catalogModel } from './catalog/store.js';
 import { textPricePerMtok } from './catalog/price.js';
 import { estimatedCallPrice, inputPriceUsd, type CallEstimate } from './call-estimate.js';
-import { canonicalModelKey, equivalentModels } from './catalog/equivalence.js';
+import { answersAsSameModel, equivalentModels } from './catalog/equivalence.js';
 import { extensionRunner } from './extension-provider.js';
 import { nodeKeyOutputCap, nodeKeyRoomUsd, tooCostlyMessage, type NodeKeyHold } from './node-key-hold.js';
 import { decideRegion, euOnlyModelFor, freeLastResortOf, freeModelOf, regionChoiceFor, type OpenRouterRegion } from './openrouter-region.js';
@@ -505,7 +507,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     // embedding, always: another model's vectors cannot be compared with the first one's (plan 11,
     // section 7).
     const firstModel = (candidates[0] ?? deferred[0]?.candidate)?.model ?? (standIns.has(p) ? keylessModel : undefined);
-    if ((input.requested || capability === 'embed') && firstModel && canonicalModelKey(chosen.model) !== canonicalModelKey(firstModel)) continue;
+    if ((input.requested || capability === 'embed') && firstModel && !answersAsSameModel(firstModel, chosen.model)) continue;
     leading ??= p;
     // Files: only a model that reads them itself, unless OpenRouter converts the PDF for it with the
     // engine the owner chose (plan 11, section 3b). The node converts nothing. A model the catalogue

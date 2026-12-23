@@ -17,6 +17,8 @@
  *   - imageModel() — an ImageModelV4 for any target the node's transport reaches
  *   - AimeatImageMetadata — what the adapter reports beside the bytes
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The token counts a provider reports for a picture are passed on (security
+ *     review portion 38, F-aac3d756a9).
  *   v1.1.0 — 2026-10-18 — The AI SDK's `files` and `mask` reach the transport as input pictures, in
  *     OpenRouter's wire shape for an openrouter target and the OpenAI images API's for the others.
  *   v1.0.0 — 2026-09-28 — Initial, with the gateway (V1 of the System 2 plan).
@@ -67,6 +69,7 @@ export function imageModel(target: AiTarget, modelId: string): ImageModelV4 {
         images: [new Uint8Array(r.data)],
         warnings: [],
         response: { timestamp: new Date(), modelId: r.model, headers: undefined },
+        usage: { inputTokens: r.inputTokens, outputTokens: r.outputTokens, totalTokens: undefined },
         // An image model's metadata is per image: the AI SDK keeps only the `images` array of each
         // provider's entry, so the cost lives inside it rather than beside it.
         providerMetadata: { aimeat: { images: [{ ...meta }] } },

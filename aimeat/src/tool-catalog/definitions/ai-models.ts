@@ -7,6 +7,7 @@
  *   and the shell dispatch (src/tool-dispatch/tool-call-defs-ai-models.ts) all read their name,
  *   description and input from here.
  * @version-history
+ *   2026-12-23 — aimeat_ai_models says that a DeepSeek row has no ref (security review portion 38, C5).
  *   2026-12-22 — aimeat_ai_provider_key_allow: the keys saved for a provider's older address are allowed at
  *     the one it has now (security review portion 31).
  *   2026-12-22 — aimeat_ai_policy_set says that `apps` or `agents` left out keeps the stored lists and that
@@ -263,7 +264,8 @@ export const aiModelTools = [
       + 'knows, what each takes and gives (caps), its limits, its price and its status (active, retiring, retired). '
       + 'allowed: true keeps only the models you can use now (a provider of that type serves the capability, and the '
       + 'owner\'s policy allows the model). Use the `ref` it lists (<type>:<model id>) in a call, a policy or an app\'s '
-      + 'aimeat-ai meta. A model on the owner\'s own machine is not in the catalogue. An image model\'s limits.prompt '
+      + 'aimeat-ai meta; a DeepSeek row has no ref and says reached_as, the provider type that reaches it. '
+      + 'A model on the owner\'s own machine is not in the catalogue. An image model\'s limits.prompt '
       + '{ chars, basis, source, url, checked_at } is the longest prompt in characters it takes (documented, or the '
       + 'default 4000): fit an image prompt to it, because a longer one is refused PROMPT_TOO_LONG.',
     input: {

@@ -29,6 +29,8 @@
  *   - openAiChat() / speaksOpenAiChat — an OpenAI chat answer from a provider that does not speak it
  *   - GatewayError — the error shape callers map to their own codes
  * @version-history
+ *   v1.7.0 — 2026-12-23 — A picture and a direct provider's transcript carry the token counts of the
+ *     answer, which price a model billed per token (security review portion 38, F-aac3d756a9).
  *   v1.6.0 — 2026-12-22 — text() asks `mayAskAgain` before each further attempt, and an attempt that
  *     throws carries the empty ones before it, which were paid for (security review portion 31,
  *     F-2602bbefc0, F-f485771574). A failure says which HTTP status the provider answered with.
@@ -408,6 +410,8 @@ export async function image(req: ImageRequest): Promise<ImageGenerationResult & 
     ...(sniffed.width && sniffed.height ? { width: sniffed.width, height: sniffed.height } : {}),
     model: meta?.model ?? req.model,
     costUsd: typeof meta?.costUsd === 'number' ? meta.costUsd : undefined,
+    ...(typeof r.usage?.inputTokens === 'number' ? { inputTokens: r.usage.inputTokens } : {}),
+    ...(typeof r.usage?.outputTokens === 'number' ? { outputTokens: r.usage.outputTokens } : {}),
     ...(maskMode ? { maskMode } : {}),
   };
 }
@@ -463,14 +467,22 @@ export async function transcribeAudio(req: TranscribeRequest): Promise<Transcrip
     if (!last) throw gatewayError(502, 'The transcription returned no result.');
     return last;
   }
-  // A direct provider reports no charge for audio; the seconds are what the record keeps.
+  // A direct provider reports no charge for audio: the seconds are what the record keeps, and the
+  // tokens, from the answer's body, price a model that is billed by them.
+  const counted = (r.responses[0] as { body?: { usage?: Record<string, unknown> | null } } | undefined)?.body?.usage;
+  const tokens = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+  const usage: NonNullable<TranscriptionResult['usage']> = {
+    ...(typeof r.durationInSeconds === 'number' ? { seconds: r.durationInSeconds } : {}),
+    ...(tokens(counted?.input_tokens) !== undefined ? { input_tokens: tokens(counted?.input_tokens) } : {}),
+    ...(tokens(counted?.output_tokens) !== undefined ? { output_tokens: tokens(counted?.output_tokens) } : {}),
+  };
   const segments = req.verbose && Array.isArray(r.segments)
     ? r.segments.map(s => ({ start: s.startSecond, end: s.endSecond, text: s.text.trim() })) : [];
   return {
     text: r.text, model: r.responses[0]?.modelId ?? req.model,
     ...(r.language ? { language: r.language } : {}),
     ...(segments.length ? { segments } : {}),
-    ...(typeof r.durationInSeconds === 'number' ? { usage: { seconds: r.durationInSeconds } } : {}),
+    ...(Object.keys(usage).length ? { usage } : {}),
   };
 }
 

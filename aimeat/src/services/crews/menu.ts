@@ -37,6 +37,8 @@
  * @structure CrewMenu · crewMenu() · readLlmChoice() · ownerDefaultIsNode() · effectiveLlmChoice() · checkLlmChoice() · writeLlmChoice()
  * @usage const menu = await crewMenu(deps, caller, 'news-watcher');
  * @version-history
+ *   2026-12-23 — The policy warning asks answersAsSameModel, so a policy with only a `:free` variant or
+ *     another dated version warns about a model the policy refuses (security review portion 38).
  *   2026-12-20 — askCrew takes the deps (ops.ts), so its refusal can say whether a crew runtime runs
  *     the agent at all; the menu's fallback is unchanged.
  *   v1.8.0 — 2026-10-25 — writeLlmChoice: an app grant sets a choice again; a model choice that names
@@ -73,7 +75,7 @@ import { writeMemoryRecord } from '../memory/write.js';
 import { logger } from '../../utils/logger.js';
 import { loadPolicyDecision } from '../ai/policy-gate.js';
 import { isAllowed, parseModelRef } from '../ai/policy.js';
-import { canonicalModelKey } from '../ai/catalog/equivalence.js';
+import { answersAsSameModel } from '../ai/catalog/equivalence.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { crewChoiceProblem } from './llm-guard.js';
 import { askOwnerForCrewModel, needsOwnerForChoice, type CrewModelAsk } from './model-ask.js';
@@ -349,8 +351,9 @@ async function policyWarning(deps: Deps, ownerGhii: string, agentName: string | 
     });
     if (decision.allowed === 'any') return null;
     // A reference names its type; a bare id is compared with the id part of every allowed reference.
-    const bare = (ref: string) => canonicalModelKey(parseModelRef(ref).id);
-    const ok = model.includes(':') ? isAllowed(decision, model) : decision.allowed.some(ref => bare(ref) === canonicalModelKey(model));
+    // Both ways, so an allowed `:free` variant does not speak for the paid model.
+    const same = (ref: string) => { const id = parseModelRef(ref).id; return answersAsSameModel(id, model) && answersAsSameModel(model, id); };
+    const ok = model.includes(':') ? isAllowed(decision, model) : decision.allowed.some(same);
     if (ok) return null;
     return `The owner's model policy does not allow ${model} for this agent. The choice is saved, because the crew runs on its own machine; `
       + `models the policy allows: ${decision.allowed.slice(0, 8).join(', ')}${decision.allowed.length > 8 ? ', …' : ''}.`;

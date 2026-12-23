@@ -14,6 +14,7 @@
  *   - adapterTypeOf() — the owner's legacy provider setting mapped to an adapter type
  *   - CostSource — where the cost recorded for a call came from
  * @version-history
+ *   2026-12-23 — CostSource comment: `estimate` is also a paid picture's, recording's or speech's held amount.
  *   2026-10-31 — OPENROUTER_API_HOSTS and isOpenRouterApiUrl: the global and the two in-region hosts.
  *   2026-10-16 — isLoopback reads a literal 127.0.0.0/8 address, not any host text starting with "127." (QA audit S4-01).
  *   v1.2.0 — 2026-09-28 — The `extension` adapter type and ExtensionOpRunner on the target (V6).
@@ -110,9 +111,9 @@ export function adapterTypeOf(provider: string, baseUrl: string): AiAdapterType 
 
 /**
  * Where a recorded cost came from. `provider`: the provider reported the charge. `estimate`: the
- * node's fallback rate per token. `none`: nothing was known and zero was recorded, flagged as
- * inexact (an image or a transcription whose provider reported no cost; audio prices in the
- * catalogue use different units per provider, so an estimate would be confidently wrong).
+ * node's fallback rate per token, or for a picture, a recording and speech on a paid key the amount
+ * the call held (catalog/price.ts settledCost). `none`: nothing was known and zero was recorded,
+ * flagged as inexact (a call on a key nobody pays for).
  * `catalog`: the model catalogue's price, cited by its snapshot. `table`: the node's old price table.
  */
 export type CostSource = 'provider' | 'catalog' | 'table' | 'estimate' | 'none';

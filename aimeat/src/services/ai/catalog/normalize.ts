@@ -29,16 +29,23 @@
  *   - LITELLM_PROVIDERS — LiteLLM provider name → CatalogType
  *   - liteLlmRef() — a LiteLLM key and provider → { type, id } or null
  *   - fromModelsDev(), fromOpenRouter(), fromLiteLLM() — the source parsers
+ *   - PRICE_CEILING — above it a price is a mistake in the source, and is left out
  *   - mergeSources() — models.dev, then OpenRouter wins for openrouter, LiteLLM fills, operator wins
+ *   - carryFailed() — a listed model keeps what a failed source said of it
+ *   - applyOverrides() — the operator's price corrections
  *   - applyLifecycle() — active / retiring / retired / dropped (section 6)
  *   - recordSize(), groupByType() — for storage, one record per type
  * @version-history
+ *   2026-12-23 — A price above PRICE_CEILING is left out; an OpenRouter listing date that does not
+ *     convert no longer fails the source; LiteLLM's date alone marks a model another source lists as
+ *     retiring, never retired; carryFailed; applyOverrides out of mergeSources (security review
+ *     portion 38, F-c34c69355e, F-4038a855e7, F-0f1b49df47, F-d0e3b21715).
  *   v1.0.0 — 2026-09-28 — Initial (V4 of the System 2 plan).
  */
 
 import {
   CATALOG_TYPES, type CatalogModel, type CatalogSource, type CatalogStatus, type CatalogType, type ModelCaps,
-  type ModelPrice,
+  type ModelPrice, type PriceField,
 } from './types.js';
 
 type Json = Record<string, unknown>;
@@ -100,6 +107,32 @@ function compact<T extends object>(o: T): T {
   return o;
 }
 
+/** USD per million tokens no model costs: the dearest in the seed of 2026-09-28 is 600. */
+const TOKEN_CEILING = 10_000;
+/**
+ * The highest price a source is believed for, per field, each at least fifteen times the dearest in
+ * the seed. A number above it is a mistake in the source: 1e303 per token became Infinity per million,
+ * which blocked every call, and was stored as null, which was then read as free.
+ */
+export const PRICE_CEILING: Readonly<Record<PriceField, number>> = {
+  inPerMtok: TOKEN_CEILING, outPerMtok: TOKEN_CEILING, cacheReadPerMtok: TOKEN_CEILING, cacheWritePerMtok: TOKEN_CEILING,
+  reasoningPerMtok: TOKEN_CEILING, imageOutPerMtok: TOKEN_CEILING, audioInPerMtok: TOKEN_CEILING, audioOutPerMtok: TOKEN_CEILING,
+  perImage: 100, speechPerChar: 0.01, transcriptionPerSecond: 0.1,
+};
+
+/** A source's prices without the unset ones and the ones above PRICE_CEILING. */
+function believed(price: ModelPrice): ModelPrice {
+  for (const k of Object.keys(PRICE_CEILING) as PriceField[]) if (!((price[k] ?? 0) <= PRICE_CEILING[k])) delete price[k];
+  return compact(price);
+}
+
+/** An epoch in seconds → its ISO day, or undefined when it is no date (a huge number throws). */
+function epochDay(v: unknown): string | undefined {
+  if (typeof v !== 'number' || v <= 0) return undefined;
+  const d = new Date(v * 1000);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString().slice(0, 10);
+}
+
 function isoDay(v: unknown): string | undefined {
   const s = str(v);
   if (!s || Number.isNaN(Date.parse(s))) return undefined;
@@ -148,7 +181,7 @@ export function fromModelsDev(json: unknown, seenAt: string): CatalogModel[] {
 
       const cost = isObj(raw.cost) ? raw.cost : {};
       const imageOnly = output.includes('image') && !output.includes('text');
-      const price: ModelPrice = compact({
+      const price: ModelPrice = believed({
         inPerMtok: num(cost.input),
         outPerMtok: imageOnly ? undefined : num(cost.output),
         imageOutPerMtok: imageOnly ? num(cost.output) : undefined,
@@ -232,7 +265,7 @@ export function fromOpenRouter(json: unknown, seenAt: string): CatalogModel[] {
       price = Object.keys(rawPrice).length > 0 ? { raw: rawPrice } : {};
     } else {
       const image = num(p.image);
-      price = compact({
+      price = believed({
         inPerMtok: perM(p.prompt),
         outPerMtok: perM(p.completion),
         cacheReadPerMtok: perM(p.input_cache_read),
@@ -245,13 +278,11 @@ export function fromOpenRouter(json: unknown, seenAt: string): CatalogModel[] {
       });
     }
 
-    const created = typeof raw.created === 'number' && raw.created > 0
-      ? new Date(raw.created * 1000).toISOString().slice(0, 10) : undefined;
     const top = isObj(raw.top_provider) ? raw.top_provider : {};
     out.push(compact<CatalogModel>({
       type: 'openrouter', id,
       name: str(raw.name) ?? id,
-      released: created,
+      released: epochDay(raw.created),
       caps,
       // An embedding model returns a vector, so a max_completion_tokens on it limits nothing.
       limits: compact({
@@ -356,7 +387,7 @@ export function fromLiteLLM(json: unknown, seenAt: string): CatalogModel[] {
     if (!provider || !mode || !LITELLM_MODES.has(mode)) continue;
     const ref = liteLlmRef(key, provider);
     if (!ref) continue;
-    const price: ModelPrice = compact({
+    const price: ModelPrice = believed({
       inPerMtok: perM(e.input_cost_per_token),
       outPerMtok: perM(e.output_cost_per_token),
       cacheReadPerMtok: perM(e.cache_read_input_token_cost),
@@ -422,9 +453,21 @@ function fill(base: CatalogModel, extra: CatalogModel): CatalogModel {
     limits: { ...extra.limits, ...base.limits },
     price: compact(price),
     retiresAt: base.retiresAt ?? extra.retiresAt,
+    retiresAtFrom: base.retiresAt ? base.retiresAtFrom : extra.retiresAtFrom,
     sources: unionSources(base.sources, extra.sources),
     seenAt: laterIso(base.seenAt, extra.seenAt),
   });
+}
+
+/**
+ * fill() with a LiteLLM row under a better source's. Its date is marked as LiteLLM's when the better
+ * source neither gives one nor calls the model deprecated, so applyLifecycle does not retire a listed
+ * model by that date alone.
+ */
+function fillFromLiteLlm(base: CatalogModel, extra: CatalogModel): CatalogModel {
+  const row = fill(base, extra);
+  if (!base.retiresAt && extra.retiresAt && base.status === 'active') row.retiresAtFrom = 'litellm';
+  return row;
 }
 
 /**
@@ -480,18 +523,45 @@ export function mergeSources(
   for (const m of parts.liteLlm) {
     const k = refOf(m);
     const prev = map.get(k);
-    map.set(k, prev ? fill(prev, m) : m);
+    map.set(k, prev ? fillFromLiteLlm(prev, m) : m);
   }
-  if (overrides) {
-    for (const [k, correction] of Object.entries(overrides)) {
-      const m = map.get(k);
-      if (!m || !isObj(correction)) continue;
-      const price: ModelPrice = { ...m.price, ...correction };
-      if (m.price.raw || correction.raw) price.raw = { ...m.price.raw, ...correction.raw };
-      map.set(k, { ...m, price: compact(price), sources: unionSources(m.sources, ['operator']) });
-    }
-  }
-  return [...map.values()].sort(byTypeThenId);
+  const merged = [...map.values()].sort(byTypeThenId);
+  return overrides ? applyOverrides(merged, overrides) : merged;
+}
+
+/** The operator's corrections (keyed `<type>:<id>`) over the models they name; `operator` joins the sources. */
+export function applyOverrides(models: CatalogModel[], overrides: Record<string, Partial<ModelPrice>>): CatalogModel[] {
+  return models.map((m) => {
+    const correction = overrides[refOf(m)];
+    if (!isObj(correction)) return m;
+    const price: ModelPrice = { ...m.price, ...correction };
+    if (m.price.raw || correction.raw) price.raw = { ...m.price.raw, ...correction.raw };
+    return { ...m, price: compact(price), sources: unionSources(m.sources, ['operator']) };
+  });
+}
+
+/**
+ * The merged models with what the failed sources said in the previous refresh: absent from them is
+ * not absent from the world. A model the answering sources list keeps the fields only a failed source
+ * gave, and that source's name; where the failed source outranks the answering ones (OpenRouter over
+ * models.dev over LiteLLM), its values stay over theirs. A model a failed source listed and no
+ * answering source does stays as it was, unless it was already missing: then it goes on counting.
+ */
+export function carryFailed(previous: CatalogModel[], merged: CatalogModel[], failed: CatalogSource[]): CatalogModel[] {
+  const RANK: CatalogSource[] = ['openrouter', 'models.dev', 'litellm'];
+  const before = new Map(previous.map((m) => [refOf(m), m]));
+  const listed = new Set(merged.map(refOf));
+  const kept = merged.map((m) => {
+    const prev = before.get(refOf(m));
+    const lost = prev?.sources.filter((s) => failed.includes(s)) ?? [];
+    if (!prev || !lost.length || prev.missingSince) return m;
+    const top = RANK.find((s) => prev.sources.includes(s) || m.sources.includes(s));
+    const sources = unionSources(m.sources, lost);
+    if (!top || !failed.includes(top)) return { ...fill(m, prev), sources };
+    const row = m.sources.every((s) => s === 'litellm') ? fillFromLiteLlm(prev, m) : fill(prev, m);
+    return { ...row, sources };
+  });
+  return [...kept, ...previous.filter((m) => !listed.has(refOf(m)) && !m.missingSince && m.sources.some((s) => failed.includes(s)))];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -514,8 +584,9 @@ function reached(iso: string | undefined, nowMs: number, afterMs: number): boole
  * The catalogue after one refresh. A model in `fresh` is listed: its own status (active, or retiring
  * from models.dev), no missingSince, seenAt = now. A model only in `previous` is missing: the first
  * time it becomes retiring with missingSince = now and keeps its seenAt; after 28 days missing it is
- * retired. A retiresAt in the past retires a model whether it is listed or not. A retired model is
- * dropped more than 180 days after missingSince or after retiresAt. When `sourcesAnswered` is false
+ * retired. A retiresAt in the past retires a model whether it is listed or not, except a date that is
+ * only LiteLLM's on a model a better source lists (retiresAtFrom): that one is retiring. A retired
+ * model is dropped more than 180 days after missingSince or after retiresAt. When `sourcesAnswered` is false
  * the refresh failed, and `previous` is returned as it is: the catalogue never empties because a
  * source was down.
  */
@@ -529,9 +600,10 @@ export function applyLifecycle(
 
   for (const f of fresh) {
     listed.add(refOf(f));
-    const expired = passed(f.retiresAt, nowMs);
+    const past = passed(f.retiresAt, nowMs);
+    const expired = past && !f.retiresAtFrom;
     if (expired && passed(f.retiresAt, nowMs, DROP_AFTER_MS)) continue;
-    const status: CatalogStatus = expired ? 'retired' : f.status === 'retiring' ? 'retiring' : 'active';
+    const status: CatalogStatus = expired ? 'retired' : past || f.status === 'retiring' ? 'retiring' : 'active';
     const row: CatalogModel = { ...f, status, seenAt: now };
     delete row.missingSince;
     out.push(row);
@@ -541,7 +613,7 @@ export function applyLifecycle(
     if (listed.has(refOf(p))) continue;
     const missingSince = p.missingSince ?? now;
     const retired = p.status === 'retired' || passed(p.retiresAt, nowMs) || reached(missingSince, nowMs, RETIRE_AFTER_MS);
-    if (retired && (passed(missingSince, nowMs, DROP_AFTER_MS) || passed(p.retiresAt, nowMs, DROP_AFTER_MS))) continue;
+    if (retired && (passed(missingSince, nowMs, DROP_AFTER_MS) || (!p.retiresAtFrom && passed(p.retiresAt, nowMs, DROP_AFTER_MS)))) continue;
     out.push({ ...p, status: retired ? 'retired' : 'retiring', missingSince });
   }
   return out.sort(byTypeThenId);

@@ -6,6 +6,8 @@
  * @structure streamReply, streamSpeech; bounded SSE parsing; speech price cache
  * @usage await streamReply(storage, config, principal, options, signal, emit)
  * @version-history
+ *   v1.15.0 - 2026-12-23 - Speech on a paid key with neither a charge nor a price is recorded at what the
+ *     call held, and cost_usd says it; cost_known stays false (security review portion 38, F-aac3d756a9).
  *   v1.14.0 - 2026-12-22 - Security review portion 31: the reply's and the speech's money is held while
  *     they run (services/ai/call-run.ts, F-6857f5f329), the reply on the node's key is at most the
  *     operator's length, the stream is read by the shared line reader (services/ai/sse.ts, C6), and
@@ -336,7 +338,7 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
   const { route } = call;
   const { response, plan, listed, extCost, audio } = call.result;
   const generation = response.headers.get('x-generation-id');
-  const reader = response.body!.getReader(); let size = 0, cost: number | undefined = extCost, result;
+  const reader = response.body!.getReader(); let size = 0, cost: number | undefined = extCost, result, charge = listed;
   const audioHash = createHash('sha256');
   try {
     await emit({ type: 'start', model: plan.model, format: options.response_format, audio, key_source: plan.keyScope, syntheticAudio: true });
@@ -356,12 +358,13 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
       try { cost = await generationCost(plan.key, plan.baseUrl, generation); }
       catch (error) { logger.warn('[voice] exact speech cost unavailable; catalogue estimate retained', { error: String(error) }); }
     }
-    const charge = cost !== undefined ? callCost({ type: plan.providerType, model: plan.model, characters, reported: cost }) : listed;
+    // The provider's charge, the listed price, and else what the call held (catalog/price.ts settledCost).
+    if (cost !== undefined || listed.costSource === 'none') charge = call.priceOf({ model: plan.model, characters, reported: cost });
     result = await settled(config, gaii, call, '', charge, { prompt: 0, completion: 0 },
       size ? 'sha256:' + audioHash.digest('hex') : undefined,
       // The record says it is audio, of the type the provider actually sent, so its label reads as
       // audio and the deep-fake rule applies when the clip is published.
       { mediaKind: 'audio', mediaType: audio.mime });
   }
-  await emit({ type: 'done', model: plan.model, bytes: size, audio, cost_usd: cost ?? listed.costUsd, key_source: plan.keyScope, cost_exact: cost !== undefined, cost_known: cost !== undefined || listed.costSource !== 'none', syntheticAudio: true, route, ...result });
+  await emit({ type: 'done', model: plan.model, bytes: size, audio, cost_usd: charge.costUsd, key_source: plan.keyScope, cost_exact: cost !== undefined, cost_known: cost !== undefined || listed.costSource !== 'none', syntheticAudio: true, route, ...result });
 }

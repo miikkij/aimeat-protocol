@@ -17,6 +17,8 @@
  *   fallback price.
  * @structure CAPABILITY_OP · assertOwnExtensionProvider() · extensionRunner()
  * @version-history
+ *   v1.4.2 — 2026-12-23 — An action that leaves out the sound's length or the token counts is not a
+ *     charge of 0 (security review portion 38, F-aac3d756a9).
  *   v1.4.1 — 2026-12-22 — A key the owner replaced or removed after the plan is not sent either (isKeyNowHeld).
  *   v1.4.0 — 2026-12-22 — A run whose extension was replaced after the call was planned does not send
  *     the key to hosts it was not given for (key-binding.ts; security review portion 31, F-203609c363).
@@ -89,10 +91,19 @@ function manifestCost(decl: ExtensionAiProviderDeclaration, op: AiOp, model: unk
   if (!price) return undefined;
   const usage = (r.usage ?? {}) as Record<string, unknown>;
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
-  if (op === 'text') return (n(usage.inputTokens) * (price.inPerMtok ?? 0) + n(usage.outputTokens) * (price.outPerMtok ?? 0)) / 1e6;
-  if (op === 'embed') return (n(usage.inputTokens) * (price.inPerMtok ?? 0)) / 1e6;
+  // A priced amount the action left out has no charge here: read as 0, a paid call was a reported charge
+  // of 0. The call is then priced from its text or by its own hold (catalog/price.ts).
+  const uncounted = (v: unknown, rate: number | undefined) => (rate ?? 0) > 0 && n(v) === 0;
+  if (op === 'text') {
+    if (uncounted(usage.inputTokens, price.inPerMtok) || uncounted(usage.outputTokens, price.outPerMtok)) return undefined;
+    return (n(usage.inputTokens) * (price.inPerMtok ?? 0) + n(usage.outputTokens) * (price.outPerMtok ?? 0)) / 1e6;
+  }
+  if (op === 'embed') return uncounted(usage.inputTokens, price.inPerMtok) ? undefined : (n(usage.inputTokens) * (price.inPerMtok ?? 0)) / 1e6;
   if (op === 'image') return price.perImage;
-  if (op === 'transcribe' || op === 'speak') return price.perSecond !== undefined ? n(r.durationSeconds) * price.perSecond : undefined;
+  if (op === 'transcribe' || op === 'speak') {
+    if (price.perSecond === undefined || uncounted(r.durationSeconds, price.perSecond)) return undefined;
+    return n(r.durationSeconds) * price.perSecond;
+  }
   return undefined;
 }
 

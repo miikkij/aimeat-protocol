@@ -11,12 +11,19 @@
  *   4. the node's old price table (services/llm-pricing.ts) — `'table'`, until the catalogue has been
  *      in production for a month;
  *   5. the fallback rate — `'estimate'` for text, and `'none'` for audio and images, whose units no
- *      guess can be trusted with.
+ *      guess can be trusted with;
+ *   6. for an answered call (settledCost): what the call held while it ran, `'estimate'`, when somebody
+ *      pays for the key. Recorded at $0, a paid picture or recording passed every limit there is.
  *   Anthropic, OpenAI, xAI and Mistral report no cost in their answers, so step 3 is the only exact
  *   price a direct provider's call has.
- * @structure CallUse · CallPrice · callCost · uncataloguedTextCost · filledTokens · fallbackTextCostUsd ·
- *   servesCapability · textPricePerMtok
+ * @structure CallUse · CallPrice · callCost · settledCost · cataloguedTextPrice · uncataloguedTextCost ·
+ *   filledTokens · fallbackTextCostUsd · servesCapability · textPricePerMtok
  * @version-history
+ *   2026-12-23 -- cataloguedTextPrice: the catalogue step alone, for a call an agent reports (security
+ *     review portion 38, coherence C4).
+ *   2026-12-23 -- settledCost, the last step of an answered call; a picture is priced by the image tokens
+ *     its answer reports, and a recording nobody measured by its tokens (security review portion 38,
+ *     F-aac3d756a9).
  *   2026-12-22 -- filledTokens: token counts a provider left out are counted from the text, so such a
  *     call is not recorded at $0; the fallback rates are written once, here (security review portion
  *     31, C5 and remark 9).
@@ -26,6 +33,7 @@
  *     cache-read rate, not the input rate.
  *   v1.0.0 — 2026-09-28 — Initial (V4 of the System 2 plan).
  */
+import { roundToMoneyScale } from '../../../commerce/money.js';
 import { priceUsd } from '../../llm-pricing.js';
 import type { AiCapability, CostSource } from '../types.js';
 import { catalogModel, catalogSnapshot } from './store.js';
@@ -62,12 +70,15 @@ export interface CallUse {
   model: string;
   /** The model asked for, tried when the answered id is not in the catalogue. */
   requestedModel?: string;
+  /** The tokens the answer reports. For a picture the output ones are image tokens, and for a
+   *  recording the input ones are audio tokens. */
   promptTokens?: number;
   /** How many of promptTokens the provider read from its prompt cache (prompt_tokens_details.cached_tokens). */
   cachedPromptTokens?: number;
   completionTokens?: number;
   images?: number;
-  seconds?: number;
+  /** A recording's length; null when nobody measured it, which is no price per second of 0. */
+  seconds?: number | null;
   characters?: number;
   /** The provider's own reported charge, when it gave one. */
   reported?: number;
@@ -80,10 +91,18 @@ const fin = (n: unknown): n is number => typeof n === 'number' && Number.isFinit
 /** What the catalogue says this use cost, or undefined when it has no price for it. */
 function fromCatalog(m: CatalogModel, u: CallUse): number | undefined {
   const p = m.price;
-  if (u.images) return fin(p.perImage) ? p.perImage * u.images : undefined;
-  if (u.seconds !== undefined) return fin(p.transcriptionPerSecond) ? p.transcriptionPerSecond * u.seconds : undefined;
+  /** What the answer's own token counts cost, or undefined when it has none or a rate is missing. */
+  const byTokens = (inRate: number | undefined, outRate: number | undefined, counted: number | undefined): number | undefined =>
+    (fin(counted) && counted > 0 && fin(inRate) && fin(outRate) ? ((u.promptTokens ?? 0) * inRate + (u.completionTokens ?? 0) * outRate) / 1e6 : undefined);
+  if (u.images) return byTokens(p.inPerMtok, p.imageOutPerMtok, u.completionTokens) ?? (fin(p.perImage) ? p.perImage * u.images : undefined);
+  if (u.seconds !== undefined) {
+    if (u.seconds !== null && fin(p.transcriptionPerSecond)) return p.transcriptionPerSecond * u.seconds;
+    return byTokens(p.audioInPerMtok ?? p.inPerMtok, p.outPerMtok, u.promptTokens);
+  }
   if (u.characters !== undefined) return fin(p.speechPerChar) ? p.speechPerChar * u.characters : undefined;
-  if (!fin(p.inPerMtok) && !fin(p.outPerMtok)) return undefined;
+  // A price for one direction only is no price for a call that used the other.
+  if (!fin(p.inPerMtok) && (!fin(p.outPerMtok) || u.promptTokens)) return undefined;
+  if (!fin(p.outPerMtok) && u.completionTokens) return undefined;
   // Cached prompt tokens at the cache-read rate (a tenth of the input rate on DeepSeek), when the
   // catalogue has one; priced as input they doubled the chat's recorded spend once caching hit
   // (hosted place, 2026-10-04: 0.0464 recorded against 0.0254 charged).
@@ -105,6 +124,37 @@ export function callCost(u: CallUse): CallPrice {
   const textUse = !u.images && u.seconds === undefined && u.characters === undefined;
   if (textUse) return uncataloguedTextCost(u.type, u.model, u.promptTokens ?? 0, u.completionTokens ?? 0);
   return { costUsd: 0, costSource: 'none', priceRef: 'none', exact: false };
+}
+
+/**
+ * What an answered call is recorded at: callCost, and when that knows no price, the amount the call
+ * held while it ran, as an estimate. One rule for a picture, a recording and speech; call-run.ts
+ * HeldCall.priceOf asks it with the call's own hold. A call on a key nobody pays for (a provider on
+ * this machine, a server that needs no key) stays at 0.
+ */
+export function settledCost(u: CallUse, held: { usd: number; keyIsPaid: boolean }): CallPrice {
+  const price = callCost(u);
+  if (price.costSource !== 'none' || u.type === 'local' || !held.keyIsPaid) return price;
+  return { costUsd: held.usd, costSource: 'estimate', priceRef: 'estimate', exact: false };
+}
+
+/**
+ * What a text call an agent reports without a cost comes to at the catalogue's price, or null when the
+ * catalogue has none: an unknown provider or model, a missing rate, or no token counts. The provider
+ * is the report's own word; a model id may carry it as a prefix (`anthropic/claude-opus-5-5` reported
+ * for anthropic), as LiteLLM names models. services/usage/metering.ts asks this before the old table.
+ */
+export function cataloguedTextPrice(
+  provider: string, model: string, promptTokens: number, completionTokens: number,
+): { costUsd: number; priceRef: string } | null {
+  const type = provider.trim().toLowerCase();
+  const id = model.trim();
+  const snapshot = catalogSnapshot();
+  if (!snapshot || promptTokens + completionTokens <= 0) return null;
+  const m = catalogModel(type, id) ?? (id.toLowerCase().startsWith(`${type}/`) ? catalogModel(type, id.slice(type.length + 1)) : undefined);
+  if (!m || !servesCapability(m, 'text')) return null;
+  const cost = fromCatalog(m, { type, model: m.id, promptTokens, completionTokens });
+  return cost === undefined ? null : { costUsd: roundToMoneyScale(cost), priceRef: snapshot };
 }
 
 /**

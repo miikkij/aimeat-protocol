@@ -36,6 +36,8 @@
  *   const call = await runHeldCall({ storage, config, gaii, plan, source: 'ai-embed', appId }, (c) => gatewayEmbed(…));
  *   const settled = await call.settle({ model, … });
  * @version-history
+ *   v1.4.0 — 2026-12-23 — priceOf: what the answered call cost, with the amount it held when no provider
+ *     and no catalogue says (security review portion 38, F-aac3d756a9).
  *   v1.3.1 — 2026-12-22 — A call that no longer fits what is left on the operator's key is planned once more,
  *     so a text call that named no model still gets the free model; asking what is left again never writes
  *     (security review portion 31, round 13).
@@ -54,6 +56,7 @@ import { accountGoneError, watchAccount, type AccountWatch } from './account-wat
 import { nodeKeyStanding } from './allowance.js';
 import type { AiCallOutcome, AiCallSettlement } from './call-outcome.js';
 import { budgetStandingWith } from './budget-hold.js';
+import { settledCost, type CallPrice, type CallUse } from './catalog/price.js';
 import { planFor, type AiCallPlan } from './call-plan.js';
 import { AiCompletionError } from './errors.js';
 import { emptyAttemptsCostOf } from './failed-attempts.js';
@@ -98,6 +101,9 @@ export interface HeldCall<T> {
   /** Was the account removed while the call ran (account-watch.ts)? Asked before an answer is stored
    *  ahead of `settle`. */
   accountGone(): Promise<boolean>;
+  /** What the answer cost, asked before `settle`: the provider's charge, the catalogue's price for what
+   *  the answer reports, and else what the call holds, as an estimate (catalog/price.ts settledCost). */
+  priceOf(use: Omit<CallUse, 'type' | 'requestedModel'>): CallPrice;
   /** Record what the call cost and end its hold. The route's last attempt gets the cost. `estimated`:
    *  the provider never said what it charged, and the usage row's source says so. When the account was
    *  removed while the call ran, nothing is stored under it and this throws ACCOUNT_GONE, so no caller
@@ -280,6 +286,11 @@ export async function runHeldCall<T>(
   return {
     result, answered, route,
     accountGone: account.gone,
+    priceOf: (use) => settledCost({ ...use, type: candidate.provider.type, requestedModel: candidate.model }, {
+      // What it holds on the operator's key, else what it holds against the owner's own limits.
+      usd: held.heldOnNodeKey(candidate) ?? plan.budget?.holdUsd ?? 0,
+      keyIsPaid: !!candidate.target.key,
+    }),
     settle: async (outcome, how) => {
       try {
         if (await account.gone()) {

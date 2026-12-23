@@ -13,6 +13,9 @@
  *   import { transcribeForOwner } from './transcription.js';
  *   const r = await transcribeForOwner(storage, config, gaii, { audio, appId: 'inbox' });
  * @version-history
+ *   2026-12-23 — A transcription on a paid key whose length nobody measured, or whose model has no price
+ *     by the second, is priced by its tokens or at what the call held (security review portion 38,
+ *     F-aac3d756a9).
  *   2026-12-22 — The size limit is assertAudioSize (ai/call-files.ts), which a caller also asks before it
  *     loads a stored recording (security review portion 31, F-6e0370d5a2).
  *   2026-12-22 — The call's money is held while it runs, priced by the recording's length (ai/call-run.ts;
@@ -60,7 +63,6 @@ import { assertAudioSize } from './call-files.js';
 import { transcribeAudio } from './gateway.js';
 import type { AiRoute } from './route-run.js';
 import { providerFailureOf } from './errors.js';
-import { callCost } from './catalog/price.js';
 import { logger } from '../../utils/logger.js';
 import { resolveSttLanguage } from './model-defaults.js';
 import type { CallerClass } from './policy.js';
@@ -106,7 +108,7 @@ export interface TranscribeForOwnerResult {
   model: string;
   language?: string;
   /** Audio duration as the provider measured it; null when it did not report one (it was 0 until
-   *  2026-10-08, which read as an empty recording). The price uses 0 then. */
+   *  2026-10-08, which read as an empty recording). */
   seconds: number | null;
   /** Timed segments, when the call asked for verbose and the provider gave them. */
   segments?: Array<{ start: number; end: number; text: string }>;
@@ -129,10 +131,11 @@ export interface TranscribeForOwnerResult {
  * 1. **No model fallback.** An unset `sttModel` is an error, not a reason to reach for the default
  *    model — that default is a text model, and sending it audio produces an opaque provider error
  *    instead of an instruction the owner can act on.
- * 2. **No cost estimate.** When the provider reports no cost we record 0 with costExact:false rather
- *    than deriving one from duration. Audio pricing in the catalogue is per-minute on one provider
- *    and per-hour on another with nothing distinguishing them, so a derived number would be
- *    confidently wrong. Zero-and-flagged is the honest answer.
+ * 2. **No price from an audio number of unknown unit.** Audio pricing in OpenRouter's catalogue is
+ *    per-minute on one provider and per-hour on another with nothing distinguishing them, so it is
+ *    never read as a rate. When neither the provider nor the catalogue has a price, a call on a key
+ *    somebody pays for is recorded at the amount it held, with costExact:false; on a provider that
+ *    needs no key it is 0. Recorded at 0 on a paid key, recordings passed every limit.
  */
 export async function transcribeForOwner(
   storage: Storage,
@@ -180,12 +183,16 @@ export async function transcribeForOwner(
   const { result, answered, route } = call;
 
   // A provider that measures nothing: the length the file's own header states, never the guess.
-  const seconds = result.usage?.seconds ?? (length.secondsGuessed ? 0 : length.seconds);
+  const measured = result.usage?.seconds ?? (length.secondsGuessed ? null : length.seconds);
+  const seconds = measured ?? 0;
   const totalTok = result.usage?.total_tokens
     ?? ((result.usage?.input_tokens ?? 0) + (result.usage?.output_tokens ?? 0));
   // The provider's own charge, then the catalogue's price per second (LiteLLM's, measured in its own
-  // unit), never a per-minute guess from OpenRouter's number (services/ai/catalog/types.ts).
-  const price = callCost({ type: answered.providerType, model: result.model, requestedModel: answered.model, seconds, reported: result.usage?.cost_usd });
+  // unit), never a per-minute guess from OpenRouter's number (services/ai/catalog/types.ts); then the
+  // answer's tokens, and what the call held (services/ai/catalog/price.ts settledCost).
+  const price = call.priceOf({
+    model: result.model, seconds: measured, promptTokens: result.usage?.input_tokens, completionTokens: result.usage?.output_tokens, reported: result.usage?.cost_usd,
+  });
   const costExact = price.costSource === 'provider';
   const costUsd = price.costUsd;
 

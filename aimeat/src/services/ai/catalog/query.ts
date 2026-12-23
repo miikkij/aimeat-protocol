@@ -10,6 +10,8 @@
  *   serves the capability, and a model the caller's policy allows.
  * @structure MODEL_CAPABILITIES · MAX_MODEL_ROWS · ModelQuery · modelView() · queryModels()
  * @version-history
+ *   2026-12-23 — A model of a type no provider has is listed without `ref` and with `reached_as`
+ *     (security review portion 38, coherence C5).
  *   2026-12-22 — `allowed=true` in the node's own chat reads the chat agent's own model list (security
  *     review portion 31, coherence C2).
  *   2026-12-21 — An image model's row has `limits.prompt`: its prompt limit in characters, the basis,
@@ -25,7 +27,7 @@ import { CATALOG_TYPES, type CatalogModel, type CatalogType } from './types.js';
 import { providersForOwner } from '../provider-store.js';
 import { TYPE_CAPABILITIES } from '../providers.js';
 import { loadPolicyDecision } from '../policy-gate.js';
-import { isAllowed, type CallerClass } from '../policy.js';
+import { isAllowed, isModelRef, refOf, type CallerClass } from '../policy.js';
 import type { AiCapability } from '../types.js';
 import { CHAT_AGENT_NAME } from '../../chat/agent.js';
 import { imagePromptLimitFor, promptLimitView } from './image-prompt-limits.js';
@@ -49,10 +51,15 @@ export interface ModelQueryCaller {
   verifiedApp?: string;
 }
 
-/** One model as the endpoint shows it; `ref` is what a call or a policy names. */
+/**
+ * One model as the endpoint shows it; `ref` is what a call or a policy names. A type no provider has
+ * (deepseek) gets none, because a policy refuses it and a call reads it as a bare model id: the row
+ * says in `reached_as` which provider type reaches that server.
+ */
 export function modelView(m: CatalogModel): Record<string, unknown> {
+  const ref = refOf(m.type, m.id);
   return {
-    ref: `${m.type}:${m.id}`, type: m.type, id: m.id, name: m.name,
+    ...(isModelRef(ref) ? { ref } : { reached_as: 'openai-compatible' }), type: m.type, id: m.id, name: m.name,
     ...(m.family ? { family: m.family } : {}), ...(m.released ? { released: m.released } : {}),
     caps: m.caps,
     // An image model's prompt limit in characters, with its source (image-prompt-limits.ts): the

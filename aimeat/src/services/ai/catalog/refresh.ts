@@ -7,15 +7,19 @@
  *   (core handler `ai-catalog-refresh`, daily, doing the work when AIMEAT_AI_CATALOG_REFRESH says it
  *   is due), and `pnpm ai:catalog:refresh` runs the same fetch and merge to write the seed.
  *
- *   A SOURCE THAT DOES NOT ANSWER NEVER EMPTIES THE CATALOGUE. Its last models are carried as they
- *   were, and `ai.catalog.meta` records the failure against that source; with no source answering,
- *   nothing is written but the meta. A model the sources that did answer no longer list starts
- *   retiring, and is retired after four weeks missing or when its own retirement date passes.
+ *   A SOURCE THAT DOES NOT ANSWER, OR ANSWERS WITH NO MODELS, NEVER EMPTIES THE CATALOGUE. Its last
+ *   models and fields are carried as they were, and `ai.catalog.meta` records the failure against that
+ *   source; with no source answering, nothing is written but the meta. A paid price that falls to zero
+ *   or nearly waits for a second refresh (price-guard.ts). A model the sources that did answer no longer
+ *   list starts retiring, and is retired after four weeks missing or when its own retirement date passes.
  *
  *   A RETIRED MODEL THE OPERATOR RECOMMENDS is told to the operators once per refresh that retires
  *   it (plan 06, section 6); the node never changes anybody's model itself.
- * @structure parsePriceOverrides · refreshDue · refreshCatalog · keepPaidPrices · buildCatalog
+ * @structure parsePriceOverrides · refreshDue · buildCatalog · refreshCatalog
  * @version-history
+ *   2026-12-23 — A failed source's fields are carried, not only its models; no models from a source that
+ *     had some is a failure; keepPaidPrices moved to price-guard.ts, per price field (security review
+ *     portion 38).
  *   v1.1.2 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.ai_model_retired).
  *   v1.1.1 — 2026-10-05 — The operator accounts are found with isOperatorAccount (secaudit 2026-10, C2).
@@ -30,7 +34,8 @@ import { isOperatorAccount } from '../../../utils/operator-account.js';
 import { notify } from '../../notify.js';
 import { recommendedModelsOf } from '../policy-store.js';
 import { fetchSource, sourceUrls, type SourceName } from './sources.js';
-import { fromModelsDev, fromOpenRouter, fromLiteLLM, mergeSources, applyLifecycle } from './normalize.js';
+import { fromModelsDev, fromOpenRouter, fromLiteLLM, mergeSources, carryFailed, applyOverrides, applyLifecycle } from './normalize.js';
+import { keepPaidPrices } from './price-guard.js';
 import { catalogMeta, catalogModels, writeCatalog } from './store.js';
 import type { CatalogMeta, CatalogModel, CatalogSource, ModelPrice } from './types.js';
 
@@ -73,29 +78,11 @@ export interface BuiltCatalog {
   answered: number;
 }
 
-const paidText = (p: ModelPrice): boolean => (p.inPerMtok ?? 0) > 0 || (p.outPerMtok ?? 0) > 0;
-
 /**
- * A model whose text price was above zero keeps that price when a refresh says it is free. The
- * recorded cost is what the node's AI allowance and the price ceiling count, so a source that answers
- * with a zero price (by mistake, or tampered with) would have let the node's key pay for that model
- * without counting it (secaudit 2026-10, AI-5). The operator's own correction (AIMEAT_AI_PRICE_OVERRIDES)
- * still sets any price, zero included.
- */
-export function keepPaidPrices(previous: CatalogModel[], fresh: CatalogModel[], overrides: Record<string, Partial<ModelPrice>>): CatalogModel[] {
-  const before = new Map(previous.map(m => [`${m.type}:${m.id}`, m]));
-  return fresh.map(m => {
-    const ref = `${m.type}:${m.id}`;
-    const prev = before.get(ref);
-    if (!prev || !paidText(prev.price) || paidText(m.price) || overrides[ref]) return m;
-    logger.warn('[ai-catalog] a source priced a paid model at zero; the earlier price is kept', { model: ref });
-    return { ...m, price: { ...m.price, inPerMtok: prev.price.inPerMtok, outPerMtok: prev.price.outPerMtok } };
-  });
-}
-
-/**
- * Fetch every source and merge them over `previous`. A failed source's last models are carried
- * unchanged, so the retirement rules see only what the answering sources dropped.
+ * Fetch every source and merge them over `previous`. What a failed source said last is carried, its
+ * models and its fields on models another source lists (carryFailed), so the retirement rules see only
+ * what the answering sources dropped. An answer without one model, from a source that had some, is a
+ * failure: a new JSON shape reads as an empty list.
  */
 export async function buildCatalog(config: AimeatConfig, previous: CatalogModel[], now: string): Promise<BuiltCatalog> {
   const urls = sourceUrls(config);
@@ -113,6 +100,11 @@ export async function buildCatalog(config: AimeatConfig, previous: CatalogModel[
     }
     try {
       const models = n === 'modelsDev' ? fromModelsDev(r.value, now) : n === 'openRouter' ? fromOpenRouter(r.value, now) : fromLiteLLM(r.value, now);
+      if (!models.length && previous.some(m => !m.missingSince && m.sources.includes(SOURCE_LABEL[n]))) {
+        sources[n] = { error: 'answered with no models it can be read for' };
+        failed.push(SOURCE_LABEL[n]);
+        return;
+      }
       parts[n] = models;
       sources[n] = { count: models.length };
     } catch (err) {
@@ -122,14 +114,11 @@ export async function buildCatalog(config: AimeatConfig, previous: CatalogModel[
   });
   const answered = names.length - failed.length;
   const overrides = parsePriceOverrides(config.aiPriceOverrides);
-  let fresh = keepPaidPrices(previous, mergeSources(parts, overrides), overrides);
-  if (failed.length && answered) {
-    // What only the failed sources knew stays as it was: absent from them is not absent from the world.
-    const seen = new Set(fresh.map(m => `${m.type}:${m.id}`));
-    const carried = previous.filter(m => !seen.has(`${m.type}:${m.id}`) && m.sources.every(s => failed.includes(s) || s === 'operator'));
-    fresh = [...fresh, ...carried];
-  }
-  return { models: answered ? applyLifecycle(previous, fresh, now, true) : previous, sources, answered };
+  if (!answered) return { models: previous, sources, answered };
+  const merged = carryFailed(previous, mergeSources(parts), failed);
+  // The operator's corrections last, so nothing here changes a price the operator set.
+  const fresh = applyOverrides(keepPaidPrices(previous, merged, Object.values(parts), overrides, now), overrides);
+  return { models: applyLifecycle(previous, fresh, now, true), sources, answered };
 }
 
 /** Tell the operators, once, about recommended models this refresh retired. */

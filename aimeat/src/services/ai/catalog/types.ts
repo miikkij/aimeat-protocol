@@ -11,9 +11,10 @@
  *   per unit. An audio price whose unit the source does not state is kept in `raw` and never turned
  *   into a rate: the same whisper model is 0.0015 on one provider and 0.111 on another, in different
  *   units, with nothing in the API to say which (measured 2026-08-01).
- * @structure CatalogType · CATALOG_TYPES · ModelCaps · ModelPrice · CatalogModel · CatalogStatus ·
- *   CatalogSource · CatalogMeta · CatalogRecord
+ * @structure CatalogType · CATALOG_TYPES · ModelCaps · ModelPrice · PriceField · CatalogModel ·
+ *   CatalogStatus · CatalogSource · CatalogMeta · CatalogRecord
  * @version-history
+ *   2026-12-23 — PriceField, retiresAtFrom and priceDoubt (security review portion 38).
  *   v1.0.0 — 2026-09-28 — Initial (V4 of the System 2 plan).
  */
 
@@ -47,6 +48,9 @@ export interface ModelPrice {
   raw?: Record<string, number>;
 }
 
+/** The price fields a call is charged by; `raw` never is. */
+export type PriceField = Exclude<keyof ModelPrice, 'raw'>;
+
 export type CatalogStatus = 'active' | 'retiring' | 'retired';
 export type CatalogSource = 'models.dev' | 'openrouter' | 'litellm' | 'operator';
 
@@ -65,6 +69,11 @@ export interface CatalogModel {
   status: CatalogStatus;
   /** OpenRouter expiration_date, or a LiteLLM deprecation_date. */
   retiresAt?: string;
+  /** Set when `retiresAt` is only the gap-filling source's word on a model a better source lists. */
+  retiresAtFrom?: 'litellm';
+  /** Prices a refresh gave and did not take, until a later one says the same (price-guard.ts); null
+   *  is a price that was gone. */
+  priceDoubt?: { since: string; price: Partial<Record<PriceField, number | null>> };
   sources: CatalogSource[];
   /** When a source last listed it. Kept while a model is missing, so retirement can count weeks. */
   seenAt: string;

@@ -15,6 +15,8 @@
  *   - listModels(apiKey, baseUrl?, modality?) — fetch available models
  *   - sniffImage(bytes) — a picture's format and pixel size from its header
  * @version-history
+ *   v4.2.3 — 2026-12-23 — A picture carries the token counts the provider reports (security review
+ *     portion 38, F-aac3d756a9).
  *   v4.2.2 — 2026-12-22 — listModels() has a time limit, as every other call here (security review
  *     portion 31, F-b83430d65e). A refusal carries the HTTP status it was answered with.
  *   v4.2.1 — 2026-10-31 — The attribution headers and generationCost accept OpenRouter's in-region
@@ -133,6 +135,9 @@ export interface ImageGenerationResult {
   model: string;
   /** Provider-reported cost in USD when it says; undefined otherwise, never estimated. */
   costUsd?: number;
+  /** The tokens the provider counted: what a model priced per token costs when it reports no charge. */
+  inputTokens?: number;
+  outputTokens?: number;
 }
 
 /**
@@ -286,7 +291,7 @@ export async function generateImage(
 
       const json = await readJson(resp, ANSWER_MAX_BYTES) as {
         data?: Array<{ b64_json?: string; url?: string }>;
-        usage?: { cost?: number };
+        usage?: { cost?: number; input_tokens?: number; output_tokens?: number };
         error?: { message?: string };
       };
       if (json.error?.message) throw new Error(`OpenRouter: ${json.error.message}`);
@@ -307,6 +312,8 @@ export async function generateImage(
         ...(sniffed.width && sniffed.height ? { width: sniffed.width, height: sniffed.height } : {}),
         model,
         costUsd: typeof json.usage?.cost === 'number' ? json.usage.cost : undefined,
+        ...(typeof json.usage?.input_tokens === 'number' ? { inputTokens: json.usage.input_tokens } : {}),
+        ...(typeof json.usage?.output_tokens === 'number' ? { outputTokens: json.usage.output_tokens } : {}),
       };
     }
     throw lastErr ?? new Error('OpenRouter: image generation failed.');

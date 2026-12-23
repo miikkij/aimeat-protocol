@@ -15,6 +15,8 @@
  * @usage
  *   const { usd, priced } = estimatedCallPrice(provider.type, model, 'speech', { characters: 420 });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A WAV header counts only for an uncompressed format with values a recording can
+ *     have (security review portion 38, F-0532fb638c).
  *   v1.1.0 — 2026-12-22 — A WAV header cannot make a recording longer than its bytes hold at the lowest
  *     speech rate (security review portion 31).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, F-6857f5f329, F-16d70d9927).
@@ -61,19 +63,29 @@ const SPEECH_USD_PER_CHARACTER = 0.0001;
 const COMPRESSED_AUDIO_BYTES_PER_SECOND = 4_000;
 /** The fewest bytes a second a WAV of speech has: 8 000 samples of 4 bits (telephone ADPCM). */
 const LOWEST_WAV_BYTES_PER_SECOND = 4_000;
+/** The WAV formats whose size is channels times rate times bits: PCM, float, A-law, mu-law, extensible. */
+const SIZED_WAV_FORMATS: ReadonlySet<number> = new Set([1, 3, 6, 7, 0xfffe]);
+/** The most a real recording's header says. */
+const MOST_WAV_CHANNELS = 8;
+const MOST_WAV_SAMPLE_RATE = 192_000;
+const MOST_WAV_BITS = 32;
 
 /**
  * A recording's length: read from a WAV header, guessed from the size for a compressed file. The
  * header is written by whoever sent the file (a voice message), and the length is what the call is
  * priced by, so a header that claims a lower rate than speech has counts at the lowest one: the
- * file's own bytes are the most seconds it can hold.
+ * file's own bytes are the most seconds it can hold. A header that claims more than any recording has,
+ * or a compressed format, says nothing about the length: it is guessed from the size.
  */
 export function audioSecondsOf(data: Uint8Array): { seconds: number; secondsGuessed: boolean } {
   const tag = (from: number) => String.fromCharCode(...data.subarray(from, from + 4));
   if (data.length > 44 && tag(0) === 'RIFF' && tag(8) === 'WAVE' && tag(12) === 'fmt ') {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const bytesPerSecond = view.getUint16(22, true) * view.getUint32(24, true) * (view.getUint16(34, true) / 8);
-    if (bytesPerSecond > 0) return { seconds: (data.length - 44) / Math.max(bytesPerSecond, LOWEST_WAV_BYTES_PER_SECOND), secondsGuessed: false };
+    const [channels, rate, bits] = [view.getUint16(22, true), view.getUint32(24, true), view.getUint16(34, true)];
+    const bytesPerSecond = channels * rate * (bits / 8);
+    const plausible = SIZED_WAV_FORMATS.has(view.getUint16(20, true)) && channels <= MOST_WAV_CHANNELS
+      && rate <= MOST_WAV_SAMPLE_RATE && bits <= MOST_WAV_BITS;
+    if (plausible && bytesPerSecond > 0) return { seconds: (data.length - 44) / Math.max(bytesPerSecond, LOWEST_WAV_BYTES_PER_SECOND), secondsGuessed: false };
   }
   return { seconds: data.length / COMPRESSED_AUDIO_BYTES_PER_SECOND, secondsGuessed: true };
 }
