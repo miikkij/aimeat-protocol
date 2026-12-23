@@ -181,6 +181,7 @@ const APP_IN_DESCRIPTION = /\.html\b|owner\/filename|app's (file )?name|the app'
 
 /** MCP fields resolved by code the tool calls (its service or the REST route it reaches): that file. */
 const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
+  'aimeat_admin_app_errors_review.app': { file: 'src/services/app/error-review.ts', why: 'reviewAppErrors resolves the app with resolveAppFilename.' },
   'aimeat_skill_list.binding': { file: 'src/services/skills.ts', why: 'Both surfaces list by the binding through listSkills.' },
   'aimeat_organism_update.join_apps': { file: 'src/services/organism/app-join.ts', why: 'joinAppsUpdate stores each entry as the app\'s owner/filename.' },
   'aimeat_app_publish.filename': { file: 'src/mcp/apps.ts', why: 'publishFilename: an existing app by its name, a new HTML app as name.html.' },
@@ -393,6 +394,7 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'GET /v1/apps/cost ?app_id': at('src/routes/apps-cost.ts', 'resolveOwnerAppRef on the query.'),
   'GET /v1/apps/errors ?filename': at('src/routes/apps/errors.ts', 'own() resolves the app with resolveAppFilename.'),
   'DELETE /v1/apps/errors ?filename': at('src/routes/apps/errors.ts', 'own() resolves the app with resolveAppFilename.'),
+  'POST /v1/admin/app-errors/review app': at('src/services/app/error-review.ts', 'reviewAppErrors resolves the app with resolveAppFilename.'),
   'GET /v1/apps/visitors ?app_id': at('src/routes/apps-visitors.ts', 'ownApp resolves the app.'),
   'GET /v1/apps/visitors ?filename': at('src/routes/apps-visitors.ts', 'ownApp resolves the app.'),
   'PUT /v1/apps/visitors/measurement app_id': at('src/routes/apps-visitors.ts', 'ownApp resolves the app.'),

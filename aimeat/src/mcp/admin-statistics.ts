@@ -26,6 +26,7 @@
  * @structure registerAdminStatisticsTools(mcp, storage, config, getAgentGaii, scopes) — three reads.
  * @usage registerAdminStatisticsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — aimeat_admin_app_errors_review: the operator's agent marks an app's errors as looked at (services/app/error-review.ts).
  *   2026-12-21 — aimeat_admin_app_errors: every app of the node with page errors (services/app/error-overview.ts).
  *   2026-11-14 — aimeat_admin_usage reads any node usage report (report, owner, from, to, grain,
  *     series, limit) through services/usage/usage-summary.ts, the function GET
@@ -53,6 +54,8 @@ import { readUsageSummary } from '../services/usage/usage-summary.js';
 import { USAGE_REPORT_PARAMS } from '../models/tool-input-vocabulary.js';
 import { toolError } from './tool-error.js';
 import { NODE_LIMIT, nodeAppErrorsOverview } from '../services/app/error-overview.js';
+
+import { reviewAppErrors } from '../services/app/error-review.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -104,6 +107,16 @@ export function registerAdminStatisticsTools(
       if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
       const take = typeof limit === 'number' && Number.isFinite(limit) && limit > 0 ? limit : NODE_LIMIT;
       return text(await nodeAppErrorsOverview(storage, config, take));
+    });
+
+  // The service POST /v1/admin/app-errors/review calls (services/app/error-review.ts).
+  mcp.registerTool('aimeat_admin_app_errors_review', { description: descriptionFor('aimeat_admin_app_errors_review'),
+    inputSchema: zodShapeFor('aimeat_admin_app_errors_review'),
+    annotations: annotationsFor('aimeat_admin_app_errors_review') },
+    async ({ owner, app, until }) => {
+      if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
+      const out = await reviewAppErrors(storage, config, { owner, app, until });
+      return 'refusal' in out ? toolError(out.refusal.code, out.refusal.message) : text(out.answer);
     });
 
   mcp.registerTool('aimeat_admin_usage', { description: descriptionFor('aimeat_admin_usage'),

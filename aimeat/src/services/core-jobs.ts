@@ -13,6 +13,7 @@
  * @version-history
  *   2026-12-23 — The notice that a timed-out dispute waits for a ruling is in the operator's language
  *     (services/disputes/timeout-notice.ts).
+ *   2026-12-23 — app-error-retention: page errors of apps not seen for 30 days (services/app/error-review.ts).
  *   2026-12-22 — invitation-expiry also opens an invitation whose accept did not finish, and deletes a
  *     registration invitation nobody accepted a week after it expired (security review portion 37).
  *   2026-12-20 — app-version-retention: the published versions of every app past the operator's keep
@@ -422,6 +423,11 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('app-version-retention', async () => {
     const { sweepAppVersions } = await import('./app/version-retention.js');
     await sweepAppVersions(storage, config);
+  });
+  // The page errors of every app that nobody has met for 30 days (services/app/error-review.ts).
+  scheduler.registerCoreHandler('app-error-retention', async () => {
+    const { sweepOldAppErrors } = await import('./app/error-review.js');
+    await sweepOldAppErrors(storage);
   });
   // The legal hold forgets a record when its retention ends, and the operators are reminded of the
   // apps in operator custody (services/app/transfer/sweeps.ts, app space phase 3).

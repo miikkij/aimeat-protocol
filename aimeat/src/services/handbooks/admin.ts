@@ -10,6 +10,7 @@
  *   2026-12-22 -- Security incidents: erased_group_members (security review portion 32).
  *   2026-12-22 -- consent.app_party_signups_per_hour also counts sign-in requests and opened links;
  *     a closed account's paid contracts run to their end, and stop_paid_contracts stops them.
+ *   2026-12-23 -- Typical uses: marking an app's errors as looked at (aimeat_admin_app_errors_review).
  *   2026-12-21 -- Typical uses: where apps break (aimeat_admin_app_errors).
  *   2026-12-19 -- Typical uses: the node's event targets and the operator alerts (aimeat_admin_event_targets,
  *     _event_target_set, _delete, _test, aimeat_admin_operator_alerts).
@@ -670,7 +671,9 @@ the operator says. The incident is resolved with the last entry.
 - Answer "is my node up to date": \`aimeat_admin_node_update\`, and offer its prompt when it is not.
 - Answer "where do apps break": \`aimeat_admin_app_errors\`, every app with page errors, the one that broke
   last first, with the browsers and the scripts that did not load; when every failed load is one of the
-  node's own /v1/libs scripts, say the network or the node failed, not the app.
+  node's own /v1/libs scripts, say the network or the node failed, not the app. What only robots met is
+  under \`robots\`. When the operator has looked at an app's errors, \`aimeat_admin_app_errors_review\` takes
+  it off the list until a new error comes.
 - Answer "what is this costing me": \`aimeat_admin_usage\` for the period and the one before it, and
   lead with whose money each figure is rather than with the largest number in the payload.
 - Answer "is anything happening to us": \`aimeat_admin_statistics\` for the period and the week before

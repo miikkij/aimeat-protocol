@@ -33265,7 +33265,7 @@ paths:
         versions it happened in and its first stack lines. No user data is kept: query strings,
         email addresses, tokens, keys and long digit runs are taken out of a message on the node, and
         no address of the reporting browser is stored. At most 50 distinct errors are kept, the least
-        recently seen dropped. Each error also counts the coarse browser labels behind it (`browsers`,
+        recently seen dropped, and an error not seen for 30 days goes. Each error also counts the coarse browser labels behind it (`browsers`,
         e.g. "Chrome 131 · Windows · desktop" or "bot: googlebot", the 10 most frequent), whether the
         page held a sign-in (`who`: signed_out, signed_in, owner, unknown), the reports sent while the
         browser was offline (`offline`), and keeps the newest 5 scripts and stylesheets that had failed
@@ -46384,13 +46384,19 @@ paths:
       summary: Every app of the node that has page errors
       description: >
         Operator only. Where apps break on this node: every app with uncaught page errors (see GET
-        /v1/apps/errors), read from the most recently written error records (at most 200, `limit`
-        takes fewer), the app whose last error is newest first. Answers `{ apps: [{ owner, app, total,
-        distinct, last_seen, url, items }], total_apps, records, truncated }`: `items` are each app's
-        five newest errors without their stacks, with their browsers, sign-in states, offline count
-        and failed loads; `records` is how many error records the node holds and `truncated` says
-        there were more than were read. No visitor's personal data is in it. The same data as the
-        `aimeat_admin_app_errors` MCP tool.
+        /v1/apps/errors) that the operator has not marked as looked at (POST
+        /v1/admin/app-errors/review), read from the most recently written error records (at most 200;
+        `limit` answers fewer apps), the app whose last error is newest first. Answers `{ apps: [{
+        owner, app, total, distinct, last_seen, url, items, robots }], total_apps, reviewed_apps,
+        records, truncated }`:
+        `items` are the app's five newest errors that people's browsers met, without their stacks, with
+        their browsers, sign-in states, offline count and failed loads; `robots` is `{ total, distinct,
+        last_seen, items }` for the errors only robots met, which `total` and `distinct` leave out;
+        `last_seen` is the newest of both. An app marked as looked at is left out until an error is
+        seen after the mark, then shows only the errors after it; `reviewed_apps` counts the ones left
+        out. Errors not seen for 30 days are gone. `records` is how many error records the node holds
+        and `truncated` says there were more than were read or answered. No visitor's personal data is
+        in it. The same data as the `aimeat_admin_app_errors` MCP tool.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -46398,12 +46404,43 @@ paths:
         - name: limit
           in: query
           required: false
-          description: The most error records to read, the most recently written first (1 to 200, default 200).
+          description: The most apps to answer, the one that broke last first (1 to 200, default 200).
           schema: { type: integer, minimum: 1, maximum: 200 }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/admin/app-errors/review:
+    post:
+      operationId: adminAppErrorsReview
+      summary: Mark an app's page errors as looked at
+      description: >
+        Operator only. Takes one app off the list of GET /v1/admin/app-errors until an error is seen
+        after the mark. The app owner's own list (GET /v1/apps/errors) is not changed. Send the app's
+        `last_seen` from the list as `until`, so that an error that arrived after the read still shows;
+        a time in the future counts as now, and an earlier mark never replaces a later one. Answers
+        `{ owner, app, reviewed_at }`. The same as the `aimeat_admin_app_errors_review` MCP tool.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owner, app]
+              properties:
+                owner: { type: string, minLength: 1, maxLength: 200, description: The app's owner as the list gives it. }
+                app: { type: string, minLength: 1, maxLength: 200, description: The app's filename as the list gives it. }
+                until: { type: string, maxLength: 40, description: 'The app''s last_seen from the list (ISO 8601); left out, now.' }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '404': { $ref: '#/components/responses/AimeatError' }
 
   /v1/admin/node-update:
     get:

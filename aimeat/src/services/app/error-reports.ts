@@ -36,10 +36,17 @@
  *   app put in the page, on a scheme no app serves from (an extension, an in-app browser's iabjs://),
  *   and the ResizeObserver loop notice. The script skips them too; the node decides, so a page served
  *   with an older script counts them no more either.
- * @structure appErrorsKey · redact · notTheApps · cleanReport · cleanContext · addContext · signatureOf ·
+ *   THIRTY DAYS. An error not seen for MAX_AGE_DAYS is no longer shown and goes from the record with
+ *   the app's next report or with the daily job (error-review.ts), whichever comes first.
+ *   THE OPERATOR'S REVIEW. `reviewed_at` on the record says until when the node's operator has looked at
+ *   the app's errors (error-review.ts). It changes the operator's list only; the owner's stays whole.
+ * @structure appErrorsKey · isRobotLabel · dropOld · redact · notTheApps · cleanReport · cleanContext · addContext · signatureOf ·
  *   writeWaiting · recordAppError · ownAppErrors · readAppErrors · clearAppErrors
  * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report, context });
  * @version-history
+ *   v1.5.0 — 2026-12-23 — Errors not seen for 30 days go (dropOld); the record keeps the operator's
+ *     `reviewed_at`; isRobotLabel tells a robot's browser label from a person's
+ *     (wish-appivirheiden-kuittaus-yll-pit-j-n-listalta).
  *   v1.4.0 — 2026-12-21 — notTheApps: an in-app browser's own script and the ResizeObserver loop
  *     notice are not counted (Jouni, 2026-12-21). redact keeps a versioned script name
  *     (three-world@1.min.js) and a stack column, which it had read as an email and a number.
@@ -73,6 +80,8 @@ export const MAX_SOURCE = 200;
 export const MAX_STACK = 1200;
 /** A new error is told to the owner at most once in this time per app. */
 export const NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
+/** An error not seen for this many days goes from the record (Jouni, 2026-12-23). */
+export const MAX_AGE_DAYS = 30;
 
 export type AppErrorKind = 'error' | 'rejection';
 
@@ -124,6 +133,32 @@ export interface AppErrorsRecord {
   items: AppErrorItem[];
   /** When the owner was last told of a new error. */
   notified_at: string | null;
+  /** The last error the node's operator has looked at: the operator's list shows what came after it. */
+  reviewed_at?: string;
+}
+
+/** Whether a browser label is a machine's ("bot: googlebot", "ai: GPTBot"): browserLabel (signals/browser-label.ts) starts those with the visitor's class, and a person's with the browser. */
+export const isRobotLabel = (label: string): boolean => /^(?:bot|ai): /.test(label);
+
+/**
+ * The operator's mark as stored, or null. The record is in the app owner's namespace, so the owner can
+ * write it: a time that has not come, which would hide every later error from the operator, is no mark.
+ */
+export function operatorMark(v: unknown, nowMs = Date.now()): string | null {
+  return typeof v === 'string' && Date.parse(v) <= nowMs ? v : null;
+}
+
+/** The record without the errors last seen more than MAX_AGE_DAYS ago, their reports out of the total; the same object when none is that old. */
+export function dropOld<R extends { total: number; items: AppErrorItem[] }>(rec: R, nowMs = Date.now()): R {
+  const cutoff = nowMs - MAX_AGE_DAYS * 86_400_000;
+  // A time that cannot be read is not proof of age, so that error stays.
+  const old = rec.items.filter(i => Date.parse(i.last_seen) < cutoff);
+  if (!old.length) return rec;
+  return {
+    ...rec,
+    total: Math.max(0, rec.total - old.reduce((n, i) => n + (Number(i.count) || 0), 0)),
+    items: rec.items.filter(i => !old.includes(i)),
+  };
 }
 
 /**
@@ -226,7 +261,7 @@ export function signatureOf(r: AppErrorReport): string {
 }
 
 /** A stored value as a record; anything else reads as empty. */
-function parseRecord(app: string): (v: unknown) => AppErrorsRecord {
+export function parseRecord(app: string): (v: unknown) => AppErrorsRecord {
   return (v) => {
     const r = v && typeof v === 'object' ? v as Partial<AppErrorsRecord> : null;
     return {
@@ -234,6 +269,7 @@ function parseRecord(app: string): (v: unknown) => AppErrorsRecord {
       total: typeof r?.total === 'number' ? r.total : 0,
       items: Array.isArray(r?.items) ? r.items as AppErrorItem[] : [],
       notified_at: typeof r?.notified_at === 'string' ? r.notified_at : null,
+      ...(operatorMark(r?.reviewed_at) ? { reviewed_at: operatorMark(r?.reviewed_at)! } : {}),
     };
   };
 }
@@ -274,7 +310,8 @@ async function writeWaiting(deps: { storage: Storage; config: AimeatConfig }, ow
     const batch = q.list.splice(0, q.list.length);
     const answers = batch.map(() => ({ isNew: false, told: false }));
     try {
-      await updateRecord(storage, ownerGhii, appErrorsKey(filename), parseRecord(filename), (cur) => {
+      await updateRecord(storage, ownerGhii, appErrorsKey(filename), parseRecord(filename), (stored) => {
+        const cur = dropOld(stored);
         const items: AppErrorItem[] = cur.items.map(i => ({ ...i, versions: { ...i.versions } }));
         let notifiedAt = cur.notified_at;
         batch.forEach((p, n) => {
@@ -300,7 +337,7 @@ async function writeWaiting(deps: { storage: Storage; config: AimeatConfig }, ow
           if (told) notifiedAt = p.at;
           answers[n] = { isNew: true, told };
         });
-        return { v: 1 as const, app: filename, total: cur.total + batch.length, items, notified_at: notifiedAt };
+        return { ...cur, total: cur.total + batch.length, items, notified_at: notifiedAt };
       }, { tag: 'app-errors', visibility: 'owner' });
 
       // The owner was erased while the reports were in flight: take the record back out.
@@ -376,7 +413,7 @@ export async function ownAppErrors(
 /** The app's error record for its owner, empty when nothing was reported. Newest first. */
 export async function readAppErrors(storage: Storage, ownerGhii: string, filename: string): Promise<AppErrorsRecord> {
   const rec = await storage.getMemory(ownerGhii, appErrorsKey(filename));
-  const out = parseRecord(filename)(rec?.value);
+  const out = dropOld(parseRecord(filename)(rec?.value));
   out.items = [...out.items].sort((a, b) => (a.last_seen < b.last_seen ? 1 : -1));
   return out;
 }
@@ -387,7 +424,7 @@ export async function clearAppErrors(storage: Storage, ownerGhii: string, filena
   await updateRecord(storage, ownerGhii, appErrorsKey(filename), parseRecord(filename), (cur) => {
     had = cur.items.length;
     if (!had && !cur.total) return UNCHANGED;
-    return { v: 1 as const, app: filename, total: 0, items: [], notified_at: cur.notified_at };
+    return { ...cur, total: 0, items: [] };
   }, { tag: 'app-errors', visibility: 'owner' });
   emitChange('signals', ownerGhii, [appErrorsKey(filename)]);
   return had;

@@ -25,7 +25,7 @@
       "digest": "sha256:f07cc4599bafa8602b39d9b0"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/storage/storage-factory.ts",
@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:ef4fa8e42b4e2a74d20063dc"
+      "digest": "sha256:7b470b5959c9bcc29bbcbd1c"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -276,7 +276,7 @@
       "digest": "sha256:63664bb0f15ba7f3f1aa7db8"
     },
     "16-known-limitations.md": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "docs/known_gaps.md",
         "docs/security/threat-model.md",
@@ -291,7 +291,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:e8fecc0669bb4964f33a1554"
+      "digest": "sha256:1ed4775e1d3d4b8a33f8629e"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-23",
@@ -441,7 +441,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "c33973314829e3db",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "206c60a9a2a3c038",
+      "aimeat/src/services/job-seeding.ts": "095209f364baba7f",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
       "aimeat/src/services/agent/identities.ts": "702614730fc0548a",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
@@ -651,7 +651,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "c33973314829e3db",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "206c60a9a2a3c038"
+      "aimeat/src/services/job-seeding.ts": "095209f364baba7f"
     },
     "17-exit-plan.md": {
       "docs/data-ownership.md": "32d82a646230bc67",

@@ -17,11 +17,13 @@
  *
  *   MANY APPS AT ONCE (services/app/error-overview.ts): the read without a filename answers every app
  *   of the account that has errors, and GET /v1/admin/app-errors every app of the node, for the
- *   operator (requireOperator).
+ *   operator (requireOperator). POST /v1/admin/app-errors/review marks one app's errors as looked at
+ *   (services/app/error-review.ts): the operator's list changes, the owner's does not.
  * @structure appErrorsRouter — POST /v1/signals/errors · GET /v1/apps/errors · DELETE /v1/apps/errors ·
- *   GET /v1/admin/app-errors
+ *   GET /v1/admin/app-errors · POST /v1/admin/app-errors/review
  * @usage router.use(appErrorsRouter(config, storage));   // mounted from routes/signals.ts
  * @version-history
+ *   v1.4.0 — 2026-12-23 — POST /v1/admin/app-errors/review: the operator marks an app's errors as looked at.
  *   v1.3.0 — 2026-12-21 — The read without a filename answers every app of the account with errors;
  *     GET /v1/admin/app-errors answers every app of the node for the operator.
  *   v1.2.0 — 2026-12-21 — The report's context: the browser label from the User-Agent, the page's
@@ -36,6 +38,7 @@ import type { AimeatConfig } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator, requireScope } from '../../auth/middleware.js';
 import { NODE_LIMIT, nodeAppErrorsOverview, ownerAppErrorsOverview } from '../../services/app/error-overview.js';
+import { reviewAppErrors } from '../../services/app/error-review.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -62,6 +65,13 @@ const ReportSchema = z.object({
   fl: z.array(z.object({ u: z.string().max(1000), s: z.number().int().nullable().optional() })).max(10).optional(),
   /** 1 when the browser said it was offline. */
   off: z.number().int().min(0).max(1).optional(),
+});
+
+/** The operator's mark: whose app, and the newest `last_seen` they had in front of them. */
+const ReviewSchema = z.object({
+  owner: z.string().trim().min(1).max(200),
+  app: z.string().trim().min(1).max(200),
+  until: z.string().max(40).optional(),
 });
 
 export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -142,6 +152,21 @@ export function appErrorsRouter(config: AimeatConfig, storage: Storage): Router 
     const raw = Number(req.query.limit);
     const limit = Number.isFinite(raw) && raw > 0 ? raw : NODE_LIMIT;
     res.json(success(config.nodeId, await nodeAppErrorsOverview(storage, config, limit)));
+  });
+
+  /** POST /v1/admin/app-errors/review { owner, app, until? } — the operator has looked at the app's errors. */
+  router.post('/v1/admin/app-errors/review', requireAuth(), requireOperator(storage), async (req: Request, res: Response) => {
+    const parsed = ReviewSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'Name the app: owner and app as the list gives them, and until (its last_seen)'));
+      return;
+    }
+    const out = await reviewAppErrors(storage, config, parsed.data);
+    if ('refusal' in out) {
+      res.status(out.refusal.status).json(error(config.nodeId, out.refusal.code, out.refusal.message));
+      return;
+    }
+    res.json(success(config.nodeId, out.answer));
   });
 
   /** DELETE /v1/apps/errors?filename=shop.html — empty the app's list once its errors are fixed. */

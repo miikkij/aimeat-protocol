@@ -21,7 +21,12 @@
  *
  *   What is the browser's: an in-app browser's script and the ResizeObserver loop notice are not counted,
  *   a versioned library address reads back whole, and the served reporter carries the reload notice.
+ *
+ *   The operator's mark: the app leaves the operator's list on REST, the node MCP and the CLI handler, the
+ *   owner's own list stays, a new error brings it back, a robot's error is apart from a person's, and a
+ *   non-operator's mark is refused and changes nothing.
  * @version-history
+ *   v1.4.0 — 2026-12-23 — Case 13: the operator's mark and the robots' errors.
  *   v1.3.0 — 2026-12-21 — Case 12: the browser's own errors, the library address, the reload notice.
  *   v1.2.0 — 2026-12-21 — Cases 9 to 11: the report's context, the owner's overview and the operator's.
  *   v1.1.0 — 2026-12-20 — Cases 7 and 8: the owner's per-app switch on REST and the node MCP.
@@ -248,6 +253,57 @@ await test('12. the browser\'s own errors are not counted; a versioned library a
   assert(!(d.items as any[]).some(i => /Java object is gone|ResizeObserver loop/.test(i.message)), `a browser's error was counted: ${JSON.stringify(d.items.map((i: any) => i.message))}`);
   const html = await (await fetch(`${BASE}/v1/apps/${owner.name}/${APP}?mode=inline`)).text();
   assert(html.includes('data-aimeat-reload') && html.includes('Lataa sivu uudelleen'), 'the served reporter has no reload notice');
+});
+
+await test('13. the operator marks an app as looked at: it leaves the operator\'s list, stays on the owner\'s, and returns with a new error', async () => {
+  // An owner who is not the operator, so that the operator's mark lands on another person's record.
+  const file = 'review-demo.html';
+  const p = await json('/v1/apps', { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ filename: file, name: 'Review demo', description: 'errors e2e', content: page }) });
+  assert(p.status === 201, `publish ${p.status}`);
+  const send = (m: string, ua: string) => fetch(`${BASE}/v1/signals/errors`, { method: 'POST', headers: { 'Content-Type': 'text/plain', 'User-Agent': ua }, body: JSON.stringify({ o: stranger.ghii, a: file, k: 'error', m, l: 1 }) });
+  const list = async (): Promise<any> => (await json('/v1/admin/app-errors', { headers: auth(owner.token) })).body.data;
+  const rowOf = (d: any) => (d.apps as any[]).find(a => a.app === file && a.owner === stranger.name);
+  const until = async (want: (d: any) => boolean): Promise<any> => {
+    for (let i = 0; i < 20; i++) { const d = await list(); if (want(d)) return d; await new Promise((ok) => setTimeout(ok, 150)); }
+    return list();
+  };
+  await send('A person met this', CHROME);
+  await send('A robot met this', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)');
+  const row = rowOf(await until((d) => rowOf(d)?.distinct === 1 && rowOf(d)?.robots?.distinct === 1));
+  assert(row?.items?.length === 1 && row.items[0].message === 'A person met this' && row.robots.items[0]?.message === 'A robot met this', `people and robots: ${JSON.stringify(row).slice(0, 500)}`);
+
+  const mark = { owner: stranger.name, app: file, until: row.last_seen };
+  expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(stranger.token), body: JSON.stringify(mark) }), 403);
+  assert((await json('/v1/admin/app-errors/review', { method: 'POST', body: JSON.stringify(mark) })).status === 401, 'no token was let in');
+  const plain = await openSession(BASE, (await makeAgent(BASE, stranger, ['signals:read', 'app:write'])).token, 'e2e-app-errors-review-nonop');
+  assert((await callTool(plain, 'aimeat_admin_app_errors_review', mark)).isError, 'a non-operator marked it over MCP');
+  assert(!!rowOf(await list()), 'a refused mark changed the list');
+  expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ owner: stranger.name, app: 'no-such.html' }) }), 404, 'NOT_FOUND');
+  expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ owner: stranger.name }) }), 400);
+
+  // REST and MCP name the app without its .html ending, as every app field may.
+  const bare = { ...mark, app: 'review-demo' };
+  const done = await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify(bare) });
+  assert(done.status === 200 && done.body.data.app === file &&done.body.data.reviewed_at === row.last_seen, `mark ${done.status} ${JSON.stringify(done.body).slice(0, 200)}`);
+  const gone = await list();
+  assert(!rowOf(gone) && gone.reviewed_apps >= 1, 'the marked app is still on the operator\'s list');
+  const theirs = await json(`/v1/apps/errors?filename=${file}`, { headers: auth(stranger.token) });
+  assert(theirs.body.data.distinct === 2 && !JSON.stringify(theirs.body.data).includes('reviewed_at'), `the owner's list: ${JSON.stringify(theirs.body.data).slice(0, 300)}`);
+
+  await send('A new one', CHROME);
+  const back = rowOf(await until((d) => !!rowOf(d)));
+  assert(back?.distinct === 1 && back.items[0].message === 'A new one' && back.robots.distinct === 0, `after a new error: ${JSON.stringify(back).slice(0, 400)}`);
+
+  const opAgent = await makeAgent(BASE, owner, ['operator:admin']);
+  const op = await openSession(BASE, opAgent.token, 'e2e-app-errors-review');
+  const viaMcp = await callTool(op, 'aimeat_admin_app_errors_review', { ...bare, until: back.last_seen });
+  assert(!viaMcp.isError && viaMcp.data?.app === file && !rowOf(await list()), `MCP mark: ${viaMcp.text.slice(0, 200)}`);
+  await send('One more', CHROME);
+  const again = rowOf(await until((d) => !!rowOf(d)));
+  const cli = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_admin_app_errors_review');
+  assert(!!cli && !!again, 'the CLI tool or the new error is missing');
+  await cli!.handler({ client: new AimeatClient(BASE, opAgent.token), config: {} as never, agentPath: 'e2e' }, { ...mark, until: again.last_seen });
+  assert(!rowOf(await list()), 'the CLI mark left the app on the list');
 });
 
 finish();
