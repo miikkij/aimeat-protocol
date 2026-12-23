@@ -19,6 +19,7 @@
  * @version-history
  *   v1.0.0 — 2026-08-11 — Written with the extraction into services/capability-record.ts.
  *   2026-10-25 — A visibility change to public meets the moderated and self_only policy (secaudit2026oct22).
+ *   2026-12-23 — And the disabled one (security review portion 33, coherence remark 2).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
@@ -246,6 +247,21 @@ describe('updateCapability — a change of visibility to public meets the same p
             if (!out.ok) { expect(out.status).toBe(403); expect(out.code).toBe('PUBLIC_DISABLED'); }
         }
         expect((await storage.getCapability(cap.id))?.visibility).toBe('private');
+    });
+
+    it('refuses it where publishing is disabled too, and leaves the operator and every other change alone', async () => {
+        const deps = { storage, config: configWith('disabled') };
+        const cap = await seed({ visibility: 'private', status: 'active' });
+        const out = await updateCapability(deps, owner, cap.id, { visibility: 'public' });
+        expect(out.ok).toBe(false);
+        if (!out.ok) { expect(out.status).toBe(403); expect(out.code).toBe('PUBLISHING_DISABLED'); }
+        expect((await storage.getCapability(cap.id))?.visibility).toBe('private');
+
+        expect((await updateCapability(deps, owner, cap.id, { summary: 'new words' })).ok).toBe(true);
+        expect((await updateCapability(deps, operator, cap.id, { visibility: 'public' })).ok).toBe(true);
+        // It is public now: its owner edits it and takes it back without asking anyone.
+        expect((await updateCapability(deps, owner, cap.id, { visibility: 'public', summary: 'newer words' })).ok).toBe(true);
+        expect((await updateCapability(deps, owner, cap.id, { visibility: 'private' })).ok).toBe(true);
     });
 
     it('keeps the uses: the operator, an open node, and an unpublish never wait for anyone', async () => {

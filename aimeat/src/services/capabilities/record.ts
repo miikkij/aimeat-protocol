@@ -77,6 +77,8 @@
  *     published (waiting for review, or rejected) meets the moderation rule as 'active' does, on every
  *     row: 'deprecated' is reachable and runs, so it published past the review (security diff review
  *     of the AI functions change, 2026-12-12).
+ *   2026-12-23 — A node with publishing disabled refuses a change to public too, as self_only does
+ *     (security review portion 33, coherence remark 2).
  */
 import { randomUUID, createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -592,6 +594,9 @@ export async function updateCapability(
     // never refused it. Only the change to public is asked: a capability already public keeps its
     // status when another field changes, and unpublishing never waits for anyone.
     const becomesPublic = reachesBeyondNode(updates.visibility) && updates.visibility !== cap.visibility;
+    if (becomesPublic && !caller.isOperator && config.capabilityPublishing === 'disabled') {
+        return refuse(403, 'PUBLISHING_DISABLED', 'Only the operator can offer capabilities to others on this node. Use visibility: private');
+    }
     if (becomesPublic && !caller.isOperator && config.capabilityPublishing === 'self_only') {
         return refuse(403, 'PUBLIC_DISABLED', 'Public and network capabilities require operator approval. Use visibility: private');
     }
