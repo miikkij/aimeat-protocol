@@ -14,7 +14,7 @@
  *   2026-12-22 — Initial. Red on the old source: seven registrations sent seven codes, and the held
  *     address was answered about as much sooner as the mail server took.
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -34,10 +34,29 @@ let config: AimeatConfig;
 let server: http.Server;
 let base = '';
 let client = 0;
-let mailDelayMs = 0;
+/** Holds every send while it is set, as a mail server that does not answer does. */
+let mailHold: Promise<void> | null = null;
 
 const codes: Array<{ to: string; code: string }> = [];
-const slow = () => new Promise<void>(r => setTimeout(r, mailDelayMs));
+const slow = () => mailHold ?? Promise.resolve();
+/**
+ * Every evenAnswer call the routes make, and whether its wait had ended. The real function runs; the
+ * record says how each answer was delayed without measuring the machine's clock.
+ */
+const evenCalls = vi.hoisted(() => [] as Array<{ what: string; ms: number | undefined; done: boolean }>);
+vi.mock('../../src/utils/even-answer.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/utils/even-answer.js')>();
+  return {
+    ...real,
+    evenAnswer: async (work: () => Promise<void>, what: string, ms?: number) => {
+      const call = { what, ms, done: false };
+      evenCalls.push(call);
+      await real.evenAnswer(work, what, ms);
+      call.done = true;
+    },
+  };
+});
+
 const mailer = {
   enabled: true,
   sendVerificationCode: async (to: string, code: string) => { await slow(); codes.push({ to, code }); return true; },
@@ -49,14 +68,13 @@ const mailer = {
 /** Every request has its own client address, so no count per network address is in the way. */
 const post = async (path: string, body: unknown) => {
   client += 1;
-  const started = performance.now();
   const r = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `198.51.100.${client % 250}` },
     body: JSON.stringify(body),
   });
   const answer = await r.json() as { ok: boolean; data?: Record<string, unknown>; error?: { code: string } };
-  return { status: r.status, body: answer, ms: performance.now() - started };
+  return { status: r.status, body: answer };
 };
 
 let seq = 0;
@@ -80,7 +98,7 @@ beforeAll(async () => {
   await provisionOwner(storage as never, config, { via: 'direct', fromLoopback: true, username: 'regmailop', displayName: 'regmailop', verifiedEmail: 'regmailop@example.test' });
 });
 afterAll(async () => { await new Promise<void>(r => server.close(() => r())); storage.close(); });
-beforeEach(() => { codes.length = 0; mailDelayMs = 0; });
+beforeEach(() => { codes.length = 0; mailHold = null; });
 
 describe('registration codes to one address (F-b157b8ea60)', () => {
   it('one address gets the limit of codes an hour, and every registration gets the same answer', async () => {
@@ -115,16 +133,22 @@ describe('registration codes to one address (F-b157b8ea60)', () => {
 });
 
 describe('the time of the answer (F-b4951f41ff)', () => {
-  it('a held address is answered as late as a fresh one when the mail server takes a second', async () => {
+  it('a fresh and a held address are both answered after the same wait, whatever the mail server does', async () => {
     // A deactivated holder is mailed nothing, so this branch has no send to wait for.
     const { ghii } = await provisionOwner(storage as never, config, { via: 'direct', fromLoopback: true, username: 'erinheld', displayName: 'erinheld', verifiedEmail: 'erin@example.test' });
     await storage.updateGHII(ghii.ghii, { notificationEmail: 'erin@example.test' });
     await storage.updateOwner('erinheld', { disabledAt: new Date().toISOString() });
     await register(name('warm'), `${name('warm')}@example.test`);
-    mailDelayMs = 1_000;
+    evenCalls.length = 0;
+    codes.length = 0;
+    let letGo!: () => void;
+    mailHold = new Promise<void>(r => { letGo = r; });
     const fresh = await register(name('fresh'), `${name('fresh')}@example.test`);
     const held = await register(name('held'), 'erin@example.test');
     expect([fresh.status, held.status]).toEqual([201, 201]);
-    expect(Math.abs(fresh.ms - held.ms), `fresh ${Math.round(fresh.ms)} ms, held ${Math.round(held.ms)} ms`).toBeLessThan(300);
+    // Both answers came after one whole even wait of the usual length, while the mail was still held.
+    expect(evenCalls.map(c => ({ ms: c.ms, done: c.done }))).toEqual([{ ms: undefined, done: true }, { ms: undefined, done: true }]);
+    expect(codes).toEqual([]);
+    letGo();
   });
 });

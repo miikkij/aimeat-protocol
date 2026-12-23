@@ -75179,12 +75179,12 @@ paths:
               type: object
               description: Required only when NOT authenticated (creating a new account), with `code` or `password`.
               properties:
-                username: { type: string }
+                username: { type: string, maxLength: 256 }
                 request_code: { type: boolean, description: "True: mail the six-digit code to the invited address and make nothing." }
-                code: { type: string, description: "The six-digit code request_code mailed. With it no password is asked." }
-                password: { type: string }
-                display_name: { type: string }
-                locale: { type: string }
+                code: { type: string, maxLength: 64, description: "The six-digit code request_code mailed. With it no password is asked." }
+                password: { type: string, maxLength: 256 }
+                display_name: { type: string, maxLength: 200 }
+                locale: { type: string, maxLength: 64 }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }

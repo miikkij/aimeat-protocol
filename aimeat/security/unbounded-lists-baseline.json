@@ -249,9 +249,6 @@
     "src/services/config/reload.ts": {
       "getAllConfigValues": 1
     },
-    "src/services/contacts-together.ts": {
-      "listAgents": 1
-    },
     "src/services/cors-overview.ts": {
       "listAgents": 1
     },

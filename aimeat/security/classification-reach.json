@@ -4039,10 +4039,11 @@
     },
     "src/services/signals/signal-service.ts": {
       "reads": {
-        "getMemory": 2,
-        "listAllMemory": 4
+        "getMemory": 3,
+        "listMemory": 1,
+        "listMemoryMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Signal stream config and monthly counters."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4) and again 2026-12-23, the node's own read: Signal stream config and monthly counters, of the one owner whose streams they are."
     },
     "src/services/site-tags.ts": {
       "reads": {

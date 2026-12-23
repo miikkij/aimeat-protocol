@@ -200,6 +200,11 @@ async function run() {
         }
         const twentieth = await post(`/v1/organisms/${alice.org}/members`, alice.token, { ghii: carol.name });
         assert(twentieth.status === 201, `the twentieth, a direct add: ${twentieth.status} ${JSON.stringify(twentieth.body?.error)}`);
+        // Somebody who is no admin there invites nobody, and is told so and nothing about the count.
+        for (const [what, r] of [
+            ['named', await post(`/v1/organisms/${alice.org}/invitations`, carol.token, { invitee: bob.name })],
+            ['emailed', await post(`/v1/organisms/${alice.org}/invitations/email`, carol.token, { email: `no3${stamp}@aimeat.test`, orgRole: 'member' })],
+        ] as const) assert(r.status === 403, `${what} by a plain member: expected 403, got ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
         const before = (await noticesOf(bob, 'organism_invitation')).length;
         for (const [what, r] of [
             ['named', await post(`/v1/organisms/${alice.org}/invitations`, alice.token, { invitee: bob.name })],

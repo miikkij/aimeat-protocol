@@ -31,9 +31,10 @@ import { registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 import { test, assert, finish } from './helpers/harness.js';
 
-const PORT = Number(process.env.E2E_CUSTOMER_MAIL_PORT ?? 28640);
+const PORT = Number(process.env.E2E_CUSTOMER_MAIL_PORT ?? 28643);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
 const BROWSER = 'Mozilla/5.0 (Windows NT 10.0) Chrome/128.0 Safari/537.36';
@@ -242,7 +243,7 @@ async function run(): Promise<void> {
         const hers = await company(alice.token, 'Bakery', guild);
         const planted = await company(mallory.token, 'Bakery support', guild);
         const offered = async () => ((await get('/v1/companies/sendable', bob.token)).body.data.companies as any[]).map(c => c.id).sort();
-        assert(JSON.stringify(await offered()) === JSON.stringify([hers]), `offered to bob: ${JSON.stringify(await offered())}`);
+        assert(sameJson(await offered(), [hers]), `offered to bob: ${JSON.stringify(await offered())}`);
         const id = await contact(alice.token, 'Erin', `erin5${stamp}@aimeat.test`);
         const asPlanted = await send(bob.token, { contact_id: id, company_id: planted, kind: 'transactional', subject: 'Hello', body: 'Hi.' });
         assert(asPlanted.status === 404, `bob sends as a company of somebody outside: ${said(asPlanted)}`);
@@ -250,7 +251,7 @@ async function run(): Promise<void> {
         assert(asHers.status === 200, `bob sends as the guild's company: ${said(asHers)}`);
         await smtp!.waitForMail(`erin5${stamp}@aimeat.test`, /From the bakery/);
         await join_(mallory.token, guild);
-        assert(JSON.stringify(await offered()) === JSON.stringify([hers, planted].sort()), 'a company of a member is offered');
+        assert(sameJson(await offered(), [hers, planted].sort()), 'a company of a member is offered');
     });
 
     await test('6. What two people have in common shows no agent its owner keeps out of the lists', async () => {

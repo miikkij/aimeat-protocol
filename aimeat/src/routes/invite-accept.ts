@@ -28,6 +28,7 @@
  *   2026-12-23 — An account made for an outsider gets its last day at once, also when the join is then refused; a
  *     lead's invitation makes an owner only while its sender is one (security review portion 37, change-prover).
  *     The sender's notice is services/invitation/sender-notice.ts's: only the person who sent it gets it.
+ *     The body is bounded by models/invite-accept-schemas.ts before it is read.
  *   2026-12-22 — Security review portion 37. A blocked person's invitation answers 403 BANNED before anything is
  *     made and opens when the block is lifted (F-eb0ff0ad33). An invitation opens while its sender may still send
  *     it (INVITE_NOT_VALID, INVITE_WAITS; F-c09f9d3c51, coherence C1), an app invitation's sender too, and the GET is never kept by a browser. One accept takes the invitation before an
@@ -106,6 +107,8 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { fromNodeMachine } from '../auth/loopback-pass.js';
 import { optionalAuth, isOwnerPrincipal } from '../auth/middleware.js';
 import { rateLimit } from '../middleware/rate-limit.js';
+import { validateBody } from '../models/schemas.js';
+import { InviteAcceptSchema } from '../models/invite-accept-schemas.js';
 import { usageLimitOptions } from '../config/usage-limits.js';
 import { validateOwnerName } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
@@ -325,7 +328,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
   }
 
   /* POST /v1/invitations/:token/accept — PUBLIC: register (or use current session) + join org + workspaces */
-  router.post('/v1/invitations/:token/accept', optionalAuth(), rateLimit(usageLimitOptions(config, 'inviteAccept')), async (req, res) => {
+  router.post('/v1/invitations/:token/accept', optionalAuth(), rateLimit(usageLimitOptions(config, 'inviteAccept')), validateBody(InviteAcceptSchema, config.nodeId), async (req, res) => {
     // The accept takes the invitation before it makes an account or a membership, and every way out
     // that did not finish gives it back: a refusal before its answer, an error here.
     const held: { use?: InvitationUse } = {};

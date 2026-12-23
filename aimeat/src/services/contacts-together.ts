@@ -25,6 +25,7 @@ import type { ConversationSummary } from '../storage/repositories/direct-message
 import { canReadWorkspace } from './workspace/access.js';
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
+import { loadOwnerAgents } from './db/owner-identity.js';
 import { listedAgents } from './catalogue/catalogue-read.js';
 import { readAvatarsOrEmpty, type AvatarView } from './agent/avatar.js';
 
@@ -148,7 +149,7 @@ export async function contactTogether(
   const owner = bare(contactGhii);
   // This person's agents only, and of them the ones the public directory lists or the owner has
   // written with: an agent its person keeps out of every list stays out of this one too.
-  const all = (await storage.getAgentsByOwner(owner)).filter(a => a.gaii.endsWith(`@${config.nodeId}`));
+  const all = (await loadOwnerAgents(storage, owner)).filter(a => a.gaii.endsWith(`@${config.nodeId}`));
   const listed = new Set(listedAgents(all).map(a => a.gaii));
   const theirs = all.filter(a => listed.has(a.gaii) || byPeer.has(a.gaii));
   const avatars = await readAvatarsOrEmpty(storage, theirs.map(a => a.gaii), logger.warn.bind(logger), 'contactTogether');
