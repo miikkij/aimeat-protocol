@@ -16,6 +16,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-fork
  * @version-history
+ *   2026-12-23 — The copy's name ends in the word for a copy in its owner's language.
  *   2026-10-25 — An outsider's fork carries neither the source owner's named reviewer, its log nor
  *     the legal pages; the owner's own fork keeps them (secaudit2026oct22).
  *   2026-10-12 — The two paid apps (Phase 3 and the MCP fork phase) are published with toll_morsels
@@ -230,6 +231,7 @@ await test('The fork\'s manifest records forkedFrom provenance', async () => {
     assert(fork.manifest?.forkedFrom?.owner === ownerAName && fork.manifest?.forkedFrom?.filename === SRC_FILE,
         `manifest.forkedFrom points at the source, got ${JSON.stringify(fork.manifest?.forkedFrom)}`);
     assert(fork.forkable === false, 'the outsider fork is itself not forkable by default');
+    assert(String(fork.manifest?.name).endsWith(' (copy)'), `an account with no language gets the English word, got ${fork.manifest?.name}`);
 });
 
 await test('Forking to a filename the caller already owns is rejected (409)', async () => {
@@ -383,13 +385,16 @@ await test('GET /lineage returns the tree (self + descendants, counts)', async (
 const ownerCName = `forkownc${Date.now() % 100000}`;
 let cToken = '';
 await test('A grandchild fork appears in the ANCESTOR lineage (2 levels deep)', async () => {
-    cToken = (await registerOwner(BASE, ownerCName)).token;
+    cToken = (await registerOwner(BASE, ownerCName, { body: { locale: 'fi' } })).token;
     const open = await json(`/v1/apps/b-fork.html`, bAuthed({ method: 'PATCH', body: JSON.stringify({ forkable: true }) }));
     assert(open.status === 200, `owner B enabling fork on b-fork status ${open.status}`);
     const fork = await json(`/v1/apps/${ownerBName}/b-fork.html/fork`, {
         method: 'POST', headers: { Authorization: `Bearer ${cToken}` }, body: JSON.stringify({ new_filename: 'c-grandfork.html' }),
     });
     assert(fork.status === 201, `owner C fork of b-fork status ${fork.status}: ${JSON.stringify(fork.body)}`);
+    const own = await json('/v1/apps?limit=200', { headers: { Authorization: `Bearer ${cToken}` } });
+    const named = (own.body.data?.apps ?? []).find((a: any) => a.filename === 'c-grandfork.html' && a.owner === ownerCName);
+    assert(String(named?.manifest?.name).endsWith(' (kopio)'), `a Finnish account gets the Finnish word, got ${named?.manifest?.name}`);
     const { body } = await json(`/v1/apps/${ownerAName}/${SRC_FILE}/lineage`);
     const gNode = (body.data.nodes ?? []).find((n: any) => n.id === `${ownerCName}/c-grandfork.html`);
     assert(!!gNode, 'grandchild present in the root app lineage');

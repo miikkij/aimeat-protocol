@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-23 — forkApp names the new app "<name> (copy)" in its owner's language; it said "(fork)"
+ *     to everyone.
  *   2026-12-17 — forkApp takes its exposure from publish-gate.ts firstStoreExposure and stores the
  *     access code the label's audience cap adds (C2); publishAppDraft deletes only the draft it
  *     published (F-7d50e9f90f). Secaudit 2026-12, portion 24.
@@ -124,11 +126,13 @@ import type {
 import { parseGAII, localAccountName } from '../../utils/gaii.js';
 import { resolveAppTarget, type AppDevAct } from './dev-grant.js';
 import { logger } from '../../utils/logger.js';
+import { toLocale, type Locale } from '../../i18n.js';
 import { emitChange, emitAppChange } from '../event-bus.js';
 import { isAnnounceable, recordAppActivity } from './announce.js';
 import { appQuotaRefusal } from '../install/quotas.js';
 import { lintAppAiDisclosure } from './ai-posture.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
+import { displayPrefsFor } from '../display-prefs.js';
 import { publishApp, type PublishAppRefusal, type PublishAppResult } from './publish.js';
 import { decideBundledCrews } from './bundled-crews.js';
 import { mintProvenance, type DeclaredProvenance } from '../ai/provenance.js';
@@ -512,6 +516,9 @@ async function forkProvenance(
   return copy.id;
 }
 
+/** The word after a copied app's name, by the language of the account that made the copy. */
+const COPY_WORD: Record<Locale, string> = { en: 'copy', fi: 'kopio', es: 'copia' };
+
 export async function forkApp(
   storage: Storage, config: AimeatConfig, input: ForkAppInput,
 ): Promise<ForkedApp | PublishAppRefusal> {
@@ -551,9 +558,10 @@ export async function forkApp(
   if (overQuota) return { refusal: overQuota };
 
   const now = new Date().toISOString();
+  const language = toLocale((await displayPrefsFor(storage, callerOwner)).locale ?? undefined);
   const forkedManifest: AppManifest = {
     ...source.manifest,
-    name: `${source.manifest.name || appDisplayName(sourceFilename)} (fork)`,
+    name: `${source.manifest.name || appDisplayName(sourceFilename)} (${COPY_WORD[language]})`,
     authorDisplay: callerOwner,
     // A fork starts as its own independent app with no pacing amount and no licence terms; the forker
     // sets their own copy's toll_morsels later. Record its origin.

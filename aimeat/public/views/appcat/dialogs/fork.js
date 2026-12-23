@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description Fork an app, or one of its versions, into the signed-in person's catalogue (features
  *   F128, F204). The old page asked for the new filename with the browser's own prompt(); here it is
- *   a small dialog with the same words ("Fork this app into your catalogue. New filename:"), the same
- *   default ("{name}-fork.html") and the same rule for the name. The node copies the bytes and records
+ *   a small dialog with the same words ("Copy this app into your catalogue. New filename:") and the
+ *   same rule for the name; it proposes "{name}-copy.html". The node copies the bytes and records
  *   where they came from. Signed out it does not open: the notice asks the person to sign in.
  *   Opened from the versions dialog it goes back there when it is done or cancelled, with
- *   "✔ Forked to "{name}"" in that dialog's status line; opened anywhere else the result is a notice.
+ *   "✔ Copied to "{name}"" in that dialog's status line; opened anywhere else the result is a notice.
  *   A refusal (a name already taken, an app its owner has not opened for forking) stays in this
  *   dialog's status line so the name can be changed and tried again.
  *   Another person's app behind an access code needs that code to be forked: the dialog asks for it
@@ -21,6 +21,7 @@
  *   and the viewer is neither its owner nor the operator); back (optional { name, props }: the dialog
  *   to reopen afterwards, which receives `status`); onDone (optional: called after a fork).
  * @version-history
+ *   2026-12-23 — The proposed filename says copy, as the button does.
  *   v1.1.0 — 2026-11-15 — The access code field: POST .../fork asks another person for the code of
  *     an app behind one (E2E audit M093), and the dialog had no field for it.
  *   v1.0.0 — 2026-09-27 — Initial (appcat, dialogs builder 2), from the old detail.js forkVersion.
@@ -43,7 +44,7 @@ const html = htm.bind(h);
 
 export default function ForkDialog({ owner, filename, version, needsCode, back, onDone, close }) {
   const signedIn = !!getSession();
-  const [name, setName] = useState((String(filename || 'app').replace(/\.html?$/i, '')) + '-fork.html');
+  const [name, setName] = useState((String(filename || 'app').replace(/\.html?$/i, '')) + '-copy.html');
   const [bad, setBad] = useState(false);
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
