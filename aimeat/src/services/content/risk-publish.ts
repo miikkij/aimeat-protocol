@@ -31,6 +31,9 @@
  * @structure DraftPublish · PublishedCheck · PublishedRisk · publishRiskEntries · checkPublished
  * @usage const risk = await publishRiskEntries(deps, [publish]); await risk.write(() => store()); checkPublished(deps, subject, risk.checks.get(subject.key), writer);
  * @version-history
+ *   v1.0.3 — 2026-12-24 — When the entries cannot be stored, the published words are checked at the point their
+ *     draft came by, with its writer: they were checked as words from outside, which a workspace that holds
+ *     shared writes only marks (security review portion 41).
  *   v1.0.2 — 2026-12-24 — `write` confirms the entries after the words are stored: another publish of the same
  *     draft that failed had taken the entry back (security review portion 41).
  *   v1.0.1 — 2026-12-23 — A release of earlier words of the draft does not decide on its new ones; a publish
@@ -48,7 +51,7 @@ import { changeEntries, memoryIdOf, updateRiskRecord } from './risk-holder.js';
 import { contentRiskAfterWrite, contentRiskWaiting, type ArrivedAt } from './risk-intake.js';
 import { detectRiskRules } from './risk-rules.js';
 import { workspaceRiskKey } from './risk-keys.js';
-import { homeOf, type RiskSubject } from './risk-store.js';
+import { getRiskMarks, homeOf, type RiskSubject } from './risk-store.js';
 import { riskTextOf } from './risk-text.js';
 import type { RiskAccepted, RiskMarks } from './risk-types.js';
 
@@ -122,6 +125,21 @@ function published(draft: RiskMarks, p: DraftPublish, before: RiskMarks | null):
 }
 
 /**
+ * How the published words are checked when the draft's entry did not go along: at the point the draft came
+ * by, with its writer, so the workspace's rule holds what it held. Undefined: the draft has no entry.
+ */
+async function originOf(deps: Deps, p: DraftPublish): Promise<ArrivedAt | undefined> {
+  try {
+    const entry = await getRiskMarks(deps, { kind: 'memory', owner: p.draft.owner, key: p.draft.key });
+    if (!entry) return undefined;
+    return entry.point === 'shared-write' ? { point: 'shared-write', writer: entry.writtenBy ?? p.draft.owner } : { point: 'intake' };
+  } catch (e) {
+    logger.warn('contentrisk: a draft\'s entry was not read; its published words are checked as words from outside', { error: String((e as Error)?.message ?? e) });
+    return { point: 'intake' };
+  }
+}
+
+/**
  * Give each published record what was decided on its draft. Called when the publish is past every refusal
  * and before it writes. `checks` says by the published record's key how checkPublished marks it; a record
  * that is not in it is a shared write of the draft's author. Never throws.
@@ -175,10 +193,13 @@ export async function publishRiskEntries(deps: Deps, publishes: readonly DraftPu
     for (const key of decided) checks.set(key, 'decided');
   } catch (e) {
     // The draft can be held, and its publisher can be an approver, whose own write is not checked: the
-    // published words are checked as words from outside.
+    // published words are checked as the draft was.
     logger.warn('contentrisk: what was decided on a draft did not go to its published record; the record is checked as new', { drafts: publishes.length, error: String((e as Error)?.message ?? e) });
     given.clear();
-    for (const p of publishes) checks.set(p.latest.key, { point: 'intake' });
+    for (const p of publishes) {
+      const origin = checks.get(p.latest.key) ?? await originOf(deps, p);
+      if (origin) checks.set(p.latest.key, origin);
+    }
   }
   return { checks, write };
 }

@@ -31,6 +31,8 @@
  *   entryOfWords · changeEntries · HolderChange · carryRiskEntries · copyRiskEntry · binGoneRiskEntries
  * @usage await bindOld(storage, items, [key]); const entry = items[memoryIdOf(holder, key)];
  * @version-history
+ *   2026-12-24 — updateRiskRecord waits a random moment between more attempts: a workspace has one risk record,
+ *     and ten publishes at once made some of them give up (security review portion 41).
  *   2026-12-23 — changeEntries is exported, for risk-publish.ts (security review portion 41).
  *   v1.1.0 — 2026-12-23 — A release goes to another holder's record only with the released words; an entry of
  *     a record that was just restored goes along with the record; an entry from before is put under every
@@ -96,12 +98,15 @@ function storedForm(items: Items): Items {
   }));
 }
 
+/** One record holds the marks of a whole workspace, so writers meet: 30 attempts, some seconds at most. */
+const BUSY = { attempts: 30, waitMs: 8 };
+
 /** Change the entries of one risk record, on the version that was read. `change` answers whether it changed any. */
 export async function updateRiskRecord(
   storage: Storage, owner: string, key: string, change: (items: Items) => boolean | Promise<boolean>,
 ): Promise<void> {
   await updateRecord(storage, owner, key, readRisk,
-    async (cur) => (await change(cur.items) ? { v: 1 as const, items: storedForm(cur.items) } : UNCHANGED), { tag: 'contentrisk', visibility: 'private' });
+    async (cur) => (await change(cur.items) ? { v: 1 as const, items: storedForm(cur.items) } : UNCHANGED), { tag: 'contentrisk', visibility: 'private', busy: BUSY });
 }
 
 /** Every stored record at these keys, whoever holds it. */

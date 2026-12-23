@@ -13,6 +13,8 @@
  * @usage await updateRecord(storage, 'package-entitlements', key, parse, cur => ({ ...cur, n: 1 }), { tag: 'x' });
  *   await updateMemoryRecord(storage, owner, key, rec => rec ? { tags: [...rec.tags, 't'] } : UNCHANGED);
  * @version-history
+ *   2026-12-24 — `opts.busy`: more attempts with a random wait between them, for a record that many requests
+ *     write at the same moment (security review portion 41).
  *   2026-12-16 — A change of updateMemoryRecord may set `trackable`, for a record that keeps its
  *     history (an app's config values; security review portion 23, F-b9802553ae).
  *   2026-11-04 — No plain setMemory when the storage lacks setMemoryIfVersion or createMemoryIfAbsent:
@@ -31,6 +33,9 @@ import type { Storage, MemoryRecord } from '../storage/interface.js';
 
 export const CAS_ATTEMPTS = 10;
 
+/** A wait of a random part of `most` milliseconds, so writers that met do not meet again. */
+const randomWait = (most: number): Promise<void> => new Promise((r) => { setTimeout(r, Math.random() * most); });
+
 /** What a `mutate` answers to write nothing. */
 export const UNCHANGED = Symbol('unchanged');
 
@@ -48,9 +53,14 @@ export async function updateRecord<T>(
     visibility?: MemoryRecord['visibility'] | ((stored: MemoryRecord | null) => MemoryRecord['visibility']);
     /** The tags to write in place of `[tag]`, or a function of the stored record (null when absent). */
     tags?: string[] | ((stored: MemoryRecord | null) => string[]);
+    /** A record many requests write at once: the attempts, and the longest wait after the first conflict in
+     *  milliseconds, which grows by itself after each one. Without it: CAS_ATTEMPTS attempts and no wait. */
+    busy?: { attempts: number; waitMs: number };
   },
 ): Promise<T> {
-  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+  const attempts = opts.busy?.attempts ?? CAS_ATTEMPTS;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt && opts.busy) await randomWait(opts.busy.waitMs * attempt);
     const rec = await storage.getMemory(owner, key);
     const cur = parse(rec?.value);
     const next = await mutate(cur);
@@ -68,7 +78,7 @@ export async function updateRecord<T>(
       if (await storage.setMemoryIfVersion(record, rec.version)) return next;
     }
   }
-  throw new Error(`${owner} ${key} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
+  throw new Error(`${owner} ${key} changed under every one of ${attempts} attempts; try again`);
 }
 
 /** What a `change` of updateMemoryRecord answers: the fields this write sets. */

@@ -283,6 +283,42 @@ describe('alice writes over a record of a batch before the batch asks', () => {
   });
 });
 
+describe('held drafts of carol, shared writes held and intake at the default', () => {
+  const heldDraft = async (id: string): Promise<void> => {
+    await m.w.publish('alice', id, CLEAN);
+    await m.w.put(CAROL, `${ROOT}.shared.notes.${id}.draft`, W1);
+    await markText(m.w.deps, { subject: at(CAROL, `${ROOT}.shared.notes.${id}.draft`), text: riskTextOf(W1), point: 'shared-write', writer: CAROL });
+  };
+  beforeEach(async () => { await m.w.workspaceRisk({ on_shared_write: 'hold' }); });
+
+  it('twelve published at the same moment are all held', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `p${i}`);
+    for (const id of ids) await heldDraft(id);
+    const out = await Promise.all(ids.map((id) => gate().publishDraft(ORG, WS, 'shared.notes', id, ALICE)));
+    expect(out.every((o) => o.ok)).toBe(true);
+    await m.settled();
+    const free: string[] = [];
+    for (const id of ids) if (!await m.held(ALICE, 'bob', `${ROOT}.shared.notes.${id}.latest`)) free.push(id);
+    expect(free).toEqual([]);
+  });
+
+  it('one whose entry could not be stored is checked as the draft was, and held', async () => {
+    await heldDraft('n1');
+    const write = m.w.storage.setMemoryIfVersion.bind(m.w.storage);
+    let refused = 0;
+    vi.spyOn(m.w.storage, 'setMemoryIfVersion').mockImplementation(async (rec, version) => {
+      if (rec.key === workspaceRiskKey(ORG, WS) && !refused++) throw new Error('storage is busy');
+      return write(rec, version);
+    });
+    expect(await publish()).toMatchObject({ ok: true });
+    expect(refused).toBeGreaterThan(0);
+    await m.settled();
+    expect(await m.held(ALICE, 'bob')).toBe(true);
+    // Its author's own AI still reads it.
+    expect(await m.held(ALICE, 'carol')).toBe(false);
+  });
+});
+
 describe('a first publish of a held draft', () => {
   it('its entry is confirmed when it was dropped before the words were stored', async () => {
     await m.w.put(ALICE, DRAFT, W1);
