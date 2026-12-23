@@ -4,6 +4,49 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-book-a-receipt-in-chat",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Book a receipt in chat",
+        "fi": "Kirjaa kuitti chatissa"
+      },
+      "body": {
+        "en": "Give your AI a photo of a receipt. It shows you the entry and its VAT, warns you if the receipt seems to be booked already, and books it when you say yes. Each of your companies has its own books, and the Profit & loss page shows its entries and receipts.",
+        "fi": "Anna tekoälyllesi kuva kuitista. Se näyttää kirjauksen ja ALV:n, varoittaa, jos sama kuitti näyttää olevan jo kirjanpidossa, ja kirjaa sen, kun hyväksyt. Jokaisella yritykselläsi on oma kirjanpito, ja Tuloslaskelma-sivu näyttää sen kirjaukset ja kuitit."
+      },
+      "summary": {
+        "en": "Give your AI a photo of a receipt, and it books it for the right company when you say yes.",
+        "fi": "Anna tekoälyllesi kuva kuitista, ja se kirjaa sen oikealle yritykselle, kun hyväksyt."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
+      "id": "2026-12-23-mark-app-errors-as-looked-at",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Mark app errors as looked at",
+        "fi": "Sovellusten virheet voi merkitä katsotuiksi"
+      },
+      "body": {
+        "en": "The operator, or their AI, marks an app's errors as looked at, and the app returns to the list only when a new error happens. Robots' errors are listed apart, and errors not seen for 30 days disappear.",
+        "fi": "Ylläpitäjä tai hänen tekoälynsä merkitsee sovelluksen virheet katsotuiksi, ja sovellus palaa listalle vasta uudesta virheestä. Robottien virheet ovat erikseen, ja 30 päivää vanhat poistuvat itsestään."
+      },
+      "summary": {
+        "en": "An app whose errors you have looked at returns to the list only when a new error happens.",
+        "fi": "Sovellus, jonka virheet olet katsonut, palaa listalle vasta uudesta virheestä."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-the-desktop-app-explains-itself-and-has-a-new-look",
       "highlight": false,
       "audience": [
