@@ -9,6 +9,8 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-23 — ai-transparency: an app asks for provenance:write to declare, and what an id attaches
+ *     without it. gen-rules: who sees the reason of an exception (security review portion 38).
  *   2026-12-22 — configure-routing: what to do about a held key, aimeat_ai_provider_key_allow (security
  *     review portion 31).
  *   2026-12-22 — aimeat-ai-model-policy: a list for single apps or agents that a change leaves out stays, and
@@ -124,6 +126,15 @@ hold it, the call is refused, and the refusal carries the address where your per
 one press: give them that address in their own words and repeat the call when they have allowed it.
 Or omit the block and the node records what it observed instead. Recording is never
 gated — only asserting is.
+
+**An app you build asks for it too.** An app that sends \`ai_provenance\` or calls
+\`POST /v1/provenance\` names \`provenance:write\` in its \`aimeat-scopes\`; without it the write is
+refused. An app that only stores the answer of its own AI call needs nothing: it sends the call's
+record id as \`ai_provenance_id\`, also after the text was edited.
+
+A record that says a person reviewed something goes with that text. Attached by
+\`ai_provenance_id\` to other text without \`provenance:write\`, it is left out: the write goes in and
+the answer says \`recorded: false\`.
 
 ## \`level\` — how much of the content a model made
 
@@ -451,7 +462,9 @@ The applied change leaves a line on the owner's account events (\`ai_settings_ch
 who applied it.
 \`gen_rules\` is \`{ rules?: { "people-artistic": true | false | null }, exceptions?: [{ rule, app:
 "<owner>/<app>" (or an ecosystem app's "eco:<name>") | agent: "<name>", reason }] }\`; \`null\` gives the choice back to the node,
-and a given \`exceptions\` replaces the list. The owner also switches them on the AI models page.
+and a given \`exceptions\` replaces the list. The reason of an exception stays in the owner's own view:
+a public record shows that the rule was lifted, never why. The owner also switches them on the AI
+models page.
 
 ## Refusals
 

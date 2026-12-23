@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:4a416763912615e1f91e06bd"
+      "digest": "sha256:09b0842c75a861876bef8f61"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-23",
@@ -327,7 +327,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:dc6250053a42a95f766e00d8"
+      "digest": "sha256:6b9e0dd3a26b43290353adab"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-23",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:914811d71a02102771952414"
+      "digest": "sha256:88ec6821e3b8b42eaa10408b"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-22",
@@ -1019,16 +1019,16 @@
       "aimeat/src/services/knowledge/organism-contribute.ts": "c02d4fd6f36a3699",
       "aimeat/src/services/knowledge/overview.ts": "d69a09b67c4efbab",
       "aimeat/src/services/knowledge/package-copy.ts": "8c214cdbb1b99f64",
-      "aimeat/src/services/knowledge/package-entry.ts": "f905a62fc6b0c5f4",
-      "aimeat/src/services/knowledge/package-import.ts": "c585e3ef02995979",
+      "aimeat/src/services/knowledge/package-entry.ts": "56fccfbfe378df77",
+      "aimeat/src/services/knowledge/package-import.ts": "69740269670a5f98",
       "aimeat/src/services/knowledge/package-links.ts": "5a87a3b7dcd501e0",
       "aimeat/src/services/knowledge/package-read.ts": "4f9cae89a676470a",
-      "aimeat/src/services/knowledge/package-write.ts": "e2108bfef60b3987",
+      "aimeat/src/services/knowledge/package-write.ts": "7eef58d06e63f777",
       "aimeat/src/services/knowledge/publish-ask.ts": "1b743e7f5fc92eee",
       "aimeat/src/services/knowledge/restrict-audience-keep.ts": "a02ed75567223728",
       "aimeat/src/services/knowledge/review-reach.ts": "9f91f2540d55f3a9",
       "aimeat/src/services/knowledge/shared.ts": "0b3433f142b984b4",
-      "aimeat/src/services/knowledge/sharing.ts": "7da4c82be42b3ebb",
+      "aimeat/src/services/knowledge/sharing.ts": "88356408359d5cf2",
       "aimeat/src/services/living/author-prompt.ts": "bff6c29be56cd5fc",
       "aimeat/src/services/living/author.ts": "5b762b1d6a7c7009",
       "aimeat/src/services/living/config-publish.ts": "b4d529f25f59438c",
@@ -1308,7 +1308,7 @@
       "aimeat/src/routes/sitemaps.ts": "de1f64880faaab28",
       "aimeat/src/routes/site.ts": "0d1ad0b3e4ec8e2e",
       "aimeat/src/routes/site-layout.ts": "4c36c62c38626493",
-      "aimeat/src/routes/portfolio.ts": "03f972de922c4f0f",
+      "aimeat/src/routes/portfolio.ts": "adf768f401a34fe6",
       "aimeat/src/routes/markdown-mirrors.ts": "7f3e3fbe90805fbb",
       "aimeat/src/services/seo/seo-status.ts": "31c67c6cbb386bc7",
       "aimeat/src/services/site/template-languages.ts": "c914cf3fc48b3761",
@@ -1332,8 +1332,8 @@
       "aimeat/src/tool-catalog/definitions/compliance.ts": "4d27e05c341c8ef7",
       "aimeat/src/services/owner-export/export-sections.ts": "3e39777ebb37c30f",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
-      "aimeat/src/routes/ai-provenance.ts": "38c605b31b6a27b4",
-      "aimeat/src/routes/ai-transparency.ts": "505b353fa8c93cf4",
+      "aimeat/src/routes/ai-provenance.ts": "cfc347135df1706e",
+      "aimeat/src/routes/ai-transparency.ts": "6a18362d82537cd9",
       "aimeat/src/routes/compliance.ts": "0f15d7691dc6f882",
       "aimeat/src/routes/compliance-agreements.ts": "44e63b33a2ffcddb",
       "aimeat/src/services/data-intermediation/art12.ts": "2b2b07aa7dde87b1",
@@ -1342,7 +1342,7 @@
       "aimeat/src/services/data-intermediation/gate.ts": "97bfb1db34a5d11d",
       "aimeat/src/services/data-intermediation/report.ts": "754a2e4ce043af80",
       "aimeat/src/services/provenance-embed/archive.ts": "bc12ec06f7e8b96c",
-      "aimeat/src/services/provenance-embed/index.ts": "a4ddd998a02d9981",
+      "aimeat/src/services/provenance-embed/index.ts": "a52a112d60ac1f4b",
       "aimeat/src/services/provenance-embed/pdf.ts": "e615e1f43f1a73e6",
       "aimeat/src/services/provenance-embed/raster.ts": "9aabd55b9415d622",
       "aimeat/src/services/provenance-embed/xmp.ts": "ec291a5107874f01"

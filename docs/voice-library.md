@@ -167,8 +167,9 @@ The built-in adapters use the authenticated session and refresh once on 401. Eve
 the existing daily and application budgets. OpenRouter TTS uses its catalogue's per-character price
 for preflight and fallback accounting, then the generation endpoint's actual cost when available.
 cost_exact distinguishes an actual cost from an estimate; cost_known is false for a custom speech
-provider with neither price nor usage information. Such a provider's speech cost cannot be used to
-enforce a monetary ceiling. A cancellation can still incur a provider charge.
+provider with neither price nor usage information. On a paid key such a call is recorded at the amount
+it held while it ran, an estimate, and that amount counts in the budgets; a server that needs no key
+costs 0. A cancellation can still incur a provider charge.
 
 ### Agent access
 

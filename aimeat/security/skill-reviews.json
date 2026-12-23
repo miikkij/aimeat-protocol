@@ -414,7 +414,7 @@
       "digest": "sha256:58c741207a94d96fae8c7528"
     },
     "node:ai-transparency": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/ai/provenance-input.ts",
         "aimeat/src/services/ai/provenance.ts"
@@ -488,7 +488,7 @@
         "aimeat/src/routes/ai-gen-rules.ts",
         "aimeat/src/services/ai/image.ts"
       ],
-      "digest": "sha256:381b5a00fc2293f2538ea14a"
+      "digest": "sha256:f78fb248c555897ac8f61062"
     },
     "node:aimeat-app-payments": {
       "reviewedOn": "2026-12-23",
@@ -1208,7 +1208,7 @@
       "aimeat/src/services/ai/gen-rules.ts": "c82374fa9bd8b6ec",
       "aimeat/src/services/ai/gen-rules-store.ts": "d67b59c149a13936",
       "aimeat/src/routes/ai-gen-rules.ts": "8b427c04b5689afc",
-      "aimeat/src/services/ai/image.ts": "fd4c2b25cded89ff"
+      "aimeat/src/services/ai/image.ts": "a8976027f611a1d1"
     },
     "node:aimeat-receivers": {
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",

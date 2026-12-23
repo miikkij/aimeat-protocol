@@ -54,6 +54,11 @@ readable on this node right now*. Visibility follows the content, so a record st
 anonymously the moment the thing it describes stops being public. An empty answer is therefore never
 an acquittal. **Absence means unstated, never "a human wrote it".**
 
+**The answer lists what the node saw before what somebody declared.** A record of an AI call the node
+watched comes first, then the newest declarations, and one account's records do not fill the page. The
+answer says how many records there are (`total`) and whether some are left out (`truncated`). A copy of
+public content on this node keeps what its source says and names the source's record.
+
 **And the hash only helps where the node served you the bytes it hashed.** For a memory record, the
 value you receive is the value that was hashed, and the lookup works. For a document the node
 re-serialises on the way out (a knowledge-package manifest, for instance), you cannot reconstruct

@@ -1947,6 +1947,20 @@ components:
         Omitting the block is not an error. For an AGENT or ECOSYSTEM principal the node then stamps
         a record itself (`stampedBy: node`) — silence from a non-human writer must not read as "a
         human wrote it" — while an OWNER principal is never stamped.
+
+
+        WHO MAY DECLARE. The person in person always may. An app, an agent and an ecosystem app need
+        `provenance:write`; without it the write is refused 403 SCOPE_DENIED and nothing is stored.
+        An app that omits the block writes in its person's account, and the content then has no
+        statement (unstated).
+
+
+        `ai_provenance_id` beside the block attaches a record that exists. It has to be a record of
+        the caller's own account. Without `provenance:write` an app or an agent attaches the record of
+        an AI call the node watched in its own or its person's name, on the answer as it came or
+        edited, and any record whose content hash is the hash of the very content written. Any other
+        record is left out: the write goes in, and the answer's `ai_provenance` says
+        `recorded: false` with the reason.
       required: [level]
       properties:
         level:
@@ -1994,9 +2008,11 @@ components:
             The model that produced it, as the provider names it. When the declarer made it, this is
             its own model id. Without it the record says only who served the model, never which one,
             and an app publish answers with the `provenance-without-model` hint.
+          maxLength: 400
           example: anthropic/claude-opus-5
         provider:
           type: string
+          maxLength: 400
           description: >
             Who SERVED the model, when that is not obvious from its name. Worth stating whenever the
             declarer routes through an intermediary: "which model" and "who ran it" are different
@@ -2017,9 +2033,9 @@ components:
                 description: >-
                   http or https ONLY, checked when the request arrives. A declaration with any other scheme
                   is refused with a validation error rather than minted.
-              title: { type: string }
+              title: { type: string, maxLength: 400 }
               retrieved_at: { type: string, format: date-time }
-              role: { type: string, description: "How it was used, e.g. 'primary' or 'background'." }
+              role: { type: string, maxLength: 400, description: "How it was used, e.g. 'primary' or 'background'." }
         notes:
           type: string
           maxLength: 1000
@@ -13187,8 +13203,10 @@ paths:
         write tools, and POST /v1/provenance. Recording what the node OBSERVED needs no permission
         at all and happens whether anyone asks or not; what an owner grants here is the ability to
         state that a person wrote or reviewed something, which is exactly the claim that decides
-        whether a visible AI label is owed. An app without it can still write; its writes are simply
-        recorded as the node saw them.
+        whether a visible AI label is owed. An app asks for it in its `aimeat-scopes` when it sends
+        `ai_provenance` or calls POST /v1/provenance. An app without it can still write, and can attach
+        the record of its own AI call by `ai_provenance_id`; what it writes without a statement is
+        stored without one, which reads as unstated.
       tags:
         - App Grants
       responses:
@@ -20641,6 +20659,11 @@ paths:
         scope and day); the change itself is the line `ai_standing_changed`. A scope the node does not let
         stand answers 400 with STANDING_OFF, STANDING_WORD_NOT_GIVEN, STANDING_MONEY_OFF,
         STANDING_DELETE_OFF or STANDING_OVER_CEILING and `details.scope`, before anything is written.
+        The answer is the setting with `added`, `removed`, `agents_changed` (how many agents' lists
+        changed) and `agents_failed` (the names of the agents whose list could not be written: the next
+        save and the next start of the node try them again). When the operator stops letting a scope
+        stand, it leaves the agents that got it from this setting at once, stays in the setting with
+        `allowed` false, and goes back to those agents when the node lets it stand again.
         The account holder in person only: an agent or an app can never change it.
       tags: [Identity]
       security:
@@ -27093,7 +27116,9 @@ paths:
         '200':
           description: >
             data.models [{ ref, type, id, name, caps, limits, price, status, retires_at?, sources }],
-            data.total, data.truncated, data.snapshot, data.refreshed_at. `limits` has `context` and
+            data.total, data.truncated, data.snapshot, data.refreshed_at. `ref` is what a call or a
+            policy names; a model of a type no provider has (deepseek) has no `ref` and says in
+            `reached_as` which provider type reaches it (openai-compatible). `limits` has `context` and
             `output` in tokens when a source gives them; an image model's row also has `limits.prompt`
             { chars, basis: documented | default, source, url?, checked_at? }: the longest prompt in
             characters the model takes, read from the model maker's API documentation, or the node
@@ -29291,7 +29316,7 @@ paths:
                             type: object
                             properties:
                               cost_usd: { type: number }
-                              cost_exact: { type: boolean, description: false when the provider reported no cost; never estimated }
+                              cost_exact: { type: boolean, description: "false when the provider reported no cost: cost_usd is then the catalogue's price, or on a paid key without one the amount the call held as an estimate" }
                           budget:
                             type: object
                             properties:
@@ -29455,7 +29480,8 @@ paths:
         unknown voice) is 422 PROVIDER_REJECTED with details.provider_status, provider_message and, for
         mp3, a hint to ask for pcm: the same call fails again. OpenRouter cost uses the generation
         endpoint, falling back to its per-character catalogue estimate. Custom providers without pricing
-        return cost_known false. Cancellation may be billed.
+        return cost_known false; on a paid key cost_usd is then the amount the call held, as an
+        estimate, and it counts in the budgets. Cancellation may be billed.
         With json=1, stores the completed audio privately in the calling principal's storage namespace
         and returns storage_key, fetch_url, mime_type (the provider's), size_bytes, audio and done
         metadata in a JSON envelope. The file persists until deleted; download requires storage:read
@@ -29636,9 +29662,10 @@ paths:
                               cost_usd:
                                 type: number
                                 description: >
-                                  The provider's reported charge. 0 with cost_exact false when the
-                                  provider reports none — no estimate is derived from duration,
-                                  because audio pricing units differ between providers.
+                                  The provider's reported charge. When it reports none, cost_exact is
+                                  false and this is the catalogue's price for the recording, or on a
+                                  paid key without one the amount the call held, as an estimate. 0 on
+                                  a server that needs no key.
                               cost_exact: { type: boolean }
                           budget:
                             type: object
@@ -29794,6 +29821,12 @@ paths:
         a CBZ has every page marked and `AIMEAT-provenance.xmp` beside them. A signed C2PA manifest is
         not written: it needs a signing certificate. A record must be the caller's account's own or
         resolvable by anyone; any other id is 404 and nothing is written.
+
+        The marked copy is stored as an upload of it would be: `output_key` meets the storage route's
+        own checks, and with the node's publish gate on, an app's or an agent's copy of a public file is
+        stored without public visibility and the answer has `publish_request`. The copy has a provenance
+        record of its own, `ai_provenance_id`, which states the strongest level of the records named and
+        lists them in `derivedFrom`.
       tags: [AI]
       security:
         - BearerAuth: []
@@ -29830,6 +29863,13 @@ paths:
                           digital_source_type: { type: string }
                           records: { type: integer }
                           pages: { type: integer }
+                          ai_provenance_id: { type: string, description: The marked copy's own provenance record. }
+                          publish_request:
+                            type: object
+                            additionalProperties: true
+                            description: >-
+                              The request that waits for the owner's answer. Present when the publish gate
+                              kept the copy from public; `visibility` is what it is stored with until then.
         '400':
           description: INVALID_BODY
         '403':
@@ -29858,6 +29898,13 @@ paths:
         resolved inside the caller's namespace, so there is no request shape that names another
         owner's record. Supply `content` (hashed server-side) or a pre-computed `contentHash` - a
         record about no particular bytes cannot be looked up later.
+
+        Attaching changes the memory record, so with `attachToMemoryKey` the call also needs
+        `memory:write` and answers what an ordinary write of the key answers: an app does not attach to
+        a reserved key, and an archived record takes nothing. From an app or an agent the statement must
+        be about what the key holds: `content` that is not the stored value, or a `contentHash` that is
+        not its hash, is 400 PROVENANCE_HASH_MISMATCH. The person in person is not asked. A refused
+        call leaves no record behind.
       tags: [AI Transparency]
       security:
         - BearerAuth: []
@@ -29914,7 +29961,9 @@ paths:
                 generatedAt:
                   type: string
                   format: date-time
-                  description: When the content was generated. Defaults to now.
+                  description: >-
+                    When the content was generated. Defaults to now. A time later than now (with a small
+                    margin for a clock that runs fast) is refused with 400 INVALID_BODY.
                 generator:
                   type: object
                   properties:
@@ -29968,13 +30017,31 @@ paths:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
         '400':
-          $ref: '#/components/responses/AimeatError'
+          description: >-
+            INVALID_BODY (the field is named in `details.violations`), or PROVENANCE_HASH_MISMATCH.
+            Nothing is recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '401':
           $ref: '#/components/responses/AimeatError'
         '403':
-          $ref: '#/components/responses/AimeatError'
+          description: >-
+            SCOPE_DENIED (`provenance:write`, and `memory:write` with `attachToMemoryKey`), or with
+            `attachToMemoryKey` what a write of the key answers: RESERVED_KEY, SECRET_RECORD,
+            DATA_AREA_DENIED or FORBIDDEN.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '404':
           $ref: '#/components/responses/AimeatError'
+        '409':
+          description: >-
+            With `attachToMemoryKey`: ARCHIVED, or VERSION_CONFLICT when the record is being written at
+            the same time. Nothing was attached.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
 
   /v1/provenance/{id}:
     get:
@@ -29987,7 +30054,13 @@ paths:
         too) or a published, unparked, unhidden, code-free app. Publish the content and the record
         resolves; make it private again and this returns to the identical 404, with nothing to
         remember to do. There is no stored visibility flag on the record and no way for a caller to
-        set one. The owner can always resolve their own records.
+        set one. The person can always resolve the records of their own account; an app or an agent of
+        theirs does with `memory:read` or `provenance:write`, and an agent always reads the records it
+        made itself. Anyone else, and an app or an agent without the word, gets the 404 below.
+
+        A welcome page and a company front page count as public while they are switched on and open for
+        anyone. The reason a person gave for an exception to a generation rule is in their own view
+        only: a reader of a public record sees the rule, its version and its state.
 
         A published workspace record that an OPEN workspace share (meta.share, access `open`) serves
         to anyone counts as public too, decided by the same collectors the share routes serve with:
@@ -30040,8 +30113,16 @@ paths:
 
         "Public" is derived, not stored: a record is listed here exactly while some publicly
         readable item points at it, an open workspace share's records included (see
-        /v1/provenance/{id}). An authenticated caller additionally sees their own records; the
-        widening happens in SQL, so a third party's non-public row never enters the process.
+        /v1/provenance/{id}). The person additionally sees the records of their own account, and so does
+        an app or an agent of theirs with `memory:read` or `provenance:write`; the widening happens in
+        SQL, so a third party's non-public row never enters the process.
+
+        ORDER AND SIZE. Response `data`: `{ content_hash, count, total, truncated, records }`. At most 20
+        records are listed. Each account's first five come before anybody's further ones; inside that a
+        record the node observed comes before a declared one, and then the newest by the node's own
+        clock. `generated_at` is the declarer's word and orders nothing. `total` is how many the lookup
+        found and `truncated` says that some are not in this page, so a page that one party filled does
+        not read as the whole answer.
 
         WHICH BYTES TO HASH. A memory value that is a string: its UTF-8 bytes. Any other memory value:
         its canonical JSON, object keys sorted at every level (RFC 8785 order) and no whitespace,
@@ -33645,6 +33726,11 @@ paths:
         shape that names another owner. Response `data` is the operator report's shape plus `recent`
         (your newest records) and `unlabelled_detail` (yours that are public and unlabelled), each
         with an honest `total` beside a capped `items` list.
+
+        The newest records name private content, so an app or an agent gets that list with
+        `memory:read`. Without it `recent.items` is empty, `recent.total` is complete and
+        `recent.withheld` says what the list needs, for an agent with the address where its person
+        allows it. A row's `disclosure_required` is decided for the content as it is now.
       tags: [AI Transparency]
       security:
         - BearerAuth: []
@@ -34863,6 +34949,13 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400':
           description: The `ai_provenance` block does not validate (INVALID_PROVENANCE). Nothing settles.
+        '500':
+          description: >-
+            DELIVERY_FAILED: the delivery could not be stored. The charge is returned and the work is
+            open again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '402': { $ref: '#/components/responses/AimeatError' }
         '403':
           description: >
@@ -36126,6 +36219,10 @@ paths:
         `portfolio.config` that would make the caller's welcome page public, or a copied mail refinery
         definition, by a caller the gate asks about is stored without that change and answers 202
         with `publish_request`.
+
+        The copy says about AI what its source says: a provenance record of the copying account with the
+        source's level, model and medium, the source's record id in `derivedFrom`, stamped by the node.
+        A copy of an entry without a record has none (unstated).
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -74042,7 +74139,8 @@ paths:
         gate is asked once: an agent it asks about stores them private and gets 202 with
         `publish_request`; on a node that shows its content to signed-in accounts only they are stored
         at members with the warning PUBLIC_IS_SIGNED_IN_HERE. A package with no public entry the
-        caller may copy is 400 NOTHING_TO_CLONE.
+        caller may copy is 400 NOTHING_TO_CLONE. Each copy says about AI what its source says, as
+        POST /v1/memory/copy does; a copy of an entry without a record has none.
       tags: [Knowledge]
       security:
         - BearerAuth: []

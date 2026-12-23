@@ -245,7 +245,7 @@ another provider (\`route.attempts\`). When it is spent, calls answer QUOTA_EXHA
 UTC. The owner can also give one app a smaller daily quota (APP_QUOTA_EXHAUSTED), or allow AI only for
 apps on their list (APP_NOT_ALLOWED, and APP_ID_REQUIRED for a call without \`app_id\`). The cost in
 \`usage.cost_usd\` is what the provider reported when \`cost_exact\` is true, and the catalogue price
-otherwise; the provider's own bill is the real one.
+or an estimate otherwise; the provider's own bill is the real one.
 
 Other codes a call can answer: AI_MODEL_POLICY_EMPTY (the owner's policy and the app's \`models=\` share
 no model), AI_PROVIDER_NOT_CONFIGURED (the named model's provider type is not set up), NO_API_KEY and
