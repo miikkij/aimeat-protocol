@@ -1957,6 +1957,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/usage/usage-buffer.ts :: let :: lastWrite": {
+      "count": 1,
+      "reason": "This process's own write to the database, which its final flush waits for. A second process waits for its own (2026-12-23)."
+    },
     "src/services/usage/usage-buffer.ts :: let :: flushTimer": {
       "count": 1,
       "reason": "DEBT"
@@ -2251,6 +2255,10 @@
     },
     "src/services/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
     "src/services/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
+    "src/services/usage-watch/act-shape.ts :: let :: patterns": { "count": 1, "reason": "The path patterns of the API contract, read once from the file in the package; every process reads the same file (2026-12-23)." },
+    "src/services/usage-watch/model-assist.ts :: let :: saidUntil": { "count": 1, "reason": "The hour this process has logged as full, so its log says it once; a second process logs its own (2026-12-23)." },
+    "src/services/usage-watch/steps.ts :: let :: taking": { "count": 1, "reason": "The order this process takes its own findings' steps in, so a burst does not use up its own attempts. A second process writes beside it, and the record's version decides every write (2026-12-23)." },
+    "src/services/usage-watch/watch.ts :: let :: sweptAt": { "count": 1, "reason": "When this process last dropped the counts whose time has passed; a second process drops its own (2026-12-23)." },
     "src/services/usage-watch/findings-store.ts :: let :: bound": { "count": 1, "reason": "The storage this process writes findings to; every process binds the same at boot." },
     "src/services/usage-watch/findings-store.ts :: map :: pending": { "count": 1, "reason": "The findings this process made in the last two seconds, before they are written; a process that stops writes them first (stopFindingsFlush), one that dies loses them." },
     "src/services/usage-watch/findings-store.ts :: let :: timer": { "count": 1, "reason": "This process's findings flush timer." },

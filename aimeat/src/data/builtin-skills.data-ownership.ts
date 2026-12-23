@@ -27,6 +27,10 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-23 — Section 6: what the erasure does with document signing requests
+ *     (services/docsign/erasure.ts; security review portion 51, coherence C1).
+ *   2026-12-23 — Section 6: erasure takes the person out of the usage watch and ends its steps on them
+ *     (services/usage-watch/erasure.ts; security review portion 49, F-7f5bf55523).
  *   2026-12-23 — Section 6: the node's chat program keeps its own copy of the conversations after an erasure
  *     (services/chat/threads.ts accountChatToolCopy; security review portion 42).
  *   2026-12-22 — Section 6: erasure clears what other people gave the person's agents by name
@@ -615,7 +619,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   and their appeals go, a review they made names the pseudonym, and the public activity feed drops
   the events about their apps. A Security page entry about a workflow run record of theirs names the pseudonym and is closed.
   Every other Security page entry that names them, and the node's record of the notices its operator sent
-  them, names the pseudonym too, and a refused upload of theirs that was kept with an entry is deleted. The counts of what their AI made and what happened to it, and of what
+  them, names the pseudonym too, and a refused upload of theirs that was kept with an entry is deleted.
+  What the usage watch recorded about them names the pseudonym, and a limit it held on their account ends
+  with the account. The counts of what their AI made and what happened to it, and of what
   data of theirs passed through, go too; where an agent of theirs made a record in someone else's
   namespace or a group's workspace, that record's count stays with a pseudonym as its maker. The
   content risk marks of what they wrote into someone else's place (a message, a post, a comment, a
@@ -639,7 +645,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   change who may pull it; a purchase they made stays in the seller's sales under a pseudonym. Their
   list of the nodes that sell their packages and their package subscriptions, with the saved
   payment reference, go. The terms they sold their packages on stay for the sales made on them, with
-  a pseudonym as the author and without the support addresses they gave. A data processing agreement the operator made with
+  a pseudonym as the author and without the support addresses they gave. A document signing request
+  they or their agents made goes when nobody signed it; one that somebody signed stays as it is, with
+  the names in it, because it is the signers' evidence. A data processing agreement the operator made with
   them stays as the operator's record, without their account. One line stays in the node's list of data subject requests too: the
   account name and when the erasure was done, as the proof that it was. When they used this node's own
   chat, the program that answers in it keeps a copy of those conversations in its own store on the

@@ -100670,7 +100670,9 @@ paths:
       description: |
         Operator-only. The steps the usage watch took or proposes, newest first: mark, slow,
         block_action, block_source, stop_agent or suspend, with what each holds, why, who took it, until
-        when, and a person's review request. `auto_steps` names the steps the watch takes by itself.
+        when, and a person's review request. A proposed step that was approved and did not come to hold
+        has `problem` (`code`, `message`, `at`): why, and when. `auto_steps` names the steps the watch
+        takes by itself.
       security:
         - BearerAuth: []
       parameters:
@@ -100704,9 +100706,13 @@ paths:
         Operator-only. Without `external` the step holds at once: the operator's own decision. With
         `external: true` (a SOC tool's request) it holds at once only when its kind is one of
         usage_watch.auto_steps, and otherwise waits for the operator's approval. No step deletes
-        anything, `suspend` keeps reading and exporting open, and an operator's account is never a
-        target. The person whose account a step holds is told, unless `defer_hours` (at most 168)
-        holds the notice back.
+        anything, and an operator's account is never a target. `suspend` keeps open: reading, exporting,
+        erasing the account, signing in and out, an appeal and the review request. `block_source` keeps
+        the sign-in open: the sign-in pages and endpoints with their own rate limits, the device
+        authorization of an agent included; registering an account or an MCP client stays closed.
+        `target` is kept in the node's own form: an address or a network in its shortest form, an account
+        as alice@this-node. The person whose account a step holds is told, unless `defer_hours` (at most
+        168) holds the notice back.
       security:
         - BearerAuth: []
       requestBody:
@@ -100748,6 +100754,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            The step was not taken. STEPS_FULL: every step in the record holds, so lift one that is no
+            longer needed first. For a stop_agent that did not stop its agent, the code of that refusal
+            (such as AGENT_NOT_FOUND or UPDATE_FAILED): the step holds nothing and waits for a decision,
+            with the reason in its `problem`.
   /v1/admin/usage-watch/steps/{id}/decide:
     post:
       operationId: adminUsageWatchDecideStep
@@ -100790,7 +100802,9 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: The step is in another state
+          description: |
+            The step is in another state (CONFLICT), or an approved stop_agent did not stop its agent (the
+            code of that refusal): the step waits for a decision again, with the reason in its `problem`.
   /v1/admin/usage-watch/findings/{id}/bundle:
     get:
       operationId: adminUsageWatchBundle
