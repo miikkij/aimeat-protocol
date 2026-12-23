@@ -13,6 +13,8 @@
  *   search, the key list) is not put on the page once another agent or another search was chosen.
  * @usage cd aimeat && pnpm exec vitest run test/unit/memory-edit-current-text.test.ts
  * @version-history
+ *   v1.1.2 — 2026-12-23 — Effects run in the next turn of the event loop (preact's own option). Without a
+ *     requestAnimationFrame they ran on a 35 ms timer, 5 ms inside what settled() waits, and CI lost that race.
  *   v1.1.1 — 2026-12-23 — The last test waits for the second search's answer, not for a fixed time.
  *   v1.1.0 — 2026-12-23 — Late answers: a test can hold a request and answer it when it chooses.
  *   v1.0.0 — 2026-12-22 — Initial.
@@ -117,7 +119,8 @@ beforeEach(async () => {
     node.asked.length = 0;
     said.length = 0;
     // @ts-expect-error a browser module under public/ with no declaration file
-    const { h, render } = await import('../../public/lib/preact.mjs') as { h: (...a: unknown[]) => unknown; render: (v: unknown, at: MiniNode) => void };
+    const { h, render, options } = await import('../../public/lib/preact.mjs') as { h: (...a: unknown[]) => unknown; render: (v: unknown, at: MiniNode) => void; options: { requestAnimationFrame?: (run: () => void) => void } };
+    options.requestAnimationFrame = run => { setTimeout(run); };
     // @ts-expect-error a browser module under public/ with no declaration file
     const { default: MemoryTab } = await import('../../public/views/profile/memory-tab.js') as { default: unknown };
     page = new MiniNode('body');
