@@ -5,6 +5,7 @@
  * @description The lane count of pnpm ready's sweep follows the machine and, on PostgreSQL, the
  *   server's connection limit (scripts/lib/ready-lanes.ts).
  * @version-history
+ *   v1.2.0 — 2026-12-23 — At most 6 lanes.
  *   v1.1.0 — 2026-11-24 — The numbers measured on 12 lanes (22 a lane, 120 beside), and the limit the
  *     note asks for is held above the measured peak.
  *   v1.0.0 — 2026-11-23 — Initial.
@@ -13,21 +14,21 @@ import { describe, expect, it } from 'vitest';
 import { postgresLaneNote, postgresLanes, sweepLanes } from '../../scripts/lib/ready-lanes.js';
 
 describe('sweepLanes', () => {
-    it('takes one lane per 2.6 logical cores, from 4 to 12', () => {
-        expect(sweepLanes(32, undefined)).toBe(12);
+    it('takes one lane per 2.6 logical cores, from 4 to 6', () => {
+        expect(sweepLanes(32, undefined)).toBe(6);
         expect(sweepLanes(14, undefined)).toBe(5);
         expect(sweepLanes(8, undefined)).toBe(4);
         expect(sweepLanes(2, undefined)).toBe(4);
-        expect(sweepLanes(128, undefined)).toBe(12);
+        expect(sweepLanes(128, undefined)).toBe(6);
     });
 
     it('takes the number set by hand when it is one the runner accepts', () => {
-        expect(sweepLanes(32, '6')).toBe(6);
+        expect(sweepLanes(32, '8')).toBe(8);
         expect(sweepLanes(32, '16')).toBe(16);
-        expect(sweepLanes(32, '17')).toBe(12);
-        expect(sweepLanes(32, '0')).toBe(12);
-        expect(sweepLanes(32, 'many')).toBe(12);
-        expect(sweepLanes(32, '')).toBe(12);
+        expect(sweepLanes(32, '17')).toBe(6);
+        expect(sweepLanes(32, '0')).toBe(6);
+        expect(sweepLanes(32, 'many')).toBe(6);
+        expect(sweepLanes(32, '')).toBe(6);
     });
 });
 

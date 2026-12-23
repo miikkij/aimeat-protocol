@@ -11,9 +11,13 @@
  *   at a fifth of its processor while the run took about two hours. pnpm ready holds the machine for
  *   one run at a time (the `ready` lock, scripts/ready.ts), so the sweep takes what one run can use.
  *
- *   SQLITE. One lane per 2.6 logical cores, from 4 to 12: 12 on 32 cores, 5 on 14, 4 on 8. A lane is
+ *   SQLITE. One lane per 2.6 logical cores, from 4 to 6: 6 on 32 cores, 5 on 14, 4 on 8. A lane is
  *   a node (0.5 to 1 GB) and a suite process; the divisor leaves room for the suites that start
- *   nodes of their own.
+ *   nodes of their own. The most was 12 until 2026-12-23, when a run was the full sweep; now it is at
+ *   most fifty suites, on a machine where people and other sessions work at the same time (Jouni,
+ *   2026-12-23). `--workers=N` asks for more, up to 16, on a machine that does nothing else. Measured
+ *   that day with the same 48 suites on PostgreSQL, on 32 cores: 136 s on 12 lanes and 140 s on 6,
+ *   because the longest suite decides the end, and about 5 GB of memory taken instead of 9.
  *
  *   POSTGRESQL. The same number, held under what the server's connection limit carries: PER_LANE
  *   connections a lane, and RESERVE beside them.
@@ -38,6 +42,7 @@
  *   const lanes = sweepLanes();                      // SQLite
  *   const pg = postgresLanes(lanes, maxConnections); // PostgreSQL, maxConnections from SHOW max_connections
  * @version-history
+ *   v1.2.0 — 2026-12-23 — 6 lanes at most, not 12.
  *   v1.1.0 — 2026-11-24 — PER_LANE 22 and RESERVE 120, from a 12-lane sweep measured on a server
  *     that allows 500. They were 30 and 40, from 8 lanes on a server that stopped them at 100, and
  *     counted 400 connections for the 12 lanes that hold 232.
@@ -55,7 +60,7 @@ const PER_LANE = 22;
 const RESERVE = 120;
 /** The lanes the package scripts name, and the fewest a sweep runs on. */
 const FLOOR = 4;
-const CEILING = 12;
+const CEILING = 6;
 
 /**
  * The lanes of the SQLite sweep. `set` (pnpm ready's `--workers=N`, 1 to 16) names the number by

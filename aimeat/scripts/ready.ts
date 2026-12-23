@@ -88,7 +88,13 @@
  *   only with --full; the nightly runs everything (Jouni, 2026-11-24). A change of words only
  *   (locales, docs, comments, the prose inside strings) runs the suites that changed or quote the
  *   changed words, and none when no suite does (scripts/lib/ready-scope.ts; Jouni, 2026-11-22).
+ *
+ *   WHAT IS GREEN STAYS GREEN. A unit file runs again only when a function it ran, or a file it read,
+ *   changed since it was green on this machine, in this run or in a session's own
+ *   (scripts/lib/unit-green.ts; Jouni, 2026-12-23). --fresh and --full skip none, and CI runs them all.
  * @version-history
+ *   v3.7.0 — 2026-12-23 — Unit files green on the same code are skipped, and a refused run is continued
+ *     after an amended commit too, not only after an added one.
  *   v3.6.1 — 2026-12-23 — The header states the backend and the number of suites as they are now.
  *   v3.6.0 — 2026-12-22 — Only a refused run whose every stage ran is continued from its reds. One that
  *     stopped at the checks counted its unit tests and suites as green, and the next run skipped them.
@@ -130,12 +136,13 @@
  *   v1.0.0 — 2026-11-15 — Initial.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { releaseMachineLock, tryMachineLock, WHOLE_RUN_LOCK, WHOLE_RUN_WAIT_MS } from './lib/machine-lock.js';
 import { MAX_BATCH, runBatch } from './lib/ready-batch.js';
 import { postgresLaneNote, postgresLanes, postgresMaxConnections, sweepLanes } from './lib/ready-lanes.js';
 import { rebaseKeepingDerived, scriptRunners } from './lib/ready-derived.js';
+import { againAfterRed, writeLastRun } from './lib/ready-last-run.js';
 import { readyQueue, type QueueEntry, type ReadyQueue, type Verdict } from './lib/ready-queue.js';
 import { ensureTrain, everyStageRan, trainDeps, type RedRecord, type TrainConfig } from './lib/ready-train.js';
 
@@ -210,33 +217,6 @@ async function driveBatch(queue: ReadyQueue, mine: QueueEntry, commonDir: string
     say(`${batch}: ended after ${Math.max(1, Math.round((Date.now() - started) / 60_000))} min.`);
 }
 
-/** What a refused run of a session found red, kept under the queue's folder for its next run. */
-interface LastRun { head: string; red: RedRecord }
-const lastRunFile = (stateDir: string, session: string): string => path.join(stateDir, 'last', `${session}.json`);
-
-function writeLastRun(stateDir: string, session: string, run: LastRun | null): void {
-    const file = lastRunFile(stateDir, session);
-    if (!run) { rmSync(file, { force: true }); return; }
-    mkdirSync(path.dirname(file), { recursive: true });
-    const red = { checks: [...new Set(run.red.checks)], unit: [...new Set(run.red.unit)], suites: [...new Set(run.red.suites)], unrun: run.red.unrun };
-    writeFileSync(file, `${JSON.stringify({ head: run.head, red }, null, 2)}\n`, 'utf-8');
-}
-
-/**
- * Again after a refusal: when this session's last run was refused and HEAD only added commits on top
- * of what it tested, the files those commits changed and what was red. Otherwise null: a rebase or a
- * reset is a new start, and the whole reach runs.
- */
-function againAfterRed(stateDir: string, session: string, head: string): { onlyFiles: string[]; red: RedRecord } | null {
-    let last: LastRun;
-    try { last = JSON.parse(readFileSync(lastRunFile(stateDir, session), 'utf-8')) as LastRun; } catch { return null; } // no refused run on record
-    // A record from before 2026-12-22 does not say whether every stage ran: a new start.
-    if (!last.head || last.head === head || !everyStageRan(last.red)) return null;
-    try { git('merge-base', '--is-ancestor', last.head, head); } catch { return null; } // rebased or reset since: a new start
-    const onlyFiles = git('diff', '--name-only', last.head, head).split('\n').filter(Boolean);
-    return onlyFiles.length ? { onlyFiles, red: last.red } : null;
-}
-
 /** After its commits landed: put this worktree on main, where they now are under new ids. */
 function followMain(head: string): void {
     if (git('rev-parse', 'HEAD') !== head || git('status', '--porcelain', '--untracked-files=no')) {
@@ -277,7 +257,7 @@ async function main(): Promise<void> {
     // A tree the session's own check:fast passed on (scripts/check-fast.ts records it): the batch runs
     // only the slow checks that run skipped, not the whole set again.
     const checked = existsSync(path.join(stateDir, 'checks', `${git('rev-parse', 'HEAD^{tree}')}.json`));
-    const again = flag('--full') || flag('--fresh') ? null : againAfterRed(stateDir, session!, head);
+    const again = flag('--full') || flag('--fresh') ? null : againAfterRed({ stateDir, session: session!, head, git });
     if (again) console.log(`[ready] again after a red: ${again.onlyFiles.length} file(s) changed since, and what was red; what was green is not run again.`);
     const mine = queue.enqueue({
         session: session!, worktree: process.cwd(), sha: head,

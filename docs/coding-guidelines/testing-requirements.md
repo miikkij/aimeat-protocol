@@ -16,12 +16,16 @@ The rule itself is in [CLAUDE.md](../../CLAUDE.md), section "Gates": E2E on both
   For a change scoped to one layer (CLI only, one route, one view), say which suites you ran and why the others were not needed.
 - **The order, since 2026-11-15.** The rule is CLAUDE.md, "Git, sessions and coordination"; the code is `scripts/ready.ts`, `scripts/lib/ready-train.ts` and `scripts/lib/ready-reach.ts`.
   1. While developing, only the suites of the area the change reaches.
-  2. When the work looks done, after the last commit: `pnpm check:fast` once, with `pnpm exec vitest run --changed origin/main` beside it, and a search of the tests for every string the change rewrote. Every red line is fixed in one go, then one more run. `check:fast` skips the checks marked `slow` in `scripts/lib/check-registry.mjs`.
+  2. When the work looks done, after the last commit: `pnpm check:fast` once, with `pnpm test:changed` beside it, and a search of the tests for every string the change rewrote. Every red line is fixed in one go, then one more run. `check:fast` skips the checks marked `slow` in `scripts/lib/check-registry.mjs`.
   3. `pnpm ready` from `aimeat/`. One run at a time on the machine, for every session waiting at that moment, in `.worktrees/ready-train`. It runs every check but the CodeQL pass (only the slow ones when the session's own `check:fast` passed on the same tree, and none then for a change only under `public/` or `locales/`), the unit files the change reaches, and the E2E suites the change reaches, on PostgreSQL, and on SQLite too only for a change under `src/storage/` (or alone, on a machine without `.env.test.postgres-kysely`). Which suites:
      - code: at most fifty of the suites it reaches, the ones that use the changed code most; the rest wait for the nightly or `--full`. A suite's use is counted from the nightly's coverage map: each changed function counts one divided by the number of suites that execute it, so a suite that alone runs a changed function comes before one that runs only what every suite does. For a file the map does not know, the routes that reach it count the same way. Between equal suites a draw by the commit's tree decides, never the alphabet;
      - code that more than 30 % of the suites execute (a middleware, a sign-in step), and a change to the bootstrap, the generated types, the dependencies or the E2E runner and its helpers: three suites, with CI's guard tier following on `main` after the push. A function under `src/auth/`, `src/middleware/` or `src/storage/` that fewer suites execute runs those suites, as other code does;
      - a storage provider method file (`src/storage/providers/<p>/methods/`): the suites that reach the code calling the methods it changed;
      - words only (locales, docs, comments, prose in strings): the suites that quote the changed words, and none when no suite does.
+
+     **A unit file that is green on the same code does not run again**, in `pnpm ready` and in `pnpm test:changed` alike, a first run and a run after a red (Jouni, 2026-12-23). Every local unit run records which functions each green file ran and which repository files it read; the file runs again when one of those, the test itself, the lockfile or the vitest setup changes. A comment, a type or a function the test never called does not count. A test that starts a process is left out only on the identical tree. Both commands print how many files they left out; `pnpm ready --fresh` and `pnpm test:changed --all` leave out none, and CI runs every file after the push. The rules are in `aimeat/scripts/lib/unit-green.ts`.
+
+     The unit files with a PostgreSQL half run on PostgreSQL four at a time, each on a database of its own copied from one template (`aimeat/scripts/lib/unit-pg-databases.ts`), as `pnpm test:unit:postgres` and CI run them. The E2E suites run on at most six test nodes at once; `--workers=N` sets another number.
 
      Green, it pushes the commits to `main`; red, it says what is red and where its log is, and leaves `main` untouched. The full sweep on both backends runs nightly and with `pnpm ready --full`.
 
@@ -174,7 +178,7 @@ pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci
 
 # The finish line for a piece of work, after the last commit (Rule 1, "The order")
 pnpm check:fast
-pnpm exec vitest run --changed origin/main
+pnpm test:changed
 pnpm ready
 
 # A local picture, never the last step and never beside pnpm ready (adds the PostgreSQL legs by

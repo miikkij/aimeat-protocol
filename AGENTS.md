@@ -61,7 +61,7 @@ then one push: no step of a plan is pushed alone or waits for a run or for CI. T
 
 1. While developing, run only the suites of the area the change reaches.
 2. When it looks done: `git add` every new file, commit, then `pnpm check:fast` once with
-   `pnpm exec vitest run --changed origin/main` beside it, and search the tests for every string
+   `pnpm test:changed` beside it, and search the tests for every string
    you rewrote. Red: read every red line, fix them all, run once more.
 3. `pnpm ready` from `aimeat/`. It decides what runs, tests every waiting session's commits
    together on this machine, and pushes to `main` when green. Start it once and go on working;

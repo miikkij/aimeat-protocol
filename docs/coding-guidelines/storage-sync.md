@@ -107,7 +107,7 @@ pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci
 
 # When the work is finished, after the last commit:
 pnpm check:fast
-pnpm exec vitest run --changed origin/main
+pnpm test:changed
 pnpm ready
 ```
 

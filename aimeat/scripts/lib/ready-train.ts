@@ -38,6 +38,10 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.13.0 — 2026-12-23 — The two unit stages are one function. A unit file that a record proves green on
+ *     the same code is not run again (scripts/lib/unit-green.ts), a first run and a run after a red alike;
+ *     the PostgreSQL files run four at a time, each on its own database, and only a red one is
+ *     recorded and probed.
  *   v1.12.1 — 2026-12-23 — The second look at the PostgreSQL unit files runs only the red ones.
  *   v1.12.0 — 2026-12-23 — Fifty suites at most, not ten, ranked by how much they use the changed code and
  *     not by the alphabet (capSuites); they run on PostgreSQL, and on SQLite too only for a change under
@@ -81,8 +85,7 @@
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { flakyLine, readRunResults } from './e2e-run-results.js';
 import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
@@ -91,7 +94,9 @@ import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
 import { rankSuites } from './ready-reach.js';
 import { changedFiles, readyScope } from './ready-scope.js';
-import { emptyPgUnitDatabase, pgUnitArgs, pgUnitFilesReached, pgUnitRedFiles } from './ready-pg-unit.js';
+import { postgresUnitFiles } from './postgres-unit-files.js';
+import { PG_UNIT_WORKERS, pgUnitEnv, unitFilesReached, writeUnitFiles } from './ready-pg-unit.js';
+import { pruneGreen, selectUnproven } from './unit-green.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
 import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-ports.js';
 
@@ -383,13 +388,40 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
         };
     };
 
-    // The unit files the change reaches through their imports (vitest --changed), unless --full asked for
-    // all of them; the nightly runs every unit file (Jouni, 2026-11-24).
-    const unitStage = (passed: PassedStore | null, all: boolean): Stage => ({
-        name: 'the unit suite',
-        run: async (): Promise<StageResult> => {
-            const before = passed?.at('unit');
-            if (before) { cfg.say(`the unit suite: green on this same tree at ${before}, not run again`); return { ok: true }; }
+    /** The unit files the candidate reaches through their imports, listed once for both unit stages. */
+    let reached: { tree: string; files: string[] } | null = null;
+    const unitReach = (): string[] => {
+        const now = tree();
+        if (reached?.tree !== now) reached = { tree: now, files: unitFilesReached(aimeat, 'origin/main') };
+        return reached.files;
+    };
+
+    // The unit files the change reaches, without those a record proves green on the same code already
+    // (scripts/lib/unit-green.ts; Jouni, 2026-12-23), unless --full asked for all of them (`all`). --fresh
+    // (`passed` null) skips none. CI and the nightly run every unit file.
+    // `pg`: the ones with a PostgreSQL half, run against the batch's server, each file on a database of its
+    // own. CI's job for them runs only after the push.
+    const unitStage = (passed: PassedStore | null, o: { all?: boolean; pg?: boolean } = {}): Stage => {
+        const name = o.pg ? 'the unit files with a PostgreSQL half, on PostgreSQL' : 'the unit suite';
+        const key = o.pg ? 'pg-unit' : 'unit';
+        return { name, run: async (): Promise<StageResult> => {
+            const before = passed?.at(key);
+            if (before) { cfg.say(`${name}: green on this same tree at ${before}, not run again`); return { ok: true }; }
+            const env: Record<string, string> = o.pg ? { ...pgUnitEnv(pgAccountOf(aimeat)!.url), AIMEAT_VITEST_NO_LOCK: '1' } : {};
+            if (!o.all) {
+                let chosen: { run: string[]; proven: string[] };
+                try {
+                    const pgFiles = o.pg ? new Set(postgresUnitFiles(aimeat)) : null;
+                    const files = unitReach().filter(f => !pgFiles || pgFiles.has(f));
+                    chosen = passed ? selectUnproven({ aimeat, files, kind: o.pg ? 'pg' : 'unit' }) : { run: files, proven: [] };
+                } catch (e) {
+                    return { ok: false, detail: `could not list the unit files the change reaches: ${e instanceof Error ? e.message : String(e)}`, probe: async () => true };
+                }
+                const { run, proven } = chosen;
+                cfg.say(`${name}: the change reaches ${run.length + proven.length} file(s); ${proven.length} green on the same code already, ${run.length} to run`);
+                if (run.length === 0) { passed?.add(key); return { ok: true }; }
+                env.AIMEAT_UNIT_FILES = writeUnitFiles(run);
+            }
             const from = logSize(cfg);
             let report: string | null = null;
             let again: string[] = [];
@@ -398,59 +430,34 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 report = args.find(a => a.startsWith('--outputFile.json='))?.slice('--outputFile.json='.length) ?? report;
                 const alone = args.indexOf('--no-file-parallelism');
                 if (alone >= 0) again = args.slice(alone + 1);
-                return runLoggedSync(cfg, 'the unit suite', cmd, args, { cwd });
+                return runLoggedSync(cfg, name, cmd, args, { cwd, env });
             };
-            const cmd = all ? ['pnpm', 'exec', 'vitest', 'run'] : ['pnpm', 'exec', 'vitest', 'run', '--changed', 'origin/main', '--passWithNoTests'];
-            const r = await timed(cfg, 'the unit suite', () => runUnitWithRerun({ cwd: aimeat, cmd, tag: 'ready', run }), x => x.ok);
+            const cmd = ['pnpm', 'exec', 'vitest', 'run', ...(o.pg ? [`--maxWorkers=${PG_UNIT_WORKERS}`] : [])];
+            const r = await timed(cfg, name, () => runUnitWithRerun({ cwd: aimeat, cmd, tag: 'ready', run }), x => x.ok);
             if (r.ok) {
-                passed?.add('unit');
+                passed?.add(key);
                 return { ok: true, notes: r.passedAlone.map(f => `[unit-flaky] ${f}: red in the parallel run, green alone`) };
             }
             const files = again.length ? again : (report ? failedFiles(report) ?? [] : []);
             const names = files.map(f => f.replace(/\\/g, '/').replace(/^.*?\/aimeat\//, ''));
-            cfg.red?.unit.push(...names);
+            cfg.red?.unit.push(...names.map(f => (o.pg ? `postgres:${f}` : f)));
+            // A probe runs on another commit, so it names its files itself and not through the list.
+            const probeEnv = Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'AIMEAT_UNIT_FILES'));
             return {
                 ok: false,
                 detail: `${files.length ? `${files.length} unit file(s): ${names.slice(0, 8).join(', ')}${names.length > 8 ? ', …' : ''}` : 'no failed file could be read from the report'}\n${logTail(cfg, from)}`,
                 probe: async () => {
-                    if (files.length === 0) return await runLogged(cfg, 'the unit suite again', 'pnpm', ['exec', 'vitest', 'run'], { cwd: aimeat }) !== 0;
+                    if (files.length === 0) {
+                        const every: Record<string, string> = o.pg ? { AIMEAT_UNIT_FILES: writeUnitFiles(postgresUnitFiles(aimeat)) } : {};
+                        return await runLogged(cfg, `${name} again`, 'pnpm', cmd.slice(1), { cwd: aimeat, env: { ...probeEnv, ...every } }) !== 0;
+                    }
                     const here = files.filter(f => existsSync(f));
                     if (here.length === 0) return false;
-                    return await runLogged(cfg, 'the red unit files again, alone', 'pnpm', ['-s', 'exec', 'vitest', 'run', '--no-file-parallelism', ...here], { cwd: aimeat }) !== 0;
+                    return await runLogged(cfg, `${name}: the red files again, alone`, 'pnpm', ['-s', 'exec', 'vitest', 'run', '--no-file-parallelism', ...here], { cwd: aimeat, env: probeEnv }) !== 0;
                 },
             };
-        },
-    });
-
-    // The unit files with a PostgreSQL half the change reaches, run against the batch's PostgreSQL
-    // test database (scripts/lib/ready-pg-unit.ts): CI's guards-postgres job ran them only after the push.
-    const pgUnitStage = (passed: PassedStore | null): Stage => ({
-        name: 'the unit files with a PostgreSQL half, on PostgreSQL',
-        run: async (): Promise<StageResult> => {
-            const name = 'the unit files with a PostgreSQL half, on PostgreSQL';
-            const before = passed?.at('pg-unit');
-            if (before) { cfg.say(`${name}: green on this same tree at ${before}, not run again`); return { ok: true }; }
-            let files: string[];
-            try { files = pgUnitFilesReached(aimeat, 'origin/main'); } catch (e) {
-                return { ok: false, detail: `could not list the unit files the change reaches: ${e instanceof Error ? e.message : String(e)}`, probe: async () => true };
-            }
-            if (files.length === 0) { cfg.say(`${name}: the change reaches none`); passed?.add('pg-unit'); return { ok: true }; }
-            cfg.say(`${name}: ${files.length} file(s): ${files.slice(0, 6).join(', ')}${files.length > 6 ? ', …' : ''}`);
-            const from = logSize(cfg);
-            const report = path.join(mkdtempSync(path.join(tmpdir(), 'aimeat-ready-pg-unit-')), 'report.json');
-            const env = { AIMEAT_CONFORMANCE_REQUIRE_POSTGRES: 'true', AIMEAT_VITEST_NO_LOCK: '1' };
-            const runOnEmpty = async (label: string, run: readonly string[], out: string) => { await emptyPgUnitDatabase(aimeat); return runLogged(cfg, label, process.execPath, pgUnitArgs(run, out), { cwd: aimeat, env }); };
-            const status = await timed(cfg, name, () => runOnEmpty(name, files, report), s => s === 0);
-            if (status === 0) { passed?.add('pg-unit'); return { ok: true }; }
-            const red = pgUnitRedFiles(report, files);
-            cfg.red?.unit.push(...red.map(f => `postgres:${f}`));
-            return {
-                ok: false,
-                detail: `${red.length} unit file(s) on PostgreSQL: ${red.slice(0, 8).join(', ')}\n${logTail(cfg, from)}`,
-                probe: async () => await runOnEmpty(`${name} again`, red, `${report}.again`) !== 0,
-            };
-        },
-    });
+        } };
+    };
 
     const sweepStage = (passed: PassedStore | null, name: string, script: string, lanes: number, suites: string[], key: string): Stage => ({
         name,
@@ -531,9 +538,10 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const full = entries.some(e => e.flags.full);
             const passed = entries.some(e => e.flags.fresh) ? null : passedStore(cfg.stateDir, tree());
             const stages: Stage[] = [];
+            pruneGreen(aimeat);
             if (full) {
                 cfg.say(`--full: the checks, every unit file and the full sweep on both backends, ${cfg.lanes} lanes on SQLite and ${cfg.pgLanes} on PostgreSQL`);
-                stages.push(checksStage(false), unitStage(passed, true));
+                stages.push(checksStage(false), unitStage(passed, { all: true }));
                 stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
                 stages.push(sweepStage(passed, 'the full E2E sweep on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, [], 'postgres:full'));
                 return trackUnrun(stages, cfg.red);
@@ -568,9 +576,9 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             }
             // Words only, quoted by no suite, checked: nothing it changed can be tested here.
             const textNothing = scope.code.length === 0 && scope.suites.length === 0 && checked && !red.suites.length && !red.unit.length;
-            if (!textNothing) stages.push(unitStage(passed, false));
+            if (!textNothing) stages.push(unitStage(passed));
             // A change to code or tests: its unit files with a PostgreSQL half, on PostgreSQL too.
-            if (!textNothing && scope.code.length > 0 && postgres) stages.push(pgUnitStage(passed));
+            if (!textNothing && scope.code.length > 0 && postgres) stages.push(unitStage(passed, { pg: true }));
             if (pgSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`));
             if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
             cfg.say([

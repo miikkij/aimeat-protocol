@@ -5,6 +5,9 @@
  * @description The unit test runner's configuration: one project for the unit, integration and
  *   in-source tests, run in parallel, with the browser modules' absolute paths mapped to public/.
  * @version-history
+ *   v1.5.0 — 2026-12-23 — Each green file's used functions are recorded (test/vitest-unit-record.ts),
+ *     AIMEAT_UNIT_FILES names the files of a run, and AIMEAT_UNIT_PG_FRESH=1 gives each file a
+ *     PostgreSQL database of its own (test/vitest-pg-database.ts).
  *   v1.4.0 — 2026-12-23 — A test, a hook and a wait get minutes, not seconds: load on the machine turned
  *     finished work red (test/vitest-time-floor.ts, test/vitest-waits.ts; Jouni, 2026-12-23).
  *   v1.3.0 — 2026-12-23 — No git monitor process for a repository a test makes (GIT_FSMONITOR_OFF).
@@ -15,6 +18,7 @@
  */
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEST_LIMIT_MS, timeFloor } from './test/vitest-time-floor.js';
@@ -39,6 +43,14 @@ const publicDir = fileURLToPath(new URL('./public', import.meta.url));
  * variables turn it off for every git a test starts, and leave the user's own config as it is.
  */
 const GIT_FSMONITOR_OFF = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: 'false' };
+
+/**
+ * The test files. A run of a chosen set (pnpm ready, pnpm test:changed) names them in a JSON file: hundreds
+ * of paths do not fit a Windows command line.
+ */
+const UNIT_FILES: string[] = process.env.AIMEAT_UNIT_FILES
+    ? JSON.parse(readFileSync(process.env.AIMEAT_UNIT_FILES, 'utf8')) as string[]
+    : ['test/unit/**/*.test.ts', 'test/integration/**/*.test.ts', 'src/**/__tests__/**/*.test.ts'];
 
 export default defineConfig({
     // Vite treats ./public as a copy-as-is asset directory and refuses to IMPORT modules from it.
@@ -102,14 +114,18 @@ export default defineConfig({
                     environment: 'node',
                     // A run of many files takes the machine lock `vitest`, so two sessions' large runs
                     // take turns; a run naming a few files does not (test/vitest-machine-lock.ts).
-                    globalSetup: ['./test/vitest-machine-lock.ts'],
+                    // The two others record what each green file used (scripts/lib/unit-green.ts) and make the
+                    // PostgreSQL template a run with AIMEAT_UNIT_PG_FRESH=1 copies for each file.
+                    globalSetup: ['./test/vitest-machine-lock.ts', './test/vitest-unit-record-global.ts', './test/vitest-pg-database-global.ts'],
                     // Only a test that hangs reaches the limit. vitest's default is 5 s, and 20 s stood here
                     // until 2026-12-23: beside other sessions' runs a test that takes a second alone took
                     // longer than that. A shorter number at a test or a hook is raised to this one.
                     testTimeout: TEST_LIMIT_MS,
                     hookTimeout: TEST_LIMIT_MS,
-                    setupFiles: ['./test/vitest-waits.ts'],
-                    include: ['test/unit/**/*.test.ts', 'test/integration/**/*.test.ts', 'src/**/__tests__/**/*.test.ts'],
+                    // The record is first: it sees all that runs after it, and its afterAll is the last.
+                    setupFiles: ['./test/vitest-unit-record.ts', './test/vitest-pg-database.ts', './test/vitest-waits.ts'],
+                    sequence: { setupFiles: 'list' },
+                    include: UNIT_FILES,
                     // The connector's record of trusted commands lives in the user's home
                     // (cli/connect/command-trust.ts); a unit run keeps its own, in the temp folder.
                     env: { ...GIT_FSMONITOR_OFF, AIMEAT_COMMAND_TRUST_FILE: join(tmpdir(), `aimeat-unit-trusted-commands-${process.pid}.json`) },

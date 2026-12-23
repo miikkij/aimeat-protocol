@@ -10,11 +10,13 @@
  *   A run that names a few files (up to SMALL_RUN) takes no lock: it is a quick look at one area and
  *   costs little. CI and AIMEAT_VITEST_NO_LOCK=1 skip the lock too. The lock is released when the run
  *   ends; one whose process dies is passed over by the next (scripts/lib/machine-lock.ts).
- * @structure SMALL_RUN · namedFilters · isSmallRun · default setup()
- * @usage vitest.config.ts: test.globalSetup: ['./test/vitest-machine-lock.ts']
+ * @structure SMALL_RUN · namedFilters · isSmallRun · isSmallList · default setup()
+ * @usage vitest.config.ts: test.globalSetup: ['./test/vitest-machine-lock.ts', …]
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A run whose files come from a short list (AIMEAT_UNIT_FILES) takes no lock.
  *   v1.0.0 — 2026-12-20 — Initial.
  */
+import { readFileSync } from 'node:fs';
 import { acquireMachineLock, releaseMachineLock } from '../scripts/lib/machine-lock.js';
 
 /** A run naming at most this many test files is a quick look and takes no lock. */
@@ -43,9 +45,14 @@ export function isSmallRun(argv: string[]): boolean {
     return files.length > 0 && files.length === filters.length && files.length <= SMALL_RUN && !argv.some(a => a.startsWith('--changed'));
 }
 
+/** Whether the run's files come from a list (AIMEAT_UNIT_FILES, vitest.config.ts) of at most SMALL_RUN. */
+export function isSmallList(listFile: string | undefined): boolean {
+    return !!listFile && (JSON.parse(readFileSync(listFile, 'utf8')) as string[]).length <= SMALL_RUN;
+}
+
 export default async function setup(): Promise<(() => void) | undefined> {
     if (process.env.CI || process.env.AIMEAT_VITEST_NO_LOCK === '1') return undefined;
-    if (isSmallRun(process.argv.slice(2))) return undefined;
+    if (isSmallRun(process.argv.slice(2)) || isSmallList(process.env.AIMEAT_UNIT_FILES)) return undefined;
     const held = await acquireMachineLock('vitest', { session: process.env.AIMEAT_SESSION || '(no session)', worktree: process.cwd() }, {
         onWait: h => console.log(`[vitest] waiting: ${h ? `${h.session} runs unit tests in ${h.worktree} (since ${h.at})` : 'another run holds it'}; one large unit run at a time on this machine`),
     });

@@ -373,7 +373,8 @@ jobs:
 
   # THE UNIT FILES WITH A POSTGRESQL HALF, in a job of their own with a Postgres service: the unit
   # shards have none. Until 2026-12-21 this was a step of guards-postgres shard 1, which then took
-  # 15.9 minutes while shards 2 and 3 took 7. One job, no matrix, so they run once per push.
+  # 15.9 minutes while shards 2 and 3 took 7. One job, no matrix, so they run once per push. Four files
+  # run at a time, each on a database of its own (aimeat/scripts/lib/unit-pg-databases.ts).
   unit-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 45

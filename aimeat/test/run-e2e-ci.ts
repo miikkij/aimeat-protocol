@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-23 -- Add e2e-admin-acts-recorded.ts: an operator's acts on the admin routes are in the trail, on REST, MCP and the CLI (security review portion 45).
  *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
+ *   2026-12-23 -- Every vitest-*.ts in test/ is vitest's setup and no suite: two new ones were on no list.
  *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
  *   2026-12-22 -- Add e2e-dataproduct-links.ts: which app a data product comes from, who reads it, and who is told.
  *   2026-12-22 -- Add e2e-customer-mail-rules.ts: what a mail to a customer keeps (the unsubscribe, the invoice permission, the reply address, the tracking image) (security review portion 37).
@@ -3376,6 +3377,7 @@ const PURPOSE_SUITES = [
 // Every other .ts file in test/, with the reason it is not a suite. The reason is the point: someone
 // reading this a year from now needs to tell a file that was judged and left out from one nobody
 // ever noticed, and the list above cannot make that distinction on its own.
+// A file named vitest-*.ts is vitest's own setup, loaded by vitest.config.ts: VITEST_SETUP, below.
 const NOT_SUITES = new Map<string, string>([
     ['run-e2e-ci.ts', 'this runner'],
     ['run-e2e-server.ts', "the runner's server lifecycle, environment pins and database cleanup: imported, never spawned"],
@@ -3384,12 +3386,14 @@ const NOT_SUITES = new Map<string, string>([
     ['run-e2e-plan.ts', "the runner's lane plan (which suites need a node, measured weights, port groups, shards): imported, never spawned"],
     ['run-e2e-production-lane.ts','the production-settings lane: the settings and the per-suite exceptions, imported by run-e2e-server.ts'],
     ['run-playwright-ci.ts', 'the Playwright runner; that suite is not run here, frontend changes are verified by driving a real browser'],
-    ['vitest-machine-lock.ts', "vitest's global setup (the machine lock for a run of many unit files): loaded by vitest.config.ts, never spawned"],
     ['manual-dm-helper.ts', 'manual helper for browser verification: it needs a person watching the Inbox tab, and it writes to whichever node DM_BASE names'],
     ['pg-kysely-memory.ts', 'storage-provider integration test: it drives a live Postgres over AIMEAT_TEST_PG_URL with no HTTP server, so it has nothing to say to BASE_URL'],
     ['e2e-email.ts', 'disabled; the reason and the date are on the commented-out entry in ALL_SUITES'],
     ['upgrade-from-release.ts', 'installs the previous release in a second dependency tree before it starts any node; the nightly job upgrade-from-release runs it on both backends (pnpm test:upgrade)'],
 ]);
+
+/** The unit runner's setup files. By name: a new one that was on no list stopped every nightly shard (2026-12-20). */
+const VITEST_SETUP = /^vitest-.*\.ts$/;
 
 // Filled by reconcileSuiteList so the summary can repeat the finding. A warning printed before a
 // two-hour run has scrolled well out of sight by the time anyone reads the result.
@@ -3430,7 +3434,7 @@ function reconcileSuiteList(filtered: boolean): void {
         }
     }
 
-    unregistered = onDisk.filter(f => !registered.has(f) && !NOT_SUITES.has(f)).sort();
+    unregistered = onDisk.filter(f => !registered.has(f) && !NOT_SUITES.has(f) && !VITEST_SETUP.test(f)).sort();
     if (unregistered.length === 0) return;
 
     console.error(`\n${unregistered.length} file(s) in test/ are on no list, so they run nowhere:`);

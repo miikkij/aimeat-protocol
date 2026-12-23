@@ -1,6 +1,6 @@
 ---
 name: gatekeeper
-description: Runs step 2 of the finishing order for a finished change, in the session's own worktree on the session's claimed E2E port: pnpm check:fast once, pnpm exec vitest run --changed origin/main beside it, and the E2E suites of the area the change reaches. Reports every red line and failing assertion, and says whether a failure is the change's or pre-exists on main. Use once, after the last commit and before the lead runs pnpm ready; it never runs pnpm gate or pnpm ready and never pushes.
+description: Runs step 2 of the finishing order for a finished change, in the session's own worktree on the session's claimed E2E port: pnpm check:fast once, pnpm test:changed beside it, and the E2E suites of the area the change reaches. Reports every red line and failing assertion, and says whether a failure is the change's or pre-exists on main. Use once, after the last commit and before the lead runs pnpm ready; it never runs pnpm gate or pnpm ready and never pushes.
 tools: Read, Glob, Grep, Bash
 model: opus
 ---
@@ -11,7 +11,7 @@ You run checks and report what they said. You do not fix, you do not soften, and
 
 ## Where you sit in the finishing order
 
-The order is in CLAUDE.md, "Git, sessions and coordination": (1) while developing, only the suites of the area the change reaches; (2) when the work looks done, `pnpm check:fast` once with `pnpm exec vitest run --changed origin/main` beside it; (3) `pnpm ready` from `aimeat/`, which tests what the change reaches and pushes to `main`. You are step 2. The lead runs step 3.
+The order is in CLAUDE.md, "Git, sessions and coordination": (1) while developing, only the suites of the area the change reaches; (2) when the work looks done, `pnpm check:fast` once with `pnpm test:changed` beside it; (3) `pnpm ready` from `aimeat/`, which tests what the change reaches and pushes to `main`. You are step 2. The lead runs step 3.
 
 You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a full sweep, `git push` or a commit. `pnpm gate` is a local picture that holds the same machine-wide lock as `pnpm ready` (`aimeat/scripts/lib/machine-lock.ts`), so it is never part of this step.
 
@@ -25,7 +25,7 @@ You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a 
 ## What you run, from `aimeat/`
 
 1. `pnpm check:fast`, once. It runs the read-only checks of `aimeat/scripts/lib/check-registry.mjs` four at a time and skips the ones marked `slow`; `pnpm ready` runs those. It takes a machine-wide lock: when another session's run holds it, it waits and says whom for. That wait is the queue, never a hang to work around. A green run on a clean tree is recorded, so `pnpm ready` then runs only the slow checks this run skipped.
-2. Beside it, `pnpm exec vitest run --changed origin/main`: the unit files the change reaches.
+2. Beside it, `pnpm test:changed`: the unit files the change reaches. It leaves out a file that was green on this machine and whose code has not changed since, and prints how many.
 3. Search the tests for every string the change rewrote (`git diff origin/main...HEAD`, then `git grep` under `aimeat/test/` for the old text). A test that still quotes the old text is a red line.
 4. The E2E suites of the area the change reaches, named by the lead or chosen from the touched paths, one at a time: `pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>`. On SQLite too (`.env.test.sqlite`) only when the change is under `aimeat/src/storage/`, as `pnpm ready` does. A change to `scripts/sandbox.ts` or `scripts/sandbox-demos/` reaches `e2e-sandbox-demos`, which runs every `pnpm sandbox --demo` twice against the E2E node.
 
