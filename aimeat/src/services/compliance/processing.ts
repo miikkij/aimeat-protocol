@@ -13,6 +13,8 @@
  * @structure ProcessingSummary · PROCESSING_LIMITS · buildProcessingSummary()
  * @usage const p = await buildProcessingSummary({ storage, config });   // { summary, gaps, limits }
  * @version-history
+ *   v1.7.0 — 2026-12-23 — The limit classification-off, with how many registers it is about, in place
+ *     of one gap for each of their containers.
  *   v1.6.0 — 2026-12-16 — registers.drafts.app_refs names each app with a draft (`owner/filename`), so
  *     the compliance page counts one app once (wish-compliance-register-edit-one-ai-use-case-at-a-time-drop-dele).
  *   v1.5.0 — 2026-12-12 — `functions`: the AI functions, their transfers outside the EEA and their
@@ -114,9 +116,19 @@ export const PROCESSING_LIMITS = [
   },
 ] as const;
 
+/** Said once when classification is off where a register names a regulated data domain. */
+const classificationOffLimit = (n: number): ProcessingLimit => ({
+  code: 'classification-off',
+  count: n,
+  text: `Classification is off for the places of ${n} register${n === 1 ? '' : 's'} with a regulated data domain, so nothing raises the label of those places. That is a setting, and it is not counted as an open item.`,
+});
+
+/** One thing this half does not cover: a code the surfaces translate, the English sentence, and its number. */
+export interface ProcessingLimit { code: string; text: string; count?: number }
+
 /** The summary, the gaps and the limits of the processing half of the node-wide report. */
 export async function buildProcessingSummary(deps: { storage: Storage; config: AimeatConfig }): Promise<{
-  summary: ProcessingSummary; gaps: ScopeGap[]; limits: typeof PROCESSING_LIMITS;
+  summary: ProcessingSummary; gaps: ScopeGap[]; limits: ProcessingLimit[];
 }> {
   const { storage, config } = deps;
   const [regDocs, reqDocs, breachDocs, dpiaDocs, liaDocs, trialDocs, tiaDocs, anonDocs, storedProcessors, nodeFw, policy] = await Promise.all([
@@ -158,6 +170,8 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
   const trialStates = trialDocs.map(d => trialState(d.doc, at));
   const processors = processorsView(derivedProcessors(config), storedProcessors.items);
   const overview = await appsOverview(deps);
+  const classificationOff = new Set<string>();
+  const gaps = await nodeWideScopeGaps(deps, { classificationOff });
   return {
     summary: {
       registers: { total, personal, by_scope: byScope, drafts }, domains,
@@ -175,7 +189,7 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
       apps: overview.apps, apps_by_reach: overview.by_reach,
       functions: await functionsLine(storage),
     },
-    gaps: await nodeWideScopeGaps(deps),
-    limits: PROCESSING_LIMITS,
+    gaps,
+    limits: [...PROCESSING_LIMITS, ...(classificationOff.size ? [classificationOffLimit(classificationOff.size)] : [])],
   };
 }

@@ -59,7 +59,7 @@ import { Space } from '/components/Layout.js';
 /** One limit in the reader's language, falling back to the sentence the node sent. */
 function limitText(item) {
   if (typeof item === 'string') return item;
-  return tOr(`admin.compliance.limit.${item.code}`, item.text, { days: item.days });
+  return tOr(`admin.compliance.limit.${item.code}`, item.text, { days: item.days, n: item.count });
 }
 
 /** A small heading inside the card, with main's space above it. */

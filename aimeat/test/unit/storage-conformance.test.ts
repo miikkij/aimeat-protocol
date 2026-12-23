@@ -919,8 +919,10 @@ describe('storage providers agree on what they do, not just on their signatures'
             const agent = `bot#${owner}`;
             const now = new Date().toISOString();
             const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
-            const rows: Array<{ principal: string; at: string; visibility: 'public' | 'private'; doc: Record<string, unknown> }> = [
+            const rows: Array<{ principal: string; at: string; visibility: 'public' | 'private'; doc: Record<string, unknown>; key?: string }> = [
                 { principal: agent, at: now, visibility: 'public', doc: { humanInvolvement: 'editorial-control', generator: { pipeline: 'alice/app.html', model: 'm/one' } } },
+                // An agent's own run statistics are public and are not something it publishes.
+                { principal: agent, at: now, visibility: 'public', doc: { humanInvolvement: 'none', generator: { model: 'm/stats' } }, key: 'agents.bot.statistics.custom.eval_context' },
                 { principal: agent, at: now, visibility: 'public', doc: { humanInvolvement: 'editorial-control', generator: { pipeline: 'alice/app.html', model: 'm/one' } } },
                 { principal: agent, at: now, visibility: 'private', doc: { humanInvolvement: 'full-human', generator: { pipeline: 'alice/app.html', model: 'm/two' } } },
                 { principal: agent, at: now, visibility: 'public', doc: { humanInvolvement: 'none' } },
@@ -934,7 +936,7 @@ describe('storage providers agree on what they do, not just on their signatures'
                     record: { spec: 'aimeat.provenance/v1', generatedAt: r.at, level: 'ai-generated', ...r.doc } as never,
                 });
                 await storage.setMemory({
-                    key: `confact.${id}`, ownerGaii: owner, value: { n: 1 }, visibility: r.visibility, tags: [], ttlHours: null,
+                    key: r.key ?? `confact.${id}`, ownerGaii: owner, value: { n: 1 }, visibility: r.visibility, tags: [], ttlHours: null,
                     version: 1, createdAt: r.at, updatedAt: r.at, aiProvenanceId: id,
                 } as never);
             }
@@ -945,6 +947,7 @@ describe('storage providers agree on what they do, not just on their signatures'
             expect.soft(shape(await storage.aiProvenanceActivity({ ownerGhii: owner, since })), `${name}: the period's groups`).toEqual([
                 'agent|alice/app.html|m/one|public|reviewed|2',
                 'agent|alice/app.html|m/two|private|reviewed|1',
+                'agent|null|m/stats|private|unreviewed|1',
                 'agent|null|null|public|unreviewed|1',
                 // An absent involvement is not a review.
                 'owner|null|null|private|unreviewed|1',

@@ -34,6 +34,8 @@
  *   - saveComplianceSnapshot(config, storage, opts) — keep the report as it stands right now
  * @usage registered as the core handler `compliance-report-monthly` in services/core-jobs.ts
  * @version-history
+ *   2026-12-23 — The notification says the count of open items the page shows (report.open_items), not
+ *     only the AI-use gaps.
  *   2026-11-14 — notify() passes i18n so the notification is written in its recipient's language
  *     (notiftext.compliance_report, compliance_report_clear).
  *   2026-11-05 — Moved unchanged from src/services/compliance-monthly-job.ts to src/services/compliance/monthly-job.ts (codebase analysis 2026-11-03, item D-h).
@@ -119,16 +121,18 @@ export async function runComplianceMonthlyReport(
   for (const m of owed) {
     const report = await buildComplianceReport(storage, config, { month: m });
     await writeStoredReport(storage, config.nodeId, m, report);
+    // The number the Compliance page and the mailed report say (open-items.ts).
+    const open = report.open_items?.total ?? report.gaps.length;
     for (const op of operators) {
       await notify(storage, `${op.name}@${config.nodeId}`, {
         type: 'compliance_report',
         title: `Compliance report for ${m} is ready`,
-        body: report.gaps.length
-          ? `${report.gaps.length} thing(s) need a look: activity nobody wrote down, or a use case with unanswered questions.`
+        body: open
+          ? `${open} thing(s) need a look: activity nobody wrote down, or a record with something missing.`
           : 'Nothing in it needs a decision. It also names what it does not cover — read that part.',
         // The admin page is the SPA route /v1/admin; /admin is no route and opens the front page.
         link: `/v1/admin?tab=compliance&month=${m}`,
-        i18n: { key: report.gaps.length ? 'compliance_report' : 'compliance_report_clear', vars: { month: m, count: report.gaps.length } },
+        i18n: { key: open ? 'compliance_report' : 'compliance_report_clear', vars: { month: m, count: open } },
       });
     }
     last = { gaps: report.gaps.length, usecases: report.register.usecases.length };

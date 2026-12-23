@@ -32,6 +32,8 @@
  *   });
  * @version-history
  *   2026-12-23 — 'backup-computer': a computer the person approved to back up their account.
+ *   2026-12-23 — 'report-mail-stop' (services/compliance/report-mail.ts): the stop link of a mailed
+ *     compliance report, its token in the body or, for a one-click request, in the address.
  *   2026-12-16 — 'publication-holder' and 'publication-notice' (credential-strategies-node.ts, federation phase E).
  *   2026-12-14 — A UCP platform's signed request must name this node as its host (./own-host.ts), be
  *     signed within five minutes, and a request that changes state is taken once unless it carries an
@@ -90,6 +92,7 @@ import { verifyCode, verifyComputer, type ApprovalRef, type ComputerContext } fr
 import { verifyShareCode } from '../services/secret-shares/pickup.js';
 import { verifyDepositToken } from '../services/secret-shares/service.js';
 import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
+import { recipientOfStopToken } from '../services/compliance/report-mail.js';
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
@@ -131,6 +134,8 @@ export interface CredentialPrincipals {
     'docsign-link': OpenedLink;
     /** The token and the booking request it opens, as read before the handler takes it out. */
     'booking-link': { token: string; pending: PendingBooking };
+    /** The address on the compliance report's mailing list that the token belongs to, by its id. */
+    'report-mail-stop': { id: string };
     /** The home peer that signed, and the attestation it signed for this node. */
     'home-attestation': HomeAttested;
     /** The hub's network and the member that signed. */
@@ -196,6 +201,8 @@ export interface StrategyOptions {
     'docsign-link': { storage: Storage; config: AimeatConfig };
     /** The token is the body's `token`. */
     'booking-link': { config: AimeatConfig };
+    /** The token is the body's `token`, or the address's `token` in a one-click request. */
+    'report-mail-stop': { storage: Storage; config: AimeatConfig };
     /** The attestation and signature are the body's. */
     'home-attestation': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     /** The network is the route's :id. */
@@ -467,7 +474,20 @@ const backupComputerCode: Strategy<'backup-computer-code'> = deps => async (req,
     return null;
 };
 
+/**
+ * The stop link of a mailed compliance report (services/compliance/report-mail.ts, the one verifier).
+ * A mail program's one-click request carries the token in the address (RFC 8058), the page in the body.
+ */
+const reportMailStop: Strategy<'report-mail-stop'> = (deps) => async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const recipient = await recipientOfStopToken(deps, (req.body as Record<string, unknown> | undefined)?.token ?? req.query.token);
+    if (recipient) return recipient;
+    res.status(404).json(error(deps.config.nodeId, 'LINK_NOT_VALID', 'This link stops nothing: the address does not get the report any more.'));
+    return null;
+};
+
 const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
+    'report-mail-stop': reportMailStop,
     'docsign-link': docsignLink,
     receiver: receiverKey,
     'backup-computer': backupComputer,

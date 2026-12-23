@@ -9,6 +9,8 @@
  * @structure compliancePart() · complianceDocKind() · complianceScopeQuery() · complianceCliTools
  * @usage import { complianceCliTools } from './tool-call-defs-compliance.js';
  * @version-history
+ *   v1.6.0 — 2026-12-23 — aimeat_compliance_snapshot's mail_list, mail_set, mail_remove and mail_test
+ *     call /v1/admin/compliance/report-mail.
  *   v1.5.0 — 2026-12-16 — aimeat_compliance_register_write part "usecases" with item_id and set calls
  *     PATCH /v1/admin/compliance/usecases/:id (one use case changed, added from the draft or removed).
  *   v1.4.0 — 2026-12-05 — aimeat_compliance_report forwards `section` (the AI Act status alone).
@@ -161,6 +163,16 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
                 return client.post('/v1/admin/compliance/snapshot',
                     sinceDays === undefined ? {} : { since_days: sinceDays });
             }
+            // The report by email: the operator's list of addresses (routes/admin/compliance-mail.ts).
+            if (action === 'mail_list') return client.get('/v1/admin/compliance/report-mail');
+            if (action === 'mail_set') {
+                return client.put('/v1/admin/compliance/report-mail/recipients', {
+                    email: requiredString(input, 'email'), every: optionalString(input, 'every'),
+                    full: optionalBoolean(input, 'full'), lang: optionalString(input, 'lang'),
+                });
+            }
+            if (action === 'mail_remove') return client.delete(`/v1/admin/compliance/report-mail/recipients/${encodeURIComponent(requiredString(input, 'email'))}`);
+            if (action === 'mail_test') return client.post('/v1/admin/compliance/report-mail/test', { who: requiredString(input, 'email') });
             // The id is forwarded whenever it is given, rather than only when action says "read".
             // The route already branches on its presence, so gating it here would add a second
             // opinion that can only ever drop a value the caller meant — which is the exact defect

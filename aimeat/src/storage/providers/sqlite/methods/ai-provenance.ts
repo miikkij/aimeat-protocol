@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.12.0 — 2026-12-23 — aiProvenanceActivity counts an agent's own run statistics as not public
+ *     (RUN_STATISTICS). Mirrors the Postgres provider.
  *   v1.11.0 — 2026-11-26 — listAiProvenance({ before }): a keyset page, ordered by generatedAt and then
  *     id, for a reader that walks every record (the owner export). Mirrors the Postgres provider.
  *   v1.10.0 — 2026-11-26 — aiProvenanceActivity(): counts by principal, pipeline, model, public and
@@ -114,6 +116,12 @@ const PUBLICLY_LINKED = `(
              WHERE bp.aiProvenanceId = p.id AND b.visibility = 'public')
   OR EXISTS (SELECT 1 FROM storage_files sf WHERE sf.aiProvenanceId = p.id AND sf.visibility = 'public')
 )`;
+/**
+ * The figures an agent keeps of its own runs (agents.<name>.statistics.*): readable by anyone, and
+ * not content the agent publishes, so aiProvenanceActivity does not count them as public.
+ */
+const RUN_STATISTICS = `EXISTS (SELECT 1 FROM memory rs WHERE rs.aiProvenanceId = p.id
+          AND rs.key GLOB 'agents.*.statistics.*')`;
 
 /** Bound-parameter budget for one `IN (...)` statement. Well under SQLite's 999-parameter default. */
 const ID_CHUNK = 500;
@@ -231,7 +239,7 @@ export const aiProvenanceMethods = {
     if (query?.since) { where.push('p.generatedAt >= ?'); params.push(query.since); }
     const rows = this.db.prepare(
       `SELECT p.principal AS who, ${PIPELINE} AS pipe, ${MODEL} AS mdl,
-              CASE WHEN ${PUBLICLY_LINKED} THEN 1 ELSE 0 END AS pub,
+              CASE WHEN ${PUBLICLY_LINKED} AND NOT ${RUN_STATISTICS} THEN 1 ELSE 0 END AS pub,
               CASE WHEN ${HUMAN_INVOLVEMENT} IN ('editorial-control', 'full-human') THEN 1 ELSE 0 END AS rev,
               COUNT(*) AS n
          FROM ai_provenance p

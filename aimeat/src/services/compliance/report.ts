@@ -35,6 +35,8 @@
  *   const report = await buildComplianceReport(storage, config, { sinceDays: 30 });
  *   res.json(success(config.nodeId, report));
  * @version-history
+ *   v1.11.0 — 2026-12-23 — `open_items`: the one count of what waits for the operator, with the apps of
+ *     other accounts counted apart (open-items.ts). A limit may carry `count`.
  *   v1.10.0 — 2026-12-05 — `ai_act`, section 14 of the page: the AI Act status of the whole node as
  *     obligation, evidence and gap (ai-act-status.ts), in the node-wide ring only.
  *   v1.10.0 — 2026-12-10 — Gap kinds fria-unanswered, fria-incomplete and fria-authority-not-notified: a
@@ -88,6 +90,9 @@ import { buildRegulatedAiSection, type RegulatedAiSection } from './regulated-ai
 import { buildNodeAiActStatus, type AiActStatus } from './ai-act-status.js';
 import { listDocs, type ComplianceScope } from './docs.js';
 import { friaGaps, type FriaGapKind } from './assessment-gaps.js';
+import { countOpenItems, type OpenItems } from './open-items.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { listOperatorGhiis } from '../operators.js';
 
 /** How far back the rollup's hot window reaches before rows move to the archive. */
 const USAGE_HOT_WINDOW_DAYS = 90;
@@ -114,6 +119,8 @@ export interface ComplianceLimit {
   text: string;
   /** The number the sentence turns on, when it has one — a retention or archive window in days. */
   days?: number;
+  /** How many things the sentence is about, when it says so. */
+  count?: number;
 }
 
 export interface ComplianceGap {
@@ -183,6 +190,11 @@ export interface ComplianceReport {
    */
   processing?: ProcessingSummary & { gaps: ScopeGap[] };
   gaps: ComplianceGap[];
+  /**
+   * How many things wait for the operator, and which apps wait for their own makers (open-items.ts).
+   * Node-wide ring only.
+   */
+  open_items?: OpenItems;
   /**
    * Section 12, data intermediation (Data Governance Act 2022/868): the setting, the provider's
    * notification record, the findings and the Article 12 checklist. Both rings; an owner's slice holds
@@ -469,7 +481,7 @@ function findGaps(
     gaps.push({
       kind: 'unclassified-usecase',
       detail: `"${uc.title}" has ${uc.risk.unanswered.length} unanswered question(s), so it has no risk class.`,
-      evidence: { usecase_id: uc.id, unanswered: uc.risk.unanswered },
+      evidence: { usecase_id: uc.id, unanswered: uc.risk.unanswered, ...(uc.apps?.length ? { apps: uc.apps } : {}) },
     });
   }
 
@@ -555,6 +567,11 @@ export async function buildComplianceReport(
     ? (await listDocs(reads, config.nodeId, 'dpias')).flatMap(d => d.doc.items.map(item => ({ at: where(d.scope), item })))
     : [];
   const gaps = [...findGaps(usecases, usage, transparency), ...friaGaps(usecases, dpias), ...appGaps, ...fontGaps];
+  // What waits for the operator and what waits for the makers of other accounts' apps (open-items.ts).
+  const operators = owner ? null : new Set((await listOperatorGhiis(storage, config)).map(localAccountName));
+  const openItems = operators && countOpenItems({
+    aiGaps: gaps, recordGaps: processing?.gaps ?? [], drafts: processing?.summary.registers.drafts, aml: aml.totals.proposed,
+  }, operators);
   // The AI Act status of the whole node, from the parts above and the onboarding records (ai-act-status.ts).
   const aiAct = owner ? null : await buildNodeAiActStatus({ storage, config }, { usecases, gaps, transparency, reads });
 
@@ -574,6 +591,7 @@ export async function buildComplianceReport(
     register: { usecases, questionnaire },
     ...(processing ? { processing: { ...processing.summary, gaps: processing.gaps } } : {}),
     gaps,
+    ...(openItems ? { open_items: openItems } : {}),
     data_intermediation: dataIntermediation,
     aml,
     regulated_ai: regulatedAi,

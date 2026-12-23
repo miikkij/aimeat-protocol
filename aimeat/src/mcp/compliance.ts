@@ -25,6 +25,8 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-23 — aimeat_compliance_snapshot keeps the report's mailing list too: mail_list, mail_set,
+ *     mail_remove and mail_test (services/compliance/report-mail.ts).
  *   2026-12-16 — aimeat_compliance_register_write part "usecases" takes item_id with set: one use case
  *     changed, added from the node's draft, or removed with { remove: true } (services/compliance/usecase-patch.ts).
  *   2026-12-07 — The register's dry run shows each use case's `apps` as the write stores them
@@ -68,6 +70,7 @@ import {
   writeQuestionnaire, writeUseCases, withStoredAppNames, listStoredReports, readStoredReport, storedReportKind,
 } from '../services/compliance/register.js';
 import { saveComplianceSnapshot } from '../services/compliance/monthly-job.js';
+import { removeReportMailRecipient, reportMailView, setReportMailRecipient, testReportMail } from '../services/compliance/report-mail.js';
 import { UseCasePatchError, patchUseCase } from '../services/compliance/usecase-patch.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
@@ -293,11 +296,24 @@ export function registerComplianceTools(
         inputSchema: zodShapeFor('aimeat_compliance_snapshot'),
         annotations: annotationsFor('aimeat_compliance_snapshot'),
     },
-    async ({ action, id, since_days }) => {
-      // Saving adds a node-wide document to what the installation keeps, so it asks for the write
-      // word. Reading the shelf asks for the read one. Same split as the register.
-      const denied = await gate(action === 'save' ? COMPLIANCE_WRITE_SCOPE : COMPLIANCE_READ_SCOPE);
+    async ({ action, id, since_days, email, every, full, lang }) => {
+      // Saving adds a node-wide document to what the installation keeps, and the mailing list decides
+      // who outside gets the report, so both ask for the write word. Reading asks for the read one.
+      const reads = action === 'list' || action === 'read' || action === 'mail_list';
+      const denied = await gate(reads ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE);
       if (denied) return refuse(denied);
+
+      // The report by email: the functions the REST routes call (services/compliance/report-mail.ts).
+      if (action === 'mail_list') return text(await reportMailView({ storage, config }));
+      if (action === 'mail_set' || action === 'mail_remove' || action === 'mail_test') {
+        if (!email) return toolError('INVALID_INPUT', `Say which address: action="${action}" needs email.`);
+        const ctx = { storage, config };
+        const by = { operatorGhii: ownerGhiiOf(agentGaii), principal: agentGaii };
+        const r = action === 'mail_set' ? await setReportMailRecipient(ctx, by, { email, every, full, lang })
+          : action === 'mail_remove' ? await removeReportMailRecipient(ctx, by, email)
+            : await testReportMail(ctx, by, email);
+        return r.ok ? text(r.data) : toolError(r.code, r.message);
+      }
 
       if (action === 'save') {
         return text(await saveComplianceSnapshot(config, storage, { sinceDays: since_days }));

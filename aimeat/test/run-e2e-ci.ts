@@ -15,6 +15,7 @@
  *   2026-12-23 -- Add e2e-admin-acts-recorded.ts: an operator's acts on the admin routes are in the trail, on REST, MCP and the CLI (security review portion 45).
  *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
  *   2026-12-23 -- Every vitest-*.ts in test/ is vitest's setup and no suite: two new ones were on no list.
+ *   2026-12-23 -- Add e2e-compliance-report-mail.ts: the compliance report by email, its list and the reader's stop link.
  *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
  *   2026-12-22 -- Add e2e-dataproduct-links.ts: which app a data product comes from, who reads it, and who is told.
  *   2026-12-22 -- Add e2e-customer-mail-rules.ts: what a mail to a customer keeps (the unsubscribe, the invoice permission, the reply address, the tracking image) (security review portion 37).
@@ -2261,6 +2262,8 @@ const ALL_SUITES = [
     'test/e2e-company-public.ts',
     // Appointment booking with no account: free times, the mailed link, the row, overlap at write time, limits (NextGen 2026-12 #7). Runs its own node with mail on (28907).
     'test/e2e-booking.ts',
+    // The compliance report by email: the operator's list, the test report, the MCP tool, the reader's stop link. Runs its own node with mail on (28911).
+    'test/e2e-compliance-report-mail.ts',
     // A person registered to an app as a member AIMEAT.iam reads: members/me and the app's IAM extension with the app's sign-in, every refusal, stop and resume (WP9d). Runs its own node with mail on (28572).
     'test/e2e-iam-parties.ts',
     // CSMs: the owner prefix, visibility on every read, versions with a stale-version refusal, the draft, csm:write (developer ruling 2026-11-07).

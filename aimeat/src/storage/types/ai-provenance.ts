@@ -159,7 +159,11 @@ export interface AiProvenanceActivity {
   pipeline: string | null;
   /** `record.generator.model`, or null. */
   model: string | null;
-  /** Is the content this record describes readable by an anonymous visitor right now? */
+  /**
+   * Is the content this record describes readable by an anonymous visitor right now? The figures an
+   * agent keeps of its own runs (agents.<name>.statistics.*) are not counted: anyone can read them,
+   * and they are not something the agent publishes.
+   */
   publiclyLinked: boolean;
   /** A person was recorded reviewing the substance: `editorial-control` or `full-human`. */
   reviewed: boolean;

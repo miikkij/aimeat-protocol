@@ -1600,6 +1600,12 @@
       },
       "why": "Written 2026-10-24 (plan doc-mvmr4i2wdk0p), the node's own read: the PDF of a sent agreement version, which the node itself rendered and stored when the version was sent (pdfKey), handed back to the operator or the agreement's counterparty after services/compliance/agreements-access.ts decided they may read the agreement."
     },
+    "src/services/compliance/report-mail.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-23, the node's own read: the list of addresses that get the compliance report by email (compliance.report_mail, a record of the node's system identity), read to send the report and to show the list to the operator. It holds addresses and send times, no content of a person, and no key or token is shown to anybody."
+    },
     "src/services/compliance/agreements-sign.ts": {
       "reads": {
         "getStorageFile": 2

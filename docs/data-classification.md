@@ -262,7 +262,8 @@ the documents against its own records and cannot check them against the world.
 `GET /v1/admin/compliance/report`, `GET /v1/admin/compliance/reports`,
 `POST /v1/admin/compliance/snapshot`, `GET /v1/admin/compliance/draft`, and
 `GET`/`PUT /v1/admin/compliance/usecases` and `/v1/admin/compliance/questionnaire`. They need
-`compliance:read` or `compliance:write`. A person reads their own part with
+`compliance:read` or `compliance:write`. The operator can also have the report mailed weekly or
+monthly to chosen addresses (`/v1/admin/compliance/report-mail`). A person reads their own part with
 `GET /v1/compliance/report/mine`. An operator's AI uses `aimeat_compliance_report`,
 `aimeat_compliance_register_read`, `aimeat_compliance_register_write` and
 `aimeat_compliance_snapshot`.

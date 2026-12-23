@@ -1775,6 +1775,34 @@ components:
             last_sent_at: { type: string, format: date-time, nullable: true }
             every_hours: { type: integer }
         emails_per_hour: { type: integer }
+    ComplianceReportMailList:
+      type: object
+      description: The addresses that get the compliance report by email.
+      required: [recipients, max, mail_on]
+      properties:
+        recipients:
+          type: array
+          items:
+            type: object
+            required: [id, email, every, full, lang, added_at, next_at]
+            properties:
+              id: { type: string }
+              email: { type: string }
+              every: { type: string, enum: [week, month] }
+              full: { type: boolean, description: The whole report goes along as an Excel file. }
+              lang: { type: string, enum: [en, fi, es] }
+              added_at: { type: string, format: date-time }
+              last_sent_at: { type: string, format: date-time, nullable: true }
+              last_open: { type: integer, nullable: true, description: The open items the last report to this address said. }
+              last_error:
+                type: object
+                nullable: true
+                properties:
+                  at: { type: string, format: date-time }
+                  why: { type: string }
+              next_at: { type: string, format: date-time }
+        max: { type: integer }
+        mail_on: { type: boolean, description: False when this node sends no mail. }
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -30168,6 +30196,158 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /v1/admin/compliance/report-mail:
+    get:
+      operationId: listComplianceReportMail
+      summary: The addresses that get the compliance report by email
+      tags: [Compliance, Admin]
+      description: >-
+        Node operator only, holding `compliance:read`. Each address with how often it gets the report
+        (`week`: Mondays, `month`: the first day), whether the whole report goes along as an Excel
+        file, its language, when the last report was sent and how many open items that report said,
+        the last sending that failed, and when the next one leaves. `mail_on` is false when this node
+        has no mail transport, and then nothing is sent. MCP: aimeat_compliance_snapshot
+        (action `mail_list`).
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ComplianceReportMailList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/compliance/report-mail/recipients:
+    put:
+      operationId: setComplianceReportMailRecipient
+      summary: Add an address that gets the compliance report, or change one
+      tags: [Compliance, Admin]
+      description: >-
+        Node operator only, holding `compliance:write`. The address is the key: a new one is added, one
+        already on the list is changed, and what the body leaves out stays. A new address gets the
+        summary once a month in the node's language unless the body says otherwise, and its first
+        report leaves when the next week or month begins. With `full` the whole report is attached,
+        which names accounts and apps; the mail alone names neither. 409 LIMIT_REACHED when the list
+        is full. MCP: aimeat_compliance_snapshot (action `mail_set`).
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254 }
+                every: { type: string, enum: [week, month] }
+                full: { type: boolean }
+                lang: { type: string, enum: [en, fi, es] }
+      responses:
+        '200':
+          description: The list as it is now.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ComplianceReportMailList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/admin/compliance/report-mail/recipients/{who}:
+    delete:
+      operationId: removeComplianceReportMailRecipient
+      summary: Take an address off the compliance report's list
+      tags: [Compliance, Admin]
+      description: >-
+        Node operator only, holding `compliance:write`. `who` is the address's id or the address
+        itself. MCP: aimeat_compliance_snapshot (action `mail_remove`).
+      security: [{ BearerAuth: [] }]
+      parameters: [{ name: who, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: The list as it is now.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ComplianceReportMailList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/compliance/report-mail/test:
+    post:
+      operationId: testComplianceReportMail
+      summary: Send one compliance report now, marked as a test
+      tags: [Compliance, Admin]
+      description: >-
+        Node operator only, holding `compliance:write`. Sends to an address on the list, named by its
+        id or by the address (`who`), and changes nothing about when the next report leaves. 409
+        MAIL_OFF when this node sends no mail, 429 TOO_SOON for a second test within a minute, 502
+        MAIL_FAILED when the mail server did not take the message. MCP: aimeat_compliance_snapshot
+        (action `mail_test`).
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [who]
+              properties:
+                who: { type: string, maxLength: 254 }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/public/compliance-report-mail/stop:
+    post:
+      operationId: stopComplianceReportMail
+      summary: A reader stops the mailed compliance report
+      tags: [Compliance]
+      description: >-
+        The token in the mail's stop link is the credential (credential kind `report-mail-stop`), in
+        the body or, for a mail program's one-click request (RFC 8058), in the query. It takes that one
+        address off the list and tells the operators by notification. The link itself opens the page
+        /v1/report-mail-stop, which stops nothing until its button is pressed. 404 LINK_NOT_VALID for
+        a token that names no address on the list.
+      security: []
+      parameters: [{ name: token, in: query, required: false, schema: { type: string } }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/admin/compliance/draft:
     get:

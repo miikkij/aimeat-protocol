@@ -117,6 +117,27 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-the-compliance-report-by-email",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "The compliance report by email",
+        "fi": "Compliance-raportti sähköpostiin"
+      },
+      "body": {
+        "en": "The operator can have the compliance report sent to the addresses they choose, every week or every month. The email says how many items are open and how the number has changed.",
+        "fi": "Ylläpitäjä voi tilata compliance-raportin valitsemiinsa osoitteisiin joka viikko tai joka kuukausi. Viesti kertoo, montako kohtaa on avoinna ja miten luku on muuttunut."
+      },
+      "summary": {
+        "en": "The operator can have the compliance report sent by email every week or every month.",
+        "fi": "Ylläpitäjä voi tilata compliance-raportin sähköpostiin joka viikko tai joka kuukausi."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-book-a-receipt-in-chat",
       "highlight": false,
       "audience": [

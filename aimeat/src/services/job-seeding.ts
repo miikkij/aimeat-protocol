@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-23 — Seed core:compliance-report-mail (daily 05:45): the compliance report by email.
  *   2026-12-23 — Seed core:app-error-retention (daily 04:37; wish-appivirheiden-kuittaus-yll-pit-j-n-listalta).
  *   2026-12-20 — Seed core:app-version-retention (daily 04:23; wish-sovellusten-versiohistorian-s-ilytys).
  *   2026-12-15 — Seed core:federation-work-outbox (every minute) and core:federation-work-settlement (daily, 02:35) (federation phase 5.4).
@@ -126,6 +127,10 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     // The compliance report for the month that just ended. 04:00 on the first, after the nightly
     // usage rollup and archive at 03:xx, so the month it reports on is fully folded before it reads.
     { id: 'core:compliance-report-monthly', name: 'Monthly Compliance Report', coreHandler: 'compliance-report-monthly', cron: '0 4 1 * *' },
+    // The compliance report by email to the addresses the operator chose (compliance/report-mail.ts):
+    // weekly on Mondays, monthly on the first. Every day at 05:45, so a report a stopped node missed
+    // leaves the next morning; a node with no address reads one record and stops.
+    { id: 'core:compliance-report-mail', name: 'Compliance Report by Email', coreHandler: 'compliance-report-mail', cron: '45 5 * * *' },
     // Ask someone who knows: the hourly round at :23 (reroute, deadlines, expiry, stale kept answers),
     // and the report job daily at 04:30, which makes the figures when a week or a month has ended.
     { id: 'core:help-sweep', name: 'Ask Someone Who Knows: Hourly Round', coreHandler: 'help-sweep', cron: '23 * * * *' },

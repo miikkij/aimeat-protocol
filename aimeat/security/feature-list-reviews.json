@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:4138be43c32d94d8c1c9fd77"
+      "digest": "sha256:914811d71a02102771952414"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-22",
@@ -1328,7 +1328,7 @@
     "17. AI transparency and compliance": {
       "aimeat/src/data/compliance-domains.ts": "f922ea0f9f2d6fa1",
       "aimeat/src/services/compliance/domain-floor.ts": "f8ed5d1f6183ffa0",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "05fce25d4d407673",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "4d27e05c341c8ef7",
       "aimeat/src/services/owner-export/export-sections.ts": "3e39777ebb37c30f",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
       "aimeat/src/routes/ai-provenance.ts": "38c605b31b6a27b4",

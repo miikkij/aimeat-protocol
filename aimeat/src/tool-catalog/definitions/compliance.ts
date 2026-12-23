@@ -18,6 +18,8 @@
  * @structure complianceTools — the four definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-23 — aimeat_compliance_snapshot also keeps the report's mailing list: mail_list, mail_set,
+ *     mail_remove and mail_test (services/compliance/report-mail.ts).
  *   2026-12-17 — The balancing test at scope "node": part "lia_draft" and "lias" read, write and approve
  *     the test of one of the node's own registers (services/compliance/lia-ops.ts).
  *   2026-12-16 — aimeat_compliance_register_write: item_id with set on part "usecases" changes one use
@@ -139,19 +141,24 @@ export const complianceTools = [
     },
     {
         name: 'aimeat_compliance_snapshot',
-        description: 'Operator-only. The reports this installation has KEPT, as opposed to the live one aimeat_compliance_report builds each time it is asked. action="list" is the index, newest first: each entry has an id, a generated_at, and a kind — "monthly" for the one the schedule writes on the first of each month, "manual" for a moment somebody chose to keep. action="read" with that id returns that report exactly as it was stored, which is the point of it: the numbers in it will never change again. action="save" keeps the report as it stands right now and returns its new id; use since_days to say what window it should cover, because a snapshot describes its own period and will be read a year later by somebody who was not there. Reading needs "compliance:read"; saving needs "compliance:write", since it adds a node-wide document to what the installation keeps. On the node MCP this tool is offered only to an agent holding "compliance:write", so an agent that lists or reads kept reports there holds both scopes.',
+        description: 'Operator-only. The reports this installation has KEPT, as opposed to the live one aimeat_compliance_report builds each time it is asked. action="list" is the index, newest first: each entry has an id, a generated_at, and a kind — "monthly" for the one the schedule writes on the first of each month, "manual" for a moment somebody chose to keep. action="read" with that id returns that report exactly as it was stored, which is the point of it: the numbers in it will never change again. action="save" keeps the report as it stands right now and returns its new id; use since_days to say what window it should cover, because a snapshot describes its own period and will be read a year later by somebody who was not there. Reading needs "compliance:read"; saving needs "compliance:write", since it adds a node-wide document to what the installation keeps. On the node MCP this tool is offered only to an agent holding "compliance:write", so an agent that lists or reads kept reports there holds both scopes. THE REPORT BY EMAIL is here too: action="mail_list" says which addresses get the report, how often, what was sent last, how many open items that report said and when the next one leaves. action="mail_set" with email adds an address or changes one: every "week" (Mondays) or "month" (the first day), full true to attach the whole report as an Excel file, lang for the language. The mail itself names no account and no app; the attached report names both, so ask the person before you set full for an address outside their organisation. action="mail_test" with email sends one report now to an address on the list, marked as a test. action="mail_remove" with email takes an address off. Every reader can also stop the mails from the mail. mail_on false means this installation sends no mail at all until the operator sets its mail transport.',
         caller: 'operator',
         visibility: agentEverywhere,
         // Not readOnly, because action="save" adds a record; not destructive, because it only ever adds
         // one, and a second save in the same minute writes a new version of that minute rather than
-        // replacing anything a person would miss.
-        annotations: { title: 'Compliance: Kept Reports', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        // replacing anything a person would miss. Open world and not idempotent since 2026-12-23, because
+        // action="mail_test" sends a mail to an address outside the node.
+        annotations: { title: 'Compliance: Kept and Mailed Reports', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         // The write word, because its save action adds a node-wide document to what the installation
         // keeps. The handler asks for the read word instead when the action only looks at the shelf.
         scope: 'compliance:write',
         surfaces: ['admin'],
         input: {
-            action: { type: 'string', required: true, enum: ['list', 'read', 'save'], description: 'What to do. Start with "list".' },
+            action: { type: 'string', required: true, enum: ['list', 'read', 'save', 'mail_list', 'mail_set', 'mail_remove', 'mail_test'], description: 'What to do. Start with "list" for the kept reports, "mail_list" for the report by email.' },
+            email: { type: 'string', description: 'For "mail_set", "mail_remove" and "mail_test": the address.', zod: z.string().max(254) },
+            every: { type: 'string', enum: ['week', 'month'], description: 'For "mail_set": how often this address gets the report. A new address gets it monthly unless told.' },
+            full: { type: 'boolean', description: 'For "mail_set": attach the whole report as an Excel file (default false). It names accounts and apps.' },
+            lang: { type: 'string', enum: ['en', 'fi', 'es'], description: 'For "mail_set": the language of the mail (default: the installation\'s).' },
             id: { type: 'string', description: 'For "read": which stored report, e.g. 2026-08 for a month or 2026-08-23-1930 for a saved moment.' },
             since_days: { type: 'number', description: 'For "save": the window the snapshot covers (default 30).', zod: z.number().int().min(1).max(3650) },
         },

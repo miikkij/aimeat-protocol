@@ -113,6 +113,8 @@ function storageWith(opts: {
     countAppPartiesByApp: async () => ({}),
     // Section 13 reads the customer due diligence state (services/kyc/): no lists and no cards here.
     listMemory: async () => [],
+    // The count of open items asks which accounts run the node (services/compliance/open-items.ts): none here.
+    listOwners: async () => [],
     // Section 13 reads the cash vouchers across the node (services/aml/cash.ts): none here.
     listVouchersByPaymentMethod: async () => [],
     countVouchersWithPaymentMethod: async () => 0,

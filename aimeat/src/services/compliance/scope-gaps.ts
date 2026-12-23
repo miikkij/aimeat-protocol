@@ -19,6 +19,8 @@
  *   const gaps = await scopeGaps({ storage, config }, { kind: 'organism', organismId });
  *   const all = await nodeWideScopeGaps({ storage, config });
  * @version-history
+ *   v1.7.0 — 2026-12-23 — A container whose classification is off is no gap: the setting is the
+ *     operator's or the owner's choice, and the report says it once in its limits (classificationOff).
  *   v1.6.0 — 2026-12-17 — The node scope names a register of the node on legitimate interests whose
  *     balancing test is missing, a draft, open again, negative or overdue (nodeBalancingTestGaps), when
  *     the setting compliance.balancing_test is required.
@@ -194,7 +196,14 @@ function breachGaps(scope: ComplianceScope, items: ComplianceBreach[], now: numb
 }
 
 /** The gaps of one scope's own documents, its domains' labels, and for an app its data map. */
-export async function scopeGaps(deps: Deps, scope: ComplianceScope, opts: { now?: number } = {}): Promise<ScopeGap[]> {
+export async function scopeGaps(
+  deps: Deps, scope: ComplianceScope,
+  opts: {
+    now?: number;
+    /** Filled with each register whose container has classification off, for the report's own limit. */
+    classificationOff?: Set<string>;
+  } = {},
+): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const now = opts.now ?? Date.now();
   const [regs, dpias, reqs, breaches, tias, anonymisations, processors] = await Promise.all([
@@ -215,8 +224,9 @@ export async function scopeGaps(deps: Deps, scope: ComplianceScope, opts: { now?
   ];
   for (const f of await applyDomainFloors(deps, scope, regs.items, { dryRun: true })) {
     if (f.outcome === 'held') continue;
-    const why = f.outcome === 'off' ? 'classification is off for it, so nothing follows the domain'
-      : f.outcome === 'no-label' ? 'the policy has none of the labels its domains ask for'
+    // Off is a setting somebody chose, with nothing to do about each container: said once, not counted.
+    if (f.outcome === 'off') { opts.classificationOff?.add(`${JSON.stringify(scopeName(scope))} ${f.register}`); continue; }
+    const why = f.outcome === 'no-label' ? 'the policy has none of the labels its domains ask for'
         : f.outcome === 'suggested' ? `a person set it lower and a raise to ${f.floor} waits for them`
           : f.outcome === 'failed' ? 'its label could not be read'
             : f.outcome === 'not-in-scope' ? 'it is an organism or workspace this register\'s keeper does not manage, so the domain does not raise its label'
@@ -414,7 +424,7 @@ export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string
 }
 
 /** Every scope's gaps for the operator's node-wide report: stored documents, every app, the node. */
-export async function nodeWideScopeGaps(deps: Deps, opts: { now?: number } = {}): Promise<ScopeGap[]> {
+export async function nodeWideScopeGaps(deps: Deps, opts: { now?: number; classificationOff?: Set<string> } = {}): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const scopes = new Map<string, ComplianceScope>([['node', { kind: 'node' }]]);
   const domainsInUse = new Set<string>();

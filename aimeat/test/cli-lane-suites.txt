@@ -79,6 +79,7 @@ e2e-compliance-agreements
 e2e-compliance-assessments
 e2e-compliance-lia
 e2e-compliance-records
+e2e-compliance-report-mail
 e2e-compliance-usecase-patch
 e2e-content-defaults
 e2e-content-risk

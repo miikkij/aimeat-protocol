@@ -20,6 +20,7 @@
  *     registration invitation nobody accepted a week after it expired (security review portion 37).
  *   2026-12-20 — app-version-retention: the published versions of every app past the operator's keep
  *     count or age limit are removed (services/app/version-retention.ts).
+ *   2026-12-23 — compliance-report-mail: the compliance report by email (services/compliance/report-mail.ts).
  *   2026-12-15 — federation-work-outbox and federation-work-settlement: moves of work between two servers sent again, and the
  *     daily settlement with each other server (federation phase 5.4).
  *   2026-12-15 — The dispute timeout leaves a copy of another server's dispute to that server, and resolves a
@@ -288,6 +289,11 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('compliance-report-monthly', async () => {
     const { runComplianceMonthlyReport } = await import('./compliance/monthly-job.js');
     await runComplianceMonthlyReport(config, storage);
+  });
+  // The same report by email, to the addresses the operator chose, each weekly or monthly.
+  scheduler.registerCoreHandler('compliance-report-mail', async () => {
+    const { runReportMail } = await import('./compliance/report-mail.js');
+    await runReportMail({ storage, config });
   });
 
   // Ask someone who knows: the hourly round (a helper who did not answer is skipped, deadlines,

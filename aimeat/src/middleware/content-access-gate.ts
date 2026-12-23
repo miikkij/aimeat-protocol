@@ -50,6 +50,7 @@
  *   2026-12-23 — The approval page and the endpoints of an approved backup computer, and a data
  *     export's signed download link, are open: each carries its own credential. They answered 401
  *     SIGN_IN_REQUIRED, so on such a node no computer could be approved and no export link opened.
+ *   2026-12-23 — POST /v1/public/compliance-report-mail/stop is open: the stop link of a mailed report.
  *   2026-12-22 — An own domain answers for its own app only (services/subdomain/origin-site.ts). An app
  *     origin passes the two scripts of the page that holds an app in a frame.
  *   2026-12-14 — isOpenRoute folds the path with the shared routePathKey (middleware/route-path-key.ts,
@@ -213,6 +214,9 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: null, path: /^\/v1\/backup-computers\/[^/]+\/bc_[0-9a-f]{16}\/export$/, why: 'an approved backup computer\'s export (its key)' },
   { method: 'GET', path: /^\/v1\/connections\/media\/[^/]+\/[^/]+$/, why: 'connection media token' },
   { method: null, path: /^\/v1\/outbound\/unsubscribe$/, why: 'unsubscribe token' },
+  // A reader of the mailed compliance report stops the mails, often with no account (credential kind
+  // report-mail-stop); without the address's token it refuses (routes/admin/compliance-mail.ts).
+  { method: 'POST', path: /^\/v1\/public\/compliance-report-mail\/stop$/, why: 'a mailed compliance report\'s stop link (its token)' },
   { method: null, path: /^\/v1\/docsign\/wallet(\/.*)?$/, why: 'document-signing wallet session' },
   { method: 'POST', path: /^\/$/, why: 'document-signing wallet response' },
   { method: 'POST', path: /^\/v1\/commerce\/webhooks\/.+$/, why: 'payment webhooks (signed)' },

@@ -548,7 +548,7 @@ export default function PrintableReport({ report, questionnaire, registers = [],
       ]} />
 
       ${heading('cmp-p-limits')}
-      <${PrintList} items=${(report?.not_covered || []).map((s, i) => ({ key: s.code || i, text: typeof s === 'string' ? s : tOr(`admin.compliance.limit.${s.code}`, s.text, { days: s.days }) }))} />
+      <${PrintList} items=${(report?.not_covered || []).map((s, i) => ({ key: s.code || i, text: typeof s === 'string' ? s : tOr(`admin.compliance.limit.${s.code}`, s.text, { days: s.days, n: s.count }) }))} />
 
       ${heading('cmp-p-records')}
       ${registers.length === 0

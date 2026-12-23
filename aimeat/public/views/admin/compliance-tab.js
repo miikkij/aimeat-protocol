@@ -31,6 +31,9 @@
  *     door and the empty state's slab reach it), save, draft, keep, the CSV
  * @usage Registered in views/admin.js NAV_GROUPS; rendered with the shared admin tab props.
  * @version-history
+ *   v3.14.0 — 2026-12-23 — Section 17, the report by email (compliance-tab.mail.js).
+ *   v3.13.0 — 2026-12-23 — The total is the node's own count (report.open_items), and the apps of other
+ *     accounts have a row of their own: they wait for their makers and are not in the total.
  *   v3.12.0 — 2026-12-16 — The verdict's number counts each app once (compliance-tab.gaps.js openItems),
  *     and its line opens with how many apps that is.
  *   v3.11.0 — 2026-12-10 — Section 01's row for the fundamental rights impact assessment of a high-risk
@@ -102,7 +105,7 @@ import { num, Spinner, useToast, Toast } from './shared.js';
 import { api, apiGet, apiPut, apiPost } from '/js/api.js';
 import { oneAtATime, SLOW_READ } from './compliance-tab.load.js';
 import { swallowed } from '/js/swallowed.js';
-import { groupGaps, openItems, answerStats, classCounts } from './compliance-tab.gaps.js';
+import { groupGaps, ownGaps, answerStats, classCounts } from './compliance-tab.gaps.js';
 import { RegisterSection, QuestionnaireSection, classWord } from './compliance-tab.register.js';
 import { CompliancePromptSection } from './compliance-tab.prompt.js';
 import AgreementsSection from './compliance-agreements-section.js';
@@ -112,6 +115,7 @@ import AiActSection from './compliance-tab.ai-act.js';
 import { AiActPrint } from '../ai-act-table.js';
 import PrivacyProofSection from './compliance-tab.privacy-proof.js';
 import ApprovalsExportSection from './compliance-tab.approvals-export.js';
+import ReportMailSection from './compliance-tab.mail.js';
 import PrintableReport, { answerText } from './compliance-tab.print.js';
 import SavedReports, { readableId } from './compliance-tab.saved.js';
 import { RecordsSection, RecordsGapsSection, RecordsPromptSection } from './compliance-tab.records.js';
@@ -137,6 +141,9 @@ const PERIODS = [
   { key: '365d', days: 365 },
 ];
 
+/** How many apps of other accounts the row names before it says how many more there are. */
+const WAITING_SHOWN = 12;
+
 /** Scroll a section into view; the strip's figures and the doors use it. */
 const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 const money = (v) => `$${(Number(v) || 0).toFixed(2)}`;
@@ -152,7 +159,7 @@ const codes = (list) => list.map((m, i) => html`${i > 0 ? ' ' : ''}${code(m)}`);
  */
 export function limitText(item) {
   if (typeof item === 'string') return item;      // a node on the previous shape
-  return tOr(`admin.compliance.limit.${item.code}`, item.text, { days: item.days });
+  return tOr(`admin.compliance.limit.${item.code}`, item.text, { days: item.days, n: item.count });
 }
 
 /** The sentence beside the word: one clause per kind of gap, in the order the rows have. */
@@ -175,10 +182,12 @@ export function gapsLine(g, registerEmpty) {
   if (g.records > 0) parts.push(g.records === 1 ? C('line.recordsOne') : C('line.records', { n: num(g.records) }));
   if (g.drafts > 0) parts.push(g.drafts === 1 ? C('line.draftsOne') : C('line.drafts', { n: num(g.drafts) }));
   if (g.aml > 0) parts.push(g.aml === 1 ? C('line.amlOne') : C('line.aml', { n: num(g.aml) }));
-  if (parts.length === 0) return C('gapsNone');
+  const waiting = g.waiting || 0;
+  const also = waiting === 0 ? '' : ' ' + (waiting === 1 ? C('line.waitingOne') : C('line.waiting', { n: num(waiting) }));
+  if (parts.length === 0) return C('gapsNone') + also;
   const joined = parts.length === 1 ? parts[0]
     : parts.slice(0, -1).join(C('line.sep')) + C('line.last') + parts[parts.length - 1];
-  return joined.charAt(0).toUpperCase() + joined.slice(1) + '.';
+  return joined.charAt(0).toUpperCase() + joined.slice(1) + '.' + also;
 }
 
 /** Section 01: the word, its sentence, the line under it, and one row per kind of gap. */
@@ -216,6 +225,10 @@ function NeedsALook({ report, g, stats, questions, drafting, onDraft, onAnswer, 
   // Faces added without licence data (the font manager): the Fonts tab of Themes & Styles.
   const fonts = g.fonts || [];
   const fontsWhy = fonts.length === 0 ? C('gap.fontsClear') : html`${codes(fonts)} ${fonts.length === 1 ? C('gap.fontsWhyOne') : C('gap.fontsWhy')}`;
+  // Apps of other accounts: their makers complete them, so they are named here and not counted above.
+  const others = report.open_items?.waiting_on_makers?.apps || [];
+  const waitingWhy = others.length === 0 ? C('gap.waitingClear')
+    : html`${codes(others.slice(0, WAITING_SHOWN))}${others.length > WAITING_SHOWN ? ` ${C('gap.waitingMore', { n: num(others.length - WAITING_SHOWN) })}` : ''}. ${C('gap.waitingWhy')}`;
   const toFonts = () => {
     // switchPage keeps the address's other parameters, so ?view=fonts reaches Themes & Styles.
     const url = new URL(window.location.href);
@@ -239,12 +252,13 @@ function NeedsALook({ report, g, stats, questions, drafting, onDraft, onAnswer, 
           { key: 'fonts', name: C('gapFonts'), why: fontsWhy, end: fonts.length === 0 ? clear : door(C('toFonts'), toFonts) },
           // What the records of processing leave open (section 08) and the drafts nobody reviewed
           // (section 09): the verdict said "Nothing is waiting" above both until 2026-11-09.
-          { key: 'records', name: C('gapRecords'), last: true,
+          { key: 'records', name: C('gapRecords'),
             why: g.records + g.drafts === 0 ? C('gap.recordsClear') : C('gap.recordsWhy', { n: num(g.records), drafts: num(g.drafts) }),
             end: g.records + g.drafts === 0 ? clear : door(C('toRecords'), () => go(g.records > 0 ? 'adm-cmp-08' : 'adm-cmp-09')) },
           // Section 13: the anti-money-laundering findings nobody has decided yet.
           { key: 'aml', name: C('gapAml'), why: (g.aml || 0) === 0 ? C('gap.amlClear') : C('gap.amlWhy', { n: num(g.aml) }),
             end: (g.aml || 0) === 0 ? clear : door(C('toAml'), () => go('adm-cmp-13')) },
+          { key: 'waiting', name: C('gapWaiting'), last: true, why: waitingWhy, end: others.length === 0 ? clear : num(others.length) },
         ]} />
       <//>
     <//>`;
@@ -525,17 +539,18 @@ export default function ComplianceTab(props) {
   const period0 = scope.period || {};
   const questions = questionnaire?.questions || [];
   const usecases = report.register.usecases;
-  // The verdict counts every open item on the page: the AI-use gaps, what the records of processing
-  // leave open (report.processing.gaps, section 08) and the register drafts waiting for a review.
-  const ai = groupGaps(report.gaps);
-  const records = (report.processing?.gaps || []).length;
-  const drafts = report.processing?.registers?.drafts?.total ?? 0;
+  // The verdict prints the node's count of what waits for the operator (services/compliance/open-items.ts):
+  // the AI-use gaps, what the records of processing leave open (section 08), the register drafts and the
+  // anti-money-laundering findings, each app once. Apps of other accounts wait for their makers.
+  const open = report.open_items || {};
+  const waiting = open.waiting_on_makers || { total: 0, apps: [] };
+  const ai = groupGaps(ownGaps(report.gaps, waiting.apps));
   // Section 13's findings that wait for a person (services/aml/report.ts totals.proposed).
   const aml = report.aml?.totals?.proposed ?? 0;
-  // The total counts each app once: one app is often named by an AI-use gap, a records gap and a
-  // draft at the same time (compliance-tab.gaps.js openItems).
-  const open = openItems(report.gaps, report.processing?.gaps, report.processing?.registers?.drafts, aml);
-  const g = { ...ai, records, drafts, aml, total: open.total, appsOnce: open.apps };
+  const g = {
+    ...ai, records: open.records ?? 0, drafts: open.drafts ?? 0, aml,
+    total: open.total ?? 0, appsOnce: open.apps ?? 0, waiting: waiting.total,
+  };
   const stats = answerStats(usecases, questions);
   const classes = classCounts(usecases);
 
@@ -587,6 +602,7 @@ export default function ComplianceTab(props) {
         <${AiActSection} aiAct=${report.ai_act} switchPage=${switchPage} onPrint=${() => setPrintAiAct(true)} />
         <${PrivacyProofSection} switchPage=${switchPage} />
         <${ApprovalsExportSection} num="16" onMessage=${(kind, text) => (kind === 'error' ? showError(text) : showSuccess(text))} />
+        <${ReportMailSection} num="17" switchPage=${switchPage} />
       <//>
       ${printAiAct
         ? html`<${PrintOnly}><${AiActPrint} status=${report.ai_act} alone place=${scope.node_id || ''} /><//>`

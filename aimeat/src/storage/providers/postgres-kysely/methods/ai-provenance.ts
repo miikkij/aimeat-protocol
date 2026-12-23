@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.12.0 — 2026-12-23 — aiProvenanceActivity counts an agent's own run statistics as not public
+ *     (RUN_STATISTICS): they made every agent one that publishes.
  *   v1.11.1 — 2026-11-28 — aiProvenanceFacets and aiProvenanceActivity build their statement inside
  *     withoutJit, so it runs on the transaction with JIT off. Built before, it took a second pooled
  *     connection per call, and 20 calls at once exhausted the pool (secaudit2026nov26).
@@ -118,6 +120,13 @@ const publiclyLinked = (idColumn: string) => sql<boolean>`(
   OR EXISTS (SELECT 1 FROM "StorageFile" sf WHERE sf."aiProvenanceId" = ${sql.raw(idColumn)}
              AND sf."visibility" = 'public')
 )`;
+
+/**
+ * The figures an agent keeps of its own runs (agents.<name>.statistics.*): readable by anyone, and
+ * not content the agent publishes, so aiProvenanceActivity does not count them as public.
+ */
+const RUN_STATISTICS = sql`EXISTS (SELECT 1 FROM "Memory" rs WHERE rs."aiProvenanceId" = p."id"
+          AND rs."key" LIKE 'agents.%.statistics.%')`;
 
 /** Bind-parameter budget for one `IN (...)` statement. Well under the Postgres 65535 ceiling. */
 const ID_CHUNK = 1_000;
@@ -249,7 +258,7 @@ export const aiProvenanceMethods = {
           'p.principal as who',
           PIPELINE.as('pipe'),
           MODEL.as('mdl'),
-          publiclyLinked('p."id"').as('pub'),
+          sql<boolean>`(${publiclyLinked('p."id"')} AND NOT ${RUN_STATISTICS})`.as('pub'),
           REVIEWED.as('rev'),
           sql<string>`COUNT(*)`.as('n'),
         ])

@@ -15,11 +15,14 @@
  *   answers without a source before sources existed, and a person at the form is the only thing
  *   that could have written them. The node's draft marks "evidence" and an agent marks "ai", so
  *   a missing mark is the one case left.
- * @structure groupGaps · openItems · askedQuestions · questionsFor · answersOf · answerStats · classCounts ·
+ * @structure groupGaps · ownGaps · askedQuestions · questionsFor · answersOf · answerStats · classCounts ·
  *   orderUsecases · filterUsecases · impliesSummary · modelsShort
  * @usage imported by compliance-tab.js and compliance-tab.register.js; tested by
  *   test/unit/compliance-gaps.test.ts
  * @version-history
+ *   v1.7.0 — 2026-12-23 — The total is the node's (report.open_items, services/compliance/open-items.ts),
+ *     so the page, the notification and the e-mailed report print one number; openItems is gone. ownGaps
+ *     leaves out the apps of other accounts, which wait for their makers.
  *   v1.6.0 — 2026-12-16 — openItems: the page's total counts one app once. An app with personal data and
  *     no register was counted three or four times (no register, no notice, a draft waiting, AI not in
  *     the register), so 756 open items were 287 apps and some fifteen of the node's own.
@@ -109,48 +112,23 @@ export function groupGaps(gaps) {
   return g;
 }
 
-/** One app's key, whichever way a gap names it: `owner/filename`, with or without `.html`. */
-const appKey = (owner, filename) => `${owner}/${String(filename).replace(/\.html$/i, '')}`;
-
-/** An `owner/filename` reference split, or null when it names no owner. */
-const splitRef = (ref) => {
-  const s = typeof ref === 'string' ? ref : '';
-  const at = s.indexOf('/');
-  return at > 0 ? appKey(s.slice(0, at), s.slice(at + 1)) : null;
-};
+/** One app's key, as the node names it in `open_items.waiting_on_makers.apps`: `owner/app`, without `.html`. */
+const appKey = (ref) => String(ref).replace(/\.html$/i, '');
 
 /**
- * How many things on the page wait for a look, each app counted once: an app named by an AI-use gap,
- * a records gap and a register draft is one item. Everything that names no app (a model, an
- * unanswered entry, the node's own documents, a node or organism draft, an anti-money-laundering
- * finding) counts once each. A server older than drafts.app_refs counts every draft, as before.
+ * The AI-use gaps the operator can do something about: every gap but those that are only about apps
+ * of other accounts. Those apps wait for their makers, and the page names them in a row of their own.
  *
- * @param {Array<{kind: string, evidence?: object}>|undefined} aiGaps   report.gaps
- * @param {Array<{kind: string, evidence?: object}>|undefined} recordGaps   report.processing.gaps
- * @param {{ total?: number, app?: number, app_refs?: string[] }|undefined} drafts   report.processing.registers.drafts
- * @param {number} aml   the anti-money-laundering findings waiting for a person
- * @returns {{ total: number, apps: number }}
+ * @param {Array<{kind: string, evidence?: object}>|undefined} gaps   report.gaps
+ * @param {string[]|undefined} waiting   report.open_items.waiting_on_makers.apps
  */
-export function openItems(aiGaps, recordGaps, drafts, aml) {
-  const apps = new Set();
-  let other = 0;
-  for (const gap of aiGaps || []) {
-    const key = splitRef(gap.evidence && gap.evidence.app);
-    if (key) apps.add(key); else other++;
-  }
-  for (const gap of recordGaps || []) {
+export function ownGaps(gaps, waiting) {
+  const others = new Set((waiting || []).map(appKey));
+  return (gaps || []).filter((gap) => {
     const ev = gap.evidence || {};
-    if (ev.scope === 'app' && ev.owner && ev.app) apps.add(appKey(ev.owner, ev.app));
-    else other++;
-  }
-  const d = drafts || {};
-  if (Array.isArray(d.app_refs)) {
-    for (const ref of d.app_refs) { const key = splitRef(ref); if (key) apps.add(key); }
-    other += Math.max(0, (d.total || 0) - (d.app || 0));
-  } else {
-    other += d.total || 0;
-  }
-  return { total: apps.size + other + (aml || 0), apps: apps.size };
+    const refs = (Array.isArray(ev.apps) ? ev.apps : [ev.app]).filter(r => typeof r === 'string' && r.includes('/'));
+    return refs.length === 0 || refs.some(r => !others.has(appKey(r)));
+  });
 }
 
 /** How an answer is keyed into `implies` and `askedWhen`: booleans as the strings the set uses. */

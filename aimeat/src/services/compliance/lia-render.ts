@@ -10,13 +10,12 @@
  *   server. A reader of the file sees which answers a model drafted and which a person gave, and the
  *   last rows say who approved the test and when.
  *
- *   THE WORKBOOK IS WRITTEN HERE, WITHOUT A SPREADSHEET LIBRARY. An .xlsx file is a ZIP of six small
- *   XML parts; the node already carries the ZIP writer (archiver). One sheet, text cells as inline
- *   strings, one bold style for the headings. Excel, LibreOffice and the node's own reader
- *   (file-text/xlsx.ts) open it.
+ *   THE WORKBOOK is one sheet of text cells, written by utils/xlsx.ts without a spreadsheet library.
+ *   Excel, LibreOffice and the node's own reader (file-text/xlsx.ts) open it.
  * @structure LiaRenderContext · LiaRow · liaRows() · liaMarkdown() · printable() · renderLiaPdf() · renderLiaXlsx()
  * @usage const pdf = await renderLiaPdf(lia, { app: 'crm.html', registerTitle: 'Customers', standing: 'approved' });
  * @version-history
+ *   v1.2.2 — 2026-12-23 — The workbook writer moved to utils/xlsx.ts, which the e-mailed compliance report uses too.
  *   v1.2.1 — 2026-12-23 — The AI use row is printed in the document's language, for stored tests too.
  *   v1.2.0 — 2026-12-17 — A test of the node's own register (`node` in the context): the server in place
  *     of the app, the rows recipients and retention, and no AI use or reach row when the facts have none.
@@ -27,10 +26,9 @@
  *   v1.0.0 — 2026-11-13 — Initial.
  */
 import PDFDocument from 'pdfkit';
-import { ZipArchive } from 'archiver';
 import { LIA_LABELS, LIA_SECTIONS, type LiaLang } from '../../data/compliance-lia.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
-import { escapeHtml } from '../../utils/html-escape.js';
+import { renderXlsx, type XlsxCell } from '../../utils/xlsx.js';
 import { aiEvidenceInLanguage } from './app-signals.js';
 import type { ComplianceLia } from './lia-schemas.js';
 
@@ -202,65 +200,17 @@ export function renderLiaPdf(lia: ComplianceLia, ctx: LiaRenderContext): Promise
   });
 }
 
-/** Text as XML content: the characters XML 1.0 does not allow are dropped (they make Excel refuse the whole file), the rest escaped. */
-// eslint-disable-next-line no-control-regex
-const xml = (s: string): string => escapeHtml(s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, ''));
-
-const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-
-/** A text cell as an inline string. Style 1 is bold, 0 is plain; both wrap. */
-const cell = (col: string, row: number, text: string, style: 0 | 1): string => (text
-  ? `<c r="${col}${row}" t="inlineStr" s="${style}"><is><t xml:space="preserve">${xml(text.slice(0, 32000))}</t></is></c>`
-  : '');
-
-/** The test as an Excel workbook: one sheet, five columns (item, answer or value, note, source), a row per printed row. */
+/** The test as an Excel workbook: one sheet, four columns (item, answer or value, note, source), a row per printed row. */
 export function renderLiaXlsx(lia: ComplianceLia, ctx: LiaRenderContext): Promise<Buffer> {
   const t = LIA_LABELS[ctx.lang ?? lia.language ?? 'en'];
-  const lines: string[] = [];
-  let n = 0;
-  const put = (cells: Array<[string, string, 0 | 1]>): void => {
-    n++;
-    lines.push(`<row r="${n}">${cells.map(([col, text, style]) => cell(col, n, text, style)).join('')}</row>`);
-  };
+  const bold = (text: string): XlsxCell => ({ text, bold: true });
+  const rows: XlsxCell[][] = [];
   for (const r of liaRows(lia, ctx)) {
-    if (r.kind === 'title') { put([['A', r.label, 1]]); put([['A', t.question, 1], ['B', t.answer, 1], ['C', t.note, 1], ['D', t.source, 1]]); }
-    else if (r.kind === 'section') { put([]); put([['A', r.label, 1]]); }
-    else if (r.kind === 'question') put([['A', r.label, 0], ['B', r.value ?? '', 0], ['C', r.note ?? '', 0], ['D', r.source ?? '', 0]]);
-    else if (r.kind === 'footer') { put([]); put([['A', r.label, 0]]); }
-    else put([['A', r.label, r.kind === 'text' ? 1 : 0], ['B', r.value ?? '', 0], ['D', r.source ?? '', 0]]);
+    if (r.kind === 'title') rows.push([bold(r.label)], [bold(t.question), bold(t.answer), bold(t.note), bold(t.source)]);
+    else if (r.kind === 'section') rows.push([], [bold(r.label)]);
+    else if (r.kind === 'question') rows.push([r.label, r.value ?? '', r.note ?? '', r.source ?? '']);
+    else if (r.kind === 'footer') rows.push([], [r.label]);
+    else rows.push([r.kind === 'text' ? bold(r.label) : r.label, r.value ?? '', '', r.source ?? '']);
   }
-  const sheet = `${HEAD}<worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0"/></sheetViews>`
-    + '<cols><col min="1" max="1" width="60" customWidth="1"/><col min="2" max="2" width="60" customWidth="1"/><col min="3" max="3" width="50" customWidth="1"/><col min="4" max="4" width="24" customWidth="1"/></cols>'
-    + `<sheetData>${lines.join('')}</sheetData></worksheet>`;
-  const wrap = '<alignment vertical="top" wrapText="1"/>';
-  const styles = `${HEAD}<styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>`
-    + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-    + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    + `<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">${wrap}</xf>`
-    + `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">${wrap}</xf></cellXfs>`
-    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
-  const parts: Array<[string, string]> = [
-    ['[Content_Types].xml', `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
-      + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-      + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-      + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
-    ['_rels/.rels', `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml', `${HEAD}<workbook xmlns="${NS}" xmlns:r="${REL}"><sheets><sheet name="${xml(t.title.split(' (')[0]!).slice(0, 31)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-    ['xl/_rels/workbook.xml.rels', `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml', styles],
-    ['xl/worksheets/sheet1.xml', sheet],
-  ];
-  const archive = new ZipArchive({ zlib: { level: 6 } });
-  const chunks: Buffer[] = [];
-  const done = new Promise<Buffer>((resolveZip, rejectZip) => {
-    archive.on('data', (c: Buffer) => chunks.push(c));
-    archive.on('end', () => resolveZip(Buffer.concat(chunks)));
-    archive.on('error', rejectZip);
-  });
-  for (const [name, body] of parts) archive.append(Buffer.from(body, 'utf8'), { name });
-  void archive.finalize();
-  return done;
+  return renderXlsx([{ name: t.title.split(' (')[0]!, widths: [60, 60, 50, 24], rows }]);
 }

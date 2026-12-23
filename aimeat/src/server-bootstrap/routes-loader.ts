@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-23 — adminComplianceMailRouter (routes/admin/compliance-mail.ts): the compliance report by email.
  *   2026-12-20 — The four routers addressed by an app's stable id (space, transfer, organism and the new
  *     msc-roles) moved to routes-loader-app-id.ts in their order (a pure move, max-file-lines).
  *   2026-12-17 — adminUsageWatchRouter: the usage watch's operator endpoints (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -279,6 +280,7 @@ import { instancesRouter } from '../routes/instances.js';
 import { templatesRouter } from '../routes/templates.js';
 import { adminSchedulerRouter } from '../routes/admin/scheduler.js';
 import { adminComplianceRouter } from '../routes/admin/compliance.js';
+import { adminComplianceMailRouter } from '../routes/admin/compliance-mail.js';
 import { complianceRouter } from '../routes/compliance.js';
 import { complianceDocsRouter } from '../routes/compliance-docs.js';
 import { kycRouter } from '../routes/kyc/routes.js';
@@ -849,6 +851,8 @@ export async function mountRoutes(
   // question set. Gated on the ACCOUNT being an operator plus an exact scope word, so the HTTP door
   // and the MCP tools answer the same question rather than two different ones.
   app.use(adminComplianceRouter(config, storage));
+  // The same report by email: the operator's addresses, a test mail, and the reader's stop link.
+  app.use(adminComplianceMailRouter(config, storage));
 
   // An account's own slice of the same picture, scoped by resolveIdentity() and by nothing else.
   app.use(complianceRouter(config, storage));

@@ -16,6 +16,7 @@
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
  *   2026-12-23 — 'backup-computer': a computer the person approved to back up their account.
+ *   2026-12-23 — 'report-mail-stop': the token in the stop link of a mailed compliance report.
  *   2026-12-16 — 'publication-holder' and 'publication-notice': a use-right credential's holder asking a publisher, and the
  *     publisher's change notice to a following node (federation phase E).
  *   2026-12-15 — 'network-member-grant': a member of a shared network asking for a message attachment's download (phase 5.1).
@@ -176,6 +177,14 @@ export const CREDENTIAL_KINDS = {
             + '(services/company-public/booking-store.ts getPending), which is sealed under the token and deleted on '
             + 'first use or when its time runs out. No token, a used one, an expired one and an unknown one are the same '
             + '404 LINK_NOT_VALID.',
+        admitsNoCredential: false,
+    },
+    'report-mail-stop': {
+        credential: 'A reader of the mailed compliance report stopping the mails, often a person with no account: the '
+            + '32-byte token of their address, from the link in the mail, in the body\'s `token` or the address\'s '
+            + '`token` (an RFC 8058 one-click request). It names the one address on the operator\'s list '
+            + '(services/compliance/report-mail.ts recipientOfStopToken) and opens nothing but its removal. No token, '
+            + 'an unknown one and one of an address already removed are the same 404 LINK_NOT_VALID.',
         admitsNoCredential: false,
     },
     'home-attestation': {

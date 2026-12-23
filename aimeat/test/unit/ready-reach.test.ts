@@ -6,6 +6,8 @@
  *   against this repository's own source and suites: a change picks the suites that call what it
  *   reaches and leaves the rest, and a change on every request's path runs a few suites.
  * @version-history
+ *   v1.8.1 — 2026-12-23 — The storage method case reads its file against HEAD: it was red for every
+ *     session whose commit changed that file.
  *   v1.8.0 — 2026-12-23 — A sample is drawn from the whole list; every picked suite has a weight.
  *   v1.7.0 — 2026-12-20 — The coverage map is switched off (AIMEAT_COVERAGE_MAP=off): the file was red
  *     on workstations that had one and green in CI, which has none.
@@ -67,8 +69,9 @@ describe('codeReach', () => {
     expect(methodsOnLines(text, new Set())).toEqual(['listThings', 'countThings']);
 
     const file = 'aimeat/src/storage/providers/postgres-kysely/methods/ai-provenance.ts';
-    expect(storageMethodNames(repo, file)).toEqual(expect.arrayContaining(['aiProvenanceFacets', 'createAiProvenance']));
-    expect(codeReach(repo, [file]).full).toBeNull();
+    // Against HEAD, so a commit that changes this very file does not narrow the answer.
+    expect(storageMethodNames(repo, file, 'HEAD')).toEqual(expect.arrayContaining(['aiProvenanceFacets', 'createAiProvenance']));
+    expect(codeReach(repo, [file], 'HEAD').full).toBeNull();
     // The provider's own wiring is still on every request's path: a few suites, not the whole sweep.
     expect(codeReach(repo, ['aimeat/src/storage/providers/postgres-kysely/index.ts']).suites).toHaveLength(3);
   }, 180_000);
