@@ -12,6 +12,8 @@
  * @structure SWEEP_MS · sweepGoals() · sweepOne() · scheduleGoalSweep()
  * @usage scheduleGoalSweep({ storage, config });   // server-bootstrap/service-init.ts
  * @version-history
+ *   v1.6.2 -- 2026-12-23 -- The next round's time is looked for in the next 50 years only
+ *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.6.1 -- 2026-12-12 -- returnStuck fails a stuck task with one conditional write (storage
  *     endAgentTaskUnlessEnded): a task its agent completes at the same moment keeps its result.
  *   v1.6.0 -- 2026-12-12 -- An expiring goal cancels its taken works too and ends their tasks and the
@@ -30,7 +32,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
 import { randomUUID } from 'node:crypto';
-import { Cron } from 'croner';
+import { cronRuns } from '../schedule/cron-check.js';
 import { logger } from '../../utils/logger.js';
 import { LIVE_TASK_STATUSES } from '../../storage/types/agents-messaging.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -128,7 +130,7 @@ export async function sweepOne(deps: GoalDeps, ownerGhii: string, goal: GoalReco
     const next = goal.rounds.nextAt ? Date.parse(goal.rounds.nextAt) : NaN;
     if (goal.rounds.cron && Number.isFinite(next) && next <= now) {
       let following: string | undefined;
-      try { following = new Cron(goal.rounds.cron, { timezone: goal.rounds.timezone || undefined, paused: true }).nextRun(new Date(now + 1000))?.toISOString(); }
+      try { following = cronRuns(goal.rounds.cron, { timezone: goal.rounds.timezone || undefined, from: new Date(now + 1000), max: 1 })[0]?.toISOString(); }
       catch (err) { logger.warn('goal: a round cron no longer parses', { goalId: goal.id, error: String(err) }); }
       // The next time is written first, on the version, so two nodes' sweeps cannot both start the round.
       let mine = false;

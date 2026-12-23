@@ -11,9 +11,12 @@
  *   Published as a new revision by the owner, so the Crew tab shows the change and can restore it.
  *   A module of its own: the crew store reaches the scheduler through memory-write, so the scheduler
  *   cannot import it.
- * @structure dropNotifyOfAgent(deps, agentGaii, ownerGhii) · dropNotifyForDelivery(deps, agent, ownerGhii)
+ * @structure dropNotifyOfAgent(deps, agentGaii, ownerGhii) · agentNotifiesItself(storage, agentGaii) ·
+ *   dropNotifyForDelivery(deps, agent, ownerGhii)
  * @usage await dropNotifyForDelivery({ storage, config }, agent, ownerGhii);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — agentNotifiesItself: a schedule an app makes does not change the definition, and
+ *     its answer says when that leaves notify in it (schedule/write.ts; security review portion 40, F-6626561621).
  *   v1.0.0 — 2026-11-02 — Initial.
  */
 import type { Storage, AgentRecord } from '../storage/interface.js';
@@ -29,6 +32,18 @@ export async function dropNotifyOfAgent(deps: { storage: Storage; config: Aimeat
     return null;
   });
   return agent ? dropNotifyForDelivery(deps, agent, ownerGhii) : false;
+}
+
+/** Whether the agent's live definition has a crew member with the notify tool. False when it cannot be read. */
+export async function agentNotifiesItself(storage: Storage, agentGaii: string | undefined): Promise<boolean> {
+  try {
+    const agent = agentGaii ? await storage.getAgent(agentGaii) : null;
+    const members = agent ? (await readCrewState(storage, agent)).published?.doc.agents : null;
+    return Array.isArray(members) && (members as Array<Record<string, unknown>>).some((m) => Array.isArray(m?.tools) && (m.tools as unknown[]).includes('notify'));
+  } catch (err) {
+    logger.warn(`[delivery] the definition of ${agentGaii} could not be read: ${(err as Error).message}`);
+    return false;
+  }
 }
 
 /** Take notify out of the agent's live definition. Answers whether it changed anything; never throws. */

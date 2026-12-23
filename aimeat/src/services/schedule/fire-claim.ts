@@ -18,6 +18,7 @@
  *   callback that time, so it is read back as the latest time the pattern matches at or before
  *   this second (previousRuns from the start of the next second).
  * @version-history
+ *   2026-12-23 — claimCronFire takes the job's id only; the scheduler reads the row after the claim.
  *   v1.0.0 — 2026-10-04 — Initial.
  */
 import type { Cron } from 'croner';
@@ -36,7 +37,7 @@ export function scheduledFireAt(cron: Cron, now: number = Date.now()): string | 
  * failed lets the fire run, as it did before claims existed: a lost fire is worse than the double
  * run this guards against, and a database that refuses the claim will most likely refuse the run.
  */
-export async function claimCronFire(storage: Storage, job: ScheduledJobRecord, cron: Cron): Promise<boolean> {
+export async function claimCronFire(storage: Storage, job: Pick<ScheduledJobRecord, 'id'>, cron: Cron): Promise<boolean> {
   const fireAt = scheduledFireAt(cron);
   if (!fireAt) return true;
   try {

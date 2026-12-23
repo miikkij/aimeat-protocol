@@ -29,6 +29,8 @@
  *   await registerExtensionSchedules({ storage, config, scheduler }, ext, actor);
  *   await registerExtensionSchedules({ storage, config, scheduler }, ext, actor, { replace: true });
  * @version-history
+ *   2026-12-23 — The count and the insert run in the order of the owner's other creates
+ *     (schedule/load-limits.ts inScheduleCountOrder; security review portion 40, F-ce1de5bf43).
  *   2026-12-18 — registerExtensionSchedules adds the ids it leaves out at schedules.max_per_owner to
  *     `opts.refused`, so the activate answer names them (services/extension/lifecycle.ts).
  *   2026-12-18 — A manifest job past schedules.max_per_owner, counted with the owner's other schedules,
@@ -43,6 +45,7 @@ import type { Storage, ExtensionRecord, ScheduledJobRecord } from '../../storage
 import type { Scheduler } from '../scheduler.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { inScheduleCountOrder } from '../schedule/load-limits.js';
 
 export interface ExtensionScheduleDeps {
     storage: Storage;
@@ -126,7 +129,15 @@ export async function registerExtensionSchedules(
         logger.error(`Extension "${ext.name}" has no installer — its ${schedules.length} manifest schedules were NOT registered`);
         return 0;
     }
+    // Counted and stored in the order of the owner's other creates, so two at once do not both pass.
+    return inScheduleCountOrder(storage, config, ownerScope, () => storeManifestSchedules(storage, config, scheduler, ext, actor, schedules, ownerScope, opts));
+}
 
+/** Store and arm the manifest's jobs that do not exist yet, up to the owner's limit. Answers how many. */
+async function storeManifestSchedules(
+    storage: Storage, config: AimeatConfig, scheduler: Scheduler, ext: ExtensionRecord, actor: string,
+    schedules: Array<Record<string, unknown>>, ownerScope: string, opts: { replace?: boolean; refused?: string[] },
+): Promise<number> {
     // schedules.max_per_owner counts every schedule under the owner's scope, these included, as a
     // schedule made on POST /v1/schedules counts (services/schedule/load-limits.ts; F-e713dd366c).
     // The manifest builder refused one manifest past it; here the owner's other schedules count too.

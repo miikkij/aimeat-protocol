@@ -14,8 +14,9 @@
  *   and a private field inside a 700-line class cannot be unit-tested at all.
  *
  *   TWO ORDERINGS, AND WHICH ONE TO ASK FOR. Plain FIFO is right for one node-wide queue of cheap
- *   jobs of the same kind: the extension pool wants exactly that, and gets it by acquiring without
- *   a lane. Round-robin by LANE is right when the queue is shared between people: the next free
+ *   jobs of the same kind that belong to nobody in particular: acquire without a lane. Round-robin
+ *   by LANE is right when the queue is shared between people, as AI jobs and the scheduler's
+ *   extension jobs are: the next free
  *   slot goes to the lane that has waited longest since its last start, so one person's burst of
  *   fifty does not leave another person's single job behind all of them. A per-lane concurrency cap
  *   would be the wrong way to get that fairness — it punishes someone with thirty apps for having
@@ -31,8 +32,10 @@
  *   await jobs.acquire(ownerGhii, { signal });
  *   try { … } finally { jobs.release(ownerGhii); }
  * @version-history
+ *   2026-12-23 — Comment only: the scheduler's extension jobs wait in lanes, one per account
+ *     (security review portion 40, F-9f564fd609).
  *   v1.0.0 — 2026-08-31 — Extracted from services/scheduler.ts (a pure move for the FIFO path), plus
- *     round-robin lanes and abortable waiting, which AI jobs need and the scheduler does not use.
+ *     round-robin lanes and abortable waiting, which AI jobs need and the scheduler did not use then.
  */
 
 /** Thrown into an `acquire()` that was still WAITING when its signal fired. A running holder is

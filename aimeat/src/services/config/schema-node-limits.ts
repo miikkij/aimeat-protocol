@@ -9,6 +9,7 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-23 — schedules.max_input_kb (security review portion 40, F-5ec6a6c37e).
  *   2026-12-20 — apps.version_keep (50) and apps.version_max_age_days (0): how long an app's published
  *     versions are kept (services/app/version-retention.ts).
  *   2026-12-14 — storage.export_turn_minutes: one export job's time limit while another job waits.
@@ -91,6 +92,9 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
   { key: 'scheduleMinIntervalSeconds', dotPath: 'schedules.min_interval_seconds', envVar: 'AIMEAT_SCHEDULE_MIN_INTERVAL_SECONDS', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The shortest time in seconds between two runs of a schedule that is made or given a new time. The default 60 keeps every once-a-minute schedule working. Schedules that exist keep their time. 0 = no limit',
     range: '0-86400' },
+  { key: 'scheduleMaxInputKb', dotPath: 'schedules.max_input_kb', envVar: 'AIMEAT_SCHEDULE_MAX_INPUT_KB', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'The most kB one schedule stores as its input, prompt and run limits, so one account cannot fill the table every run reads. A schedule stored over it goes on running and can be paused, made smaller or deleted. 0 = no limit',
+    range: '0-10240' },
   { key: 'realtimeRoomsPerOwner', dotPath: 'realtime.rooms_per_owner', envVar: 'AIMEAT_REALTIME_ROOMS_PER_OWNER', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most realtime rooms one owner and their agents hold open together, inside realtime.max_rooms, so one account cannot take every room. Rooms that are open stay. 0 = no separate limit',
     range: '0-10000' },

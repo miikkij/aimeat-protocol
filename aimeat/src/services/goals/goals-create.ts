@@ -12,6 +12,8 @@
  * @structure GoalInputSchema · GoalPatchSchema · roundsFrom() · buildGoal() · applyPatch() · previewPatch()
  * @usage const goal = buildGoal(access, GoalInputSchema.parse(body), now);
  * @version-history
+ *   2026-12-23 — The next round's time is looked for in the next 50 years only (schedule/cron-check.ts):
+ *     an expression that never matches held the node (security review portion 40, F-bfb4acaaf2).
  *   2026-12-22 — A goal whose coordinator agent was removed takes a change to something else; only a change
  *     of the mode or the coordinator asks for one to be named (goals-agent-removed.ts).
  *   v1.3.0 — 2026-11-20 — baseline: what the work costs without AI, on create and change (value signals).
@@ -25,7 +27,7 @@
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { patchOf } from '../../utils/zod-patch.js';
-import { Cron } from 'croner';
+import { cronRuns } from '../schedule/cron-check.js';
 import { GoalError, logEntry, newId, type GoalAccess } from './goals-store.js';
 import { WorkSpecSchema, makeWork, parseWorkSpec, appendWorks } from './goals-work.js';
 import {
@@ -123,8 +125,7 @@ export function parseInput<T>(schema: z.ZodType<T>, body: unknown): T {
 function checkCron(cron: string | undefined, timezone: string | undefined): string | undefined {
   if (!cron) return undefined;
   try {
-    const next = new Cron(cron, { timezone: timezone || undefined, paused: true }).nextRun();
-    return next ? next.toISOString() : undefined;
+    return cronRuns(cron, { timezone: timezone || undefined, from: new Date(), max: 1 })[0]?.toISOString();
   } catch (err) {
     throw new GoalError(400, 'INVALID_INPUT', `rounds.cron is not a cron expression: ${err instanceof Error ? err.message : String(err)}`);
   }

@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-23 — What a manifest schedule's cron, time zone and input must be (security review portion 40).
  *   2026-12-23 — The node contacts a Central only for an app (an extension's calls, a service's roles); the skill said it never connects.
  *   2026-12-21 — A named refusal's status: _CLOSED, _EXPIRED, _TAKEN and ALREADY_ answer 409, _NOT_YOURS,
  *     _NOT_OWNER and _NOT_ALLOWED 403 (services/extension-access/script-refusal.ts).
@@ -356,8 +357,9 @@ schedules:
     input: { full: false }       # optional; the same input on every fire
 \`\`\`
 
-A schedule names an \`action\` the manifest declares, and its \`cron\` must parse; an install is refused
-otherwise. A manifest schedule meets the limits every schedule meets: it runs at most once every
+A schedule names an \`action\` the manifest declares. Its \`cron\` must parse, has at most 120 characters
+and runs within the next 50 years, its \`timezone\` is a known one, and its \`input\` stays under
+\`schedules.max_input_kb\` (256 kB by default); an install is refused otherwise, with the reason. A manifest schedule meets the limits every schedule meets: it runs at most once every
 \`schedules.min_interval_seconds\` (60 by default, so \`* * * * *\` is the most often; refused with
 \`SCHEDULE_TOO_FREQUENT\`), and the owner keeps at most \`schedules.max_per_owner\` schedules (1000 by
 default; a job past it is not registered, and the activate answer names it in a \`SCHEDULE_LIMIT\`

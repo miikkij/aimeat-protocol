@@ -12,20 +12,28 @@
  *   schedule that exists keeps firing as it is, and an edit that keeps its time asks nothing, so
  *   nothing stored before the limits needs marking. Each limit is off at 0; the defaults (1000
  *   schedules, 60 seconds) keep every once-a-minute schedule and every documented use working.
- * @structure scheduleIntervalRefusal(cron, timezone, config) · scheduleCountRefusal(storage, ownerScope, config)
+ *
+ *   A third limit is on what one schedule stores (schedules.max_input_kb, 256 kB): the row is read whole
+ *   at every fire and every list. A row over it goes on working.
+ * @structure scheduleIntervalRefusal(cron, timezone, config) · scheduleCountRefusal(storage, ownerScope, config) ·
+ *   inScheduleCountOrder(storage, config, ownerScope, fn) · scheduleSizeRefusal(content, config, before)
  * @usage
  *   const bad = scheduleIntervalRefusal(cron, tz, config) ?? await scheduleCountRefusal(storage, owner, config);
  * @version-history
+ *   2026-12-23 — scheduleSizeRefusal: what one schedule stores has a limit (security review portion 40,
+ *     F-5ec6a6c37e). inScheduleCountOrder: the count and the insert of one owner run one at a time
+ *     (F-ce1de5bf43). The runs of the gap come from cronRuns, whose search is bounded (F-bfb4acaaf2).
  *   2026-10-31 — Initial (secaudit2026oct31w2 round 10, f-2026aug-dos-ratelimit-2).
  */
-import { Cron } from 'croner';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { ScheduledJobRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { RunLock } from '../workflow/engine-lock.js';
+import { cronRuns } from './cron-check.js';
 
 export interface ScheduleLoadRefusal {
     status: number;
-    code: 'SCHEDULE_TOO_FREQUENT' | 'SCHEDULE_LIMIT';
+    code: 'SCHEDULE_TOO_FREQUENT' | 'SCHEDULE_LIMIT' | 'INPUT_TOO_LARGE';
     message: string;
 }
 
@@ -34,25 +42,20 @@ const RUNS_COMPARED = 20;
 
 /** The shortest gap in seconds between the next RUNS_COMPARED runs, or null when there are fewer than two. */
 function shortestGapSeconds(cron: string, timezone?: string): number | null {
-    let c: Cron;
+    let runs: Date[];
     try {
-        c = new Cron(cron, { paused: true, ...(timezone ? { timezone } : {}) });
+        runs = cronRuns(cron, { timezone, from: new Date(), max: RUNS_COMPARED });
     } catch (err) {
         // checkScheduleGate has already refused an expression croner cannot read.
         logger.warn('schedule load limits: unreadable cron, the gate answers for it', { error: String(err) });
         return null;
     }
-    try {
-        const runs = c.nextRuns(RUNS_COMPARED);
-        let shortest: number | null = null;
-        for (let i = 1; i < runs.length; i++) {
-            const gap = (runs[i].getTime() - runs[i - 1].getTime()) / 1000;
-            if (shortest === null || gap < shortest) shortest = gap;
-        }
-        return shortest;
-    } finally {
-        c.stop();
+    let shortest: number | null = null;
+    for (let i = 1; i < runs.length; i++) {
+        const gap = (runs[i].getTime() - runs[i - 1].getTime()) / 1000;
+        if (shortest === null || gap < shortest) shortest = gap;
     }
+    return shortest;
 }
 
 /**
@@ -90,5 +93,54 @@ export async function scheduleCountRefusal(
         message: `This account has ${held} schedules, and one owner may keep ${max} on this node. `
             + 'Delete one you no longer need (DELETE /v1/schedules/<id>, or aimeat_schedule_delete) and make this one again. '
             + 'The operator sets this limit (schedules.max_per_owner).',
+    };
+}
+
+const locks = new WeakMap<Storage, RunLock>();
+
+/**
+ * Count and store one owner's new schedules one request at a time. Twelve creates sent together each
+ * counted before any was stored, so all twelve passed a limit of three (security review portion 40,
+ * F-ce1de5bf43). `fn` asks scheduleCountRefusal itself, inside. Nothing waits when the limit is off.
+ * Across node processes the holder also has the lease `lease.wf-run.schedules.<ownerScope>`. Not
+ * re-entrant: code inside must not take it again.
+ */
+export function inScheduleCountOrder<T>(storage: Storage, config: AimeatConfig, ownerScope: string, fn: () => Promise<T>): Promise<T> {
+    if (!config.scheduleMaxPerOwner) return fn();
+    let lock = locks.get(storage);
+    if (!lock) {
+        lock = new RunLock(storage, config);
+        locks.set(storage, lock);
+    }
+    return lock.run(`schedules.${ownerScope}`, fn);
+}
+
+/** Bytes of a value as the database keeps it. */
+const storedBytes = (v: unknown): number => (v === undefined ? 0 : Buffer.byteLength(JSON.stringify(v) ?? '', 'utf8'));
+
+/** What a schedule stores that its maker writes freely: the kind's input, the run limits and the instance. */
+type ScheduleContent = Pick<ScheduledJobRecord, 'input' | 'constraints' | 'instanceId'>;
+
+/**
+ * The refusal for a schedule whose stored content passes schedules.max_input_kb, or null. The scheduler
+ * keeps and reads the whole row at every fire and every list, and nothing limited it, so one row could
+ * hold as much as a request carries (security review portion 40, F-5ec6a6c37e).
+ *
+ * `before` is the row an edit changes. An edit that does not make an oversized row larger is taken, so a
+ * row stored before the limit can be paused, renamed and made smaller.
+ */
+export function scheduleSizeRefusal(
+    content: ScheduleContent, config: Pick<AimeatConfig, 'scheduleMaxInputKb'>, before?: ScheduleContent,
+): ScheduleLoadRefusal | null {
+    const maxKb = config.scheduleMaxInputKb;
+    if (!maxKb) return null;
+    const sizeOf = (c: ScheduleContent): number => storedBytes(c.input) + storedBytes(c.constraints) + storedBytes(c.instanceId);
+    const size = sizeOf(content);
+    if (size <= maxKb * 1024 || (before && size <= sizeOf(before))) return null;
+    return {
+        status: 413, code: 'INPUT_TOO_LARGE',
+        message: `This schedule would store ${Math.ceil(size / 1024)} kB of input, and one schedule stores at most ${maxKb} kB on this node. `
+            + 'Keep the long text in a memory record or a file, and let the schedule name it. '
+            + 'The operator sets this limit (schedules.max_input_kb).',
     };
 }

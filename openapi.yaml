@@ -9544,7 +9544,8 @@ components:
           description: >-
             A child run of a sub-workflow step: the run and step that started it (`runId`, `workflowId`,
             `stepId`, `branch` for a fan-out's branch), how deep it is (`depth`, 1 for a child of the top
-            run), and the top run of its tree (`root`), whose maxCostUsd covers the whole tree.
+            run), the top run of its tree (`root`), whose maxCostUsd covers the whole tree, and the records
+            whose lists gave the run its variables (`lists`), which carry the information class of those values.
         treeCost:
           type: object
           description: >-
@@ -14091,8 +14092,9 @@ paths:
         workflow-answers, action-trail), summary.md and summary.pdf in `lang`, checksums.txt with the SHA-256 of each of
         those files, and attestation.json, the record in which the node signed the SHA-256 of
         checksums.txt with its Ed25519 and ML-DSA-65 keys (GET /v1/attestations/{id} verifies it). This
-        reach is what the account decided: its reviews of AI decisions, its answers to workflow
-        questions, the approval acts of its trail and, in the organisms it belongs to now, the approvals
+        reach is what the account decided: its reviews of AI decisions, the workflow questions it or its
+        agents answered (one row per answer, in its own workflows and in the workspace workflows it reads
+        now), the approval acts of its trail and, in the organisms it belongs to now, the approvals
         it decided and the decision-log rows it or its agents wrote.
         Body `{ from?, to?, max_rows?, lang? }`: `from` (inclusive) and `to` (exclusive) are ISO times;
         `max_rows` is at most `quota.approvals_export_max_rows`, the default. It runs in the data
@@ -14125,7 +14127,8 @@ paths:
       tags: [Identity]
       description: >
         `{ export: { id, state, reach, from?, to?, max_rows, place_in_queue?, rows?, by_source?, oldest?,
-        newest?, checksum?, limit_reached?, next?, read_stopped?, files?, expires_at? } }`. `state` is
+        newest?, checksum?, limit_reached?, next?, read_stopped?, workflow_answers_from?,
+        workflow_answers_note?, files?, expires_at? } }`. `state` is
         queued, running, ready, failed, cancelled or expired. When ready: `rows` and `by_source` count
         the rows; `checksum` is `{ sha256, attestation, verify_url, contents }`, the SHA-256 of
         checksums.txt, the id of the node's signed record of it and the address that verifies it;
@@ -14133,7 +14136,10 @@ paths:
         hour and is given to the account holder in person only (an agent is told the export is ready).
         When the row limit was reached, `limit_reached` says how many rows were kept and why older
         ones were left out, and `next.to` is the `to` that asks for them. `read_stopped` names a source
-        that was read back to a time and no further. 404 NO_EXPORT when the account has none of this
+        that was read back to a time and no further. `workflow_answers_from` is there when older answers
+        to workflow questions may be missing: a workflow keeps its newest runs, and an answer is removed
+        with its run unless the workflow sets `log_retention_days`; the answers are complete from that
+        time. 404 NO_EXPORT when the account has none of this
         reach. MCP: aimeat_trail_list { export: status }.
       security:
         - BearerAuth: []
@@ -33213,7 +33219,10 @@ paths:
         the revision before. `dry_run: true` answers `{ answers_to_write, verdicts_to_give, crew_trials,
         cases, repeats, arms, revision }` and starts nothing. A new start closes a run still waiting; a
         crew run collecting trials blocks it (409 `EVAL_RUNNING`); results for a run that is not open are
-        409 `EVAL_RUN_NOT_OPEN`. Needs memory:write. MCP: aimeat_eval_run.
+        409 `EVAL_RUN_NOT_OPEN`. A function the operator switched off is not run (410
+        `CAPABILITY_GONE`). The trials of a crew or a function end, and the run says why, when the agent
+        that started them is removed or loses a permission the start asked for. Needs memory:write.
+        MCP: aimeat_eval_run.
       security:
         - BearerAuth: []
       parameters:
@@ -33250,6 +33259,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AimeatError' }
   /v1/build-with-you/trail:
     get:
       operationId: getPlaceTrail
@@ -85627,9 +85637,19 @@ paths:
                         type: object
                         properties:
                           schedule: { $ref: '#/components/schemas/Schedule' }
+                          warnings:
+                            type: array
+                            description: >
+                              Present when the schedule is stored with something its maker should know:
+                              `NOTIFY_KEPT` — an app or an ecosystem app asked `deliver: owner` for an agent
+                              that also has its own notify tool; an app does not change an agent's
+                              definition, so the owner may get a result twice.
+                            items: { type: object, properties: { code: { type: string }, message: { type: string } } }
         '400':
           description: >
-            Among the refusals: `INVALID_CRON`, and `SCHEDULE_TOO_FREQUENT`: the cron runs more often
+            Among the refusals: `INVALID_CRON`: the expression cannot be read, has more than 120
+            characters or has no run in the next 50 years, or the time zone is not known; the message
+            says which. And `SCHEDULE_TOO_FREQUENT`: the cron runs more often
             than the node's `schedules.min_interval_seconds` allows (default 60, so once a minute is
             accepted; 0 is no limit). The message names the setting.
           content:
@@ -85642,6 +85662,15 @@ paths:
           description: >
             `SCHEDULE_LIMIT` — the owner already keeps `schedules.max_per_owner` schedules (default 1000,
             0 is no limit), their agents' and apps' included. Delete one and make this one again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '413':
+          description: >
+            `INPUT_TOO_LARGE` — the schedule's stored input, run limits and instance are together larger
+            than `schedules.max_input_kb` (default 256 kB, 0 is no limit). Nothing is stored. Keep the long
+            text in a memory record or a file, and let the schedule name it.
           content:
             application/json:
               schema:
@@ -85820,8 +85849,10 @@ paths:
             has (its maker holds `memory:read-as-owner`, or its input names the maker's own namespace),
             the edit is stored and the answer includes `approval_request` (pending): the schedule's next
             run waits for the owner's one press. Allow: the next run uses the new instruction. Don't
-            allow: the next run puts back the instruction the schedule had. `warnings` says why no
-            request was filed, when none could be.
+            allow: the next run puts back the instruction the schedule had. The same holds for a new
+            input of a function schedule a sibling agent made, when that agent holds a permission the
+            editor does not: the schedule runs the function with its maker's permissions. `warnings`
+            says why no request was filed, when none could be.
           content:
             application/json:
               schema:
@@ -85839,9 +85870,17 @@ paths:
                         items: { type: object, properties: { code: { type: string }, message: { type: string } } }
         '400':
           description: >
-            INVALID_CRON, INVALID_INPUT (an empty prompt), NO_PROMPT (a kind that has no prompt) or
+            INVALID_CRON (the cron and the time zone as the edit leaves them, checked as on create, also when
+            the edit names only one of them), INVALID_INPUT (an empty prompt), NO_PROMPT (a kind that has no prompt) or
             SCHEDULE_TOO_FREQUENT (a new cron that runs more often than `schedules.min_interval_seconds`
             allows; a cron the schedule already has is not asked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '413':
+          description: >
+            INPUT_TOO_LARGE (the schedule would store more than `schedules.max_input_kb`, as on create; an
+            edit that makes a larger row smaller, and a pause, are taken)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

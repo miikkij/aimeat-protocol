@@ -16,7 +16,14 @@
  *   the schedule past the count are answered 201, and the room past the share 201. The "Usage:" tests
  *   pass on both trees: per-minute schedules, a daily workflow, the owner's agent's schedule, rooms
  *   under the share, and every limit at 0.
+ *
+ *   SECOND PART (security review portion 40, 2026-12-23): the count holds for creates sent at one
+ *   moment, a schedule stores at most schedules.max_input_kb of input (default 256), and a cron or a
+ *   time zone the clock cannot use is refused on create and on edit. On the tree before, these are
+ *   answered 201 or 200.
  * @version-history
+ *   2026-12-23 — The second part: parallel creates, the input size, the cron and the time zone
+ *     (F-ce1de5bf43, F-5ec6a6c37e, F-bfb4acaaf2, F-4f0ef45c8c).
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10).
  *   2026-12-15 — Rule 2b: the owner's schedule list, the schedule and the workflow are read after
  *     each refused and each accepted create or edit, and the room list after the refused room.
@@ -193,6 +200,84 @@ await test('Refused: a schedule past schedules.max_per_owner, the agent\'s count
     }
     const after = await createSchedule(owner.token, aiSchedule('0 10 * * *', 'after the limit is raised'));
     assert(after.status === 201, `under the default: ${after.status}`);
+});
+
+await test('Refused: creates sent at one moment do not pass schedules.max_per_owner together', async () => {
+    const mine = await registerOwner(BASE, `llpar${stamp}`);
+    await setConfig('schedules.max_per_owner', 3);
+    try {
+        const made = await Promise.all(Array.from({ length: 8 }, (_, i) => createSchedule(mine.token, aiSchedule('0 9 * * *', `at once ${i}`))));
+        const answers = made.map((r) => (r.status === 201 ? '201' : `${r.status} ${r.body?.error?.code}`)).sort();
+        assert(answers.join(', ') === [...Array(3).fill('201'), ...Array(5).fill('409 SCHEDULE_LIMIT')].join(', '), `answers: ${answers.join(', ')}`);
+        const names = await scheduleNames(mine.token);
+        assert(names.length === 3, `the owner keeps ${names.length} schedules: ${names.join(', ')}`);
+    } finally {
+        await setConfig('schedules.max_per_owner', 1000);
+    }
+});
+
+// ── Schedules: what one stores, and a time the clock can use ──
+
+await test('Refused: a schedule whose input is over schedules.max_input_kb, on create and on edit; Usage: a long prompt is stored', async () => {
+    assert(await readConfig('schedules.max_input_kb') === 256, `the default is 256, got ${JSON.stringify(await readConfig('schedules.max_input_kb'))}`);
+    const big = 'x'.repeat(300 * 1024);
+    const past = await createSchedule(owner.token, { ...aiSchedule('0 11 * * *', 'too large'), prompt: big });
+    assert(past.status === 413 && past.body?.error?.code === 'INPUT_TOO_LARGE', `create ${past.status} ${JSON.stringify(past.body?.error)}`);
+    assert(String(past.body?.error?.message).includes('schedules.max_input_kb'), 'the message names the setting');
+    assert(!(await scheduleNames(owner.token)).includes('too large'), 'the refused schedule is in the owner\'s list');
+
+    const long = await createSchedule(owner.token, { ...aiSchedule('0 11 * * *', 'long prompt'), prompt: 'y'.repeat(100_000) });
+    assert(long.status === 201, `a prompt of 100 000 characters: ${long.status} ${JSON.stringify(long.body?.error)}`);
+    const id = long.body.data.schedule.id;
+    const grown = await json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ prompt: big }) });
+    assert(grown.status === 413 && grown.body?.error?.code === 'INPUT_TOO_LARGE', `edit ${grown.status} ${JSON.stringify(grown.body?.error)}`);
+    const kept = await scheduleOf(owner.token, id);
+    assert(kept?.input?.prompt?.length === 100_000, `the refused edit changed the prompt: ${kept?.input?.prompt?.length} characters`);
+
+    // A row stored before the limit: it can be paused, renamed and deleted.
+    await setConfig('schedules.max_input_kb', 16);
+    try {
+        const quiet = await json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ enabled: false, display_name: 'still mine' }) });
+        assert(quiet.status === 200, `pause and rename: ${quiet.status} ${JSON.stringify(quiet.body?.error)}`);
+        assert((await scheduleOf(owner.token, id))?.displayName === 'still mine', 'the rename is stored');
+        const gone = await json(`/v1/schedules/${id}`, { method: 'DELETE', headers: auth(owner.token) });
+        assert(gone.status === 200, `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+        assert(!(await scheduleNames(owner.token)).includes('still mine'), 'the deleted schedule is in the owner\'s list');
+    } finally {
+        await setConfig('schedules.max_input_kb', 256);
+    }
+});
+
+await test('Refused: a time zone nobody knows and a cron that never runs, on create and on edit; Usage: a year field and 29 February', async () => {
+    const wDays = Array.from({ length: 31 }, (_, i) => `${i + 1}W`).join(',');
+    const bad: Array<[string, Record<string, unknown>, string]> = [
+        ['an unknown time zone', { cron: '0 7 * * *', timezone: 'Nowhere/Bad' }, 'Nowhere/Bad'],
+        ['a day that never comes', { cron: '0 0 31 2 *' }, '50 years'],
+        ['a cron of more than 120 characters', { cron: `0 0 0 ${wDays} * * 2027-9999` }, '120'],
+    ];
+    const made = await createSchedule(owner.token, aiSchedule('0 8 * * *', 'keeps its time'));
+    assert(made.status === 201, `create ${made.status} ${JSON.stringify(made.body?.error)}`);
+    const id = made.body.data.schedule.id;
+    for (const [what, time, says] of bad) {
+        const create = await createSchedule(owner.token, { ...aiSchedule('0 7 * * *', what), ...time });
+        assert(create.status === 400 && create.body?.error?.code === 'INVALID_CRON', `${what}, create: ${create.status} ${JSON.stringify(create.body?.error)}`);
+        assert(String(create.body?.error?.message).includes(says), `${what}, the reason: ${create.body?.error?.message}`);
+        const edit = await json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify(time) });
+        assert(edit.status === 400 && edit.body?.error?.code === 'INVALID_CRON', `${what}, edit: ${edit.status} ${JSON.stringify(edit.body?.error)}`);
+        const row = await scheduleOf(owner.token, id);
+        assert(row?.cron === '0 8 * * *' && !row?.timezone, `${what}: the refused edit changed the schedule: ${row?.cron} ${row?.timezone}`);
+        assert(!(await scheduleNames(owner.token)).includes(what), `${what}: the refused schedule is in the owner's list`);
+    }
+    // The time zone alone, which an edit stored unread before.
+    const zoneOnly = await json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ timezone: 'Nowhere/Bad' }) });
+    assert(zoneOnly.status === 400 && zoneOnly.body?.error?.code === 'INVALID_CRON', `the zone alone: ${zoneOnly.status} ${JSON.stringify(zoneOnly.body?.error)}`);
+    const year = new Date().getUTCFullYear() + 3;
+    for (const cron of [`0 0 7 1 1 * ${year}`, '0 0 29 2 *', '0 7 * * 1-5']) {
+        const ok = await json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ cron, timezone: 'Europe/Helsinki' }) });
+        assert(ok.status === 200, `${cron}: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+        const row = await scheduleOf(owner.token, id);
+        assert(row?.cron === cron && row?.timezone === 'Europe/Helsinki', `${cron} read back: ${row?.cron} ${row?.timezone}`);
+    }
 });
 
 // ── Realtime rooms: one owner's share ──

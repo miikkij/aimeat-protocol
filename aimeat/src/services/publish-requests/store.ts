@@ -33,6 +33,7 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-23 — ApprovalAsk.approve_scopes: a question may name several words (security review portion 40, F-b358c26174).
  *   2026-12-22 — settleRequestsForRemovedAgent: the same settling for a removed agent, which throws, so
  *     the clearing of the agent knows what is left and the next start tries again.
  *   2026-12-22 — settleRequestsForRemovedTarget takes the kinds that give something to one agent, for a
@@ -194,6 +195,8 @@ export interface ApprovalAsk {
   why: string;
   /** The word an agent of the owner must hold to approve it. Absent: being the owner's agent is enough. */
   approve_scope?: string;
+  /** Every word such an agent must hold, when it is more than one (`approve_scope` is the first of them). */
+  approve_scopes?: string[];
   /** Only the owner signed in themselves allows it, never an agent or an app: it confirms a fact about the owner (policy.ts). */
   in_person?: boolean;
   /** The two buttons' own words, when Allow and Don't allow do not say what they do: English, and the locale key under `notiftext.` whose `.allow` and `.deny` say them. */

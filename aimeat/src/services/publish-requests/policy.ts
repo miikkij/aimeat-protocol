@@ -19,6 +19,8 @@
  *   const refusal = publishDecisionRefusal(decider, request, 'approve');
  *   if (refusal) return { ok: false, ...refusal };
  * @version-history
+ *   v1.3.0 — 2026-12-23 — approvalDecisionRefusal(): a question may name several words (`approve_scopes`), and
+ *     an agent that allows it holds each one (security review portion 40, F-b358c26174).
  *   v1.2.0 — 2026-10-30 — approvalDecisionRefusal(): a question marked `in_person` is allowed only by the
  *     owner signed in themselves (OWNER_IN_PERSON); declining it stays open to the owner's agents
  *     (secaudit2026oct26 round 8c, commerce-07).
@@ -78,7 +80,7 @@ export function publishDecisionRefusal(
  */
 export function approvalDecisionRefusal(
   decider: PublishDecider,
-  request: { requested_by: { principal: string; sub: string }; approval: { approver: 'owner' | 'operators'; approve_scope?: string; in_person?: boolean } },
+  request: { requested_by: { principal: string; sub: string }; approval: { approver: 'owner' | 'operators'; approve_scope?: string; approve_scopes?: string[]; in_person?: boolean } },
   decision: 'approve' | 'decline',
   isOperator: boolean,
 ): { status: 403; code: string; message: string } | null {
@@ -109,10 +111,12 @@ export function approvalDecisionRefusal(
     return { status: 403, code: 'ACCESS_DENIED', message: 'The account holder or one of their own agents answers this request. An app or a visitor may ask, not answer.' };
   }
   if (own) return { status: 403, code: 'OWN_REQUEST', message: `You asked for this, so you cannot ${decision} it yourself. ${OWNER_DECIDES_ON_THE_PAGE}` };
-  if (decision === 'decline' || !request.approval.approve_scope || decider.has(request.approval.approve_scope)) return null;
+  const { approve_scope, approve_scopes } = request.approval;
+  const lacking = [...new Set([...(approve_scope ? [approve_scope] : []), ...(approve_scopes ?? [])])].find(word => !decider.has(word));
+  if (decision === 'decline' || !lacking) return null;
   return {
     status: 403, code: 'SCOPE_DENIED',
-    message: `Allowing this takes "${request.approval.approve_scope}", and you do not hold it. An agent cannot pass on more than it holds. ${OWNER_DECIDES_ON_THE_PAGE}`,
+    message: `Allowing this takes "${lacking}", and you do not hold it. An agent cannot pass on more than it holds. ${OWNER_DECIDES_ON_THE_PAGE}`,
   };
 }
 

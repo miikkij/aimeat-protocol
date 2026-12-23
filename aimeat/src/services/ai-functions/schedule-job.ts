@@ -12,6 +12,8 @@
  *   before the function runs, so a key the maker may not write costs no model call.
  * @structure runFunctionScheduleJob(storage, config, job, fire)
  * @version-history
+ *   v1.0.7 — 2026-12-23 — A fire asks the instruction hold first, so an input a sibling agent with fewer
+ *     permissions gave waits for the owner (schedule/instruction-hold.ts; security review portion 40, F-b358c26174).
  *   v1.0.6 — 2026-12-23 — The run's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.0.5 — 2026-12-23 — The output replaces a record no AI wrote only when the maker may write it itself, on
  *     the version that was asked about (schedule/ai-job.ts writeScheduleAnswer; security review portion 33, F-2ab1206f01).
@@ -34,6 +36,7 @@ import { BudgetHeldError, WORK_ENDED } from '../ai/budget-hold.js';
 import { scheduleActor } from '../schedule/actor.js';
 import { answerWriteRefusal, writeScheduleAnswer } from '../schedule/ai-job.js';
 import { aiScheduleAnswerRefusal } from '../schedule/ai-read.js';
+import { instructionHoldAtFire } from '../schedule/instruction-hold.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
@@ -42,7 +45,12 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { reachableFunction } from './job.js';
 import { runAiFunction, type FunctionRunResult } from './run.js';
 
-export async function runFunctionScheduleJob(storage: Storage, config: AimeatConfig, job: ScheduledJobRecord, fire?: KindRun): Promise<JobRunResult> {
+export async function runFunctionScheduleJob(storage: Storage, config: AimeatConfig, stored: ScheduledJobRecord, fire?: KindRun): Promise<JobRunResult> {
+  // A sibling agent's new input that waits for the owner skips this fire; one the owner did not allow is
+  // replaced by the input the schedule had (services/schedule/instruction-hold.ts), as the `ai` kind does.
+  const held = await instructionHoldAtFire({ storage, config }, stored);
+  if ('wait' in held) return { reads: [], writes: [], skipped: true, skipCode: 'stopped', skipReason: held.wait };
+  const job = held.job;
   const owner = job.ownerScope;
   if (!owner) throw new Error(`function schedule "${job.id}" has no ownerScope`);
   const account = watchAccount(storage, owner);

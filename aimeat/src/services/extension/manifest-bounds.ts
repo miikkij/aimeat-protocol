@@ -27,13 +27,16 @@
  *   storedCodeRefusal(actions, config) · manifestSchedulesRefusal(schedules, actionIds, config)
  * @usage const bad = actionsBoundRefusal(actions, scripts, config) ?? manifestSchedulesRefusal(manifest.schedules, ids, config);
  * @version-history
+ *   2026-12-23 — A manifest schedule's cron meets the length and search limits of every schedule
+ *     (schedule/cron-check.ts), its refusal says why, and its input meets schedules.max_input_kb
+ *     (security review portion 40, F-bfb4acaaf2, F-5ec6a6c37e).
  *   2026-12-21 — EXT_VERSION_MAX_LENGTH: an extension's version is at most 256 characters, asked by
  *     the manifest builder and the action PATCH (security review portion 29, F-9bccd9df15).
  *   2026-12-18 — Initial (security review portion 26: F-fe6c3338f1, F-e713dd366c).
  */
 import type { AimeatConfig } from '../../config.js';
-import { isValidCron } from '../schedule/gate.js';
-import { scheduleIntervalRefusal } from '../schedule/load-limits.js';
+import { CRON_MAX_LENGTH, cronProblem } from '../schedule/cron-check.js';
+import { scheduleIntervalRefusal, scheduleSizeRefusal } from '../schedule/load-limits.js';
 
 /** The most actions one manifest declares. */
 export const EXT_MAX_ACTIONS = 200;
@@ -100,7 +103,7 @@ export function actionsBoundRefusal(
  */
 export function manifestSchedulesRefusal(
     schedules: unknown, actionIds: ReadonlySet<string>,
-    config: Pick<AimeatConfig, 'scheduleMinIntervalSeconds' | 'scheduleMaxPerOwner'>,
+    config: Pick<AimeatConfig, 'scheduleMinIntervalSeconds' | 'scheduleMaxPerOwner' | 'scheduleMaxInputKb'>,
 ): ManifestBoundRefusal | null {
     if (schedules === undefined || schedules === null) return null;
     const bad = (message: string): ManifestBoundRefusal => ({ ok: false, status: 400, code: 'INVALID_MANIFEST', message });
@@ -130,11 +133,12 @@ export function manifestSchedulesRefusal(
         }
         if (s.timezone !== undefined && typeof s.timezone !== 'string') return bad(`${name}: timezone must be a string such as "Europe/Helsinki"`);
         const tz = typeof s.timezone === 'string' && s.timezone ? s.timezone : undefined;
-        if (typeof s.cron !== 'string' || !isValidCron(s.cron, tz)) {
-            return { ok: false, status: 400, code: 'INVALID_CRON', message: `${name}: cron "${String(s.cron)}" is missing or invalid${tz ? ` in the time zone ${tz}` : ''}.` };
+        const why = typeof s.cron === 'string' ? cronProblem(s.cron, tz) : 'it is missing';
+        if (typeof s.cron !== 'string' || why) {
+            return { ok: false, status: 400, code: 'INVALID_CRON', message: `${name}: cron "${String(s.cron).slice(0, CRON_MAX_LENGTH)}" is missing or invalid${tz ? ` in the time zone ${tz.slice(0, 60)}` : ''}: ${why}.` };
         }
-        const often = scheduleIntervalRefusal(s.cron, tz, config);
-        if (often) return { ok: false, status: often.status, code: often.code, message: `${name}: ${often.message}` };
+        const over = scheduleIntervalRefusal(s.cron, tz, config) ?? scheduleSizeRefusal({ input: s.input as Record<string, unknown> | undefined }, config);
+        if (over) return { ok: false, status: over.status, code: over.code, message: `${name}: ${over.message}` };
     }
     return null;
 }

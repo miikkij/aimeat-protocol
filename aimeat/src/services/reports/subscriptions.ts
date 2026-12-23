@@ -32,6 +32,8 @@
  *   MIN_CRON_GAP_MS · MAX_SUBSCRIPTIONS_PER_WRITER · isDue · windowOf · recipientsOf · ReportMemo ·
  *   buildReport · runReportSubscriptions
  * @version-history
+ *   v1.3.1 — 2026-12-23 — A cron cadence's next time is looked for in the next 50 years only
+ *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.3.0 — 2026-12-11 — A cron cadence waits an hour between sends, one writer's due
  *     subscriptions are built at most MAX_SUBSCRIPTIONS_PER_WRITER a run, and one run computes a
  *     report once for every subscription that reads it (secaudit2026nov23 round 1,
@@ -47,6 +49,7 @@
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 4).
  */
 import { Cron } from 'croner';
+import { cronRuns } from '../schedule/cron-check.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
@@ -195,7 +198,7 @@ export function isDue(sub: ReportSubscription, now: Date): boolean {
   if (sub.cadence === 'cron') {
     if (sub.lastSentAt && now.getTime() - Date.parse(sub.lastSentAt) < MIN_CRON_GAP_MS) return false;
     const from = sub.lastSentAt ? new Date(sub.lastSentAt) : new Date(now.getTime() - 86_400_000);
-    const next = new Cron(sub.cron ?? '', { paused: true }).nextRun(from);
+    const next = cronRuns(sub.cron ?? '', { from, max: 1 })[0];
     return !!next && next.getTime() <= now.getTime();
   }
   if (sentToday || now.getUTCHours() < (sub.hour ?? 7)) return false;

@@ -9,6 +9,11 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-23 — Security review portion 40. start() arms every row it can and logs the one it cannot
+ *     (F-4f0ef45c8c). A cron fire runs the row as it is stored now, and not one that is gone or off
+ *     (fireRow; F-c379ac8462). A job counts as running from before it waits for an extension slot, and
+ *     that line takes turns between accounts (F-9f564fd609). A cron that names years is armed with the
+ *     near ones only (F-bfb4acaaf2).
  *   2026-12-22 — A kind's executor gets the run beside the job (KindRun): what started it and a signal
  *     aborted when the run is over, its time limit included, so a model call that still waits for
  *     budget is not sent afterwards (schedule/fire-work.ts; security review portion 31, round 5).
@@ -120,7 +125,7 @@
  *   v2.4.0 — 2026-06-15 — materialiseAgentTask() accepts an `automation` arg and stamps it onto the
  *     AgentTaskRecord (B5/B6): recipe provenance + organism routing + email/approval toggles.
  */
-import { Cron } from 'croner';
+import { Cron, scheduledJobs } from 'croner';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, ScheduledJobRecord, ExecutionLogEntry, ScheduleConstraint } from '../storage/interface.js';
@@ -138,6 +143,7 @@ import { scheduleFireRefusal } from './schedule/fire-refusal.js';
 import { runAgentTaskJob, materialiseAgentTask as materialiseAgentTaskRecord, type TaskWake } from './schedule/agent-task.js';
 import { emitResourceUpdated } from './resource-events.js';
 import { claimCronFire } from './schedule/fire-claim.js';
+import { armableCron } from './schedule/cron-check.js';
 import { takeHeldLease } from './process-lease.js';
 import { withRunLimit, runLimitFor, type RUN_LIMIT_MS } from './schedule/run-limit.js';
 import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedReason } from './schedule/failures.js';
@@ -183,8 +189,7 @@ export class Scheduler {
   // them extension jobs that each open a QuickJS WASM sandbox (external memory spiked to
   // ~570 MB), and the concurrent peak becomes the process's permanent RSS floor via the native
   // allocator. Extension jobs take one of two slots and queue behind them; core jobs are cheap
-  // reads and stay unthrottled. Order is FIFO: one node-wide queue of one kind of work needs no
-  // fairness between anybody.
+  // reads and stay unthrottled. The line takes turns between accounts (executeMarked).
   //
   // The semaphore itself now lives in services/slot-pool.ts, unchanged in what it does. It moved
   // because AI jobs need the same primitive with a different ordering, and a private field inside
@@ -244,17 +249,23 @@ export class Scheduler {
 
     const jobs = await this.storage.listScheduledJobs({ enabled: true });
     const activateJobs: ScheduledJobRecord[] = [];
-    const missed: Array<{ job: ScheduledJobRecord; plan: MissedFire }> = [];
+    const missed: Array<{ id: string; plan: MissedFire }> = [];
     const now = new Date();
 
     for (const job of jobs) {
       if (job.cron === '@activate') {
         activateJobs.push(job);
-      } else {
+        continue;
+      }
+      // One stored row never stops the rows after it: before 2026-12-23 a row with a time zone the
+      // clock does not know ended this loop, and no schedule after it ran on the node.
+      try {
         // Read the stored next fire before scheduleJob writes the new one (scheduler-catch-up.ts).
         const plan = missedFire(job, now);
-        if (plan) missed.push({ job, plan });
+        if (plan) missed.push({ id: job.id, plan });
         this.scheduleJob(job);
+      } catch (err) {
+        logger.error(`Scheduler could not start job: ${job.id}; the other jobs go on`, { cron: job.cron, timezone: job.timezone, error: String(err) });
       }
     }
 
@@ -310,13 +321,13 @@ export class Scheduler {
   }
 
   /** The fires missed while the node was down: run once or record, each claimed first. */
-  private async handleMissedFires(missed: Array<{ job: ScheduledJobRecord; plan: MissedFire }>): Promise<void> {
-    for (const { job: loaded, plan } of missed) {
+  private async handleMissedFires(missed: Array<{ id: string; plan: MissedFire }>): Promise<void> {
+    for (const { id, plan } of missed) {
       if (!this.running) return;
       // The job as it is now: the owner may have paused or deleted it since start().
       let job: ScheduledJobRecord | null;
-      try { job = await this.storage.getScheduledJob(loaded.id); } catch (err) {
-        logger.warn(`Scheduler catch-up: could not read ${loaded.id}; its missed fire is left`, { error: String(err) });
+      try { job = await this.storage.getScheduledJob(id); } catch (err) {
+        logger.warn(`Scheduler catch-up: could not read ${id}; its missed fire is left`, { error: String(err) });
         continue;
       }
       if (!job?.enabled) continue;
@@ -442,9 +453,17 @@ export class Scheduler {
   private scheduleJob(job: ScheduledJobRecord): void {
     // Stop any existing cron for this job
     const existing = this.cronJobs.get(job.id);
-    if (existing) existing.stop();
+    if (existing) { existing.stop(); this.cronJobs.delete(job.id); }
 
+    const name = `${job.id}@${this.config.nodeId}`;
+    const nameHeld = scheduledJobs.some(c => c.name === name);
     try {
+      // The search for the next run is bounded (schedule/cron-check.ts).
+      const pattern = armableCron(job.cron);
+      if (pattern === null) {
+        logger.warn(`Scheduler did not arm job: ${job.id}; none of the years its cron names is near`, { cron: job.cron });
+        return;
+      }
       // Pass IANA timezone through to croner so "every morning" stays correct
       // across DST. Omitted when unset → server-local interpretation (unchanged).
       // The croner name is the job id and this node's id. croner keeps one list of names for the
@@ -452,12 +471,16 @@ export class Scheduler {
       // the same ids, so in a process that serves more than one node each node schedules its own
       // copy. cronJobs is keyed by the job id, and stop, removeJob, reschedule and the next-run read
       // use that key. A production process serves one node: the name gains a suffix, nothing else.
-      const cronOpts: { name: string; timezone?: string } = { name: `${job.id}@${this.config.nodeId}` };
+      const cronOpts: { name: string; timezone?: string } = { name };
       if (job.timezone) cronOpts.timezone = job.timezone;
       // Each fire is claimed in the database first, so a second node process on the same database
-      // does not run it again (scheduler-fire-claim.ts).
-      const cron = new Cron(job.cron, cronOpts, async (self: Cron) => {
-        if (await claimCronFire(this.storage, job, self)) await this.executeJob(job, 'cron');
+      // does not run it again (scheduler-fire-claim.ts), and runs the row as it is stored now (fireRow).
+      const { id } = job;
+      const core = job.type === 'core' ? job : null;
+      const cron = new Cron(pattern, cronOpts, async (self: Cron) => {
+        if (!await claimCronFire(this.storage, { id }, self)) return;
+        const row = await this.fireRow(id, core);
+        if (row) await this.executeJob(row, 'cron');
       });
 
       this.cronJobs.set(job.id, cron);
@@ -477,7 +500,32 @@ export class Scheduler {
         cron: job.cron,
         error: (err as Error).message,
       });
+      // croner takes the name before it reads the time, so a job that failed here kept its name and a
+      // corrected cron or time zone could not be armed before a restart. A name another holder had stays.
+      if (!nameHeld) scheduledJobs.find(c => c.name === name)?.stop();
     }
+  }
+
+  /**
+   * The row a cron fire runs: as it is stored now, not as it was when the job was armed. An instruction
+   * the owner declined, a limit somebody edited and the runs "Run now" counted are in the stored row
+   * only (security review portion 40, F-c379ac8462). Null when the row is gone or switched off. When the
+   * read fails, a core job runs as it was armed (the node's own work, with nothing of a caller in it),
+   * and a schedule of an account does not: its next run happens at its time.
+   */
+  private async fireRow(id: string, core: ScheduledJobRecord | null): Promise<ScheduledJobRecord | null> {
+    try {
+      const row = await this.storage.getScheduledJob(id);
+      return row?.enabled ? row : null;
+    } catch (err) {
+      logger.error(`Scheduler could not read job ${id} at its time; ${core ? 'running it as it was armed' : 'this run is left out'}`, { error: String(err) });
+      return core ? { ...core } : null;
+    }
+  }
+
+  /** Frees the job for its next run, when `job` is the run that holds it. */
+  private free(job: ScheduledJobRecord): void {
+    if (this.executing.get(job.id) === job) this.executing.delete(job.id);
   }
 
   private async executeJob(job: ScheduledJobRecord, trigger: JobTrigger): Promise<JobOutcome> {
@@ -507,7 +555,18 @@ export class Scheduler {
       await this.writeLog(job, trigger, 'skipped', { errorMessage: 'previous run still in progress', durationMs: 0, reads: [], writes: [] });
       return { code: 'busy', detail: 'A previous run is still in progress.' };
     }
+    // Marked before anything is waited for: a job that waited for an extension slot was not marked, so
+    // every fire of it joined the line again (security review portion 40, F-9f564fd609).
+    this.executing.set(job.id, job);
+    try {
+      return await this.executeMarked(job, trigger);
+    } finally {
+      this.free(job);
+    }
+  }
 
+  /** One run of a job that executeJob has marked as running; the mark goes when its row is written. */
+  private async executeMarked(job: ScheduledJobRecord, trigger: JobTrigger): Promise<JobOutcome> {
     // ── Pre-fire budget/run guards (opt-in; only when constraints are attached) ──
     if (job.constraints?.length) {
       try {
@@ -524,10 +583,11 @@ export class Scheduler {
       }
     }
 
-    const isExtension = job.type === 'extension';
-    if (isExtension) await this.extJobPool.acquire();
+    // The line for an extension slot takes turns between accounts, so one account's many jobs do not
+    // hold back another account's one.
+    const lane = job.type === 'extension' ? job.ownerScope ?? `ext:${job.extensionName}` : null;
+    if (lane !== null) await this.extJobPool.acquire(lane);
 
-    this.executing.set(job.id, job);
     const startTime = Date.now();
     // Boot-memory trace 2026-08-17 round 3: the boot flood survived the cron gate, so every
     // job now reports its own RSS delta — the completion line names the eaters directly.
@@ -550,8 +610,7 @@ export class Scheduler {
       errorMessage = err instanceof Error ? err.message : String(err);
     } finally {
       over.abort();
-      this.executing.delete(job.id);
-      if (isExtension) this.extJobPool.release();
+      if (lane !== null) this.extJobPool.release(lane);
     }
 
     const durationMs = Date.now() - startTime;
@@ -600,6 +659,8 @@ export class Scheduler {
       ...(updatedConstraints ? { constraints: updatedConstraints } : {}),
       updatedAt: new Date().toISOString(),
     }).catch(err => { logger.warn('error: dont let update failure mask original error', { error: String(err) }); });
+    // The run count is stored, so the next run reads it.
+    this.free(job);
 
     // Core jobs run every 1-5 minutes; a successful (usually no-op) tick carries no
     // information and would dominate the execution log. Skip success rows for core jobs —

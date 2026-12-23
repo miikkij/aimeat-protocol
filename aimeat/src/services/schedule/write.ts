@@ -40,6 +40,11 @@
  *   const out = await createScheduleRecord({ storage, config, scheduler }, caller, body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — Security review portion 40. An edit checks the cron and the time zone it results in, also
+ *     when it names one of them (F-4f0ef45c8c). What a schedule stores has a size limit (F-5ec6a6c37e). The
+ *     count of an owner's schedules is taken beside the insert, one create at a time (F-ce1de5bf43). A
+ *     sibling agent's new input to a `function` schedule waits for the owner as an `ai` schedule's does
+ *     (F-b358c26174). An app's `deliver: "owner"` leaves the agent's definition as it is (F-6626561621).
  *   2026-12-23 — A `function` schedule's output key asks the same as an `ai` schedule's (the line below).
  *   2026-12-22 — An `ai` schedule whose output key holds a record no AI wrote needs the saver's own write
  *     permission (ai-read.ts aiScheduleInputRefusal; security review portion 33, F-2ab1206f01).
@@ -115,17 +120,18 @@ import { organismVisibilityRefusal } from '../organism/visibility.js';
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { mergeConstraintDefaults, knownConstraintTypes } from './constraints.js';
 import { scheduleFileDenial } from './file-access.js';
-import { checkScheduleGate, isValidCron, scheduleKindScopeRefusal, type ScheduleKind } from './gate.js';
-import { scheduleIntervalRefusal, scheduleCountRefusal } from './load-limits.js';
+import { checkScheduleGate, scheduleKindScopeRefusal, type ScheduleKind } from './gate.js';
+import { cronProblem } from './cron-check.js';
+import { scheduleIntervalRefusal, scheduleCountRefusal, scheduleSizeRefusal, inScheduleCountOrder } from './load-limits.js';
 import { isKeptExtensionSchedule } from './extension-keep.js';
 import { findExtension } from '../component/address.js';
 import { aiScheduleInputRefusal } from './ai-read.js';
-import { instructionHoldNeeded, holdInstruction, clearInstructionHold } from './instruction-hold.js';
+import { HELD_KINDS, instructionHoldNeeded, holdInstruction, clearInstructionHold } from './instruction-hold.js';
 import type { Scheduler, JobOutcome } from '../scheduler.js';
 import { nodeContext } from '../node/context.js';
 import { withSchedulePrompt } from './prompt.js';
 import { withDeliver } from '../task/result-delivery.js';
-import { dropNotifyOfAgent } from '../delivery-crew.js';
+import { agentNotifiesItself, dropNotifyOfAgent } from '../delivery-crew.js';
 import { agentTaskInput } from './agent-task-input.js';
 import { checkRefineryScheduleInput, refineryRunAs } from '../refinery/schedule-input.js';
 import { checkDataproductScheduleInput } from '../dataproduct/schedule-input.js';
@@ -208,12 +214,15 @@ export interface ScheduleWriteRefusal {
     message: string;
 }
 
-export type ScheduleWriteResult = { ok: true; schedule: ScheduledJobRecord } | ScheduleWriteRefusal;
+/** Something about a stored schedule its maker should know, beside a success. */
+export interface ScheduleWarning { code: string; message: string }
+
+export type ScheduleWriteResult = { ok: true; schedule: ScheduledJobRecord; warnings?: ScheduleWarning[] } | ScheduleWriteRefusal;
 
 /** updateScheduledJob answers null when the row vanished between the read and the write. */
 export type ScheduleUpdateResult = { ok: true; schedule: ScheduledJobRecord | null } & Partial<HoldAnswer> | ScheduleWriteRefusal;
 /** What an edit held for the owner adds to its answer: the pending request, or why none was filed. */
-type HoldAnswer = { approval_request: unknown; warnings: Array<{ code: string; message: string }> };
+type HoldAnswer = { approval_request: unknown; warnings: ScheduleWarning[] };
 
 /**
  * A manual run answers with what the clock actually did, not only that it was asked. `outcome.code`
@@ -553,8 +562,6 @@ export async function createScheduleRecord(
         const built = agentTaskInput(body);
         if (!built.ok) return { ok: false, status: 400, code: 'INVALID_TASK_TEMPLATE', message: built.message };
         base.input = built.input;
-        // The node delivers this schedule's results, so the agent's own notify tool goes (services/delivery-crew.ts).
-        if (body.deliver === 'owner') await dropNotifyOfAgent({ storage, config }, agentGaii, owner);
     } else if (kind === 'eco-capability') {
         // Invoke a connected ecosystem app's capability over the connect-tunnel on each fire. The
         // app must be connected under this owner and must have declared the capability at approval;
@@ -610,12 +617,43 @@ export async function createScheduleRecord(
         base.input = { name: String((body.input as { name?: unknown }).name).trim() };
     }
 
-    const created = await storage.createScheduledJob(base);
+    const tooLarge = scheduleSizeRefusal(base, config);
+    if (tooLarge) return { ok: false, ...tooLarge };
+    // Counted again beside the insert, one create of this owner at a time (F-ce1de5bf43).
+    const stored = await inScheduleCountOrder(storage, config, owner, async () => {
+        const refusal = await scheduleCountRefusal(storage, owner, config);
+        return refusal ? { refusal } : { created: await storage.createScheduledJob(base) };
+    });
+    if (stored.refusal) return { ok: false, ...stored.refusal };
+    const created = stored.created;
+    const warnings = kind === 'agent_task' && body.deliver === 'owner' ? await deliverByNode({ storage, config }, caller, agentGaii, owner) : [];
     // Arming the live clock is part of creating a schedule, not a courtesy the door does afterwards:
     // a stored row nobody registered does nothing until the next restart.
     if (created.enabled) (deps.scheduler ?? nodeContext().scheduler)?.addJob(created);
     emitChange('scheduler');
-    return { ok: true, schedule: created };
+    return { ok: true, schedule: created, ...(warnings.length ? { warnings } : {}) };
+}
+
+/**
+ * The node delivers this schedule's results, so the agent's own notify tool goes out of its published
+ * definition (services/delivery-crew.ts). An app or an ecosystem app may not change an agent's definition
+ * (services/crews/ops.ts refuseAppGrant), and until 2026-12-23 `deliver` was a way to do it (security
+ * review portion 40, F-6626561621). Its schedule is stored as asked, the definition stays, and the answer
+ * says what the owner can do about it. Asked after the row is stored, so a refused schedule changes nothing.
+ */
+async function deliverByNode(
+    deps: { storage: Storage; config: AimeatConfig }, caller: ScheduleWriteCaller, agentGaii: string | undefined, owner: string,
+): Promise<ScheduleWarning[]> {
+    if (!caller.isApp && !caller.appGrant && !caller.isEcosystem) {
+        await dropNotifyOfAgent(deps, agentGaii, owner);
+        return [];
+    }
+    if (!await agentNotifiesItself(deps.storage, agentGaii)) return [];
+    return [{
+        code: 'NOTIFY_KEPT',
+        message: 'The node will deliver each result to the owner. The agent also has its own notify tool, so the owner may get a result twice. '
+            + 'An app cannot change an agent\'s definition: the owner removes the tool on the Crew tab in Settings & Controls > Agents, or asks their own AI to do it.',
+    }];
 }
 
 /**
@@ -650,14 +688,20 @@ export async function updateScheduleRecord(
 
     const updates: Partial<ScheduledJobRecord> = { updatedAt: new Date().toISOString() };
     if (typeof patch.enabled === 'boolean') updates.enabled = patch.enabled;
-    if (typeof patch.cron === 'string') {
-        const tz = typeof patch.timezone === 'string' ? patch.timezone : job.timezone;
-        if (!isValidCron(patch.cron, tz)) return { ok: false, status: 400, code: 'INVALID_CRON', message: 'cron is invalid' };
-        // A new time is asked the shortest gap; the time the schedule already has is not.
-        const tooOften = patch.cron !== job.cron || tz !== job.timezone ? scheduleIntervalRefusal(patch.cron, tz, config) : null;
+    // The cron and the time zone are checked together, as the edit leaves them, also when it names only one:
+    // a time zone sent alone was stored unread, and a row the clock cannot read stopped the start of every
+    // schedule after it (security review portion 40, F-4f0ef45c8c). The time the schedule already has is
+    // asked nothing, so a row stored before a check can still be edited.
+    const nextCron = typeof patch.cron === 'string' ? patch.cron : job.cron;
+    const nextTz = (typeof patch.timezone === 'string' ? patch.timezone : job.timezone) || undefined;
+    if (nextCron !== job.cron || nextTz !== (job.timezone || undefined)) {
+        const why = cronProblem(nextCron, nextTz);
+        if (why) return { ok: false, status: 400, code: 'INVALID_CRON', message: `cron is invalid: ${why}` };
+        // A new cron is asked the shortest gap; another time zone alone does not change it.
+        const tooOften = typeof patch.cron === 'string' ? scheduleIntervalRefusal(nextCron, nextTz, config) : null;
         if (tooOften) return { ok: false, ...tooOften };
-        updates.cron = patch.cron;
     }
+    if (typeof patch.cron === 'string') updates.cron = patch.cron;
     if (typeof patch.timezone === 'string') updates.timezone = patch.timezone;
     if (typeof patch.display_name === 'string') updates.displayName = patch.display_name.slice(0, 200);
     if (typeof patch.description === 'string') updates.description = patch.description.slice(0, 2000);
@@ -741,12 +785,15 @@ export async function updateScheduleRecord(
         const next = withDeliver(job.type, updates.input ?? job.input, patch.deliver);
         if (!next.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: next.message };
         updates.input = next.input;
-        if (patch.deliver === 'owner') await dropNotifyOfAgent({ storage, config }, job.agentGaii, job.ownerScope ?? ownerScope);
+    }
+    if (updates.input || updates.constraints) {
+        const tooLarge = scheduleSizeRefusal({ ...job, ...updates }, config, job);
+        if (tooLarge) return { ok: false, ...tooLarge };
     }
 
-    // A new instruction to an ai schedule that reads with more reach than its editor has waits for the
+    // A new instruction to a schedule that runs with more reach than its editor has waits for the
     // owner's one press before it fires (services/schedule/instruction-hold.ts; secaudit2026oct26).
-    const instructed = job.type === 'ai' && updates.input !== undefined;
+    const instructed = HELD_KINDS.has(job.type) && updates.input !== undefined;
     const hold = instructed ? await instructionHoldNeeded(storage, caller, job, updates.input!) : null;
 
     // The hold is written before the instruction is stored, so no fire in between runs it with the
@@ -756,14 +803,18 @@ export async function updateScheduleRecord(
     if (hold) {
         asked = await holdInstruction(deps, {
             owner: caller.owner, requester: { principal: caller.identity, kind: 'agent', sub: caller.identity },
-            job, maker: hold.maker, previousInput: (job.input ?? {}) as Record<string, unknown>, input: updates.input!,
+            job, maker: hold.maker, missing: hold.missing, previousInput: (job.input ?? {}) as Record<string, unknown>, input: updates.input!,
         });
     }
     const updated = await storage.updateScheduledJob(id, updates);
     if (!hold && instructed) await clearInstructionHold(storage, config.nodeId, id);
+    const warnings: ScheduleWarning[] = [
+        ...(asked && 'warnings' in asked ? asked.warnings : []),
+        ...(patch.deliver === 'owner' ? await deliverByNode({ storage, config }, caller, job.agentGaii, job.ownerScope ?? ownerScope) : []),
+    ];
     await (deps.scheduler ?? nodeContext().scheduler)?.reschedule(id);
     emitChange('scheduler');
-    return { ok: true, schedule: updated, ...(asked ?? {}) };
+    return { ok: true, schedule: updated, ...(asked ?? {}), ...(warnings.length ? { warnings } : {}) };
 }
 
 /** Cancel one schedule: off the clock first, then out of storage. */

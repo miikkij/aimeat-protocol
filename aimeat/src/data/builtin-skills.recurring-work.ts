@@ -31,6 +31,7 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-23 — Section 5: a sibling's function schedule waits for the owner too (security review portion 40).
  *   2026-12-23 — Section 5: `ai` and `function` need memory:write-as-owner when `output_key` holds a record no AI wrote (security review portion 33).
  *   2026-12-20 — Section 4: a connected crew runtime counts what each tool of the crew_def needs.
  *   2026-12-13 — The agent approval page's model field is named "Model" (it was "Which model it uses").
@@ -286,7 +287,8 @@ maker's own, and so is one the owner made. An app and a connected outside app ea
 ones they made themselves. Changing what a schedule does (its prompt, input, cron or timezone, or resuming it) and
 running it now need the same permission as creating it, the last column above; pausing, renaming and
 deleting need none. When you change the prompt or input of a sibling's \`ai\` schedule that reads
-your owner's records you may not read yourself, the change is stored and the answer contains
+your owner's records you may not read yourself, or the input of a sibling's \`function\` schedule while
+that sibling has a permission you do not have, the change is stored and the answer contains
 \`approval_request\`: its next run waits for your owner's one press, and you hear the answer. Tell
 your owner in one sentence what you changed and why. A schedule you run yourself, outside the node, can still be shown
 to the owner: \`aimeat_schedule_report_internal\` lists it beside theirs, and the node does not run it.

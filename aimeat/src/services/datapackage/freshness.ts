@@ -33,13 +33,15 @@
  *   SCHEDULED_BY_NATURE · STALE_UNPROMISED_DAYS · freshnessOf · FreshnessBrief · freshnessBrief · worstOf
  * @usage const f = freshnessOf({ promise: { cron: '0 6 * * *', source: 'producer' }, lastSuccessAt, now: new Date() });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The promised runs are looked for in the next 50 years only
+ *     (schedule/cron-check.ts; security review portion 40, F-bfb4acaaf2).
  *   v1.2.0 — 2026-11-01 — freshnessBrief carries `stale_at` too, so every listing (discovery, catalogue,
  *     ODPS, the EXCHANGE offering) names both deadlines (plan D6).
  *   v1.1.0 — 2026-11-01 — `onChange`: a product that runs when its source changes follows its sources'
  *     freshness and its own newest run, not a clock (reason codes on-change, on-change-run-failed; WP9c).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D6.1, D9.9).
  */
-import { Cron } from 'croner';
+import { cronRuns } from '../schedule/cron-check.js';
 import { logger } from '../../utils/logger.js';
 
 export const FRESHNESS_STATES = ['fresh', 'late', 'stale', 'unscheduled'] as const;
@@ -120,18 +122,14 @@ export function worstOf(a: FreshnessState, b: FreshnessState): FreshnessState {
 /** The first three scheduled runs after `from`, or null for a cron croner cannot read. */
 function runsAfter(promise: FreshnessPromise, from: Date): Date[] | null {
     if (!promise.cron || promise.cron.trim() === '@activate') return null;
-    let c: Cron | null = null;
     try {
-        c = new Cron(promise.cron, { paused: true, ...(promise.timezone ? { timezone: promise.timezone } : {}) });
-        const runs = c.nextRuns(4, from);
+        const runs = cronRuns(promise.cron, { timezone: promise.timezone, from, max: 4 });
         return runs.length >= 3 ? runs : null;
     } catch (err) {
         // An unreadable cron promises nothing a reader can hold the producer to: the caller states it
         // as `promise-unreadable`, so the failure is in the answer, not lost.
         logger.debug('datapackage freshness: an unreadable cron promises nothing', { cron: promise.cron, error: String(err) });
         return null;
-    } finally {
-        c?.stop();
     }
 }
 

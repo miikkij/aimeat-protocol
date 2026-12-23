@@ -13,6 +13,7 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-23 — scheduleMaxInputKb (256): the size of what one schedule stores (security review portion 40).
  *   2026-12-20 — appVersionKeep (50) and appVersionMaxAgeDays (0, no age limit): how long an app's
  *     published versions are kept (services/app/version-retention.ts, wish-sovellusten-versiohistorian-s-ilytys).
  *   2026-12-14 — exportTurnMinutes: one export job's time limit in the node's export queue, after which
@@ -137,6 +138,12 @@ export interface NodeLimitsConfig {
    */
   scheduleMinIntervalSeconds: number;
   /**
+   * The most kB one schedule stores as its input, prompt and run limits (services/schedule/load-limits.ts).
+   * AIMEAT_SCHEDULE_MAX_INPUT_KB, default 256; 0 is no limit. A schedule stored over it goes on working
+   * and can be paused, made smaller or deleted (security review portion 40, F-5ec6a6c37e).
+   */
+  scheduleMaxInputKb: number;
+  /**
    * The most realtime rooms one owner holds open together, their agents' included, inside
    * realtime.max_rooms. AIMEAT_REALTIME_ROOMS_PER_OWNER, default 50; 0 is no separate limit
    * (secaudit2026oct31w2 round 10).
@@ -256,6 +263,7 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     appRendersAtOnce: wholeOr(env.AIMEAT_APP_RENDERS_AT_ONCE, 4),
     scheduleMaxPerOwner: wholeOr(env.AIMEAT_SCHEDULE_MAX_PER_OWNER, 1000),
     scheduleMinIntervalSeconds: wholeOr(env.AIMEAT_SCHEDULE_MIN_INTERVAL_SECONDS, 60),
+    scheduleMaxInputKb: wholeOr(env.AIMEAT_SCHEDULE_MAX_INPUT_KB, 256),
     realtimeRoomsPerOwner: wholeOr(env.AIMEAT_REALTIME_ROOMS_PER_OWNER, 50),
     realtimeVisitorRooms: env.AIMEAT_REALTIME_VISITOR_ROOMS === 'true',
     realtimeVisitorJoinsPerMinute: wholeOr(env.AIMEAT_REALTIME_VISITOR_JOINS_PER_MINUTE, 120),

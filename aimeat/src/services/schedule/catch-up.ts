@@ -26,11 +26,14 @@
  * @structure CATCH_UP_MIN_PERIOD_MS · MissedFire · missedFire(job, now) · missedMessage(fireAt)
  * @usage const plan = missedFire(job); if (plan) …
  * @version-history
+ *   2026-12-23 — A stored row whose time cannot be computed (a time zone the clock does not know) answers
+ *     null in place of throwing, and the search is bounded (security review portion 40, F-4f0ef45c8c).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit E4-07).
  */
 import { Cron } from 'croner';
 import type { ScheduledJobRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { boundedCron } from './cron-check.js';
 
 /** A core job whose fires are at least this far apart is caught up. 23 h, so a DST day still counts. */
 export const CATCH_UP_MIN_PERIOD_MS = 23 * 3_600_000;
@@ -53,23 +56,25 @@ export function missedFire(job: ScheduledJobRecord, now: Date = new Date()): Mis
   // A run that finished at or after that time ran it; only the write of the next time was lost.
   if (job.lastRunAt && Date.parse(job.lastRunAt) >= storedNext) return null;
 
-  let cron: Cron;
+  // A row this process cannot compute (an unreadable pattern, a time zone the clock does not know) has
+  // nothing to catch up, and never stops the rows after it. Scheduling the job reports it.
+  let cron: Cron | null = null;
   try {
-    cron = new Cron(job.cron, { paused: true, ...(job.timezone ? { timezone: job.timezone } : {}) });
-  } catch (err) {
-    // A pattern croner refuses is reported where the job is scheduled; nothing to catch up here.
-    logger.warn(`Scheduler catch-up: the pattern of ${job.id} cannot be read`, { cron: job.cron, error: String(err) });
-    return null;
-  }
-  try {
+    // The years from the stored time on (cron-check.ts), so a pattern that never matches costs little.
+    const bounded = boundedCron(job.cron, new Date(storedNext));
+    if (bounded === null) return null;
+    cron = new Cron(bounded, { paused: true, ...(job.timezone ? { timezone: job.timezone } : {}) });
     const [latest] = cron.previousRuns(1, now);
     const fireAt = (latest && latest.getTime() >= storedNext ? latest : new Date(storedNext)).toISOString();
     if (job.type !== 'core') return { action: 'record', fireAt };
     const [a, b] = cron.nextRuns(2, now);
     const period = a && b ? b.getTime() - a.getTime() : 0;
     return period >= CATCH_UP_MIN_PERIOD_MS ? { action: 'run', fireAt } : null;
+  } catch (err) {
+    logger.warn(`Scheduler catch-up: the time of ${job.id} cannot be computed`, { cron: job.cron, timezone: job.timezone, error: String(err) });
+    return null;
   } finally {
-    cron.stop();
+    cron?.stop();
   }
 }
 

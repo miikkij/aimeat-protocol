@@ -31,6 +31,9 @@
  *   import { schedulesRouter } from './routes/schedules.js';
  *   app.use(schedulesRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-23 — The occurrences are computed in services/schedule/occurrences.ts, up to the window and
+ *     with other requests answered between two schedules (security review portion 40, F-86266a8ca0). A
+ *     create answers `warnings` when the schedule is stored with something its maker should know (F-6626561621).
  *   2026-12-14 — PUT /v1/schedules/self-report: an agent's report of its own recurring jobs, through
  *     services/schedule/self-report.ts, the node MCP tool's function, for the CLI and connector tool.
  *   2026-11-06 — PATCH and DELETE /v1/schedules/:id both take workflow:write or memory:write (decision
@@ -91,7 +94,6 @@
  */
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { Cron } from 'croner';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, ScheduledJobRecord } from '../storage/interface.js';
 import type { Scheduler } from '../services/scheduler.js';
@@ -101,6 +103,7 @@ import { buildGAII, resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { createScheduleRecord, updateScheduleRecord, deleteScheduleRecord, triggerScheduleRecord } from '../services/schedule/write.js';
 import type { ScheduleWriteCaller } from '../services/schedule/write.js';
+import { occurrencesOf } from '../services/schedule/occurrences.js';
 import { isManifestDeclaredJob } from '../services/extension/schedules.js';
 import { nodeTimeZone } from '../services/display-prefs.js';
 import { schedulePromptOf } from '../services/schedule/prompt.js';
@@ -176,6 +179,7 @@ export function schedulesRouter(config: AimeatConfig, storage: Storage, schedule
     const created = out.schedule as ScheduledJobRecord;
     res.status(201).json(success(config.nodeId, {
       schedule: { ...created, effectiveTimezone: created.timezone || nodeTimeZone() },
+      ...(out.warnings ? { warnings: out.warnings } : {}),
     }));
   }
 
@@ -327,62 +331,8 @@ export function schedulesRouter(config: AimeatConfig, storage: Storage, schedule
         if (ext?.installedBy === ownerName) jobs.push(job);
       }
 
-      const PER_SCHEDULE = 366; // a year of daily runs; caps sub-daily crons
-      const TOTAL_CAP = 2000;
-      // Cadence split: a schedule firing at least this often is "continuous
-      // background" — we summarize its cadence (in `frequent`) instead of
-      // enumerating every fire-time, so per-minute / hourly crons don't flood the
-      // calendar grid (nor exhaust TOTAL_CAP and hide the daily+ events beneath).
-      const FREQUENT_MIN_PER_DAY = 6; // ≥ ~every 4h → the "Continuously running" strip
-      const occurrences: { scheduleId: string; at: string }[] = [];
-      // Continuous / high-frequency schedules, summarized rather than enumerated.
-      const frequent: { scheduleId: string; cron: string; intervalMinutes: number; approxPerDay: number }[] = [];
-      let truncated = false;
-      for (const job of jobs) {
-        if (job.enabled === false) continue;
-        if (!job.cron || job.cron === '@activate') continue;
-        let runs: Date[] = [];
-        try {
-          const opts: { timezone?: string; paused: boolean } = { paused: true };
-          if (job.timezone) opts.timezone = job.timezone;
-          const c = new Cron(job.cron, opts);
-          runs = c.nextRuns(PER_SCHEDULE, from);
-          c.stop();
-        // eslint-disable-next-line aimeat/no-silent-catch -- cadence classification only: an expression that cannot be enumerated is skipped here and the schedule itself is untouched
-        } catch { continue; }
-        if (runs.length === 0) continue;
-
-        // Classify cadence from the median gap of the first few fire-times
-        // (median is robust to bursty multi-time crons like "0 7,19 * * *").
-        let intervalMinutes = Infinity;
-        if (runs.length >= 2) {
-          const n = Math.min(runs.length, 7);
-          const gaps: number[] = [];
-          for (let i = 1; i < n; i++) gaps.push((runs[i].getTime() - runs[i - 1].getTime()) / 60000);
-          gaps.sort((a, b) => a - b);
-          intervalMinutes = gaps[Math.floor(gaps.length / 2)];
-        }
-        const approxPerDay = intervalMinutes === Infinity ? 0 : Math.round(1440 / intervalMinutes);
-
-        // Continuous / high-frequency → summarize, don't enumerate (never capped:
-        // there are only a handful, and the strip must list them all).
-        if (approxPerDay >= FREQUENT_MIN_PER_DAY) {
-          frequent.push({ scheduleId: job.id, cron: job.cron, intervalMinutes: Math.round(intervalMinutes), approxPerDay });
-          continue;
-        }
-
-        // Scheduled cadence → enumerate into the visible window (respecting the cap).
-        if (occurrences.length >= TOTAL_CAP) { truncated = true; continue; }
-        let hitEnd = false;
-        for (const r of runs) {
-          if (r.getTime() > end.getTime()) { hitEnd = true; break; }
-          occurrences.push({ scheduleId: job.id, at: r.toISOString() });
-          if (occurrences.length >= TOTAL_CAP) { truncated = true; break; }
-        }
-        // Enumeration capped before reaching the window end → some runs are hidden.
-        if (!hitEnd && runs.length >= PER_SCHEDULE) truncated = true;
-      }
-
+      // Continuous schedules are summarized in `frequent`, the rest listed (services/schedule/occurrences.ts).
+      const { occurrences, frequent, truncated } = await occurrencesOf(jobs, from, end);
       res.json(success(config.nodeId, {
         occurrences,
         frequent,

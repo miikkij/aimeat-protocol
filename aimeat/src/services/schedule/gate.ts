@@ -29,6 +29,8 @@
  *   const bad = checkScheduleGate({ kind, cron, timezone }, caller);
  *   if (bad) return renderRefusal(bad);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — The cron check is cronProblem (cron-check.ts): an expression has a length limit and a run
+ *     within 50 years, and the refusal says why (security review portion 40, F-bfb4acaaf2).
  *   2026-12-12 — The `function` kind, which needs ai:use and memory:write (AI functions phase 2).
  *   2026-11-01 — The `dataproduct` kind, which needs storage:write and memory:write, the words a data
  *     package publish asks (plan doc-mvwxcas3dom3, D9.5).
@@ -44,9 +46,8 @@
  *     kind's entry may name several words, and the caller holds every one.
  *   v1.0.0 — 2026-08-10 — Initial (August 2026 audit step 3, option B: shared gate, both doors).
  */
-import { Cron } from 'croner';
-import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { cronProblem } from './cron-check.js';
 
 /** Every schedule kind this node knows. */
 export type ScheduleKind = 'extension' | 'ai' | 'agent_task' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct' | 'function';
@@ -97,21 +98,10 @@ export interface ScheduleRefusal {
 
 const VALID_KINDS: ScheduleKind[] = ['extension', 'ai', 'agent_task', 'eco-capability', 'connections-publish', 'refinery', 'dataproduct', 'function'];
 
-/** Validate a cron expression (or the @activate sentinel) using croner. Moved here from
- *  routes/schedules.ts so both doors judge the same string the same way. */
+/** Whether a cron expression (or the @activate sentinel) is taken with this time zone. The check, with
+ *  its length and search limits, is cronProblem (cron-check.ts), which also says why one is not. */
 export function isValidCron(cron: string, timezone?: string): boolean {
-    if (cron === '@activate') return true;
-    try {
-        const opts: { timezone?: string; paused?: boolean } = { paused: true };
-        if (timezone) opts.timezone = timezone;
-        const c = new Cron(cron, opts);
-        const ok = !!c.nextRun();
-        c.stop();
-        return ok;
-    } catch (err) {
-        logger.warn('schedule gate: unparseable cron, refusing', { error: String(err) });
-        return false;
-    }
+    return cronProblem(cron, timezone) === null;
 }
 
 /** Does this session carry the scope? scopeIsCovered, the rule requireScope applies (C3). */
@@ -152,9 +142,7 @@ export function checkScheduleGate(input: ScheduleGateInput, caller: ScheduleCall
     const scopeRefusal = scheduleKindScopeRefusal(input.kind, caller, 'create');
     if (scopeRefusal) return scopeRefusal;
 
-    if (!input.cron || !isValidCron(input.cron, input.timezone)) {
-        return { status: 400, code: 'INVALID_CRON', message: 'cron is missing or invalid' };
-    }
-
-    return null;
+    if (!input.cron) return { status: 400, code: 'INVALID_CRON', message: 'cron is missing or invalid' };
+    const why = cronProblem(input.cron, input.timezone);
+    return why ? { status: 400, code: 'INVALID_CRON', message: `cron is missing or invalid: ${why}` } : null;
 }
