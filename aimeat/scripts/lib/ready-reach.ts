@@ -40,12 +40,20 @@
  *   through a component they refer to) and the suites that read the contract; only a change of its
  *   security, or a side that does not parse, runs the whole sweep.
  *
+ *   HOW MUCH A SUITE USES THE CHANGE. Every picked suite has a weight (CodeReach.weight), and pnpm ready
+ *   runs the heaviest when more are reached than it runs. A sample is the heaviest of its group. Equal
+ *   suites are drawn (drawOrder), never taken by name (Jouni, 2026-12-23).
+ *
  *   OUTSIDE src/. A served browser library (src/static/sdk-libs/, public/lib/) or a page under
  *   public/ is reached by a suite that names its file. The Python package (python/) has its own tests
  *   and reaches no node suite.
  * @structure FULL_SWEEP · storageMethodNames(repo, file) · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
  * @usage const reach = codeReach(repo, codeFiles);   // scripts/lib/ready-scope.ts readyScope()
  * @version-history
+ *   v1.9.0 — 2026-12-23 — Every picked suite has a weight, and a sample is the heaviest of its group and
+ *     then a draw; it was the first three of the alphabet every time. The share rule is held per changed
+ *     function when the map knows the file, and a file on every request's path is looked up in the map too.
+ *     Imports, helpers and routes are each looked up once: a selection took minutes on a loaded machine.
  *   v1.8.0 — 2026-12-15 — A change under src/tool-dispatch/ or src/cli/connect/ runs the guard-tier
  *     suites that start the connector process (CONNECTOR_PROCESS_SUITES), which nothing else reached.
  *   v1.7.1 — 2026-12-08 — COMMON_SHARE is exported, so the unit test bounds a sample by the rule.
@@ -72,10 +80,11 @@
  *     the nightly runs the whole sweep).
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { coverageSelection } from './gate-coverage.js';
+import { coverageSelection, type GateCoverage } from './gate-coverage.js';
 
 /** Changed paths that every request passes through, or that decide what runs at all: the whole sweep. */
 export const FULL_SWEEP = /^(?:aimeat\/src\/(?:middleware|auth|storage|generated)\/|aimeat\/src\/server\.ts$|aimeat\/package\.json$|pnpm-lock\.yaml$|aimeat\/pnpm-lock\.yaml$|aimeat\/test\/helpers\/|aimeat\/test\/run-e2e[^/]*\.ts$)/;
@@ -85,7 +94,23 @@ export const FULL_SWEEP = /^(?:aimeat\/src\/(?:middleware|auth|storage|generated
  * from the disk (e2e-contract). Not /v1/spec, which a hundred suites poll only to see their node start
  * (test/helpers/wait-for-server.ts).
  */
-const CONTRACT_READERS = [/\/openapi\.json/, /'openapi\.yaml'\)/];
+const CONTRACT_READERS = ['/openapi.json', "'openapi.yaml')"];
+
+/** A text a suite must hold to call something: a route's fixed part, a tool's name, a file's name. */
+interface Wanted {
+  text: string;
+  /** The next character may not match this, so `/v1/ghii` is not found in `/v1/ghii/login`. Null: any. */
+  notBefore: RegExp | null;
+}
+
+/** Whether `source` holds the wanted text. A plain search: a thousand suites are searched for thousands of routes. */
+function holds(source: string, want: Wanted): boolean {
+  for (let at = source.indexOf(want.text); at >= 0; at = source.indexOf(want.text, at + 1)) {
+    const next = source.charAt(at + want.text.length);
+    if (!want.notBefore || !next || !want.notBefore.test(next)) return true;
+  }
+  return false;
+}
 
 /**
  * A storage provider's method file. Its methods are merged onto the provider class, which only the
@@ -286,10 +311,18 @@ function resolveSpec(fromFile: string, spec: string): string | null {
 /** importer map: file -> the files that import it. */
 function reverseImports(files: string[]): Map<string, Set<string>> {
   const rev = new Map<string, Set<string>>();
+  // Each imported path is looked up on the disk once: the same few thousand files are imported tens
+  // of thousands of times, and the lookups were most of the time this selection took.
+  const found = new Map<string, string | null>();
+  const resolve = (f: string, spec: string): string | null => {
+    const key = path.resolve(path.dirname(f), spec);
+    if (!found.has(key)) found.set(key, resolveSpec(f, spec));
+    return found.get(key)!;
+  };
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
     for (const m of src.matchAll(IMPORT_RE)) {
-      const target = resolveSpec(f, m[1] ?? m[2] ?? m[3]!);
+      const target = resolve(f, m[1] ?? m[2] ?? m[3]!);
       if (!target) continue;
       if (!rev.has(target)) rev.set(target, new Set());
       rev.get(target)!.add(path.normalize(f));
@@ -312,7 +345,7 @@ function routeParts(route: string): string[] {
  * lines the diff adds or removes, looked for as `.<name>` outside the configuration itself.
  */
 function settingReaders(repo: string, file: string, base: string, srcDir: string): string[] {
-  let diff = '';
+  let diff: string;
   try { diff = execFileSync('git', ['diff', base, '--', file], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); } catch { return []; }
   const names = new Set<string>();
   for (const line of diff.split('\n')) {
@@ -342,6 +375,28 @@ export interface CodeReach {
   /** Why the whole sweep runs, or null when the suites below are enough. */
   full: string | null;
   suites: string[];
+  /**
+   * How much each suite uses the changed code. Every changed function (from the coverage map), route,
+   * tool or file name adds one divided by the number of suites that use it, so the only suite that
+   * calls a changed route weighs more than one of three hundred that go through a shared function.
+   * capSuites (ready-train.ts) runs the heaviest first.
+   */
+  weight: Record<string, number>;
+}
+
+/**
+ * A suite's place in a draw between equal suites: a hash of the seed and the name. The same seed gives
+ * the same order, so a run repeated on the same tree runs the same suites, and another tree draws
+ * others. Ordering by name ran the suites that start with "a" every time (2026-12-23).
+ */
+export function drawOrder(seed: string, suite: string): string {
+  return createHash('sha256').update(`${seed}\n${suite}`).digest('hex');
+}
+
+/** The suites by `score`, highest first; equal ones in the draw's order. */
+export function rankSuites(suites: string[], score: (suite: string) => number, seed: string): string[] {
+  return suites.map(s => ({ s, score: score(s), draw: drawOrder(seed, s) }))
+    .sort((a, b) => b.score - a.score || (a.draw < b.draw ? -1 : 1)).map(r => r.s);
 }
 
 /**
@@ -357,8 +412,11 @@ export function registeredSuites(aimeat: string): string[] {
   return [...list.matchAll(/^\s*'(test\/[^']+\.ts)'/gm)].map(m => path.join(aimeat, m[1]!));
 }
 
-/** The E2E suites the changed code files can reach (see the header). `files` are repo-relative. */
-export function codeReach(repo: string, files: string[], base = 'origin/main'): CodeReach {
+/**
+ * The E2E suites the changed code files can reach (see the header). `files` are repo-relative. `seed`
+ * draws between equal suites (drawOrder); the tree of HEAD when it is not given.
+ */
+export function codeReach(repo: string, files: string[], base = 'origin/main', seed = execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { cwd: repo, encoding: 'utf8' }).trim()): CodeReach {
   // A provider method file whose methods can be read is narrowed below, not swept whole.
   const methodNames = new Map<string, string[]>();
   for (const f of files) if (STORAGE_METHODS.test(f)) { const n = storageMethodNames(repo, f, base); if (n.length) methodNames.set(f, n); }
@@ -388,12 +446,14 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
   // the map does not know (new, or run by no suite) goes the import way below, unless every file that
   // imports it is a changed file the map knows: their suites are the ones that call it.
   const aimeatDir = path.join(repo, 'aimeat');
-  const covered = new Map<string, string[]>();
-  const srcTs = files.filter(f => /^aimeat\/src\/.+\.ts$/.test(f) && !f.startsWith('aimeat/src/static/') && !f.startsWith('aimeat/src/data/library-packs/') && !TOOL_DEFS.test(f));
+  // A file on every request's path is looked up too: a function in src/auth/ that ten suites execute is
+  // proven by those ten, and only one that most suites execute by a sample.
+  const covered = new Map<string, Pick<GateCoverage, 'groups' | 'focus'>>();
+  const srcTs = [...files, ...everyRequest].filter(f => /^aimeat\/src\/.+\.ts$/.test(f) && !f.startsWith('aimeat/src/static/') && !f.startsWith('aimeat/src/data/library-packs/') && !TOOL_DEFS.test(f));
   for (const f of srcTs) {
     const c = coverageSelection(repo, aimeatDir, [f], base, { refresh: true });
     if (c.suites === null) break;            // no map on this machine: every file goes the import way
-    if (!c.unknown.includes(f)) covered.set(f, c.suites);
+    if (!c.unknown.includes(f)) covered.set(f, c);
   }
   const newOnlyCalledByCovered = (f: string): boolean => {
     const importers = [...(rev.get(path.normalize(path.join(repo, f))) ?? [])].map(i => path.relative(repo, i).split(path.sep).join('/'));
@@ -444,16 +504,15 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
 
   // What a suite must contain to call each reached route: its fixed parts, the last one ending where
   // the path ends, so `/v1/ghii` is not found inside `/v1/ghii/login`.
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const routeMatcher = (route: string): RegExp[] | null => {
+  const routeMatcher = (route: string): Wanted[] | null => {
     const parts = routeParts(route);
     // The root (`/`, the discovery document or an app's subdomain page) is a prefix of every path.
     if (parts.join('').length < 4) return null;
     const open = /[:*)]\??$/.test(route);   // ends in a parameter: the last part is followed by one
-    return parts.map((p, i) => new RegExp(esc(p) + (i === parts.length - 1 && !open ? '(?![A-Za-z0-9_/-])' : '')));
+    return parts.map((p, i) => ({ text: p, notBefore: i === parts.length - 1 && !open ? /[A-Za-z0-9_/-]/ : null }));
   };
-  const routesOf = (reached: Set<string>): RegExp[][] => {
-    const out: RegExp[][] = [];
+  const routesOf = (reached: Set<string>): Wanted[][] => {
+    const out: Wanted[][] = [];
     const add = (route: string) => { const m = routeMatcher(route); if (m) out.push(m); };
     for (const f of reached) {
       const rel = path.relative(srcDir, f).split(path.sep).join('/');
@@ -463,57 +522,86 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
     }
     return out;
   };
-  const matchers: RegExp[][] = [];
-  for (const n of names) matchers.push([new RegExp(esc(n))]);
-  for (const t of tools) matchers.push([new RegExp(esc(t) + '(?![a-z0-9_])')]);
+  const matchers: Wanted[][] = [];
+  for (const n of names) matchers.push([{ text: n, notBefore: null }]);
+  for (const t of tools) matchers.push([{ text: t, notBefore: /[a-z0-9_]/ }]);
   // A contract change: the routes it changed, and the suites that read the contract itself.
   if (files.includes('openapi.yaml')) {
     for (const r of contract ?? []) { const m = routeMatcher(r); if (m) matchers.push(m); }
-    for (const re of CONTRACT_READERS) matchers.push([re]);
+    for (const text of CONTRACT_READERS) matchers.push([{ text, notBefore: null }]);
   }
 
   // Each suite's text with every test helper it imports, directly or through another helper.
   const helpersDir = path.join(testDir, 'helpers');
+  // Each file is read once: about a thousand suites share a few dozen helpers.
+  const fileText = new Map<string, string>();
+  const textOf = (f: string): string => {
+    if (!fileText.has(f)) fileText.set(f, readFileSync(f, 'utf8'));
+    return fileText.get(f)!;
+  };
+  const directHelpers = new Map<string, string[]>();
   const helpersOf = (file: string, seen = new Set<string>()): Set<string> => {
-    for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
-      const t = resolveSpec(file, m[1] ?? m[2] ?? m[3]!);
-      if (t && t.startsWith(helpersDir) && !seen.has(t)) { seen.add(t); helpersOf(t, seen); }
+    if (!directHelpers.has(file)) {
+      directHelpers.set(file, [...textOf(file).matchAll(IMPORT_RE)].map(m => resolveSpec(file, m[1] ?? m[2] ?? m[3]!)).filter((t): t is string => !!t && t.startsWith(helpersDir)));
     }
+    for (const t of directHelpers.get(file)!) if (!seen.has(t)) { seen.add(t); helpersOf(t, seen); }
     return seen;
   };
-  const texts = suiteFiles.map(s => ({
-    name: path.basename(s, '.ts'),
-    text: [s, ...helpersOf(s)].map(f => readFileSync(f, 'utf8')).join('\n'),
-  }));
+  const suitesWithHelpers = suiteFiles.map(s => ({ name: path.basename(s, '.ts'), files: [s, ...helpersOf(s)] }));
+  const searched = [...new Set(suitesWithHelpers.flatMap(s => s.files))];
 
   // A route (or a source file) that more than COMMON_SHARE of the suites call is what every suite
   // goes through (signing up, signing in, the readiness read, publishing an app): any suite proves it
   // still works, so COMMON_SAMPLE of them run for it. Every other route runs every suite that calls it.
   // A source file is held to the same share as a whole: the suites of all the routes its importers
   // reach, each route already narrowed, are its group (publish-finish.ts picked 479 suites through
-  // a hundred routes that each stayed under the share).
+  // a hundred routes that each stayed under the share). Which few: the ones that use the change most
+  // by their weight so far, then by the draw, never by the alphabet.
   const picked = new Set<string>();
-  const sample = (group: string[]): string[] => group.length > suiteFiles.length * COMMON_SHARE ? [...group].sort().slice(0, COMMON_SAMPLE) : group;
-  const callers = (parts: RegExp[]): string[] => texts.filter(t => parts.every(re => re.test(t.text))).map(t => t.name);
+  const weights = new Map<string, number>();
+  const add = (suite: string, w: number): void => { weights.set(suite, (weights.get(suite) ?? 0) + w); };
+  // `of`: how many routes, tools or names one source of picks gave. The import walk finds every route of
+  // a module, changed or not, so together they weigh as much as one changed function.
+  const weigh = (group: string[], of = 1): string[] => { for (const n of group) add(n, 1 / (group.length * of)); return group; };
+  const sample = (group: string[]): string[] => group.length > suiteFiles.length * COMMON_SHARE
+    ? rankSuites(group, s => weights.get(s) ?? 0, seed).slice(0, COMMON_SAMPLE) : group;
+  // The files that hold a part of a path, each file searched once per part: a helper is in hundreds of
+  // suites, and the changed files reach the same routes over and over.
+  const holders = new Map<string, Set<string>>();
+  const filesWith = (want: Wanted): Set<string> => {
+    const key = `${want.text}\n${want.notBefore?.source ?? ''}`;
+    if (!holders.has(key)) holders.set(key, new Set(searched.filter(f => holds(textOf(f), want))));
+    return holders.get(key)!;
+  };
+  const callers = (parts: Wanted[]): string[] => {
+    const held = parts.map(filesWith);
+    return suitesWithHelpers.filter(s => held.every(h => s.files.some(f => h.has(f)))).map(s => s.name);
+  };
   const take = (group: string[]) => { for (const n of sample(group)) picked.add(n); };
   // The map is the last nightly's, so it may name a suite the candidate removed: the runner refuses
   // an unknown name and ends the whole run without a result (2026-11-28, a change that deleted two suites).
   const registered = new Set(suiteFiles.map(s => path.basename(s, '.ts')));
-  for (const suites of covered.values()) take([...suites].filter(s => registered.has(s)));
-  for (const parts of matchers) take(callers(parts));
-  for (const reached of walks) {
-    const group = new Set<string>();
-    for (const parts of routesOf(reached)) for (const n of sample(callers(parts))) group.add(n);
-    take([...group]);
+  const groups: string[][] = [];
+  for (const c of covered.values()) {
+    for (const [s, w] of c.focus) if (registered.has(s)) add(s, w);
+    for (const g of c.groups) groups.push(weigh(g.filter(s => registered.has(s))));
+  }
+  for (const parts of matchers) groups.push(weigh(callers(parts), matchers.length));
+  const walkCallers = walks.map(reached => routesOf(reached)).map(routes => routes.map(parts => weigh(callers(parts), routes.length)));
+  // Every weight is known before the first sample is taken.
+  for (const g of groups) take(g);
+  for (const [i, reached] of walks.entries()) {
+    take([...new Set(walkCallers[i]!.flatMap(sample))]);
     // A suite that imports a reached source file, itself or through a helper.
     const importers = new Set([...reached].filter(f => f.startsWith(testDir)));
-    take(suiteFiles.filter(s => importers.has(path.normalize(s)) || [...helpersOf(s)].some(h => importers.has(path.normalize(h)))).map(s => path.basename(s, '.ts')));
+    take(weigh(suiteFiles.filter(s => importers.has(path.normalize(s)) || [...helpersOf(s)].some(h => importers.has(path.normalize(h)))).map(s => path.basename(s, '.ts'))));
   }
   // The connector's own process: the guard-tier suites that start it (CONNECTOR_PROCESS_SUITES).
-  if (files.some(f => CONNECTOR_PROCESS.test(f))) take(CONNECTOR_PROCESS_SUITES.filter(s => registered.has(s)));
+  if (files.some(f => CONNECTOR_PROCESS.test(f))) take(weigh(CONNECTOR_PROCESS_SUITES.filter(s => registered.has(s))));
   // A boot change, or one on every request's path: a few suites prove the node still starts and serves.
-  if (everyRequest.size || files.some(f => BOOT.test(f))) for (const s of suiteFiles.map(f => path.basename(f, '.ts')).sort().slice(0, COMMON_SAMPLE)) picked.add(s);
-  return { full: null, suites: [...picked].sort() };
+  if (everyRequest.size || files.some(f => BOOT.test(f))) for (const s of rankSuites([...registered], n => weights.get(n) ?? 0, seed).slice(0, COMMON_SAMPLE)) picked.add(s);
+  const suites = [...picked].sort();
+  return { full: null, suites, weight: Object.fromEntries(suites.map(s => [s, weights.get(s) ?? 0])) };
 }
 
 /** The package.json fields that change what the node runs with or how its tests start. */

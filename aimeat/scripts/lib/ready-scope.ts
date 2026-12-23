@@ -33,6 +33,7 @@
  *   minimum a change reaches, and the nightly's full sweep finds the rest (Jouni, 2026-11-29).
  * @structure changedFiles() · isTextOnly() · sameCode() · htmlShape() · targetedSuites() · isWideText() · readyScope() (codeReach in ./ready-reach.ts)
  * @version-history
+ *   v2.3.0 — 2026-12-23 — The scope says how much each suite uses the change (weight).
  *   v2.2.0 — 2026-11-29 — A wide text change no longer runs the full SQLite sweep in pnpm ready;
  *     readyScope(only) looks at the files a session's new commits changed; package.json outside its
  *     runtime fields is text.
@@ -267,8 +268,13 @@ export function targetedSuites(repo: string, base: string, files: string[], text
   }
   // A suite whose strings hold a text the change removed: it may assert the old words.
   if (texts.length) {
+    // Parsing a thousand suites takes a minute or more, so only a suite whose source holds a plain
+    // piece of some text is parsed. The piece has no character a literal may write as an escape.
+    const pieces = texts.map(t => t.split(/[^A-Za-z0-9 ,.;:()-]+/).reduce((a, b) => (b.length > a.length ? b : a), ''));
     for (const n of suites) {
-      const literals = codeShape(readFileSync(path.join(testDir, n), 'utf8'), n).strings.join('\n');
+      const source = readFileSync(path.join(testDir, n), 'utf8');
+      if (!pieces.some(p => source.includes(p))) continue;
+      const literals = codeShape(source, n).strings.join('\n');
       if (texts.some(t => literals.includes(t))) picked.add(n.replace(/\.ts$/, ''));
     }
   }
@@ -277,9 +283,10 @@ export function targetedSuites(repo: string, base: string, files: string[], text
 
 /**
  * `wide` says why a text change also runs the full SQLite sweep, or is null. `fullWhy` says why a code
- * change runs the whole sweep (ready-reach.ts), or is null.
+ * change runs the whole sweep (ready-reach.ts), or is null. `weight` says how much each suite uses the
+ * change (CodeReach.weight); a suite that quotes a changed text or changed itself counts one more.
  */
-export interface ReadyScope { full: boolean; code: string[]; suites: string[]; wide: string | null; fullWhy?: string | null }
+export interface ReadyScope { full: boolean; code: string[]; suites: string[]; weight: Record<string, number>; wide: string | null; fullWhy?: string | null }
 
 /**
  * For code: the suites the changed code can reach (ready-reach.ts), or the whole sweep when a changed
@@ -296,8 +303,10 @@ export function readyScope(repo: string, base: string, only?: string[]): ReadySc
   const textSuites = targetedSuites(repo, base, files, removed.parts);
   if (code.length) {
     const reach = codeReach(repo, code, base);
-    if (reach.full) return { full: true, code, suites: [], wide: null, fullWhy: reach.full };
-    return { full: false, code, suites: [...new Set([...reach.suites, ...textSuites])].sort(), wide: null, fullWhy: null };
+    if (reach.full) return { full: true, code, suites: [], weight: {}, wide: null, fullWhy: reach.full };
+    const weight = { ...reach.weight };
+    for (const s of textSuites) weight[s] = (weight[s] ?? 0) + 1;
+    return { full: false, code, suites: [...new Set([...reach.suites, ...textSuites])].sort(), weight, wide: null, fullWhy: null };
   }
-  return { full: false, code: [], suites: textSuites, wide: isWideText(files, removed.count) };
+  return { full: false, code: [], suites: textSuites, weight: Object.fromEntries(textSuites.map(s => [s, 1])), wide: isWideText(files, removed.count) };
 }

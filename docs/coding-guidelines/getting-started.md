@@ -129,7 +129,7 @@ pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci
 
 When the work looks done, commit it and run `pnpm check:fast` once. Then run `pnpm ready` from
 `aimeat/`: it runs the checks `check:fast` skipped and the unit and E2E suites the change reaches
-(on SQLite, and on PostgreSQL too only for a change under `src/storage/`), on this machine, and puts
+(on PostgreSQL, and on SQLite too only for a change under `src/storage/`), on this machine, and puts
 the commits on `main` when they are green. A green `pnpm ready` is what
 "done" needs; do not wait for GitHub CI, and never run `pnpm gate` or a sweep beside it. The
 nightly runs the full sweep. `CLAUDE.md` (Git) is the source of this rule; see also

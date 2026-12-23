@@ -24,6 +24,8 @@
  * @structure decodeMappings() · offsetToOriginalLine() · functionsOf() · CoverageMap · mergeMaps() ·
  *   translateLines() · selectSuites()
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- selectSuites also answers per changed function (groups) and how much of the
+ *     changed files each suite uses (focus), which pnpm ready ranks the suites by.
  *   v1.0.0 -- 2026-11-15 -- Initial: per-suite function coverage for the gate's suite choice.
  */
 
@@ -207,6 +209,14 @@ export interface Selection {
     suites: Set<string>;
     /** Changed files the map has no entry for: a new file, or one no suite executed. */
     unknown: string[];
+    /** Per changed function, the suites that executed it; a change outside every function gives the file's. */
+    groups: string[][];
+    /**
+     * How much of the changed files each suite uses, from 0 to 1 per file: the average over the file's
+     * functions of one divided by the number of suites that execute the function. A suite that alone
+     * executes most of a file is near 1; one that executes only what every suite does is near 0.
+     */
+    focus: Map<string, number>;
 }
 
 /**
@@ -216,19 +226,25 @@ export interface Selection {
 export function selectSuites(map: CoverageMap, changes: Map<string, number[]>): Selection {
     const suites = new Set<string>();
     const unknown: string[] = [];
+    const groups: string[][] = [];
+    const focus = new Map<string, number>();
     for (const [file, lines] of changes) {
         const entries = map.files[file];
         if (!entries || entries.length === 0) { unknown.push(file); continue; }
-        const all = (): void => { for (const e of entries) for (const id of e[2]) suites.add(map.suites[id]); };
-        if (lines.length === 0) { all(); continue; }
+        const names = (ids: number[]): string[] => ids.map(id => map.suites[id]);
+        for (const e of entries) for (const s of names(e[2])) focus.set(s, (focus.get(s) ?? 0) + 1 / (e[2].length * entries.length));
+        const functions = new Set<FnEntry>();
+        let whole = lines.length === 0;
         for (const line of lines) {
             const hits = entries.filter(e => line >= e[0] && line <= e[1]);
-            if (hits.length === 0) { all(); break; }
+            if (hits.length === 0) { whole = true; continue; }
             // The innermost function is the one the line belongs to; an outer function that merely
             // contains it ran too, but its suites did not necessarily reach this line.
-            const inner = hits.reduce((x, y) => (y[1] - y[0] < x[1] - x[0] ? y : x));
-            for (const id of inner[2]) suites.add(map.suites[id]);
+            functions.add(hits.reduce((x, y) => (y[1] - y[0] < x[1] - x[0] ? y : x)));
         }
+        for (const fn of functions) groups.push(names(fn[2]));
+        if (whole) groups.push([...new Set(entries.flatMap(e => names(e[2])))]);
     }
-    return { suites, unknown };
+    for (const group of groups) for (const s of group) suites.add(s);
+    return { suites, unknown, groups, focus };
 }

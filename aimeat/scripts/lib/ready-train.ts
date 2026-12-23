@@ -38,6 +38,9 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.12.0 — 2026-12-23 — Fifty suites at most, not ten, ranked by how much they use the changed code and
+ *     not by the alphabet (capSuites); they run on PostgreSQL, and on SQLite too only for a change under
+ *     src/storage/ (suitesByBackend).
  *   v1.11.1 — 2026-12-23 — The PostgreSQL unit stage and its rerun start on an empty database
  *     (scripts/lib/ready-pg-unit.ts emptyPgUnitDatabase).
  *   v1.11.0 — 2026-12-22 — trackUnrun: the stages after a red one are recorded as not run, so the next
@@ -84,6 +87,7 @@ import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
 import { rebaseKeepingDerived, scriptRunners } from './ready-derived.js';
 import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
+import { rankSuites } from './ready-reach.js';
 import { changedFiles, readyScope } from './ready-scope.js';
 import { emptyPgUnitDatabase, pgUnitFilesReached } from './ready-pg-unit.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
@@ -97,8 +101,12 @@ const FIRST_PROBE_SUITES = 20;
 /** What `pnpm build` compiles or vendors: when none of it changed, dist/ needs only its assets copied. */
 const BUILD_INPUTS = ['aimeat/src', 'aimeat/bin', 'aimeat/public/lib', 'aimeat/tsconfig.json', 'aimeat/package.json', 'aimeat/pnpm-lock.yaml', 'aimeat/scripts/clean-dist.mjs', 'aimeat/scripts/vendor-libs.mjs', 'aimeat/scripts/copy-dist-assets.mjs', 'aimeat/scripts/write-build-stamp.mjs'];
 
-/** The most suites pnpm ready runs for a change: the rest wait for the nightly or `--full` (Jouni, 2026-11-29). */
-export const MAX_SUITES = 10;
+/**
+ * The most suites pnpm ready runs for a change: the rest wait for the nightly or `--full` (Jouni,
+ * 2026-12-23). It was ten from 2026-11-29, and the nightly went red on suites that the change had
+ * reached and the ten had left out.
+ */
+export const MAX_SUITES = 50;
 
 /**
  * Suites that take minutes each (measured in the 2026-11-28 sweep: e2e-connect-cli 15 to 29 min, the
@@ -111,20 +119,40 @@ const NAME_NOISE = new Set(['index', 'test', 'tests', 'aimeat', 'routes', 'route
 const nameTokens = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4 && !NAME_NOISE.has(t));
 
 /**
- * At most `cap` of the reached suites: those whose name shares the most words with the changed files'
- * names first, then by name. The nightly runs the rest. `left` is how many waited.
+ * At most `cap` of the reached suites: those that use the changed code most (`weight`, ready-reach.ts)
+ * first, then those whose name shares the most words with the changed files' names, then a draw by
+ * `seed` (the candidate's tree), so the alphabet decides nothing. The nightly runs the rest. `left` is
+ * how many waited.
  */
-export function capSuites(reached: string[], changed: string[], cap = MAX_SUITES): { run: string[]; left: number } {
+export function capSuites(reached: string[], changed: string[], opts: { weight?: Record<string, number>; seed?: string; cap?: number } = {}): { run: string[]; left: number } {
+    const { weight = {}, seed = '', cap = MAX_SUITES } = opts;
     // A suite whose own file changed always runs, whatever the cap: it is the change's own test.
     const own = reached.filter(s => changed.includes(`aimeat/test/${s}.ts`));
     if (reached.length <= cap) return { run: [...reached].sort(), left: 0 };
     // The words of the changed files' names and of their folders, so a change in src/services/join/
     // ranks e2e-app-join above a suite that only shares the alphabet's first letter.
     const words = new Set(changed.flatMap(f => f.split('/').flatMap(p => nameTokens(p.replace(/\.[^.]+$/, '')))));
-    const score = (s: string): number => nameTokens(s).filter(t => words.has(t)).length;
-    const rest = reached.filter(s => !own.includes(s)).sort((a, b) => score(b) - score(a) || a.localeCompare(b));
+    const shared = (s: string): number => nameTokens(s).filter(t => words.has(t)).length;
+    const byName = rankSuites(reached.filter(s => !own.includes(s)), shared, seed);
+    // A stable sort: equal weights keep the order by name words and draw.
+    const rest = byName.sort((a, b) => (weight[b] ?? 0) - (weight[a] ?? 0));
     const run = [...own, ...rest.slice(0, Math.max(0, cap - own.length))].sort();
     return { run, left: reached.length - run.length };
+}
+
+/**
+ * Which backend runs the picked suites. PostgreSQL, the production backend, runs all of them. SQLite
+ * runs them too only for a change under src/storage/, where each backend has code of its own, and
+ * alone on a machine without a PostgreSQL test environment (Jouni, 2026-12-23). What was red in the
+ * session's last run runs again on the backend it was red on.
+ */
+export function suitesByBackend(picked: string[], o: { storage: boolean; postgres: boolean; red: string[] }): { postgres: string[]; sqlite: string[] } {
+    const wasRed = (backend: string): string[] => o.red.filter(s => s.startsWith(`${backend}:`)).map(s => s.slice(backend.length + 1));
+    const list = (names: string[]): string[] => [...new Set(names)].sort();
+    return {
+        postgres: list([...(o.postgres ? picked : []), ...wasRed('postgres')]),
+        sqlite: list([...(o.storage || !o.postgres ? picked : []), ...wasRed('sqlite')]),
+    };
 }
 
 /** The browser's own files and the locales: a change only here touches no database and no server code. */
@@ -516,18 +544,17 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             // What the candidate (or, again, its new commits) reaches (scripts/lib/ready-scope.ts).
             const scope = readyScope(root, 'origin/main', only);
             const checked = entries.every(e => e.flags.checked);
-            // PostgreSQL only for a change in the storage layer, which is where the two backends differ;
-            // SQLite for the rest. CI runs the guard tier on both on main after the push (Jouni, 2026-11-29).
             const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
-            // At most MAX_SUITES of the reached suites, the ones named most like the change; what was
-            // red always runs again. The nightly and --full run the rest (Jouni, 2026-11-29).
+            const postgres = existsSync(path.join(aimeat, '.env.test.postgres-kysely'));
+            // At most MAX_SUITES of the reached suites, the ones that use the change most; what was red
+            // always runs again. The nightly and --full run the rest. CI runs the guard tier on both
+            // backends on main after the push.
             // Every changed file, words included: a suite whose own file changed is the change's own test.
             const changedAll = only ?? changedFiles(root, 'origin/main');
             const ownFileChanged = (s: string): boolean => changedAll.includes(`aimeat/test/${s}.ts`);
             const slowLeft = scope.suites.filter(s => NIGHTLY_ONLY_SUITES.has(s) && !ownFileChanged(s));
-            const capped = capSuites(scope.suites.filter(s => !slowLeft.includes(s)), changedAll);
-            const sqliteSuites = [...new Set([...capped.run, ...red.suites.filter(s => s.startsWith('sqlite:')).map(s => s.slice(7))])].sort();
-            const pgSuites = [...new Set([...(storage ? capped.run : []), ...red.suites.filter(s => s.startsWith('postgres:')).map(s => s.slice(9))])].sort();
+            const capped = capSuites(scope.suites.filter(s => !slowLeft.includes(s)), changedAll, { weight: scope.weight, seed: tree() });
+            const { postgres: pgSuites, sqlite: sqliteSuites } = suitesByBackend(capped.run, { storage, postgres, red: red.suites });
             const frontOnly = scope.code.every(f => FRONT_ONLY.test(f));
 
             // The checks. Again: only those that were red. A tree every session's check:fast passed:
@@ -540,14 +567,14 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const textNothing = scope.code.length === 0 && scope.suites.length === 0 && checked && !red.suites.length && !red.unit.length;
             if (!textNothing) stages.push(unitStage(passed, false));
             // A change to code or tests: its unit files with a PostgreSQL half, on PostgreSQL too.
-            if (!textNothing && scope.code.length > 0 && existsSync(path.join(aimeat, '.env.test.postgres-kysely'))) stages.push(pgUnitStage(passed));
-            if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
+            if (!textNothing && scope.code.length > 0 && postgres) stages.push(pgUnitStage(passed));
             if (pgSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`));
+            if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
             cfg.say([
                 again ? `again after a red: the ${only!.length} file(s) changed since, and what was red (${red.checks.length} check(s), ${red.unit.length} unit file(s), ${red.suites.length} suite(s))` : `the candidate: ${scope.code.length} code file(s)`,
                 stages.length ? `runs ${stages.map(s => s.name).join('; ')}` : 'nothing to run',
-                sqliteSuites.length ? `SQLite: ${sqliteSuites.join(', ')}` : '',
-                pgSuites.length ? `PostgreSQL: ${pgSuites.join(', ')}` : (sqliteSuites.length ? 'PostgreSQL only for a storage change' : ''),
+                pgSuites.length ? `PostgreSQL: ${pgSuites.join(', ')}` : (sqliteSuites.length && !postgres ? 'no PostgreSQL test environment here (.env.test.postgres-kysely), so the suites run on SQLite' : ''),
+                sqliteSuites.length ? `SQLite: ${sqliteSuites.join(', ')}` : (pgSuites.length ? 'SQLite only for a storage change' : ''),
                 capped.left ? `${capped.left} more reached suite(s) wait for the nightly or --full` : '',
                 slowLeft.length ? `the slow ${slowLeft.join(', ')} wait for the nightly` : '',
                 'CI runs on main after the push; the nightly runs the full sweep.',

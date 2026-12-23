@@ -147,7 +147,7 @@ what a vulnerability feed matches on, so the licence work is what made the scan 
   ranges already allow, `pnpm add <pkg>@latest` for a deliberate major.
 - **After any of them:** `pnpm check:licenses && pnpm gen:notices`, then `pnpm check:fast` once and
   `pnpm ready` (CLAUDE.md, "Git, sessions and coordination"). For a change to the dependencies
-  `pnpm ready` runs three suites on SQLite, and CI's guard tier on both backends follows on `main`
+  `pnpm ready` runs three suites on PostgreSQL, and CI's guard tier on both backends follows on `main`
   (`aimeat/scripts/lib/ready-reach.ts`); `pnpm gate --postgres` gives a local picture of the guard
   tier on the production backend before that, never beside `pnpm ready`. A dependency bump is a
   change to what users run.

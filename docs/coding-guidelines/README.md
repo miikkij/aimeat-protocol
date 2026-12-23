@@ -43,7 +43,7 @@ While developing, run only the suites of the area the change reaches. When the w
 looks done, run `pnpm check:fast` once, after the last commit, with
 `pnpm exec vitest run --changed origin/main` beside it. Then run `pnpm ready` from
 `aimeat/`: it runs, on this machine, the checks `check:fast` skipped and the unit and E2E
-suites the change reaches (on SQLite, and on PostgreSQL too only for a change under
+suites the change reaches (on PostgreSQL, and on SQLite too only for a change under
 `src/storage/`), and puts the commits on `main` when they are green. What it picks is in
 [testing requirements](testing-requirements.md). A green
 `pnpm ready` is what "done" needs; do not wait for GitHub CI, and never run `pnpm gate`

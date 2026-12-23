@@ -739,7 +739,7 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/services/caller-context.ts",
         "aimeat/src/utils/gaii.ts",
@@ -748,7 +748,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:9e6f57b348d81071d8459890",
+      "digest": "sha256:40832eac77969a9d45a6d9c7",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -811,7 +811,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:7607cc83de8c0dff71c3ea44",
+      "digest": "sha256:a892c2eb5d50c1617ffc2c45",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1229,7 +1229,7 @@
     },
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
-      "aimeat/scripts/lib/ready-train.ts": "ce466ba86a1d53eb",
+      "aimeat/scripts/lib/ready-train.ts": "8f92b675c3f9ef2e",
       "aimeat/test/run-e2e-ci.ts": "5f597a7eb8161a87"
     },
     "agent:module-builder": {
@@ -1324,7 +1324,7 @@
       "aimeat/src/services/record-cas.ts": "1bab99d7514ba9de",
       "aimeat/src/utils/scope-coverage.ts": "014de1d72c1b73e5",
       "aimeat/.dependency-cruiser.cjs": "ee9f5402abfea572",
-      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "cc7777f31b7eb6e6"
+      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "d9d9d0ec747c0343"
     },
     "node:aimeat-msc-applications": {
       "aimeat/src/services/appdev/microservices.ts": "e5c78db3c67626fe",

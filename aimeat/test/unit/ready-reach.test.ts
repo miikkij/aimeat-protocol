@@ -6,6 +6,7 @@
  *   against this repository's own source and suites: a change picks the suites that call what it
  *   reaches and leaves the rest, and a change on every request's path runs a few suites.
  * @version-history
+ *   v1.8.0 — 2026-12-23 — A sample is drawn from the whole list; every picked suite has a weight.
  *   v1.7.0 — 2026-12-20 — The coverage map is switched off (AIMEAT_COVERAGE_MAP=off): the file was red
  *     on workstations that had one and green in CI, which has none.
  *   v1.6.0 — 2026-12-15 — A CLI dispatch change runs the suites that start the connector process.
@@ -37,6 +38,20 @@ describe('codeReach', () => {
     expect(packageRuntimeChanged(repo, 'HEAD')).toBe(false);
     expect(codeReach(repo, ['aimeat/package.json'], 'HEAD').suites).toEqual([]);
     expect(FULL_SWEEP.test('openapi.yaml')).toBe(false);
+  }, 180_000);
+
+  it('draws the few suites of a change every request passes through from the whole list, not from the start of the alphabet', () => {
+    const file = 'aimeat/src/middleware/envelope.ts';
+    const draw = (seed: string) => codeReach(repo, [file], 'origin/main', seed).suites;
+    expect(draw('tree-1')).toEqual(draw('tree-1'));
+    const drawn = new Set(['tree-1', 'tree-2', 'tree-3', 'tree-4'].flatMap(draw));
+    expect(drawn.size).toBeGreaterThan(3);
+  }, 180_000);
+
+  it('weighs a suite by how few other suites call the routes it was picked for', () => {
+    const r = codeReach(repo, ['aimeat/src/services/federation/auth-consent.ts']);
+    expect(Object.keys(r.weight)).toEqual(expect.arrayContaining(r.suites));
+    expect(r.weight['e2e-federated-session']).toBeGreaterThan(Math.min(...r.suites.map(s => r.weight[s]!)));
   }, 180_000);
 
   it('narrows a storage method file to the suites that reach the code calling its methods', () => {
@@ -173,6 +188,6 @@ describe('codeReach', () => {
   });
 
   it('runs no node suite for the Python package', () => {
-    expect(codeReach(repo, ['python/aimeat-crewai/src/aimeat_crewai/daemon.py'])).toEqual({ full: null, suites: [] });
+    expect(codeReach(repo, ['python/aimeat-crewai/src/aimeat_crewai/daemon.py'])).toEqual({ full: null, suites: [], weight: {} });
   });
 });

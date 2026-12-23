@@ -2,10 +2,13 @@
  * @file test/unit/ready-train-suites.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description How pnpm ready's batch hands its suites to the E2E runner (scripts/lib/ready-train.ts
- *   suiteArgs): a short list as `--test=` arguments, a long one as a `--tests-file=` the runner reads,
+ * @description Which of the reached suites pnpm ready's batch runs and on which backend
+ *   (scripts/lib/ready-train.ts capSuites, suitesByBackend), and how it hands them to the E2E runner
+ *   (suiteArgs): a short list as `--test=` arguments, a long one as a `--tests-file=` the runner reads,
  *   because 758 `--test=` arguments made a command line Windows refused.
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Fifty suites, ranked by their use of the changed code and not by the alphabet;
+ *     PostgreSQL runs them, SQLite too only for a storage change.
  *   v1.0.0 — 2026-11-25 — Initial.
  *   v1.2.0 — 2026-12-22 — trackUnrun: a stage that never ran is not green in the next run.
  *   v1.1.0 — 2026-11-29 — capSuites: at most MAX_SUITES reached suites, those named like the change first.
@@ -14,7 +17,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { capSuites, everyStageRan, MAX_SUITES, suiteArgs, trackUnrun, type RedRecord } from '../../scripts/lib/ready-train.js';
+import { capSuites, everyStageRan, MAX_SUITES, suiteArgs, suitesByBackend, trackUnrun, type RedRecord } from '../../scripts/lib/ready-train.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'aimeat-ready-suites-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -24,19 +27,66 @@ describe('how many reached suites a batch runs', () => {
     expect(capSuites(['e2e-b', 'e2e-a'], ['aimeat/src/x.ts'])).toEqual({ run: ['e2e-a', 'e2e-b'], left: 0 });
   });
 
-  it('runs the cap, the suites named like the change first, and leaves the rest to the nightly', () => {
-    const reached = Array.from({ length: 30 }, (_, i) => `e2e-other-${String(i).padStart(2, '0')}`).concat(['e2e-wallet-page', 'e2e-wallet-refunds']);
+  const many = (stem: string) => Array.from({ length: 200 }, (_, i) => `e2e-${stem}-${String(i).padStart(3, '0')}`);
+
+  it('runs fifty at most', () => {
+    expect(MAX_SUITES).toBe(50);
+    const r = capSuites(many('other'), ['aimeat/src/x.ts']);
+    expect(r.run).toHaveLength(50);
+    expect(r.left).toBe(150);
+  });
+
+  it('runs the suites that use the changed code most first, before those that only share its name', () => {
+    const reached = many('wallet').concat(['e2e-zebra', 'e2e-yak']);
+    const weight = Object.fromEntries(reached.map(s => [s, 0.01]));
+    weight['e2e-zebra'] = 0.5;
+    weight['e2e-yak'] = 0.02;
+    const r = capSuites(reached, ['aimeat/src/services/wallet/refunds.ts'], { weight });
+    expect(r.run).toEqual(expect.arrayContaining(['e2e-zebra', 'e2e-yak']));
+  });
+
+  it('takes the suites named like the change first when their use of it is equal', () => {
+    const reached = many('other').concat(['e2e-wallet-page', 'e2e-wallet-refunds']);
     const r = capSuites(reached, ['aimeat/public/views/profile/wallet-tab.js']);
-    expect(r.run).toHaveLength(MAX_SUITES);
     expect(r.run).toEqual(expect.arrayContaining(['e2e-wallet-page', 'e2e-wallet-refunds']));
     expect(r.left).toBe(reached.length - MAX_SUITES);
   });
 
-  it('always runs a suite whose own file changed, before any picked by name', () => {
-    const reached = Array.from({ length: 30 }, (_, i) => `e2e-admin-${String(i).padStart(2, '0')}`).concat(['e2e-app-join']);
-    const r = capSuites(reached, ['aimeat/src/services/organism/apps.ts', 'aimeat/test/e2e-app-join.ts']);
+  it('does not let the alphabet decide between equal suites: the same tree draws the same ones, another tree others', () => {
+    const reached = many('other');
+    const draw = (seed: string) => capSuites(reached, ['aimeat/src/x.ts'], { seed }).run;
+    expect(draw('tree-1')).toEqual(draw('tree-1'));
+    expect(draw('tree-1')).not.toEqual(draw('tree-2'));
+    // The first fifty by name would all be under 050; a draw spreads over the whole list.
+    expect(draw('tree-1').filter(s => s > 'e2e-other-099').length).toBeGreaterThan(10);
+  });
+
+  it('always runs a suite whose own file changed, whatever the others weigh', () => {
+    const reached = many('admin').concat(['e2e-app-join']);
+    const weight = Object.fromEntries(many('admin').map(s => [s, 1]));
+    const r = capSuites(reached, ['aimeat/src/services/organism/apps.ts', 'aimeat/test/e2e-app-join.ts'], { weight });
     expect(r.run).toContain('e2e-app-join');
     expect(r.run).toHaveLength(MAX_SUITES);
+  });
+});
+
+describe('which backend runs the picked suites', () => {
+  const none: string[] = [];
+
+  it('PostgreSQL, and SQLite not at all, for a change outside the storage layer', () => {
+    expect(suitesByBackend(['e2e-b', 'e2e-a'], { storage: false, postgres: true, red: none })).toEqual({ postgres: ['e2e-a', 'e2e-b'], sqlite: [] });
+  });
+
+  it('both for a storage change, where the two backends have code of their own', () => {
+    expect(suitesByBackend(['e2e-a'], { storage: true, postgres: true, red: none })).toEqual({ postgres: ['e2e-a'], sqlite: ['e2e-a'] });
+  });
+
+  it('SQLite on a machine without a PostgreSQL test environment', () => {
+    expect(suitesByBackend(['e2e-a'], { storage: false, postgres: false, red: none })).toEqual({ postgres: [], sqlite: ['e2e-a'] });
+  });
+
+  it('runs what was red again on the backend it was red on', () => {
+    expect(suitesByBackend(['e2e-a'], { storage: false, postgres: true, red: ['sqlite:e2e-s', 'postgres:e2e-p'] })).toEqual({ postgres: ['e2e-a', 'e2e-p'], sqlite: ['e2e-s'] });
   });
 });
 

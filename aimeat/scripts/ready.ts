@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Finished work reaches main fast, after the tests the change reaches are green on it, and
  *   the run happens on this machine: the checks the session did not run, the unit files and the E2E
- *   suites the change reaches (on SQLite, and on PostgreSQL too for a change under src/storage/), and
+ *   suites the change reaches (on PostgreSQL, and on SQLite too for a change under src/storage/), and
  *   nothing for words no suite quotes.
  *   When it is green, the commits go to main, and main is the only ref this pushes. When it is red it
  *   says what is red and stops; main is not touched.
@@ -82,15 +82,14 @@
  *   cd aimeat && pnpm ready --fresh                            # run every step, also one green on this tree
  *   cd aimeat && pnpm ready --workers=6                        # the sweep's lanes by hand (1 to 16), when this run drives
  *
- *   HOW MUCH OF THE SWEEP. A candidate that reaches code runs the E2E suites that call what it reaches
- *   and the unit files it reaches (scripts/lib/ready-reach.ts, vitest --changed); the full sweep only
- *   for a change on every request's path, or with --full; the nightly runs everything (Jouni,
- *   2026-11-24). A change of words only
+ *   HOW MUCH OF THE SWEEP. A candidate that reaches code runs the unit files it reaches and at most
+ *   MAX_SUITES of the E2E suites it reaches, those that use the changed code most (vitest --changed,
+ *   scripts/lib/ready-reach.ts, scripts/lib/ready-train.ts capSuites; Jouni, 2026-12-23); the full sweep
+ *   only with --full; the nightly runs everything (Jouni, 2026-11-24). A change of words only
  *   (locales, docs, comments, the prose inside strings) runs the suites that changed or quote the
- *   changed words, and none when no suite does (scripts/lib/ready-scope.ts; Jouni, 2026-11-22). A wide
- *   change of words (20 product files, or 100 removed texts) also runs the full sweep on SQLite, because
- *   the search misses a suite that quotes only a short part of a sentence (Jouni, 2026-11-23).
+ *   changed words, and none when no suite does (scripts/lib/ready-scope.ts; Jouni, 2026-11-22).
  * @version-history
+ *   v3.6.1 — 2026-12-23 — The header states the backend and the number of suites as they are now.
  *   v3.6.0 — 2026-12-22 — Only a refused run whose every stage ran is continued from its reds. One that
  *     stopped at the checks counted its unit tests and suites as green, and the next run skipped them.
  *   v3.5.0 — 2026-12-20 — A stop on a computed file (the review stamps, the feature data) refuses no

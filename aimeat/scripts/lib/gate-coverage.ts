@@ -13,6 +13,8 @@
  *   against the map's commit, to translate them into the numbering the map was built in.
  * @structure GateCoverage · coverageSelection()
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- The answer also holds the suites per changed function and each suite's use of
+ *     the changed files; the map is parsed once per process.
  *   v1.1.0 -- 2026-12-20 -- AIMEAT_COVERAGE_MAP=off reads no map, for a test of the import way.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 4.2.6).
  */
@@ -32,6 +34,9 @@ export interface GateCoverage {
     note: string;
     /** Changed src/ files the map does not know (new, or executed by no suite). */
     unknown: string[];
+    /** Per changed function the suites that executed it, and each suite's use of the changed files (Selection). */
+    groups: string[][];
+    focus: Map<string, number>;
 }
 
 function git(root: string, args: string[]): string {
@@ -50,6 +55,8 @@ function changedNewLines(diffText: string): number[] {
     return [...out].sort((a, b) => a - b);
 }
 
+let parsed: { file: string; mtime: number; map: CoverageMap } | null = null;
+
 function loadMap(aimeat: string, refresh: boolean): { map: CoverageMap | null; note: string } {
     // A test of the import way sets AIMEAT_COVERAGE_MAP=off: the map on a machine depends on its last
     // nightly fetch, so a test that read it answered one way in CI (no map) and another locally.
@@ -61,8 +68,12 @@ function loadMap(aimeat: string, refresh: boolean): { map: CoverageMap | null; n
     }
     if (!existsSync(file)) return { map: null, note: 'no coverage map (pnpm e2e:nightly coverage fetches it; it needs gh auth login)' };
     try {
-        const map = JSON.parse(readFileSync(file, 'utf8')) as CoverageMap;
-        const age = Math.round((Date.now() - statSync(file).mtimeMs) / 3_600_000);
+        // Read once per process and version of the file: pnpm ready asks once per changed file, and the
+        // map is 17 MB of JSON.
+        const mtime = statSync(file).mtimeMs;
+        const map = parsed?.file === file && parsed.mtime === mtime ? parsed.map : JSON.parse(readFileSync(file, 'utf8')) as CoverageMap;
+        parsed = { file, mtime, map };
+        const age = Math.round((Date.now() - mtime) / 3_600_000);
         return { map, note: `coverage map of ${map.commit.slice(0, 9)}, built ${map.built.slice(0, 10)}${age > 24 ? `, ${age} h old` : ''}` };
     } catch (e) {
         return { map: null, note: `the coverage map could not be read: ${(e as Error).message}` };
@@ -72,9 +83,9 @@ function loadMap(aimeat: string, refresh: boolean): { map: CoverageMap | null; n
 /** The suites that executed a line the change touched under aimeat/src/. */
 export function coverageSelection(root: string, aimeat: string, files: string[], mergeBase: string, opts: { refresh: boolean }): GateCoverage {
     const src = files.filter(f => /^aimeat\/src\/.+\.ts$/.test(f));
-    if (src.length === 0) return { suites: [], note: 'no src/ change', unknown: [] };
+    if (src.length === 0) return { suites: [], note: 'no src/ change', unknown: [], groups: [], focus: new Map() };
     const { map, note } = loadMap(aimeat, opts.refresh);
-    if (!map) return { suites: null, note, unknown: [] };
+    if (!map) return { suites: null, note, unknown: [], groups: [], focus: new Map() };
     let mapCommitKnown = true;
     try { git(root, ['cat-file', '-e', `${map.commit}^{commit}`]); } catch { mapCommitKnown = false; }
     const changes = new Map<string, number[]>();
@@ -94,5 +105,5 @@ export function coverageSelection(root: string, aimeat: string, files: string[],
         changes.set(f, translateLines(lines, toMap));
     }
     const sel = selectSuites(map, changes);
-    return { suites: [...sel.suites].sort(), note: note + (mapCommitKnown ? '' : '; its commit is not in this clone, so whole files were matched'), unknown: sel.unknown };
+    return { suites: [...sel.suites].sort(), note: note + (mapCommitKnown ? '' : '; its commit is not in this clone, so whole files were matched'), unknown: sel.unknown, groups: sel.groups, focus: sel.focus };
 }

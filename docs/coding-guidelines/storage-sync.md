@@ -111,7 +111,7 @@ pnpm exec vitest run --changed origin/main
 pnpm ready
 ```
 
-This is the finishing order of CLAUDE.md, "Git, sessions and coordination". `pnpm check:fast` runs the static checks above. Because the change is under `src/storage/`, `pnpm ready` runs the E2E suites it picks on PostgreSQL as well as on SQLite: for a provider method file (`providers/<p>/methods/`), the suites that reach the code calling the methods the change touched; for another file under `src/storage/`, three suites, with CI's guard tier on both backends following on `main` (`aimeat/scripts/lib/ready-reach.ts`). `pnpm gate` (a storage change adds its PostgreSQL legs by itself) is a local picture before that, never the last step and never beside `pnpm ready`. The full E2E sweep runs nightly and with `pnpm ready --full`; see [testing-requirements.md](testing-requirements.md).
+This is the finishing order of CLAUDE.md, "Git, sessions and coordination". `pnpm check:fast` runs the static checks above. Because the change is under `src/storage/`, `pnpm ready` runs the E2E suites it picks on PostgreSQL as well as on SQLite: for a provider method file (`providers/<p>/methods/`), the suites that reach the code calling the methods the change touched; for another file under `src/storage/`, the suites that executed the changed function in the last nightly, or three suites when most suites execute it, with CI's guard tier on both backends following on `main` (`aimeat/scripts/lib/ready-reach.ts`). `pnpm gate` (a storage change adds its PostgreSQL legs by itself) is a local picture before that, never the last step and never beside `pnpm ready`. The full E2E sweep runs nightly and with `pnpm ready --full`; see [testing-requirements.md](testing-requirements.md).
 
 ---
 
