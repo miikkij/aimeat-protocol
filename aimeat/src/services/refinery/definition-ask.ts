@@ -21,7 +21,8 @@
  *   and an agent that holds the run words and may read the mailbox write at once.
  *
  *   ABOUT WHAT. Where it reads and files (DESTINATION_FIELDS), and which mail it takes and what it
- *   keeps of each message (SELECTION_FIELDS) when that can grow (definition-change.ts). The other
+ *   keeps of each message (SELECTION_FIELDS) when that can grow (definition-change.ts), and all of it when
+ *   the mailbox changes. The other
  *   fields, and a selection made narrower, are stored at once. The held fields stay as they were and
  *   go into a request of kind `refinery-definition` under the approval standard
  *   (services/approval-standard.ts): the owner gets a notice with Allow and Don't allow that names
@@ -38,6 +39,7 @@
  * @version-history
  *   2026-12-23 — A question about another mailbox names the whole selection: an agent widened it first on a
  *     mailbox of its own, and the way back to the owner's named only the mailbox (change prover of portion 42).
+ *     The answer writes that whole selection, so a change made while the question waits is not approved with it.
  *   2026-12-23 — An agent that holds the run words is asked about when it may not read the mailbox;
  *     a search, a start date and kinds that take in more are asked about; the question names the spaces,
  *     and a label or a name only of what is the owner's (security review portion 42, F-c3bf2bbeba,
@@ -52,7 +54,7 @@ import { fileAsk, requesterOf, publishRequestedBody } from '../publish-requests/
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';
 import type { MemoryPublishWriter } from '../memory/publish-gate.js';
 import { REFINERY_PREFIX_RE, REFINERY_RUN_SCOPES } from './schedule-input.js';
-import { DESTINATION_FIELDS, changedDestination, kindsSummary, shown, widenedSelection, type SelectionField } from './definition-change.js';
+import { DESTINATION_FIELDS, SELECTION_FIELDS, changedDestination, kindsSummary, shown, widenedSelection } from './definition-change.js';
 import { logger } from '../../utils/logger.js';
 
 type Json = Record<string, unknown>;
@@ -87,6 +89,9 @@ async function mayReadMailbox(ctx: PublishStoreCtx, writer: MemoryPublishWriter,
   return connectionHoldersOf(writer.principal, owner, writer.scopes, 'read').includes(conn.principal);
 }
 
+/** Whether the write takes the refinery to another mailbox than the stored definition has. */
+const isOtherMailbox = (old: Json | null, next: Json): boolean => old?.connectionId !== next.connectionId;
+
 /**
  * Does this write change what the owner's refinery reads or where it files, by a writer that may not
  * decide it? Null when the write goes ahead as it is. `value` is the whole record the write stores.
@@ -105,11 +110,13 @@ export async function refineryDefinitionGate(
   // A record of the definition's shape, before or after: a `.config` of something else is not asked about.
   if (!('connectionId' in next) && !(old && 'connectionId' in old)) return null;
   const moved = changedDestination(old, next).length > 0;
-  const widened: SelectionField[] = widenedSelection(old, next);
+  const widened = widenedSelection(old, next);
   if (!moved && !widened.length) return null;
   if (REFINERY_RUN_SCOPES.every((s) => scopeIsCovered([...writer.scopes], s)) && await mayReadMailbox(ctx, writer, next.connectionId)) return null;
 
-  const fields: string[] = [...(moved ? DESTINATION_FIELDS : []), ...widened];
+  // For another mailbox the question names the whole selection, so the answer decides the whole selection: a
+  // field left out of the request would be read from the record at that time, which the writer can still change.
+  const fields: string[] = [...(moved ? DESTINATION_FIELDS : []), ...(isOtherMailbox(old, next) ? SELECTION_FIELDS : widened)];
   const kept: Json = { ...next };
   const asked: Json = {};
   for (const f of fields) {
@@ -157,7 +164,7 @@ export async function fileRefineryDefinitionAsk(
   try {
     // The way to another mailbox names the whole selection, also when this write changes nothing in it: the
     // writer may have widened it before, on a mailbox of its own, which asks nobody.
-    const otherMailbox = ask.old?.connectionId !== ask.next.connectionId;
+    const otherMailbox = isOtherMailbox(ask.old, ask.next);
     const d = await describe(ctx, ask, otherMailbox);
     const { mailbox, workspace } = d;
     const text = d.keepText;

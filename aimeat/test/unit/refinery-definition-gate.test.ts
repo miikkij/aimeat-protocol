@@ -185,6 +185,25 @@ describe('the search, the start date and the kinds', () => {
     expect(await approve(request)).toMatchObject({ query: '', since: '2026-11-01', classes: ['receipt'], workspaceId: 'ws-later' });
   });
 
+  it('the way back to the owner\'s mailbox brings the selection the question named, whatever was written while it waited', async () => {
+    const wide = { connectionId: 'conn-robot', query: '', since: '2000-01-01', classes: [EVERYTHING] };
+    expect((await write(RUNNER, definition({ connectionId: 'conn-robot' }))).request).toBeNull();
+    const { request } = await write(RUNNER, definition());
+    expect((await write(RUNNER, definition(wide))).request).toBeNull();
+    expect(await approve(request)).toEqual(definition());
+  });
+
+  it('a yes to another workspace does not bring the owner\'s mailbox back under a selection made on another one', async () => {
+    const { request } = await write(RUNNER, definition({ workspaceId: 'ws-b' }));
+    const wide = definition({ connectionId: 'conn-robot', query: '', since: '2000-01-01', classes: [EVERYTHING] });
+    expect((await write(RUNNER, wide)).request).toBeNull();
+    expect(await applyRefineryDefinition({ storage, config }, OWNER, request!)).toMatchObject({ ok: false, reason: expect.stringContaining('another mailbox') });
+    expect((await storage.getMemory(OWNER, KEY))!.value).toEqual(wide);
+    // With the mailbox it was asked about in place, the same yes works.
+    await write(IN_PERSON, definition());
+    expect(await approve(request)).toEqual(definition({ workspaceId: 'ws-b' }));
+  });
+
   it('a request filed before this rule writes the destination and leaves the selection', async () => {
     const old = { target: { key: KEY, owner: 'alice', fields: JSON.stringify({ connectionId: 'conn-alice', provider: 'google-mail', organismId: 'org-alice', workspaceId: 'ws-old', keepText: true }) } } as unknown as PublishRequest;
     const after = await approve(old);

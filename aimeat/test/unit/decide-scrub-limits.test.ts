@@ -140,6 +140,9 @@ describe('an English address after a phone', () => {
     // Without a street the last digits belong to the phone, whatever name follows.
     ['0401 234 56 78 Aino', '[PHONE_1] Aino'],
     ['040 123 45 67 Aino Street', '[PHONE_1] Aino Street'],
+    ['Call +43 664 1234 567890 Anna Lane', 'Call [PHONE_1] Anna Lane'],
+    ['Call +44 7911-315-661613 John Drive', 'Call [PHONE_1] John Drive'],
+    ['Call +358 40 123 45 (67) Anna Lane', 'Call [PHONE_1] Anna Lane'],
   ])('%s', (text, out) => { expect(scrub(text)).toBe(out); });
 });
 

@@ -25,7 +25,7 @@
  *   const out = scrubEmails('mail me at a@b.fi', (orig) => '[EMAIL_1]');
  * @version-history
  *   v1.1.1 — 2026-12-23 — A phone no longer takes the house number of an English address after it, so the
- *     street is found (change prover of portion 42).
+ *     street is found (change prover of portion 42). Only a number the address pass takes is left to it.
  *   v1.1.0 — 2026-12-23 — Security review portion 42. The phone and street passes read a text in one pass
  *     (F-bb9eca5a92); known names and values are looked up in one tree (scrub-known.ts, F-58894af79e); a
  *     phone after `:`, `,`, `/` or `Puh.`, with `(0)` or with dots, a second phone beside the first, a
@@ -265,7 +265,8 @@ function scrubPhoneRun(run: string, at: number, s: string, rep: Replacer): strin
   let fresh = mayStartPhone(s, at, run);
   let follows = false;
   let joined = afterMark(s, at);
-  const houseNumberLast = groups.length > 1 && STREET_NAME_RE.test(s.slice(at + run.length, at + run.length + 120));
+  // As the address pass takes it: one to five digits after a space, with no brackets.
+  const houseNumberLast = groups.length > 1 && / \d{1,5}$/.test(run) && STREET_NAME_RE.test(s.slice(at + run.length, at + run.length + 120));
   for (let i = 0; i < groups.length;) {
     const { start } = groups[i];
     if (fresh && NOT_PHONE.some((re) => re.test(run.slice(start)))) break;
