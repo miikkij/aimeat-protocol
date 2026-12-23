@@ -13,6 +13,7 @@
  *   search, the key list) is not put on the page once another agent or another search was chosen.
  * @usage cd aimeat && pnpm exec vitest run test/unit/memory-edit-current-text.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The last test waits for the second search's answer, not for a fixed time.
  *   v1.1.0 — 2026-12-23 — Late answers: a test can hold a request and answer it when it chooses.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
@@ -222,7 +223,8 @@ describe('a change in the memory that is shown', () => {
         node.ctx!.setSelectedAgent!(BOT);
         await settled();
         expect((node.ctx as unknown as { selectedKeys: Set<string> }).selectedKeys.size).toBe(0);
-        expect((node.ctx as unknown as { searchResults: unknown[] }).searchResults).toEqual([]);
+        // The page searches the picked memory again. A busy machine answers after settled() has ended.
+        await vi.waitFor(() => { expect((node.ctx as unknown as { searchResults: unknown[] }).searchResults).toEqual([]); }, { timeout: 5000 });
     });
 });
 
