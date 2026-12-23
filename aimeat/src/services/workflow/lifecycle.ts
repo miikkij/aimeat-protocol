@@ -15,6 +15,8 @@
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-23 -- dropEndedRun removes an active-run entry whose run has ended or no longer exists. An
+ *     entry an index update lost before v1.2.0 refused every later start of its workflow.
  *   v1.5.0 -- 2026-12-08 -- pendingHumanInputs names the question at a run's cost cap (`cost`) and gives it no deadline (L4b).
  *   v1.4.0 -- 2026-12-08 -- pendingHumanInputs names a loop's limit question (`loop`) and gives it no deadline (null),
  *     since it waits for its owner (workflow pipelines plan, L3).
@@ -108,6 +110,22 @@ export async function reconcileActiveRun(storage: Storage, nodeId: string, owner
     if (inFlight && cur && asks && (cur.asks ?? []).join('\n') !== asks.join('\n')) return entries.map(e => (e.runId === run.runId ? entry : e));
     return UNCHANGED;
   }, { tag: 'workflow-index' });
+}
+
+/**
+ * Remove an active-run entry whose run has ended or no longer exists. Every save of a run keeps its
+ * entry in step (reconcileActiveRun), and a run that has ended is not saved again, so an entry left
+ * behind once stays, and it refuses every later start of its workflow. The caller passes the run as
+ * read under its lock. Answers whether the entry was removed; a live run's entry is kept.
+ */
+export async function dropEndedRun(storage: Storage, nodeId: string, runId: string, run: WorkflowRun | undefined): Promise<boolean> {
+  if (run && (run.status === 'running' || run.status === 'waiting-step')) return false;
+  let dropped = false;
+  await updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
+    dropped = entries.some(e => e.runId === runId);
+    return dropped ? entries.filter(e => e.runId !== runId) : UNCHANGED;
+  }, { tag: 'workflow-index' });
+  return dropped;
 }
 
 // ── event-trigger index (system namespace; the engine's roster) ──────────────────

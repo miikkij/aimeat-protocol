@@ -181,6 +181,8 @@
  *   2026-12-21 — persist's body moved unchanged to engine-persist.ts persistRun (max-file-lines), which writes
  *     nothing for a run that was read and deleted since (run-store.ts runIsGone): an erasure during a step's
  *     success check no longer brings the run, its log or its finish notice back.
+ *   2026-12-23 — sweep removes an active-run entry whose run has ended or no longer exists (lifecycle.ts
+ *     dropEndedRun), and starts what waited for that run. Such an entry stopped a scheduled workflow for good.
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -203,9 +205,9 @@ import { readRun } from './run-store.js';
 import { persistRun } from './engine-persist.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
-import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns } from './lifecycle.js';
+import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, dropEndedRun, type ActiveRun } from './lifecycle.js';
 import {
-  fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, type TriggerDeps,
+  fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaiting, type TriggerDeps,
 } from './engine-triggers.js';
 import { template, resolveRunVars } from './engine-util.js';
 import { isAgentStep } from './engine-reachability.js';
@@ -708,10 +710,20 @@ export class WorkflowEngine {
   async sweep(): Promise<void> {
     for (const e of await readActiveRuns(this.storage, this.config.nodeId)) {
       const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
-      if (!run) { continue; }
-      await this.sweepRun(e.ownerGhii, run);
+      if (run && (run.status === 'running' || run.status === 'waiting-step')) await this.sweepRun(e.ownerGhii, run);
+      else await this.dropEnded(e);
     }
     await sweepExpiredLogs(this.storage); // at most hourly: kept run logs whose time is up (run-retention.ts)
+  }
+
+  /** The entry of a run that has ended or is gone: removed under the run's lock, and what waited for the run starts. */
+  private async dropEnded(e: ActiveRun): Promise<void> {
+    await this.withLock(e.runId, async () => {
+      const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
+      if (!await dropEndedRun(this.storage, this.config.nodeId, e.runId, run)) return;
+      logger.warn(`workflow "${e.workflowId}": run ${e.runId} ${run ? `ended as ${run.status}` : 'no longer exists'} and was still listed as live; removed from the list`);
+      if (!run || run.mode === 'full-live') startWaiting(this.triggerDeps(), e.ownerGhii, e.workflowId);
+    });
   }
 
   private async sweepRun(ownerGhii: string, run: WorkflowRun): Promise<void> {

@@ -423,12 +423,12 @@
       "digest": "sha256:7b4c38570ed79c9bf2f535f9"
     },
     "node:set-up-content-pipeline": {
-      "reviewedOn": "2026-12-19",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:75bd479e5c81ee3ba96203bb"
+      "digest": "sha256:dc923bde778f56d701e3bfc8"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-12-14",
@@ -584,7 +584,7 @@
       "digest": "sha256:72547fa70eeaf3c0cd49c2b3"
     },
     "node:aimeat-workflow-decisions": {
-      "reviewedOn": "2026-12-19",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/engine-human.ts",
@@ -594,7 +594,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:b92845fc49b44b53e8d0bd05"
+      "digest": "sha256:bd7ea254726abb75c41c7dc4"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-23",
@@ -968,7 +968,7 @@
     },
     "node:set-up-content-pipeline": {
       "aimeat/src/models/workflow-schemas.ts": "398f7f019ec9397c",
-      "aimeat/src/services/workflow/lifecycle.ts": "0431e80c381b1b05"
+      "aimeat/src/services/workflow/lifecycle.ts": "a7777ac6bf77abe8"
     },
     "node:configure-routing": {
       "aimeat/src/routes/ai.ts": "a4dfb3a115dcf93f",
@@ -1129,7 +1129,7 @@
     "node:aimeat-workflow-decisions": {
       "aimeat/src/models/workflow-schemas.ts": "398f7f019ec9397c",
       "aimeat/src/services/workflow/engine-human.ts": "7a8b97a3914a7be2",
-      "aimeat/src/services/workflow/lifecycle.ts": "0431e80c381b1b05",
+      "aimeat/src/services/workflow/lifecycle.ts": "a7777ac6bf77abe8",
       "aimeat/src/mcp/workflows.ts": "6c310eda5852f898",
       "aimeat/src/services/workflow/team-doer.ts": "17badef6bd8ee6cd",
       "aimeat/src/services/workflow/team-rules.ts": "dda3df1e282dbbe3",
