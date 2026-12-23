@@ -33,6 +33,8 @@ import { isOperatorServiceAgent } from '../../src/services/operator-services/age
 import { privateReadHolds } from '../../src/services/operator-services/private-read.js';
 import { operatorServiceAccounts } from '../../src/services/operator-services/listing.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
+import { initSessionAuth } from '../../src/auth/middleware.js';
+import { pulseInstanceServer } from '../../src/services/living/pulse.js';
 import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
 import { provideNodeService } from '../../src/services/node/context.js';
@@ -167,6 +169,23 @@ describe('an agent whose removal failed stays the service\'s until it is gone', 
         expect(await privateReadHolds(storage, config, agent)).toBe(false);
         config = { ...config, operatorServices: [] };
         expect(await privateReadHolds(storage, config, agent)).toBe(false);
+    });
+
+    it('a living document the service\'s agent holds is not filled from private records once the read ended', async () => {
+        const gathered = async (account: string, end: boolean): Promise<boolean> => {
+            await person(account);
+            await provision(account);
+            const at = new Date().toISOString();
+            await storage.setMemory({ key: 'notes.budget', ownerGaii: `${account}@${NODE}`, value: `budget secret of ${account}`, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at } as never);
+            if (end) await withoutDelete(() => serviceOffForMe(deps(), account, SVC));
+            await pulseInstanceServer(storage, config, gaiiOf(account), { orgId: `o-${account}`, wsId: 'ws1', docId: 'd1' }, { title: 'Plan', charter: { scope: 'budget' }, template: [{ slot: 's1', section: 'budget' }] });
+            const { items } = await storage.listAllMemory({ prefix: `organism.o-${account}.w.ws1.`, limit: 50 });
+            return items.some((i) => JSON.stringify(i.value).includes(`budget secret of ${account}`));
+        };
+        setEntry(READS);
+        initSessionAuth(storage, config);
+        expect(await gathered('gina', false), 'while the read holds').toBe(true);
+        expect(await gathered('hugo', true), 'after the person switched it off').toBe(false);
     });
 
     it('the private read the person gave that agent themselves stays theirs', async () => {

@@ -25,6 +25,8 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-23 — An agent's config is read with the permissions the agent holds now (agentScopesNow), not
+ *     with its stored list (security review portion 49).
  *   2026-12-23 — The status a pulse writes into the config changes none of its words, so what was decided on
  *     their content risk marks stays (content/risk-node-write.ts; security review portion 41).
  *   2026-12-23 — A record held from the holder's AIs for its content risk marks is not gathered: the hits
@@ -98,6 +100,7 @@ import { recipientLocale } from '../notifications/recipient-words.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName, isGEAI, ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { agentScopesNow } from '../../auth/effective-scopes.js';
 import { readsAsOwner, ownerScopeView } from '../owner/scope-read.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../caller-context.js';
 import { watchAccount } from '../ai/account-watch.js';
@@ -293,8 +296,9 @@ function evaluateDue(cfg: Record<string, unknown>, wsItems: WsItem[], now = Date
 
 /**
  * Does the principal holding this config read the owner's identity set as the owner does? The
- * owner's own GHII does; an agent does when its stored scopes cover memory:read-as-owner (the rule
- * readsAsOwner states, asked here of the agent's grant because an unattended pulse has no session);
+ * owner's own GHII does; an agent does when it holds memory:read-as-owner now (the rule readsAsOwner
+ * states, asked of the agent's grant as every request of it reads that grant, because an unattended
+ * pulse has no session: a private read an operator service lost is not read with here either);
  * an ecosystem app and any other holder do not. The config is found under whichever namespace holds
  * it, and an agent of the owner may write one there.
  */
@@ -303,7 +307,7 @@ async function holderReadsAsOwner(storage: Storage, holder: string): Promise<boo
   // A GHII names no agent; anything naming one is an agent, or not a principal at all.
   if (!holder.includes('#')) return true;
   if (parseGAII(holder) === null) return false;
-  const scopes = (await storage.getAgent(holder))?.defaultScopes ?? [];
+  const scopes = await agentScopesNow(storage, holder);
   return readsAsOwner({ kind: 'agent', has: (word: string) => scopeIsCovered(scopes, word) });
 }
 
@@ -338,7 +342,7 @@ async function pulseReader(storage: Storage, config: AimeatConfig, holder: strin
 
 /**
  * The config's holder as the caller the organism read rule asks (organismReadableRecords, through
- * librarianSearch): the owner's GHII as the owner in person, an agent with its stored scopes, an
+ * librarianSearch): the owner's GHII as the owner in person, an agent with the scopes it holds now, an
  * ecosystem app with none. An unattended pulse has no session, so the holder's grant stands in for
  * one, as holderReadsAsOwner reads it. Without this the gather copied records of an organism that
  * does not admit the holding agent into its namespace (secaudit 2026-10, the v57 shape).
@@ -347,7 +351,7 @@ async function holderCaller(storage: Storage, config: AimeatConfig, holder: stri
   const owner = localAccountName(holder);
   if (isGEAI(holder)) return callerFromAuth({ sub: holder, owner, roles: ['ecosystem'], scopes: [] }, config.nodeId, storage);
   if (!holder.includes('#')) return callerFromAuth({ sub: owner, owner, roles: ['owner'], scopes: [] }, config.nodeId, storage);
-  const scopes = parseGAII(holder) === null ? [] : (await storage.getAgent(holder))?.defaultScopes ?? [];
+  const scopes = parseGAII(holder) === null ? [] : await agentScopesNow(storage, holder);
   return agentSessionCaller(holder, owner, scopes, config.nodeId, storage);
 }
 

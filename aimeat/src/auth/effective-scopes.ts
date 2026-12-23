@@ -12,6 +12,8 @@
  *   callAuthority(auth) → both, for the remote MCP chokepoint
  * @usage req.auth = await withCurrentScopes(storage, verified);
  * @version-history
+ *   2026-12-23 -- agentScopesNow(): the list behind agentHoldsWordNow, for the unattended pulse of a
+ *     living document (services/living/pulse.ts; security review portion 49).
  *   2026-12-14 -- withCurrentScopes narrows an app grant's token to the grant's scopes now, so a word the
  *     owner takes away from an app is gone from its live token at once, on REST, MCP and the tunnel, as
  *     for an agent (F-eae7806891).
@@ -261,10 +263,16 @@ export function callAuthority(
  * False when no agent record exists.
  */
 export async function agentHoldsWordNow(storage: Storage, gaii: string, words: readonly string[]): Promise<boolean> {
+  const now = await agentScopesNow(storage, gaii);
+  return words.some((w) => scopeIsCovered(now, w));
+}
+
+/** The permissions the agent `gaii` holds now, by the same reading; none when no agent record exists. */
+export async function agentScopesNow(storage: Storage, gaii: string): Promise<string[]> {
   const agent = await storage.getAgent(gaii);
-  if (!agent) return false;
+  if (!agent) return [];
   const now = await withCurrentScopes(storage, {
     sub: gaii, owner: agent.owner, node: '', roles: ['agent'], exp: 0, scopes: agent.defaultScopes ?? [],
   });
-  return words.some((w) => scopeIsCovered(now.scopes, w));
+  return now.scopes ?? [];
 }
