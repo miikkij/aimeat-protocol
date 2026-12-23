@@ -17,6 +17,8 @@
  *   SECURITY_QUARANTINE_PREFIX
  * @usage const f = await keepIncidentFile(storage, securityOwner(nodeId), id, actorGhii, body);
  * @version-history
+ *   v1.0.2 — 2026-12-23 — The claims of one process take turns, so uploads refused at the same moment do
+ *     not lose their file to each other below the total (change-prover, round 2).
  *   v1.0.1 — 2026-12-23 — The node's total holds for uploads refused at the same moment (change-prover,
  *     security review portion 45).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, F-be8aec3479). The write of the file moved
@@ -26,6 +28,7 @@ import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { serialByKey } from '../../utils/serial-by-key.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 
@@ -45,6 +48,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CLAIMS_KEY = 'security.files-being-written';
 const CLAIM_MS = 10 * 60 * 1000;
 type Claims = Record<string, { bytes: number; until: number }>;
+/** Change the claims. This process's changes take turns, because updateRecord gives up after ten lost
+ *  attempts; its conditional write settles what another process of the node wrote meanwhile. */
+const changeClaims = (storage: Storage, owner: string, change: (cur: Claims) => Claims | typeof UNCHANGED | Promise<Claims | typeof UNCHANGED>): Promise<Claims> =>
+  serialByKey(`${owner} ${CLAIMS_KEY}`, () => updateRecord<Claims>(storage, owner, CLAIMS_KEY, parseClaims, change, { tag: 'security' }));
 const parseClaims = (v: unknown): Claims => (v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Claims) } : {});
 
 const perPerson = windowCounter('incident-file');
@@ -79,22 +86,22 @@ export function isZip(data: Buffer): boolean {
  */
 async function claimNodeBytes(storage: Storage, owner: string, id: string, bytes: number): Promise<boolean> {
   let fits = false;
-  await updateRecord<Claims>(storage, owner, CLAIMS_KEY, parseClaims, async (cur) => {
+  await changeClaims(storage, owner, async (cur) => {
     const now = Date.now();
     const live = Object.fromEntries(Object.entries(cur).filter(([, c]) => c.until > now));
     const claimed = Object.values(live).reduce((n, c) => n + c.bytes, 0);
     fits = (await storage.sumStorageBytesForOwners([owner])).bytes + claimed + bytes <= FILES_NODE_BYTES;
     return fits ? { ...live, [id]: { bytes, until: now + CLAIM_MS } } : UNCHANGED;
-  }, { tag: 'security' });
+  });
   return fits;
 }
 
 /** The file is stored, or was not: its claim ends. Never throws; a claim left here ends by itself. */
 async function endNodeClaim(storage: Storage, owner: string, id: string): Promise<void> {
-  await updateRecord<Claims>(storage, owner, CLAIMS_KEY, parseClaims, (cur) => {
+  await changeClaims(storage, owner, (cur) => {
     if (!cur[id]) return UNCHANGED;
     return Object.fromEntries(Object.entries(cur).filter(([k]) => k !== id));
-  }, { tag: 'security' })
+  })
     .catch((err: unknown) => logger.debug('incident: the claim of a kept file stays until it ends', { id, error: String(err) }));
 }
 
