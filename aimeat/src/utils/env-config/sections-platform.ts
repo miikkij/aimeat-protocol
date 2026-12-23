@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Realtime, load-balancer, extensions, generator, app-origin, cortex, portfolio, agent-scope, moderation, setup, consul, metrics config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.1.6 — 2026-12-23 — AIMEAT_MSC_CENTRAL_URL's description says when the node contacts a Central.
  *   v1.1.5 — 2026-12-21 — AIMEAT_EXT_MAX_INSTALLED defaults to 500 and AIMEAT_MAX_EXTENSIONS_PER_OWNER to 100.
  *   v1.1.4 — 2026-11-07 — AIMEAT_MSC_CENTRAL_URL (default none) in the extensions section.
  *   v1.1.3 — 2026-11-06 — AIMEAT_EXT_ZIP_MAX_FILES (default 1000) in the extensions section.
@@ -168,7 +169,7 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         },
         {
           envVar: 'AIMEAT_MSC_CENTRAL_URL',
-          description: 'A Microservices Central the app-building guidance points builders at when an app outgrows an extension; the node never connects to it',
+          description: 'A Microservices Central the app-building guidance points builders at when an app outgrows an extension; the node contacts it only for an app (its extension calls a service, the node reads a service\'s roles)',
           value: config.microservicesCentralUrl || '(none)',
           defaultVal: '(none)',
         },

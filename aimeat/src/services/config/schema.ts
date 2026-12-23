@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-23 — extensions.microservices_central_url says when the node contacts a Central (an app's extension call, a service's roles), not that it never does.
  *   2026-12-22 — memoryDeleteGraceDays says that a full bin ends the time earlier (services/memory/bin-room.ts).
  *   2026-12-22 — The two morsel_policy settings of the storage overage are removed: a write past a quota is
  *     refused (services/quota.ts; Jouni, 2026-12-22).
@@ -397,7 +398,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // upload-zip.ts reads it on every upload, so a change applies to the next ZIP without a restart.
   { key: 'extensionZipMaxFiles', dotPath: 'extensions.zip_max_files', envVar: 'AIMEAT_EXT_ZIP_MAX_FILES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10000, immutable: false, description: 'Max files in one extension or cortex ZIP, manifest included', range: '1-10000' },
   // Read on every aimeat_appdev_overview call, so a change applies at once; '' names none.
-  { key: 'microservicesCentralUrl', dotPath: 'extensions.microservices_central_url', envVar: 'AIMEAT_MSC_CENTRAL_URL', type: 'string', validate: v => v === '' || (typeof v === 'string' && v.length <= 300 && /^https?:\/\/[^\s/@]+(\/\S*)?$/.test(v)), immutable: false, description: 'A Microservices Central this node offers its people, named to app builders when an app outgrows an extension or a whole application made elsewhere is to be published and shown in an app; empty for none. The node never connects to it' },
+  { key: 'microservicesCentralUrl', dotPath: 'extensions.microservices_central_url', envVar: 'AIMEAT_MSC_CENTRAL_URL', type: 'string', validate: v => v === '' || (typeof v === 'string' && v.length <= 300 && /^https?:\/\/[^\s/@]+(\/\S*)?$/.test(v)), immutable: false, description: 'A Microservices Central this node offers its people, named to app builders when an app outgrows an extension or a whole application made elsewhere is to be published and shown in an app; empty for none. The node contacts a Central only for an app: when the app\'s extension calls a service there, and to read which roles the service has, with the key the extension holds' },
   { key: 'extensionMaxInstalled', dotPath: 'extensions.max_installed', envVar: 'AIMEAT_EXT_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max installed extensions', range: '1-1000' },
   { key: 'extInstallRole', dotPath: 'extensions.install_role', envVar: 'AIMEAT_EXT_INSTALL_ROLE', type: 'string', ...oneOf('operator', 'owner'), immutable: false, description: 'Who installs extensions and changes their code: operator (only the operator\'s account, its agents included) or owner (every account holder, and an agent holding ext:write)' },
   { key: 'maxExtensionsPerOwner', dotPath: 'extensions.max_per_owner', envVar: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max extensions per owner', range: '1-1000' },

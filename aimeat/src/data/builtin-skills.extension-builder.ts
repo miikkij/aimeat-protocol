@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-23 — The node contacts a Central only for an app (an extension's calls, a service's roles); the skill said it never connects.
  *   2026-12-21 — A named refusal's status: _CLOSED, _EXPIRED, _TAKEN and ALREADY_ answer 409, _NOT_YOURS,
  *     _NOT_OWNER and _NOT_ALLOWED 403 (services/extension-access/script-refusal.ts).
  *   2026-12-20 — Section 11: a person's roles in the service, given per app with aimeat_app_msc_roles
@@ -547,7 +548,7 @@ memory record \`microservices.central\`, \`{ url, project }\`), the one the node
 (\`AIMEAT_MSC_CENTRAL_URL\`), or null. With null, tell the person a service would fit and that they
 need a Central; never build the service somewhere else. With a Central, look before you build:
 \`msc_service_list\` there shows the person's services, and one that already does the work is reused
-(\`microservices.look_first\`); this node never connects to the Central and cannot list them.
+(\`microservices.look_first\`); this node cannot list them: it contacts a Central only for an app's calls and roles.
 
 **The person's key.** The person connects the Central to their AI with a key of their own:
 \`claude mcp add --transport http msc <url>/mcp --header "Authorization: Bearer <key>"\`. A person

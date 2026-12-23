@@ -12,6 +12,8 @@
  * @structure MSC_APPLICATIONS_SKILL_ENTRY
  * @usage import { MSC_APPLICATIONS_SKILL_ENTRY } from './builtin-skills.msc-applications.js';
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The node contacts the Central only for an app (its extension's calls, a
+ *     service's roles); the skill said it never connects.
  *   v1.2.0 — 2026-12-15 — Look at what the Central already holds before building; the data map rows
  *     that tie the app to the application; the person's view of their permissions and retiring
  *     (wish-msc-n-kyy-aimeatissa-tietokarttarivi-sovellussivun-osio-ja-l).
@@ -64,8 +66,8 @@ Read \`aimeat_appdev_overview\` and its \`microservices\` part.
   \`msc_guide\` and \`msc_whoami\` there. \`msc_whoami\` answers \`apps: true\` only when that Central
   publishes applications and the person's key may use them. Without it, a service is all you can offer.
 
-**Look at what is already there.** This node never connects to the Central, so it cannot list what
-the person has there. Before you build anything, call \`msc_app_list\` and \`msc_service_list\` on the
+**Look at what is already there.** This node contacts the Central only for an app (its extension's
+calls and a service's roles), so it cannot list what the person has there. Before you build anything, call \`msc_app_list\` and \`msc_service_list\` on the
 Central: update an application the person already has rather than publishing a second one under
 another name, and reuse a service that already does the work.
 

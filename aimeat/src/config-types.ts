@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-23 — microservicesCentralUrl's comment says when the node contacts a Central.
  *   2026-12-22 — The two storage overage prices in morsels are removed (Jouni, 2026-12-22).
  *   2026-12-17 — UsageWatchConfig mixed in (config/usage-watch.ts).
  *   2026-12-13 — The federation role, sign-in, member account, open join, book, audience and
@@ -799,8 +800,8 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   extensionZipMaxFiles: number;
   /**
    * A Microservices Central this node offers its people, named to app builders when server-side work
-   * outgrows an extension (services/appdev/microservices.ts); '' for none. The node never connects to
-   * it. AIMEAT_MSC_CENTRAL_URL.
+   * outgrows an extension (services/appdev/microservices.ts); '' for none. The node contacts a Central
+   * only for an app: its extension's calls and a service's roles. AIMEAT_MSC_CENTRAL_URL.
    */
   microservicesCentralUrl: string;
   extensionMaxInstalled: number;

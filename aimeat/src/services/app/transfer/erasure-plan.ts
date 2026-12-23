@@ -15,11 +15,12 @@
  *   OUTSIDE THIS SERVER: each row names, from the app's own data map, the data it keeps on an outside
  *   service (a Microservices Central) or another node, and the data its `elsewhere` table says has
  *   already left (an application's files on a Central, an account in another system) (`outside`).
- *   The erasure does not reach it and this node never connects there; the plan says so, so the
- *   person deletes it there.
+ *   The erasure does not reach it: this node does not read or delete data there; the plan says so,
+ *   so the person deletes it there.
  * @structure ErasureChoice · otherUsersOf · OutsideRow · outsideOf · erasurePlanOf · readErasureChoices
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   v1.3.2 — 2026-12-23 — Comments: the node does not read or delete data outside it; it is not true that it never contacts a Central.
  *   v1.3.1 — 2026-12-17 — The app's grants are counted with storage listAppGrantsForApp instead of a read
  *     of every grant of the node (security review portion 24, F-09ff51d90a).
  *   v1.3.0 — 2026-12-16 — `outside` also names the map's `elsewhere` rows whose data has already left
@@ -129,7 +130,7 @@ const OUTSIDE_LOCATIONS: ReadonlySet<string> = new Set(['external-service', 'ano
 /** The `elsewhere` statuses whose data is outside this server; a work in progress or a copy is not. */
 const OUTSIDE_STATUSES: ReadonlySet<string> = new Set(['already-left', 'account-in-a-foreign-system']);
 
-/** The rows of an app's data map whose data is outside this server. This node never connects there. */
+/** The rows of an app's data map whose data is outside this server, where this node does not read or delete. */
 export function outsideOf(map: DataMap | null): OutsideRow[] {
   if (!map) return [];
   // A map's rows are stored as the writer sent them, so every field is read as text or left empty:

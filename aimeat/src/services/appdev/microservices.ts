@@ -11,10 +11,13 @@
  *   access request. The node's: the operator setting AIMEAT_MSC_CENTRAL_URL
  *   (config.microservicesCentralUrl), a Central the operator offers every account. The person's own
  *   wins. Neither holds a key: the person's key lives in their own AI client's connection to that
- *   Central, and an app's key in its extension's secret setting, so nothing here can call Central.
+ *   Central, and an app's key in its extension's secret setting, so nothing in this file calls Central.
  *
- *   THE NODE NEVER CONNECTS TO A CENTRAL. It only names the address to the builder; the builder's AI
- *   and the extension's ctx.fetch make every call. That is also why the record is not configuration
+ *   THE NODE CONTACTS A CENTRAL ONLY FOR AN APP: when the app's extension calls a service there
+ *   (ctx.fetch, with the signed caller claim), and to read which roles a service has
+ *   (services/app/msc-roles/), both with the key the extension holds. It never lists a person's
+ *   services or applications: this file only names the address to the builder, and the builder's
+ *   own connection reads what the Central holds. That is also why the record is not configuration
  *   the server acts on (security/trusted-key-exemptions.json).
  *
  *   The owner's record is read as the caller may: through ownerScopeView (an agent without
@@ -31,6 +34,8 @@
  * @structure MICROSERVICES_RECORD_KEY · centralUrl(v) · storesFirst(config) · microservicesFor(storage, config, ownerGhii, view, reader) · applicationsPart()
  * @usage import { microservicesFor } from './appdev/microservices.js'; (services/appdev/overview.ts)
  * @version-history
+ *   v1.4.1 — 2026-12-23 — `look_first` and the header no longer say the node never connects to a
+ *     Central: since 2026-12-20 it reads a service's roles there, and an extension calls services.
  *   v1.4.0 — 2026-12-15 — `look_first` (what the Central already holds, before anything new) and
  *     `applications.data_map` (the rows that tie a host app to the application it shows)
  *     (wish-msc-n-kyy-aimeatissa-tietokarttarivi-sovellussivun-osio-ja-l).
@@ -126,10 +131,11 @@ export async function microservicesFor(
 }
 
 /**
- * What the Central already holds is read before anything new is made there. This node never
- * connects to a Central, so it cannot list them itself: the builder's own connection does.
+ * What the Central already holds is read before anything new is made there. This node contacts a
+ * Central only for an app's extension calls and a service's roles, so it cannot list a person's
+ * services and applications: the builder's own connection does.
  */
-const LOOK_FIRST = 'Before you suggest or build a service or an application on the Central, look at what it already holds for this person: msc_service_list and msc_app_list there (through your own connection to the Central, or through the person\'s attached MCP server msc with aimeat_mcp_call). Reuse a service that already does the work, and update an application the person already has rather than publishing a second one under another name. This node does not list them: it never connects to the Central.';
+const LOOK_FIRST = 'Before you suggest or build a service or an application on the Central, look at what it already holds for this person: msc_service_list and msc_app_list there (through your own connection to the Central, or through the person\'s attached MCP server msc with aimeat_mcp_call). Reuse a service that already does the work, and update an application the person already has rather than publishing a second one under another name. This node does not list them: it contacts the Central only for an app, when the app\'s extension calls a service there and to read which roles a service has.';
 
 /**
  * A Central may also publish a whole application on its own address, and an app here may show it.
