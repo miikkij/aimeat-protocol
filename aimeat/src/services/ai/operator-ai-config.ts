@@ -2,14 +2,16 @@
  * @file src/services/ai/operator-ai-config.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An agent proposes a change to its owner's AI settings (the daily budget and the three
- *   model choices in openrouter.settings) and applies it with the confirm token the proposal gave, so
+ * @description An agent proposes a change to its owner's AI settings (the daily budget, the three model
+ *   choices and the list of apps that may use the AI, in openrouter.settings) and applies it with the confirm token the proposal gave, so
  *   the owner sees exactly what changes before it does. With nothing to change it answers the current
  *   settings and the node's recommended models. One function for the node MCP tool
  *   aimeat_operator_ai_config and POST /v1/ai/config, which the CLI and connector tool call.
  * @structure operatorAiConfig(deps, caller, input) → OperatorAiConfigResult · AI_SETTINGS_KEY
  * @usage const r = await operatorAiConfig({ storage, config }, caller, { model, confirm_token });
  * @version-history
+ *   2026-12-23 — app_allowlist: the apps that may use the AI, which only POST /v1/ai/settings wrote
+ *     (decision D3, security review portion 31).
  *   2026-12-22 — An applied change writes the account event the other AI settings write (settings-trail.ts;
  *     security review portion 31, coherence C8). An agent's confirmed change does not replace a field the
  *     owner changed after the proposal: the answer is a new proposal with `refused` (F-f37e6fda39).
@@ -26,7 +28,8 @@ import { resolveMcpWriteTarget } from '../write-target.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { recommendedModelsOf } from './policy-store.js';
-import { recordAiSettingsApplied } from './settings-trail.js';
+import { appAllowlistProblem } from './app-limits.js';
+import { recordAiSettingsApplied, type AiSettingsChange } from './settings-trail.js';
 import { PROPOSAL_REFUSAL } from './settings-proposal.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
 
@@ -49,6 +52,8 @@ export interface AiConfigChange {
     model?: string;
     reasoning_model?: string;
     execution_model?: string;
+    /** The apps that may use the AI. null: no list, every app may; an empty list: no app may. */
+    app_allowlist?: string[] | null;
 }
 
 export interface OperatorAiConfigInput extends AiConfigChange {
@@ -61,13 +66,23 @@ export type OperatorAiConfigResult =
     | { ok: true; data: Record<string, unknown> }
     | { ok: false; status: number; code: string; message: string };
 
-/** The four values of the settings record this tool reads and changes. */
+/** The values of the settings record this tool reads and changes. A stored app list that is no list is
+ *  shown as none, which is how the calls read it (call-guards.ts assertAppAllowed). */
 const currentOf = (s: Record<string, unknown>): AiConfigChange => ({
     daily_budget_usd: typeof s.daily_budget_usd === 'number' ? s.daily_budget_usd : 1.0,
     model: s.model as string | undefined,
     reasoning_model: s.reasoningModel as string | undefined,
     execution_model: s.executionModel as string | undefined,
+    app_allowlist: Array.isArray(s.app_allowlist) ? s.app_allowlist as string[] : null,
 });
+
+/** The applied fields as the account event names them. */
+function changedWord(diff: Record<string, unknown>): AiSettingsChange {
+    const models = ['model', 'reasoning_model', 'execution_model'].some(k => k in diff);
+    const rest = !models ? 'budget' : 'daily_budget_usd' in diff ? 'budget and models' : 'models';
+    if (!('app_allowlist' in diff)) return rest;
+    return models || 'daily_budget_usd' in diff ? `${rest}, allowlist` : 'allowlist';
+}
 
 export async function operatorAiConfig(
     deps: { storage: Storage; config: AimeatConfig },
@@ -106,6 +121,12 @@ export async function operatorAiConfig(
     if (input.model !== undefined) proposed.model = input.model;
     if (input.reasoning_model !== undefined) proposed.reasoning_model = input.reasoning_model;
     if (input.execution_model !== undefined) proposed.execution_model = input.execution_model;
+    if (input.app_allowlist !== undefined) {
+        // The check of POST /v1/ai/settings, the other writer of the list.
+        const problem = appAllowlistProblem(input.app_allowlist);
+        if (problem) return { ok: false, status: 400, code: 'INVALID_BODY', message: problem };
+        proposed.app_allowlist = input.app_allowlist;
+    }
     if (Object.keys(proposed).length === 0) {
         return {
             ok: true, data: {
@@ -114,6 +135,7 @@ export async function operatorAiConfig(
                     model: settings.model ?? null,
                     reasoning_model: settings.reasoningModel ?? null,
                     execution_model: settings.executionModel ?? null,
+                    app_allowlist: currentOf(settings).app_allowlist ?? null,
                 },
                 // Read-only here: which models the owner's calls may use at all is the model policy.
                 recommended_models: recommendedModelsOf(config),
@@ -174,6 +196,7 @@ export async function operatorAiConfig(
         if (proposed.model !== undefined) merged.model = proposed.model;
         if (proposed.reasoning_model !== undefined) merged.reasoningModel = proposed.reasoning_model;
         if (proposed.execution_model !== undefined) merged.executionModel = proposed.execution_model;
+        if (proposed.app_allowlist !== undefined) merged.app_allowlist = proposed.app_allowlist;
         written = await writeMemoryRecord(deps, { ...caller.principalView, targetGaii: ownerGhii }, {
             key: AI_SETTINGS_KEY,
             value: merged,
@@ -193,8 +216,6 @@ export async function operatorAiConfig(
             : { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'The AI settings could not be written.' };
     }
     logger.info(`Operator ai-config applied for ${caller.ownerName}`, { by: agentGaii, fields: Object.keys(diff) });
-    const models = Object.keys(diff).some(k => k !== 'daily_budget_usd');
-    await recordAiSettingsApplied(storage, ownerGhii, caller.inPerson ? null : agentGaii,
-        !models ? 'budget' : diff.daily_budget_usd ? 'budget and models' : 'models');
+    await recordAiSettingsApplied(storage, ownerGhii, caller.inPerson ? null : agentGaii, changedWord(diff));
     return { ok: true, data: { mode: 'applied', applied: diff } };
 }

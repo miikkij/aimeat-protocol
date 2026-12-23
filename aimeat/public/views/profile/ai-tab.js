@@ -6,16 +6,16 @@
  *   what daily budget. The reads (the owner's connection, the AI budget settings, today's usage,
  *   the 30-day history, and the chat's own word on who pays for it) and the handlers (save the
  *   connection and key, test it, remove the key; the daily budget; per-app caps written on the rows).
- *   The connection goes through the legacy routes (/v1/openrouter/settings and /test) while the node
- *   answers them, exactly as before node 4.0.0; when one answers 410 GONE (node 4.0.0, or an operator
- *   who switched them off), it is the owner's provider `openrouter`, `lmstudio` or `custom`, read and
- *   written through the provider routes by js/services/ai-connection.js (legacyOr there is the switch).
+ *   The connection is the owner's provider `openrouter`, `lmstudio` or `custom`, read and written through
+ *   the provider routes by js/services/ai-connection.js.
  *   The providers, the routing and the model policy are ai/use-providers.js; the roles and the app
  *   roles' bindings are ai/use-roles.js. The render is ai/page.js. The older collapsible panel
  *   (openrouter-settings.js) stays for the notebook, which embeds it inline.
- * @structure AiSettingsTab() — state + handlers (each a legacy call, and the provider call on a 410) → renderPage(ctx)
+ * @structure AiSettingsTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'ai' (alias 'generator')
  * @version-history
+ *   v1.12.0 — 2026-12-23 — The connection uses the provider routes only: the removed settings and test
+ *     routes are no longer asked first (security review portion 31, D2).
  *   v1.11.0 — 2026-12-22 — A save of the daily budget or the app limits made from settings that changed
  *     meanwhile replaces nothing: the page says so, reads them again and keeps the typed numbers, and the
  *     next press saves. A live update keeps typed numbers too, and Cancel gives them up.
@@ -62,9 +62,9 @@ import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { t } from '/js/i18n.js';
 import { useConfirm } from '/components/Modal.js';
 import { swallowed } from '/js/swallowed.js';
-import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
+import { apiGet, apiPost } from '/js/api.js';
 import {
-  legacyOr, legacyGone, readConnection, saveConnection as saveConnectionTo, testConnection as testConnectionOf, removeConnection,
+  readConnection, saveConnection as saveConnectionTo, testConnection as testConnectionOf, removeConnection,
   connectionOf, settingsOf, followDraft, allowHeldKey,
 } from '/js/services/ai-connection.js';
 import { renderPage } from './ai/page.js';
@@ -138,7 +138,7 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
     if (h?.ok !== false && h?.data) setHistory(h.data);
   }, []);
 
-  /** The connection from the provider routes (node 4.0.0): the owner's provider, as settings. */
+  /** The connection from the provider routes: the owner's provider, as settings. */
   const loadConnection = async () => {
     const r = await readConnection();
     setCurrent(r.current);
@@ -152,7 +152,7 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
   const shown = useRef(null);
   shown.current = settings;
   useEffect(() => {
-    if (!legacyGone() || !pv.view || !shown.current) return;
+    if (!pv.view || !shown.current) return;
     const now = connectionOf(pv.view);
     const next = settingsOf(now);
     const was = shown.current;
@@ -162,14 +162,7 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
   }, [pv.view]);
 
   const load = useCallback(async () => {
-    try {
-      await legacyOr(async () => {
-        const r = await apiGet('/v1/openrouter/settings');
-        const s = r?.data || {};
-        setSettings(s);
-        setConnState({ provider: s.provider || 'openrouter', baseUrl: s.baseUrl || '', apiKey: '' });
-      }, loadConnection);
-    } catch (e) { swallowed('ai: settings', e); setSettings({}); }
+    try { await loadConnection(); } catch (e) { swallowed('ai: settings', e); setSettings({}); }
     loadUsage();
     // The chat's own word on who pays for it: best effort, and the node's answer rather than a guess.
     try { const c = await apiGet('/v1/chat/status'); if (c?.ok !== false && c?.data) setChat(c.data); } catch (e) { swallowed('ai: chat status', e); }
@@ -184,30 +177,17 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
   const setConn = (patch) => setConnState((c) => ({ ...c, ...patch }));
   const setProvider = (p) => setConnState((c) => ({ ...c, provider: p, baseUrl: p === 'lmstudio' ? 'http://localhost:1234/v1' : p === 'openrouter' ? '' : c.baseUrl }));
 
-  /** Every legacy PUT carries the provider and its address, since the route resets them to OpenRouter otherwise. */
-  const put = (fields) => apiPut('/v1/openrouter/settings', { provider: conn.provider, baseUrl: conn.baseUrl, ...fields });
-
   const saveConnection = async () => {
     setBusy('conn');
     const flash = flashFor(setConnMsg);
-    // A saved key that stays with the old address: the save says so, and the key's row why.
-    let held = false;
     try {
-      await legacyOr(async () => {
-        const body = {};
-        if (conn.apiKey) body.apiKey = conn.apiKey;
-        const r = await put(body);
-        if (r?.ok === false) throw r;
-        const next = { ...settings, provider: conn.provider, baseUrl: conn.baseUrl, hasApiKey: settings.hasApiKey || !!conn.apiKey };
-        setSettings(next);
-      }, async () => {
-        // The owner's provider `openrouter`, `lmstudio` or `custom` (js/services/ai-connection.js).
-        await saveConnectionTo(current, { provider: conn.provider, baseUrl: conn.baseUrl, apiKey: conn.apiKey });
-        const r = await readConnection();
-        setCurrent(r.current);
-        setSettings(r.settings);
-        held = !!r.settings.keyHeld;
-      });
+      // The owner's provider `openrouter`, `lmstudio` or `custom` (js/services/ai-connection.js).
+      await saveConnectionTo(current, { provider: conn.provider, baseUrl: conn.baseUrl, apiKey: conn.apiKey });
+      const r = await readConnection();
+      setCurrent(r.current);
+      setSettings(r.settings);
+      // A saved key that stays with the old address: the save says so, and the key's row why.
+      const held = !!r.settings.keyHeld;
       setConnState((c) => ({ ...c, apiKey: '' }));
       flash(conn.apiKey ? x('keySaved') : x(held ? 'providerSavedKeyHeld' : 'providerSaved'));
       pv.load();
@@ -234,31 +214,16 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
     const flash = flashFor(setConnMsg);
     const started = Date.now();
     try {
-      await legacyOr(async () => {
-        const r = await apiPost('/v1/openrouter/test');
-        if (r?.ok === false) {
-          const spent = r.error?.code === 'QUOTA_EXHAUSTED' || r.error?.code === 'APP_QUOTA_EXHAUSTED';
-          flash((spent ? x('testBudgetSpent') : x('testFail')) + (r.error?.message ? ': ' + r.error.message : ''), true);
-        } else {
-          flash(x('testOk', { model: r?.data?.model || '', ms: Date.now() - started }));
-          toast(x('testOk', { model: r?.data?.model || '', ms: Date.now() - started }));
-          loadUsage();
-        }
-      }, async () => {
-        const r = await testConnectionOf(current);
-        flash(x('testOk', { model: r.model, ms: Date.now() - started }));
-        toast(x('testOk', { model: r.model, ms: Date.now() - started }));
-        loadUsage();
-        pv.load();
-      });
+      const r = await testConnectionOf(current);
+      flash(x('testOk', { model: r.model, ms: Date.now() - started }));
+      toast(x('testOk', { model: r.model, ms: Date.now() - started }));
+      loadUsage();
+      pv.load();
     } catch (e) {
-      if (!legacyGone()) flash(`${x('testFail')}: ${errText(e)}`, true);
-      else {
-        // A spent budget is not a broken connection, and the head says which it was.
-        const spent = e?.code === 'QUOTA_EXHAUSTED' || e?.code === 'APP_QUOTA_EXHAUSTED';
-        const why = refusalMessage(e);
-        flash((spent ? x('testBudgetSpent') : x('testFail')) + (why ? ': ' + why : ''), true);
-      }
+      // A spent budget is not a broken connection, and the head says which it was.
+      const spent = e?.code === 'QUOTA_EXHAUSTED' || e?.code === 'APP_QUOTA_EXHAUSTED';
+      const why = refusalMessage(e);
+      flash((spent ? x('testBudgetSpent') : x('testFail')) + (why ? ': ' + why : ''), true);
     }
     setBusy(false);
   };
@@ -266,15 +231,9 @@ export default function AiSettingsTab({ navigate, showToast, extras = null }) {
   const removeKey = () => {
     confirm(x('confirmRemove'), async () => {
       try {
-        await legacyOr(async () => {
-          await apiDelete('/v1/openrouter/settings');
-          setSettings({ hasApiKey: false, provider: 'openrouter', baseUrl: '', autoRetry: true, maxRetries: 3 });
-          setConnState({ provider: 'openrouter', baseUrl: '', apiKey: '' });
-        }, async () => {
-          await removeConnection(current);
-          // A connection an agent keeps a key for stays, without the owner's key and out of use.
-          await loadConnection();
-        });
+        await removeConnection(current);
+        // A connection an agent keeps a key for stays, without the owner's key and out of use.
+        await loadConnection();
         toast(x('removedToast'));
         pv.load();
       } catch (e) { toast(errText(e), true); }

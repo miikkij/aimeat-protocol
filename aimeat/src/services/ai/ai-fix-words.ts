@@ -18,6 +18,8 @@
  * @structure CapabilityReason · reasonOf · agentFixFor · aiSettingsUrl · personLocale · personFixFor ·
  *   withPersonFix · BalanceChoice · balanceChoices
  * @version-history
+ *   v1.5.0 — 2026-12-23 — APP_NOT_ALLOWED names the tool and the page that change the owner's app list
+ *     (security review portion 31, decision D3).
  *   v1.4.0 — 2026-12-22 — KEY_HELD names the tool that allows the saved key (security review portion 31).
  *   v1.3.0 — 2026-12-22 — KEY_HELD: a saved key that is not sent because the provider's address changed
  *     has its own words and a link to that provider; the person was told to add a key (security review
@@ -94,7 +96,7 @@ export function agentFixFor(reason: CapabilityReason, cap: AiCapability, provide
     case 'BALANCE_SPENT': return 'The AI allowance the owner bought is used up. Give the owner the choices in details.choices: buy more (topupUrl), their own key (settingsUrl), or the free model, which the owner turns on with aimeat_ai_routing_set { rules: { freeModelLastResort: true } } and which answers less well.';
     case 'RETIRED_MODEL': return `The model is retired. Find another with aimeat_ai_models { capability: "${cap}" } and propose it to the owner.`;
     case 'UNTESTED': return `The owner's rules use only tested providers. Offer to test it: with the owner's yes, aimeat_ai_provider_test { provider, capability: "${cap}" } (a text test costs a fraction of a cent). Or give the owner settingsUrl, which opens the provider with its test.`;
-    case 'APP_NOT_ALLOWED': return 'The owner allows AI only for listed apps. The owner adds this app to the list in Settings.';
+    case 'APP_NOT_ALLOWED': return 'The owner allows AI only for listed apps. With their yes, propose the list with this app added: aimeat_operator_ai_config { app_allowlist }. Or the owner adds it on the AI models page, under "Apps that may use your AI": give them settingsUrl.';
     default: return 'Read aimeat_ai_providers for why each provider is left out.';
   }
 }

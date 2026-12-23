@@ -9,6 +9,8 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-23 — configure-routing: aimeat_operator_ai_config also sets which apps may use the owner's AI
+ *     (app_allowlist; security review portion 31, decision D3).
  *   2026-12-23 — ai-transparency: an app asks for provenance:write to declare, and what an id attaches
  *     without it. gen-rules: who sees the reason of an exception (security review portion 38).
  *   2026-12-22 — configure-routing: what to do about a held key, aimeat_ai_provider_key_allow (security
@@ -309,7 +311,8 @@ AI group); \`GET /v1/ai/recommended\` shows them. Two operator settings bind eve
 chooses the model and nobody else does); \`operator\` on \`GET /v1/ai/policy\` shows both.
 
 ## Principles
-- Model routing and the daily budget go through \`aimeat_operator_ai_config\`: call it without
+- Model routing, the daily budget and the list of apps that may use the owner's AI
+  (\`app_allowlist\`) go through \`aimeat_operator_ai_config\`: call it without
   \`confirm_token\` to get current/proposed/diff, show the owner the diff, then call again with
   the token. The API key can never be read or changed through it. The model policy works the same
   way through \`aimeat_ai_policy_set\`. When a confirmed change answers \`refused\`

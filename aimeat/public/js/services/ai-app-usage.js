@@ -14,10 +14,12 @@
  *   nothing that applies. A list with a wrong entry still applies: its other names are kept.
  * @structure OTHER_APPS · appUsageName(app) · appLimitsOf(settings) · capDraftsOf(settings) ·
  *   budgetDraftOf(settings) · capDraftsAfter(typed, was, now) · budgetDraftAfter(typed, was, now) ·
- *   settingsSave(change, settings) · changedMeanwhileWords(err) ·
- *   limitProblems(settings, fields) · repairWords(answer)
+ *   settingsSave(change, settings) · changedMeanwhileWords(err) · AGENTS_AND_CHAT · appNameOf(name) ·
+ *   appListDraftOf(settings) · appListNames(draft, stored, used) · appListValue(draft) ·
+ *   appListAfter(typed, was, now) · limitProblems(settings, fields) · repairWords(answer)
  * @usage import { appUsageName, capDraftsOf, limitProblems } from '/js/services/ai-app-usage.js';
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The form of the list of apps that may use the AI (security review portion 31, D3).
  *   v1.3.0 — 2026-12-22 — A save of the budget or the limits names the version of the settings it was made
  *     from (settingsSave), so it replaces nothing saved elsewhere meanwhile; after a new read the numbers the
  *     person typed stay in their fields (security review portion 31, round 6).
@@ -103,6 +105,46 @@ export const settingsSave = (change, settings) => (settings?.version ? { ...chan
 
 /** The sentence for a save refused because the settings changed meanwhile, or '' for any other refusal. */
 export const changedMeanwhileWords = (err) => (refusalCode(err) === 'VERSION_CONFLICT' ? t('aipage.settingsChanged') : '');
+
+/** The name the AIMEAT chat and the agents' own model calls use the AI under. */
+export const AGENTS_AND_CHAT = 'llm-proxy';
+
+/** An app's name as the node counts it: without the blanks around it and `.html` (services/ai/app-id.ts). */
+export const appNameOf = (name) => String(name ?? '').trim().replace(/\.html$/i, '');
+
+/** The stored list of the apps that may use the AI, as a form holds it: `only` false means every app
+ *  may. A stored value that is not a list stops no app, so it reads as none. */
+export function appListDraftOf(settings) {
+  const list = settings?.app_allowlist;
+  return { only: Array.isArray(list), names: Array.isArray(list) ? list.filter(isAppName) : [] };
+}
+
+/** The names a form offers: the ones on the draft and on the stored list, then the ones that used the
+ *  AI. The node's own sums (`_other`, `_unknown`) are no app, and one app under two names is one row. */
+export function appListNames(draft, stored, used) {
+  const seen = new Set();
+  return [...draft.names, ...stored.names, AGENTS_AND_CHAT, ...(used || [])].filter((name) => {
+    const app = appNameOf(name);
+    if (!isAppName(name) || !app || app.startsWith('_') || seen.has(app)) return false;
+    seen.add(app);
+    return true;
+  }).sort((a, b) => a.localeCompare(b));
+}
+
+/** What a draft saves: the list, or null for no list. */
+export const appListValue = (draft) => (draft.only ? draft.names : null);
+
+/** The form of the app list after the settings are read again: what is saved now, with the names the
+ *  person added and removed since `was`, so neither side's change is lost. */
+export function appListAfter(typed, was, now) {
+  const [before, saved] = [appListDraftOf(was), appListDraftOf(now)];
+  const added = typed.names.filter((n) => !before.names.includes(n) && !saved.names.includes(n));
+  const removed = before.names.filter((n) => !typed.names.includes(n));
+  return {
+    only: typed.only !== before.only ? typed.only : saved.only,
+    names: [...saved.names.filter((n) => !removed.includes(n)), ...added],
+  };
+}
 
 /** A few names for a sentence, a long one cut. */
 function namesOf(apps) {

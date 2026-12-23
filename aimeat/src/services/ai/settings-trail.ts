@@ -23,6 +23,7 @@
  *   AiKeyChange · recordAiKeyChanged(storage, ownerGhii, change)
  * @usage await recordAiSettingsApplied(storage, gaii, actor.kind === 'agent' ? actor.principal : null, 'routing');
  * @version-history
+ *   v1.3.0 — 2026-12-23 — 'allowlist': the apps that may use the AI (services/ai/operator-ai-config.ts).
  *   v1.2.2 — 2026-12-22 — The row of a key names the provider's title when it differs from its id.
  *   v1.2.1 — 2026-12-22 — The decision model's keys write the same row.
  *   v1.2.0 — 2026-12-22 — recordAiKeyChanged, the one row of a key change; 'provider' (added, changed
@@ -37,7 +38,9 @@ import { recordAccountEvent } from '../account/events.js';
 /** Which AI setting changed, as the feed line names it. */
 export type AiSettingsChange =
   | 'routing' | 'model rules' | 'roles' | 'image rules' | 'provider model' | 'provider'
-  | 'budget' | 'models' | 'budget and models';
+  | 'budget' | 'models' | 'budget and models'
+  /** The apps that may use the AI, alone or beside the others: the feed reads the names between ", ". */
+  | 'allowlist' | `${'budget' | 'models' | 'budget and models'}, allowlist`;
 
 /** What happened to a stored key: set, removed, or confirmed by the owner for the provider's new address. */
 export interface AiKeyChange {

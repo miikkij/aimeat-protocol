@@ -8,6 +8,8 @@
  *   name, so no importer changes.
  * @structure estimateCostUsd · assertProviderAllowed · assertAppAllowed · assertWithinBudget · readCallRole
  * @version-history
+ *   2026-12-23 — The refusal of an app outside the list names the two places that change the list
+ *     (security review portion 31, decision D3).
  *   2026-12-22 — estimateCostUsd reads the fallback rates from catalog/price.ts, where they were
  *     written a second time, and decryptOwnerKey is gone: nothing called it, and provider-store.ts
  *     reads the keys (security review portion 31, remarks 9 and 10).
@@ -57,7 +59,8 @@ export function assertAppAllowed(prefs: Record<string, unknown>, appId?: string,
   // Under any of the app's names (services/ai/app-id.ts): an entry saved as `app.html` still allows `app`.
   if (appId && !appAllowlisted(allowlist, appId, ownerGhii)) {
     throw new AiCompletionError('APP_NOT_ALLOWED', 403,
-      `App "${appId}" is not in your AI allowlist. Enable it from Settings.`);
+      `App "${appId}" is not in your AI allowlist. Add it on the AI models page (Settings, "Budget and spending", `
+      + '"Apps that may use your AI"), or ask your AI to add it with the tool aimeat_operator_ai_config (app_allowlist).');
   }
   if (!appId) {
     throw new AiCompletionError('APP_ID_REQUIRED', 403,

@@ -3,26 +3,25 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description AI provider configuration — OpenRouter / LM Studio / custom OpenAI-compatible
- *   endpoint, the API key, the five model roles (default, reasoning, execution, vision,
- *   speech-to-text), sampling parameters, and the AI spend panel.
+ *   endpoint, the API key, the three models (default, vision, speech-to-text), sampling
+ *   parameters, and the AI spend panel.
  *
  *   Four sections, each saving its OWN fields where the user is looking. One Save at the bottom of a
  *   single long form was the standing complaint: the key was typed at the top and the button that
  *   stored it sat ten fields and an entire budget panel below, so "did that save?" had no answer
- *   where it was asked. PUT /v1/openrouter/settings is a partial update, so per-section saving needs
- *   no server change.
+ *   where it was asked.
  *
- *   NODE 4.0.0 removes /v1/openrouter/settings, /models and /test. The panel reads the old route
- *   first (js/services/ai-connection.js legacyOr, the switch the AI models page, the calibrator and the inbox
- *   share, so a 410 one of them met is known to all); its 410 GONE switches the panel onto the owner's provider:
- *   the connection and key through /v1/ai/providers, the default, vision and transcription models,
- *   the language and the fine-tuning into that provider's capabilities, the model lists from the
- *   node's catalogue. A provider keeps no separate reasoning and execution models and no retry
- *   setting, so on 4.0.0 those two controls are not shown.
+ *   The panel works on the owner's provider (js/services/ai-connection.js): the connection and key
+ *   through /v1/ai/providers, the default, vision and transcription models, the language and the
+ *   fine-tuning into that provider's capabilities, the model lists from the node's catalogue. A provider
+ *   keeps no separate reasoning and execution models and no retry setting, so the panel has none.
  * @structure OpenRouterSettings (container + state) · SttTestPanel · ParamsSection ·
  *   components/ModelPicker.js · openrouter/pricing.js · openrouter/budget-panel.js
  * @usage import { OpenRouterSettings } from './openrouter-settings.js';
  * @version-history
+ *   v3.24.0 -- 2026-12-23 -- The provider routes only: the removed settings, models and test routes are no longer
+ *     asked first, and the two controls only they had are gone from the code (security review portion 31, D2).
+ *     A refused test names a spent daily budget as such again.
  *   v3.23.0 -- 2026-12-22 -- A key held after a change of address is said, with the button that allows it and the
  *     one that removes it; the panel said that the key was ready (security review portion 31).
  *   v3.22.2 -- 2026-11-27 -- The OpenRouter key and credits links draw the external Glyph after their words instead of ↗.
@@ -92,10 +91,10 @@ import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
+import { apiPost } from '/js/api.js';
 import { useConfirm } from '/components/Modal.js';
 import {
-  legacyOr, readConnection, saveConnection, saveConnectionCapabilities, testConnection, removeConnection, listModels, allowHeldKey,
+  readConnection, saveConnection, saveConnectionCapabilities, testConnection, removeConnection, listModels, allowHeldKey,
 } from '/js/services/ai-connection.js';
 import { VoiceRecorder } from '/components/VoiceRecorder.js';
 import { swallowed } from '/js/swallowed.js';
@@ -112,7 +111,6 @@ import { Field, Fields, FormActions } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
 import { Select } from '/components/Select.js';
 import { Check } from '/components/Check.js';
-import { Tab } from '/components/Tabs.js';
 import { Row, Stack, Space, Split } from '/components/Layout.js';
 import { Spinner } from '/components/Spinner.js';
 
@@ -137,10 +135,8 @@ function fileToBase64(file) {
 export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   const { confirm, ConfirmUI } = useConfirm();
   const [collapsed, setCollapsed] = useState(!startOpen);
-  const [rolesOpen, setRolesOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  // Node 4.0.0 answers the old routes 410: the panel then works on the owner's provider (current).
-  const [viaProviders, setViaProviders] = useState(false);
+  // The owner's provider the panel works on, or null when there is none.
   const [current, setCurrent] = useState(null);
 
   // connection
@@ -156,8 +152,6 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
 
   // models
   const [model, setModel] = useState('');
-  const [reasoningModel, setReasoningModel] = useState('');
-  const [executionModel, setExecutionModel] = useState('');
   const [visionModel, setVisionModel] = useState('');
   const [sttModel, setSttModel] = useState('');
   const [sttLanguage, setSttLanguage] = useState('');
@@ -169,10 +163,6 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   const [modelsMsg, setModelsMsg] = useState(null);
 
   // params
-  const [autoRetry, setAutoRetry] = useState(false);
-  // 2 is the server's own default for an empty answer asked again (DEFAULT_EMPTY_RETRIES in
-  // src/services/ai/gateway.ts); a provider error is never retried.
-  const [maxRetries, setMaxRetries] = useState(2);
   const [temperature, setTemperature] = useState('');
   const [topP, setTopP] = useState('');
   const [maxTokens, setMaxTokens] = useState('');
@@ -184,42 +174,26 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only load; the loaders use stable setters
   useEffect(() => { loadSettings(); }, []);
 
-  /** Put one settings answer into the fields: the old route's, or the connection's (settingsOf). */
-  function applySettings(data, via) {
+  /** Put the connection's settings (settingsOf) into the fields. */
+  function applySettings(data) {
     setHasApiKey(!!data.hasApiKey);
     setModel(data.model || '');
-    setReasoningModel(data.reasoningModel || '');
-    setExecutionModel(data.executionModel || '');
     setVisionModel(data.visionModel || '');
     setSttModel(data.sttModel || '');
     setSttLanguage(data.sttLanguage || '');
-    setAutoRetry(!!data.autoRetry);
-    setMaxRetries(data.maxRetries || 2);
     setProvider(data.provider || 'openrouter');
     setBaseUrl(data.baseUrl || '');
     setTemperature(data.temperature != null ? String(data.temperature) : '');
     setTopP(data.top_p != null ? String(data.top_p) : '');
     setMaxTokens(data.max_tokens != null ? String(data.max_tokens) : '');
-    if (data.hasApiKey) loadModels(via, data.provider || 'openrouter');
-  }
-
-  /** Node 4.0.0: the connection is the owner's provider, read through the provider routes. */
-  async function loadFromProviders() {
-    const r = await readConnection();
-    setViaProviders(true);
-    setCurrent(r.current);
-    applySettings(r.settings, true);
-    return r;
+    if (data.hasApiKey) loadModels(data.provider || 'openrouter');
   }
 
   async function loadSettings() {
     try {
-      // 410 GONE: node 4.0.0 removed the route, and the provider routes carry the connection
-      // (js/services/ai-connection.js legacyOr, which every screen of the connection shares).
-      await legacyOr(async () => {
-        const resp = await apiGet('/v1/openrouter/settings');
-        if (resp.ok !== false && resp.data) applySettings(resp.data, false);
-      }, () => loadFromProviders().catch((e) => swallowed('openrouter-settings: loadFromProviders', e)));
+      const r = await readConnection();
+      setCurrent(r.current);
+      applySettings(r.settings);
     } catch (err) { swallowed('openrouter-settings: loadSettings', err); }
     setLoaded(true);
   }
@@ -227,39 +201,33 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   // Notify parent whenever key settings change
   useEffect(() => {
     if (loaded && onSettingsChange) {
-      onSettingsChange({ hasApiKey, autoRetry, maxRetries, provider, baseUrl });
+      onSettingsChange({ hasApiKey, provider, baseUrl });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onSettingsChange is a caller callback, intentionally excluded so it does not re-fire on every parent render
-  }, [loaded, hasApiKey, autoRetry, maxRetries, provider, baseUrl]);
+  }, [loaded, hasApiKey, provider, baseUrl]);
 
-  /**
-   * Two catalogues, not one filtered twice: OpenRouter's default /models contains no transcription
-   * models at all, so the STT picker is empty unless its list is fetched with its own modality.
-   */
-  async function loadModels(via = viaProviders, prov = provider) {
+  /** The text models and the transcription models of the node's catalogue: two lists, one per capability. */
+  async function loadModels(prov = provider) {
     setModelsLoading(true);
     setModelsError(null);
-    // Node 4.0.0: the node's model catalogue, in the listing's shape (js/services/ai-connection.js).
-    const catalogue = (cap) => listModels({ provider: prov }, cap).then((models) => ({ ok: true, data: { models } }));
     const [chat, stt] = await Promise.all([
-      (via ? catalogue('text') : apiGet('/v1/openrouter/models')).catch(e => ({ ok: false, error: { message: e?.message } })),
-      (via ? catalogue('transcription') : apiGet('/v1/openrouter/models?modality=transcription')).catch(e => {
-        // A provider with no transcription catalogue and a provider that failed to answer look the
-        // same from here, so the failure is logged rather than silently read as "none available".
+      listModels({ provider: prov }, 'text').catch(e => {
+        swallowed('openrouter-settings: model list', e);
+        setModelsError(e?.message || t('profile.openrouter.modelsError'));
+        return null;
+      }),
+      listModels({ provider: prov }, 'transcription').catch(e => {
+        // No transcription models and a failed read look the same from here, so the failure is logged
+        // rather than silently read as "none available".
         swallowed('openrouter-settings: stt model list', e);
-        return { ok: false, data: null };
+        return null;
       }),
     ]);
-    if (chat && chat.ok !== false && Array.isArray(chat.data?.models)) {
-      setModels(chat.data.models);
-      if (chat.data.models.length === 0) setModelsError(t('profile.openrouter.modelsEmpty'));
-    } else {
-      setModels([]);
-      setModelsError(chat?.error?.message || t('profile.openrouter.modelsError'));
-    }
+    setModels(chat || []);
+    if (chat && chat.length === 0) setModelsError(t('profile.openrouter.modelsEmpty'));
     // A provider with no transcription catalogue is not an error — it simply has none to offer, and
     // the STT section says so instead of showing an empty picker with no explanation.
-    setSttModels((stt && stt.ok !== false && Array.isArray(stt.data?.models)) ? stt.data.models : []);
+    setSttModels(stt || []);
     setModelsLoading(false);
   }
 
@@ -272,30 +240,18 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   async function saveKey() {
     setSavingKey(true);
     try {
-      const body = { provider, baseUrl };
-      if (apiKey) body.apiKey = apiKey;
-      let resp;
-      let held = false;
-      if (viaProviders) {
-        await saveConnection(current, { provider, baseUrl, apiKey });
-        resp = { ok: true };
-        const now = await readConnection();
-        setCurrent(now.current);
-        // A changed address keeps the saved key back, so the panel no longer has a key in use.
-        setHasApiKey(now.settings.hasApiKey);
-        held = !!now.settings.keyHeld;
-      } else resp = await apiPut('/v1/openrouter/settings', body);
-      if (resp.ok === false) {
-        flash(setConnMsg, resp.error?.message || t('profile.openrouter.saveFailed'), true);
-      } else {
-        flash(setConnMsg, apiKey ? t('profile.openrouter.keySaved')
-          : held ? t('aipage.providerSavedKeyHeld') : t('profile.openrouter.providerSaved'));
-        if (apiKey) setHasApiKey(true);
-        setApiKey('');
-        // Refetch after every save: the list comes from the just-saved base URL + key, so switching
-        // provider refreshes it even when no new key was typed.
-        loadModels();
-      }
+      await saveConnection(current, { provider, baseUrl, apiKey });
+      const now = await readConnection();
+      setCurrent(now.current);
+      // A changed address keeps the saved key back, so the panel no longer has a key in use.
+      setHasApiKey(now.settings.hasApiKey);
+      flash(setConnMsg, apiKey ? t('profile.openrouter.keySaved')
+        : now.settings.keyHeld ? t('aipage.providerSavedKeyHeld') : t('profile.openrouter.providerSaved'));
+      if (apiKey) setHasApiKey(true);
+      setApiKey('');
+      // Refetch after every save: the list follows the just-saved provider, so switching provider
+      // refreshes it even when no new key was typed.
+      loadModels();
     } catch (e) {
       flash(setConnMsg, e.message, true);
     }
@@ -319,33 +275,22 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
     stayAt('ai-panel-key');
   }
 
-  /** Node 4.0.0: the connection's capabilities take the change; with no connection there is nothing to save to. */
+  /** The connection's capabilities take the change; with no connection there is nothing to save to. */
   async function saveToConnection(patch) {
     if (!current) throw new Error(t('profile.openrouter.saveFailed'));
     await saveConnectionCapabilities(current, patch);
     setCurrent((await readConnection()).current);
-    return { ok: true };
   }
 
   async function saveModels() {
     setSavingModels(true);
     try {
-      const resp = viaProviders ? await saveToConnection({
+      await saveToConnection({
         text: { model: model || null },
         vision: { model: visionModel || null },
         transcription: { model: sttModel || null, language: sttLanguage || null },
-      }) : await apiPut('/v1/openrouter/settings', {
-        model,
-        reasoningModel,
-        executionModel,
-        visionModel: visionModel || null,
-        sttModel: sttModel || null,
-        sttLanguage: sttLanguage || null,
-        provider,
-        baseUrl,
       });
-      if (resp.ok === false) flash(setModelsMsg, resp.error?.message || t('profile.openrouter.saveFailed'), true);
-      else flash(setModelsMsg, t('profile.openrouter.modelsSaved'));
+      flash(setModelsMsg, t('profile.openrouter.modelsSaved'));
     } catch (e) {
       flash(setModelsMsg, e.message, true);
     }
@@ -364,17 +309,8 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   async function saveParams() {
     setSavingParams(true);
     try {
-      const resp = viaProviders ? await saveToConnection({ text: { params: textParams() } }) : await apiPut('/v1/openrouter/settings', {
-        autoRetry,
-        maxRetries: parseInt(maxRetries) || 2,
-        temperature: temperature !== '' ? parseFloat(temperature) : null,
-        top_p: topP !== '' ? parseFloat(topP) : null,
-        max_tokens: maxTokens !== '' ? parseInt(maxTokens) : null,
-        provider,
-        baseUrl,
-      });
-      if (resp.ok === false) flash(setParamsMsg, resp.error?.message || t('profile.openrouter.saveFailed'), true);
-      else flash(setParamsMsg, t('profile.openrouter.paramsSaved'));
+      await saveToConnection({ text: { params: textParams() } });
+      flash(setParamsMsg, t('profile.openrouter.paramsSaved'));
     } catch (e) {
       flash(setParamsMsg, e.message, true);
     }
@@ -385,24 +321,16 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
     setTesting(true);
     const started = Date.now();
     try {
-      const resp = viaProviders
-        ? { ok: true, data: await testConnection(current) }
-        : await apiPost('/v1/openrouter/test');
-      if (resp.ok === false) {
-        // A refused test is not necessarily a broken connection: the completion chokepoint also
-        // refuses when the daily budget is spent. Headlining that "Connection failed" sends someone
-        // off to check a key that was never the problem.
-        const budgetSpent = resp.error?.code === 'QUOTA_EXHAUSTED' || resp.error?.code === 'APP_QUOTA_EXHAUSTED';
-        const head = budgetSpent ? t('profile.openrouter.testBudgetSpent') : t('profile.openrouter.testFail');
-        // The provider's own sentence stays: it is the part that says what is actually wrong.
-        flash(setConnMsg, head + (resp.error?.message ? ': ' + resp.error.message : ''), true);
-      } else {
-        flash(setConnMsg, t('profile.openrouter.testOk', {
-          model: resp.data?.model || '', ms: Date.now() - started,
-        }));
-      }
+      const r = await testConnection(current);
+      flash(setConnMsg, t('profile.openrouter.testOk', { model: r.model || '', ms: Date.now() - started }));
     } catch (e) {
-      flash(setConnMsg, `${t('profile.openrouter.testFail')}: ${e.message}`, true);
+      // A refused test is not necessarily a broken connection: a call is also refused when the daily
+      // budget is spent. Headlining that "Connection failed" sends someone off to check a key that was
+      // never the problem.
+      const budgetSpent = e?.code === 'QUOTA_EXHAUSTED' || e?.code === 'APP_QUOTA_EXHAUSTED';
+      const head = budgetSpent ? t('profile.openrouter.testBudgetSpent') : t('profile.openrouter.testFail');
+      // The provider's own sentence stays: it is the part that says what is actually wrong.
+      flash(setConnMsg, head + (e?.message ? ': ' + e.message : ''), true);
     }
     setTesting(false);
   }
@@ -410,17 +338,12 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
   function handleDelete() {
     confirm(t('profile.openrouter.deleteConfirm'), async () => {
       try {
-        if (viaProviders) {
-          await removeConnection(current);
-          // A connection an agent keeps a key for stays, without the owner's key and out of use.
-          setCurrent((await readConnection()).current); setProvider('openrouter'); setBaseUrl('');
-        }
-        else await apiDelete('/v1/openrouter/settings');
+        await removeConnection(current);
+        // A connection an agent keeps a key for stays, without the owner's key and out of use.
+        setCurrent((await readConnection()).current); setProvider('openrouter'); setBaseUrl('');
         setHasApiKey(false); setApiKey('');
-        setModel(''); setReasoningModel(''); setExecutionModel('');
-        setVisionModel(''); setSttModel(''); setSttLanguage('');
+        setModel(''); setVisionModel(''); setSttModel(''); setSttLanguage('');
         setModels([]); setSttModels([]); setModelsError(null);
-        setAutoRetry(false); setMaxRetries(2);
         setTemperature(''); setTopP(''); setMaxTokens('');
         flash(setConnMsg, t('profile.openrouter.deleted'));
       } catch (e) {
@@ -502,7 +425,7 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
           <!-- ── 2. Models ───────────────────────────────────── -->
           <${Card} tone="section" title=${t('profile.openrouter.section.models')}>
             <${Row} wrap below="medium">
-              <${Action} small onClick=${loadModels} disabled=${modelsLoading || !keyed}>
+              <${Action} small onClick=${() => loadModels()} disabled=${modelsLoading || !keyed}>
                 ${t('profile.openrouter.modelsRefresh')}${models.length ? ` (${models.length})` : ''}
               <//>
               ${modelsError
@@ -514,23 +437,6 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
               <${Fields}>
                 <${ModelPicker} ...${pickerProps} label=${t('profile.openrouter.model.default')}
                   value=${model} onChange=${setModel} modality="chat" allowCustom=${!isOpenRouter} />
-
-                <!-- A provider keeps no separate reasoning and execution models: on node 4.0.0 the fold goes. -->
-                ${!viaProviders && html`<${Stack}>
-                  <${Tab} tone="fold" on=${rolesOpen} expanded=${rolesOpen}
-                    onClick=${() => setRolesOpen(o => !o)}>${t('profile.openrouter.model.rolesSummary')}<//>
-                  ${rolesOpen && html`
-                    <${Fields}>
-                      <${ModelPicker} ...${pickerProps} label=${t('profile.openrouter.model.reasoning')}
-                        hint=${t('profile.openrouter.model.reasoning_hint')}
-                        value=${reasoningModel} onChange=${setReasoningModel}
-                        modality="chat" allowNone=${true} allowCustom=${!isOpenRouter} />
-                      <${ModelPicker} ...${pickerProps} label=${t('profile.openrouter.model.execution')}
-                        hint=${t('profile.openrouter.model.execution_hint')}
-                        value=${executionModel} onChange=${setExecutionModel}
-                        modality="chat" allowNone=${true} allowCustom=${!isOpenRouter} />
-                    <//>`}
-                <//>`}
 
                 <${ModelPicker} ...${pickerProps} label=${t('profile.openrouter.model.vision')}
                   hint=${t('profile.openrouter.model.vision_hint')}
@@ -568,11 +474,9 @@ export function OpenRouterSettings({ onSettingsChange, startOpen = false }) {
 
           <!-- ── 3. Parameters ───────────────────────────────── -->
           <${ParamsSection}
-            autoRetry=${autoRetry} setAutoRetry=${setAutoRetry}
-            maxRetries=${maxRetries} setMaxRetries=${setMaxRetries}
             temperature=${temperature} setTemperature=${setTemperature}
             topP=${topP} setTopP=${setTopP}
-            maxTokens=${maxTokens} setMaxTokens=${setMaxTokens} noRetry=${viaProviders}
+            maxTokens=${maxTokens} setMaxTokens=${setMaxTokens}
             saving=${savingParams} onSave=${saveParams} message=${paramsMsg} />
 
           <!-- ── 4. Budget ───────────────────────────────────── -->
@@ -642,21 +546,13 @@ function SttTestPanel({ sttModel, sttLanguage }) {
 /** Sampling parameters. Collapsed by default: most owners never touch them, and four rarely-used
  *  numeric fields sitting open is part of what pushed the save button off the screen before. */
 function ParamsSection({
-  autoRetry, setAutoRetry, maxRetries, setMaxRetries, temperature, setTemperature,
-  topP, setTopP, maxTokens, setMaxTokens, saving, onSave, message, noRetry = false,
+  temperature, setTemperature, topP, setTopP, maxTokens, setMaxTokens, saving, onSave, message,
 }) {
   const [open, setOpen] = useState(false);
-  // noRetry: on node 4.0.0 the panel works on a provider, which keeps no retry setting of its own.
   return html`
     <${FoldSection} num="" title=${t('profile.openrouter.section.params')} open=${open} onToggle=${() => setOpen(o => !o)}>
 
       <${Fields}>
-        ${!noRetry && html`<${Check} checked=${autoRetry} onChange=${setAutoRetry}>${t('profile.openrouter.autoRetry')}<//>`}
-
-        ${!noRetry && autoRetry && html`
-          <${TextField} type="number" size="short" label=${t('profile.openrouter.maxRetries')} help="ai.max_retries" min="1" max="10" value=${maxRetries}
-            onInput=${v => setMaxRetries(Math.min(10, Math.max(1, parseInt(v) || 1)))} />`}
-
         <${TextField} type="number" size="short" label=${t('profile.openrouter.temperature')}
           help="ai.temperature" min="0" max="2" step="0.1"
           placeholder=${t('profile.openrouter.paramDefault')} value=${temperature}

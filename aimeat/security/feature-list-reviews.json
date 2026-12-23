@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:c43028594b9177be8dbc79fd"
+      "digest": "sha256:af0057db759963a6bcbb9651"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-23",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:fa12fdc6e52bdfc6a1ce6942"
+      "digest": "sha256:05995a1b291ee1d7b49840ac"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-23",
@@ -1200,7 +1200,7 @@
       "aimeat/src/services/refinery/schedule-input.ts": "0bd52a64f9284078",
       "aimeat/src/services/refinery/scheduled-job.ts": "0edfa3c9bf212605",
       "aimeat/src/routes/unfurl.ts": "c44dfb0704c68d51",
-      "aimeat/src/services/message/broadcast.ts": "82723ccd28070c4f",
+      "aimeat/src/services/message/broadcast.ts": "5dfebe5e3ac408f3",
       "aimeat/src/tool-catalog/definitions/broadcast-summary.ts": "a95f488c0bf00ab2"
     },
     "13. Notifications, boards and live updates": {
@@ -1267,7 +1267,7 @@
       "aimeat/src/tool-catalog/definitions/companies.ts": "7e2309d94aaf279b",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
-      "aimeat/src/routes/companies.ts": "fccb666d821384f0",
+      "aimeat/src/routes/companies.ts": "6b9d4fb73a5626ee",
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2",

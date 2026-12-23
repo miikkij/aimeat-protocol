@@ -3,18 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The owner's AI connection (OpenRouter, LM Studio or a custom OpenAI-compatible
- *   address, with its key), and the one switch between the two ways a screen reaches it.
+ *   address, with its key), as every screen that shows it reads and writes it.
  *
- *   THE SWITCH. Node 4.0.0 removes GET/PUT/DELETE /v1/openrouter/settings, GET /v1/openrouter/models
- *   and POST /v1/openrouter/test (they answer 410 GONE), and an operator can switch them off before
- *   that (AIMEAT_AI_LEGACY_SETTINGS_ROUTES=false). legacyOr(legacyCall, providerCall) runs the legacy
- *   call; on a 410 it remembers, for this page load, that the node has no legacy routes, and runs the
- *   provider call, and every later legacyOr goes straight to the provider call. On a node where the
- *   legacy routes answer (3.x), every screen calls them exactly as it did before 2026-10-12, so the
- *   screens look and behave as they did. Every screen that calls a legacy route does it through this
- *   switch (test/unit/no-legacy-ai-settings-callers.test.ts checks that it does).
- *
- *   THE CONNECTION IS A PROVIDER. On the provider path the connection is one of the owner's providers,
+ *   THE CONNECTION IS A PROVIDER. It is one of the owner's providers,
  *   with the id `openrouter`, `lmstudio` or `custom` (services/ai/provider-store.ts migrates the old
  *   setting into one, with `migrated_from` in the view). connectionOf() picks it: the migrated one
  *   first, then one in use, then any. settingsOf() reads it back in the field names the old route
@@ -50,15 +41,15 @@
  *   A HELD KEY. After a change of address the node does not send the key saved for the old one: has_key is
  *   false and auth.key_held says why (services/ai/key-binding.ts). The key is still stored, so it counts
  *   as the connection's key here, a retired connection loses it too, and allowHeldKey() lets it be used.
- * @structure legacyOr · legacyGone · isGone · CONNECTION_IDS · connectionOf · settingsOf · followDraft ·
+ * @structure CONNECTION_IDS · connectionOf · settingsOf · followDraft ·
  *   readConnection · saveConnection · allowHeldKey · testConnection · removeConnection · saveConnectionCapabilities ·
  *   listModels · listingOf
  * @usage
- *   import { legacyOr, readConnection } from '/js/services/ai-connection.js';
- *   const settings = await legacyOr(
- *     async () => (await apiGet('/v1/openrouter/settings')).data,
- *     async () => (await readConnection()).settings);
+ *   import { readConnection } from '/js/services/ai-connection.js';
+ *   const { settings } = await readConnection();
  * @version-history
+ *   v2.0.0 — 2026-12-23 — legacyOr, legacyGone and isGone are gone: this file is served by the node it
+ *     talks to, so the removed settings routes could only answer it 410 (security review portion 31, D2).
  *   v1.2.0 — 2026-12-22 — A key held back after a change of address is known: settingsOf() answers it as
  *     keyHeld, allowHeldKey() allows it, and a retired connection an agent keeps a key for loses the
  *     owner's held key as well (security review portion 31). followDraft().
@@ -79,47 +70,6 @@
 import { apiGet, apiPut, apiPost, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { parseUrl } from '/js/parse-url.js';
-
-/* ── The switch ─────────────────────────────────────────────────────────────────────────────── */
-
-/**
- * True once a legacy route answered 410 GONE: the node has none of them. Kept for the tab's session
- * (sessionStorage is per origin, so per node), so a 4.x node is asked once per tab and not on every page
- * load, which logged a 410 on every profile load (WP10e B15). A 3.x node never answers 410, so it is
- * asked exactly as before.
- */
-const GONE_KEY = 'aimeat-ai-legacy-gone';
-let legacyRoutesGone = (() => {
-  try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(GONE_KEY) === '1'; }
-  catch (err) { swallowed('ai-connection: no session storage', err); return false; }
-})();
-
-/** Whether a failed request (js/api.js puts the status on the error) was a 410 GONE. */
-export const isGone = (err) => !!err && err.status === 410;
-
-/** Whether this page load found the legacy AI settings routes gone. */
-export const legacyGone = () => legacyRoutesGone;
-
-/**
- * Run `legacyCall`; when it fails with 410 GONE, remember that the node has no legacy routes and run
- * `providerCall` instead. Once remembered, `providerCall` runs straight away. Any other failure of
- * `legacyCall` is thrown as it was, so a screen's own error handling stays as it was.
- * @template T
- * @param {() => Promise<T>} legacyCall @param {() => Promise<T>} providerCall
- * @returns {Promise<T>}
- */
-export async function legacyOr(legacyCall, providerCall) {
-  if (!legacyRoutesGone) {
-    try {
-      return await legacyCall();
-    } catch (err) {
-      if (!isGone(err)) throw err;
-      legacyRoutesGone = true;
-      try { sessionStorage.setItem(GONE_KEY, '1'); } catch (e) { swallowed('ai-connection: no session storage', e); }
-    }
-  }
-  return providerCall();
-}
 
 /* ── The connection as a provider ───────────────────────────────────────────────────────────── */
 

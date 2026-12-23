@@ -17,6 +17,7 @@
  * @usage
  *   import { registerOperatorConfigTools } from './operator-config.js';
  * @version-history
+ *   2026-12-23 — aimeat_operator_ai_config passes app_allowlist (security review portion 31, decision D3).
  *   2026-12-15 — aimeat_operator_agent_configure calls services/agent/operator-configure.ts, its handler
  *     body moved out unchanged, which POST /v1/agents/:name/configure runs for the CLI and connector tool.
  *   2026-12-14 — aimeat_operator_ai_config calls services/ai/operator-ai-config.ts, moved out unchanged,
@@ -128,12 +129,12 @@ export function registerOperatorConfigTools(
             inputSchema: zodShapeFor('aimeat_operator_ai_config'),
             annotations: annotationsFor('aimeat_operator_ai_config'),
         },
-        async ({ daily_budget_usd, model, reasoning_model, execution_model, confirm_token }) => {
+        async ({ daily_budget_usd, model, reasoning_model, execution_model, app_allowlist, confirm_token }) => {
             if (!callerOwner) return err('Could not resolve the calling agent\'s owner');
             // services/ai/operator-ai-config.ts, which POST /v1/ai/config runs for the CLI and connector tool.
             const r = await operatorAiConfig({ storage, config }, {
                 agentGaii, ownerName: callerOwner, scopes: sessionScopes, principalView: caller().principalView,
-            }, { daily_budget_usd, model, reasoning_model, execution_model, confirm_token, pipeline: 'mcp.operator_ai_config' });
+            }, { daily_budget_usd, model, reasoning_model, execution_model, app_allowlist, confirm_token, pipeline: 'mcp.operator_ai_config' });
             return r.ok ? ok(r.data) : err(`${r.code}: ${r.message}`);
         },
     );

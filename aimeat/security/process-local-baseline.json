@@ -521,10 +521,6 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/routes/openrouter.ts :: map :: modelCache": {
-      "count": 1,
-      "reason": "DEBT"
-    },
     "src/routes/personal.ts :: let :: anchorQueue": {
       "count": 1,
       "reason": "DEBT"
@@ -1797,14 +1793,6 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/sync-health.ts :: let :: totalSyncAttempts": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/services/sync-health.ts :: let :: totalSyncFailures": {
-      "count": 1,
-      "reason": "DEBT"
-    },
     "src/services/sync-scheduler.ts :: let :: batchedPeerIds": {
       "count": 1,
       "reason": "DEBT"
@@ -1812,6 +1800,10 @@
     "src/services/sync-scheduler.ts :: let :: batchTimer": {
       "count": 1,
       "reason": "DEBT"
+    },
+    "src/services/sync-scheduler.ts :: map :: drains": {
+      "count": 1,
+      "reason": "The drain of the replication queue that runs in this process, so a second call waits for it instead of sending the same rows. Two processes that drain the same queue send one version twice, which the peer takes as one (2026-12-23)."
     },
     "src/services/sync-scheduler.ts :: map :: memoryDrainTimers": {
       "count": 1,

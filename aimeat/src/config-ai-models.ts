@@ -10,11 +10,13 @@
  *   ceiling, and everything here answers one question, which models the node itself offers. The
  *   fields are typed in config/types-ai.ts (AiCapabilityConfig), and the spread in loadConfig is
  *   where the compiler checks the two agree.
- * @structure aiModelDefaults() · AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN · aiLegacySettingsRoutesAllowed()
+ * @structure aiModelDefaults() · AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN
  * @usage
  *   import { aiModelDefaults } from './config-ai-models.js';
  *   const config = { ...aiModelDefaults(), ... };
  * @version-history
+ *   2026-12-23 — aiLegacySettingsRoutes (AIMEAT_AI_LEGACY_SETTINGS_ROUTES) is gone: since 4.0.0 no value
+ *     changed anything (security review portion 31, D2).
  *   2026-12-16 — aiPrivacyDemoNotice (AIMEAT_AI_PRIVACY_DEMO_NOTICE): a demonstration server says so on its privacy page.
  *   2026-11-07 — aiAllowedModels (AIMEAT_AI_ALLOWED_MODELS) and aiModelsLocked (AIMEAT_AI_MODELS_LOCKED):
  *     the operator's model rules for every AI call on the node (Jouni, 2026-11-07).
@@ -43,22 +45,14 @@
  *     the recommended-models setting of the System 2 plan.
  */
 import type { AiCapabilityConfig } from './config/types-ai.js';
-import { getSoftwareVersion, versionAtLeast } from './utils/version.js';
 
 /**
  * The release in which the AI settings routes from before providers (/v1/openrouter/settings,
- * /models, /test) are gone: from it they answer 410 whatever AIMEAT_AI_LEGACY_SETTINGS_ROUTES says
+ * /models, /test) were removed. Their addresses answer 410 and name this release and the successor
  * (routes/openrouter.ts legacyAiSettingsRoute). GET and POST /v1/ai/settings stay: the daily budget,
  * the per-app caps and the app allowlist have no successor under /v1/ai/providers.
  */
 export const AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN = '4.0.0';
-
-/** Whether the legacy AI settings routes still answer: the setting, and only before the removal. */
-export function aiLegacySettingsRoutesAllowed(
-  config: Pick<AiCapabilityConfig, 'aiLegacySettingsRoutes'>, version: string = getSoftwareVersion(),
-): boolean {
-  return config.aiLegacySettingsRoutes && !versionAtLeast(version, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
-}
 
 type AiModelSettings = Pick<AiCapabilityConfig,
   'openrouterInstanceKey' | 'chatFreeAllowanceUsd' | 'modelFreeFallback' | 'aiFreeModelLastResort'
@@ -68,7 +62,7 @@ type AiModelSettings = Pick<AiCapabilityConfig,
   | 'modelDefaultVision' | 'modelDefaultStt' | 'modelDefaultImage' | 'sttLanguageDefault'
   | 'modelDefaultTts' | 'modelDefaultEmbed' | 'ttsVoiceDefault'
   | 'aiRecommendedModels' | 'aiAllowedModels' | 'aiModelsLocked' | 'aiGenRules' | 'aiProviders' | 'aiBuiltinProviders' | 'aiProviderEgress'
-  | 'aiProviderTypes' | 'aiFixedBaseUrlOverrides' | 'aiLegacySettingsRoutes'
+  | 'aiProviderTypes' | 'aiFixedBaseUrlOverrides'
   | 'aiCatalogRefresh' | 'aiPriceOverrides' | 'aiCatalogSources'>;
 
 /** A non-negative amount from the environment, or `fallback` when it is missing or not a number. */
@@ -115,8 +109,6 @@ export function aiModelDefaults(): AiModelSettings {
     aiProviderEgress: process.env.AIMEAT_AI_PROVIDER_EGRESS ?? '',
     aiProviderTypes: process.env.AIMEAT_AI_PROVIDER_TYPES ?? '',
     aiFixedBaseUrlOverrides: process.env.AIMEAT_AI_FIXED_BASEURL_OVERRIDES ?? '',
-    aiLegacySettingsRoutes: process.env.AIMEAT_AI_LEGACY_SETTINGS_ROUTES !== 'false'
-      && !versionAtLeast(getSoftwareVersion(), AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN),
     aiCatalogRefresh: process.env.AIMEAT_AI_CATALOG_REFRESH === 'daily' || process.env.AIMEAT_AI_CATALOG_REFRESH === 'off'
       ? process.env.AIMEAT_AI_CATALOG_REFRESH : 'weekly',
     aiPriceOverrides: process.env.AIMEAT_AI_PRICE_OVERRIDES ?? '',

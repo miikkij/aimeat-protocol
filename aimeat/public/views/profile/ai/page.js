@@ -12,6 +12,8 @@
  *   secConsumers
  * @usage import { renderPage } from './ai/page.js';
  * @version-history
+ *   v1.47.0 -- 2026-12-23 -- The budget section shows which apps may use the AI, and changes it
+ *     (app-list.js; security review portion 31, decision D3).
  *   v1.46.1 -- 2026-12-22 -- The head and the strip say that the own key waits for the person while it is
  *     held; they said that everything runs on it. The sentences about a stored limit or app list that is
  *     not valid come from limit-problems.js, with a button where no field shows the value.
@@ -127,6 +129,7 @@ const creditWords = (usd) => {
 };
 
 import { heldWords } from './held-key.js';
+import { AllowedApps } from './app-list.js';
 import { LimitProblems } from './limit-problems.js';
 import { appRow } from './rows.js';
 import { secProviders, secRouting, secPolicy } from './providers.js';
@@ -424,6 +427,8 @@ function secBudget(ctx, num = '07', fold = null) {
       id="ai-budget" num=${num} title=${x('secBudget')} count=${x('secBudgetSub', { n: money(budget), today: money(spent) })}>
       <${Facts} rows=${[
         { key: 'budget', k: html`<${HelpLabel} term="ai.daily_budget" label=${x('dailyBudget')}>${x('dailyBudget')}<//>`, v: budgetValue },
+        { key: 'apps', k: html`<${HelpLabel} term="ai.app_allowlist" label=${x('appList.label')}>${x('appList.label')}<//>`,
+          v: html`<${AllowedApps} settings=${ctx.aiSettings} usedApps=${rows.map((a) => a.app)} onSaved=${ctx.loadUsage} />` },
         { k: x('monthLabel'), v: r && r.days ? x('monthBody', { cost: money(r.cost), calls: r.calls, tokens: compact(r.tokens), apps: r.apps.length, big: r.apps.filter((a) => a.cost >= 0.1).length }) : x('monthNone'), sub: x('monthSub') },
       ]} />
       <${LimitProblems} settings=${ctx.aiSettings} fields=${['app_quotas', 'app_allowlist']} onFixed=${ctx.loadUsage} />

@@ -25,6 +25,7 @@
  *   - entryMatches / pageRank / groupOfPath / domainOf / groupRank / partsOf
  * @usage import { DOMAINS, groupOfPath, partsOf } from './config-layout.js';
  * @version-history
+ *   2026-12-23 -- ai.legacy_settings_routes is gone with its setting (security review portion 31, D2).
  *   2026-12-19 -- Initial: DOMAINS, PAGE_GROUPS, pageRank, groupOfPath and domainOf moved here from
  *     config-tab.js; eleven headings in place of eight, the groups in a set order, START_HERE, and
  *     GROUP_PARTS (sections of one or two settings shown as parts of a neighbour, and the five
@@ -129,7 +130,7 @@ export const GROUP_PARTS = {
 
   // The five largest sections, each divided into parts.
   ai: [
-    { id: 'keys', paths: ['ai.instance_key*', 'ai.providers', 'ai.builtin_providers', 'ai.provider_types', 'ai.provider_egress', 'ai.provider_allowlist', 'ai.fixed_baseurl_overrides', 'ai.legacy_settings_routes'] },
+    { id: 'keys', paths: ['ai.instance_key*', 'ai.providers', 'ai.builtin_providers', 'ai.provider_types', 'ai.provider_egress', 'ai.provider_allowlist', 'ai.fixed_baseurl_overrides'] },
     { id: 'allowance', paths: ['ai.free_allowance_usd', 'ai.model_free_fallback', 'ai.node_key_*', 'ai.free_model_last_resort'] },
     { id: 'models', paths: ['ai.model_default_chat', 'ai.model_default_reasoning', 'ai.model_default_execution', 'ai.model_default_vision', 'ai.model_default_embed', 'ai.recommended_models', 'ai.allowed_models', 'ai.models_locked', 'ai.catalog_*', 'ai.price_overrides', 'ai.calibrator_enabled'] },
     { id: 'region', paths: ['ai.region_mode', 'ai.openrouter_region*'] },

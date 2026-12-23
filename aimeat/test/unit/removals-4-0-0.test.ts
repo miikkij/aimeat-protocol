@@ -19,6 +19,10 @@
  *   allowlist have no other REST route), and are tested to answer at 4.0.0.
  * @usage cd aimeat && pnpm exec vitest run test/unit/removals-4-0-0.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-23 — The code behind the legacy AI settings routes is deleted (decision
+ *     decision-security-review-portion-31-six-follow-up-changes-approved, D2): their 410 no longer reads
+ *     the version or a setting, so the case that ran them as 3.26.1 now expects the 410, and the setting
+ *     that kept them on is expected to be gone.
  *   v1.2.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.2.0 — 2026-10-13 — 3.26.1 refuses an owner signature from a key the node does not hold and issues
  *     no token; 4.0.0 refuses it as removed (4.0-testimuutokset.md §4 item 1).
@@ -52,7 +56,7 @@ import { authenticateUpgrade } from '../../src/auth/ws-upgrade.js';
 import { audienceRefusal, deliveryRefusal } from '../../src/services/signed-node-request.js';
 import { effectiveRelayClaim, parsePeerRelayClaim } from '../../src/services/relay-claim-policy.js';
 import { relayGate } from '../../src/middleware/relay-gate.js';
-import { legacyAiSettingsRoute, openrouterRouter } from '../../src/routes/openrouter.js';
+import { openrouterRouter } from '../../src/routes/openrouter.js';
 import { aiRouter } from '../../src/routes/ai.js';
 import { turnEntryFor } from '../../src/services/turn-credentials.js';
 import { saveWorkflow } from '../../src/services/workflow/store.js';
@@ -124,10 +128,9 @@ beforeAll(async () => {
     app.use(express.json());
     app.use(requestIdMiddleware());
     // The removals' own settings are ON throughout: a 4.0.0 refusal comes from the version alone.
-    const live: AimeatConfig = { ...config, ownerKeyLogin: true, wsQueryToken: true, federationRelayClaim: 'optional', aiLegacySettingsRoutes: true };
+    const live: AimeatConfig = { ...config, ownerKeyLogin: true, wsQueryToken: true, federationRelayClaim: 'optional' };
     app.use(relayGate(live, storage, new Map()));
     app.use(authRouter(live, storage));
-    app.get('/legacy-ai', legacyAiSettingsRoute(live), (_req, res) => { res.json({ ok: true }); });
     // The real AI routers, mounted as routes-loader-ai.ts mounts them.
     app.use(openrouterRouter(live, storage));
     app.use(aiRouter(live, storage));
@@ -303,15 +306,8 @@ describe('the optional relay claim (FED-10)', () => {
 });
 
 describe('the AI settings routes from before providers', () => {
-    it('4.0.0 answers 410 GONE although AIMEAT_AI_LEGACY_SETTINGS_ROUTES is on', async () => {
-        v.version = NEW;
-        const r = await get('/legacy-ai');
-        expect(r.status).toBe(410);
-        expect(r.body.error.code).toBe('GONE');
-    });
-
-    it('4.0.0 answers 410 GONE on each of the three /v1/openrouter routes', async () => {
-        v.version = NEW;
+    it.each([NEW, OLD])('answers 410 GONE on each of the three /v1/openrouter routes, whatever the version says (%s)', async (version) => {
+        v.version = version;
         const auth = { Authorization: `Bearer ${await ownerJwt()}` };
         const calls: Array<[string, string]> = [
             ['GET', '/v1/openrouter/settings'], ['PUT', '/v1/openrouter/settings'], ['DELETE', '/v1/openrouter/settings'],
@@ -319,9 +315,12 @@ describe('the AI settings routes from before providers', () => {
         ];
         for (const [method, path] of calls) {
             const res = await fetch(`${base}${path}`, { method, headers: { 'Content-Type': 'application/json', ...auth }, ...(method === 'GET' || method === 'DELETE' ? {} : { body: '{}' }) });
-            const body = await res.json() as { error?: { code?: string } };
+            const body = await res.json() as { error?: { code?: string; details?: { successor?: string } } };
             expect(res.status, `${method} ${path}`).toBe(410);
             expect(body.error?.code, `${method} ${path}`).toBe('GONE');
+            expect(body.error?.details?.successor, `${method} ${path}`).toBe('/v1/ai/providers');
+            expect(res.headers.get('x-aimeat-removed-in'), `${method} ${path}`).toBe('4.0.0');
+            expect(res.headers.get('link') ?? '', `${method} ${path}`).toContain('</v1/ai/providers>; rel="successor-version"');
         }
     });
 
@@ -348,14 +347,15 @@ describe('the AI settings routes from before providers', () => {
         expect(deprecatedCount('ai_legacy_settings_routes')).toBe(before);
     });
 
-    it('3.26.1 still answers, with the Deprecation headers, and counts the use', async () => {
-        v.version = OLD;
-        const before = deprecatedCount('ai_legacy_settings_routes');
-        const r = await get('/legacy-ai');
-        expect(r.status).toBe(200);
-        expect(r.headers.get('deprecation')).toBe('true');
-        expect(r.headers.get('link') ?? '').toContain('</v1/ai/providers>; rel="successor-version"');
-        expect(deprecatedCount('ai_legacy_settings_routes')).toBe(before + 1);
+    it('refuses a caller without a session before the 410', async () => {
+        v.version = NEW;
+        const r = await get('/v1/openrouter/settings');
+        expect(r.status).toBe(401);
+    });
+
+    it('has no setting that could keep them on', () => {
+        expect(CONFIG_FIELDS.filter(f => f.dotPath === 'ai.legacy_settings_routes')).toEqual([]);
+        expect(Object.keys(loadConfig().config)).not.toContain('aiLegacySettingsRoutes');
     });
 });
 
@@ -405,7 +405,6 @@ describe('a live config change cannot bring a removed form back (HTTP-08)', () =
         expect(row('federationRelayClaim').validate('optional')).toBe(true);
         expect(row('federationAudienceRequired').validate(false)).toBe(true);
         expect(row('wsQueryToken').validate(true)).toBe(true);
-        expect(row('aiLegacySettingsRoutes').validate(true)).toBe(true);
     });
 
     it('4.0.0 refuses them, and still takes the safe values', () => {
@@ -416,23 +415,21 @@ describe('a live config change cannot bring a removed form back (HTTP-08)', () =
         expect(row('federationAudienceRequired').validate(true)).toBe(true);
         expect(row('wsQueryToken').validate(true)).toBe(false);
         expect(row('wsQueryToken').validate(false)).toBe(true);
-        expect(row('aiLegacySettingsRoutes').validate(true)).toBe(false);
     });
 
     it('4.0.0 reads the environment that kept them on as off', () => {
-        const keys = ['AIMEAT_OWNER_KEY_LOGIN', 'AIMEAT_WS_QUERY_TOKEN', 'AIMEAT_AI_LEGACY_SETTINGS_ROUTES', 'AIMEAT_FEDERATION_RELAY_CLAIM'] as const;
+        const keys = ['AIMEAT_OWNER_KEY_LOGIN', 'AIMEAT_WS_QUERY_TOKEN', 'AIMEAT_FEDERATION_RELAY_CLAIM'] as const;
         const saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
         process.env.AIMEAT_OWNER_KEY_LOGIN = 'true';
         process.env.AIMEAT_WS_QUERY_TOKEN = 'true';
-        process.env.AIMEAT_AI_LEGACY_SETTINGS_ROUTES = 'true';
         process.env.AIMEAT_FEDERATION_RELAY_CLAIM = 'optional';
         try {
             v.version = NEW;
             const c = loadConfig().config;
-            expect([c.ownerKeyLogin, c.wsQueryToken, c.aiLegacySettingsRoutes, c.federationRelayClaim]).toEqual([false, false, false, 'required']);
+            expect([c.ownerKeyLogin, c.wsQueryToken, c.federationRelayClaim]).toEqual([false, false, 'required']);
             v.version = OLD;
             const o = loadConfig().config;
-            expect([o.ownerKeyLogin, o.wsQueryToken, o.aiLegacySettingsRoutes, o.federationRelayClaim]).toEqual([true, true, true, 'optional']);
+            expect([o.ownerKeyLogin, o.wsQueryToken, o.federationRelayClaim]).toEqual([true, true, 'optional']);
         } finally {
             for (const k of keys) {
                 if (saved[k] === undefined) delete process.env[k];

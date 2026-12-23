@@ -9,6 +9,8 @@
  * @structure operatorConfigTools — the two definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-23 — aimeat_operator_ai_config takes app_allowlist, and its description says that a budget
+ *     alone goes through POST /v1/ai/config too, as it has since 2026-12-15 (decision D3, portion 31).
  *   2026-12-22 — Both descriptions say what `refused` means (security review portion 31).
  *   2026-12-15 — aimeat_operator_agent_configure's description: the connector and the CLI propose then
  *     confirm through POST /v1/agents/:name/configure, as the node MCP tool does.
@@ -50,7 +52,7 @@ export const operatorConfigTools = [
     },
     {
         name: 'aimeat_operator_ai_config',
-        description: 'Inspect or change the owner\'s AI routing + daily budget with PROPOSE-THEN-CONFIRM. With no fields: returns the current safe view (daily_budget_usd, model, reasoning_model, execution_model). With fields but no confirm_token: applies NOTHING — returns current/proposed/diff + a single-use token (10 min) bound to exactly this change; show the diff to the owner. With the token: applies. If the owner changed one of these fields after the proposal, nothing is applied: the answer has refused (CHANGED_SINCE_PROPOSAL) and a new proposal. The API key is stored separately and can NEVER be read or changed through this tool. (Connector/CLI: model choices and the confirm token go through POST /v1/ai/config, the same propose-then-confirm; a daily budget alone applies directly through POST /v1/ai/settings. Both ask an agent memory:write-reserved and memory:write-as-owner.)',
+        description: 'Inspect or change the owner\'s AI routing, daily budget and the list of apps that may use their AI, with PROPOSE-THEN-CONFIRM. With no fields: returns the current safe view (daily_budget_usd, model, reasoning_model, execution_model, app_allowlist). With fields but no confirm_token: applies NOTHING — returns current/proposed/diff + a single-use token (10 min) bound to exactly this change; show the diff to the owner. With the token: applies. If the owner changed one of these fields after the proposal, nothing is applied: the answer has refused (CHANGED_SINCE_PROPOSAL) and a new proposal. The API key is stored separately and can NEVER be read or changed through this tool. When an app\'s AI call is refused with APP_NOT_ALLOWED, the owner keeps a list and the app is not on it: read app_allowlist here, and propose the whole list with the app added. (Connector/CLI: the same propose-then-confirm, through POST /v1/ai/config. It asks an agent memory:write-reserved and memory:write-as-owner.)',
         caller: 'agent',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Configure AI Routing & Budget (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -62,7 +64,14 @@ export const operatorConfigTools = [
             model: { type: 'string', description: 'Default model id.' },
             reasoning_model: { type: 'string', description: 'Model for modelRole "reasoning".' },
             execution_model: { type: 'string', description: 'Model for modelRole "execution".' },
-            confirm_token: { type: 'string', description: 'On the node\'s own MCP: the token from the propose step; omit it to propose and see the change first. The shell and the connector apply directly, because the REST routes take no token.' },
+            app_allowlist: {
+                type: 'array',
+                description: 'The apps that may use the owner\'s AI, as the whole new list. An app is its file name without .html ("notes"); another person\'s app is "<owner>/<app>" ("bob/notes"). null: no list, every app may use it (the default). An empty list: no app may. Read the current list first: a name you leave out is refused from then on.',
+                // The bounds of services/ai/app-limits.ts (APP_LIMIT_BOUNDS), which checks the list again;
+                // the catalog imports no service.
+                zod: z.array(z.string().min(1).max(300)).max(1000).nullable(),
+            },
+            confirm_token: { type: 'string', description: 'The token from the propose step; omit it to propose and see the change first.' },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

@@ -7,6 +7,7 @@ e2e-admin-acts-recorded
 e2e-app-domains-holder
 e2e-agent-capabilities
 e2e-agent-checkout-feeds
+e2e-agent-dm-new-agent
 e2e-agent-mandate
 e2e-agent-propose-mcp
 e2e-agent-reads-decided
@@ -14,6 +15,7 @@ e2e-agent-reads-own-rules
 e2e-agent-stop-all
 e2e-agent-v2-a2a
 e2e-agent-work-reads
+e2e-ai-app-list
 e2e-ai-gen-rules
 e2e-ai-image-references
 e2e-ai-input-reach
@@ -76,6 +78,7 @@ e2e-classification-defaults
 e2e-classification-packs
 e2e-closed-node-levels
 e2e-company-public
+e2e-company-smtp-host
 e2e-company-verification
 e2e-compliance-agreements
 e2e-compliance-assessments
@@ -85,6 +88,7 @@ e2e-compliance-report-mail
 e2e-compliance-usecase-patch
 e2e-content-defaults
 e2e-content-risk
+e2e-crew-model-write-check
 e2e-crew-runtime
 e2e-cross-owner-roster
 e2e-cultivar

@@ -7,6 +7,7 @@
  * @structure isJsonObject · isEmptyOrHttpUrl · oneOf · refusedFrom · relayClaimSetting · isBoolean ·
  *   REMOVAL_SWITCHES · readSwitch · numericRangeOf · withinStatedRange · acceptsWrite · rangeKindOf · listFromText · isStringList · asList · isContactList
  * @version-history
+ *   v1.5.1 — 2026-12-23 — REMOVAL_SWITCHES has no aiLegacySettingsRoutes; its setting is gone (security review portion 31, D2).
  *   v1.7.0 — 2026-12-23 — readSwitch(): the clear spellings of an on or off setting, one reading for every
  *     source that gives it as text (security review portion 45, F-ee597c8be2).
  *   v1.6.0 — 2026-12-23 — acceptsWrite(): whether a value may be written, asked by every write path; the
@@ -25,7 +26,6 @@
 import { getSoftwareVersion, versionAtLeast } from '../../utils/version.js';
 import { RELAY_CLAIM_OPTIONAL_REMOVED_IN, UNPROVEN_FORMAT_REMOVED_IN } from '../../config/federation.js';
 import { OWNER_KEY_LOGIN_REMOVED_IN, WS_QUERY_TOKEN_REMOVED_IN } from '../../config/security.js';
-import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../../config-ai-models.js';
 
 /** A JSON text whose value is an object. Anything else is simply not a valid value: the answer is the report. */
 export function isJsonObject(v: string): boolean {
@@ -54,8 +54,8 @@ export function oneOf(...values: string[]): { validate: (v: unknown) => boolean;
 /**
  * A live config change may not bring back what a release removed (Core 2026-11 HTTP-08): from
  * `release` on, the row refuses `refused`, the value that kept the old form alive. The environment
- * cannot either: the code path asks the version again (config/security.ts, config/federation.ts,
- * config-ai-models.ts). Before the release the row's own check decides.
+ * cannot either: the code path asks the version again (config/security.ts, config/federation.ts).
+ * Before the release the row's own check decides.
  */
 export function refusedFrom(release: string, refused: unknown, validate: (v: unknown) => boolean): (v: unknown) => boolean {
   return (v: unknown) => validate(v) && !(v === refused && versionAtLeast(getSoftwareVersion(), release));
@@ -77,8 +77,6 @@ export const REMOVAL_SWITCHES = {
   wsQueryToken: refusedFrom(WS_QUERY_TOKEN_REMOVED_IN, true, isBoolean),
   /** security.owner_key_login: `true` signed an owner in with the account key. */
   ownerKeyLogin: refusedFrom(OWNER_KEY_LOGIN_REMOVED_IN, true, isBoolean),
-  /** ai.legacy_settings_routes: `true` kept the AI settings routes from before providers. */
-  aiLegacySettingsRoutes: refusedFrom(AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN, true, isBoolean),
 } as const;
 
 const SWITCH_ON: ReadonlySet<string> = new Set(['true', '1', 'yes', 'on']);

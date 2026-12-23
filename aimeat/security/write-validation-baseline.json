@@ -609,7 +609,7 @@
     "PUT /v1/mcp-servers/:id/grants": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "PUT /v1/memory/cors/:key": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "PUT /v1/notifications/settings": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
-    "PUT /v1/openrouter/settings": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
+    "PUT /v1/openrouter/settings": "NO BODY (2026-12-23) — the route was removed in 4.0.0: its one handler answers 410 and reads no request body.",
     "PUT /v1/organisms/:id/workspace": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "PUT /v1/organisms/:id/workspace/sections/:space": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "PUT /v1/organisms/:id/workspace/share": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",

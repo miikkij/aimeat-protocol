@@ -24,6 +24,7 @@
  * @version-history
  *   2026-12-22 — /complete, /transcribe and /image refuse an app grant without storage:read a stored file it
  *     did not make itself, with 403 SCOPE_DENIED (services/ai/use-reach.ts; security review portion 33).
+ *   2026-12-23 — POST /v1/ai/config takes app_allowlist, the apps that may use the AI (decision D3, portion 31).
  *   2026-12-22 — GET /v1/ai/settings answers `version`, and POST takes it back as `if_version`: a save made
  *     from settings that changed meanwhile is 409 VERSION_CONFLICT (security review portion 31, round 6).
  *   2026-12-22 — POST /v1/ai/settings takes `repair`: what is not valid is taken out of the settings as
@@ -717,7 +718,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       res.json(success(config.nodeId, { saved: true, ...(repair ? { repaired } : {}) }));
     });
 
-  // ── POST /v1/ai/config ── the owner's AI budget and model choices, PROPOSE-THEN-CONFIRM:
+  // ── POST /v1/ai/config ── the owner's AI budget, model choices and app list, PROPOSE-THEN-CONFIRM:
   // services/ai/operator-ai-config.ts, the node MCP tool aimeat_operator_ai_config's function, with its
   // catalog schema and its word. With no fields it answers the current settings; with fields and no
   // confirm_token it changes nothing and answers the diff and a token bound to exactly that change;
@@ -727,11 +728,11 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
     requireAuth(), requireRole('agent'), requireScope('memory:write-reserved'), validateBody(AiConfigBody, config.nodeId),
     async (req: Request, res: Response) => {
       const who = callerOf(req, config.nodeId, storage);
-      const { daily_budget_usd, model, reasoning_model, execution_model, confirm_token } = req.body as z.infer<typeof AiConfigBody>;
+      const { daily_budget_usd, model, reasoning_model, execution_model, app_allowlist, confirm_token } = req.body as z.infer<typeof AiConfigBody>;
       const r = await operatorAiConfig({ storage, config }, {
         agentGaii: who.principal, ownerName: who.owner, scopes: [...who.scopes], principalView: who.principalView,
         inPerson: who.inPerson,
-      }, { daily_budget_usd, model, reasoning_model, execution_model, confirm_token, pipeline: 'rest.ai.config' });
+      }, { daily_budget_usd, model, reasoning_model, execution_model, app_allowlist, confirm_token, pipeline: 'rest.ai.config' });
       if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
       return res.json(success(config.nodeId, r.data));
     });

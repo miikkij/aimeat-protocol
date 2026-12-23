@@ -2,25 +2,23 @@
  * @file test/unit/ai-connection-legacy-switch.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The 410 switch of public/js/services/ai-connection.js, executed against a stubbed
- *   fetch through the real js/api.js. legacyOr(legacyCall, providerCall) must call the legacy route
- *   and nothing else on a node that answers it (3.x), take the provider call on a 410 GONE (node
- *   4.0.0, or the routes switched off), remember that for the page load so the next screen goes
- *   straight to the provider call, and throw any other failure of the legacy call unchanged.
- *   Each test loads the module afresh, because what it remembers is one page load.
+ * @description public/js/services/ai-connection.js, executed against a stubbed fetch through the real
+ *   js/api.js: the owner's connection is read, saved and removed through the provider routes, and the
+ *   settings routes node 4.0.0 removed are never asked. Each test loads the module afresh.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-connection-legacy-switch.test.ts
  * @version-history
+ *   v2.0.0 — 2026-12-23 — The switch between the removed routes and the provider routes is deleted
+ *     (decision decision-security-review-portion-31-six-follow-up-changes-approved, D2), so its cases are
+ *     replaced by one that says no removed route is asked.
  *   v1.0.0 — 2026-10-13 — Initial (the 4.0.0 sweep: 3.x calls the legacy routes, 4.0.0 the providers).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('/js/services/auth.js', () => ({ getSession: () => ({ jwt: 'owner-token' }) }));
 
-type Switch = typeof import('../../public/js/services/ai-connection.js');
-type Api = typeof import('../../public/js/api.js');
+type Connection = typeof import('../../public/js/services/ai-connection.js');
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const GONE = () => json(410, { ok: false, error: { code: 'GONE', message: 'This older way to change your AI settings is switched off on this server.' } });
 
 /** A node: what each path answers, and every path asked, in order. */
 function node(answers: Record<string, () => Response>) {
@@ -33,55 +31,28 @@ function node(answers: Record<string, () => Response>) {
     return asked;
 }
 
-let sw: Switch;
-let api: Api;
+let sw: Connection;
 beforeEach(async () => {
     vi.resetModules();
     sw = await import('../../public/js/services/ai-connection.js');
-    api = await import('../../public/js/api.js');
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-const legacySettings = () => api.apiGet('/v1/openrouter/settings').then((r: { data: { hasApiKey: boolean } }) => ({ from: 'legacy', hasApiKey: r.data.hasApiKey }));
-const providerSettings = () => api.apiGet('/v1/ai/providers').then(() => ({ from: 'providers' }));
-
-describe('legacyOr: the legacy route while it answers, the provider path on a 410', () => {
-    it('on a 3.x node the legacy route answers and the provider routes are never asked', async () => {
-        const asked = node({ '/v1/openrouter/settings': () => json(200, { ok: true, data: { hasApiKey: true } }) });
-        expect(await sw.legacyOr(legacySettings, providerSettings)).toEqual({ from: 'legacy', hasApiKey: true });
-        expect(await sw.legacyOr(legacySettings, providerSettings)).toEqual({ from: 'legacy', hasApiKey: true });
-        expect(asked).toEqual(['/v1/openrouter/settings', '/v1/openrouter/settings']);
-        expect(sw.legacyGone()).toBe(false);
+describe('the connection is read from the provider routes only', () => {
+    it('one read asks GET /v1/ai/providers and no removed route', async () => {
+        const asked = node({ '/v1/ai/providers': () => json(200, { ok: true, data: { providers: [{
+            id: 'openrouter', source: 'owner', type: 'openrouter', title: 'OpenRouter',
+            auth: { type: 'key', has_key: true }, capabilities: { text: { enabled: true, pool: true, model: 'openrouter/free' } }, health: {},
+        }] } }) });
+        const { settings } = await sw.readConnection();
+        expect(settings).toMatchObject({ provider: 'openrouter', hasApiKey: true, model: 'openrouter/free' });
+        expect(asked).toEqual(['/v1/ai/providers']);
     });
 
-    it('on a 410 GONE the provider call runs, and the next screen goes straight to it', async () => {
-        const asked = node({
-            '/v1/openrouter/settings': GONE,
-            '/v1/ai/providers': () => json(200, { ok: true, data: { providers: [] } }),
-        });
-        expect(await sw.legacyOr(legacySettings, providerSettings)).toEqual({ from: 'providers' });
-        expect(sw.legacyGone()).toBe(true);
-        expect(await sw.legacyOr(legacySettings, providerSettings)).toEqual({ from: 'providers' });
-        expect(asked).toEqual(['/v1/openrouter/settings', '/v1/ai/providers', '/v1/ai/providers']);
-    });
-
-    it('any other failure of the legacy call is thrown as it was, and the provider path is not taken', async () => {
-        const asked = node({ '/v1/openrouter/settings': () => json(403, { ok: false, error: { code: 'ACCESS_DENIED', message: 'No.' } }) });
-        await expect(sw.legacyOr(legacySettings, providerSettings)).rejects.toMatchObject({ status: 403, code: 'ACCESS_DENIED' });
-        expect(sw.legacyGone()).toBe(false);
-        expect(asked).toEqual(['/v1/openrouter/settings']);
-    });
-
-    it('a failure of the provider call after a 410 is thrown, and the node stays known as one without the routes', async () => {
-        node({ '/v1/openrouter/settings': GONE, '/v1/ai/providers': () => json(400, { ok: false, error: { code: 'INVALID_BODY', message: 'bad' } }) });
-        await expect(sw.legacyOr(legacySettings, providerSettings)).rejects.toMatchObject({ status: 400 });
-        expect(sw.legacyGone()).toBe(true);
-    });
-
-    it('isGone answers for a 410 only', () => {
-        expect(sw.isGone({ status: 410 })).toBe(true);
-        expect(sw.isGone({ status: 404 })).toBe(false);
-        expect(sw.isGone(null)).toBe(false);
+    it('a failed read is thrown as the node refused it', async () => {
+        const asked = node({ '/v1/ai/providers': () => json(403, { ok: false, error: { code: 'ACCESS_DENIED', message: 'No.' } }) });
+        await expect(sw.readConnection()).rejects.toMatchObject({ status: 403, code: 'ACCESS_DENIED' });
+        expect(asked).toEqual(['/v1/ai/providers']);
     });
 });
 

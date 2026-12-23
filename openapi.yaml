@@ -8911,7 +8911,9 @@ components:
                 It is the only field in the workflow engine that can upgrade a provenance record's
                 humanInvolvement to `editorial-control`, because it is the only place where a named
                 person reads the substance and can reject it. On an answer the reviewed content is
-                re-stamped with that person recorded as the reviewer. A step that merely asks
+                re-stamped with that person recorded as the reviewer, as long as the record still holds
+                the content it held when the question was asked; when it changed, the answer counts, the
+                record is not marked and the person is told. A step that merely asks
                 "publish now?" must NOT set it — clicking publish is not review, and a false
                 editorial-control claim is worse than none. A watchdog timeout default
                 (by "timeout-default") never upgrades anything: nobody read it on that path.
@@ -9076,7 +9078,11 @@ components:
             deliberately writes to the SAME keys every run and wants each run to overwrite. DESTRUCTIVE
             — discards the prior run's deliverables. Cleared once up front (not per-step) so parallel
             steps sharing an output namespace can't wipe each other's fresh output; pure external inputs
-            are kept. The non-destructive alternative is per-run keys via the built-in vars {run} (the
+            are kept. Each delete answers to a permission and goes to the bin: a key a step of this
+            workflow writes goes with the right to write it, and deleting any other key asks memory:delete
+            (and memory:write-as-owner from an agent or an ecosystem app), at the save and at the start;
+            a save or a start without them is refused 403 and names the missing words.
+            The non-destructive alternative is per-run keys via the built-in vars {run} (the
             run id) and {date} (the run date), always available to key templates without declaration,
             which keep history. Orthogonal to resume.
         parallel:
@@ -9631,13 +9637,18 @@ components:
                         at: { type: string, format: date-time }
                     child: { $ref: '#/components/schemas/WorkflowChildRef' }
               child: { $ref: '#/components/schemas/WorkflowChildRef' }
-              upperBoundUsd: { type: number, description: 'In a run whose cap is never passed (a paid loop or fan-out, a tree of sub-workflows): the most the next attempt of this ai step can cost while no price of it is known, held in its place. Its prompt and records at four characters a token plus its output limit, at the model''s price; absent when the model has no price or no output limit on this node, and then its first call goes alone.' }
+              upperBoundUsd: { type: number, description: 'In a run whose cap is never passed (a paid loop or fan-out, a tree of sub-workflows): the most the next attempt of this ai step can cost while no price of it is known, held in its place. Its prompt and records at one token a byte plus its output limit, at the price of the model the call uses; absent when the model has no price or no output limit on this node, and then its first call goes alone.' }
               boundTokens: { type: integer, description: 'The output tokens this step''s calls are sent with in such a run: the model''s own catalogue output limit, which cuts nothing it could write. Absent when the catalogue names none: such a call is sent with no output limit.' }
+              judged:
+                type: object
+                additionalProperties: { type: boolean }
+                description: 'What the node''s model said of this step''s `llm` checks, by a digest of the question and the record as it stood. The same question of an unchanged record is not asked again.'
               failure:
                 type: object
                 description: >-
                   Why the step failed, or why its last attempt failed when it runs again: a code
-                  (INPUT_MISSING, OUTPUT_MISSING, TASK_FAILED, TASK_DECLINED, TIMED_OUT, AGENT_OFFLINE,
+                  (INPUT_MISSING, KEY_NOT_BUILT (a check names a key this run's variables cannot complete),
+                  OUTPUT_MISSING, TASK_FAILED, TASK_DECLINED, TIMED_OUT, AGENT_OFFLINE,
                   AI_STEP_FAILED, EXTENSION_STEP_FAILED, DATAPACKAGE_STEP_FAILED, ECOSYSTEM_STEP_FAILED,
                   RESULT_NOT_WRITTEN, REFUSED, AGENT_MODEL_REQUIRED, JOIN_UNREACHABLE, LIST_TOO_LONG,
                   LIST_NOT_FOUND, LIST_NOT_ARRAY, LIST_ITEM_TOO_LARGE, BRANCH_KEY_REFUSED, for a sub-workflow step
@@ -9679,6 +9690,17 @@ components:
                       allowOther: { type: boolean }
                   askedAt: { type: string, format: date-time }
                   answeredAt: { type: string, format: date-time }
+                  reviews:
+                    type: object
+                    description: >-
+                      Set on a question that names `reviews_key`: the record it is about, its content as a
+                      sha256 when the question was asked (null when there was none; withheld from a caller that
+                      does not read as the owner), and `notMarked: changed` when the content was another one at
+                      the answer, so the record was not marked as reviewed.
+                    properties:
+                      key: { type: string }
+                      hash: { type: string, nullable: true }
+                      notMarked: { type: string, enum: [changed] }
                   loop: { type: string, description: 'Set on a loop''s limit question, put on the loop''s last step: the loop''s id. Answer accept, more (with the number in other) or stop.' }
                   noProgress: { type: boolean, description: 'Set with `loop` when the workflow says on_no_progress ask and a round of a loop that spends AI produced the same output as the round before in every paid step. Answer continue or stop.' }
                   cost:
@@ -27312,7 +27334,8 @@ paths:
         { given_for, sends_to, own, agents, message } is there while a saved key is not sent, because the
         provider's address changed after the key was saved: the owner sets the key again or confirms the
         new address (PUT /v1/ai/providers/{id}/key). `given_for` is empty when nothing says for which
-        address the key was saved. On a provider of the node it is about the keys the owner's agents have
+        address the key was saved, as for a key whose provider had no address when the node bound its
+        stored keys to their addresses. On a provider of the node it is about the keys the owner's agents have
         for it. An app gets it for the owner's own key only, with `agents` empty: it never learns the
         names of the owner's agents. A provider migrated
         from the settings of before says `migrated_from`; one that cannot be used as it is says
@@ -43763,9 +43786,10 @@ paths:
   /v1/ai/config:
     post:
       operationId: aiConfigProposeConfirm
-      summary: Propose, then confirm, a change to the owner's AI budget and model choices
+      summary: Propose, then confirm, a change to the owner's AI budget, model choices and app list
       description: >
-        With no fields: the current daily_budget_usd, model, reasoning_model and execution_model, and the
+        With no fields: the current daily_budget_usd, model, reasoning_model, execution_model and
+        app_allowlist (the apps that may use the owner's AI, null when the owner keeps no list), and the
         node's recommended models. With fields and no confirm_token: nothing changes; the answer is the
         current values, the proposal, the diff and a single-use confirm_token (10 minutes) bound to exactly
         this change, to show the owner. With the same fields and the token: the change is applied to the
@@ -43783,6 +43807,7 @@ paths:
           model: { type: string },
           reasoning_model: { type: string },
           execution_model: { type: string },
+          app_allowlist: { type: [array, 'null'], maxItems: 1000, items: { type: string, minLength: 1, maxLength: 300 }, description: "The whole new list of apps that may use the owner's AI. null: no list, every app may. An empty list: no app may." },
           confirm_token: { type: string } } } } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -84559,411 +84584,89 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
-  # ── Generator ───────────────────────────────────────────────
+  # ── The AI settings routes from before providers (removed in 4.0.0) ──
   /v1/openrouter/settings:
     put:
       operationId: saveOpenRouterSettings
       deprecated: true
-      summary: Save OpenRouter API key and preferences
-      description: Save API key and preferences for OpenRouter integration. Owner-only.
+      summary: Removed in 4.0.0. Use /v1/ai/providers/{id}
+      description: >
+        Removed in node 4.0.0. It answers 410 GONE and changes nothing; no setting brings it back. A
+        provider and its models are saved with `PUT /v1/ai/providers/{id}`, its key with
+        `PUT /v1/ai/providers/{id}/key`. The 410 names `/v1/ai/providers` in `error.details.successor`
+        and in the `Link` header.
       tags: [OpenRouter]
       security:
         - BearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                apiKey:
-                  type: string
-                  description: OpenRouter API key
-                model:
-                  type: string
-                  description: |
-                    The model the owner chose (e.g. openai/gpt-4o). Omitted on a save, the node's
-                    default chat model applies to the owner's own key until one is chosen; '' or
-                    null clears the choice. A free model answers only when chosen here, or when the
-                    owner's key has no credit left (the provider answers 402), in which case a text
-                    call that named no model is retried once on the free router.
-                visionModel:
-                  type: string
-                  nullable: true
-                  description: >
-                    Vision-capable model (e.g. qwen-2.5-VL) used for requests with image inputs
-                    (the Secretary's doc/image intake). null/'' clears it. When unset, image requests
-                    fall back to the default model (which may be text-only).
-                sttModel:
-                  type: string
-                  nullable: true
-                  description: >
-                    Transcription model (e.g. openai/whisper-large-v3) used by POST /v1/ai/transcribe
-                    and voice messages. null/'' turns transcription OFF — there is deliberately no
-                    fallback to the default model, which is a text model and would only produce an
-                    opaque provider error. Discover candidates via
-                    GET /v1/openrouter/models?modality=transcription.
-                sttLanguage:
-                  type: string
-                  nullable: true
-                  description: >
-                    ISO-639-1 hint for transcription (e.g. "fi"). null/'' = auto-detect, which is the
-                    right choice for mixed-language speech.
-                reasoningModel:
-                  type: string
-                  nullable: true
-                  description: Model used when a caller asks for the `reasoning` role.
-                executionModel:
-                  type: string
-                  nullable: true
-                  description: Model used when a caller asks for the `execution` role.
-                temperature:
-                  type: number
-                  nullable: true
-                  description: Default sampling temperature (0-2). null clears it.
-                top_p:
-                  type: number
-                  nullable: true
-                  description: Default nucleus sampling (0-1). null clears it.
-                max_tokens:
-                  type: integer
-                  nullable: true
-                  description: Default output ceiling. null clears it.
-                autoRetry:
-                  type: boolean
-                  description: >-
-                    Whether an answer that came back with no content is asked again before the call
-                    fails. Off = one attempt.
-                maxRetries:
-                  type: integer
-                  description: How many times such an answer is asked again (1 to 10).
-                reasoning:
-                  type: object
-                  nullable: true
-                  description: >-
-                    OpenRouter's reasoning parameter, stored and sent to the provider as given on
-                    every completion that does not set its own. `enabled: false` turns a reasoning
-                    model's hidden thinking off, which is the fix for a model that spends its token
-                    cap thinking and answers with nothing. null clears it.
-                  properties:
-                    enabled: { type: boolean }
-                    effort: { type: string, enum: [low, medium, high] }
-                    max_tokens: { type: integer, minimum: 1 }
-                    exclude: { type: boolean }
-                provider:
-                  type: string
-                  enum: [openrouter, lmstudio, custom]
-                  description: AI provider type
-                baseUrl:
-                  type: string
-                  format: uri
-                  description: Custom API base URL (required for custom provider, optional for lmstudio)
       responses:
-        '200':
-          description: Settings saved
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          saved: { type: boolean }
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '503':
-          description: Encryption not configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AimeatError' }
 
     get:
       operationId: getOpenRouterSettings
       deprecated: true
-      summary: Get OpenRouter settings (API key not returned)
-      description: Get current OpenRouter settings. The API key is never returned for security. Owner-only.
+      summary: Removed in 4.0.0. Use GET /v1/ai/providers
+      description: >
+        Removed in node 4.0.0. It answers 410 GONE; no setting brings it back. The providers, their
+        models and whether each has a key are in `GET /v1/ai/providers`; the voice recorder's limit is
+        `limits` in `GET /v1/ai/settings`.
       tags: [OpenRouter]
       security:
         - BearerAuth: []
       responses:
-        '200':
-          description: Current settings
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          hasApiKey:
-                            type: boolean
-                            description: Whether an API key has been saved
-                          model:
-                            type: string
-                            nullable: true
-                            description: Currently configured default model
-                          reasoningModel: { type: string, nullable: true }
-                          executionModel: { type: string, nullable: true }
-                          visionModel:
-                            type: string
-                            nullable: true
-                            description: Vision-capable model for image inputs
-                          sttModel:
-                            type: string
-                            nullable: true
-                            description: Transcription model; null = transcription is off
-                          sttLanguage:
-                            type: string
-                            nullable: true
-                            description: ISO-639-1 transcription hint; null = auto-detect
-                          autoRetry:
-                            type: boolean
-                            description: Whether auto-retry is enabled
-                          maxRetries:
-                            type: integer
-                            description: Maximum retry count
-                          provider:
-                            type: string
-                            enum: [openrouter, lmstudio, custom]
-                            default: openrouter
-                            description: AI provider type
-                          baseUrl:
-                            type: string
-                            format: uri
-                            description: Custom API base URL
-                          temperature: { type: number, nullable: true }
-                          top_p: { type: number, nullable: true }
-                          max_tokens: { type: integer, nullable: true }
-                          reasoning:
-                            type: object
-                            nullable: true
-                            description: OpenRouter's reasoning parameter as stored; null = nothing is sent.
-                          limits:
-                            type: object
-                            description: >
-                              Node-level ceilings served alongside the settings they limit,
-                              so a browser recorder stops at THIS node's number instead of one
-                              compiled into the page.
-                            properties:
-                              voice_msg_max_seconds:
-                                type: integer
-                                description: Hard cap on one browser voice recording
-                              stt_max_mb:
-                                type: integer
-                                description: Largest audio file accepted for transcription
-                              stt_max_seconds:
-                                type: integer
-                                description: Duration guideline (warned about after the fact, never withheld)
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '503':
-          description: Encryption not configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AimeatError' }
 
     delete:
       operationId: deleteOpenRouterSettings
       deprecated: true
-      summary: Remove OpenRouter API key and settings
-      description: Permanently removes the stored API key and all OpenRouter settings. Owner-only.
+      summary: Removed in 4.0.0. Use DELETE /v1/ai/providers/{id}/key
+      description: >
+        Removed in node 4.0.0. It answers 410 GONE and removes nothing; no setting brings it back. A
+        key is removed with `DELETE /v1/ai/providers/{id}/key`.
       tags: [OpenRouter]
       security:
         - BearerAuth: []
       responses:
-        '200':
-          description: Settings deleted
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          deleted: { type: boolean }
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AimeatError' }
 
   /v1/openrouter/models:
     get:
       operationId: listOpenRouterModels
       deprecated: true
-      summary: List available OpenRouter models
+      summary: Removed in 4.0.0. Use GET /v1/ai/models
       description: >
-        Fetches available models from the configured provider using the stored API key. Owner-only.
-
-
-        `modality` selects which catalogue. This is not a client-side filter behind a parameter:
-        OpenRouter's default `/models` listing contains NO transcription or speech models (measured
-        2026-08-01 — 336 models, zero whisper), so `chat` and `transcription` are genuinely different
-        listings and an STT model cannot be discovered without asking for its modality. Non-OpenRouter
-        OpenAI-compatible providers ignore the parameter and return their whole catalogue.
+        Removed in node 4.0.0. It answers 410 GONE; no setting brings it back. The models a provider
+        offers are in `GET /v1/ai/models`.
       tags: [OpenRouter]
       security:
         - BearerAuth: []
-      parameters:
-        - name: modality
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [chat, transcription, speech]
-            default: chat
-          description: Which slice of the provider's catalogue to list.
       responses:
-        '200':
-          description: List of available models
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          models:
-                            type: array
-                            items:
-                              type: object
-                              properties:
-                                id:
-                                  type: string
-                                  description: Model identifier (e.g. openai/gpt-4o)
-                                name:
-                                  type: string
-                                  description: Human-readable model name
-                                description:
-                                  type: string
-                                  description: Model description
-                                context_length:
-                                  type: integer
-                                  description: Maximum context window in tokens
-                                input_modalities:
-                                  type: array
-                                  items: { type: string }
-                                  description: >
-                                    What the model ACCEPTS (text, image, audio, file), straight from
-                                    the provider. A picker filters on this rather than guessing from
-                                    the name — 180 of 336 catalogue models read images and no naming
-                                    convention identifies them.
-                                output_modalities:
-                                  type: array
-                                  items: { type: string }
-                                  description: What the model PRODUCES (text, transcription, speech, image).
-                                pricing:
-                                  type: object
-                                  description: >
-                                    Provider-reported pricing. For CHAT models `prompt`/`completion`
-                                    are consistently per token. For AUDIO models the unit is NOT
-                                    self-describing and varies by upstream provider — the same
-                                    openai/whisper-large-v3 reports 0.0015 on Together and 0.111 on
-                                    Groq (per minute vs per hour) — so a derived "$/min" label would
-                                    be wrong for whole providers. The trustworthy price for a
-                                    transcription is `usage.cost_usd` on the actual response.
-                                  properties:
-                                    prompt:
-                                      type: string
-                                      description: Cost per prompt token (chat) / provider-native unit (audio)
-                                    completion:
-                                      type: string
-                                      description: Cost per completion token
-                          modality:
-                            type: string
-                            enum: [chat, transcription, speech]
-                            description: Which catalogue these models came from (echoes the request).
-        '400':
-          description: No API key configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
-        '422':
-          $ref: '#/components/responses/ProviderRefused'
-        '424':
-          $ref: '#/components/responses/ProviderKeyRefused'
-        '502':
-          description: OPENROUTER_ERROR - the provider failed (HTTP 5xx or no answer); details.provider_status names its status.
-        '503':
-          description: Encryption not configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AimeatError' }
 
   /v1/openrouter/test:
     post:
       operationId: testOpenRouterKey
       deprecated: true
-      summary: Test OpenRouter API key validity
+      summary: Removed in 4.0.0. Use POST /v1/ai/providers/{id}/test
       description: >
-        Sends a minimal test completion to verify the stored API key works. Owner-only. This is a
-        real, billable completion: it runs on the shared completion path, counts towards the owner's
-        daily AI budget (app id `openrouter:test`) and is refused with 402 once that budget is spent.
+        Removed in node 4.0.0. It answers 410 GONE and calls no provider; no setting brings it back. A
+        provider is tested with `POST /v1/ai/providers/{id}/test`.
       tags: [OpenRouter]
       security:
         - BearerAuth: []
       responses:
-        '200':
-          description: API key is valid
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          ok:
-                            type: boolean
-                          model:
-                            type: string
-                            description: Model used for the test request
-        '400':
-          description: No API key configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
-        '402':
-          description: The owner's daily AI budget is spent
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
-        '403':
-          description: The configured provider host is not in this node's allowlist
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
-        '422':
-          $ref: '#/components/responses/ProviderRefused'
-        '424':
-          $ref: '#/components/responses/ProviderKeyRefused'
-        '500':
-          description: INTERNAL_ERROR - the node failed while handling the test.
-        '503':
-          description: Encryption not configured
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/AimeatError' }
 
+  # ── Generator ───────────────────────────────────────────────
   /v1/openrouter/complete:
     post:
       operationId: openRouterComplete
@@ -86888,9 +86591,11 @@ paths:
         `engine`) and in whose name, the model and provider, the AI provenance record, the SHA-256
         fingerprint of a step's output when it was accepted, and the hash chain. `chain` is computed
         again over every stored event: `ok: false` names the first event (`broken_at`) whose hash,
-        previous hash or number does not match. Read by the same rules as GET /v1/workflows/{id}/runs/{runId};
+        previous hash or number does not match, and with `missing: end` the first event that is gone from the
+        log's end (the run keeps how far its log was written). Read by the same rules as GET /v1/workflows/{id}/runs/{runId};
         a caller that does not read the owner's records as the owner gets the events without the text
-        they copied out of the work, and with `output_hash` reading `withheld`. A run that retention folded while its workflow keeps its log
+        they copied out of the work, and with `output_hash` reading `withheld`; `hash` and `prev_hash` read
+        `withheld` too from the first such event on, because they are made of what is withheld. A run that retention folded while its workflow keeps its log
         (`log_retention_days`) is still answered until then, with `run.log_kept_until`.
       tags: [Workflows]
       security:
@@ -86942,6 +86647,7 @@ paths:
                             properties:
                               ok: { type: boolean }
                               broken_at: { type: integer, nullable: true }
+                              missing: { type: string, enum: [end], description: 'Set when the stored events verify and the events from broken_at on are gone.' }
                           page:
                             type: object
                             properties:
@@ -89891,7 +89597,10 @@ paths:
         see them via the owner-only inbox. This returns messages where recipientGhii is the calling agent.
         Requires an external principal (agent/eco/app) with the messages:read scope. A stopped agent's
         own inbox ends at the moment it was stopped and says `agent_stopped: true`: what arrived since
-        waits until it is started (stop rule point 9); the owner's reads are unchanged.
+        waits until it is started (stop rule point 9); the owner's reads are unchanged. An agent that
+        has the name of a removed agent gets the 1:1 messages that arrived since it was created, and not
+        the removed agent's; those stay in the owner's mailbox. A new sign-in, key or device approval of
+        the same agent changes nothing.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -89930,6 +89639,9 @@ paths:
     get:
       operationId: getAgentDmThread
       summary: Full DM thread as the calling agent sees it (sent + received)
+      description: >-
+        A 1:1 thread holds the messages that arrived since the calling agent was created. The ones of a
+        removed agent of the same name are left out; the owner reads them.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -112436,7 +112148,7 @@ paths:
       operationId: setCompanySmtp
       tags: [Companies]
       summary: Store the company's own sending identity
-      description: "Outbound messages sent with this company_id then leave through this server instead of the node's shared sender. The password is stored as AES-256-GCM ciphertext; a node without AIMEAT_ENCRYPTION_KEY REFUSES the write (503 NO_ENCRYPTION_KEY) rather than storing it in the clear. Omitting password on an update keeps the stored one. A host at an address outside the public internet (loopback, private, link-local or reserved) is refused with 400 SMTP_HOST_NOT_ALLOWED unless the operator lists the host, the address or its network in email.company_smtp_private_hosts (AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS); loopback is allowed on a node in local mode. A host name that does not resolve is accepted, and the same check runs again before each send, which connects to the checked address. A failed send reports the failure in fixed words by its code, never with the mail server's own reply text. With auth_method entra there is no mailbox password: an Entra ID app registration (entra_tenant_id, entra_client_id, client_secret) gets an app-only token for Exchange Online (scope https://outlook.office365.com/.default, from the node's email.entra_authority) and the server signs in with XOAUTH2 as the mailbox in username (the from address when empty). Changing auth_method drops the stored secret unless a new one comes with it; switching to entra without client_secret is 400 INVALID_SMTP. A password with auth_method entra, or client_secret without it, is refused. A refused token request fails the send in fixed words with its ENTRA_* code."
+      description: "Outbound messages sent with this company_id then leave through this server instead of the node's shared sender. The password is stored as AES-256-GCM ciphertext; a node without AIMEAT_ENCRYPTION_KEY REFUSES the write (503 NO_ENCRYPTION_KEY) rather than storing it in the clear. Omitting password on an update keeps the stored one while the host and the sign-in method stay the same. When the host changes, the stored password is not kept: the settings are saved without one, and the answer has password_needed true and a note that says which server's password to give; send host and password together to change both in one save. With auth_method entra a new host without client_secret is 400 INVALID_SMTP and nothing changes. A host at an address outside the public internet (loopback, private, link-local or reserved) is refused with 400 SMTP_HOST_NOT_ALLOWED unless the operator lists the host, the address or its network in email.company_smtp_private_hosts (AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS); loopback is allowed on a node in local mode. A host name that does not resolve is accepted, and the same check runs again before each send, which connects to the checked address. A failed send reports the failure in fixed words by its code, never with the mail server's own reply text. With auth_method entra there is no mailbox password: an Entra ID app registration (entra_tenant_id, entra_client_id, client_secret) gets an app-only token for Exchange Online (scope https://outlook.office365.com/.default, from the node's email.entra_authority) and the server signs in with XOAUTH2 as the mailbox in username (the from address when empty). Changing auth_method drops the stored secret unless a new one comes with it; switching to entra without client_secret is 400 INVALID_SMTP. A password with auth_method entra, or client_secret without it, is refused. A refused token request fails the send in fixed words with its ENTRA_* code."
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:
@@ -112451,11 +112163,11 @@ paths:
                 port: { type: integer, minimum: 1, maximum: 65535, default: 587 }
                 secure: { type: boolean, description: 'TLS on connect; defaults to true for port 465' }
                 username: { type: string, nullable: true, description: 'With auth_method entra, the mailbox the token signs in as.' }
-                password: { type: string, nullable: true, description: 'Write-only. Omit to keep the stored password. A password sent without auth_method means the password sign-in.' }
+                password: { type: string, nullable: true, description: 'Write-only. Omit to keep the stored password, which stays only for the same host. A password sent without auth_method means the password sign-in.' }
                 auth_method: { type: string, enum: [password, entra], description: 'How the server signs in. Omit on an update to keep the stored method; password on a new identity.' }
                 entra_tenant_id: { type: string, nullable: true, maxLength: 253, description: 'auth_method entra: the directory (tenant) id or a domain of the tenant; not common or organizations.' }
                 entra_client_id: { type: string, nullable: true, maxLength: 64, description: 'auth_method entra: the application (client) id, a GUID.' }
-                client_secret: { type: string, nullable: true, maxLength: 400, description: 'Write-only, auth_method entra: the app registration''s client secret, stored encrypted. Omit to keep the stored one.' }
+                client_secret: { type: string, nullable: true, maxLength: 400, description: 'Write-only, auth_method entra: the app registration''s client secret, stored encrypted. Omit to keep the stored one, which stays only for the same host.' }
                 from_address: { type: string, format: email }
                 from_name: { type: string, nullable: true }
                 reply_to: { type: string, format: email, nullable: true }

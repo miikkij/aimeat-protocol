@@ -9,6 +9,8 @@
  * @structure listOffers / getAgentOffers / publishOffers · ask(agentEntry, offer, inputs) · buildAskPrompt
  * @usage import * as offers from '/js/services/offers.js';
  * @version-history
+ *   v1.3.1 -- 2026-12-23 -- aiAvailable() asks GET /v1/ai/available only; the removed settings route is no
+ *     longer asked first (security review portion 31, D2).
  *   v1.3.0 -- 2026-12-12 -- setOfferBilling takes buyersWithoutAccount and perBuyerDailyLimit.
  *   v1.2.3 -- 2026-11-27 -- ask() on a schedule-born offer answers the run's `outcome`, so the page says a
  *     run that did not happen (busy, stopped, limited, error) instead of "triggered".
@@ -38,7 +40,6 @@ import { api, apiGet, apiPost, apiPut } from '/js/api.js';
 import { copyToClipboard } from '/js/utils.js';
 import { createTask, rateTask } from '/js/services/agent-tasks.js';
 import { swallowed } from '/js/swallowed.js';
-import { legacyOr } from '/js/services/ai-connection.js';
 
 /** The goal-first feed: every agent's offers + mode/availability. */
 export async function listOffers() {
@@ -103,19 +104,13 @@ export async function listOfferRuns({ agent, offerId, limit = 5 }) {
 // keystroke. When nothing fits, it returns noMatch + a one-line brief for crew-forge (close the loop).
 
 /**
- * True when the owner has an OpenRouter key configured (GET /v1/openrouter/settings), or, on a node
- * without that route (410, node 4.0.0), when the node can run an AI call for the owner now (GET
- * /v1/ai/available). Gates the "find by need" button.
+ * True when the node can run an AI call for the owner now (GET /v1/ai/available). Gates the "find by
+ * need" button.
  */
 export async function aiAvailable() {
   try {
-    return await legacyOr(async () => {
-      const r = await apiGet('/v1/openrouter/settings');
-      return !!(r?.ok && r.data && (r.data.hasApiKey || r.data.has_api_key));
-    }, async () => {
-      const r = await apiGet('/v1/ai/available');
-      return !!(r?.ok && r.data && r.data.available === true);
-    });
+    const r = await apiGet('/v1/ai/available');
+    return !!(r?.ok && r.data && r.data.available === true);
   } catch (err) { swallowed('offers: aiAvailable', err); return false; }
 }
 

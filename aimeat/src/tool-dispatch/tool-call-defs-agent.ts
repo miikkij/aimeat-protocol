@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 -- aimeat_operator_ai_config forwards app_allowlist, null included (security review portion 31, D3).
  *   2026-12-15 -- aimeat_operator_agent_configure proposes then confirms through POST /v1/agents/:name/configure,
  *     the node MCP tool's function; it applied each field at once (the developer's decision of 2026-12-15).
  *   2026-12-15 -- aimeat_operator_ai_config sends every call to POST /v1/ai/config, so a budget alone is
@@ -850,6 +851,8 @@ export const agentTools: ConnectCliToolDefinition[] = [
             for (const k of ['model', 'reasoning_model', 'execution_model', 'confirm_token']) {
                 const v = optionalString(input, k); if (v !== undefined) body[k] = v;
             }
+            // null is an answer of its own here (no list, every app may), and the route checks the list.
+            if (input.app_allowlist !== undefined) body.app_allowlist = input.app_allowlist;
             return client.post('/v1/ai/config', body);
         },
     },

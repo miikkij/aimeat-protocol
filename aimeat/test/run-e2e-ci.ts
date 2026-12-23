@@ -45,6 +45,8 @@
  *   2026-12-22 -- Add e2e-realtime-room-rules.ts: a room's fields, closing and peers, and an open stream's rights (security review portion 32).
  *   2026-12-22 -- Add e2e-board-bounds.ts and e2e-board-readers.ts: what a board holds, who reads and keeps it (security review portion 32).
  *   2026-12-22 -- Add e2e-notice-permissions.ts: what a notice shows, closes and costs (security review portion 32).
+ *   2026-12-23 -- Add e2e-ai-app-list.ts, e2e-company-smtp-host.ts, e2e-crew-model-write-check.ts and
+ *     e2e-agent-dm-new-agent.ts (security review portion 31).
  *   2026-12-22 -- Add e2e-ai-key-hosts.ts: where a stored AI key goes, a removed agent's key, a late proposal.
  *   2026-12-21 -- Add e2e-operator-anchor.ts: the operator makes a person's anchor and moves their agent onto a key (port 28993).
  *   2026-12-21 -- Add e2e-extension-script-paths.ts: one manifest through both install routes, a named refusal's status.
@@ -1055,6 +1057,8 @@ const ALL_SUITES = [
     'test/e2e-app-version-retention.ts',
     // A company's own mail server signed in with an Entra app registration (2026-12-20).
     'test/e2e-company-smtp-entra.ts',
+    // The password of a company's mail server is not kept for another host (2026-12-23).
+    'test/e2e-company-smtp-host.ts',
     // One manifest through both extension install routes, and a named refusal's status (2026-12-21).
     'test/e2e-extension-script-paths.ts',
     // The acceptance criteria inside the design spec, held at publish on the finest level (2026-11-26).
@@ -1346,6 +1350,8 @@ const ALL_SUITES = [
     // Whether a crew runtime runs an agent: the list, the Crew tab's read and the crew calls, on a
     // computer that says crew_def, one that says nothing, and none. Opens real tunnels.
     'test/e2e-crew-runtime.ts',
+    // An agent's model choice written through a memory path passes the crew route's check (2026-12-23).
+    'test/e2e-crew-model-write-check.ts',
     // A move ends the agent's open MCP stream, and the key the connector made connects again
     // (coherence C4). Opens real tunnels.
     'test/e2e-agent-connector-move-stream.ts',
@@ -1825,6 +1831,8 @@ const ALL_SUITES = [
     // Where a stored AI key goes after its provider's address changes, a removed agent's key, and a
     // proposal older than the owner's own change: two stub providers, one per address.
     'test/e2e-ai-key-hosts.ts',
+    // The apps that may use the owner's AI, changed by an agent over REST, MCP and the CLI (2026-12-23).
+    'test/e2e-ai-app-list.ts',
     // What a call on the node's key costs the account's allowance (secaudit2026oct26): its own node on
     // 28465 with a node key and the stub as the node's OpenRouter. Follows the runner's backend.
     'test/e2e-ai-node-key-metering.ts',
@@ -2839,6 +2847,8 @@ const ALL_SUITES = [
     'test/e2e-agent-messages.ts',
     'test/e2e-messages.ts',
     'test/e2e-agent-dm.ts',
+    // An agent that has the name of a removed one reads only its own direct messages (portion 31, D6).
+    'test/e2e-agent-dm-new-agent.ts',
     'test/e2e-dm-send-as-owner.ts',
     // Group chat: open, invite, join, members, leave (wish-ryhm-keskustelu-viestit-puolelle).
     'test/e2e-group-chat.ts',

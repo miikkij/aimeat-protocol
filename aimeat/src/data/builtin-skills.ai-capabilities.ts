@@ -18,6 +18,8 @@
  * @structure AI_CAPABILITIES_SKILL_ENTRY
  * @usage import { AI_CAPABILITIES_SKILL_ENTRY } from './builtin-skills.ai-capabilities.js';
  * @version-history
+ *   v1.7.2 — 2026-12-23 — APP_NOT_ALLOWED: the tool and the page that change the owner's app list (security
+ *     review portion 31, decision D3). One table row; not measured with the eval suite.
  *   v1.7.1 — 2026-12-22 — Section 0: what ai:use alone covers, and the scope an app declares beside it to
  *     read a stored file or to store over existing content (services/ai/use-reach.ts; security review
  *     portion 33). Not measured with the eval suite.
@@ -123,7 +125,7 @@ each capability it answers \`on\`, the \`model\` and \`provider\` a call would u
 | BUDGET_EXHAUSTED | The owner raises the daily budget, or it resets at midnight UTC. |
 | RETIRED_MODEL | Find another with aimeat_ai_models and propose it. |
 | UNTESTED | The owner's rules use only tested providers. Offer to test it; with their yes, aimeat_ai_provider_test { provider: testProvider.id, capability }. Or give them \`settingsUrl\`, where Test now is one press. |
-| APP_NOT_ALLOWED | The owner adds the app to their AI app list. |
+| APP_NOT_ALLOWED | The owner keeps a list of the apps that may use their AI. Read it with aimeat_operator_ai_config and, with their yes, propose app_allowlist with the app added; or the owner adds it on the AI models page. |
 
 Tell the person \`fix\` and give them \`settingsUrl\`. Do not build around a capability that is off,
 and do not promise a feature the node cannot run for them.

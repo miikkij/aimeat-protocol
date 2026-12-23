@@ -15,6 +15,8 @@
  *   - listModels(apiKey, baseUrl?, modality?) — fetch available models
  *   - sniffImage(bytes) — a picture's format and pixel size from its header
  * @version-history
+ *   v4.2.4 — 2026-12-23 — The provider kinds and default addresses of the removed AI settings routes,
+ *     and the two model lists only they asked for, are gone (security review portion 31, D2).
  *   v4.2.3 — 2026-12-23 — A picture carries the token counts the provider reports (security review
  *     portion 38, F-aac3d756a9).
  *   v4.2.2 — 2026-12-22 — listModels() has a time limit, as every other call here (security review
@@ -325,11 +327,11 @@ export async function generateImage(
 /**
  * Which slice of a provider's catalogue to list.
  *
- * `chat` is the plain `/models` catalogue. `transcription` and `speech` exist only behind
- * OpenRouter's `output_modalities` filter — they are NOT in the default listing, so asking for the
- * default and filtering client-side returns nothing.
+ * `chat` is the plain `/models` catalogue. `speech` exists only behind OpenRouter's
+ * `output_modalities` filter — its models are NOT in the default listing, so asking for the default
+ * and filtering client-side returns nothing.
  */
-export type ModelModality = 'chat' | 'transcription' | 'speech' | 'image';
+type ModelModality = 'chat' | 'speech';
 
 /** Audio bytes handed to transcribe(). `filename` only decides the multipart part name the provider
  *  sees; `mime` is what actually tells it how to decode. */
@@ -361,28 +363,8 @@ export interface TranscriptionResult {
   };
 }
 
-/**
- * The provider kinds this transport speaks to. `custom` means "an OpenAI-compatible endpoint the
- * owner named themselves", which is why its default base URL is the empty string: there is no
- * default to guess, and a caller must supply one.
- */
-export type ProviderType = 'openrouter' | 'lmstudio' | 'custom';
-
-/**
- * Where each provider lives when the owner has not overridden it.
- *
- * DECLARED ONCE, HERE. This lived in three places — the route, the completion chokepoint, and a
- * private OPENROUTER_BASE in this file — which is three chances for them to disagree about what
- * `custom` means, on the one path that decides where a decrypted API key gets sent. The transport is
- * the right home because it is the module that actually makes the request.
- */
-export const DEFAULT_BASE_URLS: Record<ProviderType, string> = {
-  openrouter: 'https://openrouter.ai/api/v1',
-  lmstudio: 'http://localhost:1234/v1',
-  custom: '',
-};
-
-const OPENROUTER_BASE = DEFAULT_BASE_URLS.openrouter;
+/** The default base URL of every call here. The other providers' addresses: services/ai/types.ts. */
+const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
 const TIMEOUT_MS = 1_800_000; // 30 minutes
 /** Transcription is bounded work, and OpenRouter's upstream provider timeout is 60 s per request.
  *  A 30-minute ceiling here would only keep a dead socket open. */
@@ -586,8 +568,8 @@ export async function transcribe(
 /**
  * Fetch available models from an OpenAI-compatible API.
  *
- * `modality` appends OpenRouter's `output_modalities` filter. STT and TTS models are absent from the
- * default catalogue entirely, so `chat` and `transcription` are genuinely different listings, not the
+ * `modality` appends OpenRouter's `output_modalities` filter. Speech models are absent from the
+ * default catalogue entirely, so `chat` and `speech` are genuinely different listings, not the
  * same list filtered twice. Other OpenAI-compatible providers ignore the unknown query parameter and
  * return their whole catalogue, which is the sane fallback.
  */

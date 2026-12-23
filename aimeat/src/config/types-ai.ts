@@ -11,6 +11,7 @@
  * @structure AiCapabilityConfig — extended by AimeatConfig in config-types.ts
  * @usage config.modelDefaultChat, config.openrouterInstanceKey, … (unchanged; the split is invisible)
  * @version-history
+ *   2026-12-23 — aiLegacySettingsRoutes is gone with the code of the removed routes (security review portion 31, D2).
  *   2026-12-16 — aiPrivacyDemoNotice: a demonstration server says so on its privacy page.
  *   2026-11-07 — aiAllowedModels and aiModelsLocked: the operator's model rules (Jouni, 2026-11-07).
  *   2026-11-01 — aiRegionMode: the buyer's AI region choice (Jouni, 2026-11-01).
@@ -225,13 +226,6 @@ export interface AiCapabilityConfig extends DecideConfig {
    * address is the reason a key sent to a fixed type cannot leak.
    */
   aiFixedBaseUrlOverrides: string;
-  /**
-   * DEPRECATED ROUTES, NAMED WITH THEIR FLAG, DEFAULT AND REMOVAL (security-development-dna.md,
-   * "Deprecated is not removed"): the AI settings routes from before providers (/v1/openrouter/
-   * settings, /models, /test). True (the default) keeps them answering; false makes them 410 Gone
-   * naming /v1/ai/providers. They are removed in 4.0.0. /v1/ai/settings (the budget) is not one of them.
-   */
-  aiLegacySettingsRoutes: boolean;
   /**
    * How often the node refreshes its model catalogue from the public sources (services/ai/catalog/,
    * System 2 plan V4): weekly (the default), daily, or off. Off keeps the seed the build shipped with.

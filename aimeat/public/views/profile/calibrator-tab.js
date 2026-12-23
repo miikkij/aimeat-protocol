@@ -13,6 +13,8 @@
  * @structure CalibratorTab() — state + handlers → renderList(ctx) | renderPage(ctx)
  * @usage registered in profile.js TABS as id 'calibrator'
  * @version-history
+ *   v3.3.2 — 2026-12-23 — The removed settings and models routes are no longer asked first (security
+ *     review portion 31, D2).
  *   v3.3.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v3.3.0 — 2026-11-27 — Settings usability pass: templatesFold holds whether section 04 (the
  *     instruction prompts) is open, now that it is one row while shut (calibrator/page.js); it shuts
@@ -36,8 +38,7 @@
  */
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { t } from '/js/i18n.js';
-import { apiGet } from '/js/api.js';
-import { legacyOr, readConnection, listModels } from '/js/services/ai-connection.js';
+import { readConnection, listModels } from '/js/services/ai-connection.js';
 import { useConfirm } from '/components/Modal.js';
 import { swallowed } from '/js/swallowed.js';
 import {
@@ -106,26 +107,15 @@ export default function CalibratorTab({ showToast }) {
 
   /* ── Reads ─────────────────────────────────────────────────────────────────────────────────── */
 
-  // The owner's connection and its models: the legacy routes while the node answers them, the
-  // provider routes and the model catalogue on a 410 (js/services/ai-connection.js legacyOr).
+  // The owner's connection and its models, from the provider routes and the model catalogue.
   const loadSettings = useCallback(async () => {
     try {
-      await legacyOr(async () => {
-        const r = await apiGet('/v1/openrouter/settings');
-        const s = r?.data || {};
-        setSettings(s);
-        if (s.hasApiKey || (s.provider && s.provider !== 'openrouter')) {
-          const m = await apiGet('/v1/openrouter/models').catch((e) => { swallowed('calibrator: models', e); return null; });
-          setModels(Array.isArray(m?.data?.models) ? m.data.models : []);
-        }
-      }, async () => {
-        const { settings: s } = await readConnection();
-        setSettings(s);
-        if (s.hasApiKey || (s.provider && s.provider !== 'openrouter')) {
-          const m = await listModels(s, 'text').catch((e) => { swallowed('calibrator: models', e); return null; });
-          setModels(Array.isArray(m) ? m : []);
-        }
-      });
+      const { settings: s } = await readConnection();
+      setSettings(s);
+      if (s.hasApiKey || (s.provider && s.provider !== 'openrouter')) {
+        const m = await listModels(s, 'text').catch((e) => { swallowed('calibrator: models', e); return null; });
+        setModels(Array.isArray(m) ? m : []);
+      }
     } catch (e) { swallowed('calibrator: settings', e); setSettings({}); }
   }, []);
 

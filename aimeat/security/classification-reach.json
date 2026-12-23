@@ -544,9 +544,9 @@
     },
     "src/routes/openrouter.ts": {
       "reads": {
-        "getMemory": 8
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: AI settings and key configuration, and project existence checks."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: project existence checks (2026-12-23: the settings and key reads left with the removed routes)."
     },
     "src/routes/organisms/crud.ts": {
       "reads": {
@@ -1920,6 +1920,12 @@
         "getMemoryByKeys": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The agent's own crew configuration envelopes. Reviewed 2026-10-16 (QA audit F07b-02): crewSitesWriteRefusal reads the stored live definition's browser site list to compare it with a write; nothing is returned to the caller."
+    },
+    "src/services/crews/llm-guard.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 31, D5), the node's own read: crewModelWriteRefusal reads the stored model choice to compare its provider block with a write; nothing is returned to the caller."
     },
     "src/services/crews/menu.ts": {
       "reads": {
