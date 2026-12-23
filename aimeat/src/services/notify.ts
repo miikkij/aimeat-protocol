@@ -26,6 +26,8 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-23 — `accountSince`: a notice about something in progress goes only to the account that was
+ *     here when it began, never to the next holder of the name (security review portion 37).
  *   2026-12-22 — `messageId`: the notice of a message names it, so its delete finds the notice (security review portion 32).
  *   2026-12-22 — A sender's notices are limited per person and the kept number is bounded
  *     (notifications/retention.ts; F-a68aeef88b, F-fff3296da0). The push for the notices of a window reads
@@ -80,6 +82,7 @@ import type { PushService, PushPayload } from './push.js';
 import { logger } from '../utils/logger.js';
 import { isSameOriginPath } from '../utils/same-origin-path.js';
 import { localAccountName } from '../utils/gaii.js';
+import { heldSince } from './account/instance.js';
 import { readNotificationSettings, prefsFor, quietState, senderKey, type NotifSource } from './notifications/settings.js';
 import { notifWords } from './notifications/recipient-words.js';
 import { takeSenderTurn, trimNotices } from './notifications/retention.js';
@@ -232,6 +235,13 @@ export interface NotifyInput {
    * account, so that no notice waits for whoever registers the name later (F-ccac36c162).
    */
   existingAccountOnly?: boolean;
+  /**
+   * When what the notice is about began (an invitation sent, a request made): nothing is written unless the
+   * account that holds the recipient's name was registered by then. An account can be erased while the act
+   * runs, and the next holder of its name must not read it. Asked last, right before the write, and a failed
+   * read stores nothing, like every failure here.
+   */
+  accountSince?: string | null;
 }
 
 export interface NotifyResult {
@@ -385,6 +395,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
     result.held = quiet;
     // Key sorts lexically by time; the route sorts newest-first explicitly anyway.
     const key = `${NOTIF_PREFIX}${now}.${id.slice(0, 8)}`;
+    if (input.accountSince !== undefined && !await heldSince(storage, recipientGhii, input.accountSince)) return { ...result, held: false };
     await storage.setMemory({
       key,
       ownerGaii: recipientGhii,

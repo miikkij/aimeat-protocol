@@ -336,14 +336,14 @@ export async function reviewJoinRequest(
     title: approved ? `You can now open "${via.label}"` : `Your request for access to "${via.label}" was declined`,
     body: approved ? '' : `You can ask again after ${askAgain}.`,
     link: approved ? viaOpenPath(via) : '',
-    existingAccountOnly: true,
+    accountSince: request.createdAt,
     i18n: { key: approved ? 'access_request_approved' : 'access_request_declined', vars: { label: via.label, date: askAgain } },
   } : {
     type: approved ? 'organism_join_approved' : 'organism_join_rejected',
     title: approved ? `You were approved to join "${organism.name}"` : `Your request to join "${organism.name}" was declined`,
     // Approved: the place the person now belongs to. Declined: the list, which is all they can open.
     link: approved ? organismLink(organism.id) : '/v1/profile#organisms',
-    existingAccountOnly: true,
+    accountSince: request.createdAt,
   });
   await closeNotices(deps, organism, request, approved ? 'allowed' : 'declined', reviewer.principal, now);
   emitChange('notifications');
