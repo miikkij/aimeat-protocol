@@ -14,10 +14,11 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { appRiskShapes, watchAppPublished } from '../../src/services/usage-watch/app-signal.js';
 import { configureUsageWatch, resetUsageWatchForTest, watchStatus } from '../../src/services/usage-watch/watch.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const MB = 1024 * 1024;
 const fill = (unit: string, size: number) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
-const timed = (text: string) => { const t0 = performance.now(); const shapes = appRiskShapes(text); return { shapes, ms: performance.now() - t0 }; };
+const timed = (text: string) => { const t0 = threadCpuMs(); const shapes = appRiskShapes(text); return { shapes, ms: threadCpuMs() - t0 }; };
 
 describe('the scan of a published page', () => {
   it('stays quick on half a megabyte of input tags that never close', () => {
