@@ -16,6 +16,7 @@
  *   - ChatView — the page: status, conversations, one live turn
  * @usage import ChatView from '/views/chat.js'
  * @version-history
+ *   2026-12-23: A message the node refuses goes back to the box with its files (security review portion 42).
  *   2026-11-28: No "New conversation" button while no conversation can start (the chat is off or has
  *     no AI): the reason and the way to connect the person's own AI are the one thing on the screen.
  *   2026-11-28: While the chat is off or has no AI, the AI notice and the model credit are not shown:
@@ -434,6 +435,13 @@ export default function ChatView() {
                     // of use, and the message box gives way to the explanation (ChatAi.js).
                     if (update.code === 'CHAT_AGENT_DOWN') reloadStatus();
                     const message = update.message || tr('chat.turnFailed', 'The answer was not completed.');
+                    // A refused message was not saved anywhere: it goes back to the box with its files, to
+                    // be changed or sent again from there, so there is no separate retry.
+                    if (update.notSent) {
+                        lastAskRef.current = '';
+                        setDraft((d) => (d.trim() ? d : text));
+                        setAttachments((prev) => [...attachments.map((a) => ({ ...a, preview: null })), ...prev]);
+                    }
                     setFailure(update.settingsUrl || update.choices
                         ? { message, href: update.settingsUrl || '', choices: update.choices || null } : message);
                 }

@@ -17,6 +17,8 @@
  *   import * as chat from '/js/services/chat.js';
  *   for await (const u of chat.streamTurn(threadId, 'build me pong')) { … }
  * @version-history
+ *   v1.7.2 — 2026-12-23 — A refused message carries `notSent`: the node kept nothing of it, so the page
+ *     gives the text back.
  *   v1.7.1 — 2026-12-23 — createThread sends the page's language, for the refusal of a new conversation
  *     when the person's memory is full (security review portion 42, F-5572626f9b).
  *   v1.7.2 — 2026-12-23 — The two failures of streamTurn before the stream opens are in the page's language.
@@ -121,7 +123,7 @@ export async function* streamTurn(id, text, signal, attachments = [], starter) {
         const body = await res.json()
             // eslint-disable-next-line aimeat/no-silent-catch -- the status below carries the reason
             .catch(() => null);
-        yield { kind: 'error', message: body?.error?.message || `${tr('chat.messageRefused', 'The server did not accept the message')} (${res.status}).` };
+        yield { kind: 'error', notSent: true, message: body?.error?.message || `${tr('chat.messageRefused', 'The server did not accept the message')} (${res.status}).` };
         return;
     }
     if (!res.body) {
