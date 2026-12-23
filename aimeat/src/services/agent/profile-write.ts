@@ -36,6 +36,8 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-23 — A new scope list is noted in the owner's "Allow always" record as this agent's own
+ *     (services/ai-standing/settings.ts; security review portion 38).
  *   2026-12-22 — setAgentProfile takes `against`: a confirmed proposal is one write, on the values the
  *     owner was shown, so two confirmed side by side do not both apply (security review portion 31).
  *   2026-12-21 — agentScopeListRefusal keeps a connector's anchor at its two words for every whole-list
@@ -115,7 +117,7 @@ import { logger } from '../../utils/logger.js';
 import { exceedsCeiling } from '../../utils/scope-coverage.js';
 import { notify } from '../notify.js';
 import { requiredAgentRefusal, requiredScopeRefusal, OPERATOR_SERVICE_REQUIRED_CODE } from '../operator-services/required.js';
-import { changeScopeList } from '../scope/list-swap.js';
+import { changeAgentScopesByHand, noteChangedByHand } from '../ai-standing/settings.js';
 import { organisationManagedRefusal } from '../sso/ema/scopes.js';
 import { anchorScopeListRefusal, anchorTagRefusal } from './anchor.js';
 
@@ -515,9 +517,10 @@ export async function setAgentProfile(
         if (!await deps.storage.updateAgentProfileIf(target.gaii, against.shown, next)) {
             return { ok: false, code: 'CHANGED_SINCE_READ', message: 'The agent changed after it was read. Nothing was changed.' };
         }
+        if (nextScopes) await noteChangedByHand(deps.storage, target.gaii, target.agent.defaultScopes ?? [], nextScopes);
     } else if (nextScopes) {
         const refused: { by: AgentWriteRefusal | null } = { by: null };
-        const written = await changeScopeList(deps.storage, { kind: 'agent', id: target.gaii }, target.agent.defaultScopes ?? [], (held) => {
+        const written = await changeAgentScopesByHand(deps.storage, target.gaii, target.agent.defaultScopes ?? [], (held) => {
             refused.by = scopeRule ? scopeRule(held) : null;
             return refused.by ? null : [...nextScopes];
         });

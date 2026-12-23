@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A change of one agent's scopes is noted in the owner's "Allow always" record
+ *     (services/ai-standing/settings.ts changeAgentScopesByHand; security review portion 38).
  *   2026-12-22 — POST /v1/agents/import waits until a removed agent of the name is cleared
  *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-21 — PATCH /v1/agents/:name/scopes refuses a connector's anchor 409 AGENT_IS_ANCHOR: it keeps
@@ -137,7 +139,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { normaliseScopeList, agentScopeListRefusal } from '../../services/agent/profile-write.js';
 import { checkScopeAddition, recordScopeAddition, type ScopeAdditionCheck } from '../../services/agent/scope-add.js';
-import { changeScopeList } from '../../services/scope/list-swap.js';
+import { changeAgentScopesByHand } from '../../services/ai-standing/settings.js';
 import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
 import { requiredAgentRefusal, requiredScopeRefusal } from '../../services/operator-services/required.js';
 import { organisationManagedRefusal } from '../../services/sso/ema/scopes.js';
@@ -584,7 +586,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     // word the owner removed in between counts as an addition and is never put back by a list sent
     // before the removal (security review portion 18, F-db31927f06).
     const refused: { check: ScopeAdditionCheck | null } = { check: null };
-    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes ?? [], (held) => {
+    const written = await changeAgentScopesByHand(storage, agent.gaii, agent.defaultScopes ?? [], (held) => {
       const again = checkScopeAddition(adder, { ...agent, defaultScopes: [...held] }, scopes);
       if (!again.ok) { refused.check = again; return null; }
       check = again;
@@ -652,7 +654,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     // a word the owner or another writer removed while this ran stays removed, and the two answers above
     // are asked again on the stored list (security review portion 18, F-db31927f06 / coherence C4).
     let found = 'added' as 'added' | 'held' | 'not-eligible';
-    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, held, (cur) => {
+    const written = await changeAgentScopesByHand(storage, agent.gaii, held, (cur) => {
       if (scopeIsCovered(cur, READ_THROUGH_SCOPE)) { found = 'held'; return null; }
       if (!cur.includes('connections:use')) { found = 'not-eligible'; return null; }
       found = 'added';
@@ -697,7 +699,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     // Written only over the list stored when the write lands (changeScopeList): a word the owner or
     // another writer added while this ran stays (security review portion 18, F-db31927f06 / coherence C4).
     let found = 'removed' as 'removed' | 'absent' | 'only';
-    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, held, (cur) => {
+    const written = await changeAgentScopesByHand(storage, agent.gaii, held, (cur) => {
       if (!cur.includes(READ_THROUGH_SCOPE)) { found = 'absent'; return null; }
       const next = cur.filter(s => s !== READ_THROUGH_SCOPE);
       if (next.length === 0) { found = 'only'; return null; }

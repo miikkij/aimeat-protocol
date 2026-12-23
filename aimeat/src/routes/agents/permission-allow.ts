@@ -28,6 +28,8 @@
  * @structure registerPermissionAllowRoutes(router, config, storage)
  * @usage registerPermissionAllowRoutes(router, config, storage);
  * @version-history
+ *   2026-12-23 — The added scopes are noted in the owner's "Allow always" record as given on this agent
+ *     (services/ai-standing/settings.ts changeAgentScopesByHand; security review portion 38).
  *   2026-12-21 — A connector's anchor is refused 409 AGENT_IS_ANCHOR (services/agent/anchor.ts).
  *   2026-12-16 — POST /v1/agents/:name/allow adds the words to the list stored when the write lands
  *     (services/scope/list-swap.ts changeScopeList), so a word another writer removed meanwhile stays
@@ -42,7 +44,7 @@ import type { Router, Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
-import { changeScopeList } from '../../services/scope/list-swap.js';
+import { changeAgentScopesByHand } from '../../services/ai-standing/settings.js';
 import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -154,7 +156,7 @@ export function registerPermissionAllowRoutes(router: Router, config: AimeatConf
     // agent's page, an agent narrowing a sibling) stays removed, instead of coming back with the list
     // read before (security review portion 18, coherence C4).
     let added: string[] = [];
-    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes ?? [], (held) => {
+    const written = await changeAgentScopesByHand(storage, agent.gaii, agent.defaultScopes ?? [], (held) => {
       added = words.filter((w) => !scopeIsCovered(held, w));
       return added.length > 0 ? [...held, ...added] : null;
     });

@@ -16,6 +16,8 @@
  * @structure notFoundHandler(config) · errorHandler(nodeId)
  * @usage app.use(notFoundHandler(config)); app.use(errorHandler(config.nodeId));
  * @version-history
+ *   2026-12-23 — A thrown refusal that names its own `answerCode` is answered with that code (a statement
+ *     about content without its scope: services/ai/provenance-rights.ts; security review portion 38).
  *   2026-11-09 — The 404 answers a browser's navigation with the not-found page (middleware/not-found-page.ts); it takes the config for the base URL and the node's language.
  *   2026-10-15 — A 4xx error a route threw keeps its own sentence as the message; only a body the parser could not read gets the generic sentence (the Design Book adopt refusal, e2e-designbook).
  *   2026-10-15 — Moved out of server.ts and built with error() (feature-list audit #194).
@@ -42,7 +44,7 @@ export function notFoundHandler(config: AimeatConfig) {
 
 /** The global error handler: a thrown error, a body over the size limit, a body that does not parse. */
 export function errorHandler(nodeId: string) {
-  return (err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction): void => {
+  return (err: Error & { status?: number; type?: string; answerCode?: string }, _req: Request, res: Response, _next: NextFunction): void => {
     const status = err.status ?? 500;
     const isPayloadError = err.type === 'entity.too.large' || status === 413;
     if (status >= 500) {
@@ -71,6 +73,6 @@ export function errorHandler(nodeId: string) {
     // A caller's error a route threw with its own status: its sentence is written for the caller
     // (the Design Book's adopt refusal names the numbers in it), and it was answered as it is
     // before the envelope moved here, so it stays the message.
-    res.status(status).json(error(nodeId, 'REQUEST_ERROR', err.message, status));
+    res.status(status).json(error(nodeId, err.answerCode ?? 'REQUEST_ERROR', err.message, status));
   };
 }

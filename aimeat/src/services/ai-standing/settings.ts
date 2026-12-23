@@ -14,9 +14,10 @@
  *
  *   GIVEN ONCE, TAKEN BACK BY THE SETTING. `given` remembers, per agent, the words this setting put on
  *   its list, and `had` the setting's words the agent already held when the setting reached it. A word
- *   the owner takes off one agent's page afterwards stays off: the sync passes over an agent the
- *   setting has reached with it. A word the owner takes out of the setting is taken off every agent in
- *   whose `given` it is, and only those: an agent that held the word before keeps it.
+ *   the owner takes off one agent's page afterwards stays off, and one they add there stays on: such a
+ *   change goes through changeAgentScopesByHand, which moves the word to `had`, and the sync passes over
+ *   an agent the setting has reached with it. A word the owner takes out of the setting is taken off
+ *   every agent in whose `given` it is, and only those: an agent that held the word before keeps it.
  *
  *   A CLASS THE OPERATOR SWITCHES OFF leaves the agents too (node-switch.ts), and stays in the owner's
  *   setting: `paused` remembers which agent gets the word back when the node lets it stand again.
@@ -26,12 +27,15 @@
  *   the record. Only the account holder in person changes it (routes/agents/ai-standing.ts); an AI
  *   reads it.
  * @structure STANDING_PREFIX · STANDING_KEY · StandingRecord · emptyStanding · parseStanding ·
- *   readStanding(storage, ownerGhii) · standingWordsFor(config, rec) · setStandingWords(deps, ownerGhii, wanted, by) ·
+ *   readStanding(storage, ownerGhii) · changeAgentScopesByHand(storage, gaii, listed, change) · noteChangedByHand(storage, gaii, before, after) ·
+ *   standingWordsFor(config, rec) · setStandingWords(deps, ownerGhii, wanted, by) ·
  *   forgetStandingAgent(storage, ownerGhii, gaii) · syncStandingAgents(deps, ownerGhii, after) · withStandingWords(storage, config, gaii, held, within?)
  * @usage
  *   const r = await setStandingWords({ storage, config }, 'alice@node', ['publish:public'], 'alice@node');
  *   const scopes = await withStandingWords(storage, config, gaii, held);   // at a door that approves an agent
  * @version-history
+ *   2026-12-23 — changeAgentScopesByHand(): a word taken off an agent's own page did not stay off when the
+ *     node switched its class on, and one added there went off with the class (portion 38, round 1).
  *   2026-12-23 — The sync reads the setting again until nothing is left to do, names the agents it could
  *     not write, and takes a word the node switched off, with `paused` to give it back; an approval gives
  *     only what the setting names in the same write (security review portion 38, F-d6e7f90c41, F-0af5f535dd).
@@ -130,6 +134,39 @@ export async function forgetStandingAgent(storage: Storage, ownerGhii: string, g
       noted: without(cur.noted, k => k.startsWith(days)),
     };
   });
+}
+
+/**
+ * An agent's list was changed on its own page: the words that were added or taken off are the owner's
+ * answer for this agent from here on. Each one the setting names, gave or paused is kept as `had`, so
+ * neither the setting nor the operator's switch puts it back or takes it off. The change itself is
+ * already stored: a record that cannot be written is logged and does not refuse it.
+ */
+export async function noteChangedByHand(storage: Storage, gaii: string, before: readonly string[], after: readonly string[]): Promise<void> {
+  const moved = [...before.filter(w => !after.includes(w)), ...after.filter(w => !before.includes(w))];
+  if (moved.length === 0) return;
+  const ownerGhii = ownerGhiiOf(gaii);
+  const settled = (cur: StandingRecord): string[] =>
+    moved.filter(w => Object.hasOwn(cur.words, w) || (cur.given[gaii] ?? []).includes(w) || (cur.paused[gaii] ?? []).includes(w));
+  try {
+    if (settled(await readStanding(storage, ownerGhii)).length === 0) return;
+    await updateStanding(storage, ownerGhii, (cur) => {
+      const words = settled(cur);
+      if (words.length === 0) return UNCHANGED;
+      return withDone(cur, { [gaii]: { add: [], drop: words, pause: [], forget: [], added: [], alreadyHeld: words } });
+    });
+  } catch (err) {
+    logger.warn(`[ai-standing] ${gaii}: a change on the agent's own page was not noted in the Allow always record: ${(err as Error).message}`);
+  }
+}
+
+/** changeScopeList for the agent's own page and its siblings (a person's or their agent's change of ONE agent), noted as above. */
+export async function changeAgentScopesByHand(
+  storage: Storage, gaii: string, listed: readonly string[] | null | undefined, change: (held: readonly string[]) => string[] | null,
+): ReturnType<typeof changeScopeList> {
+  const written = await changeScopeList(storage, { kind: 'agent', id: gaii }, listed, change);
+  if (written) await noteChangedByHand(storage, gaii, written.before, written.after);
+  return written;
 }
 
 /** The words of the setting that the node lets stand now: a node that turned a class off stops giving it. */

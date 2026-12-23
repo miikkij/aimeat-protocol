@@ -21,6 +21,8 @@
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
+ *   2026-12-23 — A plan carries `estimateOn`: the estimate of each provider that may answer, not only of
+ *     the first one (security review portion 38, round 1).
  *   2026-12-22 — A plan carries `spendMark` (ai/spend-mark.ts; security review portion 31, round 12).
  *   2026-12-22 — `besideRunning`: the node's own work that cannot wait is held against what is really
  *     spent and the other calls of its kind, not against every call in flight, and waits for those others a
@@ -572,11 +574,14 @@ async function planAiCall(
   // answer length is priced at the length its settings give, else at a long normal answer; priced at
   // none it held almost nothing (security review portion 31, F-16d70d9927).
   const first = route.candidates[0];
-  const setLength = first.provider.capabilities[capability]?.params?.max_tokens
-    ?? (typeof prefs.max_tokens === 'number' && prefs.max_tokens > 0 ? prefs.max_tokens : undefined);
-  const holdUsd = first.degradedToFree ? 0
-    : first.nodeKey && !first.nodeKey.unlimited ? first.nodeKey.estimateUsd
-      : estimatedCallPrice(first.provider.type, first.model, capability, { ...(setLength ? { maxTokens: setLength } : {}), ...opts.estimate }).usd + (opts.feeUsd ?? 0);
+  const estimateOn = (c: AiCandidate): number => {
+    if (c.degradedToFree) return 0;
+    if (c.nodeKey && !c.nodeKey.unlimited) return c.nodeKey.estimateUsd;
+    const setLength = c.provider.capabilities[capability]?.params?.max_tokens
+      ?? (typeof prefs.max_tokens === 'number' && prefs.max_tokens > 0 ? prefs.max_tokens : undefined);
+    return estimatedCallPrice(c.provider.type, c.model, capability, { ...(setLength ? { maxTokens: setLength } : {}), ...opts.estimate }).usd + (opts.feeUsd ?? 0);
+  };
+  const holdUsd = estimateOn(first);
   // The agent's daily cap, counting its calls in flight; that price, or the average of the agent's
   // calls today when it is more, is what it holds (security review portion 19, F-a30c7e0db6).
   const agentCap = await agentCapStanding(storage, gaii, opts.agent, holdUsd);
@@ -592,7 +597,7 @@ async function planAiCall(
     prefs, provider: first.provider.id, baseUrl: first.target.baseUrl, key: first.target.key, keyScope: first.keyScope,
     ...(opts.agent ? { agent: opts.agent } : {}),
     ...(agentCap.standing ? { agentCap: agentCap.standing } : {}),
-    budget: budgetStandingOf(gaii, usage, prefs, dailyBudgetUsd, appId, holdUsd, opts.besideRunning), spendMark,
+    budget: budgetStandingOf(gaii, usage, prefs, dailyBudgetUsd, appId, holdUsd, opts.besideRunning), estimateOn, spendMark,
     ...(locked || policy.decision.allowed !== 'any' ? { modelRules: { allowed: policy.decision.allowed, locked } } : {}),
     ...(noCreditModel ? { noCreditModel } : {}),
     usage, dailyBudgetUsd, model: first.model, degradedToFree: false,

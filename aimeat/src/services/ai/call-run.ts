@@ -36,6 +36,8 @@
  *   const call = await runHeldCall({ storage, config, gaii, plan, source: 'ai-embed', appId }, (c) => gatewayEmbed(…));
  *   const settled = await call.settle({ model, … });
  * @version-history
+ *   v1.4.1 — 2026-12-23 — An answer without a price is recorded at the estimate of the provider that
+ *     answered: after a local provider that failed, the estimate of the first one was 0 (portion 38, round 1).
  *   v1.4.0 — 2026-12-23 — priceOf: what the answered call cost, with the amount it held when no provider
  *     and no catalogue says (security review portion 38, F-aac3d756a9).
  *   v1.3.1 — 2026-12-22 — A call that no longer fits what is left on the operator's key is planned once more,
@@ -202,12 +204,15 @@ async function holdOnMoneyNow(
   }
 }
 
+/** What an attempt on this candidate is estimated to cost against the owner's own limits. */
+const ownEstimateOf = (plan: AiCallPlan, c: AiCandidate): number => plan.estimateOn?.(c) ?? plan.budget?.holdUsd ?? 0;
+
 /** The questions one candidate's attempt may ask about its money while the call holds it. */
 function moneyOf(input: Pick<HeldCallInput<unknown>, 'storage' | 'config' | 'gaii' | 'plan'>, money: RunningMoney, c: AiCandidate): AttemptMoney {
   const { storage, config, gaii, plan } = input;
   const { held } = money;
   const standing = () => nodeKeyStanding(storage, config, gaii, operatorKeyOf(c), { readOnly: true });
-  const oneMoreUsd = c.nodeKey?.estimateUsd ?? plan.budget?.holdUsd ?? 0;
+  const oneMoreUsd = c.nodeKey?.estimateUsd ?? ownEstimateOf(plan, c);
   return {
     mayAskAgain: async (spentUsd) => {
       if (await money.account.gone()) return false; // nobody is left to answer
@@ -287,8 +292,8 @@ export async function runHeldCall<T>(
     result, answered, route,
     accountGone: account.gone,
     priceOf: (use) => settledCost({ ...use, type: candidate.provider.type, requestedModel: candidate.model }, {
-      // What it holds on the operator's key, else what it holds against the owner's own limits.
-      usd: held.heldOnNodeKey(candidate) ?? plan.budget?.holdUsd ?? 0,
+      // What it holds on the operator's key, else its own estimate against the owner's limits.
+      usd: held.heldOnNodeKey(candidate) ?? ownEstimateOf(plan, candidate),
       keyIsPaid: !!candidate.target.key,
     }),
     settle: async (outcome, how) => {

@@ -11,6 +11,7 @@
  * @structure AiCallPlan · targetOf · callRegionOf · planFor
  * @usage import { prepareAiCall, planFor, type AiCallPlan } from './completion.js';
  * @version-history
+ *   2026-12-23 — AiCallPlan.estimateOn (security review portion 38, round 1).
  *   2026-12-22 — AiCallPlan.spendMark (security review portion 31, round 12).
  *   2026-12-22 — AiCallPlan.budget (F-f82774d1d0) and AiCallPlan.modelRules (security review portion 31).
  *   2026-12-16 — AiCallPlan.agentCap: the asking agent's cap standing, held while the call runs
@@ -96,6 +97,8 @@ export interface AiCallPlan {
   agentCap?: AgentCapStanding;
   /** The owner's daily budget and the app's cap as they stood, held the same way (budget-hold.ts). */
   budget?: BudgetStanding;
+  /** What one attempt on this candidate is estimated to cost: `budget.holdUsd` is the first candidate's. */
+  estimateOn?: (c: AiCandidate) => number;
   /** Taken before the plan read what is spent: call-run.ts reads it again when it has moved (spend-mark.ts). */
   spendMark?: SpendMark;
   /** Plans a text call that named no model again, when its price no longer fits as it is held (call-run.ts). */

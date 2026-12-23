@@ -27,6 +27,8 @@
  *   const may = await mayDeclareProvenance(storage, principal, sessionScopes);
  *   const id = await attachableProvenance(storage, { principal, id: input.ai_provenance_id, contentHash });
  * @version-history
+ *   v1.0.1 — 2026-12-23 — ProvenanceScopeError carries its status and answer code, so a route that does
+ *     not catch it answers 403 SCOPE_DENIED and not 500 (security review portion 38, round 1).
  *   v1.0.0 — 2026-12-23 — Initial: the declaration rule moved here from provenance.ts, with the app grant
  *     and the attach rule (security review portion 38, F-716234f5ea, F-fd7518e417).
  */
@@ -51,6 +53,9 @@ export const PROVENANCE_WRITE_SCOPE = 'provenance:write';
  */
 export class ProvenanceScopeError extends Error {
   readonly code = 'SCOPE_DENIED';
+  /** What the node's error handler answers when the route does not catch it (middleware/fallback-handlers.ts). */
+  readonly status = 403;
+  readonly answerCode = 'SCOPE_DENIED';
   readonly allowUrl?: string;
   constructor(readonly heldScopes: string[], principal?: string, baseUrl?: string, opts: { app?: boolean } = {}) {
     const ask = principal && !opts.app ? serviceAsk(principal, [PROVENANCE_WRITE_SCOPE], baseUrl) : null;
