@@ -10957,7 +10957,7 @@
   "extpage.readerInstaller": "El autor del código",
   "extpage.toastReaderOwner": "{name} ahora lee tus archivos con tus propios permisos cuando se ejecuta sola.",
   "extpage.toastReaderInstaller": "{name} ahora lee solo lo que puede leer quien escribió el código.",
-  "extpage.sharedSecrets": "Secretos compartidos",
+  "extpage.sharedSecrets": "Tus secretos para todos los que la usan",
   "extpage.sharedSecretsNone": "Ninguno. Cada persona que la usa necesita un secreto propio.",
   "extpage.sharedSecretsSub": "Cuando quien usa la extensión no tiene un secreto con ese nombre, la extensión usa el tuyo y lo envía solo a la dirección para la que lo guardaste. Esa persona nunca ve el valor.",
   "extpage.sharedSecretsPick": "Elige uno de tus secretos",
@@ -38130,7 +38130,7 @@
     },
     "extension": {
       "shared_vault_secrets": {
-        "title": "Secretos compartidos",
+        "title": "Tus secretos para todos los que la usan",
         "short": "Un secreto tuyo, como la clave de API de tu empresa, que la extensión usa para todos los que la llaman. Va solo a la dirección para la que lo guardaste.",
         "what": "Normalmente una extensión usa el secreto de quien la llama: cada persona trae su propia clave. Aquí tú, que instalaste la extensión, dejas que use uno de tus secretos para todos. Guardas el secreto una vez en la página Acceso y seguridad, con la dirección para la que es, y lo eliges aquí. Cuando un colega usa tu aplicación, la extensión envía tu secreto a esa dirección. Nadie ve el valor: ni el colega, ni el código de la extensión, ni una IA. Quien tiene un secreto propio con el mismo nombre usa el suyo. Si guardas el secreto de nuevo, su dirección se elimina y la extensión deja de usarlo hasta que vuelvas a poner la dirección.",
         "ex1": "Tu empresa tiene una clave de API para un distribuidor de componentes. La guardas una vez y todos los que usan tu aplicación de piezas buscan con ella. \"¿Qué extensiones mías usan la clave de la empresa?\"",

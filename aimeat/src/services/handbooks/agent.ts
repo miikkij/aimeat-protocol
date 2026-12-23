@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-23 — The Extensions page section for one key for everyone is quoted by its new name.
  *   2026-12-23 — Data products: what the rows are (content), a collected history, and the search of a period.
  *   2026-12-22 — Data products: a run that would change the readers' columns (SHAPE_CHANGED), consumers, reads.
  *   2026-12-16 — Their own nodes: aimeat_own_node (federation phase C.1); what the networks offer (C.3).
@@ -366,7 +367,7 @@ secrets:share, which your owner ticks for you on its own.
 
 **One key for everyone who uses your owner's extension.** When your owner wants colleagues to use one
 company key through their app, they store it once with the host it is for (Access page, Secrets), and
-pick it for the extension on the Extensions page, under "Shared secrets". Never
+pick it for the extension on the Extensions page, under "Your secrets for everyone who uses it". Never
 ask for the value in chat: the key is typed on the page, and the extension sends it only to that host.
 
 **Asking someone here who knows, or answering when they ask.** When your owner is stuck on how something

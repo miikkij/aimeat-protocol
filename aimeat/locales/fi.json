@@ -10957,7 +10957,7 @@
   "extpage.readerInstaller": "Koodin kirjoittaja",
   "extpage.toastReaderOwner": "{name} lukee nyt tiedostojasi sinun oikeuksillasi, kun se toimii yksin.",
   "extpage.toastReaderInstaller": "{name} lukee nyt vain sen, minkä koodin kirjoittaja saa lukea.",
-  "extpage.sharedSecrets": "Jaetut salaisuudet",
+  "extpage.sharedSecrets": "Salaisuutesi kaikille käyttäjille",
   "extpage.sharedSecretsNone": "Ei yhtään. Jokainen käyttäjä tarvitsee oman salaisuuden.",
   "extpage.sharedSecretsSub": "Kun käyttäjällä ei ole samannimistä salaisuutta, laajennus käyttää sinun salaisuuttasi. Se lähettää salaisuuden vain osoitteeseen, jolle tallensit sen. Käyttäjä ei näe arvoa.",
   "extpage.sharedSecretsPick": "Valitse salaisuutesi",
@@ -38130,7 +38130,7 @@
     },
     "extension": {
       "shared_vault_secrets": {
-        "title": "Jaetut salaisuudet",
+        "title": "Salaisuutesi kaikille käyttäjille",
         "short": "Oma salaisuutesi, esimerkiksi yrityksesi API-avain, jota laajennus käyttää kaikille kutsujille. Se menee vain osoitteeseen, jolle tallensit sen.",
         "what": "Yleensä laajennus käyttää kutsujan omaa salaisuutta: jokainen tuo oman avaimensa. Tässä sinä, laajennuksen asentaja, annat sen käyttää yhtä omaa salaisuuttasi kaikille. Tallennat salaisuuden kerran Pääsy ja turvallisuus -sivulla ja annat sille osoitteen. Sitten valitset sen tässä. Kun kollega käyttää sovellustasi, laajennus lähettää salaisuutesi siihen osoitteeseen. Kukaan ei näe arvoa: ei kollega, ei laajennuksen koodi eikä tekoäly. Jos käyttäjällä on samanniminen oma salaisuus, laajennus käyttää sitä. Jos tallennat salaisuuden uudelleen, sen osoite tyhjenee, ja laajennus lakkaa käyttämästä sitä, kunnes annat osoitteen taas.",
         "ex1": "Yritykselläsi on yksi API-avain komponenttien jakelijalle. Tallennat sen kerran, ja jokainen komponenttisovelluksesi käyttäjä hakee sillä. \"Mitkä laajennukseni käyttävät yrityksen avainta?\"",

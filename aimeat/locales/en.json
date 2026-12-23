@@ -10178,7 +10178,7 @@
   "extpage.readerInstaller": "The code's author",
   "extpage.toastReaderOwner": "{name} now reads your files with your own permissions when it runs on its own.",
   "extpage.toastReaderInstaller": "{name} now reads only what whoever wrote its code may read.",
-  "extpage.sharedSecrets": "Shared secrets",
+  "extpage.sharedSecrets": "Your secrets for everyone who uses it",
   "extpage.sharedSecretsNone": "None. Everyone who uses it needs a secret of their own.",
   "extpage.sharedSecretsSub": "When someone who uses the extension has no secret of that name, it uses yours and sends it only to the address you stored it for. They never see the value.",
   "extpage.sharedSecretsPick": "Choose one of your secrets",
@@ -37195,7 +37195,7 @@
     },
     "extension": {
       "shared_vault_secrets": {
-        "title": "Shared secrets",
+        "title": "Your secrets for everyone who uses it",
         "short": "A secret of yours, such as your company's API key, that the extension uses for everyone who calls it. It goes only to the address you stored it for.",
         "what": "Normally an extension uses the secret of the person who calls it: everyone brings their own key. Here you, who installed the extension, let it use one of your own secrets for everyone instead. You store the secret once on the Access and security page, with the address it is for, and pick it here. When a colleague uses your app, the extension sends your secret to that address. Nobody sees the value: not the colleague, not the extension's code, and not an AI. A person who has a secret of the same name uses their own. If you store the secret again, its address is cleared and the extension stops using it until you set the address again.",
         "ex1": "Your company has one API key for a parts distributor. You store it once, and everyone who uses your parts app searches with it. \"Which of my extensions use my company key?\"",
