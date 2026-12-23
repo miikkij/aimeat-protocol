@@ -1,9 +1,9 @@
 {
   "spec": "aimeat.datamap/2",
-  "what": "A company brain. One page that answers what this company knows, where each piece of it came from, what is waiting for someone to look at it, and which feeds keep it current. It hangs off one company record and finds it from its own address, so an owner installs it once per company with nothing to configure.",
-  "usedFor": "Keeping a company's knowledge in one place that says out loud where it is thin. The registered details become its first anchored facts, each pointing back at the entry the owner wrote themselves; everything added afterwards carries the same provenance. A weekly check that spends nothing names the feeds that have gone quiet, and interrupts only when one is actually broken.",
+  "what": "A company brain. One page that answers what this company knows, where each piece of it came from, what is waiting for someone to look at it, and which feeds keep it current. It belongs to one company record and finds it from its own address, so an owner installs it once per company with nothing to configure.",
+  "usedFor": "Keeping a company's knowledge in one place that says out loud where it is thin. The registered details become its first anchored facts, each pointing back at the entry the owner wrote themselves; everything added afterwards has the same provenance. A weekly check that spends nothing names the feeds that have gone quiet, and interrupts only when one is actually broken.",
   "form": "organism-workspace",
-  "arrangement": "The knowledge lives in the owner's OWN organism, as records in a workspace the app finds by the contract its manifest declares rather than by a stored id, so it can be exported, shared and taken elsewhere without this app or its extension existing. The machinery lives apart from it, in the caretaker extension's private namespace: which feeds run, when each last delivered, and what last week's check said. The split is not tidiness. A sandboxed extension can read an owner's memory only where it is public, so a register kept in the workspace would be invisible to the one job whose whole purpose is to check it, and a company's list of what it does not know is not a public document.",
+  "arrangement": "The knowledge is stored in the owner's OWN organism, as records in a workspace the app finds by the contract its manifest declares rather than by a stored id, so it can be exported, shared and taken elsewhere without this app or its extension existing. The operating data is stored apart from it, in the caretaker extension's private namespace: which feeds run, when each last delivered, and what last week's check said. The split is not tidiness. A sandboxed extension can read an owner's memory only where it is public, so a register kept in the workspace would be invisible to the one job whose whole purpose is to check it, and a company's list of what it does not know is not a public document.",
   "machinery": ["extensions", "cortex", "scheduling"],
   "leaves": [
     {
@@ -27,7 +27,7 @@
       "keptFor": "until-deleted",
       "lossRisk": "only-copy",
       "personalData": "yes",
-      "why": "It is the company's knowledge rather than this app's, so it sits where it can be exported, shared with the people who need it and read by any AI, with or without this app installed. A fact carries whether it is anchored to something the owner holds or observed and due for review, which is what stops the store becoming a pile of assertions with no age.",
+      "why": "It is the company's knowledge rather than this app's, so it is stored where it can be exported, shared with the people who need it and read by any AI, with or without this app installed. A fact records whether it is anchored to something the owner holds or observed and due for review, which is what stops the store becoming a pile of assertions with no age.",
       "isA": "schema:Claim"
     },
     {
@@ -77,7 +77,7 @@
       "keptFor": "until-deleted",
       "lossRisk": "only-copy",
       "personalData": "yes",
-      "why": "A promise is a fact with a due date and a name on it, and separating the two would mean a reader has to open two places to see what the company is carrying."
+      "why": "A promise is a fact with a due date and a name on it, and separating the two would mean a reader has to open two places to see what the company has promised."
     },
     {
       "what": "brain.finding.*",
@@ -141,7 +141,7 @@
       "keptFor": "until-deleted",
       "lossRisk": "user-can-rewrite",
       "personalData": "no",
-      "why": "Here and not in the workspace because the weekly check has to READ what it maintains, and a sandboxed extension sees an owner's memory only where it is public. It also belongs here on its own merits: which feed runs and when it last succeeded is machinery, while what those feeds produced is the company's knowledge.",
+      "why": "Here and not in the workspace because the weekly check has to READ what it maintains, and a sandboxed extension sees an owner's memory only where it is public. It also belongs here on its own merits: which feed runs and when it last succeeded is operating data, while what those feeds produced is the company's knowledge.",
       "isA": "aimeat:SourceRegister"
     },
     {

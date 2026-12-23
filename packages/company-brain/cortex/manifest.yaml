@@ -1,7 +1,7 @@
 metadata:
   name: company-brain
   namespace: companybrain
-  description: The company brain's browser surface. Reaches the caretaker extension for the source register and the weekly report; the knowledge itself lives in the owner's own workspace and the app reads it directly.
+  description: The company brain's browser surface. Reaches the caretaker extension for the source register and the weekly report; the knowledge itself is stored in the owner's own workspace and the app reads it directly.
   author: operator
   tags: [company, knowledge, provenance, company-brain]
 components:
@@ -33,7 +33,7 @@ components:
       AIMEAT.brain.staleness(fact, today?) -> 'anchored' | 'fresh' | 'due' | 'unknown'
         A PURE FUNCTION, no network. Ageing is decided when the page renders, never swept: an
         anchored fact points at a document the owner holds and never falls due, an observed one
-        carries review_after and is compared with today. Costs nothing and cannot drift.
+        has review_after and is compared with today. Costs nothing and cannot drift.
 
       Requires: /v1/libs/aimeat-auth.js. The knowledge records are read with
       /v1/libs/aimeat-organism.js straight from the owner's workspace, not through here.

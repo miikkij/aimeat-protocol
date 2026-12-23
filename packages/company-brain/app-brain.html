@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Company brain
-version: 1.0.0
+version: 1.1.0
 description: What your company knows, where each piece came from, what needs checking again, and what feeds it. Your details become its first facts, and it says out loud what its sources do not cover.
 entry: index.html
 -->
@@ -30,6 +30,7 @@ entry: index.html
   @structure boot -> pickCompany -> findWorkspace | renderSetup -> render (three sections)
   @usage published app; open it at your company's address, or let it ask which company.
   @version-history
+    v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish (app-brain-words.js), with a language button.
     v1.0.0 — 2026-08-23 — Initial (TARGET-071).
 -->
 <html lang="en" data-theme="dark">
@@ -64,13 +65,14 @@ entry: index.html
            third of the first screen. -->
       <!-- Two deliberate lines, each truncating, rather than three accidental ones. Side by side
            they wrapped word by word as soon as the login pill took its width, which at 390 ate a
-           third of the first screen. The bar carries the title and the sign-in state and nothing
-           else: a third control here left "Comp…" over "Kaisan Ku…" at 1280, and the one that was
-           squeezing them is an action about the WORK, so it moved down beside the work. -->
+           third of the first screen. The bar has the title, the two-letter language button and the
+           sign-in state and nothing else: a full-width third control here left "Comp…" over
+           "Kaisan Ku…" at 1280, and it was an action about the WORK, so it moved down beside the work. -->
       <div class="flex-1 min-w-0">
-        <div class="text-lg font-bold leading-tight truncate">Company brain</div>
+        <div class="text-lg font-bold leading-tight truncate" id="title">Company brain</div>
         <div id="co-name" class="opacity-60 text-sm truncate"></div>
       </div>
+      <button id="lang" class="btn btn-ghost btn-sm px-2 shrink-0">FI</button>
       <span id="login"></span>
     </div>
   </nav>
@@ -89,14 +91,20 @@ entry: index.html
       fact: 'brain.fact', entity: 'brain.entity', gap: 'brain.gap',
       commitment: 'brain.commitment', finding: 'brain.finding', brief: 'brain.brief',
     };
-    /** The twelve registry fields, and the words a person would use for each. */
-    var IDENTITY = [
-      ['businessId', 'Business ID'], ['vatId', 'VAT ID'],
-      ['streetAddress', 'Street address'], ['postalCode', 'Postal code'], ['city', 'City'],
-      ['country', 'Country'], ['email', 'Email'], ['phone', 'Phone'],
-      ['iban', 'IBAN'], ['bic', 'BIC'],
-      ['einvoiceAddress', 'E-invoice address'], ['einvoiceOperator', 'E-invoice operator'],
-    ];
+    /** The twelve registry fields; the word a person would use for each is in the dictionary. */
+    var IDENTITY = ['businessId', 'vatId', 'streetAddress', 'postalCode', 'city', 'country',
+      'email', 'phone', 'iban', 'bic', 'einvoiceAddress', 'einvoiceOperator'];
+
+    // APP-BRAIN-WORDS
+    var LANGS = ['en', 'fi', 'es'];
+    var lang = (navigator.language || 'en').slice(0, 2);
+    if (LANGS.indexOf(lang) === -1) lang = 'en';
+    function t(k, v) {
+      var s = T[lang][k] || T.en[k] || String(k);
+      return s.replace(/\{(\w+)\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; });
+    }
+    /** A word of the dictionary as HTML text. */
+    function h(k, v) { return esc(t(k, v)); }
 
     var session = null, company = null, companies = [], CTX = null, brainState = null, records = {}, schedules = [];
     var $ = function (id) { return document.getElementById(id); };
@@ -104,6 +112,22 @@ entry: index.html
     function app() { return $('app'); }
     function say(html) { app().innerHTML = html; }
     function today() { return new Date().toISOString().slice(0, 10); }
+
+    // The screen on show, drawn again when the language changes. While something is being read or
+    // made there is none, so a change of language never restarts a setup that is under way.
+    var screen = null;
+    function show(draw) { screen = draw; draw(); }
+    function busy(k) { screen = null; say('<p class="opacity-60">' + h(k) + '</p>'); }
+    function words() {
+      document.documentElement.lang = lang;
+      document.title = $('title').textContent = t('title');
+      $('lang').textContent = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length].toUpperCase();
+    }
+    $('lang').onclick = function () {
+      lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length];
+      words();
+      if (screen) screen();
+    };
 
     // ── boot ────────────────────────────────────────────────────────────────
     async function boot() {
@@ -113,9 +137,7 @@ entry: index.html
       AIMEAT.auth.on('login', function () { started = false; start(); });
       session = await AIMEAT.auth.login().catch(function () { return null; });
       if (!session) {
-        say('<h2 class="text-lg font-bold mb-2">Your company’s own knowledge</h2>' +
-          '<p class="opacity-70">Sign in to open it — the button is at the top right. ' +
-          'What is in here is yours and nobody else can read it.</p>');
+        show(function () { say('<h2 class="text-lg font-bold mb-2">' + h('ownTitle') + '</h2><p class="opacity-70">' + h('ownText') + '</p>'); });
         return;
       }
       start();
@@ -126,10 +148,10 @@ entry: index.html
       if (started) return; started = true;
       session = await AIMEAT.auth.login().catch(function () { return null; });
       if (!session) { started = false; return; }
-      say('<p class="opacity-60">Opening…</p>');
+      busy('opening');
 
       companies = await listCompanies();
-      if (!companies.length) return renderNoCompany();
+      if (!companies.length) return show(renderNoCompany);
 
       // THE ADDRESS IS THE PARAMETER. On {slug}.co.<apex> the first label of the host is the
       // company slug, so a copy installed for one company knows which one without being told.
@@ -137,7 +159,7 @@ entry: index.html
       var byHost = companies.filter(function (c) { return String(c.slug).toLowerCase() === label; });
       if (byHost.length === 1) return open(byHost[0]);
       if (companies.length === 1) return open(companies[0]);
-      return renderPickCompany();
+      return show(renderPickCompany);
     }
 
     async function listCompanies() {
@@ -147,15 +169,13 @@ entry: index.html
     }
 
     function renderNoCompany() {
-      say('<h2 class="text-lg font-bold mb-2">Register your company first</h2>' +
-        '<p class="opacity-70 mb-3">This brain hangs off a company, because the company’s own ' +
-        'details are the first thing it knows. A name is enough to start, and the address is ' +
-        'reserved straight away.</p>' +
-        '<a class="btn btn-primary px-4" href="/v1/profile?tab=companies" target="_top">Register a company</a>');
+      say('<h2 class="text-lg font-bold mb-2">' + h('noCoTitle') + '</h2>' +
+        '<p class="opacity-70 mb-3">' + h('noCoText') + '</p>' +
+        '<a class="btn btn-primary px-4" href="/v1/profile?tab=companies" target="_top">' + h('noCoButton') + '</a>');
     }
 
     function renderPickCompany() {
-      say('<h2 class="text-lg font-bold mb-3">Which company?</h2>' + companies.map(function (c, i) {
+      say('<h2 class="text-lg font-bold mb-3">' + h('whichCo') + '</h2>' + companies.map(function (c, i) {
         return '<button class="btn btn-outline w-full justify-start mb-2 px-4" data-pick="' + i + '">' +
           esc(c.name) + '<span class="opacity-50 ml-2 text-xs">' + esc(c.address || c.slug) + '</span></button>';
       }).join(''));
@@ -168,9 +188,9 @@ entry: index.html
     async function open(co) {
       company = co;
       $('co-name').textContent = co.name;
-      say('<p class="opacity-60">Looking for this company’s knowledge…</p>');
+      busy('looking');
       var found = await findWorkspace(co);
-      if (!found) return renderSetup();
+      if (!found) return show(renderSetup);
       CTX = found;
       await load();
     }
@@ -200,9 +220,9 @@ entry: index.html
       return null;
     }
 
-    function manifest() {
+    function manifest(name) {
       return {
-        manifestVersion: '1.0', id: 'brain', name: company.name + ' brain',
+        manifestVersion: '1.0', id: 'brain', name: name,
         kind: 'project', status: 'active',
         objectTypes: [
           { name: 'fact', namespace: NS.fact, schemaRef: 'brain.fact', backing: 'memory', writeRole: 'member', mode: 'records', contract: CONTRACT, maxVersions: 5 },
@@ -259,28 +279,27 @@ entry: index.html
 
     function renderSetup() {
       var org = company.organismId;
-      say('<h2 class="text-lg font-bold mb-2">One step, and this company has a memory</h2>' +
-        '<p class="opacity-70 mb-3 text-sm">Everything it learns is kept in a space of your own, ' +
-        'private to you, and exportable whenever you want it elsewhere. Your company’s ' +
-        'registered details become its first facts, each one pointing back at the entry you wrote.</p>' +
-        '<button class="btn btn-primary px-4" id="do-setup">Set it up</button> ' +
+      say('<h2 class="text-lg font-bold mb-2">' + h('setupTitle') + '</h2>' +
+        '<p class="opacity-70 mb-3 text-sm">' + h('setupText') + '</p>' +
+        '<button class="btn btn-primary px-4" id="do-setup">' + h('setupButton') + '</button> ' +
         '<span id="setup-note" class="opacity-60 text-sm ml-2"></span>' +
-        '<details class="mt-6"><summary class="cursor-pointer opacity-70 text-sm">Rather have your own AI do it</summary>' +
+        '<details class="mt-6"><summary class="cursor-pointer opacity-70 text-sm">' + h('setupByAi') + '</summary>' +
         '<div class="mockup-code text-xs whitespace-pre-wrap p-3 mt-2" id="setup-box"></div>' +
-        '<button class="btn btn-outline px-4 mt-2" id="copy-setup">Copy</button></details>');
+        '<button class="btn btn-outline px-4 mt-2" id="copy-setup">' + h('copy') + '</button></details>');
       $('setup-box').textContent = setupPrompt();
       $('copy-setup').onclick = async function (e) {
-        await navigator.clipboard.writeText(setupPrompt()); e.target.textContent = 'Copied';
+        await navigator.clipboard.writeText(setupPrompt()); e.target.textContent = t('copied');
       };
       $('do-setup').onclick = async function (e) {
         e.target.disabled = true;
+        screen = null;
         var note = $('setup-note');
         try {
-          note.textContent = org ? 'Making the space…' : 'Making a space of your own…';
+          note.textContent = org ? t('makingSpace') : t('makingOwnSpace');
           if (!org) {
-            var created = await AIMEAT.organism.create(company.name, { visibility: 'private', description: 'Everything ' + company.name + ' knows.' });
+            var created = await AIMEAT.organism.create(company.name, { visibility: 'private', description: t('brainAbout', { co: company.name }) });
             org = (created && (created.id || (created.organism && created.organism.id))) || null;
-            if (!org) throw new Error('the space could not be created');
+            if (!org) throw new Error(t('spaceFailed'));
             // Point the company at it, so the next copy and every finance record agree on where
             // this company's things live. A brain beside a company that has never heard of it is
             // exactly the state this whole target was written to end.
@@ -293,17 +312,19 @@ entry: index.html
               body: JSON.stringify({ organism_id: org }),
             }).catch(function () { /* the brain still works; the link is a convenience */ });
           }
-          var ws = await AIMEAT.organism.createWorkspace(org, company.name + ' brain', manifest(), schemas());
+          var wsName = t('brainName', { co: company.name });
+          var ws = await AIMEAT.organism.createWorkspace(org, wsName, manifest(wsName), schemas());
           var wsId = (ws && (ws.ws || ws.id)) || null;
-          if (!wsId) throw new Error('the workspace could not be created');
+          if (!wsId) throw new Error(t('wsFailed'));
           CTX = { org: org, ws: wsId };
           await AIMEAT.brain.configure(session, { company: company.name, org: org, ws: wsId }).catch(function () { return null; });
-          note.textContent = 'Reading your company details…';
+          note.textContent = t('readingDetails');
           await seedIdentity();
           await load();
         } catch (err) {
           note.textContent = String((err && err.message) || err);
           e.target.disabled = false;
+          screen = renderSetup;
         }
       };
     }
@@ -316,7 +337,7 @@ entry: index.html
         '2. Point the company at it: aimeat_company_update { company_id: "' + company.id + '", organism_id: "<org>" }.',
         '3. In it, create a workspace (aimeat_workspace_create) with:',
         '     name: "' + company.name + ' brain"',
-        '     manifest: ' + JSON.stringify(manifest()),
+        '     manifest: ' + JSON.stringify(manifest(company.name + ' brain')),
         '',
         'The brain finds this workspace by itself afterwards — it looks for the contract',
         '"' + CONTRACT + '" in the manifest, so there is nothing to paste back into it.',
@@ -332,7 +353,7 @@ entry: index.html
     async function seedIdentity() {
       var made = 0;
       for (var i = 0; i < IDENTITY.length; i++) {
-        var key = IDENTITY[i][0], label = IDENTITY[i][1];
+        var key = IDENTITY[i], label = t(key);
         var value = company[key];
         if (value == null || String(value).trim() === '') continue;
         var id = 'fact-company-' + key.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase();
@@ -341,7 +362,7 @@ entry: index.html
           // It points back at the registry entry the owner wrote themselves, which is why it never
           // falls due: the document is theirs and it is not going anywhere.
           source_ref: 'company:' + company.id, as_of: today(),
-          note: 'From your company registration.',
+          note: t('fromRegistration'),
         };
         await AIMEAT.organism.writeDraft(CTX.org, CTX.ws, NS.fact, id, fact).catch(function () { return null; });
         await AIMEAT.organism.publish(CTX.org, CTX.ws, NS.fact, id).catch(function () { return null; });
@@ -351,9 +372,9 @@ entry: index.html
       // registration does not tell you — which is most of what a company knows.
       await AIMEAT.brain.putSource(session, {
         id: 'company-registration', kind: 'company', ref: company.id,
-        feeds: 'The legal identity: name, ids, address, bank and e-invoicing.',
+        feeds: t('regFeeds'),
         cadence_days: 0,
-        coverage_note: 'Says nothing about customers, money, people, commitments or anything that changed after you typed it.',
+        coverage_note: t('regCover'),
         last_ok_at: new Date().toISOString(),
       }).catch(function () { return null; });
       return made;
@@ -361,7 +382,7 @@ entry: index.html
 
     // ── reading everything the page shows ───────────────────────────────────
     async function load() {
-      say('<p class="opacity-60">Reading…</p>');
+      busy('reading');
       var ws = await AIMEAT.organism.read(CTX.org, CTX.ws).catch(function () { return null; });
       records = {};
       var spaces = (ws && ws.spaces) || [];
@@ -382,7 +403,7 @@ entry: index.html
       var sch = await session.fetch('/v1/schedules').catch(function () { return null; });
       var sd = (sch && sch.data) ? sch.data : sch;
       schedules = Array.isArray(sd) ? sd : ((sd && sd.schedules) || []);
-      render();
+      show(render);
     }
 
     /** One schedule by id, or null. */
@@ -403,14 +424,13 @@ entry: index.html
       var job = scheduleById(s.schedule_id);
       // NAMED A CLOCK THAT IS NOT THERE. Worth saying out loud: the schedule was deleted, or the
       // id was never right, and either way this feed is waiting for something that will not come.
-      if (!job) return { text: 'It names a clock this account does not have.', bad: true };
-      if (!job.enabled) return { text: 'Its clock is switched off.', bad: true };
+      if (!job) return { text: t('schedMissing'), bad: true };
+      if (!job.enabled) return { text: t('schedOff'), bad: true };
       if (job.lastRunResult === 'error') {
-        return { text: 'Its clock ran and failed' + (job.lastRunError ? ': ' + job.lastRunError : '.'), bad: true };
+        return { text: job.lastRunError ? t('schedFailedWhy', { why: job.lastRunError }) : t('schedFailed'), bad: true };
       }
-      var last = job.lastRunAt ? 'last ran ' + String(job.lastRunAt).slice(0, 10) : 'has not run yet';
-      var next = job.nextRunAt ? ', next ' + String(job.nextRunAt).slice(0, 10) : '';
-      return { text: 'Its clock is running: ' + last + next + '.', bad: false };
+      var when = { last: String(job.lastRunAt || '').slice(0, 10), next: String(job.nextRunAt || '').slice(0, 10) };
+      return { text: t((job.lastRunAt ? 'schedRan' : 'schedNew') + (job.nextRunAt ? 'Next' : ''), when), bad: false };
     }
 
     function facts() { return records[NS.fact] || records.fact || []; }
@@ -458,34 +478,30 @@ entry: index.html
     function waiting() {
       var broken = sources().filter(function (s) { return s && s.status === 'broken'; });
       if (broken.length) {
-        return { what: 'A source has stopped: ' + broken[0].id, why: broken[0].last_error || 'It reported a failure.' };
+        return { what: t('wBroken', { id: broken[0].id }), why: broken[0].last_error || t('wBrokenWhy') };
       }
       var due = facts().filter(function (f) { return AIMEAT.brain.staleness(f, today()) === 'due'; });
       if (due.length) {
-        return { what: 'Check whether this is still true: ' + due[0].claim, why: 'It was due for a look on ' + String(due[0].review_after).slice(0, 10) + '.' };
+        return { what: t('wDue', { claim: due[0].claim }), why: t('wDueWhy', { date: String(due[0].review_after).slice(0, 10) }) };
       }
       var quiet = sources().filter(function (s) { return s && s.status === 'late'; });
       if (quiet.length) {
-        return { what: quiet[0].id + ' has gone quiet', why: quiet[0].last_ok_at ? 'Last delivered ' + String(quiet[0].last_ok_at).slice(0, 10) + '.' : 'It has never delivered anything.' };
+        return { what: t('wQuiet', { id: quiet[0].id }), why: quiet[0].last_ok_at ? t('wQuietWhy', { date: String(quiet[0].last_ok_at).slice(0, 10) }) : t('wQuietNever') };
       }
       var fresh = openFindings();
       if (fresh.length) {
-        return {
-          what: 'Somebody went and looked, and this is waiting on you: ' + fresh[0].claim,
-          why: 'Say whether it is true, or discard it. Until you do, it is not part of what this company knows.',
-        };
+        return { what: t('wFresh', { claim: fresh[0].claim }), why: t('wFreshWhy') };
       }
       var open = gaps();
-      if (open.length) return { what: open[0].what, why: open[0].why || 'Nobody has filled this in yet.' };
-      if (!sources().length) return { what: 'Nothing feeds this brain yet', why: 'Add a source below, so it learns something after today.' };
+      if (open.length) return { what: open[0].what, why: open[0].why || t('wGapWhy') };
+      if (!sources().length) return { what: t('wNoSource'), why: t('wNoSourceWhy') };
       return null;
     }
 
     function chip(kind) {
-      if (kind === 'anchored') return '<span class="badge badge-sm badge-outline">anchored</span>';
-      if (kind === 'due') return '<span class="badge badge-sm badge-warning">needs checking</span>';
-      if (kind === 'unknown') return '<span class="badge badge-sm badge-ghost">no review date</span>';
-      return '<span class="badge badge-sm badge-ghost">checked</span>';
+      var look = kind === 'anchored' ? 'badge-outline' : kind === 'due' ? 'badge-warning' : 'badge-ghost';
+      var word = kind === 'anchored' || kind === 'due' || kind === 'unknown' ? kind : 'fresh';
+      return '<span class="badge badge-sm ' + look + '">' + h('st_' + word) + '</span>';
     }
 
     function render() {
@@ -495,18 +511,18 @@ entry: index.html
       var html = '';
 
       // ── waiting for you ──
-      html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">Waiting for you</h2>';
+      html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">' + h('waiting') + '</h2>';
       html += w
         ? '<div class="alert"><div><div class="font-medium">' + esc(w.what) + '</div>' +
           '<div class="opacity-70 text-sm">' + esc(w.why) + '</div></div></div>'
-        : '<p class="opacity-70 text-sm">Nothing. Everything that feeds this is delivering, and nothing has fallen due.</p>';
+        : '<p class="opacity-70 text-sm">' + h('waitingNone') + '</p>';
       html += '</section>';
 
       // ── what we know ──
-      html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">What we know ' +
+      html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">' + h('know') + ' ' +
         '<span class="opacity-50 text-sm font-normal">' + fs.length + '</span></h2>';
       if (!fs.length) {
-        html += '<p class="opacity-70 text-sm">Nothing yet.</p>';
+        html += '<p class="opacity-70 text-sm">' + h('knowNone') + '</p>';
       } else {
         html += '<ul class="divide-y divide-base-300">' + fs.map(function (f) {
           var st = AIMEAT.brain.staleness(f, today());
@@ -528,9 +544,9 @@ entry: index.html
       // true, and the whole provenance story would be decoration.
       var open = openFindings();
       if (open.length) {
-        html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">Somebody went and looked ' +
+        html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">' + h('found') + ' ' +
           '<span class="opacity-50 text-sm font-normal">' + open.length + '</span></h2>' +
-          '<p class="opacity-70 text-sm mb-2">Drafts. Nothing here is part of what you know until you say so.</p>';
+          '<p class="opacity-70 text-sm mb-2">' + h('foundHint') + '</p>';
         html += '<ul class="divide-y divide-base-300">' + open.map(function (f, i) {
           return '<li class="py-3"><div>' + esc(f.claim) + '</div>' +
             '<div class="opacity-60 text-xs mt-0.5">' +
@@ -540,9 +556,9 @@ entry: index.html
             '<div class="text-xs mt-0.5"><a class="link" target="_blank" rel="noopener noreferrer" href="' +
             esc(f.source_url) + '">' + esc(f.source_url) + '</a></div>' +
             '<div class="flex gap-2 items-center flex-wrap mt-2">' +
-            '<button class="btn btn-primary btn-sm px-3" data-promote="' + i + '">Yes, this is true</button>' +
-            '<input type="date" class="input input-bordered input-sm" data-review="' + i + '" value="' + esc(defaultReview()) + '" title="Check again after" />' +
-            '<button class="btn btn-ghost btn-sm px-3" data-discard="' + i + '">Discard</button>' +
+            '<button class="btn btn-primary btn-sm px-3" data-promote="' + i + '">' + h('promote') + '</button>' +
+            '<input type="date" class="input input-bordered input-sm" data-review="' + i + '" value="' + esc(defaultReview()) + '" title="' + h('reviewAfter') + '" />' +
+            '<button class="btn btn-ghost btn-sm px-3" data-discard="' + i + '">' + h('discard') + '</button>' +
             '</div></li>';
         }).join('') + '</ul></section>';
       }
@@ -550,28 +566,28 @@ entry: index.html
       var settled = settledFindings();
       if (settled.length) {
         html += '<div class="mb-6 flex items-center gap-3 flex-wrap">' +
-          '<button class="btn btn-ghost btn-sm px-3" id="clear-settled">Clear ' + settled.length + ' settled</button>' +
-          '<span class="opacity-70 text-sm">Already decided. Clearing them frees room; the facts they became keep their sources.</span>' +
+          '<button class="btn btn-ghost btn-sm px-3" id="clear-settled">' + h('clearSettled', { n: settled.length }) + '</button>' +
+          '<span class="opacity-70 text-sm">' + h('clearHint') + '</span>' +
           '</div>';
       }
 
       // ── where this comes from ──
-      html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">Where this comes from</h2>';
+      html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">' + h('from') + '</h2>';
       if (!ss.length) {
-        html += '<p class="opacity-70 text-sm">Nothing feeds this yet.</p>';
+        html += '<p class="opacity-70 text-sm">' + h('fromNone') + '</p>';
       } else {
         html += '<ul class="divide-y divide-base-300">' + ss.map(function (s) {
-          var when = s.last_ok_at ? String(s.last_ok_at).slice(0, 10) : 'never';
+          var when = s.last_ok_at ? String(s.last_ok_at).slice(0, 10) : t('never');
           return '<li class="py-2" data-src="' + esc(s.id) + '">' +
             '<div class="flex items-start gap-2"><div class="flex-1 min-w-0">' +
-            '<div class="font-medium">' + esc(s.id) + ' <span class="opacity-50 text-xs font-normal">' + esc(s.kind) + '</span></div>' +
+            '<div class="font-medium">' + esc(s.id) + ' <span class="opacity-50 text-xs font-normal">' + h(s.kind) + '</span></div>' +
             (s.feeds ? '<div class="opacity-70 text-sm">' + esc(s.feeds) + '</div>' : '') +
             // ALWAYS RENDERED, including when it is empty. A blank coverage note is the thing worth
             // seeing: it means nobody has written down what this source leaves out.
             '<div class="text-sm mt-0.5 ' + (s.coverage_note ? 'opacity-70' : 'text-warning') + '">' +
-            (s.coverage_note ? 'Does not cover: ' + esc(s.coverage_note) : 'Nobody has said what this does not cover.') +
+            (s.coverage_note ? h('cover', { what: s.coverage_note }) : h('coverNone')) +
             '</div>' +
-            '<div class="opacity-60 text-xs mt-0.5">Last delivered ' + esc(when) +
+            '<div class="opacity-60 text-xs mt-0.5">' + h('delivered', { when: when }) +
             (s.last_error ? ' · ' + esc(s.last_error) : '') + '</div>' +
             // JOINED WHEN THIS RENDERS, against the owner's live schedule list. A clock that was
             // switched off yesterday says so now, rather than staying quiet until the caretaker's
@@ -583,65 +599,64 @@ entry: index.html
               // the accounts somebody connected, and there is no word in the grant vocabulary for
               // reading the list. Rather than guess, point at the place that knows.
               if (s.kind === 'connection') {
-                return '<div class="text-xs mt-0.5 opacity-60">A connected account. ' +
-                  '<a class="link" target="_top" href="/v1/profile?tab=connections">Check it in your profile</a>.</div>';
+                return '<div class="text-xs mt-0.5 opacity-60">' + h('connected') + ' ' +
+                  '<a class="link" target="_top" href="/v1/profile?tab=connections">' + h('connectedLink') + '</a>.</div>';
               }
-              return '<div class="text-xs mt-0.5 opacity-60">No clock. You feed this by hand.</div>';
+              return '<div class="text-xs mt-0.5 opacity-60">' + h('byHand') + '</div>';
             })() + '</div>' +
             '<span class="badge badge-sm ' + (s.status === 'broken' ? 'badge-error' : s.status === 'late' ? 'badge-warning' : 'badge-ghost') + '">' +
-            esc(s.status || 'ok') + '</span></div></li>';
+            h(s.status || 'ok') + '</span></div></li>';
         }).join('') + '</ul>';
       }
       // The caretaker is a schedule like any other, so its own state is in the list we just read.
       // Saying when it next runs is what makes "Never checked" reassuring rather than alarming.
       var keeper = schedules.filter(function (j) { return j && /-ext-brain$/.test(String(j.extensionName || '')); })[0];
       html += '<div class="mt-3 flex gap-2 items-center flex-wrap">' +
-        '<button class="btn btn-outline btn-sm px-3" id="check-now">Check now</button>' +
+        '<button class="btn btn-outline btn-sm px-3" id="check-now">' + h('checkNow') + '</button>' +
         '<span class="opacity-60 text-xs" id="check-note">' +
-        (rep ? 'Last checked ' + esc(String(rep.generatedAt).slice(0, 10)) + ' · ' + rep.checked + ' looked at, ' + rep.late + ' quiet, ' + rep.broken + ' broken' : 'Never checked') +
-        (keeper && keeper.enabled && keeper.nextRunAt ? ' · checks itself again ' + esc(String(keeper.nextRunAt).slice(0, 10)) : '') +
-        (keeper && !keeper.enabled ? ' · its weekly check is switched off' : '') +
+        (rep ? h('checked', { date: String(rep.generatedAt).slice(0, 10), n: rep.checked, late: rep.late, broken: rep.broken }) : h('neverChecked')) +
+        (keeper && keeper.enabled && keeper.nextRunAt ? ' · ' + h('nextCheck', { date: String(keeper.nextRunAt).slice(0, 10) }) : '') +
+        (keeper && !keeper.enabled ? ' · ' + h('checkOff') : '') +
         '</span></div>';
       html += '</section>';
 
       // ── adding things ──
-      html += '<details class="mb-3"><summary class="cursor-pointer font-medium">Add something you know</summary>' +
+      html += '<details class="mb-3"><summary class="cursor-pointer font-medium">' + h('addFact') + '</summary>' +
         '<div class="mt-2 flex flex-col gap-2">' +
-        '<input id="f-claim" class="input input-bordered w-full" placeholder="What is true? e.g. Our biggest customer is Acme Ltd" />' +
+        '<input id="f-claim" class="input input-bordered w-full" placeholder="' + h('factHint') + '" />' +
         '<div class="flex gap-2 items-center flex-wrap">' +
         '<select id="f-kind" class="select select-bordered">' +
-        '<option value="observed">Somebody looked and saw this</option>' +
-        '<option value="anchored">It is written in a document I hold</option></select>' +
-        '<input id="f-review" type="date" class="input input-bordered" title="Check again after" />' +
-        '<button class="btn btn-primary px-4" id="f-add">Add</button></div>' +
-        '<p class="opacity-60 text-xs">A document you hold never goes stale. Anything somebody ' +
-        'observed does, so give it a date to look again.</p></div></details>';
+        '<option value="observed">' + h('observed') + '</option>' +
+        '<option value="anchored">' + h('anchored') + '</option></select>' +
+        '<input id="f-review" type="date" class="input input-bordered" title="' + h('reviewAfter') + '" />' +
+        '<button class="btn btn-primary px-4" id="f-add">' + h('add') + '</button></div>' +
+        '<p class="opacity-60 text-xs">' + h('factHelp') + '</p></div></details>';
 
-      html += '<details class="mb-3"><summary class="cursor-pointer font-medium">Add something that feeds this</summary>' +
+      html += '<details class="mb-3"><summary class="cursor-pointer font-medium">' + h('addSource') + '</summary>' +
         '<div class="mt-2 flex flex-col gap-2">' +
-        '<input id="s-id" class="input input-bordered w-full" placeholder="A short name, e.g. bank-statements" />' +
-        '<input id="s-feeds" class="input input-bordered w-full" placeholder="What does it tell you?" />' +
-        '<input id="s-cover" class="input input-bordered w-full" placeholder="What does it NOT cover?" />' +
+        '<input id="s-id" class="input input-bordered w-full" placeholder="' + h('sName') + '" />' +
+        '<input id="s-feeds" class="input input-bordered w-full" placeholder="' + h('sFeeds') + '" />' +
+        '<input id="s-cover" class="input input-bordered w-full" placeholder="' + h('sCover') + '" />' +
         '<div class="flex gap-2 items-center flex-wrap">' +
         '<select id="s-kind" class="select select-bordered">' +
-        '<option value="upload">A file I bring</option><option value="connection">A connected account</option>' +
-        '<option value="web">Something on the web</option><option value="chat">A conversation</option>' +
-        '<option value="extension">Something running here</option></select>' +
-        '<input id="s-days" type="number" min="0" class="input input-bordered w-28" placeholder="Every N days" />' +
+        '<option value="upload">' + h('kUpload') + '</option><option value="connection">' + h('kConnection') + '</option>' +
+        '<option value="web">' + h('kWeb') + '</option><option value="chat">' + h('kChat') + '</option>' +
+        '<option value="extension">' + h('kExtension') + '</option></select>' +
+        '<input id="s-days" type="number" min="0" class="input input-bordered w-28" placeholder="' + h('everyDays') + '" />' +
         // Naming the clock is what makes "its clock stopped" possible on the next open. Offered as
         // the owner's OWN schedules rather than a text field, because an id typed from memory is a
         // pointer at nothing, and this page would then report that as a fault in the feed.
-        '<select id="s-sched" class="select select-bordered"><option value="">No clock</option>' +
+        '<select id="s-sched" class="select select-bordered"><option value="">' + h('noSchedule') + '</option>' +
         schedules.map(function (j) {
           return '<option value="' + esc(j.id) + '">' + esc(j.displayName || j.name || j.id) + '</option>';
         }).join('') + '</select>' +
-        '<button class="btn btn-primary px-4" id="s-add">Add</button></div></div></details>';
+        '<button class="btn btn-primary px-4" id="s-add">' + h('add') + '</button></div></div></details>';
 
       // The chat path, which is the one we prefer. It sits with the work rather than in the title
       // bar: it is a thing you do to this brain, not a thing about this page.
       html += '<div class="mt-6 pt-4 border-t border-base-300 flex items-center gap-3 flex-wrap">' +
-        '<button class="btn btn-outline px-4" id="agent-prompt">Copy agent prompt</button>' +
-        '<span class="opacity-70 text-sm">Hand this to your own AI and it can feed this brain from any chat.</span>' +
+        '<button class="btn btn-outline px-4" id="agent-prompt">' + h('copyPrompt') + '</button>' +
+        '<span class="opacity-70 text-sm">' + h('promptHint') + '</span>' +
         '</div>';
 
       say(html);
@@ -664,7 +679,7 @@ entry: index.html
         id: id, claim: f.claim, kind: 'observed',
         source_ref: f.source_url, as_of: today(),
         review_after: reviewAfter || defaultReview(),
-        note: f.found_by ? 'Found by ' + f.found_by + '.' : 'Promoted from a finding.',
+        note: f.found_by ? t('foundBy', { who: f.found_by }) : t('promoted'),
       });
       await AIMEAT.organism.publish(CTX.org, CTX.ws, NS.fact, id).catch(function () { return null; });
       await settle(f, 'promoted');
@@ -681,7 +696,7 @@ entry: index.html
 
     function wire() {
       $('agent-prompt').onclick = async function (e) {
-        await navigator.clipboard.writeText(agentPrompt()); e.target.textContent = 'Copied';
+        await navigator.clipboard.writeText(agentPrompt()); e.target.textContent = t('copied');
       };
       var open = openFindings();
       Array.prototype.forEach.call(document.querySelectorAll('[data-promote]'), function (b) {
@@ -710,7 +725,7 @@ entry: index.html
       }
       $('check-now').onclick = async function (e) {
         e.target.disabled = true;
-        $('check-note').textContent = 'Checking…';
+        $('check-note').textContent = t('checking');
         await AIMEAT.brain.sweep(session).catch(function () { return null; });
         await load();
       };
@@ -764,6 +779,7 @@ entry: index.html
       ].join('\n');
     }
 
+    words();
     boot();
   })();
   </script>

@@ -1,6 +1,6 @@
 <!-- AIMEAT App Manifest
 name: Signage Kiosk
-version: 2.0.1
+version: 2.1.0
 description: Full-screen digital signage display — reads one public screen document, no login
 entry: index.html
 -->
@@ -21,6 +21,8 @@ entry: index.html
       document read, client-side rotation, per-view active window + weight, emergency override.
     v2.0.1 — 2026-09-14 — The poll re-renders only when the screen changed. Every poll used to
       restart the rotation at the first view, so a 30 s poll showed only the first 30 / interval views.
+    v2.1.0 - 2026-12-23 - The status texts in English, Finnish and Spanish. The language is the
+      address's `lang` (the admin app adds it), else the browser's.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -55,7 +57,7 @@ entry: index.html
   <div id="clock"></div>
   <div id="banner"></div>
   <div id="status">
-    <div style="font-size:2rem">Signage</div>
+    <div style="font-size:2rem" id="status-title">Signage</div>
     <div class="muted" id="status-msg">Loading…</div>
   </div>
   <script>
@@ -66,9 +68,36 @@ entry: index.html
       const q = new URLSearchParams(location.search);
       const h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
       const get = (k) => q.get(k) || h.get(k) || '';
-      return { org: get('org'), ws: get('ws'), screen: get('screen') };
+      return { org: get('org'), ws: get('ws'), screen: get('screen'), lang: get('lang') };
     }
     const CFG = params();
+
+    // ── words: en / fi / es. A TV has nobody to press a language button, so the address decides. ──
+    const T = {
+      en: {
+        title: 'Signage', loading: 'Loading…',
+        noViews: 'No active views for this screen.',
+        notPublic: 'This screen is not published publicly yet. In the Signage admin, mark it public.',
+        failed: 'Could not load the screen ({why}). Check org / ws / screen.',
+        noAddress: 'Missing screen address. Open the kiosk URL with ?org=<id>&ws=<ws>&screen=<slug> (copy it from the Signage admin).',
+      },
+      fi: {
+        title: 'Infonäyttö', loading: 'Ladataan…',
+        noViews: 'Tällä näytöllä ei ole nyt näytettävää.',
+        notPublic: 'Tätä näyttöä ei ole vielä julkaistu. Tee siitä julkinen infonäyttöjen hallinnassa.',
+        failed: 'Näyttöä ei voitu ladata ({why}). Tarkista osoitteen kohdat org, ws ja screen.',
+        noAddress: 'Näytön osoite puuttuu. Avaa osoite, jossa on ?org=<id>&ws=<ws>&screen=<tunnus>. Voit kopioida sen infonäyttöjen hallinnasta.',
+      },
+      es: {
+        title: 'Pantalla informativa', loading: 'Cargando…',
+        noViews: 'Esta pantalla no tiene nada que mostrar ahora.',
+        notPublic: 'Esta pantalla todavía no es pública. Hazla pública en la administración de pantallas.',
+        failed: 'No se pudo cargar la pantalla ({why}). Revisa org, ws y screen en la dirección.',
+        noAddress: 'Falta la dirección de la pantalla. Abre la dirección con ?org=<id>&ws=<ws>&screen=<id> (cópiala desde la administración de pantallas).',
+      },
+    };
+    const lang = [CFG.lang, (navigator.language || '').slice(0, 2)].find((l) => Object.keys(T).includes(l)) || 'en';
+    const t = (k) => T[lang][k];
     const POLL_MS = 30000;   // re-fetch the screen document to pick up edits
     const SPACE = 'screen';  // the document space name in the manifest
 
@@ -148,7 +177,7 @@ entry: index.html
 
       const stage = $('stage'); stage.innerHTML = '';
       const views = activeViews(payload.views);
-      if (views.length === 0) { showStatus('No active views for this screen.'); return; }
+      if (views.length === 0) { showStatus(t('noViews')); return; }
 
       const nodes = views.map(makeView);
       nodes.forEach((n) => stage.appendChild(n));
@@ -193,14 +222,17 @@ entry: index.html
       } catch (e) {
         shown = null;
         const msg = e && e.message;
-        if (msg === 'not-public') showStatus('This screen is not published publicly yet. In the Signage admin, mark it public.');
-        else showStatus('Could not load the screen (' + (msg || 'error') + '). Check org / ws / screen.');
+        if (msg === 'not-public') showStatus(t('notPublic'));
+        else showStatus(t('failed').replace('{why}', () => msg || 'error'));
       }
     }
 
     function boot() {
+      document.documentElement.lang = lang;
+      document.title = $('status-title').textContent = t('title');
+      $('status-msg').textContent = t('loading');
       if (!CFG.org || !CFG.ws || !CFG.screen) {
-        showStatus('Missing screen address. Open the kiosk URL with ?org=<id>&ws=<ws>&screen=<slug> (copy it from the Signage admin).');
+        showStatus(t('noAddress'));
         return;
       }
       startClock();

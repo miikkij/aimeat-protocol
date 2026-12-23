@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Back office
-version: 1.0.0
-description: Where the shop is run: products, prices, what is on the shelf, the terms, the enquiries that came in, and the prompt that lets any AI chat do the same work.
+version: 1.1.0
+description: Where the shop is run: products, prices, what is in stock, the terms, the enquiries that came in, and the prompt that lets any AI chat do the same work.
 entry: index.html
 -->
 <!--
@@ -22,6 +22,7 @@ entry: index.html
   @structure boot -> pickWorkspace | renderSetup -> renderHome (what is missing) -> tabs
   @usage published app; launch with #aimeat-ws=<org>/<ws> or let it find the workspace.
   @version-history
+    v1.1.0 - 2026-12-23 - The page's words in English, Finnish and Spanish, with the shop front's language button.
     v1.0.0 — 2026-08-23 — Initial (TARGET-070).
 -->
 <html lang="en" data-theme="dark">
@@ -45,20 +46,21 @@ entry: index.html
        At page padding the title started at x=16 while the content it titled started at x=224. -->
   <nav class="navbar bg-base-200 shadow-sm">
     <div class="max-w-4xl mx-auto w-full px-4 flex items-center gap-2">
-      <div class="flex-1 min-w-0"><span class="text-lg font-bold">Back office</span>
+      <div class="flex-1 min-w-0"><span class="text-lg font-bold" data-t="title">Back office</span>
         <span id="ws-name" class="opacity-60 text-sm ml-2"></span></div>
-      <button id="agent-prompt" class="btn btn-outline px-3 text-sm" hidden>Copy agent prompt</button>
+      <button id="agent-prompt" class="btn btn-outline px-3 text-sm" data-t="copyPrompt" hidden>Copy agent prompt</button>
+      <button id="lang" class="btn btn-ghost btn-sm px-2 shrink-0">FI</button>
       <span id="login"></span>
     </div>
   </nav>
 
   <div id="tabs-row" class="w-full" hidden>
     <div id="tabs" class="tabs tabs-bordered max-w-4xl mx-auto px-4 pt-3">
-      <button class="tab tab-active" data-tab="home">To do</button>
-      <button class="tab" data-tab="products">Products</button>
-      <button class="tab" data-tab="stock">Shelf</button>
-      <button class="tab" data-tab="pages">Pages</button>
-      <button class="tab" data-tab="enquiries">Enquiries</button>
+      <button class="tab tab-active" data-tab="home" data-t="tabHome">To do</button>
+      <button class="tab" data-tab="products" data-t="tabProducts">Products</button>
+      <button class="tab" data-tab="stock" data-t="tabStock">Stock</button>
+      <button class="tab" data-tab="pages" data-t="tabPages">Pages</button>
+      <button class="tab" data-tab="enquiries" data-t="tabEnquiries">Enquiries</button>
     </div>
   </div>
 
@@ -73,7 +75,7 @@ entry: index.html
   [
     {
       "agent_name": "shopkeeper",
-      "readme_md": "# Shopkeeper\n\nThe interview, run by an agent instead of by a form.\n\nIt asks what you sell and who buys it, one question at a time, in your language, and writes the answers straight into the shop as they land. It does not fill a blank with something that merely sounds right: what you did not say is left out, which matters most for delivery promises and anything a buyer would rely on.\n\n**It never touches money.** Attaching a card and publishing anything public stay with you.",
+      "readme_md": "# Shopkeeper\n\nThe interview, run by an agent instead of by a form.\n\nIt asks what you sell and who buys it, one question at a time, in your language, and writes the answers straight into the shop as they come in. It does not fill a blank with something that merely sounds right: what you did not say is left out, which matters most for delivery promises and anything a buyer would rely on.\n\n**It never touches money.** Attaching a card and publishing anything public stay with you.",
       "tags": ["businesslauncher", "shop", "interview"],
       "process": "sequential",
       "agents": [
@@ -123,14 +125,14 @@ entry: index.html
         {
           "id": "price",
           "description": "Write or update the shop's price lists from the owner's own words: {{ctx.prompt}}\n\nProduce a retail list, and a trade list only if the owner sells to trade. Emit JSON shaped {\"lists\":[{\"id\",\"label\",\"currency\",\"validFrom\",\"rows\":[{sku,amountMinor,unit}]}]}. Every row names a sku that exists in the catalogue. Say beside each list what the numbers are based on.",
-          "expected_output": "One JSON object with a lists array, plus a short plain sentence per list saying what its numbers rest on.",
+          "expected_output": "One JSON object with a lists array, plus a short plain sentence per list saying what its numbers are based on.",
           "agent": "Pricer"
         }
       ]
     },
     {
       "agent_name": "scout",
-      "readme_md": "# Scout\n\nFinds out what comparable things cost, and puts the source next to every number.\n\nA figure with no source is an opinion, and this one does not produce those. Where the node can contract a company-register capability it uses it; where it cannot, it says so instead of guessing.\n\nRuns on a clock only if you switch it on: it spends tokens, and that is your decision.",
+      "readme_md": "# Scout\n\nFinds out what comparable things cost, and puts the source next to every number.\n\nA figure with no source is an opinion, and this one does not produce those. Where the node can contract a company-register capability it uses it; where it cannot, it says so instead of guessing.\n\nRuns on a schedule only if you switch it on: it spends tokens, and that is your decision.",
       "tags": ["businesslauncher", "shop", "research"],
       "process": "sequential",
       "agents": [
@@ -173,6 +175,111 @@ entry: index.html
     function app() { return $('app'); }
     function say(html) { app().innerHTML = html; }
 
+    // ── words: the same way the shop front keeps them, a dictionary per language and one button ──
+    // What goes to an AI (the setup prompt, the agent prompt, the crews above) stays in English.
+    var T = {
+      en: {
+        title: 'Back office', copyPrompt: 'Copy agent prompt', copy: 'Copy', copied: 'Copied', save: 'Save', saved: 'Saved.',
+        tabHome: 'To do', tabProducts: 'Products', tabStock: 'Stock', tabPages: 'Pages', tabEnquiries: 'Enquiries',
+        signIn: 'Sign in to run your shop — the button is at the top right.', whichShop: 'Which shop?',
+        setupTitle: 'One step before the shop can hold anything',
+        setupText: 'Your shop keeps its products, prices and pages in a space of your own, so nobody else can read or edit them. This app cannot create that space for you. Paste the text below into your own AI once, then reload this page.',
+        productsHint: 'The whole catalogue is one record. Publish sends a copy to the shop front.',
+        pagesHint: 'Privacy, terms and delivery, as the shop front shows them.',
+        stepName: 'Name your shop', stepNameWhy: 'The shop front shows this above everything else.',
+        stepSell: 'Add what you sell', stepSellWhy: 'The shop front has nothing to show.',
+        stepTerms: 'Write your terms', stepTermsWhy: 'A buyer should be able to read them before they buy.',
+        stepStock: 'Say what is in stock', stepStockWhy: 'Without it the shop cannot hold anything for a buyer.',
+        stepContact: 'Open the contact form', stepContactWhy: 'Until you do, the shop front shows no contact form and nothing can reach the Enquiries tab.',
+        allDone: 'Your shop is open and has everything it needs.', leftTitle: 'What is left',
+        leftHint: 'In order. You can stop after any of them and come back.', doThis: 'Do this',
+        askName: 'What is your shop called?', myShop: 'My shop', saveFailed: 'Could not save that.', getInTouch: 'Get in touch',
+        nProducts: '{n} products', nPrices: '{n} prices',
+        emptyList: 'Nothing here yet. Your AI can fill this in — copy the agent prompt at the top.',
+        publishCatalog: 'Publish to the shop front', publishPages: 'Publish the pages',
+        enquiriesHint: 'What came in through the contact form on the shop front.', formClosed: 'The contact form is not open yet',
+        formClosedText: 'Turning it on puts a "Get in touch" button on the shop front. A message can be sent without an account, and it arrives here as a record you own.',
+        someone: 'Someone', noEnquiries: 'Nothing has come in yet.',
+        nothingToPublish: 'There is nothing to publish yet.', publishedN: 'Published {n} products.', publishedPages: 'Published: {pages}', publishFailed: 'Could not publish.',
+        privacy: 'privacy', terms: 'terms', delivery: 'delivery',
+        stockHint: 'How many of each you have. A hold takes one off here the moment a buyer starts to buy it.', addFirst: 'Add what you sell first.',
+      },
+      fi: {
+        title: 'Kaupan hallinta', copyPrompt: 'Kopioi ohje tekoälylle', copy: 'Kopioi', copied: 'Kopioitu', save: 'Tallenna', saved: 'Tallennettu.',
+        tabHome: 'Tehtävät', tabProducts: 'Tuotteet', tabStock: 'Varasto', tabPages: 'Sivut', tabEnquiries: 'Yhteydenotot',
+        signIn: 'Kirjaudu sisään, niin voit hallita kauppaasi. Painike on oikeassa yläkulmassa.', whichShop: 'Mikä kauppa?',
+        setupTitle: 'Yksi vaihe ennen kuin kauppa on käytössä',
+        setupText: 'Kaupan tuotteet, hinnat ja sivut tallennetaan omaan tilaasi, joten kukaan muu ei voi lukea tai muokata niitä. Tämä sovellus ei voi luoda tilaa puolestasi. Liitä alla oleva teksti kerran omaan tekoälyysi ja lataa sitten tämä sivu uudelleen.',
+        productsHint: 'Koko tuoteluettelo on yksi tietue. Kun julkaiset sen, kopio siirtyy myymälään.',
+        pagesHint: 'Tietosuoja, ehdot ja toimitus sellaisina kuin myymälä näyttää ne.',
+        stepName: 'Anna kaupalle nimi', stepNameWhy: 'Myymälä näyttää nimen sivun yläreunassa.',
+        stepSell: 'Lisää myytävät tuotteet', stepSellWhy: 'Myymälässä ei ole vielä mitään näytettävää.',
+        stepTerms: 'Kirjoita ehdot', stepTermsWhy: 'Ostajan pitää voida lukea ne ennen ostamista.',
+        stepStock: 'Merkitse varastosaldot', stepStockWhy: 'Ilman niitä kauppa ei voi varata ostajalle mitään.',
+        stepContact: 'Avaa yhteydenottolomake', stepContactWhy: 'Ennen sitä myymälässä ei näy lomaketta eikä Yhteydenotot-välilehdelle tule viestejä.',
+        allDone: 'Kauppasi on auki, ja siinä on kaikki tarvittava.', leftTitle: 'Vielä tekemättä',
+        leftHint: 'Tee nämä järjestyksessä. Voit lopettaa minkä tahansa kohdan jälkeen ja jatkaa myöhemmin.', doThis: 'Avaa kohta',
+        askName: 'Mikä kauppasi nimi on?', myShop: 'Oma kauppa', saveFailed: 'Tallennus epäonnistui.', getInTouch: 'Ota yhteyttä',
+        nProducts: 'Tuotteita: {n}', nPrices: 'Hintoja: {n}',
+        emptyList: 'Täällä ei ole vielä mitään. Tekoälysi voi täyttää tämän: kopioi ohje tekoälylle sivun yläreunasta.',
+        publishCatalog: 'Julkaise myymälään', publishPages: 'Julkaise sivut',
+        enquiriesHint: 'Myymälän yhteydenottolomakkeella lähetetyt viestit.', formClosed: 'Yhteydenottolomake ei ole vielä auki',
+        formClosedText: 'Kun avaat lomakkeen, myymälään tulee painike "Ota yhteyttä". Viestin voi lähettää ilman tiliä, ja se tallentuu tänne tietueeksi, jonka omistat.',
+        someone: 'Nimetön', noEnquiries: 'Yhteydenottoja ei ole vielä.',
+        nothingToPublish: 'Julkaistavaa ei ole vielä.', publishedN: 'Julkaistuja tuotteita: {n}.', publishedPages: 'Julkaistu: {pages}', publishFailed: 'Julkaisu epäonnistui.',
+        privacy: 'tietosuoja', terms: 'ehdot', delivery: 'toimitus',
+        stockHint: 'Kunkin tuotteen määrä. Varaus vähentää määrää yhdellä heti, kun ostaja aloittaa ostamisen.', addFirst: 'Lisää ensin myytävät tuotteet.',
+      },
+      es: {
+        title: 'Administración de la tienda', copyPrompt: 'Copiar instrucciones para la IA', copy: 'Copiar', copied: 'Copiado', save: 'Guardar', saved: 'Guardado.',
+        tabHome: 'Pendientes', tabProducts: 'Productos', tabStock: 'Existencias', tabPages: 'Páginas', tabEnquiries: 'Consultas',
+        signIn: 'Inicia sesión para administrar tu tienda. El botón está arriba a la derecha.', whichShop: '¿Qué tienda?',
+        setupTitle: 'Un paso antes de que la tienda pueda guardar algo',
+        setupText: 'Tu tienda guarda sus productos, precios y páginas en un espacio tuyo, así que nadie más puede leerlos ni editarlos. Esta aplicación no puede crear ese espacio por ti. Pega el texto de abajo en tu propia IA una vez y después vuelve a cargar esta página.',
+        productsHint: 'Todo el catálogo es un solo registro. Al publicarlo, una copia pasa a la tienda.',
+        pagesHint: 'Privacidad, términos y entrega, tal como los muestra la tienda.',
+        stepName: 'Ponle nombre a tu tienda', stepNameWhy: 'La tienda lo muestra en la parte superior.',
+        stepSell: 'Agrega lo que vendes', stepSellWhy: 'La tienda todavía no tiene nada que mostrar.',
+        stepTerms: 'Escribe tus términos', stepTermsWhy: 'Quien compra debe poder leerlos antes de comprar.',
+        stepStock: 'Indica las existencias', stepStockWhy: 'Sin ellas, la tienda no puede reservar nada para quien compra.',
+        stepContact: 'Abre el formulario de contacto', stepContactWhy: 'Hasta entonces, la tienda no muestra el formulario y no llega nada a la pestaña Consultas.',
+        allDone: 'Tu tienda está abierta y tiene todo lo que necesita.', leftTitle: 'Lo que falta',
+        leftHint: 'En orden. Puedes detenerte después de cualquiera y volver más tarde.', doThis: 'Ir a este paso',
+        askName: '¿Cómo se llama tu tienda?', myShop: 'Mi tienda', saveFailed: 'No se pudo guardar.', getInTouch: 'Contacto',
+        nProducts: 'Productos: {n}', nPrices: 'Precios: {n}',
+        emptyList: 'Todavía no hay nada aquí. Tu IA puede completarlo: copia las instrucciones para la IA en la parte superior.',
+        publishCatalog: 'Publicar en la tienda', publishPages: 'Publicar las páginas',
+        enquiriesHint: 'Lo que llegó por el formulario de contacto de la tienda.', formClosed: 'El formulario de contacto todavía no está abierto',
+        formClosedText: 'Al abrirlo, aparece un botón "Contacto" en la tienda. Se puede enviar un mensaje sin tener cuenta, y llega aquí como un registro tuyo.',
+        someone: 'Sin nombre', noEnquiries: 'Todavía no ha llegado ninguna consulta.',
+        nothingToPublish: 'Todavía no hay nada que publicar.', publishedN: 'Productos publicados: {n}.', publishedPages: 'Publicado: {pages}', publishFailed: 'No se pudo publicar.',
+        privacy: 'privacidad', terms: 'términos', delivery: 'entrega',
+        stockHint: 'Cuántas unidades tienes de cada producto. Una reserva descuenta una en cuanto alguien empieza a comprar.', addFirst: 'Primero agrega lo que vendes.',
+      },
+    };
+    var LANGS = ['en', 'fi', 'es'];
+    var lang = (navigator.language || 'en').slice(0, 2);
+    if (LANGS.indexOf(lang) === -1) lang = 'en';
+    function t(k, v) {
+      var s = T[lang][k] || T.en[k] || k;
+      return s.replace(/\{(\w+)\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; });
+    }
+    /** The words that are in the page itself, and the button that names the language it changes to. */
+    function words() {
+      document.documentElement.lang = lang;
+      document.title = t('title');
+      Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { el.textContent = t(el.getAttribute('data-t')); });
+      $('lang').textContent = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length].toUpperCase();
+    }
+    // The screen on show, drawn again when the language changes.
+    var screen = null;
+    function show(draw) { screen = draw; return draw(); }
+    $('lang').onclick = function () {
+      lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length];
+      words();
+      if (screen) screen();
+    };
+
     // ── boot ────────────────────────────────────────────────────────────────
     async function boot() {
       // The control has to be on the screen that asks for it. Telling somebody to sign in while
@@ -180,7 +287,7 @@ entry: index.html
       AIMEAT.auth.mountLoginButton('#login', { compact: true });
       AIMEAT.auth.on('login', function () { started = false; start(); });
       session = await AIMEAT.auth.login().catch(function () { return null; });
-      if (!session) { say('<p class="opacity-70">Sign in to run your shop — the button is at the top right.</p>'); return; }
+      if (!session) { show(function () { say('<p class="opacity-70">' + esc(t('signIn')) + '</p>'); }); return; }
       start();
     }
 
@@ -195,8 +302,12 @@ entry: index.html
 
       var candidates = await findWorkspaces();
       if (candidates.length === 1) return openWorkspace(candidates[0].org, candidates[0].ws);
-      if (candidates.length === 0) return renderSetup();
-      say('<h2 class="text-lg font-bold mb-3">Which shop?</h2>' + candidates.map(function (c, i) {
+      if (candidates.length === 0) return show(renderSetup);
+      show(function () { renderPick(candidates); });
+    }
+
+    function renderPick(candidates) {
+      say('<h2 class="text-lg font-bold mb-3">' + esc(t('whichShop')) + '</h2>' + candidates.map(function (c, i) {
         return '<button class="btn btn-outline w-full justify-start mb-2 px-4" data-pick="' + i + '">' + esc(c.label) + '</button>';
       }).join(''));
       Array.prototype.forEach.call(document.querySelectorAll('[data-pick]'), function (b) {
@@ -247,16 +358,14 @@ entry: index.html
     }
 
     function renderSetup() {
-      say('<h2 class="text-lg font-bold mb-2">One step before the shop can hold anything</h2>' +
-        '<p class="opacity-70 mb-3 text-sm">Your shop keeps its products, prices and pages in a space of your own, ' +
-        'so nobody else can read or edit them. This app cannot create that space for you. Paste the text below ' +
-        'into your own AI once, then reload this page.</p>' +
+      say('<h2 class="text-lg font-bold mb-2">' + esc(t('setupTitle')) + '</h2>' +
+        '<p class="opacity-70 mb-3 text-sm">' + esc(t('setupText')) + '</p>' +
         '<div class="mockup-code text-xs whitespace-pre-wrap p-3" id="setup-box"></div>' +
-        '<button class="btn btn-primary px-4 mt-3" id="copy-setup">Copy</button>');
+        '<button class="btn btn-primary px-4 mt-3" id="copy-setup">' + esc(t('copy')) + '</button>');
       $('setup-box').textContent = setupPrompt();
       $('copy-setup').onclick = async function (e) {
         await navigator.clipboard.writeText(setupPrompt());
-        e.target.textContent = 'Copied';
+        e.target.textContent = t('copied');
       };
     }
 
@@ -268,7 +377,7 @@ entry: index.html
       $('agent-prompt').hidden = false;
       $('agent-prompt').onclick = async function (e) {
         await navigator.clipboard.writeText(agentPrompt());
-        e.target.textContent = 'Copied';
+        e.target.textContent = t('copied');
       };
       Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
         b.onclick = function () {
@@ -279,7 +388,7 @@ entry: index.html
         };
       });
       shopMeta = await AIMEAT.shop.shop();
-      paint();
+      show(paint);
     }
 
     /** The agent face is a prompt, not code: any MCP chat edits the same records this page does. */
@@ -312,8 +421,8 @@ entry: index.html
     // ── views ───────────────────────────────────────────────────────────────
     async function paint() {
       if (tab === 'home') return paintHome();
-      if (tab === 'products') return paintList(SPACES.catalog, 'Products', 'The whole catalogue is one record. Publish sends a copy to the shop front.');
-      if (tab === 'pages') return paintList(SPACES.policy, 'Pages', 'Privacy, terms and delivery, as the shop front shows them.');
+      if (tab === 'products') return paintList(SPACES.catalog, t('tabProducts'), t('productsHint'));
+      if (tab === 'pages') return paintList(SPACES.policy, t('tabPages'), t('pagesHint'));
       if (tab === 'stock') return paintStock();
       if (tab === 'enquiries') return paintEnquiries();
     }
@@ -321,26 +430,26 @@ entry: index.html
     /** The resume: what is not done yet, in the order it wants doing. */
     async function paintHome() {
       var steps = [];
-      if (!shopMeta) steps.push({ label: 'Name your shop', why: 'The shop front shows this above everything else.', act: 'configure' });
+      if (!shopMeta) steps.push({ label: t('stepName'), why: t('stepNameWhy'), act: 'configure' });
       var cat = await AIMEAT.shop.catalog();
-      if (!cat || !(cat.items || []).length) steps.push({ label: 'Add what you sell', why: 'The shop front has nothing to show.', act: 'goto:products' });
+      if (!cat || !(cat.items || []).length) steps.push({ label: t('stepSell'), why: t('stepSellWhy'), act: 'goto:products' });
       var pages = await AIMEAT.shop.pages();
-      if (!pages || !pages.terms) steps.push({ label: 'Write your terms', why: 'A buyer should be able to read them before they buy.', act: 'goto:pages' });
+      if (!pages || !pages.terms) steps.push({ label: t('stepTerms'), why: t('stepTermsWhy'), act: 'goto:pages' });
       var avail = await AIMEAT.shop.availability();
-      if (!avail) steps.push({ label: 'Say what is on the shelf', why: 'Without it the shop cannot hold anything for a buyer.', act: 'goto:stock' });
-      if (shopMeta && !shopMeta.contact) steps.push({ label: 'Open a way to get in touch', why: 'Until you do, the shop front shows no contact form and nothing can reach the Enquiries tab.', act: 'contact' });
+      if (!avail) steps.push({ label: t('stepStock'), why: t('stepStockWhy'), act: 'goto:stock' });
+      if (shopMeta && !shopMeta.contact) steps.push({ label: t('stepContact'), why: t('stepContactWhy'), act: 'contact' });
 
       if (!steps.length) {
-        say('<div class="alert alert-success">Your shop is open and has everything it needs.</div>');
+        say('<div class="alert alert-success">' + esc(t('allDone')) + '</div>');
         return;
       }
-      say('<h2 class="text-lg font-bold mb-1">What is left</h2>' +
-        '<p class="opacity-70 text-sm mb-4">In order. You can stop after any of them and come back.</p>' +
+      say('<h2 class="text-lg font-bold mb-1">' + esc(t('leftTitle')) + '</h2>' +
+        '<p class="opacity-70 text-sm mb-4">' + esc(t('leftHint')) + '</p>' +
         steps.map(function (s, i) {
           return '<div class="card bg-base-200 mb-3"><div class="card-body p-4 gap-1">' +
             '<div class="font-semibold">' + (i + 1) + '. ' + esc(s.label) + '</div>' +
             '<div class="text-sm opacity-70">' + esc(s.why) + '</div>' +
-            '<div class="pt-2"><button class="btn btn-primary px-4" data-act="' + esc(s.act) + '">Do this</button></div>' +
+            '<div class="pt-2"><button class="btn btn-primary px-4" data-act="' + esc(s.act) + '">' + esc(t('doThis')) + '</button></div>' +
             '</div></div>';
         }).join(''));
       Array.prototype.forEach.call(document.querySelectorAll('[data-act]'), function (b) {
@@ -352,11 +461,11 @@ entry: index.html
       if (act === 'configure') {
         // The shop already belongs to whoever installed it — the node resolves that from the
         // extension's own record. This only gives it a name and a currency.
-        var name = prompt('What is your shop called?', 'My shop');
+        var name = prompt(t('askName'), t('myShop'));
         if (name === null) return;
         var res = await AIMEAT.shop.admin(session, 'configure', { name: name, currency: 'EUR' });
         shopMeta = await AIMEAT.shop.shop();
-        if (!res || !res.ok) alert((res && res.error) || 'Could not save that.');
+        if (!res || !res.ok) alert((res && res.error) || t('saveFailed'));
         return paintHome();
       }
       if (act === 'contact') {
@@ -368,7 +477,7 @@ entry: index.html
         try {
           var form = await AIMEAT.intake.defineForm({
             organism_id: CTX.org, ws: CTX.ws, namespace: 'shop.' + SPACES.leads,
-            title: 'Get in touch',
+            title: t('getInTouch'),
             allowed_fields: ['name', 'email', 'message'],
             required_fields: ['message'],
             // The submitter never sends these: the node stamps them per submission, so every enquiry
@@ -382,7 +491,7 @@ entry: index.html
           var saved = await AIMEAT.shop.admin(session, 'configure', {
             contact: { org: CTX.org, ws: CTX.ws, formId: form.form_id },
           });
-          if (!saved || !saved.ok) throw new Error((saved && saved.error) || 'Could not save that.');
+          if (!saved || !saved.ok) throw new Error((saved && saved.error) || t('saveFailed'));
           shopMeta = await AIMEAT.shop.shop();
         } catch (err) {
           alert(String((err && err.message) || err));
@@ -410,16 +519,16 @@ entry: index.html
             // products a catalogue holds, or the title of a page.
             var v = it.value || {};
             var what = v.title || v.name
-              || (Array.isArray(v.items) ? v.items.length + ' products' + (v.currency ? ' · ' + v.currency : '') : '')
-              || (Array.isArray(v.rows) ? v.rows.length + ' prices' : '');
+              || (Array.isArray(v.items) ? t('nProducts', { n: v.items.length }) + (v.currency ? ' · ' + v.currency : '') : '')
+              || (Array.isArray(v.rows) ? t('nPrices', { n: v.rows.length }) : '');
             return '<div class="card bg-base-200 mb-2"><div class="card-body p-3 flex-row items-center gap-3">' +
               '<span class="font-mono text-xs opacity-60">' + esc(it.id) + '</span>' +
               '<span class="flex-1 truncate">' + esc(what) + '</span>' +
               '</div></div>';
           }).join('')
-          : '<div class="opacity-60">Nothing here yet. Your AI can fill this in — copy the agent prompt at the top.</div>') +
-        (space === SPACES.catalog ? '<button id="publish" class="btn btn-primary px-4 mt-4">Publish to the shop front</button><div id="pub-msg" class="text-sm mt-2"></div>' : '') +
-        (space === SPACES.policy ? '<button id="publish-pages" class="btn btn-primary px-4 mt-4">Publish the pages</button><div id="pub-msg" class="text-sm mt-2"></div>' : ''));
+          : '<div class="opacity-60">' + esc(t('emptyList')) + '</div>') +
+        (space === SPACES.catalog ? '<button id="publish" class="btn btn-primary px-4 mt-4">' + esc(t('publishCatalog')) + '</button><div id="pub-msg" class="text-sm mt-2"></div>' : '') +
+        (space === SPACES.policy ? '<button id="publish-pages" class="btn btn-primary px-4 mt-4">' + esc(t('publishPages')) + '</button><div id="pub-msg" class="text-sm mt-2"></div>' : ''));
 
       if ($('publish')) $('publish').onclick = function () { publishCatalog(itemsIn); };
       if ($('publish-pages')) $('publish-pages').onclick = function () { publishPages(itemsIn); };
@@ -431,38 +540,37 @@ entry: index.html
       var index = await AIMEAT.organism.read(CTX.org, CTX.ws).catch(function () { return null; });
       var rows = ((index && index.spaces) || []).filter(function (s) { return s.name === SPACES.leads; })[0];
       var itemsIn = (rows && rows.items) || [];
-      say('<h2 class="text-lg font-bold mb-1">Enquiries</h2>' +
-        '<p class="opacity-70 text-sm mb-4">What came in through the contact form on the shop front.</p>' +
+      say('<h2 class="text-lg font-bold mb-1">' + esc(t('tabEnquiries')) + '</h2>' +
+        '<p class="opacity-70 text-sm mb-4">' + esc(t('enquiriesHint')) + '</p>' +
         (on
           ? ''
           : '<div class="card bg-base-200 mb-4"><div class="card-body p-4 gap-2">' +
-            '<div class="font-semibold">The contact form is not open yet</div>' +
-            '<div class="text-sm opacity-70">Turning it on puts a "Get in touch" button on the shop front. ' +
-            'A message can be sent without an account, and it arrives here as a record you own.</div>' +
-            '<div class="pt-1"><button id="open-contact" class="btn btn-primary px-4">Open the contact form</button></div>' +
+            '<div class="font-semibold">' + esc(t('formClosed')) + '</div>' +
+            '<div class="text-sm opacity-70">' + esc(t('formClosedText')) + '</div>' +
+            '<div class="pt-1"><button id="open-contact" class="btn btn-primary px-4">' + esc(t('stepContact')) + '</button></div>' +
             '</div></div>') +
         (itemsIn.length
           ? itemsIn.map(function (it) {
             var v = it.value || {};
             return '<div class="card bg-base-200 mb-2"><div class="card-body p-3 gap-1">' +
               '<div class="flex items-center gap-2 flex-wrap">' +
-              '<span class="font-semibold">' + esc(v.name || 'Someone') + '</span>' +
+              '<span class="font-semibold">' + esc(v.name || t('someone')) + '</span>' +
               (v.email ? '<span class="opacity-70 text-sm">' + esc(v.email) + '</span>' : '') +
               '<span class="opacity-50 text-xs ml-auto">' + esc(String(v.receivedAt || '').slice(0, 16).replace('T', ' ')) + '</span>' +
               '</div>' +
               '<div class="whitespace-pre-wrap text-sm">' + esc(v.message || '') + '</div>' +
               '</div></div>';
           }).join('')
-          : '<div class="opacity-60">' + (on ? 'Nothing has come in yet.' : '') + '</div>'));
+          : '<div class="opacity-60">' + (on ? esc(t('noEnquiries')) : '') + '</div>'));
       if ($('open-contact')) $('open-contact').onclick = function () { doAct('contact'); };
     }
 
     async function publishCatalog(itemsIn) {
       var doc = itemsIn.length ? itemsIn[0].value : null;
-      if (!doc) return void ($('pub-msg').textContent = 'There is nothing to publish yet.');
+      if (!doc) return void ($('pub-msg').textContent = t('nothingToPublish'));
       var res = await AIMEAT.shop.admin(session, 'publish_catalog', { catalog: doc });
       $('pub-msg').className = 'text-sm ' + (res && res.ok ? 'text-success' : 'text-error');
-      $('pub-msg').textContent = res && res.ok ? ('Published ' + res.items + ' products.') : ((res && res.error) || 'Could not publish.');
+      $('pub-msg').textContent = res && res.ok ? t('publishedN', { n: res.items }) : ((res && res.error) || t('publishFailed'));
     }
 
     async function publishPages(itemsIn) {
@@ -475,7 +583,7 @@ entry: index.html
       });
       var res = await AIMEAT.shop.admin(session, 'publish_pages', { pages: pages });
       $('pub-msg').className = 'text-sm ' + (res && res.ok ? 'text-success' : 'text-error');
-      $('pub-msg').textContent = res && res.ok ? ('Published: ' + res.pages.join(', ')) : ((res && res.error) || 'Could not publish.');
+      $('pub-msg').textContent = res && res.ok ? t('publishedPages', { pages: res.pages.map(function (p) { return t(p); }).join(', ') }) : ((res && res.error) || t('publishFailed'));
     }
 
     async function paintStock() {
@@ -483,16 +591,16 @@ entry: index.html
       var avail = await AIMEAT.shop.availability();
       var units = (avail && avail.units) || {};
       var itemsIn = (cat && cat.items) || [];
-      say('<h2 class="text-lg font-bold mb-1">Shelf</h2>' +
-        '<p class="opacity-70 text-sm mb-4">How many of each you have. A hold takes one off here the moment a buyer reaches for it.</p>' +
+      say('<h2 class="text-lg font-bold mb-1">' + esc(t('tabStock')) + '</h2>' +
+        '<p class="opacity-70 text-sm mb-4">' + esc(t('stockHint')) + '</p>' +
         (itemsIn.length
           ? itemsIn.map(function (it) {
             return '<div class="flex items-center gap-3 mb-2">' +
               '<span class="flex-1 truncate">' + esc(it.name) + ' <span class="opacity-50 text-xs font-mono">' + esc(it.sku) + '</span></span>' +
               '<input type="number" min="0" class="input input-bordered input-sm w-24 stock-in" data-sku="' + esc(it.sku) + '" value="' + esc(String(units[it.sku] == null ? 0 : units[it.sku])) + '" />' +
               '</div>';
-          }).join('') + '<button id="save-stock" class="btn btn-primary px-4 mt-3">Save</button><div id="stock-msg" class="text-sm mt-2"></div>'
-          : '<div class="opacity-60">Add what you sell first.</div>'));
+          }).join('') + '<button id="save-stock" class="btn btn-primary px-4 mt-3">' + esc(t('save')) + '</button><div id="stock-msg" class="text-sm mt-2"></div>'
+          : '<div class="opacity-60">' + esc(t('addFirst')) + '</div>'));
       if ($('save-stock')) $('save-stock').onclick = async function () {
         var out = {};
         Array.prototype.forEach.call(document.querySelectorAll('.stock-in'), function (el) {
@@ -500,10 +608,11 @@ entry: index.html
         });
         var res = await AIMEAT.shop.admin(session, 'set_stock', { units: out });
         $('stock-msg').className = 'text-sm ' + (res && res.ok ? 'text-success' : 'text-error');
-        $('stock-msg').textContent = res && res.ok ? 'Saved.' : ((res && res.error) || 'Could not save.');
+        $('stock-msg').textContent = res && res.ok ? t('saved') : ((res && res.error) || t('saveFailed'));
       };
     }
 
+    words();
     boot();
   })();
   </script>

@@ -23,6 +23,8 @@
  *     node packages/build-company-brain-pkg.mjs
  * @usage node packages/build-company-brain-pkg.mjs   (run from the repo root)
  * @version-history
+ *   v1.2.0 - 2026-12-23 - The page's words (app-brain-words.js) are emitted as their own module,
+ *     aimeat/src/data/company-brain-words.ts, and stand where app-brain.html has its APP-BRAIN-WORDS line.
  *   v1.1.1 — 2026-09-15 — The data map is inlined as JSON.stringify writes it. A `.replace(/\n/g,
  *     '\n')` after it replaced every newline with a newline, changed no byte of the output, and was
  *     flagged by CodeQL (js/identity-replacement, #1632); the generated file is identical without it.
@@ -69,8 +71,28 @@ const datamap = JSON.parse(read('datamap.json'));
 /**
  * The app is emitted as its own module. Inlined beside the extension and the cortex it takes the
  * package file most of the way to the repo's 800-line ceiling, and the rule for that is a pure
- * extraction rather than a shorter file: the HTML is one coherent group.
+ * extraction rather than a shorter file: the HTML is one coherent group. Its words in three
+ * languages are a second group and a second module, for the same reason.
  */
+const WORDS_LINE = '    // APP-BRAIN-WORDS\n';
+const [appHead, appTail, ...more] = appBrain.split(WORDS_LINE);
+if (appTail === undefined || more.length) throw new Error('app-brain.html must have exactly one APP-BRAIN-WORDS line');
+
+writeFileSync(resolve(root, 'aimeat/src/data/company-brain-words.ts'), `/**
+ * @file company-brain-words.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The words of the company brain app in English, Finnish and Spanish: a part of the
+ *   app's own script, which company-brain-app.ts puts in its place.
+ *
+ *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain-words.js and re-run
+ *   \`node packages/build-company-brain-pkg.mjs\`.
+ * @version-history
+ *   v1.0.0 - 2026-12-23 - Initial.
+ */
+export const BRAIN_WORDS = \`${esc(read('app-brain-words.js'))}\`;
+`);
+
 writeFileSync(resolve(root, 'aimeat/src/data/company-brain-app.ts'), `/**
  * @file company-brain-app.ts
  * @author Jouni Miikki
@@ -80,9 +102,12 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-app.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain.html and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish; its words are in company-brain-words.ts.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
-export const APP_BRAIN = \`${esc(appBrain)}\`;
+import { BRAIN_WORDS } from './company-brain-words.js';
+
+export const APP_BRAIN = \`${esc(appHead)}\${BRAIN_WORDS}${esc(appTail)}\`;
 `);
 
 const out = `/**

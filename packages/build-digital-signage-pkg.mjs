@@ -46,7 +46,7 @@ const APP_KIOSK = \`${esc(kiosk)}\`;
 export function digitalSignagePackage(): ExamplePackageDef {
   return {
     name: 'digital-signage',
-    description: 'Agent-faced digital signage: manage screens from the admin app OR from any AI chat/agent, and display them on a kiosk TV with no login. Each screen is one shared workspace document; content lives in your own private organism.',
+    description: 'Agent-faced digital signage: manage screens from the admin app OR from any AI chat/agent, and display them on a kiosk TV with no login. Each screen is one shared workspace document; content is stored in your own private organism.',
     category: 'iot',
     tags: ['signage', 'kiosk', 'display', 'agent-faced', 'announcements'],
     visibility: 'public',

@@ -109,7 +109,7 @@ const CORTEX_SHOP = \`${esc(cortex)}\`;
 export function businesslauncherPackage(): ExamplePackageDef {
   return {
     name: 'businesslauncher',
-    description: 'A shop that opens without an account: what you sell, what is left, your own terms, and a way for people to get in touch. Products and prices live in your own space, and the back office shows what is still missing so you can stop and come back.',
+    description: 'A shop that opens without an account: what you sell, what is left, your own terms, and a way for people to get in touch. Products and prices are stored in your own space, and the back office shows what is still missing so you can stop and come back.',
     category: 'commerce',
     tags: ['shop', 'commerce', 'storefront', 'businesslauncher', 'stock'],
     visibility: 'public',
@@ -128,7 +128,7 @@ export function businesslauncherPackage(): ExamplePackageDef {
     ],
     templateListing: {
       title: 'Shop (BUSINESSLAUNCHER)',
-      description: 'Two apps and an engine: a shop front anyone can browse without signing in, and a back office where you keep the products, the shelf, your terms and the enquiries that came in. The last unit can only be sold once. Your AI can do the same work from any chat — the back office hands you the prompt.',
+      description: 'Two apps and an engine: a shop front anyone can browse without signing in, and a back office where you keep the products, the stock, your terms and the enquiries that came in. The last unit can only be sold once. Your AI can do the same work from any chat — the back office gives you the prompt.',
       category: 'commerce',
       tags: ['shop', 'commerce', 'storefront', 'stock'],
     },

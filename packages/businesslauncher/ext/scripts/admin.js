@@ -32,7 +32,7 @@ export default async function (ctx, input) {
     var contact = (input && input.contact) || (shop && shop.contact) || null;
     if (input && input.contact === null) contact = null; // an explicit null takes the form off the page
     if (contact && !(contact.org && contact.ws && contact.formId)) {
-      return { ok: false, error: 'contact must carry org, ws and formId' };
+      return { ok: false, error: 'contact must have org, ws and formId' };
     }
     shop = {
       owner: shopOwner,
