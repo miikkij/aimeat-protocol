@@ -136,17 +136,31 @@ export async function resolveCompanyScope(
 /** How an invoice read narrows to one company: the invoices it sent as itself, and its organism's. */
 export type InvoiceCompanyScope = { organismId?: string; seller?: { businessId?: string | null; name: string } };
 
+/** The invoices of a company its owner deleted. Only this owner's own vouchers are asked. */
+async function deletedCompanyInvoices(storage: Storage, ownerGhii: string, companyId: string): Promise<InvoiceCompanyScope> {
+  const kept = await storage.listVouchers({ ownerGhii, books: { companyId, organismId: null }, limit: 1000 });
+  if (!kept.length) throw new FinanceError('COMPANY_NOT_FOUND', 404, 'No such company');
+  const paid = kept.find((v) => v.invoiceId);
+  const invoice = paid?.invoiceId ? await storage.getInvoice(paid.invoiceId) : undefined;
+  if (!invoice || invoice.ownerGhii !== ownerGhii) {
+    throw new FinanceError('COMPANY_NOT_FOUND', 404, 'This company was deleted, and no paid invoice in its books says which invoices were its own. Read the invoices without a company.');
+  }
+  return { ...(invoice.organismId ? { organismId: invoice.organismId } : {}), seller: { businessId: invoice.seller.businessId, name: invoice.seller.name } };
+}
+
 /**
  * The invoices a `?company=` read is about: the ones whose seller block is this company, matched as
  * finvoice-operator.ts sellerCompanyOf matches it, which also decides whose books the payment goes into.
  * A company with an organism has that organism's invoices too, and keeps those it sent before it got the
- * organism. Same refusals as resolveCompanyScope.
+ * organism. Same refusals as resolveCompanyScope. A company the person has deleted has no name or business
+ * id left to match by, so they are read from an invoice its kept vouchers name.
  */
 export async function resolveInvoiceCompanyScope(storage: Storage, ownerGhii: string, companyId: unknown): Promise<InvoiceCompanyScope> {
   const raw = typeof companyId === 'string' ? companyId.trim() : '';
   if (!raw) return {};
   const company = await storage.getCompany(raw);
-  if (!company || company.ownerGhii !== ownerGhii) {
+  if (!company) return deletedCompanyInvoices(storage, ownerGhii, raw);
+  if (company.ownerGhii !== ownerGhii) {
     throw new FinanceError('COMPANY_NOT_FOUND', 404, 'No such company');
   }
   return { ...(company.organismId ? { organismId: company.organismId } : {}), seller: { businessId: company.businessId, name: company.name } };

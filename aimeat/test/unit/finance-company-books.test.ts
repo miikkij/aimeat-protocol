@@ -99,4 +99,19 @@ describe.each(names)('a company\'s books on %s', (provider) => {
     await expect(resolveBooks(s, bob, c.id)).rejects.toMatchObject({ code: 'COMPANY_NOT_FOUND' });
     await expect(resolveBooks(s, alice, randomUUID())).rejects.toMatchObject({ code: 'COMPANY_NOT_FOUND' });
   });
+
+  it('the invoices of a deleted company are told apart by one its books name, for its owner alone', async () => {
+    const s = storageOf(provider), alice = owner(), bob = owner();
+    const c = await company(s, alice, 'Lopetettu Oy');
+    const paid = await invoice(s, alice, { name: 'Lopetettu Oy' }), unpaid = await invoice(s, alice, { name: 'Lopetettu Oy' });
+    await invoice(s, alice, { name: 'Leipomo Oy' });
+    await book(s, alice, c.id);
+    await deleteCompany(s, alice, c.id);
+    // Without a paid invoice in its books nothing says which ones were its own, and that is refused, not an empty list.
+    await expect(resolveInvoiceCompanyScope(s, alice, c.id)).rejects.toMatchObject({ code: 'COMPANY_NOT_FOUND' });
+    await bookVoucher(s, alice, { companyId: c.id, organismId: null, date: TODAY, description: 'Lasku', direction: 'income', source: 'invoice', amountMinor: 1255, invoiceId: paid });
+    const rows = await s.listInvoices({ ownerGhii: alice, ...await resolveInvoiceCompanyScope(s, alice, c.id) });
+    expect(rows.map((i) => i.id).sort()).toEqual([paid, unpaid].sort());
+    await expect(resolveInvoiceCompanyScope(s, bob, c.id)).rejects.toMatchObject({ code: 'COMPANY_NOT_FOUND' });
+  });
 });
