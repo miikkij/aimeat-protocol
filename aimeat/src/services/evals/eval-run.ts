@@ -28,9 +28,19 @@
  *   ONE RUN PER SET AT A TIME. A crew run still collecting trials blocks the next start for up to 15
  *   minutes. A run waiting for the caller blocks nothing: a new start closes it as superseded, so a
  *   caller that went away never locks the set. Every change of the run is made on the set's version.
+ *
+ *   THE RIGHTS ARE ASKED AGAIN BEFORE EACH TRIAL. The trials go on for minutes after the start was
+ *   answered. Before each one the run must still be collecting, the agent that started it must still be
+ *   connected and hold what the start asked for (mayGoOn), and the function must be one the caller may
+ *   run now (reachableFunction, as a job's function is asked at its run). A run that may not go on ends
+ *   as failed and says why. The owner in person has no permission to lose.
  * @structure packRevision(version, aiDoc) · resolveTarget · gradeAnswer(answer, expect, verdicts) ·
- *   startEvalRun(deps, caller, target, opts) · finishEvalRun(deps, caller, target, body)
+ *   startEvalRun(deps, caller, target, opts) · finishEvalRun(deps, caller, target, body) ·
+ *   mayGoOn(deps, caller, target, runId, words)
  * @version-history
+ *   v2.3.0 — 2026-12-23 — A function the operator switched off is not run by an eval, and the trials end
+ *     when the agent that started them is removed or loses a permission the start asked for, or when the
+ *     run was closed (security review portion 40, F-6f5083b1be, F-a0ebf7a27e).
  *   v2.2.2 — 2026-12-22 — A run whose account is erased asks for no further trial and writes nothing
  *     (ai/account-watch.ts; security review portion 31).
  *   v2.2.1 — 2026-12-12 — gradeAnswer moves unchanged to grade.ts (an import cycle through ai-functions/plan.ts).
@@ -58,10 +68,13 @@ import { getLibraryPacks } from '../../data/library-packs.js';
 import { crewTryStart, crewTryWait, resolveCrewAgent, type CrewCaller } from '../crews/ops.js';
 import { readCrewState } from '../crews/def-store.js';
 import { readFunction } from '../ai-functions/store.js';
-import { parseFunctionRef, type AiFunctionRecord } from '../ai-functions/definition.js';
+import { functionRef, parseFunctionRef, type AiFunctionRecord } from '../ai-functions/definition.js';
+import { reachableFunction } from '../ai-functions/job.js';
 import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
 import { watchAccount } from '../ai/account-watch.js';
+import { saverAuthority } from '../workflow/trigger-authority.js';
+import { uncoveredScopes } from '../../utils/scope-coverage.js';
 import { readEvalSet, RUNS_KEPT, updateEvalSet, type ArmResult, type EvalCase, type EvalRun, type EvalSet, type EvalTarget } from './eval-sets.js';
 import { gradeAnswer } from './grade.js';
 
@@ -226,6 +239,15 @@ export async function startEvalRun(
   if (resolved.fn && !caller.session.has('ai:use')) {
     return refuse(403, 'SCOPE_DENIED', 'An eval run of an AI function runs the function as you, which makes model calls and needs the permission ai:use.');
   }
+  // The set of a function that is switched off can still be written and read; it is not run.
+  if (resolved.fn) {
+    try {
+      await reachableFunction(deps.storage, caller.principal, functionRef(caller.owner, resolved.fn.name));
+    } catch (err) {
+      if (err instanceof FunctionRunError) return refuse(err.statusCode, err.code, err.message);
+      throw err;
+    }
+  }
   const plan = planOf(set, target, resolved);
   if (opts.dryRun) return { ok: true, data: { dry_run: true, ...plan } };
 
@@ -282,6 +304,9 @@ async function crewTrialAnswer(deps: EvalDeps, crewCaller: CrewCaller, crew: Non
  * grade, with the reason as their text; a refusal of the AI call itself (no key, a cap) ends the run.
  */
 async function functionTrialAnswer(deps: EvalDeps, caller: EvalCaller, rec: AiFunctionRecord, prompt: string): Promise<string> {
+  // Switched off or removed since the trial before: refused here as a call is. The record stays the one
+  // the run started on, so every trial measures the same revision.
+  await reachableFunction(deps.storage, caller.principal, functionRef(caller.owner, rec.name));
   let input: unknown;
   try {
     input = JSON.parse(prompt);
@@ -300,8 +325,25 @@ async function functionTrialAnswer(deps: EvalDeps, caller: EvalCaller, rec: AiFu
   }
 }
 
+/**
+ * May the run ask for one more trial? False when it no longer collects (a new start closed it, or its
+ * set was removed). Throws the reason when the agent or access token that started it is gone or lost
+ * one of `words`, the permissions the start asked for; the run then ends with that reason.
+ */
+async function mayGoOn(deps: EvalDeps, caller: EvalCaller, target: EvalTarget, runId: string, words: string[]): Promise<boolean> {
+  const live = (await readEvalSet(deps.storage, caller.ownerGhii, target))?.runs.find(r => r.id === runId);
+  if (live?.status !== 'running') return false;
+  if (!caller.principal.includes('#')) return true; // the owner in person (evalCallerOf admits no app)
+  const now = await saverAuthority(deps.storage, { kind: 'agent', id: caller.principal });
+  if (now.gone) throw new Error(`${now.name}, which started this run, is no longer connected to the account, so its trials ended.`);
+  const missing = uncoveredScopes(now.scopes, words);
+  if (missing.length) throw new Error(`${now.name}, which started this run, no longer has the permission ${missing.join(', ')}, so its trials ended.`);
+  return true;
+}
+
 /** A crew's or a function's trials, one per case and repeat, then the score, or a wait for the caller's verdicts. */
 async function collectTrials(deps: EvalDeps, caller: EvalCaller, target: EvalTarget, set: EvalSet, resolved: Resolved, runId: string): Promise<void> {
+  const words = resolved.fn ? ['memory:write', 'ai:use'] : ['memory:write'];
   const crewCaller: CrewCaller = { principal: caller.principal, owner: caller.owner, scopes: caller.scopes, roles: caller.roles, pipeline: 'evals.run' };
   const account = watchAccount(deps.storage, caller.ownerGhii);
   try {
@@ -309,6 +351,7 @@ async function collectTrials(deps: EvalDeps, caller: EvalCaller, target: EvalTar
     for (const c of set.cases) {
       for (let repeat = 1; repeat <= set.repeats; repeat++) {
         await account.mustBeThere();
+        if (!await mayGoOn(deps, caller, target, runId, words)) return;
         const answer = resolved.fn
           ? await functionTrialAnswer(deps, caller, resolved.fn, c.prompt)
           : await crewTrialAnswer(deps, crewCaller, resolved.crew!, c.prompt);

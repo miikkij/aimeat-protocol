@@ -11,6 +11,8 @@
  *   The work and the who-may test are in services/evals/eval-ops.ts, which the MCP tools call too.
  * @structure evalsRouter(config, storage)
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The target name is decoded once, by Express: a name with a percent sign answered
+ *     500, and one with an encoded letter in it reached another set (security review portion 40).
  *   v1.2.0 — 2026-11-27 — The run route finishes an open run with the caller's answers and verdicts,
  *     and asks memory:write: the node calls no model for an eval any more.
  *   v1.1.0 — 2026-11-26 — DELETE removes a set.
@@ -55,7 +57,7 @@ export function evalsRouter(config: AimeatConfig, storage: Storage): Router {
     if (out.ok) res.status(out.status ?? 200).json(success(config.nodeId, out.data));
     else res.status(out.status).json(error(config.nodeId, out.code, out.message));
   };
-  const p = (req: Request) => ({ kind: String(req.params.kind ?? ''), name: decodeURIComponent(String(req.params.name ?? '')) });
+  const p = (req: Request) => ({ kind: String(req.params.kind ?? ''), name: String(req.params.name ?? '') });
 
   router.put('/v1/evals/:kind/:name', requireAuth(), requireScope('memory:write'), validateBody(EvalSetBody, config.nodeId), async (req, res) => {
     const { kind, name } = p(req);

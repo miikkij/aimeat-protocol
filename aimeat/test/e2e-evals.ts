@@ -20,6 +20,7 @@
  *     agent without memory:write or by another owner.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=evals
  * @version-history
+ *   v2.1.3 — 2026-12-23 — A name with a percent sign answers 404 (500 before; security review portion 40).
  *   v2.1.2 — 2026-12-20 — The crew's runtime is a crewaimeat computer (install id, crew_def), as the
  *     node asks a crew runtime only behind one.
  *   v2.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
@@ -93,6 +94,11 @@ function resultsFor(start: StartData) {
       assert(w.status === 200 && w.body.data.repeats === 2, `set: ${w.status} ${JSON.stringify(w.body?.error ?? w.body?.data)}`);
       const g = await json(at, { headers: auth });
       assert(g.status === 200 && g.body.data.cases.length === 1 && g.body.data.runs.length === 0, `get: ${JSON.stringify(g.body?.data)}`);
+    });
+
+    await test('a name with a percent sign is no set of this account: 404, not a server error', async () => {
+      const r = await json(`/v1/evals/skill/${encodeURIComponent('100%')}`, { headers: auth });
+      assert(r.status === 404 && r.body?.error?.code === 'NO_EVAL_SET', `get: ${r.status} ${JSON.stringify(r.body?.error)}`);
     });
 
     await test('dry_run names the answers and verdicts the caller gives, and the node calls no model', async () => {
