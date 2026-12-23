@@ -10,6 +10,8 @@ use std::time::Duration;
 
 #[path = "connector_config.rs"]
 mod config;
+#[path = "claude_desktop.rs"]
+pub mod claude_desktop;
 #[cfg(test)]
 #[path = "connector_tests.rs"]
 mod tests;
@@ -21,6 +23,9 @@ pub struct ConnectorEntry {
     pub name: String,
     pub url: String,
     pub matches_selected: bool,
+    /// The program this entry starts is gone or moved, so it has to be written again (Claude Desktop).
+    #[serde(default)]
+    pub renew: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -88,7 +93,7 @@ fn config_path(id: &str) -> Option<PathBuf> {
 
 fn is_installed(id: &str) -> bool {
     let marker = match id {
-        "claude-desktop" => app_data_dir().map(|h| h.join("Claude")),
+        "claude-desktop" => return claude_desktop::installed(),
         "claude-code" => home_dir().map(|h| h.join(".claude")),
         _ => config_path(id).and_then(|p| p.parent().map(|d| d.to_path_buf())),
     };
@@ -238,7 +243,7 @@ fn read_connector(s: &ClientSpec, node_url: &str) -> Connector {
                     // A manually configured URL can contain a secret. Such entries remain in
                     // the client's file, but never cross into this app's UI or diagnostics.
                     if let Ok(address) = parse_address(&url) {
-                        entries.push(ConnectorEntry { matches_selected: is_same_node(&url, node_url), name, url: address.mcp_url });
+                        entries.push(ConnectorEntry { matches_selected: is_same_node(&url, node_url), name, url: address.mcp_url, renew: false });
                     }
                 }
             },
@@ -254,10 +259,28 @@ fn read_connector(s: &ClientSpec, node_url: &str) -> Connector {
     }
 }
 
+/// Claude Desktop's row for an AIMEAT on this computer, which this app connects itself (method `app`).
+/// For any other address, and when this app's files do not stay in one place, the row is `cloud` as before.
+fn claude_desktop_row(app: &tauri::AppHandle, s: &ClientSpec, address: &ConnectorAddress) -> Connector {
+    let mut row = read_connector(s, &address.base_url);
+    let (true, Some(place), Some(program)) = (address_is_this_computer(address), claude_desktop::place(), claude_desktop::own_program(app)) else { return row };
+    row.method = "app".into();
+    row.config_path = Some(place.settings.display().to_string());
+    match claude_desktop::entries(&place, &address.base_url, Some(&program)) {
+        Ok(entries) => {
+            row.connected = entries.iter().any(|e| e.matches_selected);
+            row.connected_url = entries.iter().find(|e| !e.matches_selected).map(|e| e.url.clone());
+            row.entries = entries;
+        }
+        Err(e) => row.config_error = Some(e),
+    }
+    row
+}
+
 #[tauri::command]
-pub fn detect_connectors(node_url: String) -> Result<Vec<Connector>, String> {
+pub fn detect_connectors(app: tauri::AppHandle, node_url: String) -> Result<Vec<Connector>, String> {
     let address = parse_address(&node_url)?;
-    Ok(SPECS.iter().map(|s| read_connector(s, &address.base_url)).collect())
+    Ok(SPECS.iter().map(|s| if s.id == "claude-desktop" { claude_desktop_row(&app, s, &address) } else { read_connector(s, &address.base_url) }).collect())
 }
 
 /// Adding picks a free name. Replacement requires both the old name and old URL from the screen;
@@ -296,8 +319,12 @@ pub async fn connect_connector(id: String, node_url: String, name: Option<String
 }
 
 #[tauri::command]
-pub fn disconnect_connector(id: String, node_url: String, name: String) -> Result<Connector, String> {
+pub fn disconnect_connector(app: tauri::AppHandle, id: String, node_url: String, name: String) -> Result<Connector, String> {
     let s = spec(&id)?;
+    if id == "claude-desktop" {
+        claude_desktop::remove_entry(&claude_desktop::place().ok_or("CONFIG_READ")?, &name, &node_url)?;
+        return Ok(claude_desktop_row(&app, s, &parse_address(&node_url)?));
+    }
     if s.method != "file" { return Err("TOOL_UNSUPPORTED".into()); }
     let address = parse_address(&node_url)?;
     let _guard = CONFIG_WRITE.lock().map_err(|_| "CONFIG_WRITE".to_string())?;

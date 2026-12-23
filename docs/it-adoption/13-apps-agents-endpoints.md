@@ -1,6 +1,6 @@
 # 13 Apps, agents and endpoints
 
-> Checked against AIMEAT node 4.9.0 (commit 98b85d938) on 2026-12-23. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 21f8db3ee) on 2026-12-23. Maintained with the code: see the README for how.
 
 This page covers the code that runs on behalf of people: apps published on the node, extensions and packages installed into it, the connector on a person's own computer, AI chats that connect over MCP, outside MCP servers the node calls, and the `aimeat-crewai` agent runtime. It is for the security officer and the workstation and network owners. Each section says what runs where, who approves it, and how to remove it.
 
@@ -146,7 +146,7 @@ The connector is the `aimeat` command-line program run on a workstation or serve
 | Credentials | Agent tokens and keys in the connector folder: `AIMEAT_HOME`, else `.aimeat` in the folder the command ran in. Files 0600, folders 0700, a `.gitignore` of `*` | `aimeat/src/cli/connect/home-dir.ts`, `aimeat/src/cli/connect/keychain.ts` |
 | Trust record | `~/.config/aimeat/trusted-commands.json`, outside every connector folder | `aimeat/src/cli/connect/command-trust.ts` |
 | Name reported to the node | `AIMEAT_INSTALL_NAME`, else the computer's host name | `aimeat/src/cli/connect/install-id.ts` |
-| Local AI tool settings | `aimeat connect client <goose, claude-code, cursor, vscode, claude-desktop>` writes the tool's MCP settings and a launcher that supplies the token at run time; the settings file holds no token | `aimeat/src/cli/connect/clients/index.ts` |
+| Local AI tool settings | `aimeat connect client <goose, claude-code, cursor, vscode, claude-desktop>` writes the tool's MCP settings and a launcher that supplies the token at run time; the settings file holds no token. AIMEAT Desktop's Connect button writes Claude Desktop's entry itself, for an AIMEAT on the same computer, and keeps the agent's token and key in `~/.aimeat-desktop/claude/` | `aimeat/src/cli/connect/clients/index.ts`, `aimeat-desktop/src-tauri/src/claude_desktop.rs` |
 
 ### Local commands and their approval
 
@@ -160,7 +160,7 @@ An agent's configuration can name a `runner` (started for each task) and a `wake
 - **No administrator rights.** `npx` runs the package from the user's npm cache. No code that installs a system service, a scheduled task or an autostart entry was found under `aimeat/src/cli/`.
 - **No inbound port.** The only listener is on loopback.
 - **One folder, one trust domain.** Every program that can read the connector folder can act as every agent in it. On Windows a folder below the drive root inherits the drive's access list and can be readable by every account that signs in; the daemon warns at start and prints the `icacls` or `chmod` command, but changes no permission itself ([Connector forward tunnel](../connector-forward-tunnel.md), Security model).
-- **Removal.** `aimeat connect remove <agent-name>` removes one agent, `aimeat connect logout` removes the stored credentials (`aimeat/src/index-help.ts`). Then delete the connector folder and `~/.config/aimeat/`. Also remove the `aimeat` entry that `aimeat connect client` wrote into each local AI tool: `~/.claude.json` (written through Claude Code), `~/.cursor/mcp.json`, VS Code's user `mcp.json`, Claude Desktop's `claude_desktop_config.json` and Goose's `config.yaml` (`aimeat/src/cli/connect/clients/`). On the node, the owner deletes the agent, which revokes its sessions (`aimeat/src/routes/agents/management.ts`), and forgets the computer, in person or through an agent of theirs holding `agent:write` (`aimeat/src/routes/agents-v2/connectors.ts`). Deactivating the account closes every live tunnel (`aimeat/src/services/owner/lifecycle.ts`), on every process of the node (`aimeat/src/services/connect-tunnel/cross-process.ts`).
+- **Removal.** `aimeat connect remove <agent-name>` removes one agent, `aimeat connect logout` removes the stored credentials (`aimeat/src/index-help.ts`). Then delete the connector folder and `~/.config/aimeat/`. Also remove the `aimeat` entry that `aimeat connect client` wrote into each local AI tool: `~/.claude.json` (written through Claude Code), `~/.cursor/mcp.json`, VS Code's user `mcp.json`, Claude Desktop's `claude_desktop_config.json` and Goose's `config.yaml` (`aimeat/src/cli/connect/clients/`). A Claude Desktop connection made in AIMEAT Desktop is removed there, which also deletes its folder under `~/.aimeat-desktop/claude/` (`aimeat-desktop/src-tauri/src/claude_desktop.rs`). On the node, the owner deletes the agent, which revokes its sessions (`aimeat/src/routes/agents/management.ts`), and forgets the computer, in person or through an agent of theirs holding `agent:write` (`aimeat/src/routes/agents-v2/connectors.ts`). Deactivating the account closes every live tunnel (`aimeat/src/services/owner/lifecycle.ts`), on every process of the node (`aimeat/src/services/connect-tunnel/cross-process.ts`).
 
 ## AI chats connected over MCP
 

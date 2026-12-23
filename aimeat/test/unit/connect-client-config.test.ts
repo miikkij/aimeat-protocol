@@ -7,6 +7,7 @@
  * @structure One describe per adapter, plus the parse-failure guard and the token-stays-out-of-the
  *   -file guard that applies to all of them.
  * @version-history
+ *   2026-12-23 — The packaged Claude Desktop's private folder; LOCALAPPDATA joins the sandbox.
  *   v1.0.0 — 2026-08-02 — Initial creation: one-command client connect.
  */
 
@@ -34,6 +35,7 @@ function setEnv(key: string, value: string): void {
 beforeEach(() => {
     sandbox = mkdtempSync(join(tmpdir(), 'aimeat-client-'));
     setEnv('APPDATA', join(sandbox, 'AppData'));
+    setEnv('LOCALAPPDATA', join(sandbox, 'LocalAppData'));
     setEnv('XDG_CONFIG_HOME', join(sandbox, 'xdg'));
     setEnv('HOME', sandbox);
     setEnv('USERPROFILE', sandbox);
@@ -183,6 +185,15 @@ describe('claude desktop adapter', () => {
         expect(after.mcpServers.aimeat.command).toBeTruthy();
         expect((after.mcpServers.aimeat.env as Record<string, string>).AIMEAT_HOME).toBe(target.home);
         expect(readFileSync(file, 'utf8')).not.toContain('test-token-value');
+    });
+
+    it.runIf(process.platform === 'win32')('writes to the private folder of a packaged Claude Desktop only when that folder exists', () => {
+        const usual = join(sandbox, 'AppData', 'Claude', 'claude_desktop_config.json');
+        const own = join(sandbox, 'LocalAppData', 'Packages', 'Claude_abc123');
+        mkdirSync(own, { recursive: true });
+        expect(claudeDesktopAdapter.configPath()).toBe(usual);
+        mkdirSync(join(own, 'LocalCache', 'Roaming', 'Claude'), { recursive: true });
+        expect(claudeDesktopAdapter.configPath()).toBe(join(own, 'LocalCache', 'Roaming', 'Claude', 'claude_desktop_config.json'));
     });
 
     it('passes the surface through to the connector when one is asked for', async () => {

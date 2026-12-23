@@ -45,18 +45,35 @@ const table = db.prepare(\"SELECT 1 AS x FROM sqlite_master WHERE type = 'table'
 const any = table && db.prepare(\"SELECT 1 AS x FROM owners WHERE name <> 'anonymous' LIMIT 1\").get();\
 process.stdout.write(any ? 'accounts' : 'none');";
 
-/// Whether the database of a stopped node holds an account. An error is never read as "no".
-pub fn accounts_exist(node_bin: &Path, database: &Path) -> Result<bool, String> {
-    if !database.exists() { return Ok(false); }
+/// The name of the only account, or nothing when there are none or several.
+const ONLY_ACCOUNT_QUERY: &str = "const { DatabaseSync } = require('node:sqlite');\
+const db = new DatabaseSync(process.argv[1], { readOnly: true });\
+const all = db.prepare(\"SELECT name FROM owners WHERE name <> 'anonymous' LIMIT 2\").all();\
+process.stdout.write(all.length === 1 ? String(all[0].name) : '');";
+
+/// The account's name, when this AIMEAT has exactly one. Read only, so the node may be running.
+pub fn only_account(node_bin: &Path, database: &Path) -> Option<String> {
+    if !database.exists() { return None; }
+    let output = query(node_bin, ONLY_ACCOUNT_QUERY, database).output().ok()?;
+    String::from_utf8(output.stdout).ok().filter(|name| output.status.success() && !name.is_empty())
+}
+
+fn query(node_bin: &Path, script: &str, database: &Path) -> Command {
     let mut command = Command::new(node_bin);
-    command.arg("-e").arg(ACCOUNTS_QUERY).arg(database).env_remove("NODE_OPTIONS")
+    command.arg("-e").arg(script).arg(database).env_remove("NODE_OPTIONS")
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    let output = command.output().map_err(|e| format!("Could not check the accounts: {}", e))?;
+    command
+}
+
+/// Whether the database of a stopped node holds an account. An error is never read as "no".
+pub fn accounts_exist(node_bin: &Path, database: &Path) -> Result<bool, String> {
+    if !database.exists() { return Ok(false); }
+    let output = query(node_bin, ACCOUNTS_QUERY, database).output().map_err(|e| format!("Could not check the accounts: {}", e))?;
     match (output.status.success(), output.stdout.as_slice()) {
         (true, b"none") => Ok(false),
         (true, b"accounts") => Ok(true),
@@ -90,10 +107,16 @@ mod tests {
         assert_eq!(accounts_exist(node, &make("new.db", "CREATE TABLE other (x)")), Ok(false));
         let owners = "CREATE TABLE owners (name TEXT); INSERT INTO owners VALUES ('anonymous');";
         assert_eq!(accounts_exist(node, &make("anonymous.db", owners)), Ok(false));
-        assert_eq!(accounts_exist(node, &make("alice.db", &format!("{owners} INSERT INTO owners VALUES ('alice');"))), Ok(true));
+        let alice = make("alice.db", &format!("{owners} INSERT INTO owners VALUES ('alice');"));
+        assert_eq!(accounts_exist(node, &alice), Ok(true));
+        // A username is offered only when there is no doubt whose it is.
+        assert_eq!(only_account(node, &alice).as_deref(), Some("alice"));
+        assert_eq!(only_account(node, &make("two.db", &format!("{owners} INSERT INTO owners VALUES ('alice'), ('bob');"))), None);
+        for name in ["anonymous.db", "new.db", "missing.db"] { assert_eq!(only_account(node, &dir.join(name)), None, "{name}"); }
         let broken = dir.join("broken.db");
         std::fs::write(&broken, "not a database, but long enough to look like something was here").unwrap();
         assert!(accounts_exist(node, &broken).is_err());
+        assert_eq!(only_account(node, &broken), None);
         assert!(accounts_exist(Path::new("no-such-node-binary"), &broken).is_err());
         std::fs::remove_dir_all(dir).unwrap();
     }

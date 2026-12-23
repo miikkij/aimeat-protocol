@@ -48,6 +48,10 @@ Options:
 - `--home <path>` puts the credential somewhere other than the default `~/.aimeat-<client>`.
 - `--name <server>` lets a second node sit beside the first in the same client.
 
+The `claude-desktop` entry starts the connector with `npx -y aimeat` when you ran this command through
+`npx`, with `aimeat` when that is installed globally, and otherwise with the full paths of the Node and
+the script that ran it.
+
 Two guarantees, because the command edits files you own. The token is never written into a
 config file: each client gets a variable reference, a headers-helper command or the local
 connector, and the token stays in the connector home. And every other MCP server in the file is
@@ -67,7 +71,10 @@ one click, by editing each tool's own MCP settings; nothing it writes holds a se
 node signs the tool in over OAuth. Codex keeps its servers in a TOML file, so the app gives the lines
 to paste. Claude Desktop takes a remote MCP server in its own settings (Settings, Connectors, Add
 custom connector), so the app gives the address to paste; Anthropic's cloud makes that connection,
-so it works only with an AIMEAT the internet can reach. See `aimeat-desktop/README.md`.
+so it works only with an AIMEAT the internet can reach. For an AIMEAT on the same computer the app
+has a Connect button: the person approves the agent `claude-desktop` in the browser, and the app
+writes a stdio entry that starts the connector shipped with it, so nothing has to be installed. See
+`aimeat-desktop/README.md`.
 
 Read `GET /v1/ai-tools` for each client's setup and
 [the agent guide](building-an-aimeat-compatible-agent.md) for onboarding.

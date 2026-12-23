@@ -164,7 +164,8 @@ fn append_tools(checks: &mut Vec<Check>, tools: Result<Vec<Connector>, String>) 
         found += 1;
         let mut row = if tool.config_error.is_some() {
             check(subject, Code::ToolConfigProblem, Status::Warning, Action::OpenConnections)
-        } else if id == "claude-desktop" {
+        } else if id == "claude-desktop" && tool.entries.is_empty() {
+            // Its other connections are in the person's Claude account, which this app cannot read.
             check(subject, Code::ToolCloudManual, Status::Info, Action::OpenConnections)
         } else if tool.entries.is_empty() {
             check(subject, Code::ToolNotAdded, Status::Info, Action::OpenConnections)
@@ -281,10 +282,10 @@ pub async fn run_diagnostics(app: AppHandle) -> Result<DiagnosticReport, String>
         };
         // The status reader also reads the managed settings, so skip it if their bounded read failed.
         let node = if matches!(config, ConfigFacts::Unreadable) { Err(String::new()) }
-            else { crate::node_manager::get_node_status(app) };
+            else { crate::node_manager::get_node_status(app.clone()) };
         let port = inspect_port(config, &node);
         // This function only inspects client files. The address comparison is unused here.
-        let tools = crate::connectors::detect_connectors("http://localhost".into());
+        let tools = crate::connectors::detect_connectors(app, "http://localhost".into());
         (runtime, config, node, port, tools)
     }).await.map_err(|_| "DIAGNOSTICS_UNAVAILABLE".to_string())?;
     let lm = tauri::async_runtime::spawn(probe_ai(1234, AiKind::LmStudio));

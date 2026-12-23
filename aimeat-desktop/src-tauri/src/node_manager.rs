@@ -247,6 +247,14 @@ pub(crate) fn diagnostic_runtime(app: &AppHandle) -> Result<(PathBuf, PathBuf, P
     Ok((runtime.node_bin, runtime.server_entry, runtime.env_file))
 }
 
+/// The name of the only account in this app's own AIMEAT, when it is the one running at `port`.
+pub(crate) fn only_account(app: &AppHandle, port: u16) -> Option<String> {
+    let status = get_node_status(app.clone()).ok()?;
+    if !status.running || status.port != port { return None; }
+    let rt = resolve_runtime(app).ok()?;
+    identity::only_account(&rt.node_bin, &database_file(&rt.data_dir))
+}
+
 /// Hold the same lock as start/stop throughout an offline backup or restore.
 pub fn with_stopped_node<T>(app: &AppHandle, operation: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
     let _guard = process::LIFECYCLE.lock().map_err(|e| e.to_string())?;

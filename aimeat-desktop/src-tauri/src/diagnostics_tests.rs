@@ -18,7 +18,7 @@ fn connector(id: &str) -> Connector {
         connected_url: Some(format!("https://{SECRET}.example")), method: "file".into(),
         config_path: Some(format!("C:/Users/{SECRET}/config.json")), config_error: None,
         address_is_local: true, entries: vec![ConnectorEntry {
-            name: SECRET.into(), url: format!("https://{SECRET}.example/v1/mcp"), matches_selected: true,
+            name: SECRET.into(), url: format!("https://{SECRET}.example/v1/mcp"), matches_selected: true, renew: false,
         }] }
 }
 fn report_with(node: NodeStatus, tools: Vec<Connector>) -> DiagnosticReport {

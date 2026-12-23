@@ -31,8 +31,10 @@
  * @version-history v2.2.0 -- 2026-10-25 -- The per-agent config is written with saveConnectedAgentConfig: connecting records the runner and wake command it keeps as trusted (command-trust.ts; secaudit2026oct22, lead 4763).
  * @version-history v2.3.2 -- 2026-10-27 -- ownerHandleFrom accepts only one plain path segment as the owner handle and runAuth stops before writing anything otherwise: the handle names the token, key and config files and is read back into generated scripts (secaudit2026oct26, node-owner-handle-in-local-paths).
  * @version-history v2.3.3 -- 2026-10-31 -- The token and key held under <agent>@<owner> are sent and used only toward the node their settings name (heldNodeUrl, the address the serve daemon sends them to). A connect to another address with the same names starts a fresh device request there without the bearer and without a return proof, and says which node holds those names and how to keep both; the proof's node id came from the contacted server, so it did not bind against a second node (secaudit2026oct31w2 round 10, W2-2).
+ * @version-history v2.4.0 -- 2026-12-23 -- `--events json`: the approval address and the result as lines another program reads (auth-events.ts), for AIMEAT Desktop's Connect button.
  */
 import { AimeatClient } from './api-client.js';
+import { authEvents, type AuthFailure } from './auth-events.js';
 import { storeToken, getToken, listAllTokens, storeAgentKey, getAgentKey } from './keychain.js';
 import { sign } from '../../auth/keypair.js';
 import { returnProofMessageV2 } from '../../services/device-return-proof.js';
@@ -57,6 +59,8 @@ interface AuthArgs {
    * take work, and the refusals come later as SCOPE_DENIED.
    */
   scopes?: string;
+  /** `json`: also print what happens as lines for the program that started this (auth-events.ts). */
+  events?: string;
 }
 
 interface ProgressHandle {
@@ -234,7 +238,8 @@ function createProgress(interactive: boolean, prompts: Prompts | null): Progress
 }
 
 export async function runAuth(args: AuthArgs): Promise<void> {
-  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  // A program reads the output with --events, so nothing is asked on the terminal.
+  const interactive = args.events === undefined && Boolean(process.stdin.isTTY && process.stdout.isTTY);
   const prompts = interactive ? await import('@clack/prompts') : null;
   const intro = (message: string) => { if (prompts) prompts.intro(message); else console.log(message); };
   const outro = (message: string) => { if (prompts) prompts.outro(message); else console.log(message); };
@@ -242,12 +247,19 @@ export async function runAuth(args: AuthArgs): Promise<void> {
   const success = (message: string) => { if (prompts) prompts.log.success(message); else console.log(message); };
   const warn = (message: string) => { if (prompts) prompts.log.warn(message); else console.warn(message); };
   const fail = (message: string) => { if (prompts) prompts.log.error(message); else console.error(message); };
+  const emit = authEvents(args.events);
+  const stop: (message: string, code?: AuthFailure) => never = (message, code = 'FAILED') => {
+    fail(message);
+    emit({ event: 'failed', code, message });
+    process.exit(1);
+  };
+
+  if (args.events !== undefined && args.events !== 'json') stop(`Invalid --events: ${args.events}. The only format is json.`);
 
   intro('AIMEAT Agent Connector');
 
   if (!interactive && (!args.url || !args.owner)) {
-    fail('Missing required options. Usage: npx aimeat connect --url <node-url> --owner <owner> [--agent <agent-name>]');
-    process.exit(1);
+    stop('Missing required options. Usage: npx aimeat connect --url <node-url> --owner <owner> [--agent <agent-name>]');
   }
 
   const nodeUrlInput = args.url ?? await prompts!.text({
@@ -261,16 +273,14 @@ export async function runAuth(args: AuthArgs): Promise<void> {
   if (prompts?.isCancel(nodeUrlInput)) { prompts.cancel('Cancelled.'); process.exit(0); }
   const nodeUrl = normalizeNodeUrl(nodeUrlInput as string);
   if (!nodeUrl) {
-    fail('Missing or invalid node URL. Usage: npx aimeat connect --url https://aimeat.io --owner <owner> [--agent <agent-name>]');
-    process.exit(1);
+    stop('Missing or invalid node URL. Usage: npx aimeat connect --url https://aimeat.io --owner <owner> [--agent <agent-name>]');
   }
 
   const ownerInput = args.owner ?? await prompts!.text({ message: 'Your owner handle:' });
   if (prompts?.isCancel(ownerInput)) { prompts.cancel('Cancelled.'); process.exit(0); }
   const owner = (ownerInput as string).trim();
   if (!owner) {
-    fail('Missing owner handle. Usage: npx aimeat connect --url https://aimeat.io --owner <owner> [--agent <agent-name>]');
-    process.exit(1);
+    stop('Missing owner handle. Usage: npx aimeat connect --url https://aimeat.io --owner <owner> [--agent <agent-name>]');
   }
 
   const agentInput = args.agent ?? (interactive
@@ -279,8 +289,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
   if (prompts?.isCancel(agentInput)) { prompts.cancel('Cancelled.'); process.exit(0); }
   const agentName = (agentInput as string).trim();
   if (!agentName) {
-    fail('Missing agent name. Usage: npx aimeat connect --url https://aimeat.io --owner <owner> [--agent <agent-name>]');
-    process.exit(1);
+    stop('Missing agent name. Usage: npx aimeat connect --url https://aimeat.io --owner <owner> [--agent <agent-name>]');
   }
   if (!args.agent && !interactive) {
     info(`No --agent provided; using agent name "${agentName}". To choose another name, rerun with --agent <name>.`);
@@ -291,8 +300,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
   let mode: AgentMode | undefined;
   if (args.mode !== undefined) {
     if (!VALID_MODES.includes(args.mode as AgentMode)) {
-      fail(`Invalid --mode: ${args.mode}. Must be one of: ${VALID_MODES.join(', ')}`);
-      process.exit(1);
+      stop(`Invalid --mode: ${args.mode}. Must be one of: ${VALID_MODES.join(', ')}`);
     }
     mode = args.mode as AgentMode;
   }
@@ -329,6 +337,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
           info(`--mode is set on the node, not locally; this connector reads it from GET /v1/agents.`);
         }
         await downloadAndPrintBundleGuide(client, agentName, success, info, warn);
+        emit({ event: 'connected', owner, agent: agentName });
         outro(buildNextStepsMessage(buildAgentOnboardingInstruction()));
         return;
       }
@@ -346,8 +355,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
     ? args.scopes.split(',').map(x => x.trim()).filter(Boolean)
     : [];
   if (typeof args.scopes === 'string' && scopes.length === 0) {
-    fail('Invalid --scopes: give the permissions comma-separated, e.g. --scopes task:read,task:write');
-    process.exit(1);
+    stop('Invalid --scopes: give the permissions comma-separated, e.g. --scopes task:read,task:write');
   }
 
   const s = createProgress(interactive, prompts);
@@ -382,14 +390,12 @@ export async function runAuth(args: AuthArgs): Promise<void> {
     });
   } catch (e) {
     s.stop('Authorization request failed.');
-    fail((e as Error).message);
-    process.exit(1);
+    stop((e as Error).message);
   }
 
   if (!authResp.ok) {
     s.stop('Authorization request failed.');
-    fail((authResp.error as { message: string })?.message ?? 'Unknown error');
-    process.exit(1);
+    stop((authResp.error as { message: string })?.message ?? 'Unknown error');
   }
 
   const authData = authResp.data as {
@@ -402,6 +408,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
 
   s.stop(`Verification code: ${authData.user_code}`);
   info(`Open ${approvalUrl(authData)} to approve.`);
+  emit({ event: 'authorize', url: approvalUrl(authData), user_code: authData.user_code });
 
   s.start('Polling for approval (every 5s)...');
   const interval = (authData.interval ?? 5) * 1000;
@@ -417,8 +424,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
       });
     } catch (e) {
       s.stop('Polling failed.');
-      fail((e as Error).message);
-      process.exit(1);
+      stop((e as Error).message);
     }
     if (isDeviceTokenResponse(pollResp)) {
       tokenData = pollResp;
@@ -432,19 +438,18 @@ export async function runAuth(args: AuthArgs): Promise<void> {
     const errCode = oauthError?.error;
     if (errCode === 'access_denied') {
       s.stop('Authorization denied.');
-      fail('The owner denied the authorization request.');
-      process.exit(1);
+      stop('The owner denied the authorization request.', 'DENIED');
     }
     if (errCode !== 'authorization_pending' && errCode !== 'slow_down') {
       s.stop('Unexpected error.');
-      fail(oauthError?.error_description ?? 'Token endpoint returned an unrecognized response. No credentials were printed.');
-      process.exit(1);
+      stop(oauthError?.error_description ?? 'Token endpoint returned an unrecognized response. No credentials were printed.',
+        errCode === 'expired_token' ? 'TIMEOUT' : 'FAILED');
     }
   }
 
   if (!tokenData) {
-    s.stop('Timed out waiting for approval.');
-    process.exit(1);
+    s.stop();
+    stop('Timed out waiting for approval.', 'TIMEOUT');
   }
 
   const token = tokenData;
@@ -456,8 +461,7 @@ export async function runAuth(args: AuthArgs): Promise<void> {
   try {
     ownerHandle = ownerHandleFrom(token, owner);
   } catch (e) {
-    fail((e as Error).message);
-    process.exit(1);
+    stop((e as Error).message);
   }
 
   // Before storing the new token, check whether this is the first agent (so it
@@ -508,5 +512,6 @@ export async function runAuth(args: AuthArgs): Promise<void> {
     info(`and add a "runner:" block (command/args/cwd/env). See: aimeat connect docs task-runner`);
   }
 
+  emit({ event: 'connected', owner: ownerHandle, agent: agentName });
   outro(buildNextStepsMessage(buildAgentOnboardingInstruction()));
 }

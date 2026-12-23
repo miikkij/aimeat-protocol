@@ -63,6 +63,10 @@ fn main() {
             connectors::connect_connector,
             connectors::disconnect_connector,
             connectors::connector_snippet,
+            connectors::claude_desktop::connect_claude_desktop,
+            connectors::claude_desktop::cancel_claude_desktop,
+            connectors::claude_desktop::claude_desktop_running,
+            connectors::claude_desktop::claude_desktop_account,
             ai_connector::detect_ai_services,
             ai_connector::node_login_with_code,
             ai_connector::save_ai_endpoint,
@@ -99,6 +103,7 @@ fn main() {
             tray::setup_tray(app)?;
             desktop_lifecycle::on_launch(app.handle());
             online_copy::commands::start_schedule(app.handle());
+            connectors::claude_desktop::refresh_after_update(app.handle());
             Ok(())
         })
         .build(context)

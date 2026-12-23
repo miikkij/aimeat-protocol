@@ -18,3 +18,5 @@
 #notice:empty { display: none; }
 .technical { margin-top: .6rem; font-size: .85rem; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .tool .name { flex-basis: 100%; } .environment { padding: 14px 12px; } }
+/* The line about the newest copy stands apart from the page title under it. */
+#copyLine { margin-bottom: 2rem; }

@@ -20,8 +20,9 @@ can do. Two things, in this order:
 
 What Desktop is for: working privately on one's own computer, keeping a copy of an online AIMEAT, and
 joining other AIMEATs (Jouni, 2026-12-23). The front page opens with these three, which a person can
-hide, and says what does not work yet: the copy is made by hand, and a home computer without an https
-address of its own cannot join an AIMEAT on the internet.
+hide, and says what does not work yet: a home computer without an https address of its own cannot join
+an AIMEAT on the internet. The copy is made on its own page ([src/copy.html](src/copy.html)): the person
+approves this computer once in the browser, and one press then makes, checks and keeps a copy.
 
 A menu that stays in view ([src/nav.js](src/nav.js)) leads from every page to the AI tools, the server
 page (with its state and its sections), the Status page, the guide and the Experience Center. The
@@ -37,9 +38,36 @@ The local server names itself `http://localhost:<port>`, and an AI tool refuses 
 name differs from the address it was given. So the address check changes `127.0.0.1` to `localhost`
 and refuses an address the server does not use for itself, such as this computer's address in the home
 network. Sign-in was tried to the end on 2026-12-23 with Claude Code 2.1.353 and Codex 0.177.4. Cursor
-and VS Code are supported by their own documentation and were not tried. Claude Desktop's ordinary chat
-connects from Anthropic's servers, so its row gives `aimeat connect client claude-desktop` instead;
-its Code tab reads Claude Code's settings.
+and VS Code are supported by their own documentation and were not tried.
+
+### Claude Desktop and an AIMEAT on this computer
+
+Claude Desktop's Code tab reads Claude Code's settings. Its ordinary chat takes a remote address only through
+Anthropic's servers, which cannot reach this computer, and its settings file `claude_desktop_config.json` takes
+only programs: with a `url` in it, Claude Desktop drops every server in the file. So the Connect button
+([src-tauri/src/claude_desktop.rs](src-tauri/src/claude_desktop.rs)) writes an entry that starts the connector
+shipped in this app, with the Node shipped in this app:
+
+1. It runs `aimeat connect add --events json --agent claude-desktop`, opens the approval page in the browser and
+   waits for the answer (ten minutes at most). The username is filled in when this app's own AIMEAT is at the
+   address and has one account.
+2. It writes one entry, `<node> <server>/dist/src/index.js connect serve`, and leaves the rest of the file as it
+   was, with a backup beside it at the first change. Nothing secret is in the entry.
+3. The person quits Claude Desktop completely and opens it again.
+
+The key is in `~/.aimeat-desktop/claude/<host-port>/home-<account>`, beside a copy of Node. One address has one
+account: connecting as another one removes the key of the first, after the new one works. The folder is not in AppData,
+because Windows can give a packaged Claude Desktop a private view of AppData. Node is copied, because Windows locks
+a program while it runs and Claude Desktop would then stop this app's updates; the copy follows at the next start
+after an update. Removing the connection deletes the entry and that folder, and the last one also the copy of Node.
+A key that no entry in Claude Desktop's settings names, and what a still running Claude Desktop holds or makes
+again, goes at the next start of this app. The agent
+`claude-desktop` stays in the account until the person deletes it there.
+
+A Linux AppImage and a macOS app opened from its download run from a folder that changes at each start. The row
+then shows the two commands from before. Tried on 2026-12-24 on Windows with Claude Desktop 19.56994: it started
+the entry, wrote a memory record and read it back, and the entry was removed while it ran. macOS and Linux were not
+tried.
 
 > Everything else a person does with their AIMEAT happens in its own web pages, which the server page opens
 > in the browser (`http://localhost:41050/v1/portal`). The app does not copy them. Until 2026-09-29 it did:
@@ -298,14 +326,13 @@ the app-data folder. To iterate on the **server** itself, run it the normal way 
   `releases/download/desktop-latest/latest.json`, which `release-desktop.yml` rewrites on every `desktop-v*`
   release (a prerelease, so it never takes the repository's "Latest" label). An app installed at 0.4.12 still
   has the old address compiled in and will never see an update: that one has to be replaced by hand.
-- **This app attaches Claude Desktop in Claude Desktop's own settings, and only to an AIMEAT the internet can
-  reach.** Claude Desktop takes a remote MCP server as a custom connector (Settings → Connectors → Add custom
+- **For an AIMEAT on the internet, the person adds Claude Desktop in Claude Desktop's own settings.** Claude Desktop takes a remote MCP server as a custom connector (Settings → Connectors → Add custom
   connector) on every plan, so it needs no bridge and no file on this machine, and the app gives the address
   to paste. But "Claude connects to your remote MCP server from Anthropic's cloud infrastructure, rather than
   from your local device", and a server "behind a VPN, or blocked by a firewall won't connect, even if you can
   reach it from your own machine" (support.claude.com article 11175166, read 2026-09-18). So for an AIMEAT on
-  this computer the app does not offer the custom connector, and says so instead of offering an address that
-  cannot work. Claude Desktop can still reach a node on this computer through the command line:
+  this computer the app does not offer the custom connector. It writes a program into Claude Desktop's settings
+  instead (see "Claude Desktop and an AIMEAT on this computer"). The command line does the same:
   `npx aimeat connect client claude-desktop --url http://localhost:41050 --owner <handle>` writes a local
   (stdio) entry into Claude Desktop's config file that runs the connector `aimeat connect serve`, which calls
   the node from this machine (`aimeat/src/cli/connect/clients/claude.ts`). A tool that runs on the machine,

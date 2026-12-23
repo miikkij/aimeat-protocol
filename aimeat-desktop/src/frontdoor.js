@@ -20,6 +20,18 @@
       removing: 'Removing the selected setting…', checking: 'Checking the address…', adding: 'Checking the address and adding the connection…', replacing: 'Checking the address and replacing the selected connection…',
       addedNotice: '{tool} now has the address. Restart the tool, sign in, then try the prompt below.', removedNotice: 'The selected setting was removed. Restart {tool}. Its account permissions remain until you withdraw them in Manage AI access.',
       checked: 'This address answers as AIMEAT. The list below shows the settings on this computer.', copied: 'Copied.', copyFailed: 'The clipboard was not available. Select and copy the visible text.',
+      linked: '✓ connected', unlinked: 'not connected', broken: 'needs repair', connect: 'Connect', renew: 'Repair the connection', disconnect: 'Remove this connection', appUser: 'Your username in this AIMEAT',
+      appHint: 'Connect Claude Desktop’s ordinary chat to the AIMEAT on this computer. When you press Connect, your browser opens and asks you to approve it. You do not have to install anything.',
+      appCode: 'The Code tab has its own settings, the same as Claude Code. Add the address to Claude Code for it.',
+      appStart: 'Preparing the connection…', appAllow: 'A page opened in your browser. Sign in if it asks you to, then choose Approve for the agent claude-desktop. This page continues by itself.',
+      appDone: 'Claude Desktop is connected. Quit it completely and open it again, then try the prompt below.',
+      appNext: 'Quit Claude Desktop completely and open it again. Closing its window is not enough. The AIMEAT on this computer must be running when Claude uses it.',
+      appRenew: 'Claude Desktop cannot use this connection, because its files are no longer where they were. Repair the connection.', appOther: 'This connection is for another AIMEAT on this computer.',
+      appRemoving: 'Removing the connection…', appRemoved: 'The connection and its key were removed from this computer. Quit Claude Desktop completely and open it again. The agent claude-desktop stays in your AIMEAT until you delete it there.',
+      CANCELLED: 'You cancelled the connection. Claude Desktop’s settings did not change.', CLAUDE_OWNER: 'Enter your username first.', CLAUDE_BUSY: 'A connection is already in progress.',
+      CLAUDE_DENIED: 'The request was denied in the browser. Claude Desktop’s settings did not change.', CLAUDE_TIMEOUT: 'Nobody approved the request in time. Press Connect to try again.',
+      CLAUDE_REFUSED: 'Your AIMEAT did not accept the request. Check the username.', CLAUDE_START: 'The connection program did not start. Restart AIMEAT Desktop and try again.',
+      CLAUDE_FILES: 'The files of the connection could not be saved or removed. Quit Claude Desktop completely and try again.', CLAUDE_APP_MOVES: 'AIMEAT Desktop runs from a temporary folder, so Claude Desktop could not find it later. Install the app first.',
       copyAddress: 'Copy the address', cloudHint: 'In Claude Desktop, open Settings, Connectors, then Add custom connector. Paste this address and sign in. This app cannot read those account settings.',
       cloudLocal: 'Claude Desktop’s ordinary chat connects from the internet, so it cannot reach this computer directly. You can do one of these:',
       cloudCode: 'Use the Code tab in Claude Desktop. It has the same settings as Claude Code, so add the address to Claude Code.',
@@ -54,6 +66,18 @@
       removing: 'Poistan valitun asetuksen…', checking: 'Tarkistan osoitetta…', adding: 'Tarkistan osoitteen ja lisään yhteyden…', replacing: 'Tarkistan osoitteen ja korvaan valitun yhteyden…',
       addedNotice: '{tool} tuntee nyt osoitteen. Käynnistä ohjelma uudelleen, kirjaudu ja kokeile alla olevaa kehotetta.', removedNotice: 'Valittu asetus on poistettu. Käynnistä {tool} uudelleen. Tilillä annetut oikeudet säilyvät, kunnes perut ne kohdasta Hallitse tekoälyn oikeuksia.',
       checked: 'Osoitteessa vastaa AIMEAT. Alla näkyvät tämän koneen ohjelmien asetukset.', copied: 'Kopioitu.', copyFailed: 'Leikepöytä ei ollut käytettävissä. Valitse näkyvä teksti ja kopioi se.',
+      linked: '✓ yhdistetty', unlinked: 'ei yhdistetty', broken: 'vaatii korjauksen', connect: 'Yhdistä', renew: 'Korjaa yhteys', disconnect: 'Poista tämä yhteys', appUser: 'Käyttäjätunnuksesi tässä AIMEATissa',
+      appHint: 'Yhdistä Claude Desktopin tavallinen keskustelu tämän koneen AIMEATiin. Kun painat Yhdistä, selain avautuu ja pyytää sinua hyväksymään yhteyden. Sinun ei tarvitse asentaa mitään.',
+      appCode: 'Code-välilehdellä on omat asetuksensa, samat kuin Claude Codessa. Lisää osoite sitä varten Claude Codeen.',
+      appStart: 'Valmistelen yhteyttä…', appAllow: 'Selaimeesi avautui sivu. Kirjaudu, jos sivu pyytää sitä, ja valitse sitten agentille claude-desktop Hyväksy. Tämä sivu jatkaa itse.',
+      appDone: 'Claude Desktop on yhdistetty. Sulje se kokonaan, avaa se uudelleen ja kokeile alla olevaa kehotetta.',
+      appNext: 'Sulje Claude Desktop kokonaan ja avaa se uudelleen. Pelkän ikkunan sulkeminen ei riitä. Tämän koneen AIMEATin pitää olla käynnissä, kun Claude käyttää sitä.',
+      appRenew: 'Claude Desktop ei voi käyttää tätä yhteyttä, koska sen tiedostot eivät ole enää paikallaan. Korjaa yhteys.', appOther: 'Tämä yhteys vie toiseen AIMEATiin tällä koneella.',
+      appRemoving: 'Poistan yhteyden…', appRemoved: 'Yhteys ja sen avain on poistettu tältä koneelta. Sulje Claude Desktop kokonaan ja avaa se uudelleen. Agentti claude-desktop säilyy AIMEATissasi, kunnes poistat sen siellä.',
+      CANCELLED: 'Peruutit yhdistämisen. Claude Desktopin asetukset eivät muuttuneet.', CLAUDE_OWNER: 'Kirjoita ensin käyttäjätunnuksesi.', CLAUDE_BUSY: 'Yhdistäminen on jo käynnissä.',
+      CLAUDE_DENIED: 'Pyyntö hylättiin selaimessa. Claude Desktopin asetukset eivät muuttuneet.', CLAUDE_TIMEOUT: 'Kukaan ei hyväksynyt pyyntöä ajoissa. Yritä uudelleen painamalla Yhdistä.',
+      CLAUDE_REFUSED: 'AIMEATisi ei ottanut pyyntöä vastaan. Tarkista käyttäjätunnus.', CLAUDE_START: 'Yhteyden ohjelma ei käynnistynyt. Käynnistä AIMEAT Desktop uudelleen ja yritä sitten uudestaan.',
+      CLAUDE_FILES: 'Yhteyden tiedostoja ei voitu tallentaa tai poistaa. Sulje Claude Desktop kokonaan ja yritä uudelleen.', CLAUDE_APP_MOVES: 'AIMEAT Desktop on käynnissä väliaikaisesta kansiosta, joten Claude Desktop ei löytäisi sitä myöhemmin. Asenna sovellus ensin.',
       copyAddress: 'Kopioi osoite', cloudHint: 'Avaa Claude Desktopin asetukset, sitten Liittimet ja Lisää oma liitin. Liitä osoite ja kirjaudu. Tämä sovellus ei voi lukea Claude-tilisi asetuksia.',
       cloudLocal: 'Claude Desktopin tavallisen keskustelun yhteys tulee internetistä, joten se ei pääse suoraan tälle koneelle. Voit tehdä jonkin näistä:',
       cloudCode: 'Käytä Claude Desktopin Code-välilehteä. Siinä on samat asetukset kuin Claude Codessa, joten lisää osoite Claude Codeen.',
@@ -88,6 +112,18 @@
       removing: 'Quitando el ajuste seleccionado…', checking: 'Comprobando la dirección…', adding: 'Comprobando la dirección y agregando la conexión…', replacing: 'Comprobando la dirección y reemplazando la conexión seleccionada…',
       addedNotice: '{tool} ya tiene la dirección. Reinicia la herramienta, inicia sesión y prueba el prompt de abajo.', removedNotice: 'Se quitó el ajuste seleccionado. Reinicia {tool}. Los permisos de tu cuenta siguen vigentes hasta que los retires en Gestionar el acceso de la IA.',
       checked: 'En esta dirección responde un AIMEAT. La lista de abajo muestra la configuración de las herramientas de esta computadora.', copied: 'Copiado.', copyFailed: 'El portapapeles no estaba disponible. Selecciona el texto visible y cópialo.',
+      linked: '✓ conectado', unlinked: 'sin conectar', broken: 'necesita reparación', connect: 'Conectar', renew: 'Reparar la conexión', disconnect: 'Quitar esta conexión', appUser: 'Tu nombre de usuario en este AIMEAT',
+      appHint: 'Conecta el chat normal de Claude Desktop con el AIMEAT de esta computadora. Cuando presionas Conectar, se abre el navegador y te pide que apruebes la conexión. No tienes que instalar nada.',
+      appCode: 'La pestaña Code tiene su propia configuración, la misma que Claude Code. Para esa pestaña, agrega la dirección a Claude Code.',
+      appStart: 'Preparando la conexión…', appAllow: 'Se abrió una página en tu navegador. Inicia sesión si te lo pide y luego elige Aprobar para el agente claude-desktop. Esta página continúa sola.',
+      appDone: 'Claude Desktop está conectado. Ciérralo por completo, ábrelo de nuevo y prueba el prompt de abajo.',
+      appNext: 'Cierra Claude Desktop por completo y ábrelo de nuevo. No basta con cerrar la ventana. El AIMEAT de esta computadora tiene que estar en marcha cuando Claude lo usa.',
+      appRenew: 'Claude Desktop no puede usar esta conexión, porque sus archivos ya no están en su lugar. Repara la conexión.', appOther: 'Esta conexión es para otro AIMEAT de esta computadora.',
+      appRemoving: 'Quitando la conexión…', appRemoved: 'La conexión y su clave se quitaron de esta computadora. Cierra Claude Desktop por completo y ábrelo de nuevo. El agente claude-desktop sigue en tu AIMEAT hasta que lo elimines ahí.',
+      CANCELLED: 'Cancelaste la conexión. La configuración de Claude Desktop no cambió.', CLAUDE_OWNER: 'Escribe primero tu nombre de usuario.', CLAUDE_BUSY: 'Ya hay una conexión en curso.',
+      CLAUDE_DENIED: 'La solicitud se denegó en el navegador. La configuración de Claude Desktop no cambió.', CLAUDE_TIMEOUT: 'Nadie aprobó la solicitud a tiempo. Presiona Conectar para intentarlo de nuevo.',
+      CLAUDE_REFUSED: 'Tu AIMEAT no aceptó la solicitud. Revisa el nombre de usuario.', CLAUDE_START: 'El programa de la conexión no se inició. Reinicia AIMEAT Desktop e inténtalo de nuevo.',
+      CLAUDE_FILES: 'No se pudieron guardar o quitar los archivos de la conexión. Cierra Claude Desktop por completo e inténtalo de nuevo.', CLAUDE_APP_MOVES: 'AIMEAT Desktop se ejecuta desde una carpeta temporal, así que Claude Desktop no podría encontrarlo después. Instala primero la app.',
       copyAddress: 'Copiar la dirección', cloudHint: 'En Claude Desktop, abre Configuración, luego Conectores y Agregar conector personalizado. Pega esta dirección e inicia sesión. Esta app no puede leer la configuración de esa cuenta.',
       cloudLocal: 'El chat normal de Claude Desktop se conecta desde internet, así que no llega directamente a esta computadora. Puedes hacer una de estas cosas:',
       cloudCode: 'Usa la pestaña Code de Claude Desktop. Tiene la misma configuración que Claude Code, así que agrega la dirección a Claude Code.',
@@ -111,7 +147,7 @@
   let lang = stored('aimeat.lang') || (navigator.language || 'en').slice(0, 2);
   if (!strings[lang]) lang = 'en';
   const profiles = model.initial(stored(model.STORAGE_KEY), stored('aimeat.address'), new URLSearchParams(location.search).get('local'));
-  let connectors = [], busy = false, notice = null, replacement = null;
+  let connectors = [], busy = false, notice = null, replacement = null, claude = null;
   const snippets = new Map();
   function t(key, vars = {}) { let text = strings[lang][key] || strings.en[key] || key; for (const [k, v] of Object.entries(vars)) text = text.replaceAll('{' + k + '}', v); return text; }
   function node(tag, className, text) { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; }
@@ -127,18 +163,31 @@
     if (notice.error) { const details = node('details', 'technical'); details.append(node('summary', '', t('technical')), node('p', '', notice.error)); aside.append(details); }
     box.append(aside);
   }
-  function report(error) { const code = model.errorCode(error); say(strings.en[code] ? code : 'failed', {}, String(error)); }
+  function report(error) { const code = model.errorCode(error); say(strings.en[code] ? code : 'failed', {}, code === 'CANCELLED' ? '' : String(error)); }
   function button(key, action) { const b = node('button', 'poster-action', t(key)); b.disabled = busy; b.addEventListener('click', action); return b; }
   function paintBusy() {
     // Updates own their own busy state. A connector refresh must not unlock an installer button.
-    for (const el of document.querySelectorAll('.environment button, .environment input, .environment select, #list button, #copyPrompt, #connectAll')) el.disabled = busy;
+    for (const el of document.querySelectorAll('.environment button, .environment input, .environment select, #list button, #list input, #copyPrompt, #connectAll')) el.disabled = busy;
+    // The one thing to do while the browser page waits for an answer.
+    if ($('claudeCancel')) $('claudeCancel').disabled = false;
     if (!invoke) { $('recheck').disabled = true; $('access').disabled = true; }
     $('list').setAttribute('aria-busy', String(busy));
   }
   async function run(key, operation) { if (busy) return; busy = true; say(key); paintBusy(); try { await operation(); } catch (e) { report(e); } finally { busy = false; render(); } }
   /** Asks the address, and takes the form AI tools can sign in at (127.0.0.1 becomes localhost). */
   async function confirmAddress() { const result = await invoke('check_connector_address', { nodeUrl: address() }); $('addr').value = result.base_url; draft(); return result.base_url; }
-  async function readTools() { connectors = await invoke('detect_connectors', { nodeUrl: address() }); }
+  async function readTools() {
+    connectors = await invoke('detect_connectors', { nodeUrl: address() });
+    const c = connectors.find((c) => c.method === 'app');
+    // With one account in this app's own AIMEAT, its name is known without asking the person.
+    if (c?.installed && !username()) { const found = await invoke('claude_desktop_account', { nodeUrl: address() }).catch(() => null); if (found) username(found); }
+  }
+  /** The account's name for the selected address, kept so that the next time needs the button only. */
+  function username(value) {
+    let names = {}; try { names = JSON.parse(stored('aimeat.usernames')) || {}; } catch (_) { /* Start with none. */ }
+    if (value !== undefined) { names[address()] = value; try { localStorage.setItem('aimeat.usernames', JSON.stringify(names)); } catch (_) { /* The field stays. */ } }
+    return typeof names[address()] === 'string' ? names[address()] : '';
+  }
   async function refresh(check = false) {
     draft(); replacement = null;
     if (!invoke) { say('noBackend'); return; }
@@ -162,6 +211,50 @@
       await readTools(); say('removedNotice', { tool: c.name });
     });
   }
+  /** Claude Desktop's ordinary chat and the AIMEAT on this computer: the app does the whole of it. */
+  async function connectClaude() {
+    if (busy) return;
+    const owner = $('claudeUser') ? $('claudeUser').value.trim() : username();
+    if (!owner) { say('CLAUDE_OWNER'); $('claudeUser')?.focus(); return; }
+    draft(); claude = 'start';
+    await run('appStart', async () => {
+      try {
+        await confirmAddress(); username(owner); render();
+        const p = model.current(profiles);
+        username(await invoke('connect_claude_desktop', { nodeUrl: address(), owner, name: 'aimeat-' + (p.name || p.id) }));
+      } finally { claude = null; }
+      await readTools(); say('appDone');
+    });
+  }
+  async function removeClaude(entry) {
+    await run('appRemoving', async () => {
+      await invoke('disconnect_connector', { id: 'claude-desktop', nodeUrl: entry.url, name: entry.name });
+      await readTools(); say('appRemoved');
+    });
+  }
+  function claudeRow(c, row) {
+    if (claude) {
+      const ask = node('div', 'poster-aside', t(claude === 'allow' ? 'appAllow' : 'appStart')), acts = node('div', 'acts below');
+      const stop = button('cancel', () => invoke('cancel_claude_desktop')); stop.id = 'claudeCancel';
+      acts.append(stop); ask.append(acts); row.append(ask); return;
+    }
+    const entries = c.entries || [];
+    const form = (key) => {
+      const field = node('div', 'field'), label = node('label', 'poster-label', t('appUser')), input = node('input');
+      label.htmlFor = input.id = 'claudeUser'; input.type = 'text'; input.spellcheck = false; input.autocomplete = 'off'; input.value = username();
+      input.addEventListener('keydown', (event) => { if (event.key === 'Enter') connectClaude(); });
+      field.append(label, input); return [field, button(key, connectClaude)];
+    };
+    if (!c.connected && !c.config_error) row.append(node('p', 'why', t('appHint')), ...form('connect'));
+    for (const entry of entries) {
+      const part = node('div', 'connection'), acts = node('div', 'acts');
+      part.append(node('div', 'connection-name', entry.name), node('div', 'path', entry.url));
+      part.append(node('p', 'why', t(!entry.matches_selected ? 'appOther' : entry.renew ? 'appRenew' : 'appNext')));
+      if (entry.matches_selected && entry.renew) { const [field, again] = form('renew'); part.append(field); acts.append(again); }
+      acts.append(button('disconnect', () => removeClaude(entry))); part.append(acts); row.append(part);
+    }
+    row.append(node('p', 'why', t('appCode')));
+  }
   function pendingTools() { return connectors.filter((c) => c.installed && c.method === 'file' && !c.connected && !c.config_error); }
   async function addAll() {
     draft(); const pending = pendingTools();
@@ -181,11 +274,14 @@
     for (const c of connectors) {
       const row = node('div', 'poster-row'), line = node('div', 'tool');
       line.append(node('div', 'name', c.name));
-      const key = !c.installed ? 'absent' : c.config_error ? 'unreadable' : c.method === 'cloud' ? 'cloud' : c.connected ? 'added' : 'off';
-      const state = node('div', 'state'); state.append(node('span', 'poster-chip' + (c.connected ? ' poster-chip--on' : ''), t(key))); line.append(state); row.append(line);
+      const broken = (c.entries || []).some((e) => e.matches_selected && e.renew), on = c.connected && !broken;
+      const link = c.method === 'app' ? (broken ? 'broken' : on ? 'linked' : 'unlinked') : on ? 'added' : 'off';
+      const key = !c.installed ? 'absent' : c.config_error ? 'unreadable' : c.method === 'cloud' ? 'cloud' : link;
+      const state = node('div', 'state'); state.append(node('span', 'poster-chip' + (on ? ' poster-chip--on' : ''), t(key))); line.append(state); row.append(line);
       if (!c.installed) { list.append(row); continue; }
       if (c.config_error) row.append(node('p', 'why', t(model.errorCode(c.config_error))));
-      if (c.method === 'cloud') {
+      if (c.method === 'app') claudeRow(c, row);
+      else if (c.method === 'cloud') {
         row.append(node('p', 'why', t(c.address_is_local ? 'cloudLocal' : 'cloudHint')));
         if (c.address_is_local) {
           const ways = node('ul', 'why ways'); ways.append(...['cloudCode', 'cloudCommand', 'cloudOnline'].map((key) => node('li', '', t(key)))); row.append(ways);
@@ -235,6 +331,12 @@
   $('connectAll').addEventListener('click', addAll);
   $('access').addEventListener('click', () => run('checking', async () => { const result = await invoke('check_connector_address', { nodeUrl: address() }); await invoke('open_external', { url: result.base_url + '/v1/profile?tab=mcp' }); notice = null; }));
   $('lang').addEventListener('change', (event) => { lang = event.target.value; try { localStorage.setItem('aimeat.lang', lang); } catch (_) {} render(); document.dispatchEvent(new CustomEvent('desktop-language-change')); });
-  fillProfile(); persist(); render(); refresh();
+  window.__TAURI__?.event?.listen?.('claude-connect', (event) => {
+    if (event.payload === 'allow') { claude = 'allow'; notice = null; render(); }
+    // This page was opened again while an earlier one waited, so nothing here awaits the end.
+    else if (!busy) { claude = null; refresh(); }
+  });
+  fillProfile(); persist(); render();
+  refresh().then(async () => { if (invoke && await invoke('claude_desktop_running') === true) { claude = 'allow'; render(); } });
   if (window.__TAURI__?.app?.getVersion) window.__TAURI__.app.getVersion().then((v) => { $('version').textContent = 'v' + v; }).catch(() => {});
 })();

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description CLI help text constants (top-level + connector) for the aimeat binary. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — `aimeat connect add --events json`, for a program that runs the sign-in.
  *   2026-12-21 — `aimeat connect anchor` (crewfive recommendation 09).
  *   2026-11-08 — The serve help names --agent and --owner (secaudit2026nov08b round 15).
  *   2026-11-07 — The first line describes the node as the story does (docs/AIMEAT-Story.md).
@@ -151,13 +152,15 @@ USAGE
       Claude Desktop is the exception: its config file cannot contain a remote URL,
       so it is wired through the local connector over stdio.
 
-  aimeat connect --url <node-url> --owner <owner> [--agent <name>] [--mode <mode>] [--scopes <list>]
+  aimeat connect --url <node-url> --owner <owner> [--agent <name>] [--mode <mode>] [--scopes <list>] [--events json]
       Authenticate an AI agent with OAuth device authorization. --scopes names
       the permissions the agent asks for, comma-separated; the owner sees them
       on the consent screen. Without it a new agent gets the default set,
       which cannot take work. On a re-approval of an existing agent the
       consent screen starts from this list, so name every permission the
-      agent should keep.
+      agent should keep. --events json asks nothing on the terminal and also
+      prints the approval address and the result as lines that start with
+      AIMEAT-EVENT, for a program that runs this command.
 
   aimeat connect anchor --url <node-url> --owner <owner> [--name <anchor-name>]
       Give this computer an anchor: a holder of the connector's connection that

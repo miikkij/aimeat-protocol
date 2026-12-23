@@ -233,6 +233,7 @@
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2026-12-23",
       "watches": [
+        "aimeat-desktop/src-tauri/src/claude_desktop.rs",
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
         "aimeat/src/services/mcp-client/personal-sign-in.ts",
@@ -255,7 +256,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:af57c1a8944928b3ffdf0fc6"
+      "digest": "sha256:82875884cdea73ccf8888ada"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-23",
@@ -607,6 +608,7 @@
       "docs/operations/upgrading.md": "e384847cc6a5573b"
     },
     "13-apps-agents-endpoints.md": {
+      "aimeat-desktop/src-tauri/src/claude_desktop.rs": "cb2eb92141f5edb0",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
       "aimeat/src/routes/connect-install.ts": "88e57c7803086b1b",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",

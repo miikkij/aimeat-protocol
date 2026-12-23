@@ -18,9 +18,10 @@
  *   and only when the working directory holds a file of that name AND PATH holds the program too:
  *   the PATH program runs. When the name is only in the working directory, nothing changes, so a
  *   command that has always run from there keeps running from there.
- * @structure pathPreferredProgram · wakeEnvPreferringPath
+ * @structure findOnPath · pathPreferredProgram · wakeEnvPreferringPath
  * @usage const exe = pathPreferredProgram(cmd); spawn(exe ?? cmd, args, ...)
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- findOnPath: whether PATH holds a program, for clients/start-command.ts.
  *   v1.0.0 -- 2026-10-27 -- Initial (secaudit2026oct26, commandHash:home-bound-not-resolution-directory).
  */
 import { statSync } from 'node:fs';
@@ -52,17 +53,25 @@ function candidates(name: string, exts: string[]): string[] {
   return [name, ...exts.map(e => name + e)];
 }
 
-/** The first PATH directory entry that holds one of the candidates, as an absolute path. */
-function onPath(names: string[], env: NodeJS.ProcessEnv): string | null {
+/** The first PATH directory entry that holds one of the candidates and is accepted, as an absolute path. */
+function onPath(names: string[], env: NodeJS.ProcessEnv, accept: (file: string) => boolean = () => true): string | null {
   const path = env.PATH ?? env.Path ?? '';
   for (const dir of path.split(delimiter)) {
     if (!dir.trim()) continue;
     for (const n of names) {
       const full = join(dir.trim(), n);
-      if (isFile(full)) return full;
+      if (accept(full) && isFile(full)) return full;
     }
   }
   return null;
+}
+
+/** Where PATH holds the program `name`, with the extensions Windows starts from a command line. */
+export function findOnPath(name: string, where: Where & { accept?: (file: string) => boolean } = {}): string | null {
+  const env = where.env ?? process.env;
+  const exts = (where.platform ?? process.platform) === 'win32' ? ['.cmd', '.exe', '.bat', '.com'] : [];
+  // Windows starts nothing by the bare name, and npm leaves a shell script of that name beside the .cmd.
+  return onPath(exts.length ? exts.map(e => name + e) : [name], env, where.accept);
 }
 
 /** True when the lookup applies: Windows, AIMEAT_HOME set, the system default lookup order in effect. */

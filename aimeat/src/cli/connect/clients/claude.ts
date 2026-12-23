@@ -16,24 +16,42 @@
  *   - claudeDesktopAdapter — merges a stdio entry into claude_desktop_config.json.
  * @usage Registered in clients/registry.ts as `claude-code` and `claude-desktop`.
  * @version-history
+ *   2026-12-23 — The Desktop entry starts when this command was run through npx (start-command.ts),
+ *     and is written where a Claude Desktop from the Windows Store package reads it.
  *   2026-10-15 — The Desktop adapter reports the surface it wrote (WriteResult.surface), so the
  *     summary prints `--surface` only when it was applied (feature-list audit #6).
  *   v1.0.0 — 2026-08-02 — Initial creation: one-command client connect.
  */
 
 import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ClientAdapter, ClientTarget, WriteResult } from './types.js';
 import { backup, objectAt, readJsonFile, writeJsonFile } from './fs-merge.js';
 import { writeHeadersHelper } from './launcher.js';
+import { startCommand } from './start-command.js';
 
 function claudeCodeConfigPath(): string {
     return join(homedir(), '.claude.json');
 }
 
+/**
+ * The private AppData folder of a Claude Desktop installed as a Windows package, when Windows gave it
+ * one that holds a Claude folder: the program then reads its settings there and not in %APPDATA%.
+ * AIMEAT Desktop applies the same rule (aimeat-desktop/src-tauri/src/claude_desktop.rs).
+ */
+function packagedClaudeFolder(): string | null {
+    const packages = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'Packages');
+    if (!existsSync(packages)) return null;
+    return readdirSync(packages).filter(name => name.startsWith('Claude_'))
+        .map(name => join(packages, name, 'LocalCache', 'Roaming', 'Claude')).find(dir => existsSync(dir)) ?? null;
+}
+
 function claudeDesktopConfigPath(): string {
     if (process.platform === 'win32') {
+        const packaged = packagedClaudeFolder();
+        if (packaged) return join(packaged, 'claude_desktop_config.json');
         const appData = process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming');
         return join(appData, 'Claude', 'claude_desktop_config.json');
     }
@@ -103,9 +121,7 @@ export const claudeDesktopAdapter: ClientAdapter = {
         const args = ['connect', 'serve'];
         if (target.surface) args.push('--surface', target.surface);
 
-        objectAt(config, 'mcpServers')[target.serverName] = process.platform === 'win32'
-            ? { command: 'cmd', args: ['/c', 'aimeat', ...args], env: { AIMEAT_HOME: target.home } }
-            : { command: 'aimeat', args, env: { AIMEAT_HOME: target.home } };
+        objectAt(config, 'mcpServers')[target.serverName] = { ...startCommand(args), env: { AIMEAT_HOME: target.home } };
 
         writeJsonFile(file, config);
 
@@ -114,7 +130,7 @@ export const claudeDesktopAdapter: ClientAdapter = {
             backedUp: bak ? [bak] : [],
             surface: target.surface,
             nextSteps: [
-                'Restart Claude Desktop, then check Settings > Developer for the aimeat server.',
+                'Quit Claude Desktop completely and open it again, then check Settings > Developer for the aimeat server.',
                 'Desktop connects over the local connector (stdio), not the HTTP endpoint: its config file cannot hold a remote URL.',
                 `That connector serves the agent stored in ${target.home}.`,
             ],
