@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-23 — Step workflow_runs also takes the person's lines out of the workflow indexes of
+ *     system@<node> (workflow/index-erasure.ts): a waiting event started in the next holder's account.
  *   2026-12-22 — Step sent_invitations: what the account had sent and nobody answered ends with it
  *     (services/invitation/erasure.ts, security review portion 37).
  *   2026-12-22 — The boards the erasure changes are held first in the transaction, and a sweep after the
@@ -306,6 +308,7 @@ import { announceOperatorServices } from '../operator-services/events.js';
 import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
+import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
@@ -753,7 +756,8 @@ export async function eraseOwner(
       // The run move's record of named keys and its Security page incident name the person by their
       // GHII: their lines go, their entries take the erasure's pseudonym and the open ones close.
       const cases = await forgetRunMoveCasesOf(storage, config, ghii, logPseudonym);
-      return n || cases ? `workflow_runs:${n}${cases ? `,run_move_cases:${cases}` : ''}` : null;
+      const lines = await forgetWorkflowIndexLinesOf(storage, nodeId, ghii);
+      return n || cases || lines ? `workflow_runs:${n}${cases ? `,run_move_cases:${cases}` : ''}${lines ? `,workflow_index_lines:${lines}` : ''}` : null;
     }, deletionLog, storage, failed);
 
     // The addresses of the person's apps (storage AppDomain, services/app-domains/). Each app's own

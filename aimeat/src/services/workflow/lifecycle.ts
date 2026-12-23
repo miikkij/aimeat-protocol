@@ -17,6 +17,7 @@
  * @version-history
  *   v1.6.0 -- 2026-12-23 -- dropEndedRun removes an active-run entry whose run has ended or no longer exists. An
  *     entry an index update lost before v1.2.0 refused every later start of its workflow.
+ *     WORKFLOW_INDEX_KEYS names the indexes an erasure of an account cleans (index-erasure.ts).
  *   v1.5.0 -- 2026-12-08 -- pendingHumanInputs names the question at a run's cost cap (`cost`) and gives it no deadline (L4b).
  *   v1.4.0 -- 2026-12-08 -- pendingHumanInputs names a loop's limit question (`loop`) and gives it no deadline (null),
  *     since it waits for its owner (workflow pipelines plan, L3).
@@ -46,6 +47,8 @@ import { localAccountName } from '../../utils/gaii.js';
 const EVENT_INDEX_KEY = 'workflows.eventindex';
 const ECO_EVENT_INDEX_KEY = 'workflows.ecoeventindex';
 const ACTIVE_KEY = 'workflows.active';
+/** The indexes this file keeps, whose entries name an owner: an erasure takes that owner's lines out (index-erasure.ts). */
+export const WORKFLOW_INDEX_KEYS = [ACTIVE_KEY, EVENT_INDEX_KEY, ECO_EVENT_INDEX_KEY] as const;
 /** The backing schedule's id before 2026-10-13: the workflow id alone, shared by every owner. */
 const legacySchedIdFor = (workflowId: string): string => `wf-sched:${workflowId}`;
 /**

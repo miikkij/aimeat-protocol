@@ -28,12 +28,14 @@
  *   - readWaitingEvents(storage, nodeId)
  * @usage imported by engine-triggers.ts (hold, take) and lifecycle.ts (drop on delete).
  * @version-history
+ *   v1.0.1 — 2026-12-23 — WAITING_KEY is exported for the erasure of an account (index-erasure.ts).
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
 import { foldEvents, type WorkflowEvent } from './workflow-event.js';
 
-const WAITING_KEY = 'workflows.waitingevents';
+/** Exported for the erasure, which takes an erased owner's entries out (index-erasure.ts). */
+export const WAITING_KEY = 'workflows.waitingevents';
 const systemGhiiFor = (nodeId: string): string => `system@${nodeId}`;
 
 export interface WaitingEvent {
