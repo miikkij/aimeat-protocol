@@ -12,6 +12,7 @@
  *   quotaFiguresOf(message) · quotaDetailsOf(code, message)
  * @usage quotaFullWords('Memory quota exceeded', 10_400_000, 10, 300_000, 'quota.memory_mb')
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The figures are read back in linear time (CodeQL #1912).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 
@@ -38,7 +39,13 @@ export interface QuotaFigures {
   adding_bytes: number;
 }
 
-const FULL = /: ([\d.]+) (kB|MB) of ([\d.]+) MB is used, and this write would add ([\d.]+) (kB|MB)\..*\(the setting (quota\.[a-z_]+)\)/s;
+/**
+ * The sentence word for word, so a search stops at the first word that differs. A wildcard for the middle
+ * read on to the end of the message from every place the sentence seemed to start, and the message can
+ * carry a caller's own text. A changed word in {@link quotaFullWords} is changed here too; the unit test
+ * reads one back from the other.
+ */
+const FULL = /: ([\d.]+) (kB|MB) of ([\d.]+) MB is used, and this write would add ([\d.]+) (kB|MB)\. Nothing was stored, and everything that is there already stays\. Remove something that is no longer needed, or ask the operator of this server for more room \(the setting (quota\.[a-z_]+)\)/;
 
 /**
  * The figures of a sentence {@link quotaFullWords} wrote, or null for any other. The refusal passes some

@@ -9,6 +9,7 @@
  *   locale files are read, so a missing key turns this red.
  * @usage cd aimeat && pnpm exec vitest run test/unit/quota-full-words.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The figures are looked for in linear time.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { readFileSync } from 'node:fs';
@@ -42,6 +43,15 @@ describe('the figures of a full quota', () => {
         const figures = { setting: 'quota.memory_mb', used_bytes: Math.round(1.76 * MB), quota_bytes: 2 * MB, adding_bytes: 512 * 1024 };
         expect(quotaDetailsOf('QUOTA_EXCEEDED', sentence())).toEqual({ quota: figures });
         expect(quotaDetailsOf('QUOTA_EXCEEDED', `Entry 2: putting it back is refused. ${sentence()}`)).toEqual({ quota: figures });
+    });
+
+    it('are looked for in a time that follows the length of the message', () => {
+        // The start of the sentence, many times, and never its end. No clock is asserted here
+        // (check:unit-clock-bounds): a search that reads on to the end from every start outlasts the test
+        // runner's own timeout on two megabytes, and one that stops at the first wrong word answers at once.
+        const hostile = ': 1 MB of 1 MB is used, and this write would add 1 MB.'.repeat(40_000);
+        expect(quotaDetailsOf('QUOTA_EXCEEDED', hostile)).toBeUndefined();
+        expect(quotaDetailsOf('QUOTA_EXCEEDED', hostile + sentence())).toMatchObject({ quota: { quota_bytes: 2 * MB } });
     });
 
     it('go with every envelope of such a refusal, and with no other', () => {
