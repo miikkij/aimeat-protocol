@@ -15,6 +15,8 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.8.0 — 2026-12-23 — A sub-workflow in a workspace the caller does not read is a line of `tree.unread`, and its version
+ *     and price are left out, as the integrity findings leave it out (F-bebf4c3985, security review portion 40).
  *   v1.7.1 — 2026-12-23 — `cost` is of the model each step's call goes to (call-model.ts workflowCostView; portion 39).
  *   v1.7.0 — 2026-12-23 — Values that cannot complete a check's key answer the reason instead of an error; a judge call
  *     that does not fit the cost cap sends no notice, since no run stands behind a preflight (cost-guards.ts
@@ -42,7 +44,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowEngine } from './engine.js';
 import type { WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
-import { getWorkflow, validateWorkflow, listRuns } from './store.js';
+import { getWorkflow, validateWorkflow, validatorOf, listRuns } from './store.js';
 import { buildEvalCtx } from './eval-context.js';
 import { evaluateSignal } from './signal-eval.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -191,9 +193,10 @@ export async function preflightWorkflow(
   const tasks = tasksViewOf(def);
   // Sub-workflow steps: each child's bound version and price, and what the whole tree may do (subflow-validation.ts).
   // Asked as a save asks it, on a copy, with no right asked: the preflight changes nothing and starts nothing.
-  const sub = hasSubflows(def) ? await checkSubflowsAtSave({ storage, config, validate: (n, d, w) => validateWorkflow(storage, config, n, d, w) }, {
+  const sub = hasSubflows(def) ? await checkSubflowsAtSave({ storage, config, validate: validatorOf(storage, config) }, {
     at: { holderGhii: ownerGhii, ...(def.scope ? { where: { organism: def.scope.organism, ws: def.scope.ws } } : {}) },
     id: def.scope?.id ?? workflowId, input: structuredClone(def), resolved: v.resolved, prior: def, acceptBreaks: true, mayRun: async () => null,
+    mayRead: opts.mayRead ?? (async () => false),
   }).catch((err: unknown) => {
     logger.warn(`workflow "${workflowId}": the preflight could not read its sub-workflows`, { error: String(err) });
     return null;

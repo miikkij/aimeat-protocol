@@ -9583,7 +9583,18 @@ components:
           additionalProperties:
             type: object
             properties:
-              state: { type: string, enum: [pending, input-red, dispatched, green, output-red, timed-out, skipped, agent-offline, waiting-human, not-taken] }
+              state: { type: string, enum: [pending, input-red, dispatched, green, output-red, timed-out, skipped, agent-offline, waiting-human, not-taken, waiting-doer] }
+              waitingDoer:
+                type: object
+                description: >-
+                  On a `waiting-doer` step of a workspace workflow: why its doer does not do it now, and since when.
+                  `not-reader`: the question goes to nobody who reads the workspace. `holder-left`: the member who
+                  published the workflow no longer reads the workspace, and the run goes on when they do again.
+                properties:
+                  reason: { type: string, enum: [not-allowed, declined, withdrawn, expired, changed, not-member, not-reader, nobody, group-empty, holder-left] }
+                  owner: { type: string }
+                  group: { type: string }
+                  since: { type: string, format: date-time }
               attempt: { type: integer }
               previousWrites: { type: array, items: { type: string }, description: 'The keys the step wrote in the round before, when a loop ran its block again.' }
               callModel: { type: string, description: 'The model the node''s own call of this step resolved to, kept across a loop''s rounds; in a paid loop or fan-out a later run reads this run''s cost as an estimate only on the same model.' }
@@ -9691,6 +9702,7 @@ components:
                       allowOther: { type: boolean }
                   askedAt: { type: string, format: date-time }
                   answeredAt: { type: string, format: date-time }
+                  notAsked: { type: array, items: { type: string }, description: 'A workspace workflow: the members the step names who were not asked, because they do not read the workspace.' }
                   reviews:
                     type: object
                     description: >-
@@ -13706,7 +13718,8 @@ paths:
         `connection_delegations`, `ecosystem_apps`, `ecosystem_recipes`, `cortexes_installed`,
         `oauth_approvals`, `mailbox_items`, and on each agent `directives`, `activity`,
         `webhook_deliveries` and `onboarding`; `scheduled_jobs` holds every schedule whose
-        scope or maker is the account. In a record the person keeps, a part another person wrote says
+        scope or maker is the account, with `held_instruction` (who changed it, when, and the instruction
+        it had before) on one whose new instruction waits for the owner. In a record the person keeps, a part another person wrote says
         `someone else` as its author. A flag (an agent's `flags_against`, `flags_against_content`)
         gives its reason, description, status and time, never who filed it.
 
@@ -37693,8 +37706,9 @@ paths:
         mismatch after the mapping is 400 UNION_COLUMNS_MISMATCH), `join` with `key { left, right }`
         (a left join of the first source; unmatched rows kept with nulls; a right key matching
         several rows is 400 JOIN_DUPLICATE_KEY). `columns` maps the output, `filter` keeps rows,
-        `schedule { cron, timezone? }` makes one schedule of kind `dataproduct` (null removes it);
-        `schedule { on: change }` makes none and runs the product when a source changes, as the maker
+        `schedule { cron, timezone? }` makes one schedule of kind `dataproduct` (null removes it); a new
+        time the scheduler refuses refuses the whole call, and the product keeps its definition and the
+        schedule it has. `schedule { on: change }` makes none and runs the product when a source changes, as the maker
         of the definition (400 NO_CHANGE_SIGNAL for a product with an extension source).
         `retention { keep, unit? }` keeps that many earlier versions (unit `versions`, the default) or
         that many months of them on each run; null or absent keeps every version. A version a live
@@ -37735,7 +37749,7 @@ paths:
         '201':
           description: 'Defined. `{ definition, created: true, schedule }`'
         '400':
-          description: INVALID_INPUT, NO_CHANGE_SIGNAL, UNKNOWN_COLUMN, NOT_ROWS, NOT_PUBLISHABLE, UNION_COLUMNS_MISMATCH, JOIN_DUPLICATE_KEY or HISTORY_COLUMN_TAKEN; `details.source` names the source
+          description: INVALID_INPUT, INVALID_CRON or SCHEDULE_TOO_FREQUENT (the schedule's time, as POST /v1/schedules refuses it), NO_CHANGE_SIGNAL, UNKNOWN_COLUMN, NOT_ROWS, NOT_PUBLISHABLE, UNION_COLUMNS_MISMATCH, JOIN_DUPLICATE_KEY or HISTORY_COLUMN_TAKEN; `details.source` names the source
         '401':
           description: AUTH_REQUIRED
         '403':
@@ -37743,7 +37757,7 @@ paths:
         '404':
           description: NOT_FOUND or NO_DATA_MAP. A source names nothing the caller can reach
         '409':
-          description: AUDIENCE_WIDER_THAN_SOURCE, PERSONAL_DATA_PUBLIC or HISTORY_PERSONAL_DATA
+          description: AUDIENCE_WIDER_THAN_SOURCE, PERSONAL_DATA_PUBLIC, HISTORY_PERSONAL_DATA or SCHEDULE_LIMIT (the account has `schedules.max_per_owner` schedules; a product's new time takes the place of its old one and is not counted beside it)
     delete:
       operationId: deleteDataProduct
       summary: Delete a data product and its schedules
@@ -85819,13 +85833,24 @@ paths:
             schema:
               type: object
               properties:
-                enabled: { type: boolean, description: 'false = pause, true = resume' }
+                enabled: { type: boolean, description: 'false = pause (the schedule then has no next run), true = resume' }
                 cron: { type: string }
                 timezone: { type: string }
                 display_name: { type: string }
                 purpose: { type: string }
                 constraints: { type: array, items: { $ref: '#/components/schemas/ScheduleConstraint' } }
-                input: { type: object }
+                input:
+                  type: object
+                  additionalProperties: true
+                  description: >
+                    Replaces the whole stored input, so send every field the schedule needs. It is checked
+                    as on create and refused with the same codes. A field takes the name of the create body
+                    (`input_keys`, `output_key`, `system_prompt`, `task_title`, `task_template`,
+                    `function_version`) or the name the schedule is stored with, as GET answers it
+                    (`inputKeys`, `outputKey`, `systemPrompt`, `taskTemplate`, `version`). For a function
+                    schedule it is `{ function, function_version?, input, output_key?, output_visibility? }`.
+                    An agent_task schedule keeps its `deliver` unless the edit names another. An edit
+                    without `input` leaves the stored one as it is and asks nothing about it.
                 prompt:
                   type: string
                   description: >
@@ -85871,9 +85896,12 @@ paths:
         '400':
           description: >
             INVALID_CRON (the cron and the time zone as the edit leaves them, checked as on create, also when
-            the edit names only one of them), INVALID_INPUT (an empty prompt), NO_PROMPT (a kind that has no prompt) or
+            the edit names only one of them), INVALID_INPUT (an empty prompt), NO_PROMPT (a kind that has no prompt),
             SCHEDULE_TOO_FREQUENT (a new cron that runs more often than `schedules.min_interval_seconds`
-            allows; a cron the schedule already has is not asked)
+            allows; a cron the schedule already has is not asked), or for a new `input` a create's own
+            refusal of the kind: INVALID_AI_JOB (no prompt, or an output_visibility that is no audience),
+            INVALID_TASK_TEMPLATE (no title), INVALID_FUNCTION_JOB, INPUT_SHAPE, INVALID_ECO_JOB,
+            CAPABILITY_NOT_DECLARED, CONNECTION_UNAVAILABLE. A refused edit changes nothing
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -85892,6 +85920,10 @@ paths:
       x-aimeat-scope: { word: 'memory:write', enforcedIn: '4.0.0', orScope: 'workflow:write' }
       operationId: deleteSchedule
       summary: Cancel and remove a schedule (the owner may delete agent-created ones)
+      description: >
+        The schedule stops and is removed. When a new instruction for it waited for the owner
+        (`approval_request` on the edit), that request is settled as `outdated` and the earlier
+        instruction the node kept is removed. Tasks the schedule already queued stay.
       tags: [Schedules]
       security:
         - BearerAuth: []
@@ -85969,7 +86001,11 @@ paths:
         caller. Any member who reads the workspace may list them; a person outside the organism gets
         `404`. `GET /v1/workflows/workspaces` lists the caller's workspaces that hold a workflow.
         Every other route of a workflow takes the same two parameters and then runs against the
-        workspace's workflow of that id.
+        workspace's workflow of that id. Without them a route is about the caller's own workflows,
+        which include the installed copies of the workspace workflows they published, while they read
+        the workspace: for a workspace they no longer read, the copy is not listed and each route
+        answers 403 `ACCESS_DENIED`. The workflow stays in the workspace; its `installed.stopped` is
+        true and a manager publishes it again.
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -86018,6 +86054,7 @@ paths:
         The "things waiting on you" roster: for each active run waiting on a human-input step, the
         pinned question, when it was asked, and the deadline after which the step's on_timeout
         policy fires. Answer via POST /v1/workflows/{id}/runs/{runId}/steps/{stepId}/answer.
+        A question of a workspace workflow is listed for a member it went to who reads the workspace.
         Requires `workflow:read` (owners bypass).
       tags: [Workflows]
       security:
@@ -86056,6 +86093,17 @@ paths:
                                 askedAt: { type: string, format: date-time }
                                 deadline: { type: string, format: date-time, nullable: true, description: 'Null for a loop''s limit question, which has no timeout.' }
                                 loop: { type: string, description: 'Set on a loop''s limit question: the loop''s id. Answer accept, more (the rounds to add in other) or stop.' }
+                                aboutKey: { type: string, description: 'The key of the record the question is about.' }
+                                about:
+                                  type: object
+                                  description: >-
+                                    The record itself, for a caller that may read it: `{ key, value }`, or `{ key, too_large: true }`.
+                                    Absent for a caller that may not, such as an agent without `memory:read-as-owner` on a
+                                    private record of the account; it gets `aboutKey` alone.
+                                  properties:
+                                    key: { type: string }
+                                    value: {}
+                                    too_large: { type: boolean }
                           count: { type: integer }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -86144,7 +86192,8 @@ paths:
         '200':
           description: >-
             Workflow saved. `warnings`, beside the saved definition, names anything in the body that
-            did nothing (costCapMorsels, which is ignored; the per-run cap is maxCostUsd).
+            did nothing (costCapMorsels, which is ignored; the per-run cap is maxCostUsd), and a timer
+            that was paused before the save and stays paused, because the save did not change its time.
           content:
             application/json:
               schema:
@@ -86157,7 +86206,7 @@ paths:
                           - $ref: '#/components/schemas/WorkflowDef'
                           - type: object
                             properties:
-                              warnings: { type: array, items: { type: string }, description: 'Present only when something in the body did nothing.' }
+                              warnings: { type: array, items: { type: string }, description: 'Present only when something in the body did nothing, or the workflow''s timer is not running.' }
                               cost: { $ref: '#/components/schemas/WorkflowCostView' }
                               tasks: { $ref: '#/components/schemas/WorkflowTasksView' }
                               subflows:
@@ -86173,14 +86222,15 @@ paths:
                                 items: { type: object }
                               tree:
                                 type: object
-                                description: 'With `subflows`: what one run of the whole tree may do, `{ max_paid_calls, max_agent_tasks, worst_case_usd, paid }`.'
+                                description: 'With `subflows`: what one run of the whole tree may do, `{ max_paid_calls, max_agent_tasks, worst_case_usd, paid, unread? }`. `unread` lists the sub-workflow steps whose child is in a workspace the saver does not read: they are named and not counted.'
                               integrity:
                                 type: array
                                 description: 'The integrity findings that did not refuse the save (loose ends, steps that never run, missing timeouts; GET /v1/workflows/{id}/check). Absent when there are none.'
                                 items: { $ref: '#/components/schemas/WorkflowIntegrityFinding' }
         '409':
           description: >-
-            `VERSION_CONFLICT` (see expected_version), or `CONTRACT_BROKEN`: a sub-workflow step moved to a
+            `VERSION_CONFLICT` (see expected_version), `SCHEDULE_LIMIT` (a new scheduled trigger is one schedule
+            more than `schedules.max_per_owner`), or `CONTRACT_BROKEN`: a sub-workflow step moved to a
             version whose contract breaks a step of this workflow; `error.details.subflows[].contract_diff.breaks`
             names each step and the record or variable. Save again with `accept_contract_change: true` to keep it.
             `CHILD_INPUT_MISSING`: a sub-workflow step does not hand a variable its bound child requires, or the
@@ -86193,7 +86243,8 @@ paths:
         '400':
           description: >
             Validation failed (error.details.errors[] lists the problems). Among them: a scheduled
-            trigger given a new cron that runs more often than `schedules.min_interval_seconds` allows.
+            trigger given a new cron that cannot be read, that has no run, or that runs more often than
+            `schedules.min_interval_seconds` allows.
             A sub-workflow step answers SUBFLOW_NOT_FOUND, SUBFLOW_INVALID, SUBFLOW_OTHER_ORGANISM,
             SUBFLOW_VERSION_NOT_FOUND, SUBFLOW_VARS or SUBFLOW_TREE (a cycle, more than 5 levels, or more than
             10 000 child runs and step dispatches for one run of the whole tree, with `error.details.size` and `max`), and
@@ -86346,6 +86397,14 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >-
+            `HOLDER_LEFT`, for a workspace workflow: the member who published it no longer reads the
+            workspace, or the copy is not the one the workspace runs. Nothing started; a manager of the
+            workspace publishes it again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
   /v1/workflows/{id}/health:
     parameters:
       - name: id
@@ -86997,9 +87056,9 @@ paths:
         A workflow keeps its 50 newest runs whole, its failed runs (`partial`, `stopped`, `refused`)
         for 90 days, and its 10 newest checks. A run older than that is folded: its record is
         deleted and one summary line stays, with the day, the result, the duration, what it spent on
-        AI and the step counts, and no step content. When a run ends the node folds at most three
-        runs on its own; a workflow with more old runs than that waits for
-        `POST /v1/workflows/{id}/history/fold`. `data` is `{ runs, count, folded, foldable, keeps }`:
+        AI and the step counts, and no step content. When a run ends the node folds the three oldest
+        of them on its own, however many wait; `POST /v1/workflows/{id}/history/fold` folds them all at
+        once. `data` is `{ runs, count, folded, foldable, keeps }`:
         `runs` the summary lines newest first (at most 2000 a workflow), `folded` how many runs were
         ever folded, `foldable` how many stored runs and checks a fold would take now, and `keeps`
         the limits. Requires `workflow:read`.
@@ -87182,12 +87241,32 @@ paths:
         version names its `owner`; the installed copy then moves to the publisher and stays one. The
         definition's `owner` (the publisher when left out) is told when a step waits for a doer. A version already published
         with the workspace tools is installed as it is. `data` is `{ id, version, organism, ws,
-        holder, steps }`, with `moved_from` when another member held the workflow before. Each
+        holder, steps }`, with `moved_from` when another member held the workflow before, and `warnings`
+        when a timer that was paused stays paused. Each
         agent step and ai step that names another member waits for that member to allow it.
         Requires `workflow:write`. A personal workflow has no draft and is not published.
+
+
+        With `draft_version` (and `draft_at`) the publish is of the draft the caller read, the
+        `draft.version` and `draft.at` of `GET /v1/workflows/{id}?organism=&ws=`. When another draft
+        waits by then, nothing is published and the answer is 409 `DRAFT_CHANGED`. Without them the
+        draft that waits now is published.
+
+
+        A workflow whose publisher no longer reads the workspace starts no run, and its `installed` has
+        `stopped: true`. A manager publishes it again to run it in their own name.
       tags: [Workflows]
       security:
         - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                draft_version: { type: integer, minimum: 0, description: 'The `draft.version` the caller read; 0 when no draft waited.' }
+                draft_at: { type: string, format: date-time, description: 'The `draft.at` the caller read. A new draft starts at version 1 again after a publish, and the time tells the two apart.' }
       responses:
         '200':
           description: The version that is now installed
@@ -87210,6 +87289,17 @@ paths:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '404':
           description: No such workspace for this caller, or the workspace has no workflow with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '409':
+          description: >
+            `DRAFT_CHANGED`: another draft waits than the one the request names; `details.draft` is
+            `{ version, by, at }` or null, with `details.published_version`. `VERSION_CONFLICT`: another
+            member published the workflow at the same time and that version runs
+            (`details.current_version`). `ID_TAKEN`: the caller holds a personal workflow with the id the
+            installed copy takes. `SCHEDULE_LIMIT`: the workflow's timer is one schedule more than the
+            caller's account may have (`schedules.max_per_owner`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -99356,8 +99446,8 @@ paths:
             schema:
               type: object
               properties:
-                enabled: { type: boolean }
-                cron: { type: string, description: 'Cron expression, or `@activate` for a run at each start' }
+                enabled: { type: boolean, description: 'false pauses the job, which then has no next run; true turns it on' }
+                cron: { type: string, description: 'Cron expression, read in the time zone the job has, or `@activate` for a run at each start' }
       responses:
         '200':
           description: Updated job
@@ -99373,7 +99463,12 @@ paths:
                         properties:
                           job: { type: object }
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: >
+            INVALID_CRON (an expression the scheduler cannot read, or one with no coming run), or
+            VALIDATION_ERROR (`enabled` is not a boolean). The job stays as it was
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

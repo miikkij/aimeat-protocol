@@ -10,6 +10,7 @@
  * @structure TeamTarget · resolveTeamTarget · listWorkflowWorkspaces · listConsentsOf · decideStepConsent
  * @usage import { resolveTeamTarget, decideStepConsent } from './team-ops.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- A consent is compared with the step as its definition has it (team-rules.ts consentFingerprint; security review portion 40, F-a273fb73b7).
  *   v1.0.0 -- 2026-12-05 -- Initial: moved out of routes/workflows/team.ts so the MCP tools call the same code.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -20,9 +21,9 @@ import { decidePublishRequest } from '../publish-requests/decide.js';
 import { getWorkflow } from './store.js';
 import { readTeamEntry, readAllTeamEntries, readTeamDrafts } from './team-registry.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
-import { consentKindOf, stepFingerprint, type TeamWhere } from './team-rules.js';
+import { consentFingerprint, consentKindOf, type TeamWhere } from './team-rules.js';
 import {
-  listMyStepConsents, readStepConsents, consentStateOf, allowStepDirect, withdrawStepConsent, setConsentExpiry,
+  listMyStepConsents, readStepConsents, consentStateOf, coversStep, allowStepDirect, withdrawStepConsent, setConsentExpiry,
   stepAllowedNotice, type ConsentState,
 } from './team-consent.js';
 import { teamStanding, mayWriteWorkspace, type TeamRefusal, type TeamResult } from './team-store.js';
@@ -128,11 +129,11 @@ export async function listConsentsOf(deps: Deps, who: CallerContext): Promise<Co
     const entry = await readTeamEntry(storage, config.nodeId, c.organism, c.ws, c.workflow);
     const def = entry ? await getWorkflow(storage, entry.holderGhii, entry.installedId) : null;
     const step = def?.steps.find(s => s.id === c.step);
-    const current = !!step && step.by?.owner === who.owner;
+    const current = !!def && !!step && step.by?.owner === who.owner;
     out.push({
       organism: c.organism, ws: c.ws, workflow: c.workflow, step: c.step, kind: c.kind,
       ...(c.agent ? { agent: c.agent } : {}),
-      state: current ? consentStateOf(c, stepFingerprint(step)) : 'changed',
+      state: current ? consentStateOf(c, consentFingerprint(def, step)) : 'changed',
       current,
       workflow_title: def?.title ?? c.workflow,
       step_description: step?.description ?? c.step,
@@ -171,9 +172,9 @@ export async function decideStepConsent(
   const days = typeof input.days === 'number' && Number.isInteger(input.days) && input.days > 0 && input.days <= 3650 ? input.days : undefined;
   const spends = kind === 'ai' ? 'ai:use' : 'work:request';
   const mayDecide = who.inPerson || who.has(spends);
-  const fingerprint = stepFingerprint(step);
+  const fingerprint = consentFingerprint(def, step);
   const current = (await readStepConsents(storage, config.nodeId, where, id, who.owner))[stepId];
-  const asked = current?.waiting && current.fingerprint === fingerprint ? current.waiting.requestId : null;
+  const asked = current?.waiting && coversStep(current.fingerprint, fingerprint) ? current.waiting.requestId : null;
 
   if (decision === 'withdraw' || (decision === 'decline' && !asked)) {
     if (!mayDecide) return refuse(403, 'SCOPE_DENIED', `Taking back a consent to this step needs ${spends}, or the account holder in person.`);
@@ -185,7 +186,7 @@ export async function decideStepConsent(
     if (!out.ok) return refuse(out.status, out.code, out.message);
   } else {
     if (!mayDecide) return refuse(403, 'SCOPE_DENIED', `Allowing this step needs ${spends}, or the account holder in person.`);
-    await allowStepDirect(deps, who.owner, def.scope, step);
+    await allowStepDirect(deps, who.owner, def, def.scope, step);
   }
   if (decision === 'allow') {
     if (days) await setConsentExpiry(deps, who.owner, where, id, stepId, days);

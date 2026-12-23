@@ -187,6 +187,8 @@
  *     overlap rule as one step with the save (engine-ops.ts saveAlone). A judge that may not be asked leaves no
  *     verdict; a key that cannot be built fails the step with its reason and no retry (security review portion 39).
  *   2026-12-23 — forgetAsked: an erased account's name goes out of the questions an open run waits on (engine-ops.ts).
+ *   2026-12-23 — startRun asks whether the holder of a workspace workflow still reads its workspace and whether this copy is
+ *     the one the workspace runs (team-holder.ts refuseHolderStart; security review portion 40, F-37fd79ebfb).
  *   2026-12-23 — sweep removes an active-run entry whose run has ended or no longer exists (lifecycle.ts
  *     dropEndedRun), and starts what waited for that run. Such an entry stopped a scheduled workflow for good.
  */
@@ -203,6 +205,7 @@ import { runAsNode } from '../../utils/gaii.js';
 import { buildEvalCtx } from './eval-context.js';
 import type { SignalEvalCtx } from './signal-eval.js';
 import { mayAnswer } from './team-doer.js';
+import { refuseHolderStart } from './team-holder.js';
 import { onStepAllowed } from './team-consent.js';
 import { journalRun } from './team-run.js';
 import { readTeamEntry } from './team-registry.js';
@@ -379,6 +382,9 @@ export class WorkflowEngine {
     const stored = pinned ? { def: pinned.def, version: pinned.version } : await readWorkflow(this.storage, ownerGhii, workflowId);
     if (!stored) return { error: [`workflow "${workflowId}" not found`] };
     const def = stored.def;
+    // The installed copy of a workspace workflow runs while its holder reads the workspace (team-holder.ts).
+    const gone = def.scope ? await refuseHolderStart(this.costDeps(), ownerGhii, workflowId, def.scope, def.title) : null;
+    if (gone) return opts.caller ? { error: [gone], code: 'HOLDER_LEFT' } : { runId: '', skipped: true, refused: gone };
 
     // The principal starting the run answers for what its steps do, whoever saved the definition:
     // each step costs the word its own door costs (step-authority.ts). A check dispatches no step.
@@ -835,7 +841,7 @@ export class WorkflowEngine {
       // A workspace workflow's question is answered by a member it was put to, and by nobody else:
       // every member reads the run, so reaching it says nothing about who was asked.
       const scope = run.defSnapshot.scope;
-      if (scope && !(await mayAnswer(this.storage, scope, rs.human, answer.owner ?? ''))) {
+      if (scope && !(await mayAnswer(this.costDeps(), scope, rs.human, answer.owner ?? ''))) {
         return { ok: false as const, code: 'NOT_ASKED' as const, error: `this question is put to ${(rs.human.to ?? []).join(', ') || 'nobody'}, and only they answer it` };
       }
       const bad = validateHumanAnswer(rs.human.question, answer);

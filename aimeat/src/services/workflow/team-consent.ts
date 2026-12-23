@@ -12,11 +12,14 @@
  *   one press" on the node uses, so the member meets it on the Notifications page, in their
  *   "Waiting for you" list and through their own AI. A member withdraws at any time; the engine asks
  *   before every dispatch (team-doer.ts), so a withdrawal holds from the next step on.
- * @structure consentStateOf · readStepConsents · stepConsentOf · allowStepDirect · requestStepConsent ·
+ * @structure consentStateOf · readStepConsents · stepConsentOf · completeOldConsents · allowStepDirect · requestStepConsent ·
  *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · dropWorkflowConsents ·
  *   forgetAgentStepConsents · listMyStepConsents
  * @usage import { stepConsentOf, requestStepConsent } from './team-consent.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- A consent also holds for the loops around the step, its feedback records and the workflow
+ *     description an agent gets (team-rules.ts consentFingerprint); the request says the rounds. A consent stored before
+ *     stays valid, and the next publish completes it (completeOldConsents). Security review portion 40, F-a273fb73b7.
  *   v1.3.1 -- 2026-12-22 -- forgetAgentStepConsents throws when its requests could not be closed, so the next start tries again.
  *   v1.3.0 -- 2026-12-22 -- forgetAgentStepConsents: a removed agent's step consents and waiting requests go with it (security review portion 31).
  *   v1.2.0 -- 2026-12-08 -- consentWords: a fan-out step's consent request says it runs once per item of its list,
@@ -32,7 +35,7 @@ import { fileAsk } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState, settleRequestsForRemovedAgent, settleRequestsForRemovedTarget, type PublishRequest, type PublishRequester } from '../publish-requests/store.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { consentKindOf, stepFingerprint, type TeamWhere } from './team-rules.js';
+import { consentFingerprint, consentKindOf, consentRounds, type TeamWhere } from './team-rules.js';
 
 export const WORKFLOW_STEP_KIND = 'workflow-step';
 export const WORKFLOW_CONSENT_PREFIX = 'workflows.consent.';
@@ -71,10 +74,18 @@ const parse = (where: TeamWhere, workflow: string) => (v: unknown): ConsentRecor
   };
 };
 
+/**
+ * Whether a stored fingerprint is of this step (team-rules.ts consentFingerprint). One stored before 2026-12-23 has
+ * the step's part only and stays valid for the step as it is installed: the next publish completes it from the
+ * version that was installed until then (completeOldConsents), so a change after it asks the member again.
+ */
+export const coversStep = (stored: string, fingerprint: string): boolean =>
+  stored === fingerprint || (!stored.includes('.') && fingerprint.startsWith(`${stored}.`));
+
 /** What one entry says now, against the step as the installed definition has it. */
 export function consentStateOf(c: StepConsent | undefined, fingerprint: string, now = Date.now()): ConsentState {
   if (!c) return 'none';
-  if (c.fingerprint !== fingerprint) return c.waiting ? 'waiting' : 'changed';
+  if (!coversStep(c.fingerprint, fingerprint)) return c.waiting ? 'waiting' : 'changed';
   if (c.withdrawnAt) return 'withdrawn';
   if (c.declinedAt) return 'declined';
   if (c.allowedAt) return c.expires && new Date(c.expires).getTime() <= now ? 'expired' : 'allowed';
@@ -86,21 +97,42 @@ export async function readStepConsents(storage: Storage, nodeId: string, where: 
   return parse(where, workflow)(rec?.value).steps;
 }
 
-/** The consent of the member a step names, for the step as it is now. */
+/** The consent of the member a step names, for the step as this definition has it. */
 export async function stepConsentOf(
-  storage: Storage, nodeId: string, scope: WorkflowScope, step: WorkflowStep, now = Date.now(),
+  storage: Storage, nodeId: string, def: WorkflowDef, step: WorkflowStep, now = Date.now(),
 ): Promise<{ state: ConsentState; consent?: StepConsent }> {
   const owner = step.by?.owner;
-  if (!owner) return { state: 'none' };
+  const scope = def.scope;
+  if (!owner || !scope) return { state: 'none' };
   const consent = (await readStepConsents(storage, nodeId, scope, scope.id, owner))[step.id];
-  return { state: consentStateOf(consent, stepFingerprint(step), now), ...(consent ? { consent } : {}) };
+  return { state: consentStateOf(consent, consentFingerprint(def, step), now), ...(consent ? { consent } : {}) };
 }
 
 const write = (ctx: Ctx, owner: string, where: TeamWhere, workflow: string, mutate: (cur: ConsentRecord) => ConsentRecord | typeof UNCHANGED): Promise<ConsentRecord> =>
   updateRecord(ctx.storage, ghiiOf(owner, ctx.config.nodeId), consentKey(where, workflow), parse(where, workflow), mutate, { tag: 'workflow-consent', visibility: 'private' });
 
-const entryFor = (step: WorkflowStep): Pick<StepConsent, 'fingerprint' | 'kind' | 'agent'> => ({
-  fingerprint: stepFingerprint(step),
+/**
+ * Before a publish installs `next`: every consent stored without the part of the definition around the step gets it
+ * from `prior`, the version installed until now and so the one the member's consent held for. The new version is then
+ * compared with that. With no version installed there is nothing to complete it from, and the member is asked again.
+ */
+export async function completeOldConsents(ctx: Ctx, where: TeamWhere, workflow: string, prior: WorkflowDef | null, next: Pick<WorkflowDef, 'steps'>): Promise<void> {
+  const owners = new Set([...(prior?.steps ?? []), ...next.steps].map(s => s.by?.owner).filter((o): o is string => !!o));
+  const complete = (id: string, c: StepConsent): StepConsent => {
+    if (c.fingerprint.includes('.')) return c;
+    const step = prior?.steps.find(s => s.id === id);
+    const was = prior && step ? consentFingerprint(prior, step) : '';
+    return { ...c, fingerprint: was.startsWith(`${c.fingerprint}.`) ? was : `${c.fingerprint}.unknown` };
+  };
+  for (const owner of owners) {
+    const steps = await readStepConsents(ctx.storage, ctx.config.nodeId, where, workflow, owner);
+    if (!Object.values(steps).some(c => !c.fingerprint.includes('.'))) continue;
+    await write(ctx, owner, where, workflow, cur => ({ ...cur, steps: Object.fromEntries(Object.entries(cur.steps).map(([id, c]) => [id, complete(id, c)])) }));
+  }
+}
+
+const entryFor = (def: WorkflowDef, step: WorkflowStep): Pick<StepConsent, 'fingerprint' | 'kind' | 'agent'> => ({
+  fingerprint: consentFingerprint(def, step),
   kind: consentKindOf(step) ?? 'agent',
   ...(typeof step.agent === 'string' && consentKindOf(step) === 'agent' ? { agent: step.agent } : {}),
 });
@@ -112,10 +144,10 @@ const expiryOf = (days: number | undefined): { expires?: string } =>
  * The member allows a step without a request: the member who publishes the workflow allows their
  * own steps by publishing, and a member may allow again a step they declined or withdrew.
  */
-export async function allowStepDirect(ctx: Ctx, owner: string, scope: WorkflowScope, step: WorkflowStep, opts: { days?: number } = {}): Promise<void> {
+export async function allowStepDirect(ctx: Ctx, owner: string, def: WorkflowDef, scope: WorkflowScope, step: WorkflowStep, opts: { days?: number } = {}): Promise<void> {
   const now = new Date().toISOString();
   await write(ctx, owner, scope, scope.id, cur => ({
-    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(step), allowedAt: now, ...expiryOf(opts.days) } },
+    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(def, step), allowedAt: now, ...expiryOf(opts.days) } },
   }));
 }
 
@@ -127,7 +159,8 @@ const words = (def: WorkflowDef, step: WorkflowStep): { title: string; step: str
 /**
  * What the consent request says: what the member allows, why they are asked, and the locale key with its
  * variables. A fan-out step (for_each) says that it runs once per item of its list, at most `max` times
- * per run, in its own keys (`approval_workflow_step_*_each`), since one consent covers every branch.
+ * per run, in its own keys (`approval_workflow_step_*_each`), since one consent covers every branch. A step inside
+ * a loop says the most rounds of one run (`_rounds`); a fan-out inside a loop counts them into its `max`.
  */
 export function consentWords(def: WorkflowDef, step: WorkflowStep, kind: 'agent' | 'ai', who: string): {
   asks: string; why: string; i18n: { key: string; vars: Record<string, string> };
@@ -136,16 +169,19 @@ export function consentWords(def: WorkflowDef, step: WorkflowStep, kind: 'agent'
   const agent = typeof step.agent === 'string' ? step.agent : '';
   const fe = step.for_each;
   const list = fe ? (fe.from_key ?? `{${fe.from_var ?? ''}}`) : '';
-  const each = fe ? `, once per item of ${list}, at most ${fe.max} times per run` : '';
+  const rounds = consentRounds(def, step);
+  const most = String((fe?.max ?? 1) * rounds);
+  const each = fe ? `, once per item of ${list}${rounds > 1 ? ' in each round of its loop' : ''}, at most ${most} times per run`
+    : rounds > 1 ? `, again in each round of its loop, at most ${most} times per run` : '';
   const asks = kind === 'agent'
     ? `let your agent ${agent} do the step "${stepName}" of the workspace workflow "${title}" in your name${each}`
     : `let the step "${stepName}" of the workspace workflow "${title}" run on your AI account, at your cost${each}`;
-  const runs = fe ? ` The step runs${each.slice(1)}, and this one consent covers every item.` : '';
+  const runs = each ? ` The step runs${each.slice(1)}, and this one consent covers every ${fe ? 'item' : 'round'}.` : '';
   const why = kind === 'agent'
     ? `${who} published this workflow and named your agent ${agent} for the step.${runs} The agent works with its own permissions and in your name, and its model use is yours. If you do not allow it, the step waits for a doer and the workflow's other steps go on.`
     : `${who} published this workflow and named you for this step.${runs} The model call runs with your AI settings and is paid from your AI allowance or your key. If you do not allow it, the step waits for a doer and nothing is spent.`;
-  const key = `${kind === 'ai' ? 'approval_workflow_step_ai' : 'approval_workflow_step_agent'}${fe ? '_each' : ''}`;
-  return { asks, why, i18n: { key, vars: { publisher: who, workflow: title, step: stepName, agent, ...(fe ? { list, max: String(fe.max) } : {}) } } };
+  const key = `${kind === 'ai' ? 'approval_workflow_step_ai' : 'approval_workflow_step_agent'}${fe ? '_each' : rounds > 1 ? '_rounds' : ''}`;
+  return { asks, why, i18n: { key, vars: { publisher: who, workflow: title, step: stepName, agent, ...(fe ? { list } : {}), ...(each ? { max: most } : {}) } } };
 }
 
 /**
@@ -159,7 +195,7 @@ export async function requestStepConsent(
   const owner = step.by?.owner;
   const kind = consentKindOf(step);
   if (!scope || !owner || !kind) return { state: 'none' };
-  const fingerprint = stepFingerprint(step);
+  const fingerprint = consentFingerprint(def, step);
   const current = (await readStepConsents(ctx.storage, ctx.config.nodeId, scope, scope.id, owner))[step.id];
   const state = consentStateOf(current, fingerprint);
   if (state === 'allowed') return { state };
@@ -189,7 +225,7 @@ export async function requestStepConsent(
   }
   const requestId = filed.request.id;
   await write(ctx, owner, scope, scope.id, cur => ({
-    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(step), waiting: { requestId, at: new Date().toISOString() }, requestedBy: who } },
+    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(def, step), waiting: { requestId, at: new Date().toISOString() }, requestedBy: who } },
   }));
   return { state: 'waiting', requestId };
 }
@@ -210,7 +246,7 @@ export async function allowRequestedStep(ctx: Ctx, ownerGhii: string, request: P
   let changed = false;
   await write(ctx, localAccountName(ownerGhii), t, t.workflow, cur => {
     const c = cur.steps[t.step];
-    if (!c || c.fingerprint !== t.fingerprint || c.waiting?.requestId !== request.id) return UNCHANGED;
+    if (!c || !coversStep(t.fingerprint, c.fingerprint) || c.waiting?.requestId !== request.id) return UNCHANGED;
     changed = true;
     const next: StepConsent = { fingerprint: c.fingerprint, kind: c.kind, ...(c.agent ? { agent: c.agent } : {}), ...(c.requestedBy ? { requestedBy: c.requestedBy } : {}), allowedAt: new Date().toISOString() };
     return { ...cur, steps: { ...cur.steps, [t.step]: next } };

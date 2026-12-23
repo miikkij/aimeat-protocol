@@ -15,6 +15,8 @@
  * @usage const team = workflowTeamTools(mcp, storage, config, caller, stepCaller);
  *   const where = team.whereOf(a); if (where === 'invalid') return team.invalidWhere();
  * @version-history
+ *   v1.3.0 -- 2026-12-23 -- aimeat_workflow_publish takes draft_version and draft_at (F-7bcc39bd37); what follows a publish
+ *     and a delete is services/workflow/after-save.ts (C6). Security review portion 40.
  *   v1.2.0 -- 2026-12-09 -- The read's health names `metrics_in`, the tool that answers the metrics from the runs' logs;
  *     the read itself reads no log (landing L6, security review finding 4).
  *   v1.1.0 -- 2026-12-05 -- The list names each workflow's owner.
@@ -26,16 +28,13 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
 import type { WorkflowCaller } from '../services/workflow/step-authority.js';
-import type { WorkflowDef } from '../models/workflow-schemas.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError, type ToolErrorResult } from './tool-error.js';
 import { emitChange } from '../services/event-bus.js';
-import { nodeContext } from '../services/node/context.js';
 import { localAccountName } from '../utils/gaii.js';
-import { clearRefusal } from '../services/workflow/trigger-authority.js';
-import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
+import { teamHooks } from '../services/workflow/after-save.js';
 import { listRuns } from '../services/workflow/store.js';
 import { computeHealth, HEALTH_TREND_RUNS, HEALTH_TOOL } from '../services/workflow/health.js';
 import { readTeamEntry } from '../services/workflow/team-registry.js';
@@ -70,21 +69,6 @@ export function workflowTeamTools(
   const target = async (where: TeamWhere, id: string, mode: 'read' | 'write' | 'manage'): Promise<TeamTarget | ToolErrorResult> => {
     const out = await resolveTeamTarget(deps, caller(), where, id, mode);
     return out.ok ? out.target : refused(out);
-  };
-
-  /** What follows an install, as routes/workflows-team.ts afterInstall does: the triggers and the open refusal. */
-  const afterInstall = (by: string) => async (def: WorkflowDef, holderGhii: string): Promise<void> => {
-    const scheduler = nodeContext().scheduler;
-    if (scheduler) await syncWorkflowTriggers(storage, scheduler, config.nodeId, def, holderGhii, by);
-    await clearRefusal(storage, config.nodeId, holderGhii, def.id);
-    emitChange('workflows');
-    emitChange('organisms');
-  };
-  /** The triggers of an installed copy that stops running, as routes/workflows-team.ts dropTriggers does. */
-  const dropTriggers = async (installedId: string, holderGhii: string): Promise<void> => {
-    const scheduler = nodeContext().scheduler;
-    if (scheduler) await removeWorkflowTriggers(storage, scheduler, config.nodeId, installedId, holderGhii);
-    await clearRefusal(storage, config.nodeId, holderGhii, installedId);
   };
 
   /** GET /v1/workflows?organism=&ws=, one line per workflow so the answer stays small. */
@@ -141,7 +125,8 @@ export function workflowTeamTools(
 
   /** DELETE /v1/workflows/:id?organism=&ws= */
   const remove = async (where: TeamWhere, id: string, withRuns: boolean): Promise<Answer> => {
-    const out = await deleteTeamWorkflow(deps, caller(), where, id, { withRuns, beforeRemove: dropTriggers });
+    const who = caller();
+    const out = await deleteTeamWorkflow(deps, who, where, id, { withRuns, beforeRemove: teamHooks(deps, who).beforeRemove });
     if (!out.ok) return refused(out);
     emitChange('workflows');
     emitChange('organisms');
@@ -152,9 +137,13 @@ export function workflowTeamTools(
   const restore = async (t: TeamTarget, input: unknown, restoredFrom: number): Promise<Answer> => {
     const draft = await saveTeamDraft(deps, t.who, t.where, t.id, input);
     if (!draft.ok) return refused(draft);
-    const out = await publishTeamWorkflow(deps, t.who, t.where, t.id, stepCaller(), { afterInstall: afterInstall(t.who.principal), beforeMove: dropTriggers });
+    // The draft this restore wrote, and no other one saved over it.
+    const out = await publishTeamWorkflow(deps, t.who, t.where, t.id, stepCaller(), teamHooks(deps, t.who), { version: draft.data.draft_version });
     if (!out.ok) return refused(out);
-    return text({ id: t.id, version: out.data.version, restored_from: restoredFrom, organism: t.where.organism, ws: t.where.ws });
+    return text({
+      id: t.id, version: out.data.version, restored_from: restoredFrom, organism: t.where.organism, ws: t.where.ws,
+      ...(out.data.warnings ? { warnings: out.data.warnings } : {}),
+    });
   };
 
   const tool = (name: string, handler: (a: Record<string, unknown>) => Promise<Answer>): void => {
@@ -167,14 +156,17 @@ export function workflowTeamTools(
     if (where === null || where === 'invalid') return invalidWhere();
     const id = str(a.id);
     const who = caller();
-    const out = await publishTeamWorkflow(deps, who, where, id, stepCaller(), { afterInstall: afterInstall(who.principal), beforeMove: dropTriggers });
+    // `draft_version` and `draft_at`: the draft the caller read, as aimeat_workflow_get answers it.
+    const out = await publishTeamWorkflow(deps, who, where, id, stepCaller(), teamHooks(deps, who), {
+      ...(typeof a.draft_version === 'number' ? { version: a.draft_version } : {}), ...(typeof a.draft_at === 'string' ? { at: a.draft_at } : {}),
+    });
     if (!out.ok) return refused(out);
     const { def, ...rest } = out.data;
     return text({
       id: rest.id, version: rest.version, organism: where.organism, ws: where.ws,
       holder: localAccountName(rest.holderGhii),
       ...(rest.movedFrom ? { moved_from: localAccountName(rest.movedFrom) } : {}),
-      steps: def.steps.length, consents: rest.consents,
+      steps: def.steps.length, consents: rest.consents, ...(rest.warnings ? { warnings: rest.warnings } : {}),
     });
   });
 

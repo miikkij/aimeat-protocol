@@ -9,13 +9,17 @@
  *   orders; `manual` has neither. All reversible (disable/remove, never silently strand). See
  *   docs/plans/2026-06-13-agent-workflows-node-plan.md §1 (event triggers) + §9 (migration).
  * @structure
- *   - syncWorkflowTriggers(storage, scheduler, nodeId, def, ownerGhii, createdBy)
+ *   - syncWorkflowTriggers(deps, scheduler, def, ownerGhii, createdBy) → warnings; called by after-save.ts
  *   - removeWorkflowTriggers(storage, scheduler, nodeId, workflowId, ownerGhii)
  *   - readEventTriggers(storage, nodeId) — the engine's roster of event-triggered workflows
  *   - forgetHolderInIndexes(storage, nodeId, ownerGhii) — an erased account's entries, out of every index
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.8.0 -- 2026-12-23 -- syncWorkflowTriggers keeps a paused timer paused while its time is the same, counts a new timer
+ *     among the owner's schedules, and answers both as warnings (security review portion 40, C2).
+ *   v1.7.0 -- 2026-12-23 -- pendingHumanInputs lists a workspace workflow's question to a member who reads the
+ *     workspace only (security review portion 40, F-c0afb3d73c).
  *   v1.6.0 -- 2026-12-23 -- forgetHolderInIndexes; the trigger indexes are changed on their version, as the
  *     active-run index is; pendingHumanInputs lists a workspace workflow's question to an active member only
  *     (security review portion 39, F-3af283db3b).
@@ -41,10 +45,13 @@
  */
 import { createHash } from 'node:crypto';
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
 import type { Scheduler } from '../scheduler.js';
 import type { WorkflowDef, WorkflowRun } from '../../models/workflow-schemas.js';
 import { getRun } from './store.js';
 import { dropWaitingEvents } from './engine-coalesce.js';
+import { memberReadsWorkspace } from './team-groups.js';
+import { inScheduleCountOrder, scheduleCountRefusal } from '../schedule/load-limits.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { localAccountName } from '../../utils/gaii.js';
 
@@ -196,25 +203,49 @@ export async function forgetHolderInIndexes(storage: Storage, nodeId: string, ow
 }
 
 // ── sync on save ─────────────────────────────────────────────────────────────────
+/** What a save answers when the workflow's timer was paused before it and stays so. */
+export const TIMER_PAUSED_WARNING = 'The timer of this workflow is paused, and it stays paused: this save did not change its time. '
+  + 'Turn it on again on the Schedules page, or with aimeat_schedule_update and enabled true.';
+
+/**
+ * Put a saved definition's triggers in place. Answers what the save's answer says beside the definition
+ * (`warnings`): a timer that stays paused, or one the owner's schedule limit left out.
+ */
 export async function syncWorkflowTriggers(
-  storage: Storage, scheduler: Scheduler, nodeId: string, def: WorkflowDef, ownerGhii: string, createdBy: string,
-): Promise<void> {
-  await dropLegacySchedule(storage, scheduler, def.id, ownerGhii);
+  deps: { storage: Storage; config: AimeatConfig }, scheduler: Scheduler, def: WorkflowDef, ownerGhii: string, createdBy: string,
+): Promise<string[]> {
+  const { storage, config } = deps;
+  const nodeId = config.nodeId;
+  const warnings: string[] = [];
+  const legacy = await dropLegacySchedule(storage, scheduler, def.id, ownerGhii);
   const schedId = schedIdFor(def.id, ownerGhii);
   const existingSched = await storage.getScheduledJob(schedId);
 
   // 1. Backing cron schedule (schedule trigger only).
   if (def.trigger.kind === 'schedule') {
     const now = new Date().toISOString();
+    // A timer the owner paused, or the node paused after failures, stays paused while its time is the same: the
+    // person who paused it did not ask this save to start it. A new time is a new timer, and it runs.
+    const before = existingSched ?? legacy;
+    const paused = !!before && !before.enabled && before.cron === def.trigger.cron && (before.timezone ?? '') === (def.trigger.timezone ?? '');
+    if (paused) warnings.push(TIMER_PAUSED_WARNING);
     const record: ScheduledJobRecord = {
       id: schedId, name: `workflow:${def.id}`, type: 'workflow',
-      cron: def.trigger.cron, timezone: def.trigger.timezone, enabled: true,
+      cron: def.trigger.cron, timezone: def.trigger.timezone, enabled: !paused,
       input: { workflowId: def.id }, ownerScope: ownerGhii,
       displayName: titleStr(def), createdBy,
-      createdAt: existingSched?.createdAt ?? now, updatedAt: now,
+      createdAt: before?.createdAt ?? now, updatedAt: now,
     };
     if (existingSched) await storage.updateScheduledJob(schedId, record);
-    else await storage.createScheduledJob(record);
+    else {
+      // Counted again where the timer is stored: two saves at once each pass the count the save asks.
+      const tooMany = await inScheduleCountOrder(storage, config, ownerGhii, async () => {
+        const refusal = await scheduleCountRefusal(storage, ownerGhii, config);
+        if (!refusal) await storage.createScheduledJob(record);
+        return refusal;
+      });
+      if (tooMany) warnings.push(`The workflow is saved and its timer is not set. ${tooMany.message}`);
+    }
     await scheduler.reschedule(schedId);
   } else if (existingSched) {
     scheduler.removeJob(schedId);
@@ -228,6 +259,7 @@ export async function syncWorkflowTriggers(
   // 3. Ecosystem-event-trigger index (ecosystem.event trigger only).
   await setTrigger<EcosystemEventTrigger>(storage, nodeId, ECO_EVENT_INDEX_KEY, def.id, ownerGhii, def.trigger.kind === 'ecosystem.event'
     ? { ownerGhii, workflowId: def.id, app: def.trigger.app, on: def.trigger.on, version: def.trigger.version, match: def.trigger.match } : null);
+  return warnings;
 }
 
 // ── teardown on delete ─────────────────────────────────────────────────────────
@@ -247,14 +279,15 @@ export async function removeWorkflowTriggers(storage: Storage, scheduler: Schedu
  * A schedule saved under the id every owner shared (before 2026-10-13) is removed when it is THIS
  * owner's; the caller then writes it again under the owner's own id, or not at all. One that
  * belongs to somebody else stays where it is and keeps running for them, until their own next save
- * moves it.
+ * moves it. Answers the schedule it removed.
  */
-async function dropLegacySchedule(storage: Storage, scheduler: Scheduler, workflowId: string, ownerGhii: string): Promise<void> {
+async function dropLegacySchedule(storage: Storage, scheduler: Scheduler, workflowId: string, ownerGhii: string): Promise<ScheduledJobRecord | null> {
   const legacyId = legacySchedIdFor(workflowId);
   const legacy = await storage.getScheduledJob(legacyId);
-  if (!legacy || legacy.type !== 'workflow' || legacy.ownerScope !== ownerGhii) return;
+  if (!legacy || legacy.type !== 'workflow' || legacy.ownerScope !== ownerGhii) return null;
   scheduler.removeJob(legacyId);
   await storage.deleteScheduledJob(legacyId);
+  return legacy;
 }
 
 /** One step waiting on a person, with everything either surface renders it from. */
@@ -302,6 +335,8 @@ export async function pendingHumanInputs(
     nodeId: string,
     ownerGhii: string,
     humanTimeoutMinDefault: number,
+    /** The node's configuration, which the workspace read rule asks. Without it no role grant counts as a read. */
+    config: AimeatConfig = { nodeId } as AimeatConfig,
 ): Promise<PendingHumanInput[]> {
     // A personal run's questions are its owner's. A workspace workflow's run is held by the member
     // who published and its questions are put to the members the index entry names (`asks`), so the
@@ -313,8 +348,9 @@ export async function pendingHumanInputs(
         const run = await getRun(storage, a.ownerGhii, a.workflowId, a.runId);
         if (!run) continue;
         const scope = run.defSnapshot.scope;
-        // As an answer is judged (team-doer.ts mayAnswer): an account that is no active member reads no question.
-        if (scope && (await storage.getMembership(scope.organism, me))?.status !== 'active') continue;
+        // As an answer is judged (team-doer.ts mayAnswer): a question shows its workspace's records, so an account
+        // that is no active member, or does not read the workspace, reads none.
+        if (scope && !(await memberReadsWorkspace({ storage, config }, scope, me))) continue;
         for (const step of run.defSnapshot.steps) {
             const rs = run.steps[step.id];
             if (rs?.state !== 'waiting-human' || !rs.human) continue;

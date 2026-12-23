@@ -11,6 +11,7 @@
  *   consentBoxes · secMyConsents · questionExtras · secEvents · secCosts · waitingDoerWhy
  * @usage import { scopeFilter, secDoers } from './team.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-23 -- A workflow whose publisher no longer reads the workspace is shown stopped, with the way to take it into use again; the publish names the draft that is shown; a waiting question names the members who could not be asked (security review portion 40).
  *   v1.2.0 -- 2026-12-05 -- A doer may be a group of the organism (groupName, sharedDoerWords), and a workspace workflow names its owner (ownerOf): the head shows the owner, and the owner sees Publish beside the managers.
  *   v1.1.0 -- 2026-12-05 -- The doers section has "Change the doers", which opens the form on its section "Who does which step".
  *   v1.0.0 -- 2026-12-05 -- Initial.
@@ -76,10 +77,11 @@ export function teamKindWords(step) {
   return T(kind === 'ai' ? 'kind.ai' : 'kind.agent');
 }
 
-/** The word for a question that waits: for this person, or for the members it was put to. */
+/** The word for a question that waits: for this person, or for the members it was put to, and the members who could not be asked. */
 export function waitingHumanWord(ctx, rs) {
   const to = rs?.human?.to;
-  return !to || to.includes(ctx.me) ? c('step.waitingHuman') : T('stepWaitingOther', { who: to.join(', ') || T('nobody') });
+  const word = !to || to.includes(ctx.me) ? c('step.waitingHuman') : T('stepWaitingOther', { who: to.join(', ') || T('nobody') });
+  return rs?.human?.notAsked?.length ? `${word} · ${T('notAsked', { who: rs.human.notAsked.join(', ') })}` : word;
 }
 
 /** Where a consent stands, as the word and its tone. */
@@ -115,24 +117,30 @@ export function teamMarks(ctx, item) {
     owner ? { label: T('chipOwner', { who: owner === ctx.me ? c('you') : owner }) } : null,
     doers.size ? { label: T('doersN', { n: doers.size }) } : null,
     tm.installed ? { label: T('versionPublished', { n: tm.installed.version }) } : { label: T('notPublished'), tone: 'dim' },
+    tm.installed?.stopped ? { kind: 'status', tone: 'danger', label: T('stopped') } : null,
   ].filter(Boolean);
 }
 
-/** A draft that waits for a publish: who wrote it, that it runs nothing yet, and the way to publish. */
+/**
+ * A draft that waits for a publish: who wrote it, that it runs nothing yet, and the way to publish. The same box
+ * is the way to take a stopped workflow into use again: the member who published it no longer reads the workspace.
+ */
 export function draftBox(ctx, item) {
   const d = item.team?.draft;
   const pending = !d && item.team?.publishedVersion ? item.team.publishedVersion : null;
-  if (!d && !pending) return null;
+  const stopped = item.team?.installed?.stopped ? item.team.installed : null;
+  if (!d && !pending && !stopped) return null;
   // A manager of the workspace publishes, and so does the named owner of the version that runs now.
   const manager = !!ctx.team?.manager || (!!ctx.me && !!item.team?.installed && ownerOf(ctx, item.def) === ctx.me);
   const name = d ? T(item.team.installed ? 'draftOver' : 'draftNew', { who: d.by, when: rel(d.at) })
-    : T('publishedNotInUse', { n: pending });
+    : pending ? T('publishedNotInUse', { n: pending }) : T('stoppedBox', { who: stopped.holder });
   return html`<${Box} tone="raised" name=${name}
     doors=${html`
-      ${manager ? html`<${Loud} control disabled=${ctx.cancelling} onClick=${() => ctx.handlePublish(item.def.id)}>${T(d ? 'publish' : 'takeIntoUse')}<//>` : null}
+      ${manager ? html`<${Loud} control disabled=${ctx.cancelling} onClick=${() => ctx.handlePublish(item.def.id, d)}>${T(d ? 'publish' : 'takeIntoUse')}<//>` : null}
       ${d && ctx.team?.mayWrite ? html`<${Action} small onClick=${() => ctx.pickView({ kind: 'edit', id: item.def.id, draft: true })}>${T('openDraft')}<//>` : null}`}>
     <${Stack}>
-      <${Note}>${T(item.team.installed ? 'draftSubOver' : 'draftSubNew')}<//>
+      ${stopped && name !== T('stoppedBox', { who: stopped.holder }) ? html`<${Note}>${T('stoppedBox', { who: stopped.holder })}<//>` : null}
+      <${Note}>${T(stopped ? 'stoppedSub' : item.team.installed ? 'draftSubOver' : 'draftSubNew')}<//>
       ${d?.errors?.length ? html`<${Note} error>${d.errors.join(' · ')}<//>` : null}
       ${!manager ? html`<${Note}>${T('draftWaitsManager')}<//>` : html`<${Note}>${T('publishDoes')}<//>`}
     <//>

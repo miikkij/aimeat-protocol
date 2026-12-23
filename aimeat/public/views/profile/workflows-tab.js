@@ -10,6 +10,7 @@
  * @structure WorkflowsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'workflows', component: WorkflowsTab }.
  * @version-history
+ *   v2.10.0 -- 2026-12-23 -- handlePublish names the draft the page shows, and reads the page again when that draft changed (security review portion 40, F-7bcc39bd37).
  *   v2.9.0 -- 2026-12-09 -- A workflow's page also reads its integrity check, health metrics and preflight (the price); a run's page reads its log a page at a time (loadLog, again on a live update) and downloads it whole (exportLog); a sub-workflow or a child run opens in its own workspace (openAt).
  *   v2.8.0 -- 2026-12-05 -- The page loads the organism's groups with its members: a question's doer may be a group, and the form, the flow and the doers section name it.
  *   v2.7.1 -- 2026-12-05 -- A run starts with the values the person wrote for the workflow's own variables in the confirmation (setConfirmVar). The detail of a workspace workflow that is only a draft no longer asks for runs, versions, history or a blueprint, which answered 404.
@@ -50,7 +51,7 @@ import { useLoadState } from '/js/load-state.js';
 import { c, loc, observedWords, setMe } from './workflows/frame.js';
 import { renderWorkflowsView } from './workflows/cover.js';
 import { formOf, defOf, blankStep } from './workflows/form.js';
-import { refusalMessage } from '/js/refusal-words.js';
+import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import { exportName } from './workflows/pipe-model.js';
 
 /** Events per page of a run's log on the run's page, and per request of its download (the route's most). */
@@ -364,18 +365,21 @@ export default function WorkflowsTab({ showToast }) {
     finally { setAnswering(false); }
   }
   /* ── a workspace workflow: publish a draft, and a member's answer to a step given to them ── */
-  function handlePublish(id) {
+  /** `draft` is the draft the page shows, or none: a draft saved after it is not published in its place. */
+  function handlePublish(id, draft) {
     confirm(c('team.publishConfirm'), async () => {
       setCancelling(true);
       try {
-        const r = await wf.publishWorkflow(id);
+        const r = await wf.publishWorkflow(id, draft);
         if (r.ok === false) throw r;
         const asked = (r.data?.consents || []).filter(x => x.state === 'waiting').map(x => x.owner);
         showToast?.(asked.length ? c('team.publishedAsked', { n: r.data?.version ?? '', who: [...new Set(asked)].join(', ') }) : c('team.published', { n: r.data?.version ?? '' }));
         await loadAll({ showSpinner: false });
         await loadDetail(id);
-      } catch (e) { fail(e); }
-      finally { setCancelling(false); }
+      } catch (e) {
+        fail(e);
+        if (refusalCode(e) === 'DRAFT_CHANGED') { await loadAll({ showSpinner: false }); await loadDetail(id); }
+      } finally { setCancelling(false); }
     });
   }
   /** `cn` names the workspace, the workflow and the step; `all` (optional) more steps of the same doer. */

@@ -24,6 +24,8 @@
  * @structure AnswerSink · holderAnswerRows · teamAnswerRows
  * @usage await holderAnswerRows(deps, ownerGhii, { span, answererGhii: ownerGhii, between: stop }, out);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — teamAnswerRows reads the runs of a workflow's earlier holders too: a publish by another member
+ *     leaves them in the earlier holder's account (security review portion 40).
  *   v1.0.0 — 2026-12-23 — Initial: the answers come from the run log, for the account that gave them (coherence
  *     review of portion 39, C6). Until now sources.ts read the runs' steps.
  */
@@ -169,8 +171,8 @@ export async function holderAnswerRows(deps: Deps, holder: string, ask: AnswerAs
 
 /**
  * The answers one account gave in the workspace workflows of other members: the installed workflows of the
- * workspaces it reads now, in the organisms it belongs to. What this reads grows with those organisms'
- * published workflows, and never with the node's.
+ * workspaces it reads now, in the organisms it belongs to, with the runs of the members who held one before.
+ * What this reads grows with those organisms' published workflows, and never with the node's.
  */
 export async function teamAnswerRows(deps: Deps, ownerGhii: string, organismIds: readonly string[], ask: AnswerAsk, out: AnswerSink): Promise<void> {
   const mine = new Set(organismIds);
@@ -179,14 +181,17 @@ export async function teamAnswerRows(deps: Deps, ownerGhii: string, organismIds:
   const reads = new Map<string, boolean>();
   for (const [ref, entry] of Object.entries(await readAllTeamEntries(deps.storage, deps.config.nodeId))) {
     const [organismId, ws] = ref.split('/');
-    // The account's own runs are read as the holder's (holderAnswerRows).
-    if (!organismId || !ws || !mine.has(organismId) || entry.holderGhii === ownerGhii) continue;
+    // Who holds runs of it: the member who published it last, and the ones a later publish replaced, whose runs
+    // stay in their accounts. The account's own runs are read as the holder's (holderAnswerRows).
+    const holders = [...new Set([entry.holderGhii, ...(entry.earlier ?? [])])].filter(h => h !== ownerGhii);
+    if (!organismId || !ws || !mine.has(organismId) || !holders.length) continue;
     ask.between();
     const where = `${organismId}/${ws}`;
     if (!reads.has(where)) {
       const organism = await deps.storage.getOrganism(organismId);
       reads.set(where, !!organism && (await decideWorkspaceRead(deps.storage, deps.config, organism, name, name, ownerGhii, ws)).canRead);
     }
-    if (reads.get(where)) await holderAnswerRows(deps, entry.holderGhii, ask, out, entry.installedId);
+    if (!reads.get(where)) continue;
+    for (const holder of holders) await holderAnswerRows(deps, holder, ask, out, entry.installedId);
   }
 }

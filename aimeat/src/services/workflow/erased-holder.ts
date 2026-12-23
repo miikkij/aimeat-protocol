@@ -18,22 +18,27 @@
  *       who may answer its waiting questions, and each save writes the node's list of open runs from
  *       those names. The name is taken out of the run itself, under the run's lock.
  * @structure forgetWorkflowHolder(storage, nodeId, ownerGhii) · forgetAskedInOpenRuns(storage, nodeId, ownerGhii, line)
- *   · cancelRunsWithoutParent(storage, nodeId, ownerGhii)
+ *   · cancelRunsWithoutParent(storage, nodeId, ownerGhii) · endRunsOfGoneHolder(deps, prior, scope): the same for a holder
+ *   who left the workspace, called by the publish of the next one (team-store.ts)
  * @usage n += await forgetWorkflowHolder(storage, nodeId, ghii);      // erasure-shared-records.ts
  *   await forgetAskedInOpenRuns(storage, nodeId, ghii, line);         // erasure-sweeps.ts, after the commit
  *   await cancelRunsWithoutParent(storage, nodeId, ghii);             // erasure-sweeps.ts, after the commit
  * @version-history
+ *   v1.2.0 — 2026-12-23 — endRunsOfGoneHolder (security review portion 40, F-37fd79ebfb).
  *   v1.1.0 — 2026-12-23 — forgetAskedInOpenRuns: a run's next save put the erased name back into the list of
  *     open runs (security review portion 39, change prover round 1).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 39, F-3af283db3b).
  */
+import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import type { WorkflowScope } from '../../models/workflow-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { forgetWaitingEventsOf } from './engine-coalesce.js';
 import { forgetHolderInIndexes, readActiveRuns } from './lifecycle.js';
 import { readRun } from './run-store.js';
-import { forgetTeamHolder } from './team-registry.js';
+import { holderReads } from './team-holder.js';
+import { forgetTeamHolder, type TeamEntry } from './team-registry.js';
 import { forgetRefusalsOf } from './trigger-authority.js';
 
 /** Take an erased account out of the node's workflow lists. Answers in how many of them it was. */
@@ -60,6 +65,22 @@ export async function forgetAskedInOpenRuns(storage: Storage, nodeId: string, ow
   for (const open of await readActiveRuns(storage, nodeId)) {
     if (!open.asks || open.ownerGhii === ownerGhii) continue;
     if (await engine.forgetAsked(open.ownerGhii, open.workflowId, open.runId, name, line)) n++;
+  }
+  return n;
+}
+
+/**
+ * Another member published the workflow of a holder who no longer reads its workspace: the runs that holder's
+ * copy has in flight are cancelled. Their steps wait for a holder who is gone, and no member's request reaches
+ * them, because the workspace's workflow is the new copy. A holder who still reads the workspace keeps theirs.
+ */
+export async function endRunsOfGoneHolder(deps: { storage: Storage; config: AimeatConfig }, prior: TeamEntry, scope: WorkflowScope): Promise<number> {
+  const engine = nodeContext().workflow;
+  if (!engine || await holderReads(deps, prior.holderGhii, scope)) return 0;
+  let n = 0;
+  for (const open of await readActiveRuns(deps.storage, deps.config.nodeId)) {
+    if (open.ownerGhii !== prior.holderGhii || open.workflowId !== prior.installedId) continue;
+    if (await engine.cancelRun(open.ownerGhii, open.workflowId, open.runId)) n++;
   }
   return n;
 }

@@ -7,6 +7,8 @@
  * @structure StartRunOpts · StartRunResult
  * @usage import type { StartRunOpts, StartRunResult } from './engine.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-23 -- StartRunResult's code HOLDER_LEFT: the member who published a workspace workflow no longer
+ *     reads its workspace (security review portion 40, F-37fd79ebfb).
  *   v1.5.0 -- 2026-12-23 -- StartRunOpts.child.runId: one id per attempt of a sub-workflow step (security review portion 39).
  *   v1.4.0 -- 2026-12-12 -- StartRunOpts.pinned and .fnChain: a run an AI function's workflow body starts (AI functions phase 2).
  *   v1.3.0 -- 2026-12-09 -- StartRunOpts.child: a sub-workflow step's child run, its bound definition and its parent (L5).
@@ -66,4 +68,4 @@ export interface StartRunOpts {
  */
 export type StartRunResult =
   | { runId: string; skipped: boolean; refused?: string }
-  | { error: string[]; denied?: { needed: string[]; message: string }; code?: 'COST_CAP_REQUIRED' };
+  | { error: string[]; denied?: { needed: string[]; message: string }; code?: 'COST_CAP_REQUIRED' | 'HOLDER_LEFT' };

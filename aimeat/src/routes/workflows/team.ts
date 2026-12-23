@@ -15,6 +15,10 @@
  * @usage const team = teamWorkflowRoutes(config, storage, scheduler, callerOf);
  *   router.get(path, requireAuth(), async (req, res) => { if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return; … })
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- The publish takes the draft the caller read (draft_version, draft_at) and answers 409
+ *     DRAFT_CHANGED for another (F-7bcc39bd37); what follows a publish and a delete is services/workflow/after-save.ts (C6).
+ *   v1.3.0 -- 2026-12-23 -- `personal`: an installed copy is its holder's to use while they read its workspace
+ *     (services/workflow/team-holder.ts; security review portion 40, F-37fd79ebfb).
  *   v1.2.1 -- 2026-12-05 -- Moved from routes/workflows-team.ts into routes/workflows/ (check:services-flat).
  *   v1.2.0 -- 2026-12-05 -- `enter` replaces the `target` middleware: the handler reads the workspace and passes it in.
  *   v1.1.0 -- 2026-12-05 -- The target, the consent list and a consent decision are service functions (services/workflow/team-ops.ts) the MCP tools call too; the routes for the caller's workspaces, consents and one consent; a read answers who does each step; a draft save refuses expected_version; the two workspace ids are read with teamWhereOf.
@@ -30,14 +34,13 @@ import type { CallerContext } from '../../services/caller-context.js';
 import { emitChange } from '../../services/event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { WorkflowCaller } from '../../services/workflow/step-authority.js';
-import { clearRefusal } from '../../services/workflow/trigger-authority.js';
-import { syncWorkflowTriggers, removeWorkflowTriggers } from '../../services/workflow/lifecycle.js';
+import { teamHooks } from '../../services/workflow/after-save.js';
 import { listRuns } from '../../services/workflow/store.js';
 import { resolveTeamTarget, listConsentsOf, decideStepConsent, listWorkflowWorkspaces, type TeamTarget } from '../../services/workflow/team-ops.js';
 import { computeHealth } from '../../services/workflow/health.js';
 import { readTeamEntry } from '../../services/workflow/team-registry.js';
+import { personalRefusal } from '../../services/workflow/team-holder.js';
 import { teamWhereOf, type TeamWhere } from '../../services/workflow/team-rules.js';
-import type { WorkflowDef } from '../../models/workflow-schemas.js';
 import {
   teamStanding, mayWriteWorkspace, saveTeamDraft, publishTeamWorkflow, readTeamWorkflow, listTeamWorkflows,
   deleteTeamWorkflow, stepDoersOf, type TeamRefusal,
@@ -61,28 +64,27 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
   };
 
   /**
+   * A request on the caller's own workflows. The installed copy of a workspace workflow is kept among them, and
+   * its holder uses it while they read its workspace (services/workflow/team-holder.ts).
+   */
+  const personal = async (req: Request, res: Response): Promise<boolean> => {
+    const refusal = await personalRefusal(deps, `${req.auth!.owner}@${config.nodeId}`, req.params.id as string);
+    if (refusal) refused(res, refusal);
+    return !refusal;
+  };
+
+  /**
    * For a route on an installed workflow. `read` asks the workspace read rule, `write` also the
-   * workspace write rule, `manage` a manager of the workspace. A request that names no workspace
-   * passes untouched and stays a personal workflow's.
+   * workspace write rule, `manage` a manager of the workspace. A request that names no workspace is
+   * about the caller's own workflow (`personal`).
    */
   const enter = async (req: Request, res: Response, where: TeamWhere | null | 'invalid', mode: 'read' | 'write' | 'manage'): Promise<boolean> => {
-    if (where === null) return true;
+    if (where === null) return personal(req, res);
     if (where === 'invalid') { invalidWhere(res); return false; }
     const out = await resolveTeamTarget(deps, whoOf(req), where, req.params.id as string, mode);
     if (!out.ok) { refused(res, out); return false; }
     targets.set(req, out.target);
     return true;
-  };
-
-  const afterInstall = (by: string) => async (def: WorkflowDef, holderGhii: string): Promise<void> => {
-    await syncWorkflowTriggers(storage, scheduler, config.nodeId, def, holderGhii, by);
-    await clearRefusal(storage, config.nodeId, holderGhii, def.id);
-    emitChange('workflows');
-    emitChange('organisms');
-  };
-  const dropTriggers = async (installedId: string, holderGhii: string): Promise<void> => {
-    await removeWorkflowTriggers(storage, scheduler, config.nodeId, installedId, holderGhii);
-    await clearRefusal(storage, config.nodeId, holderGhii, installedId);
   };
 
   /** GET /v1/workflows?organism=&ws= */
@@ -143,17 +145,22 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
   const publish = async (req: Request, res: Response, where: TeamWhere): Promise<void> => {
     const id = req.params.id as string;
     const who = whoOf(req);
-    const out = await publishTeamWorkflow(deps, who, where, id, callerOf(req), {
-      afterInstall: afterInstall(who.principal),
-      beforeMove: dropTriggers,
-    });
+    // `draft_version` and `draft_at`: the draft the caller read (GET answers them as draft.version and draft.at); 0 says no draft waited.
+    const body = (req.body ?? {}) as { draft_version?: unknown; draft_at?: unknown };
+    const badVersion = body.draft_version !== undefined && !(Number.isSafeInteger(body.draft_version) && (body.draft_version as number) >= 0);
+    if (badVersion || (body.draft_at !== undefined && typeof body.draft_at !== 'string')) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'draft_version is the whole number and draft_at the time that the read of the workflow answered as draft.version and draft.at; draft_version 0 says that no draft waited.'));
+      return;
+    }
+    const out = await publishTeamWorkflow(deps, who, where, id, callerOf(req), teamHooks(deps, who, scheduler),
+      { version: body.draft_version as number | undefined, at: body.draft_at as string | undefined });
     if (!out.ok) { refused(res, out); return; }
     const { def, ...rest } = out.data;
     res.json(success(config.nodeId, {
       id: rest.id, version: rest.version, organism: where.organism, ws: where.ws,
       holder: localAccountName(rest.holderGhii),
       ...(rest.movedFrom ? { moved_from: localAccountName(rest.movedFrom) } : {}),
-      steps: def.steps.length, consents: rest.consents,
+      steps: def.steps.length, consents: rest.consents, ...(rest.warnings ? { warnings: rest.warnings } : {}),
     }, [
       { description: 'Run it', method: 'POST', url: `/v1/workflows/${id}/run?${query(where)}` },
       { description: 'Read it', method: 'GET', url: `/v1/workflows/${id}?${query(where)}` },
@@ -164,7 +171,8 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
   const remove = async (req: Request, res: Response, where: TeamWhere): Promise<void> => {
     const id = req.params.id as string;
     const withRuns = req.query.withRuns === 'true' || req.query.with_runs === 'true';
-    const out = await deleteTeamWorkflow(deps, whoOf(req), where, id, { withRuns, beforeRemove: dropTriggers });
+    const who = whoOf(req);
+    const out = await deleteTeamWorkflow(deps, who, where, id, { withRuns, beforeRemove: teamHooks(deps, who, scheduler).beforeRemove });
     if (!out.ok) { refused(res, out); return; }
     emitChange('workflows');
     emitChange('organisms');
@@ -175,9 +183,13 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
   const restore = async (req: Request, res: Response, t: TeamTarget, input: unknown, restoredFrom: number): Promise<void> => {
     const draft = await saveTeamDraft(deps, t.who, t.where, t.id, input);
     if (!draft.ok) { refused(res, draft); return; }
-    const out = await publishTeamWorkflow(deps, t.who, t.where, t.id, callerOf(req), { afterInstall: afterInstall(t.who.principal), beforeMove: dropTriggers });
+    // The draft this restore wrote, and no other one saved over it.
+    const out = await publishTeamWorkflow(deps, t.who, t.where, t.id, callerOf(req), teamHooks(deps, t.who, scheduler), { version: draft.data.draft_version });
     if (!out.ok) { refused(res, out); return; }
-    res.json(success(config.nodeId, { id: t.id, version: out.data.version, restored_from: restoredFrom, organism: t.where.organism, ws: t.where.ws }));
+    res.json(success(config.nodeId, {
+      id: t.id, version: out.data.version, restored_from: restoredFrom, organism: t.where.organism, ws: t.where.ws,
+      ...(out.data.warnings ? { warnings: out.data.warnings } : {}),
+    }));
   };
 
   /** GET /v1/workflows/workspaces : the caller's workspaces that hold a workflow or a draft of one. */
@@ -203,5 +215,5 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
     res.json(success(config.nodeId, out.data));
   };
 
-  return { whereOf, invalidWhere, enter, list, get, save, publish, remove, restore, query, consents, consent, workspaces };
+  return { whereOf, invalidWhere, enter, personal, list, get, save, publish, remove, restore, query, consents, consent, workspaces };
 }

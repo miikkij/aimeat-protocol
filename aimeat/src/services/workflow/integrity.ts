@@ -32,6 +32,7 @@
  *   KeyMatcher are re-exported from integrity-keys.ts)
  * @usage const findings = integrityFindings(def, resolved, children);
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- CHECK_TOO_LARGE also says that the sub-workflows have too many versions to read (security review portion 40).
  *   v1.1.0 -- 2026-12-09 -- Security review of L6, finding 2: keys are compared through one KeyMatcher per check
  *     (integrity-keys.ts: each pattern once, each pair once, a budget), each distinct read key once; past the budget
  *     the findings made by comparing keys are dropped and CHECK_TOO_LARGE (a warning) says so.
@@ -124,7 +125,9 @@ const KEY_CODES = new Set(['DANGLING_INPUT', 'UNUSED_OUTPUT', 'CHILD_INPUT_MISSI
 /** The warning a check gives when it stopped comparing keys (integrity-keys.ts). */
 export const tooLargeFinding = (m: KeyMatcher): IntegrityFinding => ({
   severity: 'warning', code: 'CHECK_TOO_LARGE',
-  message: `The workflow's record keys are too many or too long to compare them all (${m.pairs} pairs compared), so this check does not say which records are read and never written, which outputs nobody reads, or what a sub-workflow lacks.`,
+  message: `${m.stopped
+    ? 'The workflow\'s sub-workflows have too many versions to read them all'
+    : `The workflow's record keys are too many or too long to compare them all (${m.pairs} pairs compared)`}, so this check does not say which records are read and never written, which outputs nobody reads, or what a sub-workflow lacks.`,
 });
 
 /** Without the key findings, once the matcher's budget ran out: none of them is decided on what was not compared. */

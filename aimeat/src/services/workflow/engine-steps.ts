@@ -6,6 +6,8 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A workspace question names the members who are not asked, because they do not read the workspace
+ *     (security review portion 40, F-c0afb3d73c).
  *   2026-12-23 — A comment only: who an extension step reads as, and who the engine reads as for it
  *     (coherence review, portion 39, remark 15).
  *   2026-12-23 — clearRunOutputs moved to fresh-clear.ts, where each delete answers to a permission
@@ -138,7 +140,7 @@ import { runReader, hiddenStepInputError } from './run-reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { openItemLink } from '../notifications/links.js';
-import { doerOwnerOf, askees, tellAskees } from './team-doer.js';
+import { doerOwnerOf, askees, notAsked, tellAskees } from './team-doer.js';
 import { reviewsAtAsk } from './review-ask.js';
 import { opsEvent } from '../node-admin/ops-events.js';
 
@@ -631,8 +633,11 @@ export async function askHumanInput(
   // own notifications, and the names are fixed here: an answer is judged against who was asked.
   const team = run.defSnapshot.scope;
   if (team) {
-    const to = await askees({ storage: deps.storage, config: deps.config }, team, step.by);
-    const human = { question, askedAt: now, to, ...(step.by?.role ? { role: step.by.role } : {}), ...(step.by?.group ? { group: step.by.group } : {}), ...again };
+    const d = { storage: deps.storage, config: deps.config };
+    const to = await askees(d, team, step.by);
+    // Who the step names and is not asked, because the question holds a workspace they do not read.
+    const left = await notAsked(d, team, step.by, to);
+    const human = { question, askedAt: now, to, ...(left.length ? { notAsked: left } : {}), ...(step.by?.role ? { role: step.by.role } : {}), ...(step.by?.group ? { group: step.by.group } : {}), ...again };
     await tellAskees(deps.storage, deps.config.nodeId, run, step, human, to, 'asked');
     return human;
   }

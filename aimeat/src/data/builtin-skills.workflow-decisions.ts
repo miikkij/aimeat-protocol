@@ -25,6 +25,8 @@
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
  * @version-history
+ *   2026-12-23 — The waiting reasons not-reader and holder-left, human.notAsked, and the draft a publish names (security
+ *     review portion 40).
  *   2026-12-23 — reviews_key marks only the content the question was asked about, and the person is told when it
  *     changed (services/workflow/review-ask.ts; security review portion 39, F-a9a850d003).
  *   2026-12-09 — A question inside a sub-workflow belongs to the child run and is answered under its ids (landing L5).
@@ -174,9 +176,11 @@ agent that should help finds the questions by reading the list.
 A run whose status is \`waiting-step\`, with a step in \`waiting-human\`, is doing what it should. Do not
 restart it, raise its timeout or change the definition to get it moving. In a workspace workflow
 (section 5), a question can also wait in \`waiting-doer\`: nobody can answer it now. Its
-\`waitingDoer.reason\` says why: \`not-member\` (the member it names left the organism), \`nobody\`
-(nobody holds the role) or \`group-empty\` (no member of the group is an active member who reads the
-workspace). The workflow's owner is told, and the step starts by itself when somebody can answer. Read the pending list,
+\`waitingDoer.reason\` says why: \`not-member\` (the member it names left the organism), \`not-reader\`
+(that member may not read the workspace), \`nobody\` (nobody holds the role), \`group-empty\` (no member
+of the group is an active member who reads the workspace) or \`holder-left\` (the member who published
+the workflow no longer reads the workspace; a manager publishes it again). \`human.notAsked\` names the
+members a question could not be put to. The workflow's owner is told, and the step starts by itself when somebody can answer. Read the pending list,
 remind the person of the question and the deadline, and leave it to them. When the person no longer
 wants the decision, they can cancel the run on the workflows page
 (\`POST /v1/workflows/{id}/runs/{runId}/cancel\`).
@@ -201,7 +205,8 @@ takes \`input\`, never \`input_key\`. A personal workflow names no doer.
 
 - **Save, then publish.** Pass \`organism_id\` and \`ws\` to \`aimeat_workflow_save\`: any member who may
   write in the workspace saves a draft, and the draft runs nothing. A manager of the workspace (or
-  the member the published version names its owner) publishes it with \`aimeat_workflow_publish\`.
+  the member the published version names its owner) publishes it with \`aimeat_workflow_publish\`,
+  sending the \`draft_version\` and \`draft_at\` of the draft they read, so that no other draft goes out.
   Every key the workflow names starts with the workspace's own root,
   \`organism.<organism id>.w.<workspace id>.\`, so \`answer_to_key\` is a record of the workspace.
 - **The owner.** The definition's \`owner\` names the member who answers for the workflow (an account
@@ -249,7 +254,8 @@ answers or cancels the run. Relay the owner's choice with \`aimeat_workflow_answ
 Exactly one pick: an answer with none, or with two, is refused and changes nothing. Tell the owner
 how many rounds ran and what the last round produced before they choose. Nothing is written to a
 key; the answer is on the run and in its log. In a workspace workflow whose owner has left, the
-question goes to the member who published it, if still a member, and to the organism's admins.
+question goes to the member who published it, if that member still reads the workspace, and to the
+organism's admins.
 
 ## 7. A run that reached its spending limit, or a loop that made no progress
 

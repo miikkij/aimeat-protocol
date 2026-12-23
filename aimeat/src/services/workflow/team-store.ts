@@ -14,6 +14,10 @@
  *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-23 -- The publish asks every check of the save first (C3), publishes only the draft that was checked
+ *     and, when the caller names one, only the draft it read (F-7bcc39bd37), and writes the index entry over the one it
+ *     read, so of two publishes at once one copy is left (F-4696a070b8). An installed copy whose holder no longer reads
+ *     the workspace is shown `stopped` (F-37fd79ebfb). Security review portion 40.
  *   v1.4.0 -- 2026-12-09 -- The draft save asks the integrity check (integrity-graph.ts) before it writes and answers its
  *     findings as `integrity`; CHILD_INPUT_MISSING and CHILD_OUTPUT_MISSING refuse it unless accepted. readsWorkspace is
  *     the read rule the integrity graph asks before it shows a sub-workflow of another workspace (landing L6).
@@ -47,19 +51,25 @@ import {
   type WorkflowDef, type WorkflowDefInput, type WorkflowScope, type ResolvedStepSignals,
 } from '../../models/workflow-schemas.js';
 import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
-import { validateWorkflow, saveWorkflow, getWorkflow, deleteWorkflow, listRuns } from './store.js';
+import {
+  validateWorkflow, validatorOf, prepareWorkflowSave, writePreparedSave, getWorkflow, deleteWorkflow, listRuns, defKey, type PreparedSave, type SaveResult,
+} from './store.js';
 import type { WorkflowCaller } from './step-authority.js';
 import { costGuardAtSave } from './cost-save.js';
 import type { CostView, TasksView } from './cost-estimate.js';
 import { integrityAtSave } from './integrity-graph.js';
 import type { IntegrityFinding } from './integrity.js';
 import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './team-rules.js';
-import { allowStepDirect, requestStepConsent, stepConsentOf, dropWorkflowConsents, type ConsentState } from './team-consent.js';
+import { allowStepDirect, completeOldConsents, requestStepConsent, stepConsentOf, dropWorkflowConsents, type ConsentState } from './team-consent.js';
+import { endRunsOfGoneHolder } from './erased-holder.js';
+import { holderReads } from './team-holder.js';
+import { draftBindingOfRecord } from '../organism/draft-binding.js';
+import { fresherRec } from '../organism/record-helpers.js';
 import { requesterOf } from '../publish-requests/ask.js';
 import { groupAskees } from './team-groups.js';
 import { findGroupNow } from '../organism/groups.js';
 import {
-  installedIdOf, readTeamEntry, listTeamEntries, setTeamEntry, removeTeamEntry, noteTeamDraft, clearTeamDraft, TEAM_ID_MAX, type TeamEntry,
+  installedIdOf, readTeamEntry, listTeamEntries, claimTeamEntry, removeTeamEntry, noteTeamDraft, clearTeamDraft, TEAM_ID_MAX, type TeamEntry,
 } from './team-registry.js';
 
 /** The record space that holds a workspace's workflows, and the row space that holds its runs. */
@@ -143,17 +153,15 @@ export async function ensureTeamSpaces(deps: TeamDeps, who: CallerContext, where
   return null;
 }
 
-const newest = (a: MemoryRecord | null, b: MemoryRecord): MemoryRecord => (!a || (b.updatedAt ?? '') > (a.updatedAt ?? '') ? b : a);
-
-/** The published copy and the draft of one workflow record, whichever member holds each. */
+/** The published copy and the draft of one workflow record, whichever member holds each: the copies a publish takes (fresherRec). */
 export async function readTeamRecord(storage: Storage, where: TeamWhere, id: string): Promise<{ latest: MemoryRecord | null; draft: MemoryRecord | null }> {
   const base = `${wsKeyRoot(where)}${TEAM_WF_NAMESPACE}.${id}`;
   const { items } = await storage.listAllMemory({ prefix: `${base}.`, limit: 50, excludeVersionRows: true });
   let latest: MemoryRecord | null = null;
   let draft: MemoryRecord | null = null;
   for (const r of items) {
-    if (r.key === `${base}.latest`) latest = newest(latest, r);
-    else if (r.key === `${base}.draft`) draft = newest(draft, r);
+    if (r.key === `${base}.latest`) latest = fresherRec(latest, r);
+    else if (r.key === `${base}.draft`) draft = fresherRec(draft, r);
   }
   return { latest, draft };
 }
@@ -189,7 +197,7 @@ export async function saveTeamDraft(
   const guard = await costGuardAtSave(deps, who.ownerGhii, installedIdOf(where.organism, where.ws, id), got.input, v.resolved, installed?.cost_confirmation);
   if (!guard.ok) return refuse(400, guard.code, guard.message, { errors: [guard.message], cost: guard.cost });
   // The loose ends (integrity-graph.ts): answered as `integrity`; a sub-workflow's missing input or output refuses unless accepted.
-  const integ = await integrityAtSave({ ...deps, validate: (n, d, w) => validateWorkflow(deps.storage, deps.config, n, d, w) },
+  const integ = await integrityAtSave({ ...deps, validate: validatorOf(deps.storage, deps.config) },
     { holderGhii: who.ownerGhii, where }, id, got.input, v.resolved ?? [], got.input.accept_contract_change === true, readsWorkspace(deps, who));
   if (integ.refusal) return refuse(integ.refusal.status, integ.refusal.code, integ.refusal.message, integ.refusal.details);
   const spaces = await ensureTeamSpaces(deps, who, where); if (spaces) return spaces;
@@ -226,9 +234,9 @@ export const readsWorkspace = (deps: TeamDeps, who: CallerContext) => async (whe
 async function teamSubflowCheck(deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, input: WorkflowDefInput, resolved: ResolvedStepSignals[]) {
   const rec = await readTeamRecord(deps.storage, where, id);
   const prior = (rec.draft ?? rec.latest)?.value as WorkflowDef | undefined;
-  return checkSubflowsAtSave({ ...deps, validate: (n, d, w) => validateWorkflow(deps.storage, deps.config, n, d, w) }, {
+  return checkSubflowsAtSave({ ...deps, validate: validatorOf(deps.storage, deps.config) }, {
     at: { holderGhii: who.ownerGhii, where }, id, input, resolved, prior: prior?.steps ? prior : null,
-    caller: { roles: [...who.roles], scopes: [...who.scopes], principal: who.principal }, mayRun: mayRunIn(deps, who),
+    caller: { roles: [...who.roles], scopes: [...who.scopes], principal: who.principal }, mayRun: mayRunIn(deps, who), mayRead: readsWorkspace(deps, who),
     acceptBreaks: input.accept_contract_change === true,
   });
 }
@@ -249,18 +257,76 @@ export interface TeamInstall {
   id: string; version: number; installedId: string; holderGhii: string; def: WorkflowDef; movedFrom?: string;
   /** Where each step's consent stands after this publish. */
   consents: Array<{ step: string; owner: string; state: ConsentState; request_id?: string }>;
+  /** Installed, and something is not as the definition says it: a timer that stays paused (after-save.ts). */
+  warnings?: string[];
+}
+
+/** The draft a publish is about, as the caller read it: a draft's `version` (0 when no draft waited) and its `at` (TeamWorkflowView). */
+export interface ExpectedDraft { version?: number; at?: string }
+
+/** Why this publish is not of the draft the caller read, or null. A caller that names none publishes what is there. */
+function draftRefusal(rec: { latest: MemoryRecord | null; draft: MemoryRecord | null }, id: string, expect: ExpectedDraft): TeamRefusal | null {
+  if (expect.version === undefined && expect.at === undefined) return null;
+  const { draft, latest } = rec;
+  if (expect.version === 0 && !draft) return null;
+  if (draft && (expect.version ?? draft.version) === draft.version && (expect.at ?? draft.updatedAt) === draft.updatedAt) return null;
+  const now = draft ? `The draft is now version ${draft.version}, saved by ${localAccountName(draft.ownerGaii)} at ${draft.updatedAt}.`
+    : `No draft waits any more${latest ? `, and version ${latest.version} is published` : ''}.`;
+  return refuse(409, 'DRAFT_CHANGED', `The draft of "${id}" changed after you read it, so nothing was published. ${now} Read the workflow again and publish that one.`,
+    { draft: draft ? { version: draft.version, by: localAccountName(draft.ownerGaii), at: draft.updatedAt } : null, published_version: latest?.version ?? null });
+}
+
+/** A save's refusal as a publish answers it. */
+function refusalOfSave(saved: SaveResult): TeamRefusal {
+  if (saved.denied) return refuse(403, 'SCOPE_DENIED', saved.denied.message, { needed: saved.denied.needed });
+  if (saved.refusal) return refuse(saved.refusal.status, saved.refusal.code, saved.refusal.message, saved.refusal.details);
+  const errors = saved.errors ?? [];
+  if (saved.costRefusal) return refuse(400, saved.costRefusal.code, errors[0] ?? 'The workflow\'s cost guard refused the publish.', { errors, cost: saved.costRefusal.cost });
+  return refuse(400, 'INVALID_INPUT', errors.join('; '), { errors });
+}
+
+/** Two publishes at once: this one's version is published in the workspace, and the other one's is what runs. */
+const installedByOther = (id: string, version: number, current: TeamEntry | null): TeamRefusal => refuse(409, 'VERSION_CONFLICT', current
+  ? `Version ${version} of "${id}" was not installed: ${localAccountName(current.holderGhii)} published version ${current.version} at the same time, and that one runs. Read the workflow again.`
+  : `Version ${version} of "${id}" was not installed: the workflow was deleted at the same time.`, { current_version: current?.version ?? null });
+
+/**
+ * Remove the copy of `version` or an older one from a member's keyspace, on the version of the record read: a
+ * newer one that member has published meanwhile stays, with its triggers.
+ */
+async function dropInstalledCopy(deps: TeamDeps, holderGhii: string, installedId: string, version: number, beforeMove?: PublishHooks['beforeMove']): Promise<void> {
+  try {
+    const rec = await deps.storage.getMemory(holderGhii, defKey(installedId));
+    if (rec && ((rec.value as WorkflowDef).scope?.version ?? 0) > version) return;
+    if (rec && !await deps.storage.deleteMemoryIfVersion(holderGhii, rec.key, rec.version)) return;
+    await beforeMove?.(installedId, holderGhii);
+  } catch (err) {
+    logger.warn(`workspace workflow copy "${installedId}" under ${localAccountName(holderGhii)} was not removed`, { error: String(err) });
+  }
+}
+
+/** How often a publish starts over when another one writes the same record first. */
+const INSTALL_ATTEMPTS = 10;
+
+export interface PublishHooks {
+  afterInstall: (def: WorkflowDef, holderGhii: string, version?: number) => Promise<string[] | void>;
+  beforeMove?: (installedId: string, fromGhii: string) => Promise<void>;
 }
 
 /**
  * Publish a workspace workflow and install the published version into the engine under the caller.
  * A manager of the workspace does this (its creator, or an admin or creator of the organism),
  * because the installed version runs in that member's name. A draft is published first; a version
- * someone already published with the workspace tools is installed as it is. `afterInstall` is the
- * caller's own after-save work (the triggers), which needs the scheduler the route holds.
+ * someone already published with the workspace tools is installed as it is. `hooks` is what follows
+ * an install (after-save.ts teamHooks), which needs the scheduler the route holds.
+ *
+ * THE ORDER. Every check of the definition, then the publish of the draft that was checked, then the
+ * copy under the caller, then the index entry, written over the one this publish read. The entry
+ * decides which copy runs: of two publishes at once the newer version holds it, and the other one
+ * removes its own copy and answers 409 (security review portion 40, F-4696a070b8 and F-7bcc39bd37).
  */
 export async function publishTeamWorkflow(
-  deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, caller: WorkflowCaller,
-  hooks: { afterInstall: (def: WorkflowDef, holderGhii: string) => Promise<void>; beforeMove?: (installedId: string, fromGhii: string) => Promise<void> },
+  deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, caller: WorkflowCaller, hooks: PublishHooks, expect: ExpectedDraft = {},
 ): Promise<TeamResult<TeamInstall>> {
   const badId = idRefusal(id); if (badId) return badId;
   const stood = await teamStanding(deps, who, where); if (!stood.ok) return stood;
@@ -272,55 +338,75 @@ export async function publishTeamWorkflow(
   }
   let rec = await readTeamRecord(storage, where, id);
   if (!rec.latest && !rec.draft) return refuse(404, 'NOT_FOUND', `This workspace has no workflow "${id}".`);
-  // Judge the version about to be published before it is published, so a refused definition does
-  // not become the workspace's published record.
-  const candidate = inputOf((rec.draft ?? rec.latest)!.value);
-  if ('errors' in candidate) return refuse(400, 'INVALID_INPUT', candidate.errors.join('; '), { errors: candidate.errors });
-  const valid = await validateWorkflow(storage, config, who.owner, candidate.input, where);
-  if (!valid.ok) return refuse(400, 'INVALID_INPUT', valid.errors.join('; '), { errors: valid.errors });
-  // The price as the member who publishes would hold it, before the version becomes the published one (cost-save.ts).
-  const guard = await costGuardAtSave(deps, who.ownerGhii, installedIdOf(where.organism, where.ws, id), candidate.input, valid.resolved,
-    (await getWorkflow(storage, who.ownerGhii, installedIdOf(where.organism, where.ws, id)))?.cost_confirmation);
-  if (!guard.ok) return refuse(400, guard.code, guard.message, { errors: [guard.message], cost: guard.cost });
-
-  let version = rec.latest?.version ?? 0;
-  if (rec.draft) {
-    const pub = await publishWorkspaceOp(deps, opsCaller(who, config), { organismId: where.organism, ws: where.ws, namespace: TEAM_WF_NAMESPACE, id, viaWorkflows: true });
-    if (!pub.ok) return refuse(pub.status, pub.code, pub.message, pub.details);
-    rec = await readTeamRecord(storage, where, id);
-    version = rec.latest?.version ?? pub.data.version;
-    await clearTeamDraft(storage, config.nodeId, where.organism, where.ws, id);
-  }
-  if (!rec.latest) return refuse(409, 'NOT_PUBLISHED', `The workflow "${id}" has no published version.`);
-
+  const changed = draftRefusal(rec, id, expect);
+  if (changed) return changed;
   const installedId = installedIdOf(where.organism, where.ws, id);
-  // The owner the version names, or the member who publishes it (validateWorkflow checked a named one).
-  const scope: WorkflowScope = { organism: where.organism, ws: where.ws, id, version, publishedBy: who.ownerGhii, owner: candidate.input.owner ?? who.owner };
-  const prior = await readTeamEntry(storage, config.nodeId, where.organism, where.ws, id);
   const own = await getWorkflow(storage, who.ownerGhii, installedId);
   if (own && !own.scope) {
     return refuse(409, 'ID_TAKEN', `You hold a personal workflow with the id "${installedId}", which this workspace workflow installs under. Rename or delete that one.`);
   }
-  const saved = await saveWorkflow(storage, config, who.ownerGhii, who.owner, installedId, candidate.input, who.principal, caller, { scope, mayRun: mayRunIn(deps, who), mayRead: readsWorkspace(deps, who) });
+  // Every check of the save, before the version is published, so a refused definition does not become the
+  // workspace's published record.
+  const candidate = inputOf((rec.draft ?? rec.latest)!.value);
+  if ('errors' in candidate) return refuse(400, 'INVALID_INPUT', candidate.errors.join('; '), { errors: candidate.errors });
+  // The owner the version names, or the member who publishes it (validateWorkflow checks a named one).
+  const scopeAt = (version: number): WorkflowScope => ({ organism: where.organism, ws: where.ws, id, version, publishedBy: who.ownerGhii, owner: candidate.input.owner ?? who.owner });
+  const prepared = await prepareWorkflowSave(storage, config, who.ownerGhii, who.owner, installedId, candidate.input, caller,
+    { scope: scopeAt(rec.latest?.version ?? 0), mayRun: mayRunIn(deps, who), mayRead: readsWorkspace(deps, who) });
+  if (!prepared.ok) return refusalOfSave(prepared);
+  let prior = await readTeamEntry(storage, config.nodeId, where.organism, where.ws, id);
+
+  let version = rec.latest?.version ?? 0;
+  if (rec.draft) {
+    const pub = await publishWorkspaceOp(deps, opsCaller(who, config), {
+      organismId: where.organism, ws: where.ws, namespace: TEAM_WF_NAMESPACE, id, viaWorkflows: true, expectDraft: draftBindingOfRecord(rec.draft),
+    });
+    if (!pub.ok) return refuse(pub.status, pub.code, pub.message, pub.details);
+    rec = await readTeamRecord(storage, where, id);
+    // The published record's version this publish made. Not what the record says now, which can be a later publish's.
+    if (!pub.data.skipped) version += 1;
+    await clearTeamDraft(storage, config.nodeId, where.organism, where.ws, id);
+  }
+  if (!rec.latest) return refuse(409, 'NOT_PUBLISHED', `The workflow "${id}" has no published version.`);
+  const scope = scopeAt(version);
+
+  // The consents given before this version are held against the version they were given for.
+  await completeOldConsents(deps, where, id, prior ? await getWorkflow(storage, prior.holderGhii, prior.installedId) : null, candidate.input);
+  // The copy under the caller, on the version of the record read: another publish of the same person, or one that
+  // took the workflow over and removed this copy, may have written it meanwhile.
+  let at: PreparedSave = prepared;
+  let saved: SaveResult = { ok: false };
+  for (let i = 0; i < INSTALL_ATTEMPTS; i++) {
+    saved = await writePreparedSave(storage, who.ownerGhii, installedId, at, who.principal, caller, { scope, expectedVersion: at.existing?.version ?? 0 });
+    if (!saved.conflict) break;
+    at = { ...at, existing: await storage.getMemory(who.ownerGhii, defKey(installedId)) };
+    if (((at.existing?.value as WorkflowDef | undefined)?.scope?.version ?? 0) > version) break;
+  }
   if (!saved.ok || !saved.def) {
-    if (saved.denied) return refuse(403, 'SCOPE_DENIED', saved.denied.message, { needed: saved.denied.needed });
-    if (saved.refusal) return refuse(saved.refusal.status, saved.refusal.code, saved.refusal.message, saved.refusal.details);
-    return refuse(400, 'INVALID_INPUT', (saved.errors ?? []).join('; '), { errors: saved.errors ?? [] });
+    return saved.conflict ? installedByOther(id, version, await readTeamEntry(storage, config.nodeId, where.organism, where.ws, id)) : refusalOfSave(saved);
+  }
+  const entry = { holderGhii: who.ownerGhii, installedId, version, at: new Date().toISOString() };
+  for (let i = 0; i < INSTALL_ATTEMPTS; i++) {
+    const claimed = await claimTeamEntry(storage, config.nodeId, where.organism, where.ws, id, entry, prior);
+    if (claimed.ok) break;
+    const { current } = claimed;
+    // The same version under the same member: this person pressed twice, and it is installed.
+    if (current?.holderGhii === who.ownerGhii && current.version === version) break;
+    if (!current || current.version >= version || i === INSTALL_ATTEMPTS - 1) {
+      if (current?.holderGhii !== who.ownerGhii) await dropInstalledCopy(deps, who.ownerGhii, installedId, version, hooks.beforeMove);
+      return installedByOther(id, version, current);
+    }
+    prior = current;
   }
   // A new holder: the earlier member's installed copy stops running. Its runs stay in that
-  // member's keyspace until they are folded, and their rows stay in the workspace.
+  // member's keyspace until they are folded, and their rows stay in the workspace; the entry
+  // keeps that member's name (team-registry.ts `earlier`).
   let movedFrom: string | undefined;
   if (prior && prior.holderGhii !== who.ownerGhii) {
     movedFrom = prior.holderGhii;
-    try {
-      await hooks.beforeMove?.(prior.installedId, prior.holderGhii);
-      await deleteWorkflow(storage, prior.holderGhii, prior.installedId);
-    } catch (err) {
-      logger.warn(`workspace workflow "${id}": the copy installed under ${localAccountName(prior.holderGhii)} was not removed`, { error: String(err) });
-    }
+    await dropInstalledCopy(deps, prior.holderGhii, prior.installedId, version, hooks.beforeMove);
+    await endRunsOfGoneHolder(deps, prior, scope);
   }
-  const entry: TeamEntry = { holderGhii: who.ownerGhii, installedId, version, at: new Date().toISOString() };
-  await setTeamEntry(storage, config.nodeId, where.organism, where.ws, id, entry);
   // Each agent step and ai step is the named member's to allow. The member who publishes allows
   // their own steps by publishing; every other member is asked, once per version of the step.
   const consents: TeamInstall['consents'] = [];
@@ -328,15 +414,15 @@ export async function publishTeamWorkflow(
     const owner = step.by?.owner;
     if (!owner || !doerNeedsConsent(step)) continue;
     if (owner === who.owner) {
-      await allowStepDirect(deps, owner, scope, step);
+      await allowStepDirect(deps, owner, saved.def, scope, step);
       consents.push({ step: step.id, owner, state: 'allowed' });
     } else {
       const asked = await requestStepConsent(deps, saved.def, step, requesterOf(deps, who), who.owner);
       consents.push({ step: step.id, owner, state: asked.state, ...(asked.requestId ? { request_id: asked.requestId } : {}) });
     }
   }
-  await hooks.afterInstall(saved.def, who.ownerGhii);
-  return { ok: true, data: { id, version, installedId, holderGhii: who.ownerGhii, def: saved.def, consents, ...(movedFrom ? { movedFrom } : {}) } };
+  const warnings = [...(saved.warnings ?? []), ...(await hooks.afterInstall(saved.def, who.ownerGhii, saved.version) ?? [])];
+  return { ok: true, data: { id, version, installedId, holderGhii: who.ownerGhii, def: saved.def, consents, ...(movedFrom ? { movedFrom } : {}), ...(warnings.length ? { warnings } : {}) } };
 }
 
 export interface StepDoerView {
@@ -375,7 +461,7 @@ export async function stepDoersOf(deps: TeamDeps, def: WorkflowDef): Promise<Ste
       ...(kind === 'agent' && typeof step.agent === 'string' ? { agent: step.agent } : {}),
     };
     if (owner && kind !== 'question') {
-      const { state, consent } = await stepConsentOf(deps.storage, deps.config.nodeId, scope, step);
+      const { state, consent } = await stepConsentOf(deps.storage, deps.config.nodeId, def, step);
       view.consent = state;
       if (state === 'allowed' && consent?.allowedAt) view.allowed_at = consent.allowedAt;
       if (consent?.expires) view.expires = consent.expires;
@@ -392,7 +478,8 @@ export interface TeamWorkflowView {
   id: string;
   /** The installed definition, which is what runs; null when nothing is published yet. */
   def: WorkflowDef | null;
-  installed: { version: number; holder: string; at: string } | null;
+  /** `stopped` when the member who holds it no longer reads the workspace: it starts no run until a manager publishes it again (team-holder.ts). */
+  installed: { version: number; holder: string; at: string; stopped?: true } | null;
   /** The owner the installed version names (an account name); null when nothing is installed. */
   owner: string | null;
   /** A draft that differs from the installed version, with who wrote it. */
@@ -401,7 +488,19 @@ export interface TeamWorkflowView {
   published_version: number | null;
 }
 
-async function viewOf(deps: TeamDeps, where: TeamWhere, id: string, rec: { latest: MemoryRecord | null; draft: MemoryRecord | null }, entry: TeamEntry | null): Promise<TeamWorkflowView> {
+/** Whether a holder still reads the workspace; a list asks once for each holder. */
+type HolderReads = (holderGhii: string) => Promise<boolean>;
+const holderReadsOnce = (deps: TeamDeps, where: TeamWhere): HolderReads => {
+  const known = new Map<string, Promise<boolean>>();
+  return (holderGhii) => {
+    if (!known.has(holderGhii)) known.set(holderGhii, holderReads(deps, holderGhii, where));
+    return known.get(holderGhii)!;
+  };
+};
+
+async function viewOf(
+  deps: TeamDeps, id: string, rec: { latest: MemoryRecord | null; draft: MemoryRecord | null }, entry: TeamEntry | null, reads: HolderReads,
+): Promise<TeamWorkflowView> {
   const def = entry ? await getWorkflow(deps.storage, entry.holderGhii, entry.installedId) : null;
   let draft: TeamWorkflowView['draft'] = null;
   if (rec.draft) {
@@ -414,7 +513,9 @@ async function viewOf(deps: TeamDeps, where: TeamWhere, id: string, rec: { lates
   return {
     id,
     def: def ? shownDef(def) : null,
-    installed: entry && def ? { version: entry.version, holder: localAccountName(entry.holderGhii), at: entry.at } : null,
+    installed: entry && def ? {
+      version: entry.version, holder: localAccountName(entry.holderGhii), at: entry.at, ...(await reads(entry.holderGhii) ? {} : { stopped: true as const }),
+    } : null,
     owner: entry ? ownerOfDef(def) : null,
     draft,
     published_version: rec.latest && (!entry || rec.latest.version > entry.version) ? rec.latest.version : null,
@@ -425,7 +526,7 @@ export async function readTeamWorkflow(deps: TeamDeps, where: TeamWhere, id: str
   const rec = await readTeamRecord(deps.storage, where, id);
   const entry = await readTeamEntry(deps.storage, deps.config.nodeId, where.organism, where.ws, id);
   if (!rec.latest && !rec.draft && !entry) return null;
-  return viewOf(deps, where, id, rec, entry);
+  return viewOf(deps, id, rec, entry, holderReadsOnce(deps, where));
 }
 
 /** Every workflow of a workspace: the installed ones with their last run, and the drafts not yet published. */
@@ -441,15 +542,16 @@ export async function listTeamWorkflows(deps: TeamDeps, where: TeamWhere): Promi
     const copy = rest.slice(dot + 1);
     if (copy !== 'latest' && copy !== 'draft') continue;
     const cur = recs.get(id) ?? { latest: null, draft: null };
-    cur[copy] = newest(cur[copy], r);
+    cur[copy] = fresherRec(cur[copy], r);
     recs.set(id, cur);
   }
   const entries = new Map((await listTeamEntries(deps.storage, deps.config.nodeId, where.organism, where.ws)).map(e => [e.id, e]));
   const ids = [...new Set([...recs.keys(), ...entries.keys()])].sort();
   const out: Array<TeamWorkflowView & { lastRun: unknown }> = [];
+  const reads = holderReadsOnce(deps, where);
   for (const id of ids) {
     const entry = entries.get(id) ?? null;
-    const view = await viewOf(deps, where, id, recs.get(id) ?? { latest: null, draft: null }, entry);
+    const view = await viewOf(deps, id, recs.get(id) ?? { latest: null, draft: null }, entry, reads);
     const runs = entry && view.def ? await listRuns(deps.storage, entry.holderGhii, entry.installedId, { asOwner: false }) : [];
     const last = runs[0];
     out.push({
@@ -472,7 +574,7 @@ export async function listTeamWorkflows(deps: TeamDeps, where: TeamWhere): Promi
  */
 export async function deleteTeamWorkflow(
   deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string,
-  opts: { withRuns?: boolean; beforeRemove?: (installedId: string, holderGhii: string) => Promise<void> } = {},
+  opts: { withRuns?: boolean; beforeRemove?: (installedId: string, holderGhii: string, name: string) => Promise<void> } = {},
 ): Promise<TeamResult<{ id: string; deleted: true }>> {
   const stood = await teamStanding(deps, who, where); if (!stood.ok) return stood;
   if (!stood.standing.manager) return refuse(403, 'MANAGER_REQUIRED', 'A workspace workflow is deleted by a manager of its workspace.');
@@ -481,7 +583,7 @@ export async function deleteTeamWorkflow(
   const entry = await readTeamEntry(storage, config.nodeId, where.organism, where.ws, id);
   if (!rec.latest && !rec.draft && !entry) return refuse(404, 'NOT_FOUND', `This workspace has no workflow "${id}".`);
   if (entry) {
-    await opts.beforeRemove?.(entry.installedId, entry.holderGhii);
+    await opts.beforeRemove?.(entry.installedId, entry.holderGhii, id);
     await deleteWorkflow(storage, entry.holderGhii, entry.installedId, { withRuns: opts.withRuns });
     await removeTeamEntry(storage, config.nodeId, where.organism, where.ws, id);
   }

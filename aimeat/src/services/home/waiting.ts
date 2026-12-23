@@ -32,6 +32,8 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-23 — The workflow questions source hands the node's config on, for the workspace read rule (security
+ *     review portion 40, F-c0afb3d73c).
  *   2026-12-23 — Kind `learned_rule`: a rule an AI proposed, or one in force to look at again
  *     (services/learned-rules/view.ts).
  *   2026-12-23 — Kind `matter`: a shared matter that needs the person (services/matters/view.ts).
@@ -517,7 +519,7 @@ const workflowInputs: WaitingSource = {
     kind: 'workflow_input',
     readable: c => c.has('workflow:read'),
     async read(deps, caller) {
-        const pending = await pendingHumanInputs(deps.storage, deps.config.nodeId, caller.ownerGhii, HUMAN_TIMEOUT_MIN_DEFAULT);
+        const pending = await pendingHumanInputs(deps.storage, deps.config.nodeId, caller.ownerGhii, HUMAN_TIMEOUT_MIN_DEFAULT, deps.config);
         return pending.map(p => {
             const q = (p.question ?? {}) as { prompt?: unknown };
             return {

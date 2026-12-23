@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-23 -- Add e2e-schedule-edit-checks.ts: an edit of a schedule is checked as a new one is.
  *   2026-12-23 -- Add e2e-workflow-authority.ts: whose permission `fresh` takes, and what a review answer marks.
  *   2026-12-23 -- Add e2e-provenance-statement-rights.ts: who may state how content was made, and who reads it.
  *   2026-12-22 -- Add e2e-ai-use-reach.ts: what ai:use alone lets an app and an agent read and replace.
@@ -1779,6 +1780,9 @@ const ALL_SUITES = [
     // A sibling's new instruction to another agent's ai schedule waits for the owner's one press when the
     // schedule reads with more reach than the editor has (secaudit2026oct26). In-process node on block 31900.
     'test/e2e-schedule-sibling-instruction.ts',
+    // An edit of a schedule is read and checked as a new one is, for its owner, an agent over MCP and the operator
+    // (security review portion 40).
+    'test/e2e-schedule-edit-checks.ts',
     // A group message attachment is delivered as the version that was sent or not at all (secaudit
     // 2026-10 wave 3, v82). In-process node on block 31800.
     'test/e2e-group-attachment-version.ts',
@@ -2922,6 +2926,12 @@ const ALL_SUITES = [
     'test/e2e-workflows-team.ts',
     // A workspace workflow and the organism's groups over the node MCP, each read back by the member who needs it.
     'test/e2e-workflows-team-mcp.ts',
+    // The member who published a workspace workflow leaves: their copy runs and shows nothing, a manager
+    // publishes again; a publish names the draft it read; a question goes to those who read the workspace.
+    'test/e2e-workflows-team-holder.ts',
+    // The record a question is about, a paused timer after a save, the activity rows of an agent's MCP calls,
+    // and a sub-workflow of a workspace the saver does not read.
+    'test/e2e-workflows-save-rights.ts',
     // The workflow tools over the node MCP answer as their REST routes do; a read-only agent changes nothing.
     'test/e2e-workflows-mcp-tools.ts',
     // Owns its node on 28521 and boots one database three times: a run is a row of the run table and

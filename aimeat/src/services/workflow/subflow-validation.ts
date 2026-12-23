@@ -29,6 +29,9 @@
  *   stepRepeats · treeOf · SubflowSaveView · checkSubflowsAtSave
  * @usage const sub = await checkSubflowsAtSave({ storage, config, validate }, { at, id, input, resolved, prior, caller });
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- The caller's read rule is asked before a sub-workflow is looked up at every level of the tree, not
+ *     only for the steps of the workflow being saved. One in a workspace the caller does not read is a line of `tree.unread`
+ *     that names the step (F-bebf4c3985, security review portion 40).
  *   v1.3.0 -- 2026-12-23 -- The note of a first call with no upper bound is given for a function step and for a role
  *     with a model that has none; both were judged by the holder's chat model. The rule is firstCallUnbounded in
  *     cost-estimate.ts, which the price of a workflow asks too (security review portion 39).
@@ -163,12 +166,30 @@ function ownInfo(def: Pick<WorkflowDef, 'steps' | 'loops'>, resolved: ResolvedSt
   return { paid: paid.length > 0, repeatedPaid: paidRepetitions(def, paid).length > 0, paidCalls: maxPaidCalls(paid), agentTasks, size, steps: paid };
 }
 
+/** What one walk of a tree carries along. */
+interface TreeWalk {
+  /** The sub-workflow steps the walk may still read. */
+  steps: number;
+  priced?: { chatModel?: string };
+  /** Whether the caller reads a workspace, asked before a sub-workflow there is looked up. */
+  reads: (where: TeamWhere) => Promise<boolean>;
+  /** One line per step whose sub-workflow is in a workspace the caller does not read. */
+  unread: Set<string>;
+}
+
+/**
+ * The line of a step whose sub-workflow is in a workspace the caller does not read. It is the same whatever
+ * that workspace holds, so it does not tell whether the sub-workflow exists (F-bebf4c3985).
+ */
+const unreadLine = (step: string, of?: string): string =>
+  `step "${step}"${of ? ` of "${of}"` : ''} runs a workflow of a workspace you do not read: it is not checked here, and its cost and tasks are not counted`;
+
 /**
  * Walk the tree under `def` over the bound versions: refuse a workflow that appears twice on a path and a path
  * deeper than SUBFLOW_MAX_DEPTH, and add up what the tree may do. `path` holds the names from the top down to `def`.
  */
 async function treeOf(
-  deps: SubflowDeps, at: ParentAt, def: Pick<WorkflowDef, 'steps' | 'loops'>, path: string[], budget: { steps: number; priced?: { chatModel?: string } }, errors: string[],
+  deps: SubflowDeps, at: ParentAt, def: Pick<WorkflowDef, 'steps' | 'loops'>, path: string[], budget: TreeWalk, errors: string[],
   resolved: ResolvedStepSignals[] = [],
 ): Promise<TreeInfo> {
   const { steps: paid, ...own } = ownInfo(def, resolved);
@@ -178,6 +199,12 @@ async function treeOf(
     const a = childOf(s);
     if (!a) continue;
     if (--budget.steps < 0) { if (budget.steps === -1) errors.push(`the sub-workflows hold more than ${TREE_MAX_STEPS} sub-workflow steps together; a tree that large is not checked`); return info; }
+    // Another organism is refused by findChild before it reads anything there.
+    if (at.where && (!a.organism || a.organism === at.where.organism) && !(await budget.reads({ organism: at.where.organism, ws: a.ws ?? at.where.ws }))) {
+      budget.unread.add(unreadLine(s.id, path.length > 1 ? shown(path[path.length - 1]!) : undefined));
+      info.size += stepRepeats(def, s);
+      continue;
+    }
     const found = await findChild(deps, at, s.id, a);
     if (!found.ok) { if (path.length > 1) errors.push(`in "${shown(path[path.length - 1]!)}": ${found.message}`); continue; }
     const t = found.target;
@@ -224,7 +251,11 @@ export interface SubflowSaveView {
   cost: { paid: boolean; paid_in_repetition: boolean; max_paid_calls: number; max_agent_tasks: number; worst_case_usd: number | null; runs_per_run: number };
 }
 
-export interface SubflowTreeView { max_paid_calls: number; max_agent_tasks: number; worst_case_usd: number | null; paid: boolean; note?: string }
+export interface SubflowTreeView {
+  max_paid_calls: number; max_agent_tasks: number; worst_case_usd: number | null; paid: boolean; note?: string;
+  /** The steps whose sub-workflow is in a workspace the caller does not read, one line each: nothing of it is in the numbers. */
+  unread?: string[];
+}
 
 export interface SubflowSaveArgs {
   at: ParentAt;
@@ -239,6 +270,8 @@ export interface SubflowSaveArgs {
   caller?: WorkflowCaller;
   /** A workspace child: the workspace rule a manual run there asks of the saver (team-store.ts). */
   mayRun?: (where: TeamWhere) => Promise<SubflowRefusal | null>;
+  /** Whether the caller reads a workspace, asked for every level of the tree before a sub-workflow there is looked up. Absent: `mayRun` answers. */
+  mayRead?: (where: TeamWhere) => Promise<boolean>;
   /** The contract change breaks nothing the save refuses: accept_contract_change. */
   acceptBreaks?: boolean;
 }
@@ -261,6 +294,17 @@ export async function checkSubflowsAtSave(deps: SubflowDeps, args: SubflowSaveAr
   const views: SubflowSaveView[] = [];
   const bound = new Map<string, number>();
   const contractChanges: SubflowSaveView[] = [];
+  const unread = new Set<string>();
+  const asked = new Map<string, Promise<boolean>>();
+  const reads = (where: TeamWhere): Promise<boolean> => {
+    const key = `${where.organism}/${where.ws}`;
+    let answer = asked.get(key);
+    if (!answer) {
+      answer = args.mayRead ? args.mayRead(where) : args.mayRun ? args.mayRun(where).then(denied => !denied) : Promise.resolve(false);
+      asked.set(key, answer);
+    }
+    return answer;
+  };
   for (const s of input.steps as WorkflowStep[]) {
     const a = childOf(s);
     if (!a) continue;
@@ -272,6 +316,8 @@ export async function checkSubflowsAtSave(deps: SubflowDeps, args: SubflowSaveAr
       if (!args.mayRun) return refuse(403, 'ACCESS_DENIED', `step "${s.id}": the workspace rule for running workflows of "${ws}" could not be asked`);
       const denied = await args.mayRun({ organism: at.where.organism, ws });
       if (denied) return refuse(denied.status, denied.code, `step "${s.id}" runs a workflow of workspace "${ws}", where you may not run workflows: ${denied.message}`, denied.details);
+      // A preflight asks no right to run, so what it answers of the child is asked here.
+      if (!(await reads({ organism: at.where.organism, ws }))) { unread.add(unreadLine(s.id)); continue; }
     }
     const found = await findChild(deps, at, s.id, a);
     if (!found.ok) return found;
@@ -336,7 +382,7 @@ export async function checkSubflowsAtSave(deps: SubflowDeps, args: SubflowSaveAr
   const errors: string[] = [];
   const top = nameOf(at, args.id);
   const chatModel = await ownerChatModel(deps.storage, deps.config, at.holderGhii);
-  const tree = await treeOf(deps, at, bindings as WorkflowDef, [top], { steps: TREE_MAX_STEPS, priced: chatModel ? { chatModel } : {} }, errors, args.resolved);
+  const tree = await treeOf(deps, at, bindings as WorkflowDef, [top], { steps: TREE_MAX_STEPS, priced: chatModel ? { chatModel } : {}, reads, unread }, errors, args.resolved);
   // One run of the whole tree is bounded, as one definition's fan-outs are (security review of L5, finding 1).
   if (tree.size > SUBFLOW_TREE_MAX) {
     errors.push(`one run of this workflow and its sub-workflows may make ${tree.size} child runs and step dispatches, more than ${SUBFLOW_TREE_MAX}; `
@@ -351,7 +397,7 @@ export async function checkSubflowsAtSave(deps: SubflowDeps, args: SubflowSaveAr
     const child = await childDefAt(deps, found.target, v.version);
     if (!child) continue;
     const childAt: ParentAt = { holderGhii: found.target.holderGhii, ...(found.target.ws ? { where: { organism: found.target.organism!, ws: found.target.ws } } : {}) };
-    const sub = await treeOf(deps, childAt, child, [top, nameOf(childAt, v.workflow)], { steps: TREE_MAX_STEPS }, []);
+    const sub = await treeOf(deps, childAt, child, [top, nameOf(childAt, v.workflow)], { steps: TREE_MAX_STEPS, reads, unread }, []);
     v.cost = { ...v.cost, paid: sub.paid, paid_in_repetition: sub.repeatedPaid, max_paid_calls: sub.paidCalls, max_agent_tasks: sub.agentTasks };
   }
   // A child that pays inside a repetition, or a paid child this workflow repeats, makes this workflow a paid repetition.
@@ -369,5 +415,6 @@ export async function checkSubflowsAtSave(deps: SubflowDeps, args: SubflowSaveAr
     max_paid_calls: tree.paidCalls, max_agent_tasks: tree.agentTasks, worst_case_usd: tree.paid ? worst : 0, paid: tree.paid,
     // A model with no price: its first call cannot be held at an upper bound, so it goes alone (call-bound.ts).
     ...(tree.paid && tree.unpriced ? { note: NO_PRICE_NOTE } : {}),
+    ...(unread.size ? { unread: [...unread] } : {}),
   } };
 }

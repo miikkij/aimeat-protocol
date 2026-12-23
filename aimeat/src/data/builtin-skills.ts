@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-23 -- diagnose-a-workflow: the waiting reasons not-reader and holder-left (security review portion 40).
  *   2026-12-23 -- diagnose-a-workflow: the failure code KEY_NOT_BUILT, and a run log whose end is gone (security review portion 39).
  *   2026-12-22 -- diagnose-a-workflow: `key-held` among the reasons a provider was left out of an ai step;
  *     a refused key of the node is tried again after a wait (security review portion 31).
@@ -983,11 +984,15 @@ metadata:
    \`waitingDoer.reason\` says why: \`not-allowed\` (the member has not allowed their agent or AI
    account for this step yet), \`declined\`, \`withdrawn\`, \`expired\` (the consent ran out),
    \`changed\` (a new published version changed what the step does in the member's name, so the
-   member is asked again), \`not-member\` (the member left the organism), \`nobody\` (nobody holds the
+   member is asked again), \`not-member\` (the member left the organism), \`not-reader\` (the member a
+   question names may not read the workspace), \`nobody\` (nobody holds the
    role a question names) or \`group-empty\` (no member of the group is an active member who reads the
    workspace). The workflow's owner is told once per reason. The fix is the member's consent
    (\`aimeat_workflow_consents\` and \`aimeat_workflow_consent_set\`, by that member's own AI) or a new
-   version that gives the step to someone else, never a new run.
+   version that gives the step to someone else, never a new run. \`holder-left\` is the whole
+   workflow: the member who published it no longer reads the workspace, so it starts no run
+   (\`installed.stopped\` in \`aimeat_workflow_get\`; a start answers HOLDER_LEFT) until a manager of
+   the workspace publishes it again with \`aimeat_workflow_publish\`.
 13. **What the members of a workspace read of a run:** each run of a workspace workflow is a row in
    the workspace's row space \`workflow-run\` (row id = run id), and \`events\` on the run holds its
    event lines, oldest first: \`run-started\`, \`step-started\`, \`asked\`, \`escalated\`, \`answered\`,

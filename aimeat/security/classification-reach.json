@@ -4009,13 +4009,19 @@
       },
       "why": "Reviewed 2026-10-21 (secaudit 2026-10, restore round), the node's own read: the once-only list of kept app extension schedules under the node's system identity, read at a fire to decide whether the schedule still runs. Nothing read is returned to anyone."
     },
+    "src/services/schedule/forget.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 40, C7), the node's own read: the keys of the hold records under system@<node> (schedules.instruction-hold.<id>), listed at start to remove the ones whose schedule is gone. Nothing read is returned to anyone."
+    },
     "src/services/schedule/instruction-hold.ts": {
       "reads": {
         "getMemory": 2
       },
       "why": "Reviewed 2026-10-27 (secaudit2026oct26, sibling schedule edit), the node's own read: the hold record a held schedule instruction keeps under system@<node> (schedules.instruction-hold.<id>), written only by this file. No content anybody classified."
     },
-    "src/services/schedule/write.ts": {
+    "src/services/schedule/kind-input.ts": {
       "reads": {
         "getStorageFile": 1
       },

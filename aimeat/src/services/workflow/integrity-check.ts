@@ -10,6 +10,7 @@
  * @structure checkWorkflow
  * @usage const report = await checkWorkflow({ storage, config }, holderGhii, ownerName, id, { mayRead });
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- One check reads each agent's offers once (store.ts validatorOf; F-413964c26b, security review portion 40).
  *   v1.1.0 -- 2026-12-09 -- `mayRead` is required, so no caller walks a workspace it was not asked about (security review
  *     of L6, finding 1).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L6).
@@ -17,7 +18,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDef } from '../../models/workflow-schemas.js';
-import { getWorkflow, validateWorkflow, type ValidationResult } from './store.js';
+import { getWorkflow, validateWorkflow, validatorOf, type ValidationResult } from './store.js';
 import { workflowIntegrity, type IntegrityReport, type MayRead } from './integrity-graph.js';
 
 /**
@@ -34,7 +35,7 @@ export async function checkWorkflow(
   const v = opts.validated ?? await validateWorkflow(deps.storage, deps.config, ownerName, def, def.scope);
   const where = def.scope ? { organism: def.scope.organism, ws: def.scope.ws } : undefined;
   return workflowIntegrity(
-    { ...deps, validate: (n, d, w) => validateWorkflow(deps.storage, deps.config, n, d, w) },
+    { ...deps, validate: validatorOf(deps.storage, deps.config) },
     { holderGhii, ...(where ? { where } : {}) }, def.scope?.id ?? id, def,
     v.ok && v.resolved ? v.resolved : null,
     { mayRead: opts.mayRead, ...(v.ok ? {} : { errors: v.errors }) },

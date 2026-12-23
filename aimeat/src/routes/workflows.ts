@@ -32,6 +32,10 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-23 — Security review portion 40: a request without a workspace on an installed copy asks that its holder
+ *     still reads the workspace (team.personal; F-37fd79ebfb); pending-inputs gives the record a question is about to
+ *     a caller who may read it (about-read.ts; F-2c7b8f8bad). What follows a save, a delete and a start moved to
+ *     services/workflow/after-save.ts, which the MCP tools call too (C6).
  *   2026-12-23 — The run log is served by the reader's classification labels, as the run is (security review portion
  *     39, coherence C4).
  *   2026-12-23 — run-as-owner starts the definition that was compared (trigger-authority.ts; security review
@@ -114,19 +118,18 @@ import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireScope, requireOwnerPrincipal, requireLocalSession } from '../auth/middleware.js';
 import { denyScope403 } from '../auth/deny.js';
 import type { WorkflowCaller } from '../services/workflow/step-authority.js';
-import { runRefusedAsOwner, clearRefusal } from '../services/workflow/trigger-authority.js';
+import { runRefusedAsOwner } from '../services/workflow/trigger-authority.js';
 import { resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
 import { callerOf as callerContextOf } from '../middleware/caller.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
 import { readerFor } from '../services/classification/reader.js';
-import { recordAccountEvent } from '../services/account/events.js';
 import { emitChange } from '../services/event-bus.js';
 import {
   getWorkflow, listWorkflows, saveWorkflow, deleteWorkflow,
   listRuns, getRun, validateWorkflow,
 } from '../services/workflow/store.js';
 import { buildBlueprint } from '../services/workflow/blueprint.js';
-import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
+import { afterWorkflowSave, afterWorkflowDelete, noteRunStarted } from '../services/workflow/after-save.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
@@ -137,7 +140,8 @@ import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import { WorkflowHumanAnswerSchema, WorkflowStepConsentSchema } from '../models/workflow-schemas.js';
 import { validateBody } from '../models/schemas.js';
 import { teamWorkflowRoutes, teamTargetOf } from './workflows/team.js';
-import { resolveTeamKey } from '../services/workflow/team-data.js';
+import { readAboutRecord } from '../services/workflow/about-read.js';
+import { usableDefs } from '../services/workflow/team-holder.js';
 import { presentMemory } from '../services/classification/present-memory.js';
 import { readRunLog } from '../services/workflow/run-log-export.js';
 import { compareSubflowStep, forkWorkflow } from '../services/workflow/subflow-ops.js';
@@ -149,18 +153,6 @@ const ABOUT_MAX_CHARS = 8000;
 /** What the "Run as me" door says to anything that is not the account holder in person. */
 const RUN_AS_OWNER = 'This starts a workflow once on the account holder\'s own authority, so only they can press it. '
   + 'An agent starts a run on its own permissions with POST /v1/workflows/{id}/run.';
-
-/** A workflow's own name for a feed row. `title` is localised; the row wants one string, and the id
- *  is a better fallback than an empty label. */
-function workflowTitle(def: { title?: unknown } | undefined, fallback: string): string {
-  const t = def?.title;
-  if (typeof t === 'string' && t) return t;
-  if (t && typeof t === 'object') {
-    const first = Object.values(t as Record<string, unknown>).find(v => typeof v === 'string' && v);
-    if (typeof first === 'string') return first;
-  }
-  return fallback;
-}
 
 export function workflowsRouter(config: AimeatConfig, storage: Storage, scheduler: Scheduler, engine: WorkflowEngine): Router {
   const router = Router();
@@ -204,7 +196,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     // The installed copy of a workspace workflow is held in its publisher's keyspace and belongs to
     // its workspace's list, where every member sees it. The person's own list leaves it out unless
     // asked (`include=installed`).
-    const defs = (await listWorkflows(storage, owner)).filter(d => !d.scope || include.includes('installed'));
+    const defs = await usableDefs({ storage, config }, owner, (await listWorkflows(storage, owner)).filter(d => !d.scope || include.includes('installed')));
     if (include.includes('health')) {
       const workflows = await Promise.all(defs.map(async (def) => {
         const runs = (await listRuns(storage, owner, def.id)).slice(0, 20);
@@ -222,13 +214,15 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   router.get('/v1/workflows/pending-inputs', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     const owner = ownerGhiiOf(req);
     // services/workflow/lifecycle.ts — aimeat_workflow_pending_inputs walks the same runs.
-    const inputs = await pendingHumanInputs(storage, config.nodeId, owner, HUMAN_TIMEOUT_MIN_DEFAULT);
+    const inputs = await pendingHumanInputs(storage, config.nodeId, owner, HUMAN_TIMEOUT_MIN_DEFAULT, config);
     // The record a question is about goes with the question, so the person decides on what they
     // see and not on a key: shown as this caller is shown any record, and left out when it is large.
+    // A caller that may not read the record gets the key alone (about-read.ts), as on MCP.
     const reader = readerFor({ storage, config }, req.auth);
+    const who = callerContextOf(req, config.nodeId, storage);
     const withAbout = await Promise.all(inputs.map(async (input) => {
       if (!input.aboutKey) return input;
-      const stored = input.organism ? await resolveTeamKey(storage, input.aboutKey) : await storage.getMemory(owner, input.aboutKey);
+      const stored = await readAboutRecord({ storage, config }, who, input);
       const shown = stored ? await presentMemory(reader, stored) : null;
       if (!shown) return input;
       const small = JSON.stringify(shown.value ?? null).length <= ABOUT_MAX_CHARS;
@@ -262,6 +256,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const where = team.whereOf(req);
     if (where === 'invalid') { team.invalidWhere(res); return; }
     if (where) { await team.get(req, res, where); return; }
+    if (!(await team.personal(req, res))) return;
     const id = idOf(req);
     const stored = await readWorkflow(storage, ownerGhiiOf(req), id);
     if (!stored) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
@@ -276,7 +271,6 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // so a restored version is held to every check a save is and takes effect the same way.
   const saveAndAnswer = async (req: Request, res: Response, id: string, body: unknown, expectedVersion: number | undefined, restoredFrom?: number): Promise<void> => {
     const createdBy = resolveIdentity(req.auth!, config.nodeId);
-    const existed = !!(await getWorkflow(storage, ownerGhiiOf(req), id));
     const result = await saveWorkflow(storage, config, ownerGhiiOf(req), req.auth!.owner, id, body, createdBy, callerOf(req), { expectedVersion });
     if (result.denied) {
       denyScope403(req, res, result.denied.needed, result.denied.message);
@@ -300,29 +294,15 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       res.status(400).json(error(config.nodeId, 'WORKFLOW_INVALID', 'This workflow has something wrong in it and was not saved. The details below say which step.', undefined, { errors: result.errors }));
       return;
     }
-    await syncWorkflowTriggers(storage, scheduler, config.nodeId, result.def!, ownerGhiiOf(req), createdBy);
-    // This definition replaces the one an open refusal pinned, so that refusal is over: the next one
-    // is recorded and told anew, and "Run as me" on the old one refuses DEFINITION_CHANGED
-    // (trigger-authority.ts). The MCP save does the same.
-    await clearRefusal(storage, config.nodeId, ownerGhiiOf(req), id);
-    emitChange('workflows');
-    // One route saves both. `existed` is read BEFORE the save, because after it there is no way to
-    // tell a create from an update — and "you created a workflow" said about an edit is a small lie
-    // the person will notice.
-    void recordAccountEvent(storage, {
-      ownerGhii: ownerGhiiOf(req),
-      kind: existed ? 'workflow_updated' : 'workflow_created',
-      actorGaii: createdBy,
-      subject: id,
-      link: `/v1/profile?tab=workflows&id=${encodeURIComponent(id)}`,
-      data: { name: workflowTitle(result.def, id) },
-    }, config);
-    // `warnings`: saved, and something in the body did nothing (costCapMorsels). Beside the definition
-    // rather than instead of it, so a caller reading the saved workflow reads the same shape as before.
+    // The timer or the trigger index, the open refusal, the live event and the activity row, as on every other save.
+    const after = await afterWorkflowSave({ storage, config }, { def: result.def!, version: result.version, holderGhii: ownerGhiiOf(req), by: createdBy }, scheduler);
+    // `warnings`: saved, and something in the body did nothing (costCapMorsels), or the timer stays paused. Beside the
+    // definition rather than instead of it, so a caller reading the saved workflow reads the same shape as before.
+    const warnings = [...(result.warnings ?? []), ...after];
     res.json(success(config.nodeId, {
       ...result.def!, version: result.version,
       ...(restoredFrom !== undefined ? { restored_from: restoredFrom } : {}),
-      ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+      ...(warnings.length ? { warnings } : {}),
       // A paid loop or fan-out: its price; repeated agent steps: the most tasks a run gives (cost-estimate.ts).
       ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
       // Sub-workflow steps: each one's bound version, contract and price, and the whole tree's (subflow-validation.ts).
@@ -409,17 +389,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     }
     const ok = await deleteWorkflow(storage, ownerGhiiOf(req), id, { withRuns });
     if (!ok) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
-    await removeWorkflowTriggers(storage, scheduler, config.nodeId, id, ownerGhiiOf(req));
-    // A workflow saved later under the same id starts with no refusal of its own.
-    await clearRefusal(storage, config.nodeId, ownerGhiiOf(req), id);
-    emitChange('workflows');
-    void recordAccountEvent(storage, {
-      ownerGhii: ownerGhiiOf(req),
-      kind: 'workflow_deleted',
-      actorGaii: resolveIdentity(req.auth!, config.nodeId),
-      subject: id,
-      data: { name: id },
-    }, config);
+    const holderGhii = ownerGhiiOf(req);
+    await afterWorkflowDelete({ storage, config }, { id, holderGhii, deleted: { accountGhii: holderGhii, by: resolveIdentity(req.auth!, config.nodeId), name: id } }, scheduler);
     res.json(success(config.nodeId, { deleted: id, runsDropped: withRuns }));
   });
 
@@ -455,7 +426,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
         return;
       }
       // A paid loop or fan-out with no spending limit does not start (cost-guards.ts refuseUncappedStart).
-      if (result.code) { res.status(400).json(error(config.nodeId, result.code, result.error[0] ?? 'Could not start the run', undefined, { errors: result.error })); return; }
+      // HOLDER_LEFT: the member who published a workspace workflow no longer reads its workspace (team-holder.ts).
+      if (result.code) { res.status(result.code === 'HOLDER_LEFT' ? 409 : 400).json(error(config.nodeId, result.code, result.error[0] ?? 'Could not start the run', undefined, { errors: result.error })); return; }
       res.status(400).json(error(config.nodeId, 'WORKFLOW_RUN_FAILED', 'Could not start the run', undefined, { errors: result.error }));
       return;
     }
@@ -474,15 +446,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       ]));
       return;
     }
-    emitChange('workflows');
-    void recordAccountEvent(storage, {
-      ownerGhii: ownerGhiiOf(req),
-      kind: 'workflow_run_started',
-      actorGaii: resolveIdentity(req.auth!, config.nodeId),
-      subject: result.runId,
-      link: `/v1/profile?tab=workflows&run=${encodeURIComponent(result.runId)}`,
-      data: { name: id, mode },
-    }, config);
+    noteRunStarted({ storage, config }, { holderGhii: ownerGhiiOf(req), workflowId: id, runId: result.runId, mode, by: resolveIdentity(req.auth!, config.nodeId) });
 
     // SIGNALS-ONLY ANSWERS THE QUESTION IT WAS ASKED. The run completes synchronously, so the
     // verdicts exist by the time we reply — and the tool catalog has always described this mode as
@@ -520,6 +484,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   // authority. The owner's door, so an agent cannot use it to step past its own permissions; the
   // refusal keeps the run it led to, so a second press starts nothing (trigger-authority.ts).
   router.post('/v1/workflows/:id/runs/:runId/run-as-owner', requireAuth(), requireOwnerPrincipal(RUN_AS_OWNER), async (req: Request, res: Response) => {
+    if (!(await team.personal(req, res))) return;
     const id = idOf(req);
     const refusedRunId = req.params.runId as string;
     const ownerGhii = ownerGhiiOf(req);
@@ -535,11 +500,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
         Object.keys(details).length ? details : undefined));
       return;
     }
-    emitChange('workflows');
-    void recordAccountEvent(storage, {
-      ownerGhii, kind: 'workflow_run_started', actorGaii: resolveIdentity(req.auth!, config.nodeId), subject: result.runId,
-      link: `/v1/profile?tab=workflows&run=${encodeURIComponent(result.runId)}`, data: { name: id, mode: 'full-live' },
-    }, config);
+    noteRunStarted({ storage, config }, { holderGhii: ownerGhii, workflowId: id, runId: result.runId!, mode: 'full-live', by: resolveIdentity(req.auth!, config.nodeId) });
     res.json(success(config.nodeId, { runId: result.runId, refusedRunId, mode: 'full-live' }, [
       { description: 'View the run', method: 'GET', url: at(req, `/runs/${result.runId}`) },
     ]));
@@ -690,9 +651,9 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, undefined, out.details)); return; }
     const { save, ...data } = out.data;
     // A personal copy is a save like any other: its trigger is synced (a workspace draft runs nothing until it is published).
-    if (save?.def) await syncWorkflowTriggers(storage, scheduler, config.nodeId, save.def, ownerGhiiOf(req), resolveIdentity(req.auth!, config.nodeId));
+    const warnings = save?.def ? await afterWorkflowSave({ storage, config }, { def: save.def, version: save.version, holderGhii: `${req.auth!.owner}@${config.nodeId}`, by: resolveIdentity(req.auth!, config.nodeId) }, scheduler) : [];
     emitChange('workflows');
-    res.json(success(config.nodeId, data, [
+    res.json(success(config.nodeId, { ...data, ...(warnings.length ? { warnings } : {}) }, [
       { description: 'Read the copy', method: 'GET', url: t ? `/v1/workflows/${newId}?${team.query(t.where)}` : `/v1/workflows/${newId}` },
     ]));
   });

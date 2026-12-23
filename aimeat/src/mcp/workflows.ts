@@ -11,6 +11,10 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-23 — Security review portion 40: a call without a workspace on an installed copy asks that its holder still
+ *     reads the workspace (F-37fd79ebfb). Coherence remarks 2 and 3: aimeat_workflow_get without an id leaves the
+ *     installed copies out, as GET /v1/workflows does, and aimeat_workflow_pending_inputs answers `cost`. What follows a
+ *     save, a delete and a start is services/workflow/after-save.ts, so each writes its activity row here too (C6).
  *   2026-12-23 — aimeat_workflow_run_log passes the session's classification reader, as aimeat_workflow_run_get does
  *     (security review portion 39, coherence C4).
  *   2026-12-09 — Integrity and measurement (landing L6): aimeat_workflow_check calls what GET /v1/workflows/:id/check
@@ -88,15 +92,16 @@ import { localAccountName } from '../utils/gaii.js';
 import { nodeContext } from '../services/node/context.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import {
-  saveWorkflow, getWorkflow, listWorkflows, listRuns, getRun, validateWorkflow, deleteWorkflow,
+  saveWorkflow, getWorkflow, listWorkflows, listRuns, getRun, validateWorkflow, deleteWorkflow, type SaveResult,
 } from '../services/workflow/store.js';
 import { buildBlueprint } from '../services/workflow/blueprint.js';
-import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
+import { afterWorkflowSave, afterWorkflowDelete, noteRunStarted } from '../services/workflow/after-save.js';
 import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { computeHealth, healthWithMetrics, HEALTH_TREND_RUNS, HEALTH_TOOL } from '../services/workflow/health.js';
 import { checkWorkflow } from '../services/workflow/integrity-check.js';
 import { readsWorkspace } from '../services/workflow/team-store.js';
+import { personalRefusal } from '../services/workflow/team-holder.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { readRunLog } from '../services/workflow/run-log-export.js';
 import { compareSubflowStep, forkWorkflow } from '../services/workflow/subflow-ops.js';
@@ -105,8 +110,6 @@ import { workflowTeamTools } from './workflows-team.js';
 import type { TeamTarget } from '../services/workflow/team-ops.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
-import type { WorkflowDef } from '../models/workflow-schemas.js';
-import { clearRefusal } from '../services/workflow/trigger-authority.js';
 import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../services/operator/confirm.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
@@ -140,28 +143,29 @@ export function registerWorkflowTools(
   /** The installed workflow a call is about: the caller's own, or a workspace workflow's installed copy under its holder. */
   interface Subject { ghii: string; name: string; id: string; team?: TeamTarget }
   const failed = (s: Subject | ToolErrorResult): s is ToolErrorResult => 'isError' in s;
+  /** Why the caller's own workflow `id` is not theirs to use: an installed copy whose workspace they no longer read (team-holder.ts). Null when it is. */
+  const personalSubject = async (id: string): Promise<ToolErrorResult | null> => {
+    const refusal = await personalRefusal({ storage, config }, ownerGhii, id);
+    return refusal ? toolError(refusal.code, refusal.message) : null;
+  };
   /**
-   * As the REST route's `team.target(mode)` middleware: `read` asks the workspace's read rule, `write`
+   * As the REST route's `team.enter(mode)`: `read` asks the workspace's read rule, `write`
    * also its write rule, `manage` a manager of the workspace. A call that names no workspace is the
    * caller's own workflow.
    */
   const subjectOf = async (a: Record<string, unknown>, id: string, mode: 'read' | 'write' | 'manage'): Promise<Subject | ToolErrorResult> => {
     const where = team.whereOf(a);
     if (where === 'invalid') return team.invalidWhere();
-    if (!where) return { ghii: ownerGhii, name: owner, id };
+    if (!where) return await personalSubject(id) ?? { ghii: ownerGhii, name: owner, id };
     const t = await team.target(where, id, mode);
     if ('isError' in t) return t;
     return { ghii: t.holderGhii, name: t.holderName, id: t.installedId, team: t };
   };
 
-  /** What follows a save, as on the REST route: the trigger's schedule or index, and the open refusal. */
-  const afterSave = async (id: string, def: WorkflowDef): Promise<void> => {
-    const scheduler = nodeContext().scheduler;
-    if (scheduler) await syncWorkflowTriggers(storage, scheduler, config.nodeId, def, ownerGhii, agentGaii);
-    // This definition replaces the one an open refusal pinned, so that refusal is over, as on the
-    // REST save: the next refusal is told anew, and "Run as me" on the old one refuses
-    // DEFINITION_CHANGED (services/workflow/trigger-authority.ts).
-    await clearRefusal(storage, config.nodeId, ownerGhii, id);
+  /** What follows a save, as on the REST route (after-save.ts). Answers the save's warnings with its own. */
+  const afterSave = async (saved: SaveResult): Promise<{ warnings?: string[] }> => {
+    const warnings = [...(saved.warnings ?? []), ...await afterWorkflowSave({ storage, config }, { def: saved.def!, version: saved.version, holderGhii: ownerGhii, by: agentGaii })];
+    return warnings.length ? { warnings } : {};
   };
 
   // ── aimeat_workflow_save ──
@@ -224,20 +228,16 @@ export function registerWorkflowTools(
       if (result.denied) return err(`SCOPE_DENIED: ${result.denied.message}`);
       // The caller named the version it read and the workflow is at another one: nothing was saved.
       if (result.conflict) return toolError('VERSION_CONFLICT', `${result.errors?.[0] ?? 'the workflow changed since it was read'} (current_version: ${result.conflict.currentVersion})`);
-      // routes/workflows.ts emits this on save. A workflow an agent authored did not appear in the
-      // owner's list, which reads as the save having failed.
-      emitChange('workflows');
       // A paid loop or fan-out without maxCostUsd, or without the confirmed price: the code, the reason and the price (cost-save.ts).
       if (result.costRefusal) return toolError(result.costRefusal.code, `${result.errors?.[0] ?? ''}\ncost: ${JSON.stringify(result.costRefusal.cost)}`);
       // A sub-workflow step refused (subflow-validation.ts): its code, and CONTRACT_BROKEN's diff.
       if (result.refusal) return toolError(result.refusal.code, `${result.refusal.message}${result.refusal.details ? `\ndetails: ${JSON.stringify(result.refusal.details)}` : ''}`);
       if (!result.ok) return err(`Validation failed:\n- ${(result.errors ?? []).join('\n- ')}`);
-      await afterSave(a.id, result.def!);
-      // `warnings`: saved, and something in the definition did nothing (costCapMorsels), said where
-      // the AI that saved it reads the answer.
+      // `warnings`: saved, and something in the definition did nothing (costCapMorsels), or its timer stays
+      // paused, said where the AI that saved it reads the answer.
+      const warned = await afterSave(result);
       return text({
-        saved: true, id: a.id, version: result.version, trigger: result.def!.trigger.kind, steps: result.def!.steps.length,
-        ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+        saved: true, id: a.id, version: result.version, trigger: result.def!.trigger.kind, steps: result.def!.steps.length, ...warned,
         ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
         ...(result.subflows ? { subflows: result.subflows, tree: result.tree } : {}),
         ...(result.integrity ? { integrity: result.integrity } : {}),
@@ -258,9 +258,12 @@ export function registerWorkflowTools(
       if (where === 'invalid') return team.invalidWhere();
       if (where) return a.id ? team.get(where, a.id) : team.list(where);
       if (!a.id) {
-        const defs = await listWorkflows(storage, ownerGhii);
+        // As GET /v1/workflows: the installed copy of a workspace workflow belongs to its workspace's list.
+        const defs = (await listWorkflows(storage, ownerGhii)).filter(d => !d.scope);
         return text({ workflows: defs.map(d => ({ id: d.id, trigger: d.trigger.kind, steps: d.steps.length })), count: defs.length });
       }
+      const refused = await personalSubject(a.id);
+      if (refused) return refused;
       const stored = await readWorkflow(storage, ownerGhii, a.id);
       if (!stored) return err(`Workflow "${a.id}" not found`);
       const def = stored.def;
@@ -350,9 +353,9 @@ export function registerWorkflowTools(
     if (!out.ok) return toolError(out.code, out.message);
     const { save, ...data } = out.data;
     // A personal copy is a save like any other: its trigger is synced, as on the REST route.
-    if (save?.def) await afterSave(data.id, save.def);
+    const warned = save?.def ? await afterSave(save) : {};
     emitChange('workflows');
-    return text(data);
+    return text({ ...data, ...warned });
   });
 
   // ── aimeat_workflow_versions — GET /v1/workflows/:id/versions ──
@@ -386,9 +389,7 @@ export function registerWorkflowTools(
     if (result.denied) return toolError('SCOPE_DENIED', result.denied.message);
     if (result.conflict) return toolError('VERSION_CONFLICT', `${result.errors?.[0] ?? 'the workflow changed meanwhile'} (current_version: ${result.conflict.currentVersion})`);
     if (!result.ok) return toolError('WORKFLOW_INVALID', `That version can no longer be saved:\n- ${(result.errors ?? []).join('\n- ')}`);
-    emitChange('workflows');
-    await afterSave(id, result.def!);
-    return text({ id, restored_from: version, version: result.version });
+    return text({ id, restored_from: version, version: result.version, ...await afterSave(result) });
   });
 
   // ── aimeat_workflow_history — GET /v1/workflows/:id/history ──
@@ -473,11 +474,7 @@ export function registerWorkflowTools(
     }
     const ok = await deleteWorkflow(storage, ownerGhii, id, { withRuns: a.with_runs === true });
     if (!ok) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
-    const scheduler = nodeContext().scheduler;
-    if (scheduler) await removeWorkflowTriggers(storage, scheduler, config.nodeId, id, ownerGhii);
-    // A workflow saved later under the same id starts with no refusal of its own.
-    await clearRefusal(storage, config.nodeId, ownerGhii, id);
-    emitChange('workflows');
+    await afterWorkflowDelete({ storage, config }, { id, holderGhii: ownerGhii, deleted: { accountGhii: ownerGhii, by: agentGaii, name: id } });
     return text({ deleted: id, runsDropped: a.with_runs === true });
   });
 
@@ -516,6 +513,7 @@ export function registerWorkflowTools(
           note: 'Nothing was started: a run of this workflow is already in flight and this is its id. Wait for it, or set parallel: true on the workflow to let runs overlap.',
         });
       }
+      noteRunStarted({ storage, config }, { holderGhii: s.ghii, workflowId: s.id, runId: result.runId, mode, by: agentGaii });
       // For signals-only the run completes synchronously — return the per-step verdicts inline.
       if (a.mode === 'signals-only') {
         // By id, as POST /v1/workflows/:id/run reads it: the run list leaves checks out, and this is
@@ -542,13 +540,15 @@ export function registerWorkflowTools(
       // The walk and the deadline arithmetic are services/workflow/lifecycle.ts. A deadline
       // computed two ways is a deadline: an agent told one time and the dashboard showing another
       // is worse than either being wrong on its own.
-      const pending = await pendingHumanInputs(storage, config.nodeId, ownerGhii, HUMAN_TIMEOUT_MIN_DEFAULT);
+      const pending = await pendingHumanInputs(storage, config.nodeId, ownerGhii, HUMAN_TIMEOUT_MIN_DEFAULT, config);
       const inputs = pending.map(p => ({
         workflow_id: p.workflowId, run_id: p.runId, step_id: p.stepId,
         question: p.question, asked_at: p.askedAt, deadline: p.deadline,
         ...(p.work ? { work: p.work } : {}), ...(p.aboutKey ? { about_key: p.aboutKey } : {}),
         // A loop's limit question: answer accept, more (the rounds in `other`) or stop.
         ...(p.loop ? { loop: p.loop } : {}),
+        // A run at its cost cap: answer raise (US dollars in `other`) or stop.
+        ...(p.cost ? { cost: p.cost } : {}),
         // A workspace workflow's question: answer it with these two ids, as one of the members in `to`.
         ...(p.organism ? { organism_id: p.organism, ws: p.ws, to: p.to ?? [] } : {}),
         ...(p.escalatedFrom ? { escalated_from: p.escalatedFrom } : {}),

@@ -9,12 +9,14 @@
  * @structure limitAskees(deps, scope)
  * @usage const to = await limitAskees({ storage, config }, run.defSnapshot.scope);
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- Only members who read the workspace are asked (security review portion 40, F-c0afb3d73c).
  *   v1.0.0 -- 2026-12-08 -- Moved from engine-loops.ts, unchanged (security review of L4b, F2).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { WorkflowDef } from '../../models/workflow-schemas.js';
-import { askees, roleHolders } from './team-doer.js';
+import { askees } from './team-doer.js';
+import { roleHolders } from './team-groups.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 /**
@@ -28,6 +30,6 @@ export async function limitAskees(deps: { storage: Storage; config: AimeatConfig
   const publisher = localAccountName(scope.publishedBy);
   const owner = await askees(d, scope, { owner: scope.owner ?? publisher });
   if (owner.length) return owner;
-  const fallback = [...await askees(d, scope, { owner: publisher }), ...await roleHolders(deps.storage, scope.organism, 'admin')];
+  const fallback = [...await askees(d, scope, { owner: publisher }), ...await roleHolders(d, scope, 'admin')];
   return [...new Set(fallback)];
 }

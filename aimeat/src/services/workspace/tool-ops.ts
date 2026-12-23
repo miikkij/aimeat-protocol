@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-23 — publishWorkspaceOp takes `expectDraft`, the draft the caller checked; another one answers 409
+ *     DRAFT_CHANGED (security review portion 40, F-7bcc39bd37).
  *   2026-12-23 — A record an open share serves to anyone names the label it owes in the MCP read, as in
  *     the REST read (security review portion 38, coherence C1).
  *   2026-12-24 — readWorkspaceOp answers with a record's `.latest` before its copy from before versions
@@ -179,6 +181,7 @@ import { recordValueRead } from '../value/signal-buffer.js';
 import type { Storage, MemoryRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
 import { canWriteNamespaceRule, readOrganismConfig, fresherRec } from '../organism/record-helpers.js';
 import { createOrganismGate } from '../organism/gate.js';
+import type { DraftBinding } from '../organism/draft-binding.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { agentPolicyFields } from '../organism/agent-policy.js';
 import { filePublishApproval, publishGateOf } from '../organism/publish-approval.js';
@@ -734,6 +737,8 @@ export interface PublishWorkspaceArgs {
     note?: string;
     /** Set by the workflow service on its own publish of a workflow record (workflow-space.ts). No route or tool sets it. */
     viaWorkflows?: true;
+    /** The draft the caller read and checked: another one is not published, and the answer is 409 DRAFT_CHANGED. */
+    expectDraft?: DraftBinding;
     /**
      * What the organism's publish review gate does to this call. Absent: refused 409 GATE_ENABLED,
      * as the help backlog, the workflow services and the extension sandbox expect. 'ask' (the node MCP
@@ -798,8 +803,9 @@ export async function publishWorkspaceOp(
             { approval_id: a.id, organism_id: organismId, ws, namespace, id, status: a.status, approver_role: a.approverRole, approvals_url: approvalsUrl, decide_url: decideUrl, reused: filed.reused });
     }
     if (gate) return refuse(409, 'GATE_ENABLED', 'Publishing requires human approval (the publish gate is on). Leave it as a draft for the owner to review and publish.');
-    const result = await H.publishDraft(organismId, ws, namespace, id, caller.writerGaii, args.expectedVersion ?? null);
+    const result = await H.publishDraft(organismId, ws, namespace, id, caller.writerGaii, args.expectedVersion ?? null, args.expectDraft);
     if (!result.ok) {
+        if (result.code === 'DRAFT_CHANGED') return refuse(409, 'DRAFT_CHANGED', 'The draft changed while it was being published, so nothing was published. Read it again and publish that one.');
         // A space the manifest does not declare: publishDraft's own refusal, the shared 422
         // UNDECLARED_SPACE every publish door answers, made before anything was published.
         if (result.code === 'UNDECLARED_SPACE') return result.refusal;

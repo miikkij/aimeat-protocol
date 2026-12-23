@@ -8,6 +8,7 @@
  *   question that moves on to more people before its timeout (engine-human.ts sweepHumanStep).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-team-rules.test.ts
  * @version-history
+ *   2026-12-23 — The storage stub answers listAllMemory: who a question goes to reads the workspace's own read rule.
  *   2026-12-05 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -208,6 +209,7 @@ describe('a question that moves on', () => {
   const storage = {
     getMembership: async (_org: string, name: string) => ({ ghii: name, role: name === 'carol' ? 'admin' : 'member', status: 'active' }),
     listMembers: async () => [{ ghii: 'carol', role: 'admin', status: 'active' }],
+    listAllMemory: async () => ({ items: [], total: 0 }), // no manifest, so no read rule of its own: the membership decides
   } as unknown as Storage;
   const config = { nodeId: 'node' } as unknown as AimeatConfig;
   const asked = Date.parse('2026-12-05T09:00:00Z');

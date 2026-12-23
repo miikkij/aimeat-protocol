@@ -14,6 +14,7 @@
  *     - the run log's events carry their round and the loop events.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-loops.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The storage stub answers listAllMemory: who a question goes to reads the workspace's own read rule.
  *   v1.1.0 — 2026-12-08 — The security review of L3: nested limits after "more", an answer with no pick, a call
  *     of an earlier round, a full run log, and a limit question whose owner left.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L3).
@@ -475,6 +476,7 @@ describe('security review of L3', () => {
     const storage = {
       getMembership: async (_o: string, who: string) => (members[who] ? { status: members[who] } : null),
       listMembers: async () => [{ ghii: 'carol@n', role: 'admin' }, { ghii: 'dave@n', role: 'member' }, { ghii: 'erin@n', role: 'creator' }],
+      listAllMemory: async () => ({ items: [], total: 0 }), // no manifest, so no read rule of its own: the membership decides
     } as unknown as Storage;
     const scope = { organism: 'o', ws: 'w', id: 'x', version: 1, publishedBy: 'bob@n', owner: 'alice' };
     expect((await limitAskees({ storage, config: { nodeId: 'n' } as AimeatConfig }, scope)).sort()).toEqual(['carol', 'erin']);

@@ -13,6 +13,7 @@
  * @structure reviewedRecord() · reviewsAtAsk() · stillAskedAbout() · notMarkedAsReviewed()
  * @usage const { key, record } = await reviewedRecord(storage, ownerGhii, run, action.reviews_key);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — teamLink is imported from team-groups.ts, where it moved.
  *   v1.0.0 — 2026-12-23 — Initial: an answer marked whatever the record held when it was given, also content
  *     written after the question was asked (security review portion 39, F-a9a850d003).
  */
@@ -25,7 +26,7 @@ import { openItemLink } from '../notifications/links.js';
 import { loc, template } from './engine-util.js';
 import { sha256Hex } from './run-log-chain.js';
 import { resolveTeamKey } from './team-data.js';
-import { teamLink } from './team-doer.js';
+import { teamLink } from './team-groups.js';
 
 type Human = NonNullable<WorkflowRunStep['human']>;
 

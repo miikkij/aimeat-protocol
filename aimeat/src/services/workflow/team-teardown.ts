@@ -14,16 +14,15 @@
  * @structure dropWorkspaceWorkflows
  * @usage await dropWorkspaceWorkflows({ storage, config }, organismId, ws);   // ws null: every workspace
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- The triggers and the open refusal go through after-save.ts afterWorkflowDelete (security review portion 40, C6).
  *   v1.1.0 -- 2026-12-05 -- Takes { storage, config }; the members' requests to allow a step that still wait are outdated too (team-consent.ts dropWorkflowConsents).
  *   v1.0.0 -- 2026-12-05 -- Initial: a deleted workspace or organism left its workflows installed and running.
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 import { deleteWorkflow } from './store.js';
-import { removeWorkflowTriggers } from './lifecycle.js';
-import { clearRefusal } from './trigger-authority.js';
+import { afterWorkflowDelete } from './after-save.js';
 import { readAllTeamEntries, readTeamDrafts, removeTeamEntry, clearTeamDraft } from './team-registry.js';
 import { dropWorkflowConsents } from './team-consent.js';
 
@@ -40,14 +39,12 @@ export async function dropWorkspaceWorkflows(deps: { storage: Storage; config: A
     const [, w = '', ...rest] = ref.split('/');
     return { ws: w, id: rest.join('/') };
   };
-  const scheduler = nodeContext().scheduler;
   let removed = 0;
   for (const [ref, entry] of Object.entries(await readAllTeamEntries(storage, nodeId))) {
     if (!ref.startsWith(head)) continue;
     const at = split(ref);
     try {
-      if (scheduler) await removeWorkflowTriggers(storage, scheduler, nodeId, entry.installedId, entry.holderGhii);
-      await clearRefusal(storage, nodeId, entry.holderGhii, entry.installedId);
+      await afterWorkflowDelete(deps, { id: entry.installedId, holderGhii: entry.holderGhii });
       await deleteWorkflow(storage, entry.holderGhii, entry.installedId);
       await removeTeamEntry(storage, nodeId, organism, at.ws, at.id);
       removed++;

@@ -159,7 +159,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:6324193691e2765a0a06f06d"
+      "digest": "sha256:0fe697c603acb79a5f336ecc"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-11-08",
@@ -1084,7 +1084,7 @@
       "aimeat/src/services/schedule/gate.ts": "6b0887e3812ee3a0",
       "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "8e19c1f7046e6342",
-      "aimeat/src/services/schedule/write.ts": "668b9950e98a6011"
+      "aimeat/src/services/schedule/write.ts": "f589d8b2767abd14"
     },
     "node:aimeat-decide": {
       "aimeat/src/static/sdk-libs/decide/index.js": "a355e01ed1ccf54a",

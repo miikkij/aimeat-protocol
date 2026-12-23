@@ -19,6 +19,10 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-23 — saveWorkflow is prepareWorkflowSave (every check, nothing written) and writePreparedSave, so a workspace
+ *     publish asks every check before it publishes; a new scheduled trigger is read by cronProblem and counts among the
+ *     owner's schedules (security review portion 40, C3).
+ *   2026-12-23 — A validation reads each agent's offers once, and one check of a tree shares them (validatorOf; F-413964c26b).
  *   2026-12-23 — withheldFor gets the storage: a child run stored before it kept its lists asks its parent run (coherence C4).
  *   2026-12-23 — servedRun and withheldFor moved to run-served.ts (max-file-lines; security review portion 39).
  *   2026-12-12 — A function step: its keys, its default output gate, and its version bound at save (function-step-validation.ts; AI functions phase 2).
@@ -116,7 +120,7 @@
  *     secaudit2026oct22).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { buildGAII, parseGEAI } from '../../utils/gaii.js';
 import { isReservedServerKey, RESERVED_OWNER_KEY_PREFIXES, SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES } from '../../utils/reserved-keys.js';
 import { template } from './engine-util.js';
@@ -126,7 +130,8 @@ import { missingStepScopes, stepScopeRefusal, saverFromCaller, WORKFLOW_AUTHORIT
 import { servedRun, withheldFor } from './run-served.js';
 import { noteDeprecatedUse, removedFrom } from '../deprecation.js';
 import type { ContentReader } from '../classification/reader.js';
-import { scheduleIntervalRefusal } from '../schedule/load-limits.js';
+import { scheduleCountRefusal, scheduleIntervalRefusal } from '../schedule/load-limits.js';
+import { cronProblem } from '../schedule/cron-check.js';
 import { deleteRunSummary } from './run-retention.js';
 import { readRun, listStoredRuns, deleteRunsOf } from './run-store.js';
 import { DEF_VERSIONS_KEEP } from './def-versions.js';
@@ -215,6 +220,15 @@ export async function readAgentOffers(storage: Storage, config: AimeatConfig, ow
   return Array.isArray(offers) ? offers : [];
 }
 
+/** The offers one validation, or one check of a workflow's tree, has read: each agent's are read once. */
+type OfferReads = Map<string, Promise<OfferLite[]>>;
+
+/** validateWorkflow for one check: the definitions it validates share the offers it read (integrity-graph.ts). */
+export function validatorOf(storage: Storage, config: AimeatConfig) {
+  const offers: OfferReads = new Map();
+  return (n: string, d: WorkflowDefInput, w?: TeamWhere): Promise<ValidationResult> => validateWorkflow(storage, config, n, d, w, offers);
+}
+
 export interface ResolvedStep {
   stepId: string;
   agents: string[];
@@ -232,13 +246,15 @@ export interface ResolvedStep {
  * error string when an agent/offer is missing or not workflow-compatible (no published signals).
  */
 async function resolveStep(
-  storage: Storage, config: AimeatConfig, ownerName: string, step: WorkflowStep,
+  storage: Storage, config: AimeatConfig, ownerName: string, step: WorkflowStep, reads: OfferReads,
 ): Promise<{ resolved: ResolvedStep } | { error: string }> {
   const agents = (Array.isArray(step.agent) ? step.agent : [step.agent]).filter((a): a is string => !!a);
   const offerId = step.offer ?? '';
   let chosen: OfferLite | undefined;
   for (const agentName of agents) {
-    const offers = await readAgentOffers(storage, config, ownerName, agentName);
+    const who = `${agentName}#${ownerName}`;
+    if (!reads.has(who)) reads.set(who, readAgentOffers(storage, config, ownerName, agentName));
+    const offers = await reads.get(who)!;
     const offer = offers.find(o => o.id === offerId);
     if (!offer) return { error: `step "${step.id}": agent "${agentName}" does not publish offer "${step.offer}"` };
     const hasSignals = !!offer.success_signal && !!offer.required_to_function;
@@ -360,7 +376,7 @@ export interface ValidationResult { ok: boolean; errors: string[]; resolved?: Re
 export async function validateWorkflow(
   storage: Storage, config: AimeatConfig, ownerName: string, input: WorkflowDefInput,
   /** Given for a workspace workflow: its workspace. The team rules then apply (team-rules.ts). */
-  where?: TeamWhere,
+  where?: TeamWhere, offerReads: OfferReads = new Map(),
 ): Promise<ValidationResult> {
   const errors: string[] = [];
   // Every key a step's checks and writes name, for the workspace rule at the end.
@@ -563,7 +579,7 @@ export async function validateWorkflow(
       continue;
     }
     // The agent is the doer's: in a workspace workflow the member the step names, else the owner.
-    const r = await resolveStep(storage, config, where && step.by?.owner ? step.by.owner : ownerName, step);
+    const r = await resolveStep(storage, config, where && step.by?.owner ? step.by.owner : ownerName, step, offerReads);
     if ('error' in r) { errors.push(r.error); continue; }
     resolved.push(r.resolved);
     const keys = [...collectSignalKeys(r.resolved.success_signal), ...collectSignalKeys(r.resolved.required_to_function), ...collectSignalKeys(r.resolved.when)];
@@ -639,6 +655,16 @@ export const COST_CAP_MORSELS_WARNING = 'costCapMorsels does nothing and was not
 /** The release from which a save that sets costCapMorsels is refused rather than warned (Core 2026-11 HTTP-08). */
 export const COST_CAP_MORSELS_REMOVED_IN = '4.0.0';
 
+/** `mayRead`: the saver's workspace read rule for the integrity check; absent, no workspace's child is read (a personal workflow has none). */
+export interface SaveOptions { scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun']; mayRead?: MayRead }
+
+/** A save that passed every check and is not written yet (prepareWorkflowSave). */
+export interface PreparedSave {
+  ok: true; input: WorkflowDefInput; existing: MemoryRecord | null; warnings: string[];
+  guard: Extract<Awaited<ReturnType<typeof costGuardAtSave>>, { ok: true }>;
+  sub: Extract<Awaited<ReturnType<typeof checkSubflowsAtSave>>, { ok: true }> | null; integrity: IntegrityFinding[];
+}
+
 /**
  * Validate + persist a workflow definition under the owner GHII namespace. `createdBy` records the
  * author (owner GHII or agent GAII) for audit; createdAt is preserved across updates. `caller` is
@@ -648,9 +674,20 @@ export async function saveWorkflow(
   storage: Storage, config: AimeatConfig, ownerGhii: string, ownerName: string,
   id: string, body: unknown, createdBy: string, caller?: WorkflowCaller,
   /** `expectedVersion`: the version the caller read. Given, a save over another version is refused (0 = it must not exist yet). */
-  /** `mayRead`: the saver's workspace read rule for the integrity check; absent, no workspace's child is read (a personal workflow has none). */
-  opts: { expectedVersion?: number; scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun']; mayRead?: MayRead } = {},
+  opts: SaveOptions & { expectedVersion?: number } = {},
 ): Promise<SaveResult> {
+  const prepared = await prepareWorkflowSave(storage, config, ownerGhii, ownerName, id, body, caller, opts);
+  return prepared.ok ? writePreparedSave(storage, ownerGhii, id, prepared, createdBy, caller, opts) : prepared;
+}
+
+/**
+ * Every check of a save, and nothing written. The publish of a workspace workflow asks it before the
+ * version becomes the workspace's published one (team-store.ts), and then writes with writePreparedSave.
+ */
+export async function prepareWorkflowSave(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, ownerName: string,
+  id: string, body: unknown, caller?: WorkflowCaller, opts: SaveOptions = {},
+): Promise<PreparedSave | (SaveResult & { ok: false })> {
   if (!WORKFLOW_ID_RE.test(id)) return { ok: false, errors: [`invalid workflow id "${id}" — use a lowercase slug`] };
 
   const parsed = WorkflowDefInputSchema.safeParse(body);
@@ -697,35 +734,51 @@ export async function saveWorkflow(
   const existing = await storage.getMemory(ownerGhii, defKey(id));
   const prior = existing?.value as WorkflowDef | undefined;
   // Sub-workflow steps: the child, its bound version (written into `input`), its contract, the saver's right to run it, the tree (subflow-validation.ts).
-  const sub = hasSubflows(input) ? await checkSubflowsAtSave({ storage, config, validate: (n, d, w) => validateWorkflow(storage, config, n, d, w) }, {
+  const validate = validatorOf(storage, config);
+  const sub = hasSubflows(input) ? await checkSubflowsAtSave({ storage, config, validate }, {
     at: { holderGhii: ownerGhii, ...(opts.scope ? { where: { organism: opts.scope.organism, ws: opts.scope.ws } } : {}) },
-    id: opts.scope?.id ?? id, input, resolved: v.resolved ?? [], prior, caller, mayRun: opts.mayRun, acceptBreaks: input.accept_contract_change === true,
+    id: opts.scope?.id ?? id, input, resolved: v.resolved ?? [], prior, caller, mayRun: opts.mayRun, ...(opts.mayRead ? { mayRead: opts.mayRead } : {}), acceptBreaks: input.accept_contract_change === true,
   }) : null;
   if (sub && !sub.ok) return { ok: false, errors: [sub.message], refusal: sub };
   const fnPin = await pinFunctionStepsAtSave(storage, caller?.principal ?? ownerGhii, input.steps, prior?.steps); if (!fnPin.ok) return { ok: false, errors: [fnPin.message] };
   const guard = await costGuardAtSave({ storage, config }, ownerGhii, id, input, v.resolved, prior?.cost_confirmation);
   if (!guard.ok) return { ok: false, errors: [guard.message], costRefusal: { code: guard.code, cost: guard.cost } };
   // The loose ends (integrity-graph.ts): answered as `integrity`; a sub-workflow's missing input or output refuses unless accepted.
-  const integ = await integrityAtSave({ storage, config, validate: (n, d, w) => validateWorkflow(storage, config, n, d, w) },
+  const integ = await integrityAtSave({ storage, config, validate },
     { holderGhii: ownerGhii, ...(opts.scope ? { where: { organism: opts.scope.organism, ws: opts.scope.ws } } : {}) }, opts.scope?.id ?? id, input, v.resolved ?? [], input.accept_contract_change === true,
     opts.mayRead ?? (async () => false));
   if (integ.refusal) return { ok: false, errors: [integ.refusal.message], refusal: integ.refusal };
 
-  const now = new Date().toISOString();
   // The installed copy of a workspace workflow changes only when its workspace record is published
   // (team-store.ts, which passes the scope). A personal save over it would change what runs for
   // the whole workspace without the workspace's rules.
   if (prior?.scope && !opts.scope) {
     return { ok: false, teamOwned: prior.scope, errors: [`"${id}" is the installed copy of the workspace workflow "${prior.scope.id}". Change it in its workspace: save a draft there and publish it.`] };
   }
-  // A scheduled trigger is a schedule: a new time asks the shortest gap between runs, as a schedule's
-  // does (services/schedule/load-limits.ts). The time the workflow already has is not asked.
+  // A scheduled trigger is a schedule: a new time asks what a schedule's time is asked, whether it can be read
+  // and has a run (cron-check.ts) and the shortest gap between runs (load-limits.ts), and a new timer counts
+  // among the owner's schedules. The time the workflow already has is not asked.
   const priorTrigger = prior?.trigger;
   if (input.trigger.kind === 'schedule' && !(priorTrigger?.kind === 'schedule'
       && priorTrigger.cron === input.trigger.cron && priorTrigger.timezone === input.trigger.timezone)) {
+    const bad = cronProblem(input.trigger.cron, input.trigger.timezone);
+    if (bad) return { ok: false, errors: [`trigger.cron: ${bad}`] };
     const tooOften = scheduleIntervalRefusal(input.trigger.cron, input.trigger.timezone, config);
     if (tooOften) return { ok: false, errors: [`trigger.cron: ${tooOften.message}`] };
+    const tooMany = priorTrigger?.kind === 'schedule' ? null : await scheduleCountRefusal(storage, ownerGhii, config);
+    if (tooMany) return { ok: false, errors: [tooMany.message], refusal: { ok: false, ...tooMany } };
   }
+  return { ok: true, input, existing, guard, sub, integrity: integ.findings, warnings: setsCostCapMorsels ? [COST_CAP_MORSELS_WARNING] : [] };
+}
+
+/** Write a prepared save: the definition record, on the version the caller names when it names one. */
+export async function writePreparedSave(
+  storage: Storage, ownerGhii: string, id: string, prepared: PreparedSave, createdBy: string, caller: WorkflowCaller | undefined,
+  opts: { expectedVersion?: number; scope?: WorkflowScope } = {},
+): Promise<SaveResult> {
+  const { input, existing, guard, sub, integrity, warnings } = prepared;
+  const prior = existing?.value as WorkflowDef | undefined;
+  const now = new Date().toISOString();
   const def: WorkflowDef = {
     id,
     title: input.title,
@@ -793,9 +846,9 @@ export async function saveWorkflow(
   }
 
   return {
-    ok: true, def, version: record.version, ...(setsCostCapMorsels ? { warnings: [COST_CAP_MORSELS_WARNING] } : {}),
+    ok: true, def, version: record.version, ...(warnings.length ? { warnings } : {}),
     ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
-    ...(sub?.ok ? { subflows: sub.subflows, tree: sub.tree } : {}), ...(integ.findings.length ? { integrity: integ.findings } : {}),
+    ...(sub ? { subflows: sub.subflows, tree: sub.tree } : {}), ...(integrity.length ? { integrity } : {}),
   };
 }
 

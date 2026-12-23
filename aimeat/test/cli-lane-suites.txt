@@ -196,6 +196,7 @@ e2e-regulated-ai-modes
 e2e-row-labels
 e2e-rows-schema
 e2e-schedule-ai-input-reach
+e2e-schedule-edit-checks
 e2e-schedule-sibling-instruction
 e2e-scheduled-ext-files
 e2e-schema-pattern-safety
@@ -225,6 +226,8 @@ e2e-workflow-cost-guards
 e2e-workflow-loops
 e2e-workflow-run-log
 e2e-workflow-subflows
+e2e-workflows-save-rights
+e2e-workflows-team-holder
 e2e-workflows-team-mcp
 e2e-workspace-kpi
 e2e-workspace-publish-guard

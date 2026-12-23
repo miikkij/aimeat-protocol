@@ -8,6 +8,8 @@
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-23 -- aimeat_workflow_publish forwards draft_version and draft_at, and aimeat_workflow_get answers a refused
+ *     read with its code and reason; it answered an error with no text (security review portion 40, F-7bcc39bd37, F-37fd79ebfb).
  *   2026-12-09 -- aimeat_workflow_check and aimeat_workflow_health, proxies over GET /v1/workflows/:id/check and
  *     /health; aimeat_workflow_get asks the health's trend alone (?metrics=false), which reads no run log (landing L6).
  *   2026-12-09 -- aimeat_workflow_compare and aimeat_workflow_fork, proxies over GET /v1/workflows/:id/steps/:stepId/compare
@@ -134,6 +136,8 @@ export const workflowTools: ConnectCliToolDefinition[] = [
                 // The trend alone: the metrics read the run logs and are aimeat_workflow_health's.
                 client.get(`/v1/workflows/${enc}/health${query(input, ['metrics=false'])}`),
             ]);
+            // A refused read answers its own code and reason, as the node MCP does.
+            if (def.ok === false) return def;
             const recentRuns = (((runs.data as { runs?: unknown[] } | undefined)?.runs) ?? []).slice(0, 5);
             const version = (def.data as { version?: number } | undefined)?.version;
             return { ok: def.ok, data: {
@@ -371,8 +375,13 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             id: { type: 'string', required: true, description: 'The workflow id in its workspace.' },
             organism_id: { type: 'string', required: true, description: 'The organism whose workspace holds the workflow.' },
             ws: { type: 'string', required: true, description: 'The workspace that holds the workflow.' },
+            draft_version: { type: 'number', description: 'The version of the draft you read (definition.draft.version in aimeat_workflow_get); 0 when no draft waited.' },
+            draft_at: { type: 'string', description: 'The time of the draft you read (definition.draft.at in aimeat_workflow_get).' },
         },
-        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/publish${query(input)}`, {}),
+        handler: ({ client }, input) => client.post(`/v1/workflows/${wfId(input)}/publish${query(input)}`, {
+            ...(input.draft_version !== undefined ? { draft_version: input.draft_version } : {}),
+            ...(input.draft_at !== undefined ? { draft_at: input.draft_at } : {}),
+        }),
     },
     {
         // → GET /v1/workflows/consents

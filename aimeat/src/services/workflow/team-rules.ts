@@ -8,9 +8,11 @@
  *   with the workspace's own key root; and it starts by hand, on a schedule or when rows land in its
  *   own workspace. A personal workflow names no doer. Also the fingerprint a member's consent to a
  *   step is bound to: the parts of the step that say what is done in that member's name.
- * @structure teamWhereOf · wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · doerNeedsConsent
- * @usage import { teamStepErrors, stepFingerprint } from './team-rules.js';
+ * @structure teamWhereOf · wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · consentRounds · consentFingerprint · doerNeedsConsent
+ * @usage import { teamStepErrors, consentFingerprint } from './team-rules.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-23 -- consentFingerprint: a consent also covers the loops around the step, the feedback records and
+ *     the workflow's description an agent gets (security review portion 40, F-a273fb73b7).
  *   v1.5.0 -- 2026-12-12 -- A function step, on the named member's AI with the ai consent (AI functions phase 3).
  *   v1.4.0 -- 2026-12-09 -- A workspace workflow may hold a sub-workflow step, which names no doer (landing L5).
  *   v1.3.0 -- 2026-12-08 -- stepFingerprint covers a step's for_each: a fan-out added or changed asks the member again (L4).
@@ -21,7 +23,8 @@
  */
 import { createHash } from 'node:crypto';
 import { stableStringify } from '../../utils/stable-json.js';
-import type { WorkflowDefInput, WorkflowStep } from '../../models/workflow-schemas.js';
+import type { WorkflowDef, WorkflowDefInput, WorkflowStep } from '../../models/workflow-schemas.js';
+import { loopRoundLimit, loopsAround } from './loop-validation.js';
 
 export interface TeamWhere { organism: string; ws: string }
 
@@ -158,4 +161,25 @@ export function stepFingerprint(step: WorkflowStep): string {
     ...(step.for_each ? { for_each: step.for_each } : {}),
   };
   return createHash('sha256').update(stableStringify(material)).digest('hex').slice(0, 32);
+}
+
+/** The most times the loops around a step run it in one run; 1 outside every loop. */
+export const consentRounds = (def: Pick<WorkflowDef, 'steps' | 'loops'>, step: Pick<WorkflowStep, 'id'>): number =>
+  loopsAround(def, step.id).reduce((p, l) => p * loopRoundLimit(l), 1);
+
+/**
+ * What a member's consent to a step of this definition is bound to: the step (stepFingerprint) and what the
+ * definition around it changes in the member's name. That is how often the loops around the step run it, the
+ * feedback records the step is pointed to, and for an agent step the workflow's description, which the agent gets
+ * as the task's description. Written as `<step>.<around>`; a consent stored before 2026-12-23 has the first part
+ * only (team-consent.ts coversStep).
+ */
+export function consentFingerprint(def: Pick<WorkflowDef, 'steps' | 'loops' | 'description'>, step: WorkflowStep): string {
+  const loops = loopsAround(def, step.id).map(l => ({ rounds: loopRoundLimit(l), feedback_key: l.feedback_key ?? null }));
+  const around = {
+    ...(loops.length ? { loops } : {}),
+    ...(step.feedback_key ? { feedback_key: step.feedback_key } : {}),
+    ...(consentKindOf(step) === 'agent' && def.description ? { workflow: def.description } : {}),
+  };
+  return `${stepFingerprint(step)}.${Object.keys(around).length ? createHash('sha256').update(stableStringify(around)).digest('hex').slice(0, 16) : '0'}`;
 }

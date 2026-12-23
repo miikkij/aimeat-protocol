@@ -11,6 +11,7 @@
  *   as its own last argument.
  * @usage import { listWorkflows, getBlueprint, runWorkflow, preflight } from '/js/services/workflows.js';
  * @version-history
+ *   v1.7.0 -- 2026-12-23 -- publishWorkflow names the draft the person saw (security review portion 40, F-7bcc39bd37).
  *   v1.6.0 -- 2026-12-09 -- checkWorkflow (the integrity check and its graph) and getRunLog (a run's log, a page at a time).
  *   v1.5.0 -- 2026-12-05 -- Workspace workflows: setScope and scopeOf (the workspace every call names), publishWorkflow, listWorkspaces, listConsents and setConsent; answerStep, getRun and cancelRun take the workspace a waiting question came from.
  *   v1.4.0 -- 2026-12-05 -- listVersions and restoreVersion: the kept versions of a definition and the restore of one.
@@ -52,9 +53,12 @@ export async function deleteWorkflow(id) {
   return apiDelete(at(`/v1/workflows/${enc(id)}`));
 }
 
-/** Publish a workspace workflow's draft and take the published version into use: { id, version, holder, consents }. */
-export async function publishWorkflow(id, where) {
-  return apiPost(at(`/v1/workflows/${enc(id)}/publish`, where), {});
+/**
+ * Publish a workspace workflow's draft and take the published version into use: { id, version, holder, consents }.
+ * `draft` is the one the person saw ({ version, at }); null says none waited. Another one answers 409 DRAFT_CHANGED.
+ */
+export async function publishWorkflow(id, draft, where) {
+  return apiPost(at(`/v1/workflows/${enc(id)}/publish`, where), draft ? { draft_version: draft.version, draft_at: draft.at } : { draft_version: 0 });
 }
 
 /** Read one agent's published offers (to pick a workflow-compatible offer in the form). */

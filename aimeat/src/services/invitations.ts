@@ -20,6 +20,8 @@
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-23 — revokeDepartedMemberAccess tells the managers of a workspace whose workflow the departing member
+ *     published that it has stopped (workflow/team-holder.ts; security review portion 40, F-37fd79ebfb).
  *   2026-12-23 — The sender's notice of a named accept is invitation/sender-notice.ts's.
  *   2026-12-22 — Security review portion 37. The named accept and the direct add seat the person through
  *     invitation/join.ts, which refuses a blocked person and an invitation whose sender may no longer
@@ -125,6 +127,7 @@ import { joinByInvitation } from './invitation/join.js';
 import { renewedBy, sentByName } from './invitation/standing.js';
 import { tellInvitationSender } from './invitation/sender-notice.js';
 import { withdrawInvitation } from './invitation/use.js';
+import { tellHolderLeft } from './workflow/team-holder.js';
 
 export { applyInvitationWorkspaceGrants, findWorkspaceEntry } from './invitation/grants.js';
 
@@ -349,6 +352,13 @@ export async function revokeDepartedMemberAccess(
     // request with no grant as pending — so an ejected member kept asking from beyond the roster.
     // Closing the membership closes the question.
     await withdrawAccessRequest(storage, organism.id, wsId, departing);
+  }
+  // A workspace workflow this member published starts no run any more: its workspace's managers are told.
+  // Best effort, because the member has left already and a notice that failed changes nothing of that.
+  try {
+    await tellHolderLeft({ storage, config }, organism.id, departing);
+  } catch (err) {
+    logger.warn('organism leave: the managers were not told of the workflows the member published', { organism: organism.id, error: String(err) });
   }
 
   if (detachedAgents.length || revokedWorkspaces.length) emitChange('organisms');

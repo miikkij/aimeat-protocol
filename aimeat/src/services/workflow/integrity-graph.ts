@@ -21,7 +21,8 @@
  *
  *   BOUNDED. All key comparisons of one check go through one KeyMatcher (integrity-keys.ts); past its budget the
  *   findings made by comparing keys are dropped from the whole tree, CHECK_TOO_LARGE says so, and no refusal rests
- *   on what was not compared.
+ *   on what was not compared. A sub-workflow's version is validated once for one check, however many steps run it, and
+ *   a check validates at most CHECK_MAX_VALIDATIONS of them; past that it answers CHECK_TOO_LARGE the same way.
  *
  *   integrityAtSave is what a save asks: the findings to answer, and a refusal when this workflow's own
  *   CHILD_INPUT_MISSING or CHILD_OUTPUT_MISSING stands and the save does not say accept_contract_change. It never
@@ -31,6 +32,8 @@
  * @structure IntegrityDeps · MayRead · IntegrityReport · workflowIntegrity · integrityAtSave (the graph types are integrity.ts's)
  * @usage const report = await workflowIntegrity(deps, { holderGhii, where }, id, def, resolved, { mayRead });
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- One check validates each version of a sub-workflow once and at most CHECK_MAX_VALIDATIONS of
+ *     them; it had validated twelve versions of each of 250 steps (F-413964c26b, security review portion 40).
  *   v1.1.0 -- 2026-12-09 -- Security review of L6: `mayRead` is required and asked before a child is looked up
  *     (finding 3); integrityAtSave takes the saver's read rule; one KeyMatcher per check, the reads nothing provides
  *     computed once per walk, and the key findings dropped past its budget with CHECK_TOO_LARGE (finding 2).
@@ -60,6 +63,11 @@ export interface IntegrityDeps { storage: Storage; config: AimeatConfig; validat
 const TREE_MAX_CHILDREN = 250;
 /** The most other kept versions of a child read for CHILD_OUTPUT_MISSING, newest first. */
 const OTHER_VERSIONS_MAX = 10;
+/**
+ * The most definitions of sub-workflows one check validates: every child a walk may read, and other kept versions
+ * for as long as some are left. Past it the check answers CHECK_TOO_LARGE (F-413964c26b).
+ */
+export const CHECK_MAX_VALIDATIONS = 400;
 
 export type { GraphNode, GraphChild, IntegrityGraph } from './integrity.js';
 
@@ -73,25 +81,49 @@ export interface IntegrityReport {
 interface WalkOut { graph: IntegrityGraph; findings: IntegrityFinding[]; dangling: ReadRef[]; writes: string[] }
 /** Whether the caller reads a workspace: asked before anything of a sub-workflow there is looked up. */
 export type MayRead = (where: TeamWhere) => Promise<boolean>;
-interface WalkCtx { mayRead: MayRead; children: number; matcher: KeyMatcher }
+interface WalkCtx {
+  mayRead: MayRead; children: number; matcher: KeyMatcher;
+  /** The definitions of sub-workflows this check has validated, by holder, id and the version's own time. */
+  resolved: Map<string, ResolvedStepSignals[]>;
+  /** What each kept version of a sub-workflow writes, by holder and id: a sub-workflow used twice is read once. */
+  versions: Map<string, string[][]>;
+  validations: number;
+}
 
 const fallbackResolved = (def: Pick<WorkflowDef, 'steps'>): ResolvedStepSignals[] =>
   def.steps.map(s => ({ stepId: s.id, agents: [], offerId: '', success_signal: s.success_signal, required_to_function: s.required_to_function, when: s.when }));
 
-async function resolvedOf(deps: IntegrityDeps, holderGhii: string, def: WorkflowDef): Promise<ResolvedStepSignals[]> {
-  const v = await deps.validate(localAccountName(holderGhii), def, def.scope ?? undefined);
-  return v.ok && v.resolved ? v.resolved : fallbackResolved(def);
+/** One version of a sub-workflow, resolved once for the whole check and within its CHECK_MAX_VALIDATIONS. */
+async function resolvedOf(deps: IntegrityDeps, ctx: WalkCtx, t: ChildTarget, def: WorkflowDef): Promise<ResolvedStepSignals[]> {
+  const key = def.updatedAt ? `${t.holderGhii}/${t.workflowId}/${def.scope?.version ?? ''}/${def.updatedAt}` : null;
+  const hit = key ? ctx.resolved.get(key) : undefined;
+  if (hit) return hit;
+  // Past the limit the steps' own signals stand in, and the check says that it did not read everything.
+  if (ctx.validations >= CHECK_MAX_VALIDATIONS) { ctx.matcher.stop(); return fallbackResolved(def); }
+  ctx.validations++;
+  const v = await deps.validate(localAccountName(t.holderGhii), def, def.scope ?? undefined);
+  const out = v.ok && v.resolved ? v.resolved : fallbackResolved(def);
+  if (key) ctx.resolved.set(key, out);
+  return out;
 }
 
 /** The records other kept versions of a child write and the bound one does not, in the parent's terms. */
-async function otherVersionWrites(deps: IntegrityDeps, t: ChildTarget, bound: WorkflowDef, vars: Record<string, string> | undefined): Promise<string[]> {
-  const kept = await deps.storage.listMemoryHistory(t.holderGhii, `workflows.def.${t.workflowId}`, { limit: OTHER_VERSIONS_MAX });
-  const defs = [t.current, ...kept.map(k => k.value as WorkflowDef)].filter(d => d && Array.isArray(d.steps));
-  const boundWrites = new Set([...writesOf(bound, await resolvedOf(deps, t.holderGhii, bound)).values()].flat());
-  const out = new Set<string>();
-  for (const d of defs) {
-    for (const k of [...writesOf(d, await resolvedOf(deps, t.holderGhii, d)).values()].flat()) if (!boundWrites.has(k)) out.add(toParentSpace(k, vars));
+async function otherVersionWrites(deps: IntegrityDeps, ctx: WalkCtx, t: ChildTarget, bound: WorkflowDef, vars: Record<string, string> | undefined): Promise<string[]> {
+  const boundWrites = new Set([...writesOf(bound, await resolvedOf(deps, ctx, t, bound)).values()].flat());
+  const id = `${t.holderGhii}/${t.workflowId}`;
+  let all = ctx.versions.get(id);
+  if (!all) {
+    const kept = await deps.storage.listMemoryHistory(t.holderGhii, `workflows.def.${t.workflowId}`, { limit: OTHER_VERSIONS_MAX });
+    const defs = [t.current, ...kept.map(k => k.value as WorkflowDef)].filter(d => d && Array.isArray(d.steps));
+    all = [];
+    for (const d of defs) {
+      if (ctx.matcher.stopped) break;
+      all.push([...writesOf(d, await resolvedOf(deps, ctx, t, d)).values()].flat());
+    }
+    ctx.versions.set(id, all);
   }
+  const out = new Set<string>();
+  for (const k of all.flat()) if (!boundWrites.has(k)) out.add(toParentSpace(k, vars));
   return [...out];
 }
 
@@ -129,7 +161,7 @@ async function walk(
     entry.version = version;
     const bound = await childDefAt(deps, t, version);
     if (!bound) { problem('SUBFLOW_VERSION_NOT_FOUND', `step "${s.id}": version ${version} of "${a.workflow}" does not exist or is no longer kept; the version published now is ${t.version}`); continue; }
-    const childResolved = await resolvedOf(deps, t.holderGhii, bound);
+    const childResolved = await resolvedOf(deps, ctx, t, bound);
     const sub = await walk(deps, childAt, bound, childResolved, [...path, name], ctx);
     entry.graph = sub.graph;
     const label = `"${a.workflow}" version ${version}`;
@@ -149,7 +181,8 @@ async function walk(
   // CHILD_OUTPUT_MISSING needs what other versions of a child write, read only when a read here is a loose end.
   if (targets.size && dangling.length && !ctx.matcher.exhausted) {
     for (const [sid, { t, bound, vars }] of targets) {
-      facts.get(sid)!.otherWrites = await otherVersionWrites(deps, t, bound, vars).catch((err: unknown) => {
+      if (ctx.matcher.stopped) break;
+      facts.get(sid)!.otherWrites = await otherVersionWrites(deps, ctx, t, bound, vars).catch((err: unknown) => {
         logger.warn(`workflow sub-workflow "${t.workflow}": its other versions were not read, so CHILD_OUTPUT_MISSING is not decided for step "${sid}"`, { error: String(err) });
         return [];
       });
@@ -202,7 +235,9 @@ export async function workflowIntegrity(
   opts: { mayRead: MayRead; errors?: string[] },
 ): Promise<IntegrityReport> {
   const matcher = new KeyMatcher();
-  const out = await walk(deps, at, def, resolved ?? fallbackResolved(def), [nameOf(at, id)], { mayRead: opts.mayRead, children: 0, matcher });
+  const out = await walk(deps, at, def, resolved ?? fallbackResolved(def), [nameOf(at, id)], {
+    mayRead: opts.mayRead, children: 0, matcher, resolved: new Map(), versions: new Map(), validations: 0,
+  });
   const invalid = findingsOfErrors(opts.errors ?? []).filter(f => !out.findings.some(o => o.message === f.message));
   let findings = [...invalid, ...out.findings];
   let graph = out.graph;

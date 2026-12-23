@@ -16,6 +16,8 @@
  *     (Zod validation for the descriptor is added in Phase 3 with the CRUD routes)
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-23 -- WorkflowRunStep.waitingDoer takes the reasons not-reader and holder-left, and human.notAsked names the
+ *     members a question could not be put to (security review portion 40, F-c0afb3d73c and F-37fd79ebfb).
  *   2026-12-23 -- WorkflowRunStep.human.reviews: which content a review question is about (security review
  *     portion 39, F-a9a850d003).
  *   2026-12-19 -- WorkflowRun.opsReported (a failed run's operations event goes out once); the run's event
@@ -604,6 +606,8 @@ export interface WorkflowRunStep {
     to?: string[];
     /** The role or the group (its id) the question was put to, when the step names one. */
     role?: 'admin' | 'member'; group?: string;
+    /** Members the step names who are not asked, because they do not read the workspace. */
+    notAsked?: string[];
     /** When the question also went to the step's `escalate.to`, and who it was first put to. */
     escalatedAt?: string;
     escalatedFrom?: string[];
@@ -632,7 +636,7 @@ export interface WorkflowRunStep {
   /** A workspace workflow's step: the member it was given to (and that member's agent, for an agent step). */
   doer?: { owner: string; agent?: string };
   /** Why the step waits for a doer, since when, and which member's answer it waits for. */
-  waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'nobody' | 'group-empty'; owner?: string; group?: string; since: string };
+  waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'not-reader' | 'nobody' | 'group-empty' | 'holder-left'; owner?: string; group?: string; since: string };
   /**
    * What this step's own model calls cost, in US dollars, as the node recorded them: an ai step's
    * completions, a retry's added on, and a call that answered after the step was moved on. The run's
