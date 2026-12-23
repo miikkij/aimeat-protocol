@@ -13,6 +13,7 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.3.2 -- 2026-12-23 -- aimeat-phaser-controls-hud: the touch buttons are named in the page's language.
  *   v1.3.1 -- 2026-12-09 -- aimeat-phaser-saves: `board` in the spec table, a new game names it, and the
  *     adopt tool leaves the players' saves and scores where they are (app space phase 5).
  *   v1.3.0 -- 2026-12-08 -- aimeat-phaser-saves: saves({ board }) keeps the board in a row space of the
@@ -330,8 +331,8 @@ than relying on it.
 
 ### The touch overlay
 
-A stick pad on the left and two round buttons (Jump, Act) on the right, mounted over the
-canvas as ordinary DOM and styled by the library's stylesheet on the page's own colours. Only
+A stick pad on the left and two round buttons (Jump, Act) on the right, named in the
+page's language (en, fi, es), mounted over the canvas as ordinary DOM and styled by the library's stylesheet on the page's own colours. Only
 the parts themselves take pointer events, so a tap between them still reaches the game, and
 each part sets \`touch-action: none\` so dragging the stick never scrolls the page behind it.
 

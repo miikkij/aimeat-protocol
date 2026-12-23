@@ -98,6 +98,7 @@ export const SHIPPED_DESCRIPTIONS: Readonly<LabelDescriptions> = {
   },
 };
 
+// process-local: a constant table built from the shipped labels; a second process builds the same one, nothing breaks
 const SHIPPED_ENGLISH: ReadonlyMap<string, string> = new Map(
   [...DEFAULT_LABELS, ...CLASSIFICATION_PACKS.flatMap(p => p.labels)].map(l => [l.id, l.description]),
 );

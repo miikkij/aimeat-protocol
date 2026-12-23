@@ -13,6 +13,7 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
+ *   v1.5.1 -- 2026-12-23 -- aimeat-phaser-boot: the full-screen button's default labels follow the page's language.
  *   v1.5.0 -- 2026-12-09 -- aimeat-phaser-assets: with aimeat-app-space.js on the page the manifest and
  *     the files live in the app's own space (aimeat-assets 1.4.0: save() to the key `assets`, upload()
  *     to `assets/<kind>/<file>`, load() from the space first, the fallback on 401 or 403, `declare`);
@@ -95,7 +96,7 @@ h.destroy();
 | \`mobile\` | off | \`{ orientation, keepAwake, safeArea }\`; puts the phone half on \`h.mobile\` |
 | \`pauseOnHide\` | true | the loop sleeps while the tab is hidden |
 | \`fps\` | Phaser's own | a target frame rate |
-| \`fullscreenLabel\` / \`exitFullscreenLabel\` | English | the button's two labels |
+| \`fullscreenLabel\` / \`exitFullscreenLabel\` | the page's language (en, fi, es) | the button's two labels |
 | \`onReady\` | none | called with the Phaser.Game once it has booted |
 
 ### The three scale modes

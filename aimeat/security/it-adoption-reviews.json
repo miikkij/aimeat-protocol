@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/setup-code.ts",
@@ -13,7 +13,7 @@
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:ff4e6ec92078657363ee0f5f"
+      "digest": "sha256:1f2be53840da5299eec8a981"
     },
     "01-overview.md": {
       "reviewedOn": "2026-12-11",
@@ -211,7 +211,7 @@
       "digest": "sha256:a32a3d5fd7d0df3535020326"
     },
     "11-backup-recovery.md": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "docs/operations/backup-and-restore.md",
         "aimeat/src/auth/node-keys.ts",
@@ -220,7 +220,7 @@
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
         "aimeat/src/server-bootstrap/bus-relay-start.ts"
       ],
-      "digest": "sha256:deda488f37ab194020c13696"
+      "digest": "sha256:e0dac464c84ec62c19c448da"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-11",
@@ -231,7 +231,7 @@
       "digest": "sha256:e3bca54c60c36713d4165e12"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -255,7 +255,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:3c72deef72b60fdb37c56ed3"
+      "digest": "sha256:e63a6bc812c97b9813b8ae42"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-17",
@@ -412,7 +412,7 @@
       "aimeat/src/services/config/schema-seo.ts": "aacb857884b0a833",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
-      "aimeat/src/routes/admin/setup-register.ts": "b3207b3434012c63"
+      "aimeat/src/routes/admin/setup-register.ts": "c96c5f78ecc13a07"
     },
     "01-overview.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
@@ -520,7 +520,7 @@
       "aimeat/src/services/workspace/place-held.ts": "a3bbb2c1a0f9c6b9",
       "aimeat/src/storage/erased-account-records.ts": "a28d409d0f70b424",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
-      "aimeat/src/services/app-space/unused-sweep.ts": "29513ed78e780021",
+      "aimeat/src/services/app-space/unused-sweep.ts": "2813c185ed70fcc4",
       "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
       "aimeat/src/services/packages/sale/package-place-purchase.ts": "1c52d718495d9736",
@@ -595,7 +595,7 @@
       "aimeat/src/services/agent/stop-report.ts": "c1b89b3a01b3e137"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "24f42bb59417acd1",
+      "docs/operations/backup-and-restore.md": "36f5b547a4ff994e",
       "aimeat/src/auth/node-keys.ts": "650862c4bb4123ea",
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "7343bad9bc41c61b",
@@ -626,7 +626,7 @@
       "aimeat/src/routes/agents/mandates.ts": "60eb95175974ea51",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
       "aimeat/src/services/app-space/overview.ts": "02a9ee9b419cbbcb",
-      "aimeat/src/services/app/organism-binding/service.ts": "2f3ba8f332009e4b",
+      "aimeat/src/services/app/organism-binding/service.ts": "cb5e96bb0007c4f9",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "14-compliance-mapping.md": {

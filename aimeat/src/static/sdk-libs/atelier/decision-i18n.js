@@ -210,7 +210,7 @@ const STRINGS = {
     'decision.err.NO_API_KEY': 'Päätösmallin avainta ei ole asetettu. Lisää avain tekoälyasetuksissa.',
     'decision.err.QUOTA_EXHAUSTED': 'Tekoälybudjettisi on nyt käytetty.',
     'decision.err.APP_QUOTA_EXHAUSTED': 'Tämä sovellus on käyttänyt tämän päivän tekoälybudjettinsa.',
-    'decision.err.DATAMAP_REQUIRED': 'Sovelluksen tietokartassa pitää lukea, että tekstiä lähtee päätösmallille. Vasta sitten se voi kysyä.',
+    'decision.err.DATAMAP_REQUIRED': 'Sovelluksen datakartassa pitää lukea, että tekstiä lähtee päätösmallille. Vasta sitten se voi kysyä.',
     'decision.err.RATE_LIMITED': 'Liian monta kysymystä kerralla. Yritä hetken päästä uudelleen.',
     'decision.err.INVALID_REQUEST': 'Kysymykset eivät mahdu päätösmallin rajoihin.',
     'decision.err.PROVIDER_CANNOT_CARRY': 'Tämä päätösmalli ei pysty käsittelemään näitä kysymyksiä. Valitse toinen malli tai anna vähemmän vaihtoehtoja.',

@@ -75,7 +75,7 @@ const HUMAN = {
     NO_API_KEY: 'TypeSafe-avain puuttuu. Omistaja lisää sen tekoälyasetuksissa, tai palvelun ylläpitäjä antaa palvelimelle oman avaimen.',
     QUOTA_EXHAUSTED: 'Tekoälybudjetti tai tekoälysaldo on toistaiseksi käytetty.',
     APP_QUOTA_EXHAUSTED: 'Sovellus on käyttänyt tämän päivän tekoälybudjettinsa.',
-    DATAMAP_REQUIRED: 'Sovelluksen tietokartassa pitää lukea, että tietoja lähtee TypeSafelle. Vasta sitten sovellus voi kysyä.',
+    DATAMAP_REQUIRED: 'Sovelluksen datakartassa pitää lukea, että tietoja lähtee TypeSafelle. Vasta sitten sovellus voi kysyä.',
     RATE_LIMITED: 'Liian monta päätöstä yhtä aikaa. Yritä hetken kuluttua uudelleen.',
     INVALID_REQUEST: 'Kysymykset eivät mahdu päätösmallin rajoihin.',
     PROVIDER_CANNOT_CARRY: 'Valittu päätösmallin tarjoaja ei voi ottaa näitä kysymyksiä vastaan. Käytä toista tarjoajaa tai anna vähemmän vaihtoehtoja.',

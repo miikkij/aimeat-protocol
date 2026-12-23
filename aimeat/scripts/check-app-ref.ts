@@ -26,6 +26,7 @@
  *   cd aimeat && pnpm check:app-ref          # the gate
  *   cd aimeat && pnpm check:app-ref --list   # every finding, allowed or not
  * @version-history
+ *   v1.0.3 — 2026-12-23 — portal.ts names the address of a static page's language copy.
  *   v1.0.2 — 2026-12-23 — The front page's language copy is one expression in bootstrap.ts now.
  *   v1.0.1 — 2026-11-22 — The content-access-gate entry follows its pattern, which lost app-catalog
  *     with the old /app-catalog.html.
@@ -112,6 +113,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
     '`${base}.${wanted}.html`': 'The Finnish or Spanish copy of the node\'s own static front page, a real file under public/.',
   },
   'src/routes/portal.ts': {
+    '/\\.html$/': 'The address of one of the node\'s own localised static pages (privacy.fi.html is /v1/privacy/fi), real files under public/.',
     '/^(.+)\\.([a-z]{2})\\.html$/': 'The node\'s own localised static pages (privacy.fi.html), real files under public/.',
     '`${wanted[1]}.html`': 'The node\'s own localised static pages, real files under public/.',
     '/\\.([a-z]{2})\\.html$/': 'The node\'s own localised static pages, real files under public/.',

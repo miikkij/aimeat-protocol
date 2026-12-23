@@ -35,7 +35,7 @@
       "digest": "sha256:44fa2f2970a38096a4ca6da7"
     },
     "node:aimeat-quote-to-payment": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/services/quotes/quote-requests.ts",
@@ -44,10 +44,10 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:8e12a37c6986ddd251b713d1"
+      "digest": "sha256:45a72d5c6e71ed42ecb9928a"
     },
     "node:balancing-test": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/services/compliance/lia-need.ts",
         "aimeat/src/services/compliance/lia-write.ts",
@@ -55,7 +55,7 @@
         "aimeat/src/services/compliance/lia-schemas.ts",
         "aimeat/src/data/compliance-lia.ts"
       ],
-      "digest": "sha256:53f36e8c607e35396500c57a"
+      "digest": "sha256:0153977a47bcc766c55362df"
     },
     "node:aimeat-app-agents": {
       "reviewedOn": "2026-12-21",
@@ -79,7 +79,7 @@
       "digest": "sha256:792d84fd8ecd8516433d9731"
     },
     "node:aimeat-decide": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/static/sdk-libs/decide/index.js",
         "aimeat/src/services/decide/service.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/services/decide/settings.ts",
         "aimeat/src/services/app/decide-posture.ts"
       ],
-      "digest": "sha256:a188461c84819547556b01d5"
+      "digest": "sha256:22c184a0fa8284139f41d1b6"
     },
     "node:aimeat-refinery": {
       "reviewedOn": "2026-11-23",
@@ -193,13 +193,13 @@
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files; the workspaces a shaped organism create names (ws, kind, name, spaces) in shape-apply.ts."
     },
     "node:aimeat-organisms": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/data/organism-shapes.ts",
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:72914f6d538cf657f41ed79d",
+      "digest": "sha256:c46821aecc0afef426a1e661",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -275,12 +275,12 @@
       "note": "The entry skill routes to the area skills; what it must follow is the list of modules the library exports."
     },
     "node:aimeat-phaser-boot": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/boot.js",
         "aimeat/src/static/sdk-libs/phaser/mobile.js"
       ],
-      "digest": "sha256:a1d97905ba6ccb7c7de85021"
+      "digest": "sha256:f9129714fe99e4703b647dc4"
     },
     "node:aimeat-app-space": {
       "reviewedOn": "2026-12-22",
@@ -310,13 +310,13 @@
       "digest": "sha256:759ecc667b154734c5eb708e"
     },
     "node:aimeat-phaser-controls-hud": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/controls.js",
         "aimeat/src/static/sdk-libs/phaser/hud.js",
         "aimeat/src/static/sdk-libs/phaser/settings.js"
       ],
-      "digest": "sha256:52cb320f9d8f8e64c15f75c5"
+      "digest": "sha256:0ed87a387750c1701ee3718a"
     },
     "node:aimeat-phaser-menus-levels": {
       "reviewedOn": "2026-12-19",
@@ -362,7 +362,7 @@
       "digest": "sha256:e9448cef2c5917b8763f3838"
     },
     "node:aimeat-phaser-story": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/dialogue.js",
         "aimeat/src/static/sdk-libs/phaser/cutscene.js",
@@ -370,7 +370,7 @@
         "aimeat/src/static/sdk-libs/phaser/achievements.js",
         "aimeat/src/static/sdk-libs/phaser/chiptune.js"
       ],
-      "digest": "sha256:ac375af4fb29457f95272fa8"
+      "digest": "sha256:256109445efd083e0d4898df"
     },
     "node:aimeat-node-guide": {
       "reviewedOn": "2026-12-21",
@@ -543,7 +543,7 @@
       "digest": "sha256:d4dc87d068938e4c98fdbf54"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -553,7 +553,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:efd8132f5180febc2a1fb284"
+      "digest": "sha256:88848b8c370549b0293cef6a"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-22",
@@ -728,14 +728,14 @@
       "digest": "sha256:6a8ae3982ed691d50011bbf0"
     },
     "project:aimeat-organism-records": {
-      "reviewedOn": "2026-12-21",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/services/exchange/odps.ts",
         "aimeat/src/static/sdk-libs/exchange/odps-completeness.js",
         "docs/known_gaps.md",
         ".claude/agents/note-writer.md"
       ],
-      "digest": "sha256:1ea927217427ba459d37be5a",
+      "digest": "sha256:b7b9d868be328d117aa546fc",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
@@ -889,7 +889,7 @@
       "aimeat/src/static/sdk-libs/phaser/index.js": "bc10a52207a45ccc"
     },
     "node:aimeat-phaser-boot": {
-      "aimeat/src/static/sdk-libs/phaser/boot.js": "33b10fbc87ecd69d",
+      "aimeat/src/static/sdk-libs/phaser/boot.js": "a669127d31d77893",
       "aimeat/src/static/sdk-libs/phaser/mobile.js": "3cbc99e3bbd9c32a"
     },
     "node:aimeat-phaser-assets": {
@@ -908,7 +908,7 @@
       "aimeat/src/static/sdk-libs/phaser/save.js": "0299b1e64e7a72ea"
     },
     "node:aimeat-phaser-controls-hud": {
-      "aimeat/src/static/sdk-libs/phaser/controls.js": "c91989af0d27c26c",
+      "aimeat/src/static/sdk-libs/phaser/controls.js": "567e1a7f6853ddda",
       "aimeat/src/static/sdk-libs/phaser/hud.js": "13ab9aaa2dc33930",
       "aimeat/src/static/sdk-libs/phaser/settings.js": "45404559ffcc38ef"
     },
@@ -937,7 +937,7 @@
       "aimeat/src/static/sdk-libs/phaser/dialogue.js": "65e0e7d2e681e98b",
       "aimeat/src/static/sdk-libs/phaser/cutscene.js": "6a85efcba47df23d",
       "aimeat/src/static/sdk-libs/phaser/status.js": "0b015ad745346646",
-      "aimeat/src/static/sdk-libs/phaser/achievements.js": "96274e9dfd67af49",
+      "aimeat/src/static/sdk-libs/phaser/achievements.js": "34428ef25214bc8b",
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
@@ -1032,7 +1032,7 @@
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
-      "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "c6242c9fcfdbc5fc",
+      "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "43404ab929709a72",
       "docs/known_gaps.md": "21155484015b31c8",
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
@@ -1055,7 +1055,7 @@
       "aimeat/src/services/schedule/write.ts": "bb94a2a90bab0085"
     },
     "node:aimeat-decide": {
-      "aimeat/src/static/sdk-libs/decide/index.js": "27d1df484c0eb0ed",
+      "aimeat/src/static/sdk-libs/decide/index.js": "a355e01ed1ccf54a",
       "aimeat/src/services/decide/service.ts": "c7192e8978207fbc",
       "aimeat/src/services/decide/limits.ts": "cd7cbc969ff9c8da",
       "aimeat/src/services/decide/settings.ts": "ac8a62f2a2d7a2a9",
@@ -1086,8 +1086,8 @@
       "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-organisms": {
-      "aimeat/src/data/organism-shapes.ts": "d78ae356b66efad4",
-      "aimeat/src/services/organism/lifecycle.ts": "0d8a2fa7b5d19902",
+      "aimeat/src/data/organism-shapes.ts": "07deb82d97a6b45a",
+      "aimeat/src/services/organism/lifecycle.ts": "3e4889d6f0edfb5c",
       "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-workspace-contracts": {
@@ -1149,7 +1149,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/services/workspace-rows/row-service.ts": "826f4334e84c7a10",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
-      "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61"
+      "aimeat/src/routes/outbound.ts": "1ee7372c35f66f71"
     },
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
@@ -1204,7 +1204,7 @@
       "aimeat/src/services/compliance/lia-write.ts": "226a1a19a5ac9a9c",
       "aimeat/src/services/compliance/lia-ops.ts": "55e4d95e0cb9c84d",
       "aimeat/src/services/compliance/lia-schemas.ts": "b8443d2b645835c5",
-      "aimeat/src/data/compliance-lia.ts": "fee19f0f026bf7f6"
+      "aimeat/src/data/compliance-lia.ts": "d89c0869a4f2b458"
     },
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "4b058eeddd2ff0f2",
@@ -1300,9 +1300,9 @@
     },
     "node:aimeat-quote-to-payment": {
       "aimeat/src/tool-catalog/definitions/finance.ts": "f7465d2a447631c7",
-      "aimeat/src/services/quotes/quote-requests.ts": "13a09cc5ab511cd5",
+      "aimeat/src/services/quotes/quote-requests.ts": "9a6d1aaf467ac12a",
       "aimeat/src/services/quotes/quote-service.ts": "53582a5b6682a8b9",
-      "aimeat/src/services/payment-reminders/reminders.ts": "354e2c9d6ff49510",
+      "aimeat/src/services/payment-reminders/reminders.ts": "4657f1d0ff974bbc",
       "aimeat/src/services/docsign/email-link.ts": "73bfd3974d774022",
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
     },
