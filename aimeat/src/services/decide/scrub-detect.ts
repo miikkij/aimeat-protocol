@@ -24,6 +24,8 @@
  *   import { scrubEmails } from './scrub-detect.js';
  *   const out = scrubEmails('mail me at a@b.fi', (orig) => '[EMAIL_1]');
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A phone no longer takes the house number of an English address after it, so the
+ *     street is found (change prover of portion 42).
  *   v1.1.0 — 2026-12-23 — Security review portion 42. The phone and street passes read a text in one pass
  *     (F-bb9eca5a92); known names and values are looked up in one tree (scrub-known.ts, F-58894af79e); a
  *     phone after `:`, `,`, `/` or `Puh.`, with `(0)` or with dots, a second phone beside the first, a
@@ -227,12 +229,14 @@ interface DigitGroup { start: number; end: number; digits: number }
 
 /**
  * The last group of the longest phone that starts at group `i`, or -1. At most 15 digits are looked
- * at. A phone that is already whole ends where the next group starts another one.
+ * at. A phone that is already whole ends where the next group starts another one, and before the last
+ * group when that is the number of an English street address (`houseNumberLast`).
  */
-function phoneEnd(run: string, groups: readonly DigitGroup[], i: number, atLeast: number): number {
+function phoneEnd(run: string, groups: readonly DigitGroup[], i: number, atLeast: number, houseNumberLast: boolean): number {
   let best = -1;
   let digits = 0;
   for (let j = i; j < groups.length; j++) {
+    if (houseNumberLast && j === groups.length - 1 && best >= 0 && digits >= 9) break;
     digits += groups[j].digits;
     if (digits > 15) break;
     if (digits < atLeast || !phoneOk(run.slice(groups[i].start, groups[j].end))) continue;
@@ -261,14 +265,15 @@ function scrubPhoneRun(run: string, at: number, s: string, rep: Replacer): strin
   let fresh = mayStartPhone(s, at, run);
   let follows = false;
   let joined = afterMark(s, at);
+  const houseNumberLast = groups.length > 1 && STREET_NAME_RE.test(s.slice(at + run.length, at + run.length + 120));
   for (let i = 0; i < groups.length;) {
     const { start } = groups[i];
     if (fresh && NOT_PHONE.some((re) => re.test(run.slice(start)))) break;
     // Inside a run of numbers only a whole national number in one group is a phone: "1 020 300 400" is an amount.
     const listed = start > 1 && run[start - 1] === ' ' && run[start - 2] === ')';
     const alone = !joined && /^\(?0[1-9]/.test(run.slice(start, start + 3)) && groups[i].digits >= 9 && groups[i].digits <= 12;
-    const end = fresh ? phoneEnd(run, groups, i, 7)
-      : (follows || listed) && startsPhone(run, groups, i) ? phoneEnd(run, groups, i, 9)
+    const end = fresh ? phoneEnd(run, groups, i, 7, houseNumberLast)
+      : (follows || listed) && startsPhone(run, groups, i) ? phoneEnd(run, groups, i, 9, houseNumberLast)
         : alone ? i : -1;
     if (end < 0) {
       // The groups that belong to what stands before the run say nothing of the one after a space.
@@ -312,11 +317,10 @@ const FI_STREET_RE = new RegExp(
     `(?:\\s+(?:as\\.?\\s?\\d{1,4}|[A-ZÅÄÖ](?![\\p{L}])(?:\\s?\\d{1,3}(?!\\d))?))?${POSTCODE_TAIL}`,
   'gu',
 );
-const EN_STREET_RE = new RegExp(
-  `${NOT_BEFORE}\\d{1,5}[A-Za-z]?\\s+(?:\\p{Lu}[\\p{L}'-]*\\s+){1,3}` +
-    `(?:Street|St\\.|Road|Rd\\.|Avenue|Ave\\.|Lane|Drive|Way|Boulevard)(?![\\p{L}])`,
-  'gu',
-);
+const EN_STREET_NAME = "(?:\\p{Lu}[\\p{L}'-]*\\s+){1,3}(?:Street|St\\.|Road|Rd\\.|Avenue|Ave\\.|Lane|Drive|Way|Boulevard)(?![\\p{L}])";
+const EN_STREET_RE = new RegExp(`${NOT_BEFORE}\\d{1,5}[A-Za-z]?\\s+${EN_STREET_NAME}`, 'gu');
+/** What stands after the house number of an English address. */
+const STREET_NAME_RE = new RegExp(`^\\s+${EN_STREET_NAME}`, 'u');
 const POSTCODE_RE = new RegExp(`${NOT_BEFORE}\\d{5}[ \\t]+\\p{Lu}\\p{Ll}+${NOT_AFTER}`, 'gu');
 
 /** Replace Finnish and English street addresses, then a standalone `00100 Helsinki`. */

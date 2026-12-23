@@ -202,6 +202,15 @@ describe('what the question names', () => {
     expect(request?.approval?.i18n.vars.spaces).toBe('everyone, tapahtuma');
   });
 
+  it('the whole selection on the way to another mailbox, also when it was widened before, on the agent\'s own', async () => {
+    const wide = { query: '', since: '2000-01-01', classes: [EVERYTHING] };
+    expect((await write(RUNNER, definition({ ...wide, connectionId: 'conn-robot' }))).request).toBeNull();
+    const { request } = await write(RUNNER, definition(wide));
+    expect(request?.approval?.i18n.key).toBe('approval_refinery_definition_all');
+    expect(request?.approval?.asks).toContain('2000-01-01');
+    expect(request?.approval?.asks).toContain('The full text of the message, word for word.');
+  });
+
   it('the search, the start date, and the fields of a new kind', async () => {
     const { request } = await write(NARROW, definition({ query: 'label:all\u0007\n mail', since: '2001-01-01', classes: ['receipt', EVERYTHING] }));
     expect(request?.approval?.i18n.key).toBe('approval_refinery_definition_selection');
@@ -238,6 +247,11 @@ describe('what the question names', () => {
 
   it('the mailbox by its address and the organism by its name, for the owner\'s own', async () => {
     const { request } = await write(NARROW, definition({ connectionId: 'conn-other-agent', workspaceId: 'ws-b' }));
-    expect(request?.approval?.i18n).toEqual({ key: 'approval_refinery_definition', vars: { refinery: 'mailbox', mailbox: 'conn-other-agent@mail.example', workspace: 'Family papers / ws-b' } });
+    expect(request?.approval?.i18n).toMatchObject({ key: 'approval_refinery_definition_selection', vars: { refinery: 'mailbox', mailbox: 'conn-other-agent@mail.example', workspace: 'Family papers / ws-b' } });
+  });
+
+  it('the workspace alone, when only that changes', async () => {
+    const { request } = await write(NARROW, definition({ workspaceId: 'ws-b' }));
+    expect(request?.approval?.i18n).toEqual({ key: 'approval_refinery_definition', vars: { refinery: 'mailbox', mailbox: 'conn-alice@mail.example', workspace: 'Family papers / ws-b' } });
   });
 });

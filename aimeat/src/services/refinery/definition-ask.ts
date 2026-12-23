@@ -36,6 +36,8 @@
  *   const gate = await refineryDefinitionGate(ctx, writer, key, value);
  *   if (gate) { store gate.value; then await fileRefineryDefinitionAsk(ctx, gate) }
  * @version-history
+ *   2026-12-23 — A question about another mailbox names the whole selection: an agent widened it first on a
+ *     mailbox of its own, and the way back to the owner's named only the mailbox (change prover of portion 42).
  *   2026-12-23 — An agent that holds the run words is asked about when it may not read the mailbox;
  *     a search, a start date and kinds that take in more are asked about; the question names the spaces,
  *     and a label or a name only of what is the owner's (security review portion 42, F-c3bf2bbeba,
@@ -123,7 +125,7 @@ export async function refineryDefinitionGate(
 }
 
 /** What the person reads in the question: the account's label, the organism's name, the spaces and the selection. */
-async function describe(ctx: PublishStoreCtx, ask: RefineryDefinitionAsk): Promise<{
+async function describe(ctx: PublishStoreCtx, ask: RefineryDefinitionAsk, otherMailbox: boolean): Promise<{
   mailbox: string; workspace: string; spaces: string; query: string; since: string; kinds: string; keepText: boolean;
 }> {
   const { old, next } = ask;
@@ -142,7 +144,8 @@ async function describe(ctx: PublishStoreCtx, ask: RefineryDefinitionAsk): Promi
     spaces: `${shown(spaces.items ?? 'viesti', 60)}, ${shown(spaces.events ?? 'tapahtuma', 60)}`,
     query: shown(next.query, 200),
     since: shown(next.since, 40) || '-',
-    kinds: kindsSummary(old, next),
+    // For another mailbox every kind is new: the owner agreed to none of them for it.
+    kinds: kindsSummary(otherMailbox ? null : old, next),
     keepText: next.keepText === true,
   };
 }
@@ -152,11 +155,14 @@ export async function fileRefineryDefinitionAsk(
   ctx: PublishStoreCtx, ask: RefineryDefinitionAsk,
 ): Promise<{ publishRequest: ReturnType<typeof publishRequestedBody> } | { warning: { code: 'PUBLISH_NOT_ASKED'; message: string } }> {
   try {
-    const d = await describe(ctx, ask);
+    // The way to another mailbox names the whole selection, also when this write changes nothing in it: the
+    // writer may have widened it before, on a mailbox of its own, which asks nobody.
+    const otherMailbox = ask.old?.connectionId !== ask.next.connectionId;
+    const d = await describe(ctx, ask, otherMailbox);
     const { mailbox, workspace } = d;
     const text = d.keepText;
-    // The mailbox and the workspace alone have the short question; anything else is named as well.
-    const more = ask.fields.some((f) => ['query', 'since', 'classes'].includes(f))
+    // The workspace alone has the short question; anything else is named as well.
+    const more = otherMailbox || ask.fields.some((f) => ['query', 'since', 'classes'].includes(f))
       || changedDestination(ask.old, ask.next).some((f) => f === 'spaces' || f === 'provider');
     const selection = `. It takes ${d.query ? `the messages that the search ${d.query} finds` : 'all messages'} from ${d.since} on, sorts them into these kinds, with the details each one keeps: ${d.kinds}, and writes to the spaces ${d.spaces}`;
     const filed = await fileAsk(ctx, ask.ownerName, ask.requester, {

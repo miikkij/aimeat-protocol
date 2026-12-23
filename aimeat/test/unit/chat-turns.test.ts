@@ -4,6 +4,7 @@
  *   before a turn starts (security review portion 42, F-3e156d3403, F-9a53dc25c2, F-5572626f9b).
  * @usage cd aimeat && pnpm vitest run test/unit/chat-turns.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Stop while the next message waits (change prover of portion 42).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -15,6 +16,24 @@ import { messageRefusal, newConversationRefusal, turnRateRefusal } from '../../s
 
 const ALICE = 'alice@node-test';
 const BOB = 'bob@node-test';
+
+describe('Stop while the next message waits for the stopped turn', () => {
+    it('stops the waiting message too, and the one after it runs', async () => {
+        const first = (await beginTurn(ALICE, 'w1'))!;
+        expect(stopTurn(ALICE, 'w1')).toBe(true);
+        const waiting = beginTurn(ALICE, 'w1');
+        await new Promise((r) => setTimeout(r, 10));
+        expect(stopTurn(ALICE, 'w1')).toBe(true);
+        first.end();
+        const second = (await waiting)!;
+        expect(second.signal.aborted).toBe(true);
+        second.end();
+        const third = (await beginTurn(ALICE, 'w1'))!;
+        expect(third.signal.aborted).toBe(false);
+        third.end();
+        expect(stopTurn(ALICE, 'w1')).toBe(false);
+    });
+});
 
 describe('the turns of a conversation', () => {
     it('are one at a time, and another conversation and another person are not held up', async () => {

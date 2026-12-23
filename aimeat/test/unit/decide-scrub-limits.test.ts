@@ -132,6 +132,17 @@ describe('ordinary numbers that stay', () => {
   ])('%s', (text) => { expect(scrub(text)).toBe(text); });
 });
 
+describe('an English address after a phone', () => {
+  it.each([
+    ['Aino,0401234567 10 Downing Street', 'Aino,[PHONE_1] [ADDRESS_1]'],
+    ['Call 040 123 4567 10 Downing Street', 'Call [PHONE_1] [ADDRESS_1]'],
+    ['Phones 0401234567,0507654321 10 Downing Street', 'Phones [PHONE_1],[PHONE_2] [ADDRESS_1]'],
+    // Without a street the last digits belong to the phone, whatever name follows.
+    ['0401 234 56 78 Aino', '[PHONE_1] Aino'],
+    ['040 123 45 67 Aino Street', '[PHONE_1] Aino Street'],
+  ])('%s', (text, out) => { expect(scrub(text)).toBe(out); });
+});
+
 describe('a value nested deep', () => {
   const nest = (levels: number, v: unknown): unknown => { let out = v; for (let i = 0; i < levels; i++) out = i % 2 ? [out] : { a: out }; return out; };
 
