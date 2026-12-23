@@ -10,13 +10,16 @@
  *   FUNCTIONS come from V8's precise coverage, started before the test file is imported and read after
  *   its last hook. READS are seen by wrapping the reading functions of node:fs; syncBuiltinESMExports
  *   makes a named import of them see the wrapped ones. A PROCESS OR THREAD the test starts runs code
- *   this process cannot see, so the note says `wide`.
+ *   this process cannot see, so the note says `wide`. TRANSLATIONS: src/i18n.ts reads each locale file
+ *   whole when it is loaded; it gets the parsed content behind a proxy, and the note names the keys the
+ *   test looked up (scripts/lib/unit-words.ts). Any other reader of a locale file reads it whole.
  *
  *   Off without AIMEAT_UNIT_RECORD_DIR, which the global setup sets for a run that is recorded. A fault
  *   here writes no note, so the file runs again next time; it never fails a test.
  * @structure notes the coverage, the reads and the starts · afterAll writes `<dir>/<uuid>.json`
  * @usage setupFiles: ['./test/vitest-unit-record.ts', …], first, so its afterAll is the last to run
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The translations src/i18n.ts looked up, and a path that was only looked for.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import childProcess from 'node:child_process';
@@ -28,11 +31,14 @@ import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect } from 'vitest';
+import { watchWords } from '../scripts/lib/unit-words.js';
 
 const dir = process.env.AIMEAT_UNIT_RECORD_DIR;
 
+/** Looks for one path without reading it: only whether it is there counts. */
+const PROBES = ['exists', 'existsSync', 'access', 'accessSync'];
 /** Reads of one path, by the name of the function; the first argument is the path. */
-const READERS = ['readFile', 'readFileSync', 'readdir', 'readdirSync', 'exists', 'existsSync', 'stat', 'statSync', 'lstat', 'lstatSync', 'access', 'accessSync', 'open', 'openSync', 'createReadStream', 'copyFile', 'copyFileSync'];
+const READERS = ['readFile', 'readFileSync', 'readdir', 'readdirSync', 'stat', 'statSync', 'lstat', 'lstatSync', 'open', 'openSync', 'createReadStream', 'copyFile', 'copyFileSync'];
 /** Reads of a whole folder tree: the note cannot list what they depend on. */
 const TREE_READERS = ['glob', 'globSync', 'opendir', 'opendirSync', 'cp', 'cpSync'];
 const SYNC_STARTS = ['spawnSync', 'execSync', 'execFileSync'];
@@ -56,24 +62,59 @@ if (dir) {
         if (p instanceof URL) return p.protocol === 'file:' ? fileURLToPath(p) : null;
         return Buffer.isBuffer(p) ? path.resolve(p.toString()) : null;
     };
-    /** Replace target[name] with one that calls `see` first and is the same function otherwise. */
-    const wrap = (target: object, name: string, see: (args: unknown[]) => void): void => {
+    /**
+     * Replace target[name] with one that calls `see` first and is the same function otherwise. What `see`
+     * returns, if anything, is given the result.
+     */
+    const wrap = (target: object, name: string, see: (args: unknown[]) => void | ((result: unknown) => void)): void => {
         const holder = target as Record<string, AnyFunction | undefined>;
         const real = holder[name];
         if (typeof real !== 'function') return;
         const wrapped = function (this: unknown, ...args: unknown[]): unknown {
-            see(args);
-            return Reflect.apply(real, this, args);
+            const then = see(args);
+            const result: unknown = Reflect.apply(real, this, args);
+            then?.(result);
+            return result;
         };
         Object.defineProperties(wrapped, Object.getOwnPropertyDescriptors(real));
         holder[name] = wrapped;
     };
+
+    /** Locale file → the notes of the translations looked up in it (scripts/lib/unit-words.ts). */
+    const words = new Map<string, Set<string>>();
+    const parse = JSON.parse;
+    /** The locale file src/i18n.ts has read and not parsed yet. */
+    let unparsed: string | null = null;
+    /**
+     * src/i18n.ts got `text`, the content of the locale file `rel`, and parses it next: that one call of
+     * JSON.parse returns the watched content. When the next call is for anything else, the file was read whole.
+     */
+    const watchNextParse = (rel: string, text: unknown): void => {
+        unparsed = rel;
+        JSON.parse = (...args: Parameters<typeof JSON.parse>): unknown => {
+            JSON.parse = parse;
+            const value: unknown = parse(...args);
+            if (args[0] !== text || args.length > 1) return value;
+            unparsed = null;
+            const notes = words.get(rel) ?? new Set<string>();
+            words.set(rel, notes);
+            return watchWords(value, notes);
+        };
+    };
+    /** Whether the function that called the wrapped one is the top level of src/i18n.ts. */
+    const calledByI18n = (): boolean => {
+        const frames = (new Error().stack ?? '').split('\n').slice(1).filter(l => !/vitest-unit-record/.test(l));
+        return /[\\/]aimeat[\\/]src[\\/]i18n\.ts/.test(frames[0] ?? '');
+    };
+
     for (const api of [fs, fs.promises]) {
+        for (const name of PROBES) wrap(api, name, args => { const file = toPath(args[0]); const rel = file && inRepo(file); if (rel) read.add(`${rel}?`); });
         for (const name of READERS) {
             wrap(api, name, args => {
                 const file = toPath(args[0]);
                 const rel = file && inRepo(file);
                 if (!rel) return;
+                if (name === 'readFileSync' && /^aimeat\/locales\/[a-z]+\.json$/.test(rel) && !unparsed && calledByI18n()) return text => watchNextParse(rel, text);
                 const lists = /^readdir/.test(name);
                 read.add(lists ? `${rel}/` : rel); // the slash: the names in it count, not only that it is there
                 if (lists && (args[1] as { recursive?: boolean } | undefined)?.recursive) wide = true;
@@ -111,7 +152,9 @@ if (dir) {
                 for (const f of script.functions) if (f.functionName && f.ranges[0]!.count > 0) names.add(f.functionName);
                 ran[rel] = [...names];
             }
-            try { writeFileSync(path.join(dir, `${randomUUID()}.json`), JSON.stringify({ test, wide, ran, read: [...read] })); } catch { /* no note: the file runs again next time */ }
+            if (unparsed) read.add(unparsed);
+            const note = { test, wide, ran, read: [...read], words: Object.fromEntries([...words].map(([file, notes]) => [file, [...notes]])) };
+            try { writeFileSync(path.join(dir, `${randomUUID()}.json`), JSON.stringify(note)); } catch { /* no note: the file runs again next time */ }
         });
         session.disconnect();
     });

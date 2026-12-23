@@ -34,6 +34,7 @@
  *   import { sitemapPages } from '../data/public-pages.js';
  *   for (const page of sitemapPages()) { ... }
  * @version-history
+ *   2026-12-23 - Everything's Markdown and HTML are read when a request asks for them, not at start.
  *   2026-11-21 - `ownContent` is required on a registry entry (RegistryPage), so a new page decides
  *     it; the thirteen software pages say `false`. Nothing served changes.
  *   2026-11-15 - The llms.txt index cuts a page's first sentence at 110 characters, not 140: the team
@@ -398,8 +399,8 @@ same story with the real pieces, and ends with the generator itself, open.
     description: 'The AIMEAT capability guide: what each feature provides, with searchable descriptions, feature links and optional API and MCP details.',
     changefreq: 'weekly',
     priority: '0.7',
-    markdown: everythingMarkdown,
-    generatedHtml: everythingHtml,
+    get markdown() { return everythingMarkdown(); },
+    get generatedHtml() { return everythingHtml(); },
   },
   {
     path: '/v1/app-store',

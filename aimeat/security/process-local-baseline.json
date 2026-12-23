@@ -1,6 +1,14 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/utils/everything-page.ts :: let :: markdown": {
+      "count": 1,
+      "reason": "public/data/everything.md, a file shipped with the code, read once per process at the first request; every process reads the same file (2026-12-23)."
+    },
+    "src/utils/everything-page.ts :: let :: html": {
+      "count": 1,
+      "reason": "public/data/everything.html, a file shipped with the code, read once per process at the first request; every process reads the same file (2026-12-23)."
+    },
     "src/services/classification/label-descriptions.ts :: map :: SHIPPED_ENGLISH": {
       "count": 1,
       "reason": "A constant table of the shipped labels' English descriptions, built once from the code. A second process builds the same table; nothing breaks (2026-12-23)."

@@ -112,7 +112,7 @@ describe('which unit files run', () => {
         utimesSync(join(file, '..'), before, before);
     };
     const raw = (over: Partial<RawRecord> = {}): RawRecord => ({
-        test: `aimeat/${T}`, wide: false, read: ['aimeat/data/words.json'],
+        test: `aimeat/${T}`, wide: false, read: ['aimeat/data/words.json'], words: {},
         ran: { [`aimeat/${T}`]: [], 'aimeat/src/a.ts': ['used'] }, ...over,
     });
     const save = (r = raw(), o: { green?: string[]; tree?: string | null; started?: number } = {}): number =>
@@ -167,6 +167,27 @@ describe('which unit files run', () => {
         expect(proven()).toBe(true); // it looked whether the folder is there, and it is
         put('aimeat/data/missing.json', '{}');
         expect(proven()).toBe(false);
+    });
+    it('not when a file it only looked for has other content, and again when that file is gone', () => {
+        const looked = raw({ read: ['aimeat/data/words.json?'] });
+        expect(save(looked)).toBe(0); // it came during the run, so the test may have found nothing
+        expect(save(looked, { started: Date.now() + 1000 })).toBe(1);
+        put('aimeat/data/words.json', '{"a":1}');
+        expect(proven()).toBe(true);
+        rmSync(join(root, 'aimeat/data/words.json'));
+        expect(proven()).toBe(false);
+    });
+    it('again when a translation it looked up changed, not for another one, and again when the file is no JSON', () => {
+        const FI = 'aimeat/locales/fi.json';
+        put(FI, '{"used":"yksi","other":"kaksi"}');
+        save(raw({ words: { [FI]: ['["used"]'] } }));
+        put(FI, '{"used":"yksi","other":"kolme","fresh":"uusi"}');
+        expect(proven()).toBe(true);
+        put(FI, '{"used":"muu","other":"kaksi"}');
+        expect(proven()).toBe(false);
+        put(FI, '{"used":"yksi"');
+        expect(proven()).toBe(false);
+        expect(save(raw({ words: { [FI]: [] } }))).toBe(0);
     });
     it('not when it ran on a version that was never committed, and again when that version is gone from git', () => {
         const dirty = SOURCE.replace('2', '4000');

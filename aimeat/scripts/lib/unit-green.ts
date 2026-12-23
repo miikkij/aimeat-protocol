@@ -18,7 +18,9 @@
  *
  *   THE PROOF. A record proves a test file green for the tree on disk when all of these hold:
  *   - the test file, the lockfile, the vitest configuration, its setup files and Node are the same;
- *   - every file and folder it read as data is the same;
+ *   - every file and folder it read as data is the same; one it only looked for is still there, or still
+ *     not; and of a locale file that src/i18n.ts read for it, the translations it looked up are the same
+ *     (scripts/lib/unit-words.ts);
  *   - in every source file it loaded, no function it ran changed, and neither did the code outside the
  *     functions (constants, tables, class fields), which runs when the file is loaded.
  *   Comments, types and import lines are not compared. Anything that cannot be decided is a new run: no
@@ -36,6 +38,8 @@
  * @usage
  *   const { run, proven } = selectUnproven({ aimeat, files, kind: 'unit' });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A locale file counts by the translations a test looked up, and a file a test only
+ *     looked for by whether it is there. One changed key had run 1,252 files.
  *   v1.0.0 — 2026-12-23 — Initial (wish-pnpm-ready-fewer-test-nodes-at-once-and-after-a-red-only-wha).
  */
 import { execFileSync } from 'node:child_process';
@@ -44,9 +48,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import ts from 'typescript';
+import { wordsState } from './unit-words.js';
 
 /** Raised when a record of an older format or meaning must not prove anything. */
-const FORMAT = 1;
+const FORMAT = 2;
 const KEEP = 3;
 const KEEP_DAYS = 14;
 const DAY_MS = 24 * 60 * 60_000;
@@ -160,9 +165,11 @@ export function changeBetween(before: string, after: string, fileName: string): 
 
 /**
  * A file's git blob id, `-` when nothing is there. A folder is `dir`, and with its names when the path
- * ends in a slash, which is how a note names a folder that was listed and not only looked for.
+ * ends in a slash, which is how a note names a folder that was listed and not only looked for. A path
+ * that ends in `?` was only looked for: `there` or `-`.
  */
 export function stateOf(file: string): string {
+    if (file.endsWith('?')) return existsSync(file.slice(0, -1)) ? 'there' : '-';
     try {
         if (statSync(file).isDirectory()) return /[\\/]$/.test(file) ? `dir:${sha1(readdirSync(file).sort().join('\n'))}` : 'dir';
         const data = readFileSync(file);
@@ -175,7 +182,7 @@ export function stateOf(file: string): string {
 /** What every test file depends on: the packages, the runner's configuration and setup, and Node. */
 export function environmentKey(aimeat: string): string {
     const setup = existsSync(path.join(aimeat, 'test')) ? readdirSync(path.join(aimeat, 'test')).filter(f => /^vitest-.*\.ts$/.test(f)).sort().map(f => `test/${f}`) : [];
-    return sha1([`format ${FORMAT}`, process.version, process.platform, ...['pnpm-lock.yaml', 'vitest.config.ts', ...setup].map(f => `${f} ${stateOf(path.join(aimeat, f))}`)].join('\n'));
+    return sha1([`format ${FORMAT}`, process.version, process.platform, ...['pnpm-lock.yaml', 'vitest.config.ts', 'scripts/lib/unit-words.ts', ...setup].map(f => `${f} ${stateOf(path.join(aimeat, f))}`)].join('\n'));
 }
 
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -204,10 +211,25 @@ export interface GreenRecord {
     ran: Record<string, [string, ...string[]]>;
     /** File or folder read as data → its state (stateOf). A listed folder's path ends in a slash. */
     read: Record<string, string>;
+    /** Locale file → the state of the translations looked up in it (wordsState), then their notes. */
+    words: Record<string, [string, ...string[]]>;
 }
 
 /** What test/vitest-unit-record.ts writes for one test file. */
-export interface RawRecord { test: string; wide: boolean; ran: Record<string, string[]>; read: string[] }
+export interface RawRecord { test: string; wide: boolean; ran: Record<string, string[]>; read: string[]; words: Record<string, string[]> }
+
+/** The parsed content of JSON files, each read once; undefined for one that is absent or no JSON. */
+function parsedFiles(root: string): (rel: string) => unknown {
+    const seen = new Map<string, unknown>();
+    return rel => {
+        if (!seen.has(rel)) {
+            let v: unknown;
+            try { v = JSON.parse(readFileSync(path.join(root, rel), 'utf8')); } catch { v = undefined; } // the caller takes it as changed
+            seen.set(rel, v);
+        }
+        return seen.get(rel);
+    };
+}
 
 const recordFile = (store: string, kind: UnitKind, test: string): string => path.join(store, kind, `${sha1(test)}.json.gz`);
 
@@ -233,20 +255,26 @@ export function saveGreen(o: { aimeat: string; store?: string; kind: UnitKind; r
         if (!states.has(rel)) {
             const abs = path.join(root, rel); // keeps a slash at the end
             let late = false;
-            try { const s = statSync(abs); late = s.mtimeMs >= o.started && !(s.isDirectory() && !rel.endsWith('/')); } catch { /* absent: stateOf says so */ }
+            try {
+                // One only looked for: when it came, not when it was last written.
+                const s = statSync(rel.endsWith('?') ? abs.slice(0, -1) : abs);
+                late = (rel.endsWith('?') ? s.birthtimeMs : s.mtimeMs) >= o.started && !(s.isDirectory() && !rel.endsWith('/'));
+            } catch { /* absent: stateOf says so */ }
             states.set(rel, late ? null : stateOf(abs));
         }
         return states.get(rel)!;
     };
+    const parsed = parsedFiles(root);
     let saved = 0;
     const loaded = new Set<string>();
     for (const raw of o.raw) {
         const test = raw.test.replace(/^aimeat\//, '');
         if (!o.green.has(test)) continue;
-        const record: GreenRecord = { env, at: Date.now(), tree: o.tree, wide: raw.wide, ran: {}, read: {} };
+        const record: GreenRecord = { env, at: Date.now(), tree: o.tree, wide: raw.wide, ran: {}, read: {}, words: {} };
         let whole = true;
         for (const [file, names] of Object.entries(raw.ran)) { const s = state(file); if (s === null || s === '-') { whole = false; break; } record.ran[file] = [s, ...names]; }
         for (const file of raw.read) { const s = state(file); if (s === null) { whole = false; break; } record.read[file] = s; }
+        for (const [file, notes] of Object.entries(raw.words)) { if (state(file) === null || parsed(file) === undefined) { whole = false; break; } record.words[file] = [wordsState(parsed(file), notes), ...notes]; }
         if (!whole || !record.ran[raw.test]) continue;
         const same = (r: GreenRecord): boolean => r.env === env && JSON.stringify(Object.entries(r.ran).map(([f, v]) => [f, v[0]]).sort()) === JSON.stringify(Object.entries(record.ran).map(([f, v]) => [f, v[0]]).sort());
         const records = [record, ...readRecords(store, o.kind, test).filter(r => fresh(r) && !same(r))].slice(0, KEEP);
@@ -299,6 +327,7 @@ export function selectUnproven(o: { aimeat: string; store?: string; files: strin
         if (!states.has(rel)) states.set(rel, stateOf(path.join(root, rel)));
         return states.get(rel)!;
     };
+    const parsed = parsedFiles(root);
     const changes = new Map<string, Change>();
     const change = (rel: string, blob: string): Change => {
         const key = `${blob} ${rel}`;
@@ -319,6 +348,7 @@ export function selectUnproven(o: { aimeat: string; store?: string; files: strin
             return tree !== null && r.tree === tree;
         }
         for (const [file, state] of Object.entries(r.read)) if (now(file) !== state) return false;
+        for (const [file, [state, ...notes]] of Object.entries(r.words)) if (parsed(file) === undefined || wordsState(parsed(file), notes) !== state) return false;
         for (const [file, [blob, ...names]] of Object.entries(r.ran)) {
             if (now(file) === blob) continue;
             if (file === `aimeat/${test}`) return false;
