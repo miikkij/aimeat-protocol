@@ -1,0 +1,107 @@
+/**
+ * @file help.css
+ * @description The start of the front page, the guide, the question marks and the figures.
+ *   Tokens and shapes stay in house.css.
+ * @version-history 2026-12-23: first version.
+ */
+.help-hero {
+  font-family: var(--font-poster); font-weight: var(--font-poster-weight); font-size: 3.4rem;
+  line-height: var(--font-poster-leading); letter-spacing: var(--font-poster-tracking);
+  text-transform: uppercase; margin-bottom: .8rem; max-width: 16ch;
+}
+#helpStart { margin-bottom: 3rem; }
+.help-intro { display: grid; grid-template-columns: 1fr 15rem; gap: 2rem; align-items: center; }
+.help-intro .lead { font-size: 1.1rem; }
+.help-picture img { display: block; width: 100%; height: auto; border: 2px solid var(--text); }
+.help-picture .hint { color: var(--text-dim); font-size: .8rem; margin-top: .3rem; }
+.help-back { margin-bottom: 1.6rem; }
+.help-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; margin-top: 1.8rem; }
+.help-card { border-top: 6px solid var(--sun); padding-top: .8rem; }
+.help-title {
+  font-family: var(--font-poster); font-weight: var(--font-poster-weight); font-size: 1.35rem;
+  line-height: 1.15; letter-spacing: var(--font-poster-tracking); margin-bottom: .5rem;
+}
+.help-card p:last-child { font-size: .95rem; }
+
+/* The question mark after a heading or a label. */
+.help-mark {
+  display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; margin-left: .5rem;
+  border: 2px solid var(--text); border-radius: 50%; background: var(--card-bg); color: var(--text);
+  font: 800 .85rem/1 var(--font-body); cursor: pointer; vertical-align: middle;
+}
+.help-mark:hover { background: var(--sun); color: var(--on-sun); }
+.help-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* A section title fills its row, so its question mark sits on it. */
+.poster-section { position: relative; }
+.poster-section-title + .help-mark { position: absolute; top: .55rem; right: .8rem; border-color: var(--bg); }
+.poster-section-title:has(+ .help-mark) { padding-right: 3.4rem; }
+
+.help-dialog {
+  color: var(--text); background: var(--card-bg); border: 2px solid var(--text);
+  width: min(42rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
+  overflow: auto; margin: auto; padding: 1.5rem;
+}
+.help-dialog::backdrop { background: var(--bg); opacity: .8; }
+.help-dialog .help-title { font-size: 1.8rem; }
+
+/* The guide. */
+#guide p, .help-dialog p { max-width: 65ch; }
+#guide .poster-section > p { margin-bottom: .8rem; }
+.help-contents { margin-top: 2rem; border-block: 1px solid var(--border); padding-block: 1rem; }
+.help-contents ol { columns: 2; column-gap: 2rem; padding-left: 1.4rem; margin-top: .5rem; }
+.help-contents a { color: var(--text); text-underline-offset: 3px; }
+.help-contents a:hover { color: var(--accent-text); }
+.help-prompt { margin-top: 1.6rem; }
+.help-prompt h3 { font-size: 1rem; }
+.help-topic + .help-topic { margin-top: 2.6rem; border-top: 1px solid var(--border); padding-top: 1.6rem; }
+.help-example { margin-top: .9rem; }
+.help-tip { border-left: 6px solid var(--sun); padding-left: .9rem; margin-top: 1.2rem; }
+.help-pairs { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: .7rem 1.4rem; margin-top: 1rem; }
+.help-pairs dt { font-weight: 800; }
+.help-pairs dd { max-width: 60ch; }
+
+/* The figures. */
+.figure { margin: 1.4rem 0 0; }
+.figure figcaption { color: var(--text-dim); font-size: .85rem; margin-top: .7rem; }
+.figure-box { border: 2px solid var(--text); background: var(--card-bg); padding: .7rem .8rem; list-style: none; }
+.figure-box strong { display: block; line-height: 1.25; }
+.figure-box > span { display: block; font-size: .85rem; line-height: 1.4; color: var(--text-dim); margin-top: .2rem; }
+.figure-flow { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2rem; padding: 0; }
+.figure-flow li { position: relative; }
+.figure-flow li + li::before {
+  content: '→'; position: absolute; left: -2rem; width: 1.9rem; top: 50%; transform: translateY(-50%);
+  text-align: center; font-size: 1.4rem; font-weight: 800; color: var(--accent-text);
+}
+.figure-hub { display: grid; justify-items: center; gap: .3rem; }
+.figure-around { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; width: 100%; padding: 0; text-align: center; }
+.figure-both { font-size: 1.4rem; font-weight: 800; line-height: 1.2; color: var(--accent-text); }
+.figure-hub > .figure-box { text-align: center; min-width: 14rem; }
+.figure-main { width: 100%; border-bottom: 6px solid var(--sun); }
+.figure-ring .figure-ring { margin-top: .8rem; }
+.figure-ring > .figure-ring:last-child { background: var(--bg); }
+.figure-ring > .figure-ring > .figure-ring { background: var(--sun); color: var(--on-sun); }
+.figure-ring > .figure-ring > .figure-ring > span { color: var(--on-sun); }
+.figure-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.figure-table th, .figure-table td { text-align: left; vertical-align: top; padding: .55rem .8rem .55rem 0; border-bottom: 1px solid var(--border); }
+.figure-table thead th { border-bottom: 3px solid var(--text); }
+.figure-table tbody th { width: 30%; }
+
+@media (max-width: 680px) {
+  .help-hero { font-size: 2.5rem; }
+  .help-intro { grid-template-columns: 1fr; gap: 1.2rem; }
+  .help-picture { max-width: 15rem; }
+  .help-cards { grid-template-columns: 1fr; }
+  .help-contents ol { columns: 1; }
+  .help-pairs { grid-template-columns: 1fr; gap: .1rem; }
+  .help-pairs dd { margin-bottom: .8rem; }
+  .figure-around { grid-template-columns: repeat(2, 1fr); }
+  .figure-flow { grid-auto-flow: row; }
+  .figure-flow li + li::before { content: '↓'; left: 0; width: 100%; top: -1rem; }
+  .figure-table thead { display: none; }
+  .figure-table tr, .figure-table th, .figure-table td { display: block; width: 100%; }
+  .figure-table tbody th { border: 0; padding-bottom: 0; }
+  .figure-table td { border: 0; padding-block: .1rem; }
+  .figure-table td::before { content: attr(data-column) ': '; color: var(--text-dim); }
+  .figure-table tr { border-bottom: 1px solid var(--border); padding-block: .6rem; }
+  .figure-table tbody th { width: 100%; }
+}

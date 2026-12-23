@@ -46,5 +46,7 @@ dialog .poster-action { max-width: 100%; white-space: normal; text-align: left; 
 .service > * { min-width: 0; }
 .service select { min-height: 2.5rem; max-width: 100%; }
 @media (max-width: 600px) {
+  /* The Spanish restore button is wider than a narrow window. */
+  .poster-action { white-space: normal; text-align: left; }
   .toast { left: 1rem; right: 1rem; max-width: none; }
 }

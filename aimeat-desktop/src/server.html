@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="house.css" />
   <link rel="stylesheet" href="server.css" />
   <link rel="stylesheet" href="desktop-tools.css" />
+  <link rel="stylesheet" href="help.css" />
 </head>
 <body>
   <div class="wrap">
@@ -51,11 +52,11 @@
       <h1 class="poster-page-title" id="t-title"></h1>
       <p class="lead" id="t-lead"></p>
       <div id="update" aria-live="polite"></div>
-      <p class="below"><a class="poster-action" href="#desktopTools" data-tools-text="toolsLink"></a></p>
+      <p class="acts below"><a class="poster-action" href="guide.html" data-help-guide></a><a class="poster-action" href="#desktopTools" data-tools-text="toolsLink"></a></p>
 
       <!-- ── Running it ─────────────────────────────────────────────────── -->
       <section class="poster-section">
-        <h2 class="poster-section-title" id="t-stateTitle"></h2>
+        <h2 class="poster-section-title" id="t-stateTitle" data-help="state"></h2>
         <div class="state-line">
           <span class="poster-chip" id="stateChip"></span>
           <span id="stateText"></span>
@@ -76,7 +77,7 @@
       </section>
 
       <section class="poster-section" id="backupSection">
-        <h2 class="poster-section-title" id="t-backupTitle"></h2>
+        <h2 class="poster-section-title" id="t-backupTitle" data-help="backup"></h2>
         <p class="lead" id="t-backupLead"></p>
         <p class="hint" id="t-backupPrivacy"></p>
         <p id="lastBackup" aria-live="polite"></p>
@@ -91,7 +92,7 @@
 
       <!-- ── The AI on this computer ────────────────────────────────────── -->
       <section class="poster-section" id="aiSection">
-        <h2 class="poster-section-title" id="t-aiTitle"></h2>
+        <h2 class="poster-section-title" id="t-aiTitle" data-help="ai"></h2>
         <p class="lead" id="t-aiLead"></p>
 
         <div id="signedOut">
@@ -150,17 +151,17 @@
       <section class="poster-section" id="settingsSection">
         <h2 class="poster-section-title" id="t-setTitle"></h2>
         <div class="field">
-          <label class="poster-label" for="setId" id="t-setId"></label>
+          <label class="poster-label" for="setId" id="t-setId" data-help="identifier"></label>
           <input id="setId" type="text" spellcheck="false" autocomplete="off" maxlength="64" readonly />
           <p class="hint" id="setIdHint"></p>
         </div>
         <div class="field">
-          <label class="poster-label" for="setPort" id="t-setPort"></label>
+          <label class="poster-label" for="setPort" id="t-setPort" data-help="port"></label>
           <input id="setPort" type="number" min="1024" max="65535" />
           <p class="hint" id="t-setPortHint"></p>
         </div>
         <div class="field">
-          <label class="poster-label" for="setBind" id="t-setBind"></label>
+          <label class="poster-label" for="setBind" id="t-setBind" data-help="access"></label>
           <select id="setBind">
             <option value="127.0.0.1" id="t-bindLocal"></option>
             <option value="0.0.0.0" id="t-bindNetwork"></option>
@@ -181,7 +182,7 @@
       <!-- Joining is done on the AIMEAT's own Federation page, which this section opens. The role
            and address that stood in Settings until 2026-12-23 joined nothing. -->
       <section class="poster-section" id="federationSection">
-        <h2 class="poster-section-title" id="t-fedTitle"></h2>
+        <h2 class="poster-section-title" id="t-fedTitle" data-help="federation"></h2>
         <p class="lead" id="t-fedLead"></p>
         <p class="hint" id="fedAddress"></p>
         <p class="below"><button class="poster-action" id="openFederation" disabled></button></p>
@@ -190,7 +191,7 @@
 
       <!-- ── Log ────────────────────────────────────────────────────────── -->
       <section class="poster-section" id="logSection">
-        <h2 class="poster-section-title" id="t-logTitle"></h2>
+        <h2 class="poster-section-title" id="t-logTitle" data-help="log"></h2>
         <div class="acts">
           <div class="checks">
             <label><input type="checkbox" id="logFollow" checked /><span id="t-logFollow"></span></label>
@@ -248,5 +249,7 @@
   <script src="desktop-tools-strings.js"></script>
   <script src="desktop-tools.js"></script>
   <script src="updates.js"></script>
+  <script src="help-strings.js"></script>
+  <script src="help.js"></script>
 </body>
 </html>

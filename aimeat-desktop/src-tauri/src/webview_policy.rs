@@ -1,14 +1,15 @@
 // AIMEAT Desktop — the webview's content security policy, held to the pages it governs.
 //
 // The app is never started in CI, so a policy that blocks something a page needs would first be
-// found by a person using it. These tests read tauri.conf.json and the two pages and check them
+// found by a person using it. These tests read tauri.conf.json and the pages and check them
 // against each other: the policy keeps each page to the app, and what the pages are written with
 // (inline scripts and handlers, style attributes, Tauri's IPC) still works under it.
 
 use serde_json::Value;
 
 const CONF: &str = include_str!("../tauri.conf.json");
-const PAGES: [(&str, &str); 2] = [
+const PAGES: [(&str, &str); 3] = [
+    ("guide.html", include_str!("../../src/guide.html")),
     ("index.html", include_str!("../../src/index.html")),
     ("server.html", include_str!("../../src/server.html")),
 ];

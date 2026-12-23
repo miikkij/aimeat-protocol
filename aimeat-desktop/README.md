@@ -18,6 +18,11 @@ can do. Two things, in this order:
    separate states. A saved port stays pending until restart. Data is stored in **persistent SQLite**;
    the backup and restore controls include its configuration, private keys and stored files.
 
+Both pages explain themselves. The front page opens with what a person gets, which they can hide. The
+guide ([src/guide.html](src/guide.html)) says what AIMEAT is for, how to begin, what happens where, and
+what the words mean, with figures. A question mark beside a heading or a setting opens the same text in
+a dialog. Every text is written once, in [src/help-strings.js](src/help-strings.js).
+
 > Everything else a person does with their AIMEAT happens in its own web pages, which the server page opens
 > in the browser (`http://localhost:41050/v1/portal`). The app does not copy them. Until 2026-09-29 it did:
 > a home screen of prompt cards, a chat and a local agent runner, plus a local CrewAI path that needed git,
@@ -237,7 +242,9 @@ the app-data folder. To iterate on the **server** itself, run it the normal way 
 |------|---------|
 | [src/index.html](src/index.html) | The Your AI tools page: which AI tools on this computer are attached, and the two verbs |
 | [src/server.html](src/server.html) | The server page: run an AIMEAT on this computer, its AI, its settings and its log |
-| [src/house.css](src/house.css) | The house poster face both pages share: faces, tokens and shapes, as literal values |
+| [src/guide.html](src/guide.html) | The guide; [src/help.js](src/help.js) draws it, the start of the front page and the question marks from [src/help-strings.js](src/help-strings.js) |
+| [src/img/pallerot.webp](src/img/pallerot.webp) | The picture of the AIMEAT figures, © Jouni Miikki. AI made it, and the page says so |
+| [src/house.css](src/house.css) | The house poster face the pages share: faces, tokens and shapes, as literal values |
 | [src/fonts/](src/fonts/) | The three design-language faces, self-hosted (SIL OFL, see `fonts/LICENSE.md`); nothing here fetches a font |
 | [src-tauri/src/main.rs](src-tauri/src/main.rs) | Tauri entry point + command registration |
 | [src-tauri/src/connectors.rs](src-tauri/src/connectors.rs) | Detect the AI tools on this machine; attach and detach by editing their config files |
@@ -246,7 +253,7 @@ the app-data folder. To iterate on the **server** itself, run it the normal way 
 | [src-tauri/src/tray.rs](src-tauri/src/tray.rs) | System tray icon, menu, tooltip |
 | [src-tauri/src/opener.rs](src-tauri/src/opener.rs) | Opens an address in the person's browser |
 | [src-tauri/src/updater.rs](src-tauri/src/updater.rs) | The in-app update check against the `desktop-latest` release |
-| [src-tauri/src/webview_policy.rs](src-tauri/src/webview_policy.rs) | Tests that hold the webview's content security policy against the two pages it governs |
+| [src-tauri/src/webview_policy.rs](src-tauri/src/webview_policy.rs) | Tests that hold the webview's content security policy against the pages it governs |
 | [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json) | Tauri config — sidecar (`externalBin`), bundled `resources`, window; the `tauri.<platform>.conf.json` files beside it are merged over it |
 | `scripts/` | `stage-node.mjs`, `stage-webview2.mjs`, `stage-server.mjs`, `stage-licenses.mjs` (run by `pnpm stage`) and `report-bundles.mjs` (run by `pnpm package`) |
 

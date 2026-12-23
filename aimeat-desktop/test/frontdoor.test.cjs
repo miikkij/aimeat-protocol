@@ -89,8 +89,8 @@ test('the first prompt is in the language of the page and stays read-only in eac
   assert.equal(page.match(/model\.FIRST_PROMPTS\[lang\]/g)?.length, 2, 'shown and copied');
 });
 
-test('both Desktop screens offer every language the dictionaries have', () => {
-  for (const page of ['index.html', 'server.html']) {
+test('every Desktop screen offers every language the dictionaries have', () => {
+  for (const page of ['index.html', 'server.html', 'guide.html']) {
     const html = fs.readFileSync(path.join(__dirname, '../src/' + page), 'utf8');
     const select = html.match(/<select class="lang" id="lang"[^>]*>([\s\S]*?)<\/select>/);
     assert.ok(select, page);
