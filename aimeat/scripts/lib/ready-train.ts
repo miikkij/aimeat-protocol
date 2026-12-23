@@ -38,7 +38,7 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
- *   v1.12.0 — 2026-12-23 — The second look at the PostgreSQL unit files runs only the red ones.
+ *   v1.12.1 — 2026-12-23 — The second look at the PostgreSQL unit files runs only the red ones.
  *   v1.12.0 — 2026-12-23 — Fifty suites at most, not ten, ranked by how much they use the changed code and
  *     not by the alphabet (capSuites); they run on PostgreSQL, and on SQLite too only for a change under
  *     src/storage/ (suitesByBackend).
