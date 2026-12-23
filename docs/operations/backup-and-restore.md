@@ -34,6 +34,11 @@ file on a volume (`AIMEAT_NODE_KEY_PATH`), and back that volume up with the data
   reads the same shape. Its answer counts, per kind, the rows it imported, the rows it skipped
   because they already exist (`skipped_duplicates`) and the rows that failed for any other reason
   (`failed`, with the first errors in `failures`); `restored` is `true` only when nothing failed.
+  The operator in person restores a file as it is. When an agent holding `operator:admin` restores,
+  accounts come back without the operator role and agents without the permissions that agent does not
+  hold itself (`left_out` names them), and it writes a memory record only to the agent whose list the
+  record is in, never one that only the server or the operator writes: those are counted in `failed`.
+  An agent row with no permission list comes back with none.
 - **`aimeat backup` and `aimeat restore`** call those two routes with a personal access token of an
   operator account: `--token <token>` or `AIMEAT_OP_TOKEN`. An operator creates one at
   `<node>/v1/profile?tab=access` with the level "Whole server administration", or with

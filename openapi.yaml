@@ -1744,7 +1744,7 @@ components:
         format: { type: string, enum: [aimeat, ocsf, ecs, cef] }
         kinds: { type: array, items: { type: string, enum: [refusal, operator, incident, team, trail, gateway, agent, stop, finding, ops] } }
         enabled: { type: boolean }
-        secret: { type: string, maxLength: 4096, description: 'otlp: the header''s value. webhook: the signing secret. Empty removes it.' }
+        secret: { type: string, maxLength: 4096, description: 'otlp: the header''s value; given again when the address moves to another scheme, host or port. webhook: the signing secret. Empty removes it.' }
         header: { type: string, maxLength: 64, description: 'otlp: the request header that takes the secret. Default Authorization.' }
         ca: { type: string, maxLength: 20000, description: 'syslog over TLS: the PEM certificate of the receiver''s own authority.' }
     OperatorAlerts:
@@ -14284,7 +14284,9 @@ paths:
         keep (the audit log, compliance documents, product purchases) are held by the node when the
         setting apps.legal_records is keep or operator-holds; with export-and-consent the erasure answers
         409 LEGAL_RECORDS_CONSENT_REQUIRED unless the body carries legal_records_consent { exported: true,
-        accepts_duty: true }.
+        accepts_duty: true }. An operator in person may delete another person's account here too, an
+        active one as well; `apps` applies, and legal_records_consent is ignored, because only the
+        person gives that confirmation: with export-and-consent such an erasure answers the 409.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -32621,7 +32623,9 @@ paths:
       description: >
         Tells the named owner once per code: the bell, and push
         and mail as each owner's notification settings say. The same code again answers 200 with already
-        true and tells nobody. An operator JWT, or the admin password in `X-Admin-Password`.
+        true and tells nobody; a code is remembered for a year. A sent notice is in the operator trail
+        and in the person's account history, with who sent it. An operator JWT, or the admin password in
+        `X-Admin-Password`.
       security:
         - BearerAuth: []
       requestBody:
@@ -40579,6 +40583,9 @@ paths:
         - `authenticated` — any valid bearer token required
         - `operator` — operator role required
 
+        The figures counted off storage (`active_owners`, `active_agents`, `workflows`,
+        `consent_permissions`) are up to a minute old for every caller but the operator.
+
         Statistics can be disabled entirely by setting `AIMEAT_STATS_ENABLED=false`,
         in which case this endpoint returns 503.
       tags: [Catalogue]
@@ -46768,8 +46775,8 @@ paths:
         Liveness/readiness endpoint. No auth required. `data.build` says which code answers: the
         software `version` and the RunningBuild fields (`commit`, `commit_source`, `dirty`,
         `built_at`, `state`), the same as GET /v1/build. It answers 200 also when `status` is
-        `degraded`. It reads storage once, and with personal nodes on it lists them and reads two
-        rows per personal node; a load balancer or process manager probes GET /v1/health/live and
+        `degraded`. It reads storage once, and with personal nodes on it also lists them and reads two
+        rows per personal node, at most every 10 seconds for all callers together; a load balancer or process manager probes GET /v1/health/live and
         GET /v1/health/ready instead, which cost the same on every node.
       tags: [Bootstrap]
       responses:
@@ -47873,6 +47880,14 @@ paths:
         failed for any other reason is counted in `failed`, logged at error level, and its key and
         error are in `failures` (the first 20). `restored` is `true` only when nothing failed, so a
         200 with `restored: false` is a partial import that needs attention.
+
+        The operator in person restores a file as it is. For the operator's agent the import is
+        bounded by what that agent holds: an owner row comes back without the operator role and an
+        agent row without the permission words the caller does not hold (`left_out` names them), a
+        restored agent gets no looser a clearance than the caller's, and a memory record is written
+        only when it belongs to the agent whose list it is in and an agent may write its key. A
+        refused record is counted in `failed`. An agent row with no `defaultScopes` gets none,
+        whoever restores it.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -47905,7 +47920,7 @@ paths:
                   ok: { type: boolean }
                   data:
                     type: object
-                    required: [restored, imported, skipped_duplicates, failed, failures]
+                    required: [restored, imported, skipped_duplicates, failed, failures, left_out]
                     properties:
                       restored:
                         type: boolean
@@ -47921,6 +47936,16 @@ paths:
                             kind: { type: string, enum: [owners, agents, actions, boards, memories, transactions] }
                             key: { type: string, description: "The row's key (account name, GAII, provider/id, board id, gaii/memory key)" }
                             error: { type: string }
+                      left_out:
+                        type: array
+                        description: Imported rows that came back without the operator role or some permission words, because the operator's agent restored them and does not hold those itself. Empty when the operator restores in person.
+                        items:
+                          type: object
+                          required: [kind, key, words]
+                          properties:
+                            kind: { type: string, enum: [owners, agents] }
+                            key: { type: string, description: The account name or the GAII }
+                            words: { type: array, items: { type: string } }
         '400':
           description: INVALID_INPUT. owners, agents, actions or boards is not a list, or agent_data is not an object.
         '401':
@@ -98480,7 +98505,9 @@ paths:
       summary: Update a scheduled job
       description: |
         Operator-only. Enables/disables a job or changes its cron expression, then reschedules it.
-        Requires the `operator` role. Emits a `scheduler` change event.
+        Requires the `operator` role. Emits a `scheduler` change event. A cron expression the
+        scheduler cannot read (`INVALID_CRON`) and an `enabled` that is not a boolean
+        (`VALIDATION_ERROR`) are refused, and the job is not changed.
       security:
         - BearerAuth: []
       parameters:
@@ -98496,7 +98523,7 @@ paths:
               type: object
               properties:
                 enabled: { type: boolean }
-                cron: { type: string, description: Cron expression }
+                cron: { type: string, description: 'Cron expression, or `@activate` for a run at each start' }
       responses:
         '200':
           description: Updated job
@@ -98511,6 +98538,8 @@ paths:
                         type: object
                         properties:
                           job: { type: object }
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -98913,6 +98942,15 @@ paths:
         incident of type `classification_default_caps`, code `DEFAULT_CAPS_OFFERED`, with `caps`:
         the limits offered per classification, each decided through
         `POST /v1/admin/security/incidents/{id}/resolve`.
+
+        A secret setting's value is never shown: `setting.value` then says that it is hidden.
+
+        A refused upload that is a ZIP is kept with its incident (`quarantine_key`, `size_bytes`,
+        `sha256`), at most three per person in a day, 10 MB each and 100 MB on the node. One that is
+        not kept has `file_not_kept` in place of the key: `too_large`, `not_zip`, `person_limit`,
+        `node_limit`, `store_error`, or `erased` after the erasure of the person who sent it. That
+        erasure also gives the person a pseudonym in every incident. `resolvedBy` names the principal
+        that closed the incident. A case whose decision runs now carries `deciding`.
       security:
         - BearerAuth: []
       responses:
@@ -98943,7 +98981,8 @@ paths:
       description: |
         Operator-only. Streams the quarantined payload (e.g. a rejected ZIP upload) associated with
         an incident, as `application/zip`, for offline inspection. Requires the `operator` role.
-        Returns 404 if the incident or its quarantined blob does not exist.
+        Returns 404 if the incident or its quarantined blob does not exist. The download is written in
+        the operator trail.
       security:
         - BearerAuth: []
       parameters:
@@ -99092,6 +99131,11 @@ paths:
         force and names the erasure pseudonym, so no account holds it), or `keep`
         (nothing changes; an address stays served at both addresses, a fee record keeps counting, a lock stays the current account's). Deciding an entry again answers 409. The incident resolves itself with its
         last entry; resolving or deleting it earlier is allowed and keeps the open entries as they are.
+
+        One decision runs once: while the action of a case runs, another decision on the same case
+        answers 409. When the incident was deleted meanwhile, the decision's answer has the
+        `incident_status` `deleted` and the incident does not come back. Closing an incident and
+        deciding a case are written in the operator trail.
         Requires the `operator` role. Returns 404 if the incident, or the name in it, does not exist.
       security:
         - BearerAuth: []
@@ -99156,7 +99200,7 @@ paths:
                                 hook: { type: string }
                                 from: { type: string }
                                 to: { type: string }
-                          incident_status: { type: string, enum: [open, resolved], description: With a name. }
+                          incident_status: { type: string, enum: [open, resolved, deleted], description: 'With a name. deleted: the incident was deleted while the decision ran.' }
                           label_name: { type: string, description: 'With an offered cap: the classification''s English name.' }
                           max_audience: { type: string, enum: [public, link, signed-in, organism, private], description: 'With an offered cap: the limit offered.' }
                           outcome: { type: string, enum: [applied, kept, own-cap, no-label], description: 'With an offered cap: what the decision did. own-cap: the classification had a limit of its own by then, which stays. no-label: the classification is not in the policy any more.' }
@@ -99176,9 +99220,11 @@ paths:
       tags: [Admin]
       summary: Delete a security incident
       description: |
-        Operator-only. Removes an incident and best-effort deletes its quarantined blob.
-        Requires the `operator` role. Returns 404 if the incident does not exist, and 409 for an
-        incident with a name still to decide, which closes only when every name is decided.
+        Operator-only. Removes an incident with its quarantined blob, and writes the act in the
+        operator trail. Requires the `operator` role. Returns 404 if the incident does not exist, and
+        409 for an incident with a name still to decide, which closes only when every name is decided.
+        Returns 503 `FILE_NOT_DELETED` when the file store did not delete the blob: the incident
+        stays, so the delete can be tried again.
       security:
         - BearerAuth: []
       parameters:
@@ -99209,6 +99255,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          description: The file store did not delete the kept file, so the incident is still there (FILE_NOT_DELETED)
   # ── Usage watch (services/usage-watch/) ──
   /v1/admin/usage-watch:
     get:
@@ -99909,8 +99957,11 @@ paths:
         an empty string removes the secret, and `header` or `ca` as an empty string removes that
         value. A target keeps its type. A target of the settings (`settings:syslog`, `settings:otlp`,
         `settings:webhook`) is changed with `PUT /v1/admin/config` and answers 400 here. Switching a
-        target off, or taking `refusal`, `operator` or `incident` from its kinds, is told to the usage
-        watch as a narrowed export. The same as `aimeat_admin_event_target_set` with `id`.
+        target off, moving it to another scheme, host or port, or taking `refusal`, `operator` or
+        `incident` from its kinds, is told to the usage watch as a narrowed export, and the receiver
+        that no longer gets operator acts gets this one. The stored secret of an `otlp` target is not
+        sent to another receiver: a change to another scheme, host or port gives `secret` again, or an
+        empty one, or answers 400. The same as `aimeat_admin_event_target_set` with `id`.
       security:
         - BearerAuth: []
       parameters:
@@ -99952,7 +100003,8 @@ paths:
       tags: [Admin]
       summary: Take an event target off the list (operator)
       description: |
-        Operator-only. Nothing more is sent to the target, and what its queue held is dropped. The
+        Operator-only. The target gets the event about its removal when it took operator acts. Nothing
+        more is sent to it, and what its queue held is dropped. The
         usage watch is told, as of a narrowed export. The same as `aimeat_admin_event_target_delete`.
       security:
         - BearerAuth: []
@@ -104036,7 +104088,8 @@ paths:
         value to Consul KV. A path the node's host sealed is left out. A secret setting (the node's AI
         keys, the TURN values: every row the Config page shows only as configured) is left out unless
         the body says include_secrets: true, because anyone who can read the KV store could read it
-        there.
+        there. The export writes the operator trail (`config.consul-export`): the settings' names, how
+        many, and whether the secrets went.
       security:
         - BearerAuth: []
       requestBody:
@@ -104078,7 +104131,7 @@ paths:
       operationId: postAdminConsulImport
       tags: [Federation, Admin]
       summary: Pull config from Consul KV and apply
-      description: Operator-only (requireRole('operator')). Loads all Consul KV values, applies them to the runtime config, and persists to the database when supported. A setting GET /v1/admin/config marks `appliesAt "restart"` is stored and takes effect at the next start; the answer names those in `at_restart`, and the running value stays until then. For an AI credential (the operator's agent on operator:admin), a Consul value that would make a setting an AI may only make stricter looser than the node runs is not imported; `held_back` names each with the reason, and the operator imports it signed in in person. The operator in person imports every value.
+      description: Operator-only (requireRole('operator')). Loads all Consul KV values, applies them to the runtime config, and persists to the database when supported. A setting GET /v1/admin/config marks `appliesAt "restart"` is stored and takes effect at the next start; the answer names those in `at_restart`, and the running value stays until then. For an AI credential (the operator's agent on operator:admin), a Consul value that would make a setting an AI may only make stricter looser than the node runs is not imported; `held_back` names each with the reason, and the operator imports it signed in in person. The values are held to the checks of PUT /v1/admin/config, and the import writes the same operator trail (`config.set` with `source "consul"`). A value those checks refuse is left out, named in `held_back` or `not_accepted`, and the rest is imported.
       security:
         - BearerAuth: []
       responses:
@@ -104098,12 +104151,28 @@ paths:
                           total: { type: integer }
                           held_back:
                             type: array
-                            description: The values an AI caller did not import, because each would make a tighten-only setting looser.
+                            description: Values this caller, or the node as it stands, may not bring in, for example one that would make a tighten-only setting looser (an AI caller), or password sign-in switched off while no operator account has another way in (present when not empty).
                             items:
                               type: object
                               properties:
                                 path: { type: string }
                                 reason: { type: string }
+                          not_accepted:
+                            type: array
+                            description: Values the setting does not take, such as an unknown setting, a wrong type or a value above a stated limit (present when not empty).
+                            items:
+                              type: object
+                              properties:
+                                path: { type: string }
+                                reason: { type: string }
+                          at_restart:
+                            type: array
+                            description: Settings that were stored and take effect at the next start (present when not empty).
+                            items: { type: string }
+                          sealed:
+                            type: array
+                            description: Settings left alone because whoever runs this node set them (present when not empty).
+                            items: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -106660,7 +106729,10 @@ paths:
       operationId: deleteAdminGhii
       tags: [GHII, Admin]
       summary: Delete a GHII user
-      description: Operator only. Permanently deletes a GHII account.
+      description: |
+        Operator only. Permanently deletes a GHII identity profile, which holds the person's sign-in.
+        It does not erase the account: DELETE /v1/admin/owners/{name} does. The caller's own profile
+        is refused with 400 INVALID_INPUT.
       security:
         - BearerAuth: []
       parameters:
@@ -106683,6 +106755,7 @@ paths:
                         properties:
                           deleted: { type: boolean }
                           ghii: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

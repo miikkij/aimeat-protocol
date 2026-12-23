@@ -26,6 +26,14 @@ Lowest priority first. A later source overwrites an earlier one.
 | 5 | Consul KV | Only when `consul.enabled`. Watched live, so a change lands without a restart. |
 | 6 | Database | What an operator saved through the admin dashboard. Applied last, at boot, and refused on any sealed or immutable path. |
 
+The live watch keeps this order: a setting saved on the node keeps its saved value when Consul changes,
+and every other setting follows Consul. The log names the settings that changed and the ones a saved
+value kept. To hand a setting back to Consul, reset it on the Config page and restart.
+
+`POST /v1/admin/consul/import` saves Consul's values on the node, so from then on those settings no
+longer follow the watch. It is held to the same checks as the Config page. A value the checks refuse is
+left out and named in the answer (`held_back`, `not_accepted`), and the rest is imported.
+
 Two kinds of setting stand outside that order:
 
 - **Immutable fields** are read once at boot and never take a database override: `node.id`,
@@ -37,6 +45,13 @@ Two kinds of setting stand outside that order:
   its source is reported as `sealed`, but the admin dashboard refuses to move it and a database
   override on that path is ignored with a line in the boot log. Empty on a self-hosted node, where
   nothing changes. → [the design, in the AIMEAT development organism](https://aimeat-pages.apps.aimeat.io/#org=fbb51de5-56d5-4143-9871-b998a1187655&ws=ws-mq664uyfz21&doc=doc-mv44mc35csxm)
+
+### How an on/off setting is written
+
+`true`, `1`, `yes` and `on` switch a setting on; `false`, `0`, `no` and `off` switch it off, in any case
+and from every source that gives text (the environment, a config file, Consul). An empty value means the
+default. Any other text is set aside: the node starts on the setting's default, says so in its log and
+lists the setting on the Security page.
 
 ### A number's range: recommended or allowed
 

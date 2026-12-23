@@ -722,7 +722,7 @@
         "count": 1,
         "why": "THE STEP FOR EXISTING AGENTS when site.purchase_plan is set through PUT /v1/admin/config, aimeat_admin_config_set or the CLI (decision 8b of 2026-11-05)."
       },
-      "src/routes/admin/config.ts": {
+      "src/services/config/consul-import.ts": {
         "count": 1,
         "why": "THE STEP FOR EXISTING AGENTS when the Consul import applies site.purchase_plan (decision 8b of 2026-11-05)."
       },

@@ -133,7 +133,7 @@
     },
     "src/routes/admin/monitoring.ts": {
       "listAgents": 2,
-      "listOwners": 2
+      "listOwners": 1
     },
     "src/routes/admin/sharing-groups.ts": {
       "listOwners": 1
@@ -244,6 +244,9 @@
       "listOwners": 1
     },
     "src/services/config/at-rest-rows.ts": {
+      "getAllConfigValues": 1
+    },
+    "src/services/config/consul-watch.ts": {
       "getAllConfigValues": 1
     },
     "src/services/config/reload.ts": {

@@ -322,7 +322,7 @@ the default), and at once on a second signal. Give the process manager a stop ti
 |---|---|---|
 | `GET /v1/health/live` | 200 `live` while the process runs; no storage read | the process manager's liveness check: restart only when this does not answer |
 | `GET /v1/health/ready` | 200 `ready`, or 503 `NOT_READY` while the process boots, while it drains after SIGTERM or SIGINT, and when one storage read fails or takes over 2 s | the load balancer's and Docker's readiness check: send traffic only on 200. The image's `HEALTHCHECK` calls it |
-| `GET /v1/health` | `status` (`healthy` or `degraded`), uptime, memory, a storage probe under `subsystems.storage`, and the running build | a person's or a monitor's view of the node. **It answers 200 even when degraded**: a check must read `status`, not only the HTTP code. With personal nodes on, each call reads two rows per personal node, so probe the two routes above instead |
+| `GET /v1/health` | `status` (`healthy` or `degraded`), uptime, memory, a storage probe under `subsystems.storage`, and the running build | a person's or a monitor's view of the node. **It answers 200 even when degraded**: a check must read `status`, not only the HTTP code. With personal nodes on it reads two rows per personal node, at most every 10 seconds, so probe the two routes above instead |
 | `GET /v1/build` | the running version, when this process started (`build`, base-36 milliseconds), the commit, and whether the build matches its source | proving which code is live after a deploy; never cached |
 
 All four answer in maintenance mode, and none needs a sign-in. The two probes cost the same on every
