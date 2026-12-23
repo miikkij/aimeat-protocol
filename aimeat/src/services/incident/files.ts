@@ -9,14 +9,18 @@
  *     SHA-256 do not;
  *   - an account's refused uploads are kept at most FILES_PER_PERSON_A_DAY times in a day, their
  *     agents counted with them;
- *   - the node keeps at most FILES_NODE_BYTES in all, until an operator deletes an incident. A file claims
- *     its bytes before it is written, so uploads refused at the same moment do not all fit.
+ *   - the node keeps at most FILES_NODE_BYTES in all, until an operator deletes an incident. A process keeps
+ *     one file at a time. The total is read before the write and again after it, and a file that went over
+ *     it because another process stored one meanwhile is removed again. Two processes that take the last
+ *     free bytes at the same moment can both go without; below the total every file is kept.
  *   The incident itself is always recorded, with the file's size and SHA-256 and the reason when the
  *   file was not kept.
  * @structure keepIncidentFile · isZip · NotKept · FILES_PER_PERSON_A_DAY · FILES_NODE_BYTES ·
  *   SECURITY_QUARANTINE_PREFIX
  * @usage const f = await keepIncidentFile(storage, securityOwner(nodeId), id, actorGhii, body);
  * @version-history
+ *   v1.0.3 — 2026-12-23 — One file at a time in a process, and the total read again after the write in place
+ *     of a record of claims, which lost files below the total (change-prover, round 4).
  *   v1.0.2 — 2026-12-23 — The claims of one process take turns, so uploads refused at the same moment do
  *     not lose their file to each other below the total (change-prover, round 2).
  *   v1.0.1 — 2026-12-23 — The node's total holds for uploads refused at the same moment (change-prover,
@@ -30,7 +34,6 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { windowCounter } from '../ephemeral-claims.js';
-import { UNCHANGED, updateRecord } from '../record-cas.js';
 
 export const SECURITY_QUARANTINE_PREFIX = 'security.quarantine.';
 
@@ -42,17 +45,6 @@ export const FILES_PER_PERSON_A_DAY = 3;
 /** What the node keeps in all: ten files of the largest size. */
 export const FILES_NODE_BYTES = 100 * 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** The bytes of the files being written now, by incident id, under the system owner. A claim whose writer
- *  stopped half-way counts until it ends. */
-const CLAIMS_KEY = 'security.files-being-written';
-const CLAIM_MS = 10 * 60 * 1000;
-type Claims = Record<string, { bytes: number; until: number }>;
-/** Change the claims. This process's changes take turns, because updateRecord gives up after ten lost
- *  attempts; its conditional write settles what another process of the node wrote meanwhile. */
-const changeClaims = (storage: Storage, owner: string, change: (cur: Claims) => Claims | typeof UNCHANGED | Promise<Claims | typeof UNCHANGED>): Promise<Claims> =>
-  serialByKey(`${owner} ${CLAIMS_KEY}`, () => updateRecord<Claims>(storage, owner, CLAIMS_KEY, parseClaims, change, { tag: 'security' }));
-const parseClaims = (v: unknown): Claims => (v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Claims) } : {});
 
 const perPerson = windowCounter('incident-file');
 
@@ -79,31 +71,9 @@ export function isZip(data: Buffer): boolean {
   return data.subarray(0, 4).equals(LOCAL_HEADER) || data.subarray(Math.max(0, data.length - END_WITHIN)).includes(END_OF_DIRECTORY);
 }
 
-/**
- * Claim `bytes` of the node's total for the file of incident `id`; false when they do not fit. The
- * stored files are summed after the claims are read, and the claim is written on the version read: a
- * file another request stored in between ended its own claim, which changes the record.
- */
-async function claimNodeBytes(storage: Storage, owner: string, id: string, bytes: number): Promise<boolean> {
-  let fits = false;
-  await changeClaims(storage, owner, async (cur) => {
-    const now = Date.now();
-    const live = Object.fromEntries(Object.entries(cur).filter(([, c]) => c.until > now));
-    const claimed = Object.values(live).reduce((n, c) => n + c.bytes, 0);
-    fits = (await storage.sumStorageBytesForOwners([owner])).bytes + claimed + bytes <= FILES_NODE_BYTES;
-    return fits ? { ...live, [id]: { bytes, until: now + CLAIM_MS } } : UNCHANGED;
-  });
-  return fits;
-}
-
-/** The file is stored, or was not: its claim ends. Never throws; a claim left here ends by itself. */
-async function endNodeClaim(storage: Storage, owner: string, id: string): Promise<void> {
-  await changeClaims(storage, owner, (cur) => {
-    if (!cur[id]) return UNCHANGED;
-    return Object.fromEntries(Object.entries(cur).filter(([k]) => k !== id));
-  })
-    .catch((err: unknown) => logger.debug('incident: the claim of a kept file stays until it ends', { id, error: String(err) }));
-}
+/** Whether what the node keeps, with `more` bytes beside it, is within the total. */
+const fitsOnNode = async (storage: Storage, owner: string, more = 0): Promise<boolean> =>
+  (await storage.sumStorageBytesForOwners([owner])).bytes + more <= FILES_NODE_BYTES;
 
 /**
  * Keep the refused upload of incident `id` under the system owner, when the bounds above let it.
@@ -115,29 +85,47 @@ export async function keepIncidentFile(storage: Storage, owner: string, id: stri
   const no = (notKept: NotKept): IncidentFile => ({ key: null, sha256, notKept });
   if (data.length > FILE_MAX_BYTES) return no('too_large');
   if (!isZip(data)) return no('not_zip');
-  const person = ownerGhiiOf(actor);
+  return serialByKey(`incident-file ${owner}`, () => keepOne(storage, owner, id, ownerGhiiOf(actor), data, sha256));
+}
+
+/** The file of one incident: its place in the person's day, its place on the node, and the write. */
+async function keepOne(storage: Storage, owner: string, id: string, person: string, data: Buffer, sha256: string): Promise<IncidentFile> {
+  const no = (notKept: NotKept): IncidentFile => ({ key: null, sha256, notKept });
   let counted = false;
-  let claimed = false;
   const giveBack = () => perPerson.release(person)
     .catch((e: unknown) => logger.debug('incident: a place in the daily count was not given back', { error: String(e) }));
   try {
-    // The place is taken before the write, so uploads refused at the same moment do not all fit.
+    // The place is taken before the write: another process can keep a file of the same person now.
     const now = Date.now();
     const { count } = await perPerson.bump(person, { windowMs: DAY_MS, now, staleBefore: now });
     counted = true;
     if (count > FILES_PER_PERSON_A_DAY) return no('person_limit');
-    claimed = await claimNodeBytes(storage, owner, id, data.length);
-    if (!claimed) { await giveBack(); return no('node_limit'); }
+    if (!await fitsOnNode(storage, owner, data.length)) { await giveBack(); return no('node_limit'); }
     const key = `${SECURITY_QUARANTINE_PREFIX}${id}`;
     await storage.createStorageFile({
       key, ownerGaii: owner, visibility: 'private', mimeType: 'application/zip', size: data.length, data, createdAt: new Date(now).toISOString(),
     });
-    return { key, sha256 };
+    if (await keptWithinTotal(storage, owner, key)) return { key, sha256 };
+    await giveBack();
+    return no('node_limit');
   } catch (err) {
     logger.warn('incident: the refused upload could not be kept; the incident is recorded without it', { id, error: String(err) });
     if (counted) await giveBack();
     return no('store_error');
-  } finally {
-    if (claimed) await endNodeClaim(storage, owner, id);
+  }
+}
+
+/**
+ * Whether the file just stored stays: the total still holds, or the file could not be read against it or
+ * removed, and then the incident names it, so an operator can delete it.
+ */
+async function keptWithinTotal(storage: Storage, owner: string, key: string): Promise<boolean> {
+  try {
+    if (await fitsOnNode(storage, owner)) return true;
+    await storage.deleteStorageFile(owner, key);
+    return false;
+  } catch (err) {
+    logger.warn('incident: a kept file could not be held to the total', { key, error: String(err) });
+    return true;
   }
 }

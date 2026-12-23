@@ -71,6 +71,7 @@ describe('where an incident names a person', () => {
     ['the listing off-1 of bob, which names alice/weather/forecast', 'the listing off-1 of bob, which names erased:x/weather/forecast'],
     ['the contract of carol with bob on alice/weather/forecast (0 calls', 'the contract of carol with bob on erased:x/weather/forecast (0 calls'],
     [`cap-1 (owner alice@${NODE}, ref alice/weather)`, 'cap-1 (owner erased:x, ref erased:x/weather)'],
+    ['g-1 (target "alice", granted by bob)', 'g-1 (target "erased:x", granted by bob)'],
     ['which names apptool:alice/Shop.html/search', 'which names apptool:erased:x/Shop.html/search'],
     ['lets organism admins write it, and bob, alice, carol and 2 more wrote there as members', 'lets organism admins write it, and bob, erased:x, carol and 2 more wrote there as members'],
     ['lets organism admins write it, and alice wrote there as members', 'lets organism admins write it, and erased:x wrote there as members'],
@@ -78,9 +79,18 @@ describe('where an incident names a person', () => {
     expect(forget('alice', value({ detail })).detail).toBe(after);
   });
 
+  it('a line of a start step\'s own record, which no incident holds', () => {
+    const r = renamer({ name: 'alice', ghii: `alice@${NODE}` }, 'erased:x');
+    const left = ['alice: shop -> shop.html (it has a live EXCHANGE listing)', 'alice-b: shop -> shop.html'];
+    expect(r.record({ left }, true, true)).toEqual({ left: ['erased:x: shop -> shop.html (it has a live EXCHANGE listing)', 'alice-b: shop -> shop.html'] });
+    expect(r.record({ left }, true), 'the record of another step').toEqual({ left });
+    const params = { workspace: 'alice: this year -> next year' };
+    expect(forget('alice', value({ params })).params).toEqual(params);
+  });
+
   it('usage: the name of another thing in a sentence stays when an account has the same name', () => {
     const detail = 'The extension "alice" is one this node ships; the listing off-1 of bob, which names alice/forecast; the contract of bob with carol on alice/forecast (1 calls; cap-1 (owner bob, ref alice/forecast)';
-    const things = 'the space "alice" of the workspace "alice" in "alice": x; have written there: "alice" (alice, alice). workspace ws1 of "alice" has 2; g-1 (target "alice", granted by bob)';
+    const things = 'the space "alice" of the workspace "alice" in "alice": x; have written there: "alice" (alice, alice). workspace ws1 of "alice" has 2';
     expect(forget('alice', value({ detail: things })).detail).toBe(things);
     expect(forget('alice', value({ detail })).detail).toBe(detail);
   });

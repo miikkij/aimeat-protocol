@@ -33,6 +33,7 @@ import type { Storage } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
 import type { HeldNameOutcome, HeldNameResolution } from '../../storage/types/held-names.js';
 import { oneTimeStore } from '../ephemeral-claims.js';
+import { APP_TOOLS_KEY_MIGRATION_KEY } from '../app/tools-key.js';
 import { WRITE_ROLE_HELD_KEY } from '../organism/write-role.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import {
@@ -88,7 +89,7 @@ async function forgetInStepRecords(storage: Storage, config: { nodeId: string },
   let changed = 0;
   for (const rec of [...await storage.listMemory(owner, { prefix: STEP_PREFIX }), ...(held ? [held] : [])]) {
     // The ids of the held spaces are what a decision finds them by (organism/write-role.ts).
-    const forget = (v: unknown): unknown => rename.record(v, rec.key !== WRITE_ROLE_HELD_KEY);
+    const forget = (v: unknown): unknown => rename.record(v, rec.key !== WRITE_ROLE_HELD_KEY, rec.key === APP_TOOLS_KEY_MIGRATION_KEY);
     const at = (rec.value as { at?: unknown } | null)?.at;
     if ((opts.line && typeof at === 'string' && at > opts.line) || same(forget(rec.value), rec.value)) continue;
     await updateRecord<unknown>(storage, owner, rec.key, v => v, (cur) => {

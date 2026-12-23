@@ -9,13 +9,15 @@
  */
 import { describe, it, expect } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { twoProviders, NODE } from './erasure-test-kit.js';
+import { twoProviders } from './erasure-test-kit.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { recordSecurityIncident, findSecurityIncident, securityOwner, type SecurityIncidentValue } from '../../src/services/security-incident.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 requirePostgresWhenAsked('incident-files-at-once');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
+/** A node of this file's own: other files count and delete the kept files of theirs in the same database. */
+const NODE = 'files-at-once-node';
 const config = { nodeId: NODE } as AimeatConfig;
 const OWNER = securityOwner(NODE);
 

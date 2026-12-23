@@ -18,7 +18,7 @@
  * @version-history
  *   v1.2.0 — 2026-12-23 — The account of an extension's address (`alice/weather/forecast`) and of an app whose
  *     file name starts with a capital; the members a write role incident names; `record` for the records
- *     of the start steps. The name of a space, an organism, an app or a run stays (change-prover, security
+ *     of the start steps. The name of a space, an organism or a run stays (change-prover, security
  *     review portion 45, round 3).
  *   v1.1.0 — 2026-12-23 — The places of every writer of an incident, read one by one: the EXCHANGE
  *     listings and contracts, the installer of a shipped name, the holder of a schema lock, the maker of
@@ -51,12 +51,15 @@ const NAMED_IN = [
   ['under its current key by ', ' \\('], // packages/sale/package-grant-key-migration.ts
   ['write it, and (?:[^\\s,]+, )*', '(?:, [^\\s,]+)*(?: and \\d+ more)? wrote there as members'], // workspace/write-role-hold.ts
 ];
+/** What stands after the account at the start of a line of one start step's record (app/tools-key.ts). In an
+ *  incident and in the other steps' records such a line can start with the name somebody gave a thing. */
+const RECORD_LINE_AFTER = ': .+ -> ';
 /** What stands before `extension/action` in those sentences: with one slash after it, the word is the
  *  extension and no account (exchange/offering-source-check.ts, capabilities/extension-ref.ts). With two
  *  it is the account of an extension's address, `account/extension/action`. */
 const BEFORE_ACTION = ['which names ', ' on ', ', ref '];
 /** What stands before the quoted name of another kind of thing. */
-const OTHER_THING = ['extension', 'cortex', 'schedule', 'address', 'workflow', 'workspace', 'organism', 'space', 'target', 'run', 'in', 'workspace \\S+ of'];
+const OTHER_THING = ['extension', 'cortex', 'schedule', 'address', 'workflow', 'workspace', 'organism', 'space', 'run', 'in', 'workspace \\S+ of'];
 
 /** The replacements for one person: `names` tells whether a value is them, `incident` rewrites one. */
 export function renamer(person: { name: string; ghii: string }, pseudonym: string) {
@@ -75,6 +78,7 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
   // `agent#name` and a hook's `action#name`; with a node after it, it is a full identity or another node's.
   const afterHash = new RegExp(`(?<=[a-z0-9_.-]#)${person.name}(?![a-z0-9@-])`, 'g');
   const inSentence = new RegExp(NAMED_IN.map(([before, after]) => `(?<=\\b${before})${person.name}(?=${after})`).join('|'), 'g');
+  const recordLine = new RegExp(`^${person.name}(?=${RECORD_LINE_AFTER})`);
 
   const names = (id: string): boolean => id === person.name || (id !== '' && id.replace(full, '') === '');
   const text = (s: string, bare: boolean): string => {
@@ -111,8 +115,18 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
       ...(value.type === RESERVED_NAME_TYPE ? reserved(next, person.name, pseudonym) : {}),
     };
   };
-  /** The record of a start step, or of what it holds for a decision: then the ids stay (`ids: false`). */
-  const record = (value: unknown, ids: boolean): unknown => walk(value, true, ids);
+  /** The same value with the account at the start of each line replaced. */
+  const lines = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.replace(recordLine, pseudonym);
+    if (Array.isArray(v)) return v.map(lines);
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, lines(x)])) : v;
+  };
+  /** The record of a start step, or of what it holds for a decision: then the ids stay (`ids: false`).
+   *  `accountLines`: its lines start with an account (RECORD_LINE_AFTER). */
+  const record = (value: unknown, ids: boolean, accountLines = false): unknown => {
+    const next = walk(value, true, ids);
+    return accountLines ? lines(next) : next;
+  };
   return { names, incident, record };
 }
 
