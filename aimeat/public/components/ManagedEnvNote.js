@@ -37,9 +37,9 @@ export function ManagedEnvNote({ compact = false, poster = false }) {
   const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
   return html`
     <aside class=${poster ? 'mgd-note mgd-note--poster' : 'mgd-note'}>
-      <h4 class="mgd-note-title">${tr('managedEnv.title', 'On a company-managed account: what those notices mean')}</h4>
+      <h4 class="mgd-note-title">${tr('managedEnv.title', 'Notices on a company-managed account')}</h4>
       <p class="mgd-note-body">${tr('managedEnv.why', 'Company-managed AI tools (Claude Enterprise, Team and similar) may show a notice about prompt injection or an untrusted source when you use a prompt from this page. The notice appears before anything has run. The reason is the environment: there, every external service the administrator has not approved is untrusted by default, and the same notice applies to any unapproved connector.')}</p>
-      <p class="mgd-note-body">${tr('managedEnv.read', 'Do not click past it out of habit. If you do not know where a prompt came from, do not run it. The prompt above is shown in full before you copy it.')}</p>
+      <p class="mgd-note-body">${tr('managedEnv.read', 'Do not dismiss the notice out of habit. If you do not know where a prompt came from, do not run it. The prompt above is shown in full before you copy it.')}</p>
       ${compact ? '' : html`
         <p class="mgd-note-body"><b>${tr('managedEnv.routesTitle', 'Three routes, in this order:')}</b></p>
         <ol class="mgd-note-routes">

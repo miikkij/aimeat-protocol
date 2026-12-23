@@ -167,7 +167,7 @@ export default function HomeView({ navigate }) {
   if (!session) {
     return html`
       <${PageFrame}>
-        <${PageIntro} title=${tr('home.signInTitle', 'Step into your home')}
+        <${PageIntro} title=${tr('home.signInTitle', 'Sign in')}
           sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
         <${ActionRow}>
           <${Loud} onClick=${() => navigate('/v1/portal')}>

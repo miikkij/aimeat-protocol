@@ -15,6 +15,8 @@
  *   - ReviewBoard lives in packages-tab.review.js
  *
  * @version-history
+ *   v3.1.1 — 2026-12-23 — A bundled package's description and title are shown in the page's language
+ *     (js/services/seeded-text.js).
  *   v3.1.0 — 2026-12-05 — A package that makes a shared place and a workspace for the person who
  *     installs it says so in its row: the place chips in place of the raw `memory` part, and one line
  *     naming the place and its workspaces (views/profile/packages/places.js placeMarks).
@@ -59,6 +61,7 @@ import { Tabs } from '/components/Tabs.js';
 import { Stack } from '/components/Layout.js';
 import * as pkgService from '/js/services/packages.js';
 import { apiGet } from '/js/api.js';
+import { packageSummary, packageText } from '/js/services/seeded-text.js';
 import { seedExamples, listPendingTemplates, suspendTemplate, relistTemplate } from '/js/services/admin.js';
 import { swallowed } from '/js/swallowed.js';
 import { ReviewBoard } from './packages-tab.review.js';
@@ -282,7 +285,7 @@ export default function PackagesAdminTab() {
       const n = installsOf(p);
       return html`
             <${ListRow} key=${p.id || p.packageGroupId}>
-              <${Name} meta=${p.packageGroupId || ''} desc=${[p.description, bringsLine(p.places)]} marks=${partChips(p.components, p.places)}>${p.name}<//>
+              <${Name} meta=${p.packageGroupId || ''} desc=${[packageSummary(p.packageGroupId, p.description), bringsLine(p.places)]} marks=${partChips(p.components, p.places)}>${p.name}<//>
               <${Cell} meta>${p.version || '–'}<//>
               <${Cell}>${p.category || '–'}<//>
               <${Num} dim=${!n}>${num(n)}<//>
@@ -328,7 +331,7 @@ export default function PackagesAdminTab() {
           ${shownListings.map((tpl) => html`
             <${ListRow} key=${tpl.id} open=${suspendId === tpl.id} panel=${suspendPanel(tpl)}>
               <${Name} after=${tpl.status !== LISTED ? html` <${Badge} type=${tpl.status === 'rejected' ? 'critical' : 'watch'} label=${tpl.status} />` : null}>
-                ${tpl.title || tpl.name || '–'}<//>
+                ${packageText(tpl.packageGroupId, 'title', tpl.title) || tpl.name || '–'}<//>
               <${Cell} meta>${tpl.packageGroupId || tpl.packageName || '–'}<//>
               <${Cell} meta>${tpl.reviewCount ? `${tpl.rating?.toFixed(1) ?? '0.0'} (${tpl.reviewCount})` : P('noRating')}<//>
               <${Num}>${num(tpl.installCount ?? 0)}<//>

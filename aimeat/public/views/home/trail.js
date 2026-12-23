@@ -209,7 +209,7 @@ export function trailLine(entry, shownName) {
   const line = target
     ? fill(tr('home.trail.lineTarget', '{who} {what}: {target}'), { who: actor, what: phrase, target })
     : fill(tr('home.trail.line', '{who} {what}'), { who: actor, what: phrase });
-  return entry.outcome === 'error' ? `${line} ${tr('home.trail.failed', '(did not succeed)')}` : line;
+  return entry.outcome === 'error' ? `${line} ${tr('home.trail.failed', '(failed)')}` : line;
 }
 
 /** Two calls of one agent this close together are one run of its work. */
@@ -383,11 +383,11 @@ export default function HomeTrailView({ navigate }) {
           ${tr('home.trail.showReads', 'Show reads too')}
         <//>`}
       ${shown.length === 0
-        ? html`<${DayEmpty}>${tr('home.trail.empty', 'Nothing has been done here yet.')}<//>`
+        ? html`<${DayEmpty}>${tr('home.trail.empty', 'No activity.')}<//>`
         : html`<${DayList}>${byDay(shown).map((group) => html`<${Day} group=${group} key=${group.day} />`)}<//>`}
       ${next && html`
         <${ArchiveMore} disabled=${busy} onClick=${loadMore}>
-          ${busy ? tr('home.history.reading', 'Reading…') : tr('home.trail.more', 'Show older')}
+          ${busy ? tr('home.history.reading', 'Loading…') : tr('home.trail.more', 'Show older')}
         <//>`}
       ${loadError && html`<${ErrorNote} text=${loadError} />`}
     <//>`;

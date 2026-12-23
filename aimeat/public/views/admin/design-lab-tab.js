@@ -161,7 +161,7 @@ function PartDetail({ id, onBack, look }) {
         <${NamedRow} label=${tr('designLab.variants', 'Variants')}>
           ${entry.variants.map((v) => `${v.name}${v.class ? ` (${v.class})` : v.prop ? ` (${v.prop})` : ''}: ${v.when}`).join(' · ')}
         <//>`}
-      <${NamedRow} label=${tr('designLab.pages', 'Pages')}>${entry.pages.length ? entry.pages.map(pageName).join(', ') : tr('designLab.noPages', 'no page draws it')}<//>
+      <${NamedRow} label=${tr('designLab.pages', 'Pages')}>${entry.pages.length ? entry.pages.map(pageName).join(', ') : tr('designLab.noPages', 'not used on any page')}<//>
       <${NamedRow} label=${tr('designLab.tokens', 'Theme tokens')}><code>${entry.tokens.join(' ')}</code><//>
       <${NamedRow} label=${tr('designLab.code', 'Code')}><code>${[entry.module, entry.sheet].filter(Boolean).join(' · ')}</code><//>
     <//>`;

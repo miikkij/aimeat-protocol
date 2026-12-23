@@ -188,6 +188,6 @@ export const isMobileView = () => window.matchMedia('(max-width: 640px)').matche
 export const renderSpaceNotice = (ot) => html`
   <${Card} tone="section" key=${ot.name}>
     <${Note}>${ot.backing === 'tasks'
-      ? (t('organisms.spaceTasksBacked') || 'This space points at the task system — its items are tasks, not workspace records. Manage them in the Tasks views.')
+      ? (t('organisms.spaceTasksBacked') || 'This space\'s content comes from the task system: its items are tasks, not workspace records. Manage them in the Tasks views.')
       : (t('organisms.spaceBackingUnsupported') || 'This space’s backing is not supported, so its content is not shown here. Edit the workspace (manifest) and set this space’s backing to "memory" to restore it — files and knowledge packages attach via Sources or document images instead.')}<//>
   <//>`;

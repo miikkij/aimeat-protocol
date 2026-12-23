@@ -20,6 +20,7 @@
  * @structure BasicAgentsPanel({ session, showToast, onCreated, first })
  * @usage <${BasicAgentsPanel} session=${session} showToast=${showToast} onCreated=${loadData} />
  * @version-history
+ *   v2.15.1 — 2026-12-23 — The two agents' descriptions are shown in the page's language (js/services/seeded-text.js).
  *   v2.15.0 — 2026-10-02 — "Starts on its own" reads `task_start`, the agent's own start setting,
  *     instead of `mode === 'task-runner'`.
  *   v2.14.0 — 2026-10-01 — The words say the two agents run on the person's computer, and with no
@@ -61,6 +62,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
+import { basicAgentText } from '/js/services/seeded-text.js';
 import { areaLine } from '/js/consent-vocab.js';
 import { Section } from '/components/Section.js';
 import { loadFold, saveFold } from './tab-helpers.js';
@@ -156,7 +158,7 @@ export default function BasicAgentsPanel({ session, showToast, onCreated, first 
         <${IndexList} steps>
           ${list.map((a) => html`
             <${IndexStep} key=${a.name}
-              line=${html`${a.description}
+              line=${html`${basicAgentText(a.name, a.description)}
                 ${(a.scopes ?? []).length > 0 && html`<br /><small>${t('profile.agents.basic.reaches')} ${areaLine(a.scopes, t)}</small>`}`}
               endWord=${a.enrolled ? t('profile.agents.basic.have') : null}>
               ${a.display_name || a.name}

@@ -68,13 +68,13 @@ export const ENTRANCES = {
   jira: {
     id: 'jira',
     title: { k: 'start.jira.title', f: 'How dead is your JIRA?' },
-    sub: { k: 'start.jira.sub', f: 'The diagnosis takes 90 seconds. We do not ask for your email address, there is no form and no sales call. At the end you get a verdict and a playbook for trying the cure yourself.' },
+    sub: { k: 'start.jira.sub', f: 'The test takes 90 seconds. We do not ask for your email address, there is no form and no sales call. At the end you get a result and a playbook for trying the cure yourself.' },
     questions: [Q_IDEA_FATE, Q_AI_MEMORY, Q_AGENT_HOME],
   },
   default: {
     id: 'default',
     title: { k: 'start.def.title', f: 'What shape are your agents in?' },
-    sub: { k: 'start.def.sub', f: 'The diagnosis takes 90 seconds. We do not ask for your email address, there is no form and no sales call. At the end you get a verdict and a playbook for trying the cure yourself.' },
+    sub: { k: 'start.def.sub', f: 'The test takes 90 seconds. We do not ask for your email address, there is no form and no sales call. At the end you get a result and a playbook for trying the cure yourself.' },
     questions: [Q_IDEA_FATE, Q_AI_MEMORY, Q_AGENT_HOME],
   },
 };
@@ -150,7 +150,7 @@ export const Q_AUTOMATION = {
   id: 'automation',
   title: { k: 'start.q6.title', f: 'Does the work happen by itself, or when you say so?' },
   options: [
-    { id: 'manual', text: { k: 'start.q6.manual', f: 'When I say so: the AI helps when I ask' } },
+    { id: 'manual', text: { k: 'start.q6.manual', f: 'On request: the AI helps when I ask' } },
     { id: 'routine', text: { k: 'start.q6.routine', f: 'An agreed routine: the AI checks the queue regularly' } },
     { id: 'continuous', text: { k: 'start.q6.continuous', f: 'By itself: the AI works while I sleep' } },
   ],
@@ -220,7 +220,7 @@ export function buildPlaybook(answers, mcpUrl) {
     sections.push({
       title: { k: 'start.pb.h3.title', f: 'Step 3: Try it meanwhile' },
       items: [
-        { text: { k: 'start.pb.h3.a', f: "Nothing stops you from seeing it yourself before paying anything: create a free account and connect your own AI." },
+        { text: { k: 'start.pb.h3.a', f: "You can try AIMEAT before you pay anything: create a free account and connect your own AI." },
           link: { href: '/v1/portal', label: { k: 'start.pb.h3.link', f: 'Create a free account →' } } },
       ],
     });
@@ -236,14 +236,14 @@ export function buildPlaybook(answers, mcpUrl) {
       items: [
         { text: { k: 'start.pb.s1self.a', f: 'Clone and run the init wizard, it asks the rest:' },
           code: 'git clone https://github.com/miikkij/aimeat-protocol\ncd aimeat-protocol\npnpm install && pnpm aimeat init' },
-        { text: { k: 'start.pb.s1self.b', f: 'Everything below is then done against your own AIMEAT: replace the aimeat.io address with yours. Your hardware, your keys, your data.' } },
+        { text: { k: 'start.pb.s1self.b', f: 'Everything below is then done on your own AIMEAT: replace the aimeat.io address with yours. Your hardware, your keys, your data.' } },
       ],
     });
   } else {
     sections.push({
       title: { k: 'start.pb.s1.title', f: 'Step 1: An account' },
       items: [
-        { text: { k: 'start.pb.s1.a', f: "Create a free account. No card, no payment. The account is where your agent works, and your permission for it to exist." },
+        { text: { k: 'start.pb.s1.a', f: "Create a free account. No card, no payment. Your agent works in the account, and there you give it permission to act." },
           link: { href: '/v1/portal', label: { k: 'start.pb.s1.link', f: 'Create account →' } } },
       ],
     });
@@ -276,9 +276,9 @@ export function buildPlaybook(answers, mcpUrl) {
   sections.push({
     title: { k: 'start.pb.s3.title', f: 'Step 3: Put your AI to work' },
     items: [
-      { text: { k: 'start.pb.s3.lead', f: 'Copy this prompt to your AI:' },
+      { text: { k: 'start.pb.s3.lead', f: 'Prompt for your AI:' },
         prompt: { k: 'start.pb.s3.prompt', f: "You are connected to the AIMEAT platform via MCP. Create an organism for me called 'My Office' with a workspace. Then read what's there, ask me what I want you to do, and record my answer as the first task in the workspace. Confirm when the task is saved." } },
-      { text: { k: 'start.pb.s3.check', f: 'Check your profile: the task appeared. You just watched the whole loop: idea → memory → task queue. No ceremonies.' } },
+      { text: { k: 'start.pb.s3.check', f: 'Check your profile: the task appeared. You just watched the whole loop: idea → memory → task queue.' } },
     ],
   });
 
@@ -299,10 +299,10 @@ export function buildPlaybook(answers, mcpUrl) {
   } else if (automation === 'routine') {
     auto.items.push({ text: { k: 'start.pb.s5.routine', f: 'You picked: an agreed routine. Agree a scheduled check with your AI that reads the task queue regularly. AIMEAT’s own schedules work as the wake-up call and reminder.' } });
   } else {
-    auto.items.push({ text: { k: 'start.pb.s5.manual', f: "You picked: when I say so. Start every session with the prompt: 'Read the open tasks in the workspace and handle them.' You are the scheduler, and that is enough to start." } });
+    auto.items.push({ text: { k: 'start.pb.s5.manual', f: "You picked: on request. Start every session with the prompt: 'Read the open tasks in the workspace and handle them.' You start the work yourself, and that is enough to begin." } });
   }
   if (automation !== 'continuous') {
-    auto.items.push({ text: { k: 'start.pb.s5.upgrade', f: 'You can raise the level any time: when you ask → routine → by itself. The playbook does not expire.' } });
+    auto.items.push({ text: { k: 'start.pb.s5.upgrade', f: 'You can raise the level any time: on request → routine → by itself. The playbook does not expire.' } });
   }
   sections.push(auto);
 

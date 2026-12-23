@@ -170,7 +170,7 @@ const LINES = {
   'settings:goals': ['landing2.slideSettingsGoals', 'Three agents worked one goal in rounds, and you saw who took each step and what it cost.'],
   'settings:chatsessions': ['landing2.slideSettingsChatSessions', 'You removed the AI tool nobody had used for a month, and the other two kept working.'],
   'settings:mcp': ['landing2.slideMcp', 'Claude, ChatGPT and Claude Code all plugged in. Same memory, same rules.'],
-  'settings:wallet': ['landing2.slideSettingsWallet', 'Fifty morsels claimed this morning. Agents hold none, because the pace is yours.'],
+  'settings:wallet': ['landing2.slideSettingsWallet', 'Fifty morsels claimed this morning. Agents hold none of their own: you set their pace.'],
   'settings:usage': ['landing2.slideUsage', 'You saw last month\'s AI spend by model, by app and by agent, and which one cost the most.'],
   'settings:reports': ['landing2.slideSettingsReports', 'On the first of the month a report arrived: what your AI made, what stayed as it was, and the time it saved you.'],
   'settings:visibility': ['landing2.slideSettingsVisibility', 'You see which AIs read your pages last week, where your visitors came from, and the button they pressed where nothing happened.'],
@@ -202,7 +202,7 @@ const LINES = {
   'settings:storage': ['landing2.slideSettingsStorage', 'Your files now live in your own storage on S3, and the connection was tested before the first file was saved.'],
   'settings:nodeStats': ['landing2.slideSettingsNodeStats', 'Twelve days up without a stop, every request counted, and the message queue empty.'],
   'settings:security': ['landing2.slideSecurity', 'Two web addresses may call your account from a browser, and every other site is refused.'],
-  'settings:email': ['landing2.slideSettingsEmail', 'Gmail connected for reading, Outlook for sending, and your AI writes from both.'],
+  'settings:email': ['landing2.slideSettingsEmail', 'Gmail connected for reading, Outlook for sending, and your AI uses both.'],
   'settings:notifications': ['landing2.slideSettingsNotifications', 'The bell says who sent what, pushes at nine rather than three, and stays quiet for the senders you muted.'],
   'settings:ai': ['landing2.slideSettingsAi', 'Your own AI accounts side by side: which one answers what, which models are allowed, and the next one answers when the first does not.'],
   'settings:calibrator': ['landing2.slideSettingsCalibrator', 'A prompt tuned through four rounds, and the version that won is marked.'],
@@ -213,7 +213,7 @@ const LINES = {
   'admin:overview': ['landing2.slideAdminOverview', 'The whole server on one screen: how many people and agents, what is running, and which figure crossed its alarm line.'],
   'admin:config': ['landing2.slideConfig', '109 settings changed on this server, each with its name, its key and what it does.'],
   'admin:security': ['landing2.slideAdminSecurity', 'Every request this server refused, grouped by where it came from, and the address that kept coming back.'],
-  'admin:compliance': ['landing2.slideCompliance', 'The EU AI Act statement, written from what actually runs here.'],
+  'admin:compliance': ['landing2.slideCompliance', 'The EU AI Act statement, written from what runs on this server.'],
   'admin:portal': ['landing2.slideAdminPortal', 'The front page rearranged by the operator\'s AI, with the version before it kept.'],
   'admin:owners': ['landing2.slideAdminOwners', 'An account disabled at noon, and every session, key and agent acting in its name stopped with it.'],
   'admin:agents': ['landing2.slideAdminAgents', 'Every agent on the server, whose it is, and when it last did anything.'],
@@ -222,7 +222,7 @@ const LINES = {
   'admin:sso': ['landing2.slideAdminSso', 'A company\'s directory creates the accounts, and a leaver\'s access ends the same hour.'],
   'admin:org-ownership': ['landing2.slideAdminOrgOwnership', 'A shared place whose owners had gone, given a new owner without losing a document.'],
   'admin:sharing-groups': ['landing2.slideAdminSharingGroups', 'Every sharing group on the server, whose it is, how many members it has and how many records it shares.'],
-  'admin:aml': ['landing2.slideAdminAml', 'Every morning the sanctions lists were fetched again, and each obliged organism\'s customer cards were counted without one name shown.'],
+  'admin:aml': ['landing2.slideAdminAml', 'Every morning the sanctions lists were fetched again, and each obliged shared place\'s customer cards were counted without one name shown.'],
   'admin:internet-openings': ['landing2.slideAdminInternetOpenings', 'On a closed server, one app was opened to everyone for a week, with its reason, who approved it and the day it closes.'],
   'admin:app-domains': ['landing2.slideAdminAppDomains', 'An owner\'s app answers at their own domain, approved here, and the server fetched its certificate.'],
   'admin:subdomains': ['landing2.slideAdminSubdomains', 'A removed app\'s address was held for its owner, so no other app could take it.'],
@@ -255,14 +255,14 @@ const LINES = {
   'admin:usage': ['landing2.slideAdminUsage', 'Who spent what on model calls this month, per account.'],
   'admin:value': ['landing2.slideAdminValue', 'What this AIMEAT was used for last month and on which days, and what became of what AI made here, in counts only.'],
   'admin:economy': ['landing2.slideAdminEconomy', 'Morsels, which pace how fast agents may write, issued under a daily cap and every one counted on this page.'],
-  'admin:metrics': ['landing2.slideAdminMetrics', 'The server\'s metrics for Prometheus, on when the operator says so.'],
+  'admin:metrics': ['landing2.slideAdminMetrics', 'The server\'s metrics for Prometheus. The operator turns them on.'],
   'admin:maintenance': ['landing2.slideAdminMaintenance', 'The server put in maintenance for ten minutes, and every visitor told so.'],
   'admin:database': ['landing2.slideAdminDatabase', 'The tables ordered by growth, and the one that grew fastest this week at the top.'],
   'admin:file-stores': ['landing2.slideAdminFileStores', 'Older files moved out of the database into an S3 bucket, and new files go there by default.'],
   'admin:scheduler': ['landing2.slideAdminScheduler', 'Every background job, when it last ran, and one triggered by hand.'],
   'admin:hooks': ['landing2.slideAdminHooks', 'A registration refused by a rule before the account ever existed.'],
   'admin:consul': ['landing2.slideAdminConsul', 'One configuration exported, then imported on twenty servers.'],
-  'admin:federation': ['landing2.slideFederation', 'Signed in on a friend\'s AIMEAT with your own account, and your own things stayed at home.'],
+  'admin:federation': ['landing2.slideFederation', 'Signed in on a friend\'s AIMEAT with your own account, and your own data stayed on your own AIMEAT.'],
   'admin:genesis': ['landing2.slideAdminGenesis', 'A server that asked to join was approved, and another one suspended, from one list.'],
   'admin:directory': ['landing2.slideAdminDirectory', 'The directory rebuilt by hand, with how many people and shared places chose to be listed.'],
   'admin:design-lab': ['landing2.slideAdminDesignLab', 'Every component of this server\'s own pages on one page, shown working, with the look chosen for each.'],
@@ -513,7 +513,7 @@ export function Projector() {
               ${!src || missing[src] ? html`
                 <div class="ld-v2-slide-placeholder">
                   <span class="ld-v2-slide-page">${pageName}</span>
-                  <span class="ld-v2-slide-note">${tr('landing2.projShotHere', 'Screenshot of this page goes here')}</span>
+                  <span class="ld-v2-slide-note">${tr('landing2.projShotHere', 'Screenshot missing.')}</span>
                 </div>` : html`
                 <img class="ld-v2-slide-img" src=${src} alt=${pageName} onError=${() => setMissing((m) => ({ ...m, [src]: true }))} />`}
             </div>
@@ -535,7 +535,7 @@ export function Projector() {
           <div class="ld-v2-proj-bar">
             <span class="ld-v2-counter">${tr('landing2.projCounter', 'Slide {n} of {total}').replace('{n}', String(idx + 1)).replace('{total}', String(total))}</span>
             <button type="button" class=${`btn-outline ld-v2-autobtn ${auto ? 'is-on' : ''}`} aria-pressed=${auto} onClick=${() => setAuto((a) => !a)}>
-              ${auto ? tr('landing2.projStop', 'Stop') : tr('landing2.projAuto', 'Run it')}
+              ${auto ? tr('landing2.projStop', 'Stop') : tr('landing2.projAuto', 'Autoplay')}
             </button>
             <button type="button" class=${`btn-outline ld-v2-mutebtn ${muted ? 'is-off' : ''}`} aria-pressed=${muted}
               title=${muted ? tr('landing2.projSoundOff', 'Sound off') : tr('landing2.projSoundOn', 'Sound on')} onClick=${toggleMute}>

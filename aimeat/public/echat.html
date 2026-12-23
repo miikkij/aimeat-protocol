@@ -7,6 +7,8 @@
   <!--
     The encrypted chat page, served at /v1/echat (routes/portal.ts).
     version-history
+      2026-12-23 - The page's texts are in English, Finnish and Spanish (STRINGS below), in the language
+        the rest of the site uses in this browser (detectLocale in /js/utils.js).
       2026-12-20 - The app root is the page's <main>, so a screen reader finds the chat as the page's
         main region (it had none).
       2026-12-11 - Links to a room: the chat screen copies an invite link (the passphrase in the part
@@ -134,8 +136,181 @@ import { h, render } from 'preact';
 import { useState, useRef, useEffect, useCallback } from 'preact/hooks';
 import htm from 'htm';
 import { INPUT_LIMITS } from '/js/input-limits.js';
+import { detectLocale } from '/js/utils.js';
 
 const html = htm.bind(h);
+
+// ── Texts ──
+
+/** Every text of the page. They are here and not in the locale files because the page needs these few only. */
+const STRINGS = {
+  en: {
+    pageTitle: 'AIMEAT Encrypted Chat',
+    heading: 'Encrypted Chat',
+    lead: 'End-to-end encrypted messaging. Keys never leave your browser.',
+    encrypted: 'Encrypted',
+    invitedTo: 'You are invited to this room:',
+    linkHasKey: 'The passphrase came with the link.',
+    linkNoKey: 'Ask the person who invited you for the passphrase.',
+    openTitle: 'Open to everyone',
+    openBody: 'Anyone with the room name and the passphrase can join. No sign-in is needed.',
+    signInTitle: 'Sign-in required',
+    signInBody: 'Only people signed in to an account on this server can join.',
+    signedInAs: (who) => `Signed in as ${who}`,
+    notSignedIn: 'You are not signed in.',
+    signIn: 'Sign in',
+    room: 'Room name',
+    roomExample: 'e.g. lunch-plan',
+    roomRule: 'Letters a-z, digits and hyphens only',
+    name: 'Display name',
+    nameExample: 'e.g. Alice',
+    passphrase: 'Passphrase',
+    passphraseHint: 'A secret you share with the others',
+    join: 'Join room',
+    connecting: 'Connecting...',
+    online: (n) => `${n} online`,
+    copyInvite: 'Copy invite link',
+    copyInviteTitle: 'A link that opens this room with the passphrase. Anyone who has it can read the room.',
+    copyPlain: 'Copy link without passphrase',
+    copyPlainTitle: 'A link to this room without the passphrase. The person types the passphrase you give them.',
+    leave: 'Leave',
+    participants: 'Participants',
+    undecryptable: 'Could not decrypt (wrong key?)',
+    typeHere: 'Type a message...',
+    send: 'Send',
+    footer: 'Encrypted with AES-256-GCM | PBKDF2 key derivation | Key never leaves your browser',
+    connected: 'Connected to room',
+    joined: (who) => `${who} joined`,
+    left: (who) => `${who} left`,
+    serverError: 'Server error',
+    allFields: 'All fields are required.',
+    roomError: 'A room name has letters a-z, digits and hyphens only, at most 64 characters.',
+    signInFirst: 'Sign in first. Only accounts on this server can use the encrypted chat.',
+    refusedSignedIn: 'The server refused the connection. Sign in again, or wait a minute and try again.',
+    refused: 'The server refused the connection. Wait a minute and try again.',
+    reconnecting: 'Disconnected. Reconnecting...',
+    noTicket: 'The sign-in could not open a connection.',
+    signInAgain: 'Sign in again.',
+    noConnection: 'Could not connect.',
+    inviteCopied: 'Invite link copied. Anyone who has this link can read the room, so send it only to the people you invite.',
+    plainCopied: 'Link copied. It does not carry the passphrase: give it to the person another way.',
+    theySignIn: 'They sign in to an account here before they join.',
+    copyRefused: (link) => `The browser did not let the page copy. Copy the link here: ${link}`,
+    noSignIn: 'Sign-in is not available on this page. Reload the page.',
+  },
+  fi: {
+    pageTitle: 'AIMEAT · Salattu chat',
+    heading: 'Salattu chat',
+    lead: 'Viestit salataan päästä päähän. Avaimet pysyvät selaimessasi.',
+    encrypted: 'Salattu',
+    invitedTo: 'Sinut on kutsuttu tähän huoneeseen:',
+    linkHasKey: 'Tunnuslause tuli linkin mukana.',
+    linkNoKey: 'Pyydä tunnuslause siltä, joka kutsui sinut.',
+    openTitle: 'Avoin kaikille',
+    openBody: 'Kuka tahansa, joka tietää huoneen nimen ja tunnuslauseen, voi liittyä. Kirjautumista ei tarvita.',
+    signInTitle: 'Vaatii kirjautumisen',
+    signInBody: 'Vain tämän palvelimen tilille kirjautuneet voivat liittyä.',
+    signedInAs: (who) => `Kirjautunut: ${who}`,
+    notSignedIn: 'Et ole kirjautunut sisään.',
+    signIn: 'Kirjaudu',
+    room: 'Huoneen nimi',
+    roomExample: 'esim. lounas-porukka',
+    roomRule: 'Vain kirjaimia a–z, numeroita ja väliviivoja',
+    name: 'Näyttönimi',
+    nameExample: 'esim. Liisa',
+    passphrase: 'Tunnuslause',
+    passphraseHint: 'Salaisuus, jonka jaat muiden kanssa',
+    join: 'Liity huoneeseen',
+    connecting: 'Yhdistetään...',
+    online: (n) => `${n} verkossa`,
+    copyInvite: 'Kopioi kutsulinkki',
+    copyInviteTitle: 'Linkki, joka avaa tämän huoneen tunnuslauseen kanssa. Jokainen, jolla on linkki, voi lukea huonetta.',
+    copyPlain: 'Kopioi linkki ilman tunnuslausetta',
+    copyPlainTitle: 'Linkki tähän huoneeseen ilman tunnuslausetta. Vastaanottaja kirjoittaa tunnuslauseen, jonka annat hänelle.',
+    leave: 'Poistu',
+    participants: 'Osallistujat',
+    undecryptable: 'Viestiä ei voitu purkaa (väärä avain?)',
+    typeHere: 'Kirjoita viesti...',
+    send: 'Lähetä',
+    footer: 'Salaus AES-256-GCM | avain johdetaan PBKDF2:lla | avain pysyy selaimessasi',
+    connected: 'Olet huoneessa',
+    joined: (who) => `${who} liittyi`,
+    left: (who) => `${who} poistui`,
+    serverError: 'Palvelinvirhe',
+    allFields: 'Täytä kaikki kentät.',
+    roomError: 'Huoneen nimessä saa olla vain kirjaimia a–z, numeroita ja väliviivoja, enintään 64 merkkiä.',
+    signInFirst: 'Kirjaudu ensin sisään. Vain tämän palvelimen tilit voivat käyttää salattua keskustelua.',
+    refusedSignedIn: 'Palvelin ei hyväksynyt yhteyttä. Kirjaudu uudelleen sisään, tai odota minuutti ja yritä uudelleen.',
+    refused: 'Palvelin ei hyväksynyt yhteyttä. Odota minuutti ja yritä uudelleen.',
+    reconnecting: 'Yhteys katkesi. Yhdistetään uudelleen...',
+    noTicket: 'Kirjautuminen ei avannut yhteyttä.',
+    signInAgain: 'Kirjaudu uudelleen sisään.',
+    noConnection: 'Yhteyttä ei saatu.',
+    inviteCopied: 'Kutsulinkki on kopioitu. Jokainen, jolla on linkki, voi lukea huonetta, joten lähetä se vain niille, jotka kutsut.',
+    plainCopied: 'Linkki on kopioitu. Tunnuslause ei ole mukana: anna se vastaanottajalle muulla tavalla.',
+    theySignIn: 'He kirjautuvat täällä tilille, ennen kuin he liittyvät.',
+    copyRefused: (link) => `Selain ei antanut sivun kopioida. Kopioi linkki tästä: ${link}`,
+    noSignIn: 'Tällä sivulla ei voi nyt kirjautua. Lataa sivu uudelleen.',
+  },
+  es: {
+    pageTitle: 'AIMEAT · Chat cifrado',
+    heading: 'Chat cifrado',
+    lead: 'Los mensajes se cifran de extremo a extremo. Las claves nunca salen de tu navegador.',
+    encrypted: 'Cifrado',
+    invitedTo: 'Tienes una invitación a esta sala:',
+    linkHasKey: 'La frase de contraseña vino con el enlace.',
+    linkNoKey: 'Pide la frase de contraseña a quien te invitó.',
+    openTitle: 'Abierto a todos',
+    openBody: 'Puede unirse cualquiera que sepa el nombre de la sala y la frase de contraseña. No hace falta iniciar sesión.',
+    signInTitle: 'Requiere iniciar sesión',
+    signInBody: 'Solo pueden unirse quienes iniciaron sesión con una cuenta de este servidor.',
+    signedInAs: (who) => `Sesión iniciada: ${who}`,
+    notSignedIn: 'No has iniciado sesión.',
+    signIn: 'Iniciar sesión',
+    room: 'Nombre de la sala',
+    roomExample: 'p. ej. plan-almuerzo',
+    roomRule: 'Solo letras de la a a la z, números y guiones',
+    name: 'Nombre visible',
+    nameExample: 'p. ej. Alicia',
+    passphrase: 'Frase de contraseña',
+    passphraseHint: 'Un secreto que compartes con los demás',
+    join: 'Unirse a la sala',
+    connecting: 'Conectando...',
+    online: (n) => `${n} en línea`,
+    copyInvite: 'Copiar enlace de invitación',
+    copyInviteTitle: 'Un enlace que abre esta sala con la frase de contraseña. Quien lo tenga puede leer la sala.',
+    copyPlain: 'Copiar enlace sin la frase',
+    copyPlainTitle: 'Un enlace a esta sala sin la frase de contraseña. La otra persona escribe la frase que tú le das.',
+    leave: 'Salir',
+    participants: 'Participantes',
+    undecryptable: 'No se pudo descifrar (¿clave incorrecta?)',
+    typeHere: 'Escribe un mensaje...',
+    send: 'Enviar',
+    footer: 'Cifrado con AES-256-GCM | clave derivada con PBKDF2 | la clave nunca sale de tu navegador',
+    connected: 'Ya estás en la sala',
+    joined: (who) => `${who} se unió`,
+    left: (who) => `${who} salió`,
+    serverError: 'Error del servidor',
+    allFields: 'Completa todos los campos.',
+    roomError: 'El nombre de la sala solo puede tener letras de la a a la z, números y guiones, con un máximo de 64 caracteres.',
+    signInFirst: 'Primero inicia sesión. Solo las cuentas de este servidor pueden usar el chat cifrado.',
+    refusedSignedIn: 'El servidor rechazó la conexión. Vuelve a iniciar sesión, o espera un minuto e inténtalo otra vez.',
+    refused: 'El servidor rechazó la conexión. Espera un minuto e inténtalo otra vez.',
+    reconnecting: 'Se perdió la conexión. Conectando de nuevo...',
+    noTicket: 'El inicio de sesión no pudo abrir una conexión.',
+    signInAgain: 'Vuelve a iniciar sesión.',
+    noConnection: 'No se pudo conectar.',
+    inviteCopied: 'Enlace de invitación copiado. Quien tenga este enlace puede leer la sala, así que envíalo solo a las personas que invitas.',
+    plainCopied: 'Enlace copiado. No lleva la frase de contraseña: dásela a la otra persona por otro medio.',
+    theySignIn: 'Antes de unirse, inician sesión aquí con una cuenta.',
+    copyRefused: (link) => `El navegador no dejó copiar. Copia el enlace de aquí: ${link}`,
+    noSignIn: 'No se puede iniciar sesión en esta página. Recarga la página.',
+  },
+};
+const LANG = detectLocale();
+const S = STRINGS[LANG] || STRINGS.en;
+document.documentElement.lang = STRINGS[LANG] ? LANG : 'en';
+document.title = S.pageTitle;
 
 // ── Mode and sign-in ──
 
@@ -190,7 +365,7 @@ async function socketUrl(room) {
   if (session) {
     const answer = await session.fetch('/v1/ws/ticket', { method: 'POST', body: JSON.stringify({ socket: 'realtime' }) });
     if (!answer || !answer.ok || !answer.data?.ticket) {
-      const err = new Error(answer?.error?.message || 'The sign-in could not open a connection.');
+      const err = new Error(answer?.error?.message || S.noTicket);
       err.code = 'TICKET';
       throw err;
     }
@@ -244,7 +419,7 @@ const Crypto = {
 
 const LockIcon = () => html`
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-    stroke-linecap="round" stroke-linejoin="round" aria-label="Encrypted" role="img">
+    stroke-linecap="round" stroke-linejoin="round" aria-label=${S.encrypted} role="img">
     <rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
   </svg>`;
 
@@ -326,7 +501,7 @@ function App() {
           setScreen('chat');
           setConnecting(false);
           setError('');
-          addSystemMessage('Connected to room');
+          addSystemMessage(S.connected);
           break;
 
         case 'history': {
@@ -362,13 +537,13 @@ function App() {
           if (msg.action === 'join') {
             // A socket joins under a generated anon-xxxx name and sends its display name at once:
             // the join is said when that name arrives (the rename below), not under the generated one.
-            if (!String(msg.name).startsWith('anon-')) addSystemMessage(`${msg.name} joined`);
+            if (!String(msg.name).startsWith('anon-')) addSystemMessage(S.joined(msg.name));
             setParticipants(prev => [...prev, { name: msg.name }]);
           } else if (msg.action === 'leave') {
-            addSystemMessage(`${msg.name} left`);
+            addSystemMessage(S.left(msg.name));
             setParticipants(prev => prev.filter(p => p.name !== msg.name));
           } else if (msg.action === 'rename') {
-            if (String(msg.message).startsWith('anon-') && msg.name !== myNameRef.current) addSystemMessage(`${msg.name} joined`);
+            if (String(msg.message).startsWith('anon-') && msg.name !== myNameRef.current) addSystemMessage(S.joined(msg.name));
             setParticipants(prev => prev.map(p =>
               p.name === msg.message ? { ...p, name: msg.name } : p
             ));
@@ -381,8 +556,8 @@ function App() {
           break;
 
         case 'error':
-          if (joinedRef.current) addSystemMessage(msg.message || 'Server error');
-          else setError(msg.message || 'Server error');
+          if (joinedRef.current) addSystemMessage(msg.message || S.serverError);
+          else setError(msg.message || S.serverError);
           break;
       }
     } catch (e) {
@@ -410,15 +585,15 @@ function App() {
     const room = roomName.trim();
     const name = displayName.trim();
     if (!room || !passphrase.trim() || !name) {
-      setError('All fields are required.');
+      setError(S.allFields);
       return;
     }
     if (!ROOM_NAME.test(room)) {
-      setError('A room name has letters a-z, digits and hyphens only, at most 64 characters.');
+      setError(S.roomError);
       return;
     }
     if (MODE === 'signed-in' && !currentSession()) {
-      setError('Sign in first: this node lets only its own accounts into encrypted chat.');
+      setError(S.signInFirst);
       return;
     }
 
@@ -435,12 +610,10 @@ function App() {
         // Refused before the room opened: the browser does not show why, so say what can cause it.
         inRoomRef.current = false;
         setConnecting(false);
-        setError(MODE === 'signed-in' || currentSession()
-          ? 'The node did not let this connection in. Sign in again, or wait a minute and try again.'
-          : 'The node did not let this connection in. Wait a minute and try again.');
+        setError(MODE === 'signed-in' || currentSession() ? S.refusedSignedIn : S.refused);
         return;
       }
-      addSystemMessage('Disconnected. Reconnecting...');
+      addSystemMessage(S.reconnecting);
       const retry = () => {
         if (!inRoomRef.current) return;
         openSocket(room, name, onFail).catch(() => {
@@ -457,7 +630,7 @@ function App() {
     } catch (e) {
       inRoomRef.current = false;
       setConnecting(false);
-      setError(e && e.code === 'TICKET' ? `${e.message} Sign in again.` : 'Could not connect.');
+      setError(e && e.code === 'TICKET' ? `${e.message} ${S.signInAgain}` : S.noConnection);
     }
   }, [roomName, displayName, passphrase, openSocket, addSystemMessage]);
 
@@ -475,21 +648,19 @@ function App() {
   /** Copy a link to this room; `withKey` makes it an invite link that carries the passphrase. */
   const copyLink = useCallback(async (withKey) => {
     const link = roomLink(roomName.trim(), withKey ? passphrase : '');
-    const signInNote = MODE === 'signed-in' ? ' They sign in to an account here before they join.' : '';
-    const what = withKey
-      ? 'Invite link copied. Anyone who has this link can read the room, so send it only to the people you invite.'
-      : 'Link copied. It does not carry the passphrase: give it to the person another way.';
+    const signInNote = MODE === 'signed-in' ? ` ${S.theySignIn}` : '';
+    const what = withKey ? S.inviteCopied : S.plainCopied;
     try {
       await navigator.clipboard.writeText(link);
       addSystemMessage(what + signInNote);
     } catch {
-      addSystemMessage(`The browser did not let the page copy. Copy the link here: ${link}`);
+      addSystemMessage(S.copyRefused(link));
     }
   }, [roomName, passphrase, addSystemMessage]);
 
   const signIn = useCallback(async () => {
     const auth = authLib();
-    if (!auth?.signIn) { setError('Sign-in is not available on this page. Reload the page.'); return; }
+    if (!auth?.signIn) { setError(S.noSignIn); return; }
     setError('');
     await auth.signIn();
     setSession(currentSession());
@@ -539,49 +710,48 @@ function App() {
     return html`
       <div class="join-container">
         <div class="join-card">
-          <h1>Encrypted Chat</h1>
-          <p>End-to-end encrypted messaging. Keys never leave your browser.</p>
+          <h1>${S.heading}</h1>
+          <p>${S.lead}</p>
 
           ${LINKED.room ? html`
             <div class="invited">
-              You are invited to room <strong>${LINKED.room}</strong>.
-              ${LINKED.key ? ' The passphrase came with the link.' : ' Ask the person who invited you for the passphrase.'}
+              ${S.invitedTo} <strong>${LINKED.room}</strong>. ${LINKED.key ? S.linkHasKey : S.linkNoKey}
             </div>` : null}
 
           <div class="mode" data-mode=${MODE}>
             ${MODE === 'anonymous'
-              ? html`<strong>Open to everyone</strong><span>Anyone with the room name and the passphrase can join. No sign-in is needed.</span>`
-              : html`<strong>Sign-in required</strong><span>Only people signed in to an account of this node can join.</span>`}
+              ? html`<strong>${S.openTitle}</strong><span>${S.openBody}</span>`
+              : html`<strong>${S.signInTitle}</strong><span>${S.signInBody}</span>`}
             ${!authReady ? null : session
-              ? html`<div class="who"><span>Signed in as ${who}</span></div>`
-              : html`<div class="who"><span>${MODE === 'anonymous' ? 'Not signed in.' : 'You are not signed in.'}</span>
-                  <button class="btn-small" onClick=${signIn}>Sign in</button></div>`}
+              ? html`<div class="who"><span>${S.signedInAs(who)}</span></div>`
+              : html`<div class="who"><span>${S.notSignedIn}</span>
+                  <button class="btn-small" onClick=${signIn}>${S.signIn}</button></div>`}
           </div>
 
           <form onSubmit=${e => { e.preventDefault(); connect(); }}>
           <div class="field">
-            <label for="echat-room">Room Name</label>
-            <input id="echat-room" type="text" placeholder="e.g. lunch-plan" value=${roomName}
+            <label for="echat-room">${S.room}</label>
+            <input id="echat-room" type="text" placeholder=${S.roomExample} value=${roomName}
               onInput=${e => setRoomName(e.target.value)} maxlength="64"
-              pattern=${ROOM_PATTERN} title="Letters a-z, digits and hyphens only" />
+              pattern=${ROOM_PATTERN} title=${S.roomRule} />
           </div>
 
           <div class="field">
-            <label for="echat-name">Display Name</label>
-            <input id="echat-name" type="text" placeholder="e.g. Alice" value=${displayName}
+            <label for="echat-name">${S.name}</label>
+            <input id="echat-name" type="text" placeholder=${S.nameExample} value=${displayName}
               onInput=${e => setDisplayName(e.target.value)} maxlength="32" />
           </div>
 
           <div class="field">
-            <label for="echat-pass">Passphrase</label>
-            <input id="echat-pass" type="password" placeholder="A secret you share with the others" value=${passphrase}
+            <label for="echat-pass">${S.passphrase}</label>
+            <input id="echat-pass" type="password" placeholder=${S.passphraseHint} value=${passphrase}
               onInput=${e => setPassphrase(e.target.value)} maxlength="256" autocomplete="off" />
           </div>
 
           ${error ? html`<div class="error-msg" role="alert">${error}</div>` : null}
 
           <button type="submit" class="btn-primary" disabled=${connecting || mustSignIn}>
-            ${connecting ? 'Connecting...' : 'Join Room'}
+            ${connecting ? S.connecting : S.join}
           </button>
           </form>
         </div>
@@ -595,17 +765,17 @@ function App() {
       <div class="chat-header">
         <span class="lock"><${LockIcon} /></span>
         <span class="room-name">${roomName.trim()}</span>
-        <span class="count">${participants.length} online</span>
+        <span class="count">${S.online(participants.length)}</span>
         <button class="btn-copy" onClick=${() => copyLink(true)}
-          title="A link that opens this room with the passphrase. Anyone who has it can read the room.">Copy invite link</button>
+          title=${S.copyInviteTitle}>${S.copyInvite}</button>
         <button class="btn-copy" onClick=${() => copyLink(false)}
-          title="A link to this room without the passphrase. The person types the passphrase you give them.">Copy link without passphrase</button>
-        <button class="btn-leave" onClick=${leave}>Leave</button>
+          title=${S.copyPlainTitle}>${S.copyPlain}</button>
+        <button class="btn-leave" onClick=${leave}>${S.leave}</button>
       </div>
 
       <div class="chat-body">
         <div class="participants">
-          <h3>Participants</h3>
+          <h3>${S.participants}</h3>
           ${participants.map(p => html`
             <div class="participant">
               <span class="dot"></span>
@@ -624,7 +794,7 @@ function App() {
                 return html`
                   <div class="msg decrypt-fail">
                     <div class="meta"><span class="name">${m.sender}</span> ${formatTime(m.ts)}</div>
-                    <div class="body">Could not decrypt (wrong key?)</div>
+                    <div class="body">${S.undecryptable}</div>
                   </div>
                 `;
               }
@@ -638,16 +808,16 @@ function App() {
           </div>
 
           <div class="chat-input">
-            <input type="text" placeholder="Type a message..." maxLength=${INPUT_LIMITS.line} value=${input}
+            <input type="text" placeholder=${S.typeHere} maxLength=${INPUT_LIMITS.line} value=${input}
               onInput=${e => setInput(e.target.value)}
               onKeyDown=${e => e.key === 'Enter' && sendMessage()} />
-            <button onClick=${sendMessage}>Send</button>
+            <button onClick=${sendMessage}>${S.send}</button>
           </div>
         </div>
       </div>
 
       <div class="chat-footer">
-        Encrypted with AES-256-GCM | PBKDF2 key derivation | Key never leaves your browser
+        ${S.footer}
       </div>
     </div>
   `;

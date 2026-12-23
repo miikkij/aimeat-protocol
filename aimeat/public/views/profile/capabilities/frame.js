@@ -6,10 +6,12 @@
  *   grouped by whoever provides a capability (an extension with its actions, an app with its tools,
  *   an agent with its offers, a hand-added one on its own), the words for who may call and what it
  *   costs, the text an agent gets, the crumb and the cross-page rail links.
- * @structure x · providerOf · groupCapabilities · authWord · costWord · agentRule · agentTextFor ·
+ * @structure x · providerOf · groupCapabilities · shownName · shownSummary · authWord · costWord · agentRule · agentTextFor ·
  *   statusWord · typeWord · refusalText · crumb · pageLinks · openTab
  * @usage import { x, groupCapabilities, agentRule } from './frame.js';
  * @version-history
+ *   v1.4.1 — 2026-12-23 — shownName and shownSummary: a shipped AI function in the page's language
+ *     (js/services/seeded-text.js). The texts for an AI keep the stored name and summary.
  *   v1.4.0 — 2026-12-12 — An AI function has a shelf of its own ('fn'). functionNewPrompt and
  *     functionEditPrompt: the text a person copies to make a new AI function, or to change one of
  *     their own, with their AI (the chat is how a function is made and changed). shortText cuts a
@@ -25,6 +27,7 @@
  */
 import { t, tOr } from '/js/i18n.js';
 import { openTab } from '/components/Rail.js';
+import { functionText } from '/js/services/seeded-text.js';
 
 export const x = (key, vars) => t('capspage.' + key, vars);
 
@@ -66,6 +69,10 @@ export function groupCapabilities(caps, ownerGhii) {
   for (const g of groups.values()) g.members.sort((a, b) => String(a.member).localeCompare(String(b.member)));
   return [...groups.values()];
 }
+
+/** A group's name and summary as the page shows them; `g.name` and `g.summary` are the stored ones, for an AI. */
+export const shownName = (g) => functionText(g.key, 'title', g.name);
+export const shownSummary = (g) => functionText(g.key, 'summary', g.summary);
 
 export const ownerName = (ghii) => String(ghii || '').split('@')[0];
 export const authWord = (c) => (c.authRequired === 'none' ? x('auth.none') : c.authRequired === 'anonymous' ? x('auth.anonymous') : x('auth.registered'));

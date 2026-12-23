@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<!--
+  @file wiifm.es.html
+  @description "¿Y yo qué gano?": the Spanish sibling of wiifm.html, composed in Spanish (es-419, tú)
+    rather than translated (aimeat-writing skill). Same structure, same CSS, same images; only the
+    words differ. Reached by direct URL (/wiifm.es.html) or the language switch on the siblings
+    wiifm.html and wiifm.fi.html.
+  @version-history
+    v1.0.0 - 2026-12-23 - Initial: matches wiifm.html v1.3.2.
+-->
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>¿Y yo qué gano? · AIMEAT.IO</title>
+  <meta name="description" content="Di lo que necesitas y lo tienes. aimeat.io es la plataforma real, en marcha: prueba todo gratis antes de comprar la tuya, con ayudantes que trabajan mientras duermes y las notas del laboratorio que lo demuestran." />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="/lib/aimeat-fonts.css">
+  <style>
+    :root {
+      --ink: #2b1230;
+      --cream: #fff6e9;
+      --coral: #ff5a4e;
+      --sun: #ffb52e;
+      --teal: #19c2b8;
+      --magenta: #e33fa1;
+      --purple: #5b2a86;
+      --shadow: #1a0b1f;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Archivo', system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--cream);
+      overflow-x: hidden;
+    }
+    h1, h2, .wf-kicker, .wf-sticker, .wf-btn {
+      font-family: 'Fjalla One', 'Archivo', sans-serif;
+      font-weight: 400;
+      text-transform: uppercase;
+    }
+
+    /* ---------- language switch ---------- */
+    .wf-lang {
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      display: flex;
+      gap: 0.4rem;
+      z-index: 5;
+    }
+    .wf-lang a {
+      font-family: 'Fjalla One', 'Archivo', sans-serif;
+      font-size: 0.75rem;
+      text-decoration: none;
+      color: var(--cream);
+      border: 2px solid var(--cream);
+      padding: 0.25rem 0.55rem;
+      opacity: 0.75;
+    }
+    .wf-lang a:hover { opacity: 1; }
+    .wf-lang a.wf-lang-on {
+      background: var(--sun);
+      color: var(--shadow);
+      border-color: var(--shadow);
+      opacity: 1;
+    }
+
+    /* ---------- hero ---------- */
+    .wf-hero {
+      position: relative;
+      background: linear-gradient(175deg, var(--purple) 0%, var(--magenta) 55%, var(--sun) 130%);
+      color: var(--cream);
+      padding: 3.5rem 1.25rem 0;
+      text-align: center;
+    }
+    .wf-kicker {
+      display: inline-block;
+      background: var(--sun);
+      color: var(--shadow);
+      padding: 0.35rem 1rem;
+      border: 3px solid var(--shadow);
+      box-shadow: 5px 5px 0 var(--shadow);
+      font-size: 0.85rem;
+      letter-spacing: 0.06em;
+    }
+    .wf-hero h1 {
+      font-size: clamp(2.4rem, 8vw, 5.5rem);
+      line-height: 1.02;
+      margin: 1.4rem auto 1rem;
+      max-width: 16ch;
+      text-shadow: 4px 4px 0 var(--shadow), 8px 8px 0 rgba(26, 11, 31, 0.35);
+    }
+    .wf-hero .wf-sub {
+      max-width: 46rem;
+      margin: 0 auto 1.8rem;
+      font-size: clamp(1.05rem, 2.2vw, 1.3rem);
+      line-height: 1.55;
+      font-weight: 600;
+    }
+    .wf-cta-row { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 2.4rem; }
+    .wf-btn {
+      display: inline-block;
+      padding: 0.85rem 1.6rem;
+      font-size: 1rem;
+      text-decoration: none;
+      border: 3px solid var(--shadow);
+      box-shadow: 6px 6px 0 var(--shadow);
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+    .wf-btn:hover { transform: translate(2px, 2px); box-shadow: 3px 3px 0 var(--shadow); }
+    .wf-btn-hot { background: var(--coral); color: var(--cream); }
+    .wf-btn-cool { background: var(--teal); color: var(--shadow); }
+    .wf-hero-img {
+      display: block;
+      width: min(1100px, 96%);
+      margin: 0 auto;
+      border: 5px solid var(--shadow);
+      border-bottom: none;
+      border-radius: 18px 18px 0 0;
+      box-shadow: 0 -12px 40px rgba(26, 11, 31, 0.45);
+    }
+
+    /* ---------- live numbers strip ---------- */
+    .wf-strip {
+      background: var(--shadow);
+      color: var(--cream);
+      padding: 1.1rem 1rem;
+      text-align: center;
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.6rem 2.2rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .wf-strip b { color: var(--sun); font-size: 1.25rem; margin-right: 0.35rem; }
+    .wf-strip .wf-strip-note { flex-basis: 100%; font-weight: 400; opacity: 0.75; font-size: 0.8rem; }
+
+    /* ---------- sections ---------- */
+    .wf-section { padding: 4.5rem 1.25rem; }
+    .wf-section-inner {
+      max-width: 68rem;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3rem;
+      align-items: center;
+    }
+    .wf-section:nth-of-type(even) .wf-section-inner .wf-art { order: 2; }
+    .wf-art { position: relative; }
+    .wf-art img {
+      width: 100%;
+      display: block;
+      border: 5px solid var(--shadow);
+      border-radius: 14px;
+      box-shadow: 12px 12px 0 var(--coral);
+    }
+    .wf-section:nth-of-type(even) .wf-art img { box-shadow: -12px 12px 0 var(--teal); }
+    .wf-sticker {
+      position: absolute;
+      top: -1.2rem;
+      right: -0.6rem;
+      background: var(--sun);
+      color: var(--shadow);
+      border: 3px solid var(--shadow);
+      padding: 0.5rem 0.9rem;
+      font-size: 0.85rem;
+      box-shadow: 4px 4px 0 var(--shadow);
+    }
+    .wf-copy h2 {
+      font-size: clamp(1.6rem, 3.5vw, 2.4rem);
+      line-height: 1.1;
+      margin-bottom: 1rem;
+      color: var(--purple);
+      text-shadow: 3px 3px 0 rgba(255, 90, 78, 0.25);
+    }
+    .wf-copy p { line-height: 1.65; margin-bottom: 1rem; font-size: 1.05rem; }
+    .wf-copy ul { list-style: none; margin: 1.2rem 0; }
+    .wf-copy li {
+      padding: 0.45rem 0 0.45rem 2rem;
+      position: relative;
+      line-height: 1.5;
+      font-weight: 600;
+    }
+    .wf-copy li::before {
+      content: "★";
+      position: absolute;
+      left: 0.2rem;
+      color: var(--coral);
+      font-size: 1.1rem;
+    }
+    .wf-ideas {
+      background: var(--cream);
+      border: 3px dashed var(--magenta);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      font-size: 0.98rem;
+      line-height: 1.6;
+    }
+    .wf-ideas strong { color: var(--magenta); text-transform: uppercase; letter-spacing: 0.04em; }
+
+    /* ---------- wish box ---------- */
+    .wf-wish { display: flex; gap: 0.8rem; margin: 1.4rem 0; flex-wrap: wrap; }
+    .wf-wish input {
+      flex: 1 1 14rem;
+      font-family: 'Archivo', system-ui, sans-serif;
+      font-size: 1.15rem;
+      font-weight: 800;
+      padding: 0.8rem 1rem;
+      border: 3px solid var(--shadow);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      box-shadow: 5px 5px 0 var(--magenta);
+    }
+    .wf-wish input:focus { outline: 3px solid var(--teal); outline-offset: 2px; }
+    .wf-wish input::placeholder { color: var(--purple); opacity: 0.65; font-style: italic; }
+    .wf-wish button { cursor: pointer; font-size: 1.1rem; }
+
+    .wf-alt { background: linear-gradient(160deg, #fdeadd, #ffd9e8); }
+    .wf-teal { background: linear-gradient(160deg, #d9f6f2, #fdf3d7); }
+
+    /* ---------- reel placeholder ---------- */
+    .wf-reel {
+      margin-top: 1.4rem;
+      border: 3px solid var(--shadow);
+      background: repeating-linear-gradient(-45deg, var(--sun), var(--sun) 14px, var(--shadow) 14px, var(--shadow) 28px);
+      border-radius: 10px;
+      padding: 0.35rem;
+    }
+    .wf-reel-inner {
+      background: var(--cream);
+      border-radius: 6px;
+      padding: 0.9rem 1.1rem;
+      font-weight: 800;
+      text-align: center;
+    }
+
+    /* ---------- lab notes ---------- */
+    .wf-notes {
+      background: var(--shadow);
+      color: var(--cream);
+      padding: 4.5rem 1.25rem;
+    }
+    .wf-notes-head { max-width: 68rem; margin: 0 auto 2.5rem; display: grid; grid-template-columns: 220px 1fr; gap: 2rem; align-items: center; }
+    .wf-notes-head img {
+      width: 100%;
+      border: 4px solid var(--sun);
+      border-radius: 12px;
+      box-shadow: 8px 8px 0 var(--coral);
+    }
+    .wf-notes-head h2 { font-family: 'Fjalla One'; font-size: clamp(1.5rem, 3.2vw, 2.2rem); color: var(--sun); margin-bottom: 0.8rem; text-transform: uppercase; }
+    .wf-notes-head p { line-height: 1.6; opacity: 0.92; }
+    .wf-note-grid { max-width: 68rem; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4rem; }
+    .wf-note {
+      background: var(--cream);
+      color: var(--ink);
+      border: 3px solid var(--shadow);
+      border-radius: 12px;
+      padding: 1.3rem 1.3rem 1.1rem;
+      box-shadow: 6px 6px 0 var(--magenta);
+    }
+    .wf-note:nth-child(2) { box-shadow: 6px 6px 0 var(--teal); }
+    .wf-note:nth-child(3) { box-shadow: 6px 6px 0 var(--sun); }
+    .wf-note time { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.08em; color: var(--magenta); }
+    .wf-note h3 { margin: 0.4rem 0 0.6rem; font-size: 1.08rem; line-height: 1.3; }
+    .wf-note p { font-size: 0.95rem; line-height: 1.55; }
+
+    /* ---------- takeaway menu flyer ---------- */
+    .wf-menu {
+      padding: 4.5rem 1.25rem;
+      background:
+        repeating-linear-gradient(45deg, #c0392b 0, #c0392b 24px, transparent 24px, transparent 48px),
+        repeating-linear-gradient(-45deg, #c0392b 0, #c0392b 24px, #fff6e9 24px, #fff6e9 48px);
+    }
+    .wf-menu-paper {
+      max-width: 46rem;
+      margin: 0 auto;
+      background: var(--cream);
+      border: 3px solid var(--shadow);
+      border-radius: 6px;
+      box-shadow: 10px 12px 0 rgba(26, 11, 31, 0.55);
+      padding: 2.2rem 2rem 1.6rem;
+    }
+    .wf-menu-head { text-align: center; border-bottom: 3px double var(--shadow); padding-bottom: 1.1rem; margin-bottom: 1.4rem; }
+    .wf-menu-head .wf-menu-open {
+      display: inline-block;
+      font-family: 'Fjalla One';
+      font-size: 0.8rem;
+      color: var(--cream);
+      background: #c0392b;
+      padding: 0.25rem 0.8rem;
+      margin-bottom: 0.7rem;
+    }
+    .wf-menu-head h2 { font-family: 'Fjalla One'; font-size: clamp(1.4rem, 3vw, 2rem); color: #c0392b; text-transform: uppercase; }
+    .wf-menu-head p { font-size: 0.92rem; margin-top: 0.5rem; font-style: italic; }
+    .wf-dish { margin-bottom: 1.35rem; }
+    .wf-dish-row { display: flex; align-items: baseline; gap: 0.5rem; }
+    .wf-dish-name { font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; font-size: 1.02rem; }
+    .wf-dish-dots { flex: 1; border-bottom: 3px dotted var(--shadow); opacity: 0.45; transform: translateY(-4px); }
+    .wf-dish-price { font-family: 'Fjalla One'; font-size: 0.85rem; color: #c0392b; white-space: nowrap; }
+    .wf-dish-desc { font-size: 0.95rem; line-height: 1.5; margin: 0.25rem 0 0.15rem; }
+    .wf-dish-contains { font-size: 0.78rem; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; opacity: 0.62; }
+    .wf-menu-foot { text-align: center; border-top: 3px double var(--shadow); padding-top: 0.9rem; font-size: 0.85rem; font-style: italic; }
+
+    /* ---------- footer ---------- */
+    .wf-footer {
+      background: linear-gradient(175deg, var(--purple), var(--shadow));
+      color: var(--cream);
+      text-align: center;
+      padding: 3.5rem 1.25rem;
+    }
+    .wf-footer p { max-width: 44rem; margin: 0 auto 1.6rem; line-height: 1.6; }
+    .wf-footer .wf-small { font-size: 0.82rem; opacity: 0.7; margin-top: 2rem; }
+    .wf-footer a.wf-plain { color: var(--sun); }
+
+    @media (max-width: 560px) {
+      .wf-menu { padding: 3rem 0.8rem; }
+      .wf-menu-paper { padding: 1.6rem 1.1rem 1.2rem; }
+      .wf-dish-row { flex-wrap: wrap; }
+      .wf-dish-dots { min-width: 2.5rem; }
+      .wf-dish-price { white-space: normal; }
+    }
+    @media (max-width: 760px) {
+      .wf-section-inner { grid-template-columns: 1fr; gap: 2rem; }
+      .wf-section:nth-of-type(even) .wf-section-inner .wf-art { order: 0; }
+      .wf-note-grid { grid-template-columns: 1fr; }
+      .wf-notes-head { grid-template-columns: 1fr; }
+      .wf-notes-head img { max-width: 260px; margin: 0 auto; }
+      .wf-section { padding: 3rem 1.25rem; }
+    }
+  </style>
+<link rel="stylesheet" href="/css/skip-link.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Ir al contenido</a>
+
+  <header class="wf-hero">
+    <nav class="wf-lang" aria-label="Idioma">
+      <a href="/wiifm.html" lang="en">EN</a>
+      <a href="/wiifm.fi.html" lang="fi">FI</a>
+      <a class="wf-lang-on" href="/wiifm.es.html" aria-current="true">ES</a>
+    </nav>
+    <span class="wf-kicker">Preestreno · una página que todavía no enlazamos</span>
+    <h1 id="main-content" tabindex="-1" data-skip-target>¿Y yo qué gano?</h1>
+    <p class="wf-sub">
+      Buena pregunta. La respuesta honesta: dices lo que necesitas y lo tienes.
+      aimeat.io es la plataforma real, en marcha aquí mismo. Todo lo que ves en esta página se
+      hizo y se probó en este mismo servidor, y hoy puedes usarlo todo por 0&nbsp;&euro;,
+      antes de gastar un centavo en el tuyo.
+    </p>
+    <div class="wf-cta-row">
+      <a class="wf-btn wf-btn-hot" href="/">Empieza la prueba gratis</a>
+      <a class="wf-btn wf-btn-cool" href="/v1/pricing">Ver los precios</a>
+    </div>
+    <img class="wf-hero-img" src="/img/wiifm/hero.jpg" alt="Una persona de oficina, eufórica, en una silla con cohetes, mientras una pandilla de robots retro la anima" />
+  </header>
+<main>
+
+  <div class="wf-strip">
+    <span><b>128</b> deseos convertidos en aplicaciones</span>
+    <span><b>9644</b> aperturas</span>
+    <span><b>143</b> ayudantes de IA en acción</span>
+    <span><b>50</b> con conexión ahora mismo</span>
+    <span class="wf-strip-note">Contado en este mismo servidor el 2026-08-16. Las cifras solo suben.</span>
+  </div>
+
+  <section class="wf-section">
+    <div class="wf-section-inner">
+      <div class="wf-art">
+        <img src="/img/wiifm/testdrive.jpg" alt="Una persona y un robot copiloto en un convertible con una placa que dice FREE, mientras los billetes vuelan detrás" loading="lazy" />
+        <span class="wf-sticker">0 &euro;, para siempre</span>
+      </div>
+      <div class="wf-copy">
+        <h2>Consigue algo que necesitas</h2>
+        <p>
+          A ver, ¿qué necesitas? Escríbelo en el cuadro. Presiona ¡YA!, crea una cuenta gratis
+          y repíteselo a la IA que te espera del otro lado. Unos diez minutos después, lo que
+          pediste está publicado en su propia dirección, listo para compartir.
+        </p>
+        <form class="wf-wish" action="/" method="get">
+          <input type="text" name="wish" placeholder="¿Paz interior?" aria-label="¿Qué necesitas?" maxlength="200" />
+          <button class="wf-btn wf-btn-hot" type="submit">¡YA!</button>
+        </form>
+        <p>
+          Con &ldquo;paz interior&rdquo; te llega una aplicación de meditación. Con &ldquo;un libro
+          de poemas oscuros&rdquo;, exactamente eso. La hoja de presupuesto más aburrida del mundo
+          se llena sola mientras le hablas. Invitaciones de boda, toda la fiesta organizada,
+          felicitaciones de cumpleaños con el nombre de tu tía bien escrito: el mismo cuadro.
+          Trabajo serio y disparates gloriosos, uno al lado del otro. Ya se usó 128 veces.
+        </p>
+        <ul>
+          <li>Sin programar, sin instalar, sin esperar. Tú lo describes y aparece.</li>
+          <li>Trae la IA con la que ya hablas. Sea cual sea, aquí trabaja para ti.</li>
+          <li>Mañana se acuerda de ti. Y el mes que viene también.</li>
+          <li>Muestra tus cosas a quien tú elijas, y a nadie más.</li>
+        </ul>
+        <p>
+          Cuando quieras todo esto a tu nombre, las dos secciones que siguen son la lista de compras.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wf-section wf-alt">
+    <div class="wf-section-inner">
+      <div class="wf-art">
+        <img src="/img/wiifm/server.jpg" alt="Alguien con ropa deportiva y capa levanta una torre de servidor que brilla, mientras los robots aplauden" loading="lazy" />
+        <span class="wf-sticker">Desde 49 &euro;/mes</span>
+      </div>
+      <div class="wf-copy">
+        <h2>Ten tu propio espacio y conserva los poderes</h2>
+        <p>
+          Tu propio espacio es todo este lugar, pero enteramente tuyo, en una dirección que lleva
+          tu nombre. Nadie más mira, nadie más manda. Invita gente cuando quieras compañía, o crea
+          a solas y con calma. Muchos prefieren ir a solas, y se entiende: es la época dorada de
+          las empresas de una sola persona.
+        </p>
+        <ul>
+          <li>Todas las aplicaciones que probaste aquí, y las herramientas para hacer las tuyas, en tu propio AIMEAT.</li>
+          <li>Da gusto quedarte con lo tuyo. Aquí nadie se lo lleva, nadie te lo alquila de vuelta y nadie lo espía.</li>
+          <li>¿Tus amistades también tienen el suyo? Acaban de formar un superequipo con poderes mágicos: logran cosas en conjunto sin agendar ni una reunión. Eso es trabajar con la IA desde el principio.</li>
+          <li>Espacio propio 49 &euro;/mes &middot; Pro 99 &euro;/mes &middot; Llave en mano desde 990&nbsp;&euro; &middot; Empresas grandes: hablemos.</li>
+        </ul>
+        <div class="wf-ideas">
+          <strong>Úsalo esta noche:</strong> pon ahí lo que sabe tu empresa, para que todos
+          pregunten a la misma memoria y reciban la misma respuesta. Publica una aplicación para tu
+          clientela antes del almuerzo. Deja que tu ayudante y el de tu contador arreglen los
+          recibos entre ellos.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wf-section wf-teal">
+    <div class="wf-section-inner">
+      <div class="wf-art">
+        <img src="/img/wiifm/incubator.jpg" alt="Una persona de ciencia, encantada, en una incubadora llena de pollitos robot que salen de huevos brillantes" loading="lazy" />
+        <span class="wf-sticker">Pollitos frescos cada día</span>
+      </div>
+      <div class="wf-copy">
+        <h2>Adopta un ayudante de la incubadora</h2>
+        <p>
+          Tiene nombre, y los demás también lo conocen por ese nombre. Es tu ayudante que nunca
+          duerme: tú dices qué puede tocar, y del resto se encarga él, a su hora o en el momento
+          en que se lo pides.
+        </p>
+        <ul>
+          <li>Llega listo. Lee las instrucciones para que tú no tengas que hacerlo, y se pone a trabajar en lo que de verdad quieres: más valor y menos molestias, todos los días.</li>
+          <li>Nunca recibe tu contraseña. Tú decides qué puede tocar, y esa decisión se respeta.</li>
+          <li>El trabajo se hace mientras duermes: vigila, junta, entrega y da seguimiento.</li>
+        </ul>
+        <div class="wf-ideas">
+          <strong>Ideas en un minuto:</strong> un vigía de noticias que resume la mañana en una nota.
+          Un contador que archiva todo lo que llega al correo. Una máquina de blog que cuenta lo que
+          tu equipo terminó y lo publica a su hora. Esa última es justo la que estamos criando para
+          las notas del laboratorio, más abajo.
+        </div>
+        <div class="wf-reel"><div class="wf-reel-inner">Videos de demostración: en producción. Este lugar está reservado para clips cortos de estos ayudantes haciendo todo lo de arriba, de verdad.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wf-notes">
+    <div class="wf-notes-head">
+      <img src="/img/wiifm/lab.jpg" alt="Alguien que inventa y dos robots escriben a toda velocidad en una máquina de escribir, en un taller lleno de aparatos" loading="lazy" />
+      <div>
+        <h2>Notas del laboratorio, o: ¿qué diablos hemos hecho aquí?</h2>
+        <p>
+          Imagina la cocina de un científico loco. Revolvemos las recetas y, para sorpresa de todos,
+          del horno siguen saliendo cosas: unas deliciosas, otras en llamas por un momento. Lo que la
+          gente hace aquí de verdad decide qué se cocina después. Las notas de abajo son historias
+          reales de esa cocina, y habrá más: las escriben y las publican, a su hora, nuestros propios
+          ayudantes.
+        </p>
+      </div>
+    </div>
+    <div class="wf-note-grid">
+      <article class="wf-note">
+        <time datetime="2026-08-16">2026-08-16</time>
+        <h3>aimeat.io ya se instala como aplicación</h3>
+        <p>
+          En la computadora y en el celular, y esta vez con íconos que existen. El primer intento
+          publicó un manifiesto que apuntaba a íconos que nadie había dibujado. El historial de
+          commits no olvida.
+        </p>
+      </article>
+      <article class="wf-note">
+        <time datetime="2026-08-16">2026-08-16</time>
+        <h3>La IA que se conecta aquí lee una página, no un manual</h3>
+        <p>
+          Cada IA que se conecta aquí recibe una página que le dice qué hacer. El manual que nadie
+          leía se jubiló; en su lugar hay una página que todas las IA leen de verdad.
+        </p>
+      </article>
+      <article class="wf-note">
+        <time datetime="2026-08-12">2026-08-12</time>
+        <h3>Las conversaciones ya pasan de dos personas</h3>
+        <p>
+          En un hilo caben ahora más de dos participantes, cada mensaje muestra qué modelo lo
+          escribió, y salir de un espacio compartido termina de verdad con el acceso. Las tres cosas
+          suenan obvias. Las tres dieron trabajo.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wf-menu">
+    <div class="wf-menu-paper">
+      <div class="wf-menu-head">
+        <span class="wf-menu-open">Gran apertura &middot; envío gratis</span>
+        <h2>El menú para llevar de AIMEAT</h2>
+        <p>
+          El típico volante que te dejaban en el buzón, entre el de los tacos y el de la
+          pizzería. Este entrega superpoderes. Todos los precios, en minutos de tu tiempo.
+        </p>
+      </div>
+
+      <div class="wf-dish">
+        <div class="wf-dish-row"><span class="wf-dish-name">El Deseo de Lujo</span><span class="wf-dish-dots"></span><span class="wf-dish-price">10 min</span></div>
+        <p class="wf-dish-desc">Di lo que necesitas y aparece como una aplicación en su propia dirección, lista para compartir.</p>
+        <p class="wf-dish-contains">Contiene: generador de aplicaciones, HTML5 en un solo archivo, plantillas de prompts, subdominios propios.</p>
+      </div>
+
+      <div class="wf-dish">
+        <div class="wf-dish-row"><span class="wf-dish-name">Ayudante de la Casa</span><span class="wf-dish-dots"></span><span class="wf-dish-price">15 min + una decisión valiente</span></div>
+        <p class="wf-dish-desc">Un ayudante con nombre que trabaja mientras duermes. Nunca recibe tu contraseña.</p>
+        <p class="wf-dish-contains">Contiene: agentes de IA, permisos limitados, autorización de dispositivos, puntajes de confianza.</p>
+      </div>
+
+      <div class="wf-dish">
+        <div class="wf-dish-row"><span class="wf-dish-name">Memoria que se Queda</span><span class="wf-dish-dots"></span><span class="wf-dish-price">2 min</span></div>
+        <p class="wf-dish-desc">Tu IA se acuerda de ti mañana, el mes que viene y en Navidad.</p>
+        <p class="wf-dish-contains">Contiene: registros de memoria, herramientas MCP, datos de origen, libro de consentimientos.</p>
+      </div>
+
+      <div class="wf-dish">
+        <div class="wf-dish-row"><span class="wf-dish-name">Combo Superequipo <small>(tamaño familiar)</small></span><span class="wf-dish-dots"></span><span class="wf-dish-price">20 min + un chat de grupo</span></div>
+        <p class="wf-dish-desc">Tú y tus amistades como un solo cerebro, con cero reuniones agendadas.</p>
+        <p class="wf-dish-contains">Contiene: federación, lugares compartidos, espacios de trabajo, paquetes de conocimiento.</p>
+      </div>
+
+      <div class="wf-dish">
+        <div class="wf-dish-row"><span class="wf-dish-name">Salsa Habla con Cualquiera</span><span class="wf-dish-dots"></span><span class="wf-dish-price">gratis</span></div>
+        <p class="wf-dish-desc">Trae la IA con la que ya hablas, sea cual sea. Aquí funciona.</p>
+        <p class="wf-dish-contains">Contiene: MCP, prompts para copiar y pegar, registro de habilidades.</p>
+      </div>
+
+      <div class="wf-dish">
+        <div class="wf-dish-row"><span class="wf-dish-name">Especial del Laboratorio <small>(sorpresa del chef)</small></span><span class="wf-dish-dots"></span><span class="wf-dish-price">precio del día, pregunta en la cocina</span></div>
+        <p class="wf-dish-desc">Lo que haya salido del horno esta semana. A veces, en llamas por un momento.</p>
+        <p class="wf-dish-contains">Contiene: el registro de cambios, las notas del laboratorio, esta misma demo.</p>
+      </div>
+
+      <p class="wf-menu-foot">
+        Envío gratis a todos los buzones de internet &middot; también atendemos bodas
+        y cumpleaños &middot; la cocina nunca cierra.
+      </p>
+    </div>
+  </section>
+
+  </main>
+<footer class="wf-footer">
+    <p>
+      Encontraste el preestreno. La portada de aimeat.io todavía se ve formal; en esta página se
+      está haciendo la próxima portada. Cuéntanos qué te parece o, mejor todavía: rompe algo en
+      la demo y mira cómo lo arreglamos en las notas del laboratorio.
+    </p>
+    <div class="wf-cta-row">
+      <a class="wf-btn wf-btn-hot" href="/">Pruébalo ahora</a>
+      <a class="wf-btn wf-btn-cool" href="/v1/pricing">Hazlo tuyo</a>
+    </div>
+    <p class="wf-small">
+      Las cifras de esta página se leyeron del <a class="wf-plain" href="/v1/public/node-totals">propio servidor</a> el 2026-08-16.
+      Los carteles se hicieron con nuestras propias herramientas de imagen. Ninguna foto de archivo sufrió daños.
+    </p>
+  </footer>
+
+</body>
+</html>

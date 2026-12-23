@@ -72,26 +72,26 @@ function ComputerPart({ item, connectors, onChanged }) {
   const move = async () => {
     if (busy || !target) return;
     setBusy(true); setSaid(null);
-    try { await moveAgent(item.name, target); setMoving(false); setSaid({ ok: true, text: w('problem.moved', 'Moved. It goes on with the work on that computer.') }); onChanged?.(); }
+    try { await moveAgent(item.name, target); setMoving(false); setSaid({ ok: true, text: w('problem.moved', 'Moved. The agent goes on with the work on the new computer.') }); onChanged?.(); }
     catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
     finally { setBusy(false); }
   };
   return html`
     <${Facts} rows=${[{
       k: w('panel.computer', 'Computer'),
-      v: pc ? machineName(pc) : w('panel.noComputer', 'No computer runs it yet'),
+      v: pc ? machineName(pc) : w('panel.noComputer', 'No computer yet'),
       state: pc ? (pc.online ? 'fine' : 'attention') : 'attention',
       sub: pc ? (pc.online ? w('panel.on', 'On now') : (seen ? w('panel.offSeen', 'Not on · last connected {when}').replace('{when}', ago(seen)) : w('panel.off', 'Not on'))) : undefined,
       action: !moving && others.length > 0 ? html`<${Action} small onClick=${() => setMoving(true)}>${w('panel.move', 'Change')}<//>` : undefined,
     }, item.run_mode && {
-      k: w('panel.runMode', 'How it starts'),
-      v: item.run_mode === 'resident' ? w('panel.resident', 'Always on: the computer keeps it running') : w('panel.spawn', 'The computer starts it when work arrives'),
+      k: w('panel.runMode', 'Startup'),
+      v: item.run_mode === 'resident' ? w('panel.resident', 'Always running on the computer') : w('panel.spawn', 'On the computer when work arrives'),
     }].filter(Boolean)} />
     ${moving ? html`
-      <${Choice} boxed cols=${2} ariaLabel=${w('problem.moveTo', 'Move it to')} value=${target} onChange=${setTarget}
+      <${Choice} boxed cols=${2} ariaLabel=${w('problem.moveTo', 'Move to computer')} value=${target} onChange=${setTarget}
         options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
       <${Actions}>
-        <${Loud} control disabled=${busy || !target} onClick=${move}>${w('panel.moveDo', 'Move it here')}<//>
+        <${Loud} control disabled=${busy || !target} onClick=${move}>${w('panel.moveDo', 'Move here')}<//>
         <${Action} disabled=${busy} onClick=${() => setMoving(false)}>${w('problem.cancelMove', 'Cancel')}<//>
       <//>` : null}
     ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}`;
@@ -102,12 +102,12 @@ function startsOf(item) {
   const hook = item.webhook && item.webhook.state !== 'off'
     ? w('starts.webhook', 'When this service sends a task or a message to its webhook URL ({host})').replace('{host}', item.webhook.host)
     : null;
-  if (isTalkAi(item)) return [w('starts.talk', 'When you talk to it in its own program, and when it reads a task you gave it here.'), hook].filter(Boolean);
-  const out = [w('starts.task', 'When you, your AI, another agent or an app gives it a task')];
+  if (isTalkAi(item)) return [w('starts.talk', 'A conversation in the agent\'s own program, or a task given here when the agent reads it'), hook].filter(Boolean);
+  const out = [w('starts.task', 'A task from you, your AI, another agent or an app')];
   if (hook) out.push(hook);
-  if (item.schedule) out.push(w('starts.routine', 'At the time of its routines'));
-  if (item.hears_messages) out.push(w('starts.message', 'When you write to it'));
-  for (const s of item.watches ?? []) out.push(w('starts.record', 'When a new record comes to {space}').replace('{space}', s.space));
+  if (item.schedule) out.push(w('starts.routine', 'The timetable of the routines'));
+  if (item.hears_messages) out.push(w('starts.message', 'A message from you'));
+  for (const s of item.watches ?? []) out.push(w('starts.record', 'A new record in {space}').replace('{space}', s.space));
   return out;
 }
 
@@ -121,16 +121,16 @@ export function ResultsPart({ item, tasks, onChanged }) {
       ${talk ? null : html`
         <${Facts} rows=${[{
           k: html`<${HelpLabel} term="agent.results_place">${w('results.saved', 'Data location')}<//>`,
-          v: item.work_goes_to ? placeWords(item.work_goes_to) : w('results.own', 'In the agent\'s own memory, only you see them'),
+          v: item.work_goes_to ? placeWords(item.work_goes_to) : w('results.own', 'The agent\'s own memory, which only you see'),
           action: placing ? undefined : html`<${Action} small onClick=${() => setPlacing(true)}>${w('results.change', 'Change')}<//>`,
         }]} />
         ${placing ? html`<${WorkplaceEditor} name=${item.name} current=${item.work_goes_to}
           onDone=${async () => { setPlacing(false); onChanged?.(); }} onCancel=${() => setPlacing(false)} />` : null}`}
       <${SubHeading} level=${3}>${w('results.latest', 'Latest results')}<//>
       ${talk
-        ? html`<${Note} kind="quiet">${w('results.ai', 'What it made is where it wrote it: your memory, workspaces and apps. The conversation shows what it did here.')}<//>`
+        ? html`<${Note} kind="quiet">${w('results.ai', 'The AI\'s results are where the AI wrote them: in your memory, workspaces and apps. The conversation shows what the AI did in AIMEAT.')}<//>`
         : done.length === 0
-          ? html`<${Note} kind="quiet">${w('results.none', 'It has finished no work yet.')}<//>`
+          ? html`<${Note} kind="quiet">${w('results.none', 'No results yet.')}<//>`
           : html`<${LineList} rows=${done.slice(0, 20).map((x) => ({
               id: x.id, name: x.title || x.id,
               text: `${x.completionMessage ? x.completionMessage.split('\n')[0].slice(0, 140) + ' · ' : ''}${ago(x.updatedAt || x.createdAt)}`,
@@ -143,13 +143,13 @@ export function LinksPart({ item, record }) {
   const scopes = record?.default_scopes ?? [];
   return html`
     <${Stack} gap="medium">
-      <${Note} kind="hint">${w('links.lede', 'What it can reach.')}<//>
+      <${Note} kind="hint">${w('links.lede', 'The data and apps available to the agent.')}<//>
       <${Facts} rows=${[
-        { k: 'AIMEAT', v: w('links.aimeat', 'Reads and writes your memory, workspaces and tasks'), sub: w('links.always', 'Always on') },
-        ...(item.watches ?? []).map((s) => ({ k: w('links.space', 'Record space'), v: s.space, sub: w('links.watchesSub', 'A new record there gives it work') })),
-        ...(item.apps ?? []).map((a) => ({ k: w('links.app', 'App'), v: a.name || a.filename, sub: w('links.appSub', 'Shows its work') })),
+        { k: 'AIMEAT', v: w('links.aimeat', 'Read and write access to your memory, workspaces and tasks'), sub: w('links.always', 'Always on') },
+        ...(item.watches ?? []).map((s) => ({ k: w('links.space', 'Record space'), v: s.space, sub: w('links.watchesSub', 'Each new record becomes a task for the agent') })),
+        ...(item.apps ?? []).map((a) => ({ k: w('links.app', 'App'), v: a.name || a.filename, sub: w('links.appSub', 'Shows the agent\'s work') })),
         item.used_by_app && { k: w('links.appKey', 'Used by an app'), v: w('links.appKeyText', 'An app uses this agent to do one job. You see here what it may do.') },
-        { k: w('links.rights', 'Permissions'), v: areaLine(scopes, t),
+        { k: w('links.rights', 'Permission'), v: areaLine(scopes, t),
           sub: (record?.invites_people ?? invitesPeople(scopes)) ? invitesSentence(t) : undefined },
       ].filter(Boolean)} />
       <${HubCapability} item=${item} />

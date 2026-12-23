@@ -205,7 +205,7 @@ export function BoardPreview({ boardId, showToast }) {
   return html`
     <${Split}>
       <${Row} align="start" gap="medium">
-        <${HeadDesc}>${t('organisms.boardPreviewDesc') || 'Latest messages on this organism’s board.'}<//>
+        <${HeadDesc}>${t('organisms.boardPreviewDesc') || 'Latest messages on this shared place\'s board.'}<//>
         <${Icon} small title=${(t('organisms.copyId') || 'Copy ID') + ': ' + boardId} label=${t('organisms.copyId') || 'Copy ID'} onClick=${copyId}><${Glyph} name="copy" /><//>
         <${Action} small onClick=${() => openTab('boards')}>${t('organisms.openBoardsTab') || 'Open in Boards'}<//>
       <//>

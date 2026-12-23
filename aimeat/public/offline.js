@@ -11,37 +11,38 @@
  * @structure language table → text fill → IndexedDB writer → save/retry/online handlers
  * @usage <script src="/offline.js"></script> (from /offline.html only)
  * @version-history
+ *   v1.0.1 — 2026-12-23 — Clearer words for the lead text and the saved line, in the three languages.
  *   v1.0.0 — 2026-08-16 — Initial: offline notice + note box feeding the intake queue.
  */
 (function () {
   var STRINGS = {
     en: {
       title: 'No connection',
-      lead: 'AIMEAT.IO is an online application, and the connection is gone right now. You can still leave a note: it continues into your chat the moment the connection returns.',
+      lead: 'AIMEAT.IO works online, and there is no connection right now. You can still write a note. It moves to your chat when the connection returns.',
       placeholder: 'Write here…',
       save: 'Queue it',
       retry: 'Try again',
-      saved: 'Saved. It continues into your chat when the connection returns.',
+      saved: 'Saved. It moves to your chat when the connection returns.',
       queued: 'Queued: ',
       empty: 'Nothing to save yet.',
     },
     fi: {
       title: 'Ei yhteyttä',
-      lead: 'AIMEAT.IO toimii verkossa, eikä yhteyttä juuri nyt ole. Voit silti jättää viestin: se jatkaa chattiisi heti, kun yhteys palaa.',
+      lead: 'AIMEAT.IO toimii verkossa, eikä yhteyttä juuri nyt ole. Voit silti kirjoittaa viestin. Se siirtyy chattiisi, kun yhteys palaa.',
       placeholder: 'Kirjoita tähän…',
       save: 'Laita jonoon',
       retry: 'Yritä uudelleen',
-      saved: 'Tallessa. Viesti jatkaa chattiisi, kun yhteys palaa.',
+      saved: 'Viesti on tallennettu. Se siirtyy chattiisi, kun yhteys palaa.',
       queued: 'Jonossa: ',
       empty: 'Ei vielä mitään tallennettavaa.',
     },
     es: {
       title: 'Sin conexión',
-      lead: 'AIMEAT.IO funciona en línea y ahora mismo no hay conexión. Aun así puedes dejar una nota: seguirá a tu chat en cuanto vuelva la conexión.',
+      lead: 'AIMEAT.IO funciona en línea y ahora mismo no hay conexión. Aun así puedes escribir una nota. Pasará a tu chat cuando vuelva la conexión.',
       placeholder: 'Escribe aquí…',
       save: 'Poner en cola',
       retry: 'Reintentar',
-      saved: 'Guardado. Seguirá a tu chat cuando vuelva la conexión.',
+      saved: 'Guardado. Pasará a tu chat cuando vuelva la conexión.',
       queued: 'En cola: ',
       empty: 'Todavía no hay nada que guardar.',
     },

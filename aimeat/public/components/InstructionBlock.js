@@ -71,7 +71,7 @@ export function InstructionBlock({ orgId }) {
   }, [orgId, lang]);
 
   if (failed) return html`<p class="instruction-block-note">${tr('instrBlock.failed', 'Could not read this shared place\'s structure just now. Try again shortly.')}</p>`;
-  if (!data) return html`<p class="instruction-block-note">${tr('instrBlock.loading', 'Reading the structure…')}</p>`;
+  if (!data) return html`<p class="instruction-block-note">${tr('instrBlock.loading', 'Loading the structure…')}</p>`;
 
   const text = (data.blocks && data.blocks[fmt]) || '';
   const active = FORMATS.find(f => f.id === fmt) || FORMATS[0];

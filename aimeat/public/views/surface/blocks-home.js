@@ -271,7 +271,7 @@ export function YourTurnBlock(/** @type {{ ctx?: any, props?: Record<string, any
   // The count the home's contents rail shows beside this band: every thread waiting in the window.
   const waiting = data.total ?? data.threads.length;
   return html`<div class="rail-mark" data-rail-count=${waiting ? String(waiting) : ''}>
-    <${FoldFacts} summary=${waiting ? counted('home.fold.sum.turn', '{n} waiting for your answer', waiting) : tr('home.fold.sum.none', 'nothing waits')}
+    <${FoldFacts} summary=${waiting ? counted('home.fold.sum.turn', '{n} waiting for your answer', waiting) : tr('home.fold.sum.none', 'nothing waiting')}
       times=${data.threads.map((r) => r.at)} />
     <${YourTurn} threads=${threads} total=${data.total} anyTime=${data.anyTime} max=${max}
       days=${prefs?.turnDays} onDays=${(d) => writePrefs({ turnDays: d })} />
@@ -298,7 +298,7 @@ export function WaitingBlock(/** @type {{ ctx?: any, props?: Record<string, any>
   if (!state.initialized && !(Number(data.total) > 0 || Number(data.by_kind?.unread) > 0)) return null;
   // The count the home's contents rail shows beside this band: everything that waits.
   return html`<div class="rail-mark" data-rail-count=${data.total ? String(data.total) : ''}>
-    <${FoldFacts} summary=${Number(data.total) > 0 ? counted('home.fold.sum.waiting', '{n} waiting', Number(data.total)) : tr('home.fold.sum.none', 'nothing waits')}
+    <${FoldFacts} summary=${Number(data.total) > 0 ? counted('home.fold.sum.waiting', '{n} waiting', Number(data.total)) : tr('home.fold.sum.none', 'nothing waiting')}
       times=${(data.items ?? []).map((it) => it.at)} />
     <${WaitingBand} data=${data} navigate=${ctx?.navigate} />
   </div>`;
@@ -338,7 +338,7 @@ export function OverviewBlock(/** @type {{ ctx?: any }} */ { ctx }) {
   if (!state?.initialized || !data) return null;
   const quiet = Number(data?.totals?.quiet) || 0;
   return html`
-    <${FoldFacts} summary=${quiet ? counted('home.fold.sum.quiet', '{n} gone quiet', quiet) : tr('home.fold.sum.allFine', 'nothing has gone quiet')} />
+    <${FoldFacts} summary=${quiet ? counted('home.fold.sum.quiet', '{n} gone quiet', quiet) : tr('home.fold.sum.allFine', 'no quiet items')} />
     <${OverviewBand} data=${data} navigate=${ctx?.navigate} />`;
 }
 
@@ -424,7 +424,7 @@ export function McpConnectBlock() {
   if (!ready || (mcpNames ?? []).length) return null;
   return html`<${McpQuickConnect}
     title=${tr('mcpInstall.homeTitle', 'No AI is connected here yet')}
-    lead=${tr('mcpInstall.homeLead', 'Everything here is meant to be run from the chat you already use. One link, or one file, and your AI can read and write what you know.')} />`;
+    lead=${tr('mcpInstall.homeLead', 'You can use AIMEAT from the chat you already use. With one link or one file, your AI can read and write your knowledge.')} />`;
 }
 
 /**

@@ -61,7 +61,7 @@ export function InstallCta({ compact = false, id, title, body }) {
                     ${offer
                         ? body || (customerNode()
                             ? tr('install.bodyBuyer', 'You get AIMEAT as its own icon on your phone or desktop.')
-                            : tr('install.body', 'Installed, it opens in its own window, shows unread counts on its icon, and takes shares straight into your chat.'))
+                            : tr('install.body', 'The installed app opens in its own window, shows the number of unread messages on its icon and sends what you share straight to your chat.'))
                         : tr('install.iosBody', 'On iPhone and iPad: open the Share menu and choose "Add to Home Screen".')}
                 </span>`}
                 ${compact && !offer && html`<span class="install-cta-body">

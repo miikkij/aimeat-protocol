@@ -19,6 +19,9 @@
     BroadcastChannel is same-origin and unaffected by COOP, so this reaches the opener directly. The
     opener also listens for the node's `connections` live domain (public/js/connection-wait.js),
     because a user who closes the pop-up early never reaches this page at all.
+
+    The script is external (/connection-done.js): the node's CSP refuses an inline one on a static
+    page. It also fills the text in the visitor's language.
   -->
   <style>
     html { color-scheme: light dark; }
@@ -31,23 +34,6 @@
 </head>
 <body>
   <p id="msg">Account connected. You can close this window.</p>
-  <script>
-    try {
-      const ch = new BroadcastChannel('aimeat-connect');
-      ch.postMessage({ type: 'connected' });
-      ch.close();
-    } catch (err) {
-      // Reported rather than swallowed: without this message the opener waits for the node's live
-      // `connections` event instead, and an operator should be able to tell the two paths apart.
-      console.warn('[aimeat-connect] could not announce over BroadcastChannel', err);
-    }
-    // Attempted, not assumed. A window the script did not open cannot close itself in most
-    // browsers, which is what happens when someone reaches this URL directly — and a blank page
-    // would then read as a failure when the connection has in fact already succeeded.
-    try { window.close(); } catch (err) {
-      document.getElementById('msg').textContent =
-        'Account connected. You can close this window. (' + err.message + ')';
-    }
-  </script>
+  <script src="/connection-done.js"></script>
 </body>
 </html>

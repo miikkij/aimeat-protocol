@@ -13,6 +13,7 @@
  * @structure PackagesTab() — state (data, remote, expanded, versions, updates, installForm, filter) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'packages'
  * @version-history
+ *   2026-12-23 -- A toast and a question name an install as its row does (packages/rows.js installNameOf).
  *   2026-12-05 -- The installs that made a shared place (`sets` of the one read): the install names the
  *     person's place, the removal asks with what goes and what stays, and the page reads again when a
  *     row is written into such a place (packages/places.js).
@@ -70,7 +71,7 @@ import { x, joinOffers } from './packages/frame.js';
 import { removalWords } from './packages/places.js';
 import { refusalMessage, refusalCode } from '/js/refusal-words.js';
 import { ChoiceDialog, choicesOf } from '/views/appcat/choice-dialog.js';
-import { packageNameOf, sourceOf } from './packages/rows.js';
+import { packageNameOf, installNameOf, sourceOf } from './packages/rows.js';
 
 const html = htm.bind(h);
 
@@ -138,6 +139,8 @@ export default function PackagesTab({ session, showToast }) {
   const selling = data?.selling ?? {};
   const offerByGroup = Object.fromEntries(offers.map((o) => [o.group, o]));
   const ownByGroup = Object.fromEntries(own.map((p) => [p.packageGroupId, p]));
+  /** An install by the name its row shows, for a toast or a question. */
+  const nameOfInstall = (inst) => installNameOf(sourceOf({ ownByGroup, pulledByGroup, offerByGroup }, inst), inst);
   const listingByGroup = Object.fromEntries(templates.map((l) => [l.packageGroupId, l]));
 
   const toggle = (key, item) => {
@@ -165,7 +168,7 @@ export default function PackagesTab({ session, showToast }) {
     try {
       // Pressed, the check answers in a toast too: the row's own line may already have said the same,
       // and a press that changes nothing on the screen reads as a press that did nothing.
-      const name = inst.label || inst.packageGroupId;
+      const name = nameOfInstall(inst);
       if (fromSource) {
         const fresh = await pkgService.refreshFromSources();
         const mine = (fresh?.data?.outcomes ?? []).find((o) => o.instance_id === inst.id);
@@ -188,15 +191,15 @@ export default function PackagesTab({ session, showToast }) {
     setBusy(true);
     try {
       const r = await pkgService.updateInstance(inst.id, extra);
-      if (!r?.ok) { if (!askChoice(r, 'update', inst, inst.label || inst.packageGroupId)) fail(r); return; }
+      if (!r?.ok) { if (!askChoice(r, 'update', inst, nameOfInstall(inst))) fail(r); return; }
       const needs = r.data?.needsYou ?? [];
       const done = r.data?.applied?.updatedComponents?.length ?? 0;
       showToast?.(needs.length
-        ? x('updatedSomeToast', { name: inst.label || inst.packageGroupId, n: done, kept: needs.length })
-        : x('updatedToast', { name: inst.label || inst.packageGroupId }));
+        ? x('updatedSomeToast', { name: nameOfInstall(inst), n: done, kept: needs.length })
+        : x('updatedToast', { name: nameOfInstall(inst) }));
       setUpdates((m) => ({ ...m, [inst.id]: undefined }));
       load();
-    } catch (e) { if (!askChoice(e, 'update', inst, inst.label || inst.packageGroupId)) fail(e); } finally { setBusy(false); }
+    } catch (e) { if (!askChoice(e, 'update', inst, nameOfInstall(inst))) fail(e); } finally { setBusy(false); }
   };
   const applyUpdate = (inst, upd) => {
     confirm(x('confirmUpdate', { version: upd.latestVersion }), () => doUpdate(inst), { title: x('applyUpdate') });
@@ -208,16 +211,16 @@ export default function PackagesTab({ session, showToast }) {
     try {
       const r = await pkgService.setInstance(inst.id, { auto_update: on });
       if (!r?.ok) { fail(r); return; }
-      showToast?.(x(on ? 'autoUpdateToastOn' : 'autoUpdateToastOff', { name: inst.label || inst.packageGroupId }));
+      showToast?.(x(on ? 'autoUpdateToastOn' : 'autoUpdateToastOff', { name: nameOfInstall(inst) }));
       load();
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const removeInstance = (inst) => {
-    confirm(x('confirmRemove', { name: inst.label || inst.packageGroupId, n: (inst.installedComponents || []).length }), async () => {
+    confirm(x('confirmRemove', { name: nameOfInstall(inst), n: (inst.installedComponents || []).length }), async () => {
       try {
         const r = await pkgService.removeInstance(inst.id, true);
         if (!r?.ok) { fail(r); return; }
-        showToast?.(x('removedToast', { name: inst.label || inst.packageGroupId }));
+        showToast?.(x('removedToast', { name: nameOfInstall(inst) }));
         setExpanded(null);
         load();
       } catch (e) { fail(e); }

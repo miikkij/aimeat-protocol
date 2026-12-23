@@ -22,6 +22,7 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-23 -- The parts of a bundled package are named in the page's language (js/services/seeded-text.js).
  *   2026-12-20 -- The languages rows read languagesRow: a set's are the ones its packages share, and a line says
  *     when the reader's language is not among them (wish-app-catalogue-cards-show-the-app-s-languages).
  *   2026-12-12 -- The note that the updates ended reads the repository's date first (updatesEnd), so it agrees
@@ -87,6 +88,7 @@ import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, o
 import { getSession } from '/js/services/auth.js';
 import { isOperator } from '/views/appcat/dialogs/app-io.js';
 import { calendar } from '/js/format.js';
+import { packagePart } from '/js/services/seeded-text.js';
 import { SpecsPart } from '/views/appcat/get-specs.js';
 import { Check } from '/components/Check.js';
 import { sheetRows, appApprovalBlock } from '/views/profile/packages/sheet.js';
@@ -288,7 +290,7 @@ function InstallDialog({ get, e, entries }) {
   const name = nameOf(e);
   const nameOfGroup = (g) => { const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g); return o ? nameOf(o) : String(g).split('::')[0]; };
   const lines = (items) => html`${items.map((s, i) => html`<div key=${i}>${s}</div>`)}`;
-  const parts = ownParts(e).map((p) => `${partWord(p.type)}: ${p.app?.name || p.label || p.id} · ${x('partOn.' + partTab(p.type))}`);
+  const parts = ownParts(e).map((p) => `${partWord(p.type)}: ${packagePart(e.group_id, p.id, p.app?.name || p.label) || p.id} · ${x('partOn.' + partTab(p.type))}`);
   const first = (e.uses ?? []).filter((g) => { const o = entries.find((it) => it.group_id === g || it.state?.local_group_id === g); return !o || !isInstalled(o); });
   const agents = get.sheets?.[e.group_id]?.agents ?? [];
   // A package that makes a shared place: what it makes, and the name the reader gives the place.
@@ -346,7 +348,7 @@ function contents(e, inside, onOpen) {
     ${appsOf(e).map((p) => html`
       <${Row} key=${p.id}>
         <${Lead} text=${p.app.icon || (p.app.name || p.id).slice(0, 1)} />
-        <${Name} meta=${p.app.version ? 'v' + p.app.version : p.id}>${p.app.name || p.label || p.id}<//>
+        <${Name} meta=${p.app.version ? 'v' + p.app.version : p.id}>${packagePart(e.group_id, p.id, p.app.name || p.label) || p.id}<//>
         <${Desc}>${appSummary(p.app)}<//>
         <${Doors} />
       <//>`)}
@@ -441,7 +443,7 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
             sub: html`${x('autoUpdateSub')} <${Action} tone="link" disabled=${!!get.busy} onClick=${() => get.setAutoUpdate(e, !s.auto_update)}>${s.auto_update ? x('autoUpdateTurnOff') : x('autoUpdateTurnOn')}<//>`,
           },
         ]} />
-        ${ownParts(e).length ? partList(ownParts(e)) : null}`,
+        ${ownParts(e).length ? partList(ownParts(e), e.group_id) : null}`,
     },
     apps.some((a) => a.map) && { id: 'builders', title: x('cat.sec.builders'), fold: builders, body: html`<${BuildersPart} apps=${apps} />` },
   ].filter(Boolean);

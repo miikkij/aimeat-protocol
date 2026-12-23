@@ -180,18 +180,18 @@ export default function Transparency({ navigate }) {
            because this section is here, and burying it would cost exactly that. -->
       <section class="tp-limits">
         <h2 class="tp-limits-title">${tr('transparency.limitsTitle', 'Limitations')}</h2>
-        <p class="tp-limits-lead">${tr('transparency.limitsLead', 'Read this before relying on anything above.')}</p>
+        <p class="tp-limits-lead">${tr('transparency.limitsLead', 'Read these limitations before you rely on the information above.')}</p>
         <ul class="tp-limits-list">
-          <li>${tr('transparency.limit1', 'This server does not watermark text. It does not see the words as a model produces them, and that layer belongs to whoever runs the model. What the server does is record how a piece of content was made, and show it.')}</li>
-          <li>${tr('transparency.limit2', 'A mark can be removed by copying. Paste the words somewhere else and the label is gone. The record at its own address survives that, which is why there are two layers, but nothing here makes text tamper-proof, and we will not pretend otherwise.')}</li>
-          <li>${tr('transparency.limit3', 'Content made before this server started recording has no record, and will not acquire one later. A statement about words nobody witnessed being written would be a fabrication.')}</li>
+          <li>${tr('transparency.limit1', 'This server does not watermark text. It does not see the words as a model produces them, so only whoever runs the model can add a watermark. The server records how a piece of content was made, and shows it.')}</li>
+          <li>${tr('transparency.limit2', 'The label is lost when the text is copied elsewhere. The record stays at its own address. Neither of them prevents changes to the text.')}</li>
+          <li>${tr('transparency.limit3', 'Content made before this server started recording has no record. One cannot be added later, because nothing was recorded about how the content was made.')}</li>
           <li>${tr('transparency.limit4', 'A missing record means nothing was stated. It never means a person wrote it.')}</li>
         </ul>
       </section>
 
       ${labelled ? html`
         <p class="tp-seeit">
-          ${tr('transparency.seeItLead', 'Somewhere to see one:')}
+          ${tr('transparency.seeItLead', 'Example:')}
           ${' '}
           <a href="#" role="button" onClick=${(e) => { e.preventDefault();
               openAppSandboxed(`/v1/apps/${encodeURIComponent(labelled.owner)}/${encodeURIComponent(labelled.filename)}?mode=inline`,
@@ -205,13 +205,13 @@ export default function Transparency({ navigate }) {
       <section class="tp-section">
         <h2 class="tp-h2">${tr('transparency.opTitle', 'Operator and supervisory authority')}</h2>
         <p class="tp-p">${tr('transparency.opLead',
-          'These are read from this node’s own live statement as you load this page, so they are exactly the values a machine is given.')}</p>
+          'These values are read from the server\'s statement when the page opens. Software gets the same values.')}</p>
         ${failed
           ? html`<p class="tp-p tp-muted">${tr('transparency.opUnavailable',
               'This node’s statement could not be loaded just now. It is served at /v1/ai-transparency.')}</p>`
-          : (stmt ? html`<${Facts} stmt=${stmt} />` : html`<p class="tp-p tp-muted">${tr('transparency.loading', 'Reading the server’s statement…')}</p>`)}
+          : (stmt ? html`<${Facts} stmt=${stmt} />` : html`<p class="tp-p tp-muted">${tr('transparency.loading', 'Loading the server\'s statement…')}</p>`)}
         <p class="tp-p tp-note">${tr('transparency.opNote',
-          'The AI Act supervisor is not the data protection authority. This node names them separately, because naming the wrong one in a compliance document is worse than naming none.')}</p>
+          'The AI Act supervisor is a different authority from the data protection authority, so this server names them separately.')}</p>
       </section>
 
       <section class="tp-section">
@@ -222,13 +222,13 @@ export default function Transparency({ navigate }) {
         <p class="tp-p">${tr('transparency.checkLimit',
           'This works where the node served you the same bytes it hashed. Where the node re-assembles a document on the way out, the hashed bytes cannot be rebuilt from what you received and the lookup will find nothing. Use the record id from the response’s Link header instead. That is a real limit, not a lookup worth retrying.')}</p>
         <p class="tp-p">${tr('transparency.checkAnswer',
-          'An answer covers content that is publicly readable on this node right now. Make the content private and its record stops resolving for strangers, so an empty answer proves nothing.')}</p>
+          'An answer covers content that is publicly readable on this server right now. When the content is made private, its record is no longer available to others, so an empty answer proves nothing.')}</p>
       </section>
 
       <section class="tp-section">
         <h2 class="tp-h2">${tr('transparency.reportTitle', 'Missing labels')}</h2>
         <p class="tp-p">${tr('transparency.reportLead',
-          'Anyone can report it. A visible label links to its own record, and that record id is what to report.')}</p>
+          'Anyone can report a missing label. A visible label links to its record, and the report needs that record\'s id.')}</p>
         <pre class="tp-code" tabindex="0"><code>${FLAG_SAMPLE}</code></pre>
         <p class="tp-p">${tr('transparency.reportReaches',
           'Reports go to the node operator’s moderation queue, which already has reviewers and an appeal process, and to an organism’s admins for content inside an organism. A decision can be appealed at POST /v1/flags/{flagId}/appeal.')}</p>
@@ -241,7 +241,7 @@ export default function Transparency({ navigate }) {
           ${signatory
             ? t('transparency.copYes', { sections: sections || '—' })
             : tr('transparency.copNo',
-              'The operator of this node has not signed the EU Code of Practice on Transparency of AI-generated Content. The live statement says the same, and it ships saying so precisely so that the answer would mean something if it ever changed.')}
+              'The operator of this server has not signed the EU Code of Practice on Transparency of AI-generated Content. This server\'s public statement says the same.')}
           ${signatory && signedOn ? ` ${t('transparency.copSignedOn', { date: signedOn })}` : ''}
         </p>
         ${signatory && notSigned ? html`

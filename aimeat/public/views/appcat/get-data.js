@@ -18,6 +18,7 @@
  * @structure appsWithMaps(e, entries) · KeepsSection({ e, apps }) · KeepsPart({ apps }) · BuildersPart({ apps }) · dataFacts(apps) · LawPart({ e, apps, host })
  * @usage const apps = appsWithMaps(e, entries); html`<${KeepsPart} apps=${apps} />`
  * @version-history
+ *   v1.1.1 — 2026-12-23 — An app of a bundled package is named in the page's language (js/services/seeded-text.js).
  *   v1.1.0 — 2026-12-11 — dataFacts(apps): what the maps say about personal data, outside services and AI,
  *     read by LawPart and by the specifications (get-specs.js); LawPart's facts are unchanged.
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -35,6 +36,7 @@ import { DataMap } from '/components/DataMap.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { labelKeyFor, orderRows, DATA_MAP_SPEC } from '/components/data-map/model.js';
 import { x } from '/views/profile/packages/frame.js';
+import { packagePart } from '/js/services/seeded-text.js';
 import { appsOf, pick } from '/views/appcat/get-state.js';
 
 const html = htm.bind(h);
@@ -47,7 +49,7 @@ const mapOf = (p) => (p.app?.datamap && p.app.datamap.spec === DATA_MAP_SPEC && 
 /** The apps of an entry and of the packages it installs, each with its name and its map (or null). */
 export function appsWithMaps(e, entries) {
   const inside = (e.includes ?? []).map((g) => entries.find((o) => o.group_id === g)).filter(Boolean);
-  return [e, ...inside].flatMap(appsOf).map((p) => ({ id: p.id, name: p.app.name || p.label || p.id, map: mapOf(p) }));
+  return [e, ...inside].flatMap((o) => appsOf(o).map((p) => ({ id: p.id, name: packagePart(o.group_id, p.id, p.app.name || p.label) || p.id, map: mapOf(p) })));
 }
 
 /** One thing an app keeps, as a person reads it: what it is, then where, whose, who reads it, how long. */

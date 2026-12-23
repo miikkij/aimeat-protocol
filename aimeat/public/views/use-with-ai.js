@@ -228,13 +228,13 @@ export default function UseWithAi({ navigate }) {
     return html`
       <div class="ld bs uwa">
         <section class="bs-head uwa-head"><div class="bs-head-copy">
-          <h1 class="bs-title"><span>${tr('useWithAi.missingTitle', 'Nothing to use here')}</span></h1>
+          <h1 class="bs-title"><span>${tr('useWithAi.missingTitle', 'This app cannot be used with an AI')}</span></h1>
           <p class="bs-lead">${tr('useWithAi.missing', 'This app is not public, or it has no app tools and no skills for an AI yet.')}</p>
           <a class="ld-sh-door showroom-door" href="/v1/appcat">${tr('useWithAi.toCatalog', 'See the public apps →')}</a>
         </div></section>
       </div>`;
   }
-  if (!listing) return html`<div class="ld bs uwa"><p class="bs-lead uwa-wait">${tr('useWithAi.loading', 'Reading what this app offers…')}</p></div>`;
+  if (!listing) return html`<div class="ld bs uwa"><p class="bs-lead uwa-wait">${tr('useWithAi.loading', 'Loading the app…')}</p></div>`;
 
   const surface = listing.app_surface || {};
   const owner = where.owner;
@@ -269,7 +269,7 @@ export default function UseWithAi({ navigate }) {
 
       <section class="bs-beat uwa-step poster-row--thing" id="uwa-what">
         <div class="bs-beat-copy">
-          <h2 class="ld-sh-h2"><span>${tr('useWithAi.whatTitle1', 'What your AI')}</span><span class="ld-sh-accent">${tr('useWithAi.whatTitle2', 'can use here')}</span></h2>
+          <h2 class="ld-sh-h2"><span>${tr('useWithAi.whatTitle1', 'Tools and skills')}</span><span class="ld-sh-accent">${tr('useWithAi.whatTitle2', 'for your AI')}</span></h2>
           ${tools.length ? html`
             <h3 class="poster-label poster-label--block">${tr('useWithAi.toolsLabel', 'App tools: your AI calls these')}</h3>
             <ul class="uwa-list">${tools.map((tool) => html`<${ToolRow} key=${tool.name} tool=${tool} />`)}</ul>` : null}
@@ -284,7 +284,7 @@ export default function UseWithAi({ navigate }) {
       <section class="bs-beat uwa-step poster-row--thing" id="uwa-mcp">
         <div class="bs-beat-copy">
           <span class="bs-num">1</span>
-          <h2 class="ld-sh-h2"><span>${tr('useWithAi.mcpTitle1', 'Your AI connects:')}</span><span class="ld-sh-accent">${tr('useWithAi.mcpTitle2', 'it does the work')}</span></h2>
+          <h2 class="ld-sh-h2"><span>${tr('useWithAi.mcpTitle1', 'Use')}</span><span class="ld-sh-accent">${tr('useWithAi.mcpTitle2', 'with an MCP connection')}</span></h2>
           <p class="ld-sh-text">${tr('useWithAi.mcpText', 'An AI chat that connects over MCP calls the app tools itself. You need an account here: your AI connects to it, and you approve the connection once. Then paste the text below into your chat.')}</p>
           <div class="ld-sh-box poster-aside">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')}</div>
           <div class="cs-door-actions">
@@ -292,9 +292,9 @@ export default function UseWithAi({ navigate }) {
               ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${signIn('signin')}>${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>`
               : html`
                 <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/portal" onClick=${signIn('register')}>${tr('useWithAi.create', 'Create your account →')}</a>
-                <a class="ld-sh-door showroom-door" href="/v1/portal" onClick=${signIn('signin')}>${tr('useWithAi.signIn', 'I already have one, sign me in →')}</a>`}
+                <a class="ld-sh-door showroom-door" href="/v1/portal" onClick=${signIn('signin')}>${tr('useWithAi.signIn', 'Sign in →')}</a>`}
           </div>
-          <${PromptCard} label=${tr('useWithAi.mcpLabel', 'Paste this into your AI after it is connected')} prompt=${p.mcp}
+          <${PromptCard} label=${tr('useWithAi.mcpLabel', 'Prompt for a connected AI')} prompt=${p.mcp}
             copyLabel=${tr('useWithAi.copy', 'Copy')} quiet=${true} />
         </div>
       </section>
@@ -302,9 +302,9 @@ export default function UseWithAi({ navigate }) {
       <section class="bs-beat uwa-step poster-row--thing" id="uwa-chat">
         <div class="bs-beat-copy">
           <span class="bs-num">2</span>
-          <h2 class="ld-sh-h2"><span>${tr('useWithAi.chatTitle1', 'Your AI cannot connect:')}</span><span class="ld-sh-accent">${tr('useWithAi.chatTitle2', 'it guides you')}</span></h2>
+          <h2 class="ld-sh-h2"><span>${tr('useWithAi.chatTitle1', 'Use')}</span><span class="ld-sh-accent">${tr('useWithAi.chatTitle2', 'without an MCP connection')}</span></h2>
           <p class="ld-sh-text">${tr('useWithAi.chatText', 'A chat AI without MCP cannot call the app tools. It can still learn the app from this text, and guide you while you use the app yourself. You need no account for this.')}</p>
-          <${PromptCard} label=${tr('useWithAi.chatLabel', 'Paste this into any chat AI')} prompt=${p.chat}
+          <${PromptCard} label=${tr('useWithAi.chatLabel', 'Prompt for a chat AI')} prompt=${p.chat}
             copyLabel=${tr('useWithAi.copy', 'Copy')} quiet=${true} />
         </div>
       </section>
@@ -312,7 +312,7 @@ export default function UseWithAi({ navigate }) {
       <section class="bs-beat uwa-step poster-row--thing" id="uwa-rest">
         <div class="bs-beat-copy">
           <${Collapsible} title=${tr('useWithAi.devFold', 'For developers: plain HTTP calls')} open=${devOpen} onToggle=${() => setDevOpen(!devOpen)}>
-            <p class="ld-sh-text">${tr('useWithAi.restText', 'Anything that can send an HTTP request can use the app tools. The list of tools needs no sign-in. A call needs a token: make an access token on your Access page after you sign in, or let an agent get its own token through device sign-in.')}</p>
+            <p class="ld-sh-text">${tr('useWithAi.restText', 'Any program that sends HTTP requests can use the app tools. The list of tools needs no sign-in. A call needs an access token. After you sign in, make one on the Access and security page, or let an agent get its own access token with device sign-in.')}</p>
             <${PromptCard} label=${tr('useWithAi.restLabel', 'List the tools, then call one')} prompt=${p.curl}
               copyLabel=${tr('useWithAi.copy', 'Copy')} quiet=${true} />
             <p class="ld-sh-text uwa-links">

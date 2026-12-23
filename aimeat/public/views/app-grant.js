@@ -411,7 +411,7 @@ export default function AppGrant() {
           : tr('appGrant.narrowedNotice', 'You took permissions away from this app by hand. It asks for them again, marked new below. Nothing changes until you allow them.')}<//><//>`
         : addedScopes.length > 0 && html`<${Box} tone="edge"><${Note} kind="lead">${tr(
           'appGrant.updatedNotice',
-          'This app has been updated and now asks for something new. Approve it again to keep using it.',
+          'This app has been updated and now asks for new permissions. Approve them to keep using the app.',
         )}<//><//>`}
       ${req.app_description && html`<${Note} kind="lead">${req.app_description}<//>`}
 

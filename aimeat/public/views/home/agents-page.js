@@ -98,7 +98,7 @@ function overviewLine(waits, recent) {
   const today = new Date().toDateString();
   const done = (recent ?? []).filter((r) => r.status === 'done' && new Date(r.updated_at).toDateString() === today).length;
   return [
-    waits > 0 ? w('overview.waits', 'Waiting for you: {n}').replace('{n}', String(waits)) : w('overview.noWaits', 'Nothing waits for you'),
+    waits > 0 ? w('overview.waits', 'Waiting for you: {n}').replace('{n}', String(waits)) : w('overview.noWaits', 'Nothing waiting'),
     w('overview.doneToday', 'Done today: {n}').replace('{n}', String(done)),
   ].join(' · ');
 }

@@ -110,7 +110,7 @@ export function ChatComposer({ value, onInput, onSend, onStop, onSpeak, onAttach
                         </li>`)}
                 </ul>` : ''}
             ${note ? html`<p class="poster-composer-note">${note}</p>` : ''}
-            ${listening ? html`<p class="poster-composer-note">${tr('chat.hearing', 'Working out what you said…')}</p>` : ''}
+            ${listening ? html`<p class="poster-composer-note">${tr('chat.hearing', 'Transcribing…')}</p>` : ''}
             ${/* Attached and not yet sent. Each one is removable: a picture picked by mistake should
                   cost one press, not a reload. */''}
             ${attachments.length > 0 && html`

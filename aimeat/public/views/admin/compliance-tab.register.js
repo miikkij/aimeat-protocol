@@ -34,6 +34,7 @@
  *   - QuestionnaireSection — section 05
  * @usage imported by compliance-tab.js
  * @version-history
+ *   v3.4.2 — 2026-12-23 — What decided an entry's class is in the reader's language.
  *   v3.4.1 — 2026-11-15 — An entry needs a title and a short name before Save sends the register: the
  *     fields say so, and Save opens the first entry that lacks one instead of sending a register the
  *     route refuses.
@@ -100,11 +101,15 @@ export function ClassChip({ cls }) {
 /** The list of strings behind a comma-separated input, empty entries dropped. */
 const splitList = (s) => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 
-/** One reason the class was reached, in words: the question, the answer, the class it implies. */
-function reasonText(r) {
+/** One reason the class was reached, in words: the question, the answer, the class it implies. The
+ *  question and an option are read from the set, so they are in the reader's language. */
+function reasonText(r, questions) {
   if (typeof r === 'string') return r;
-  const answer = r.answer === 'true' ? C('yes') : r.answer === 'false' ? C('no') : String(r.answer ?? '');
-  return `${r.question || r.questionId || ''} ${answer} → ${classWord(r.impliesClass || '')}`;
+  const q = questions.find(x => x.id === r.questionId);
+  const option = (q?.options || []).find(o => o.value === r.answer);
+  const answer = r.answer === 'true' ? C('yes') : r.answer === 'false' ? C('no')
+    : option ? optionLabel(q, option) : String(r.answer ?? '');
+  return `${q ? questionText(q) : r.question || r.questionId || ''} ${answer} → ${classWord(r.impliesClass || '')}`;
 }
 const isBlank = (v) => v === undefined || v === null || v === '';
 
@@ -224,7 +229,7 @@ function EntrySheet({ u, questions, reasons: proposedWhy = {}, onPatch, onAnswer
           onInput=${(v) => { setAppsText(v); onPatch({ apps: splitList(v) }); }} />
         <${TextField} wide label=${C('ucSubjects')} value=${u.dataSubjects || ''} onInput=${(v) => onPatch({ dataSubjects: v })} />
       <//>
-      ${reasons.length > 0 ? html`<${Note} kind="hint"><${Tinted} strong>${C('printWhy')}<//> ${reasons.map(reasonText).join(' · ')}<//>` : null}
+      ${reasons.length > 0 ? html`<${Note} kind="hint"><${Tinted} strong>${C('printWhy')}<//> ${reasons.map(r => reasonText(r, questions)).join(' · ')}<//>` : null}
       <${Label} block>${C('answersTitle')}<//>
       ${open > 0 ? html`<${Note} kind="hint"><${Tinted} tone="notice" strong>${open === 1 ? C('unansweredOne') : C('unansweredMany', { n: num(open) })}<//><//>` : null}
       <${Readings} rows=${asked.map((q, i) => questionRow(q, (u.answers || {})[q.id], (u.answerSources || {})[q.id],

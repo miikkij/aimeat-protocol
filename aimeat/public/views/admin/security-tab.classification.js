@@ -19,6 +19,7 @@
  * @structure ClassificationSection({ number, switchPage, confirm, onOk, onError }) · ClassifierForm ·
  *   policyRows · capWords · auditList · readerParts · Proposal · Dropped · draftOf · whole
  * @version-history
+ *   v1.6.1 — 2026-12-23 — A shipped label's description is in the reader's language (the policy's `labelDescriptions`).
  *   v1.6.0 — 2026-10-02 — The question marks that explain the classifier form: ai.content_classifier, classification.daily_cap (both caps), classification.retention (components/HelpTip.js).
  *   v1.5.0 — 2026-09-30 — The whole server's exceptions list (Jouni's decisions of 2026-09-30),
  *     before the log: every person's exception and every app's automatic one, filtered by all, made
@@ -46,7 +47,7 @@
 import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
-import { t } from '/js/i18n.js';
+import { t, getLocale } from '/js/i18n.js';
 import { dateTime as fmtDateTime } from '/js/format.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { num } from './shared.js';
@@ -358,7 +359,7 @@ export function ClassificationSection({ number, switchPage, confirm, onOk, onErr
             head=${[S('col.label'), S('col.ai'), S('col.leave'), S('col.audience'), '']}
             rows=${labels} render=${(l) => html`
               <${Row} key=${l.id} faded=${l.status === 'retired'}>
-                <${Name} meta=${[l.id, S('rank', { n: num(l.rank) }), l.status === 'retired' ? S('retired') : ''].filter(Boolean).join(' · ')} desc=${l.description || undefined}>${labelName(l)}<//>
+                <${Name} meta=${[l.id, S('rank', { n: num(l.rank) }), l.status === 'retired' ? S('retired') : ''].filter(Boolean).join(' · ')} desc=${view.labelDescriptions?.[l.id]?.[getLocale().slice(0, 2)] || l.description || undefined}>${labelName(l)}<//>
                 <${Cell} line><${Mark} kind="status" tone=${aiTone(l.aiVisibility)}>${aiWord(l.aiVisibility)}<//><//>
                 <${Cell} meta>${leaveWord(l.mayLeaveOrganism)}${l.audit ? ' · ' + S('audited') : ''}<//>
                 <${Cell} meta>${audienceWord(l.audience)}<//>

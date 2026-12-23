@@ -475,7 +475,7 @@ function OwnApp({ provider, client, open, busy, draft, onToggle, onDraft, onSave
           <${Note} inline>
             ${t('profile.access.cxOwnActive') || 'Using your own app'} · ${client.clientId}
             ${client.connectionCount > 0 ? ' · ' + (t('profile.access.cxOwnCount')
-              || '{n} account(s) connected with it').replace('{n}', String(client.connectionCount)) : ''}
+              || 'accounts connected with this app: {n}').replace('{n}', String(client.connectionCount)) : ''}
           <//>
           <${Action} small onClick=${() => onRemove(client.connectionCount)}>
             ${t('profile.access.cxOwnRemove') || 'Remove app'}

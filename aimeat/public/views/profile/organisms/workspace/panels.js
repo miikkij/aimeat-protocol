@@ -164,13 +164,13 @@ export function renderSettingsPanel(ctx) {
       ].filter(Boolean).join(' · ')}<//>
 
       <${Box}>
-        <${Label} block>${t('organisms.formIdentity') || 'Identity'}<//>
+        <${Label} block>${t('organisms.formIdentity') || 'Basic details'}<//>
         <${Fields}>
           <${TextField} label=${t('organisms.wsName') || 'Name'} value=${sName} onInput=${setSName} />
           <${TextArea} label=${t('organisms.wsSummary') || 'Summary'} rows=${2} value=${sSummary} onInput=${setSSummary} />
         <//>
 
-        <${Space} above="large"><${Label} block>${t('organisms.formAgentPolicy') || 'Agent policy'}<//><//>
+        <${Space} above="large"><${Label} block>${t('organisms.formAgentPolicy') || 'AI rules'}<//><//>
         <${Select} label=${t('organisms.autonomy') || 'AI autonomy (L1 cautious → L5 free)'} value=${sAutonomy} onChange=${setSAutonomy}
           help="workspace.autonomy"
           options=${[['', t('organisms.wsAutonomyNotSet')], ...['L1', 'L2', 'L3', 'L4', 'L5'].map(l => [l, `${l}: ${t(`organisms.autonomyLevels.${l}`) || ''}`])]} />
@@ -206,11 +206,11 @@ export function renderSettingsPanel(ctx) {
       <${Split}>
         <${Label} block>${t('organisms.memberChanges.title') || "Members' changes"}<//>
         <${Note}>${t('organisms.memberChanges.hint') || 'When a member who is neither the creator nor an admin adds a space or changes sections:'}<//>
-        <${Select} label=${t('organisms.memberChanges.label') || 'Their change'} value=${ws.rules?.member_changes || 'suggest'} disabled=${busy}
+        <${Select} label=${t('organisms.memberChanges.label') || 'Takes effect'} value=${ws.rules?.member_changes || 'suggest'} disabled=${busy}
           help="workspace.member_changes" onChange=${setMemberChanges}
           options=${[
-            ['suggest', t('organisms.memberChanges.suggest') || 'waits until the creator or an admin approves it'],
-            ['direct', t('organisms.memberChanges.direct') || 'is made at once, with their name on it'],
+            ['suggest', t('organisms.memberChanges.suggest') || 'After the creator or an admin approves'],
+            ['direct', t('organisms.memberChanges.direct') || 'At once, marked with the member\'s name'],
           ]} />
       <//>
 
@@ -234,8 +234,8 @@ export function renderSettingsPanel(ctx) {
       <//>
 
       <${Split}>
-        <${SettingBox} label=${t('organisms.dangerZone') || 'Danger zone'} irreversible>
-          <${HeadDesc}>${t('organisms.deleteWarn') || 'Deleting the workspace removes the manifest and ALL its data — drafts, published records, version history — and its schemas. The organism stays. This cannot be undone.'}<//>
+        <${SettingBox} label=${t('organisms.dangerZone') || 'Delete the workspace'} irreversible>
+          <${HeadDesc}>${t('organisms.deleteWarn') || 'Deleting the workspace removes it and ALL its content: documents and records with their drafts, published versions and history, the rows of its row spaces, its schemas, sections, skills, sources and sharing. The shared place stays. Only a creator or an admin of the shared place can delete a workspace. This cannot be undone.'}<//>
           <${TextField} label=${(t('organisms.deleteConfirmLabel') || 'Type the workspace name to confirm') + ': ' + (ws.manifest?.name || '')}
             value=${delConfirm} onInput=${setDelConfirm} placeholder=${ws.manifest?.name || ''} />
           <${Action} small tone="danger" onClick=${delWorkspace}

@@ -67,11 +67,11 @@ export default function MessagesTab() {
   const recent = data.recent || [];
 
   const cards = [
-    { label: t('admin.messages.total') || 'Total sent', value: s.total ?? 0, sub: `${s.total24h ?? 0} ${t('admin.messages.last24h') || 'in 24h'}` },
+    { label: t('admin.messages.total') || 'Total sent', value: s.total ?? 0, sub: `${s.total24h ?? 0} ${t('admin.messages.last24h') || 'in the last 24 h'}` },
     ...STATUSES.map(st => ({
       label: t(`inbox.status.${st}`) || st,
       value: s.byStatus?.[st] ?? 0,
-      sub: `${s.byStatus24h?.[st] ?? 0} ${t('admin.messages.last24h') || 'in 24h'}`,
+      sub: `${s.byStatus24h?.[st] ?? 0} ${t('admin.messages.last24h') || 'in the last 24 h'}`,
       tone: TONE[st],
     })),
   ];

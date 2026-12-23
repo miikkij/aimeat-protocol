@@ -44,7 +44,7 @@ export function HowItWorks({ item, record, onChanged }) {
   const now = howItWorks(item, record);
 
   if (now === 'talk') {
-    return html`<${Note} kind="quiet">${w('how.talk', 'Talks with you: it works while you talk to it in its own program.')}<//>`;
+    return html`<${Note} kind="quiet">${w('how.talk', 'The agent works while you talk to it in its own program.')}<//>`;
   }
 
   const choose = async (next) => {
@@ -66,8 +66,8 @@ export function HowItWorks({ item, record, onChanged }) {
   return html`
     <${Choice} boxed cols=${1} ariaLabel=${w('how.label', 'Run mode')} value=${now} onChange=${choose} disabled=${busy}
       options=${[
-        { value: 'self', label: w('how.self', 'Starts as soon as it gets a task'), hint: w('how.selfHint', 'A task or a routine starts right away. The result comes to Activity.') },
-        { value: 'ask', label: w('how.ask', 'Asks you first'), hint: w('how.askHint', 'Every task waits for your yes in Waits for you. You or your AI presses Start.') },
+        { value: 'self', label: w('how.self', 'Automatically'), hint: w('how.selfHint', 'A task or a routine starts right away. The result comes to Activity.') },
+        { value: 'ask', label: w('how.ask', 'After approval'), hint: w('how.askHint', 'Every task waits for your yes in Waits for you. You or your AI presses Start.') },
         { value: 'stopped', label: w('how.stopped', 'Stopped'), hint: w('how.stoppedHint', 'Finishes the work it has and starts nothing new. Routines are skipped. Its key and permissions stay.') },
       ]} />
     ${(record?.task_start_held_by ?? []).length

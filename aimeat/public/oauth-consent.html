@@ -9,6 +9,7 @@
     shared theme controller, the shared scope model and the shared consent vocabulary instead of
     private copies.
   @version-history
+    2026-12-23 — The browser tab's title and the error for a missing client_id are in the page's language.
     2026-12-21 — The new agent's name is corrected while it is typed (js/agent-name.js): a space becomes a
       hyphen, a capital lowercase, any other character is not accepted, and the field says so under it
       at once (wish-agentin-nimikentt-korjaa-nimen-kirjoittaessa).
@@ -126,7 +127,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Authorize — AIMEAT</title>
+  <title>Connect an AI · AIMEAT</title>
   <!-- No-flash theme boot: same storage key as spa.html, so the choice made on either surface
        carries to the other. Plain inline JS (NOT a module — modules defer and reintroduce the
        flash). Unset key = follow the OS preference, as spa.html does: a person signing in from a
@@ -284,7 +285,7 @@
   <script type="module">
     import { copyToClipboard } from '/js/utils.js';
     import { signInAddress, refreshedSession, useAnotherAccount } from '/js/sign-in-return.js';
-    import { loadTranslations, t as translate, getLocale } from '/js/i18n.js';
+    import { loadTranslations, t as translate, tOr, getLocale } from '/js/i18n.js';
     import { getTheme, setTheme } from '/js/theme.js';
     import { scopeSentence, areaLine, presetSummary, boundaryLines, asYouLines } from '/js/consent-vocab.js';
     import { correctAgentNameField, finishedAgentName, isAgentName } from '/js/agent-name.js';
@@ -329,6 +330,7 @@
     // passes through to the shared trees.
     await loadTranslations();
     const t = (key, vars) => translate(key.includes('.') ? key : 'oauthConsent.' + key, vars);
+    document.title = `${tOr('oauthConsent.pageTitle', 'Connect an AI')} · AIMEAT`;
 
     // ── Theme switch: both options visible, the active one marked, stored in the same
     // 'aimeat-theme' key the SPA reads, via the SPA's own controller module. ──
@@ -467,7 +469,7 @@
     const app = document.getElementById('app');
 
     if (!clientId) {
-      app.innerHTML = '<h1>Error</h1><p>Missing client_id parameter.</p>';
+      app.innerHTML = `<h1>${escHtml(t('common.error'))}</h1><p>${escHtml(tOr('oauthConsent.noClientId', 'The address has no client_id.'))}</p>`;
     }
 
     let session = null;

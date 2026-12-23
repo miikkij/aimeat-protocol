@@ -126,7 +126,7 @@ function ExplainPrompt({ id, title, desc, concept, forWords, nextWords }) {
       desc && desc !== forWords && `What the page says about itself: ${desc}`,
       part('what') && `What it is: ${part('what')}`,
       ...[1, 2, 3].map((n) => part('ex' + n)).filter(Boolean).map((e) => `Example: ${e}`),
-      part('tip') && `${part('tipLabel') || 'When to use something else'}: ${part('tip')}`,
+      part('tip') && `${part('tipLabel') || 'Alternatives'}: ${part('tip')}`,
       nextWords && `What follows the first step: ${nextWords}`,
     ],
     about, concept: term || undefined, locale: getLocale(), base: location.origin,

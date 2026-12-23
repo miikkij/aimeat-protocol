@@ -214,9 +214,9 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
           <${Action} small disabled=${retireBusy === `${a.gaii}:*`} title=${retireHint}
             onClick=${() => retireAll(a)}>${retireBusy === `${a.gaii}:*` ? '…' : (t('organisms.retire') || 'Retire')}<//>`
           : allRetired ? html`
-          <${Mark} kind="status" tone="off" title=${t('organisms.retiredFromHereHint') || 'This agent is retired from this workspace: it no longer takes work here. Bring it back to let it work here again.'}>${t('organisms.retiredFromHere') || 'retired from here'} ${fmtDay(retiredAt)}<//>
+          <${Mark} kind="status" tone="off" title=${t('organisms.retiredFromHereHint') || 'This agent is retired from this workspace: it no longer takes work here. Restore it to let it work in this workspace again.'}>${t('organisms.retiredFromHere') || 'retired from here'} ${fmtDay(retiredAt)}<//>
           <${Action} small disabled=${adoptBusy === `${a.gaii}:*`}
-            onClick=${() => readoptAll(a)}>${adoptBusy === `${a.gaii}:*` ? '…' : (t('organisms.bringBack') || 'Bring back')}<//>`
+            onClick=${() => readoptAll(a)}>${adoptBusy === `${a.gaii}:*` ? '…' : (t('organisms.bringBack') || 'Restore')}<//>`
           : actions.map(c => {
             const eng = engFor(a, c);
             const label = c || (t('organisms.bareContract') || 'contract');
@@ -226,7 +226,7 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
               <${Action} key=${c + ':a'} small disabled=${retireBusy === bkey} title=${retireHint}
                 onClick=${() => retire(a, c)}>${retireBusy === bkey ? '…' : (t('organisms.retire') || 'Retire')}<//>`;
             if (eng?.state === 'retired') return html`
-              <${Mark} key=${c + ':s'} kind="status" tone="off" title=${(t('organisms.retiredUntilHint') || 'Retired: this agent served here until this date. Its past work stays visible.')}>${label}${' · '}${t('organisms.retiredTag') || 'retired'} ${fmtDay(eng.retiredAt)}<//>
+              <${Mark} key=${c + ':s'} kind="status" tone="off" title=${(t('organisms.retiredUntilHint') || 'Retired: this agent worked in the workspace until this date. Its past work stays visible.')}>${label}${' · '}${t('organisms.retiredTag') || 'retired'} ${fmtDay(eng.retiredAt)}<//>
               <${Action} key=${c + ':a'} small disabled=${adoptBusy === bkey}
                 onClick=${() => adopt(a, c)}>${adoptBusy === bkey ? '…' : (t('organisms.reAdopt') || 'Re-adopt')}<//>`;
             return html`
@@ -246,7 +246,7 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
         ${contractAgents.length ? html`
           <${Box}>
             <${SubHeading}><${HelpLabel} term="workspace.contract_agents" label=${t('organisms.contractAgents')}>${t('organisms.contractAgents') || 'Your contract agents'}<//><//>
-            <${HeadDesc}>${t('organisms.contractAgentsDesc') || 'These agents of yours advertise a workspace contract — they can process a workspace like this one. Grant access (below) or attach them in the organism Agents tab.'}<//>
+            <${HeadDesc}>${t('organisms.contractAgentsDesc') || 'These agents of yours advertise a workspace contract. They can process a workspace like this one. Grant access (below) or attach them in the shared place\'s Agents tab.'}<//>
             <${AgentChips}>${contractAgents.map(contractChip)}<//>
           <//>` : null}
         <${Mermaid} chart=${orgService.buildParticipantsMermaid(data)} />
@@ -266,13 +266,13 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
         <//>
         ${isManager ? html`
           <${Split} gap="small">
-            <${SubHeading}><${HelpLabel} term="workspace.member_role" label=${t('organisms.manageAccess')}>${t('organisms.manageAccess') || 'Manage who can work here'}<//><//>
+            <${SubHeading}><${HelpLabel} term="workspace.member_role" label=${t('organisms.manageAccess')}>${t('organisms.manageAccess') || 'Access'}<//><//>
             ${pending.length || members.length ? html`<${List} cols="name-doors" keepCols>
               ${pending.map(r => html`<${ListRow} key=${'req-' + r.requester}>
                 <${Name} after=${html` <${Note} kind="meta" inline>${t('organisms.requestedAccess') || 'requested access'}<//>`}>${(r.requester)}<//>
                 <${Doors}>
                   <${Action} small row disabled=${busy} onClick=${() => doDecide(r.requester, 'contributor')}>${t('organisms.addAsContributor') || 'Add as contributor'}<//>
-                  <${Action} small row disabled=${busy} onClick=${() => doDecide(r.requester, 'viewer')}>${t('organisms.addAsViewer') || 'as viewer'}<//>
+                  <${Action} small row disabled=${busy} onClick=${() => doDecide(r.requester, 'viewer')}>${t('organisms.addAsViewer') || 'Add as viewer'}<//>
                   <${Action} small row tone="danger" disabled=${busy} onClick=${() => doDecide(r.requester, 'deny')}>${t('organisms.deny') || 'Deny'}<//>
                 <//>
               <//>`)}
@@ -280,8 +280,8 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
                 <${Name} tag=${html`<${Mark} tone=${m.role === 'contributor' ? 'fine' : undefined}>${m.role === 'contributor' ? (t('organisms.roleContributorShort') || 'contributor') : (t('organisms.roleViewerShort') || 'viewer')}<//>`}>${(m.owner)}<//>
                 <${Doors}>
                   ${m.role === 'viewer'
-                    ? html`<${Action} small row disabled=${busy} onClick=${() => doGrant(m.owner, 'contributor')}>${t('organisms.makeContributor') || '→ can write'}<//>`
-                    : html`<${Action} small row disabled=${busy} onClick=${() => doGrant(m.owner, 'viewer')}>${t('organisms.makeViewer') || '→ read only'}<//>`}
+                    ? html`<${Action} small row disabled=${busy} onClick=${() => doGrant(m.owner, 'contributor')}>${t('organisms.makeContributor') || 'Change to contributor'}<//>`
+                    : html`<${Action} small row disabled=${busy} onClick=${() => doGrant(m.owner, 'viewer')}>${t('organisms.makeViewer') || 'Change to viewer'}<//>`}
                   <${Action} small row tone="danger" disabled=${busy} onClick=${() => doRevoke(m.owner)}>${t('organisms.remove') || 'Remove'}<//>
                 <//>
               <//>`)}
@@ -289,7 +289,7 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
             <${Row} wrap>
               <${ContactPicker} value=${grantee} onChange=${setGrantee} onSubmit=${(v) => doGrant(v, role)}
                 kinds=${['ghii']}
-                placeholder=${t('organisms.addMemberPlaceholder') || 'owner name (or owner@node / agent#owner@node)'} disabled=${busy} />
+                placeholder=${t('organisms.addMemberPlaceholder') || 'username (or owner@node / agent#owner@node)'} disabled=${busy} />
               <${Select} fit value=${role} onChange=${setRole} options=${[
                 ['contributor', t('organisms.roleContributor') || 'contributor (read + write)'],
                 ['viewer', t('organisms.roleViewer') || 'viewer (read only)'],

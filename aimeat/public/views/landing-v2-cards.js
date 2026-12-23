@@ -146,7 +146,7 @@ export function PromptCards() {
     <section class="ld-v2-cards">
       <h2 class="ld-sh-h2 ld-v2-h2-row">
         <span>${tr('landing2.cardsTitle1', 'What to do on day one:')}</span>
-        <span class="ld-sh-accent">${tr('landing2.cardsTitle2', 'a prompt, and what it made')}</span>
+        <span class="ld-sh-accent">${tr('landing2.cardsTitle2', 'a prompt and its result')}</span>
       </h2>
       <p class="ld-sh-text ld-v2-cards-sub">${tr('landing2.cardsSub', 'Four prompts, four very different things. Copy one, paste it into your own AI, and see what comes back. The time it took and the model go on the card once each one has been run.')}</p>
       <div class="ld-v2-cardgrid">
@@ -179,16 +179,16 @@ export function PromptCards() {
                 ${/* The time and the model are the run that made this card's app, so they stand only
                       beside an app this node has; next to "Not built yet" they described nothing. */''}
                 ${built && c.took && c.model ? html`<dl class="ld-v2-card-facts">
-                  <div><dt>${tr('landing2.cardTook', 'Took')}</dt><dd>${c.took}</dd></div>
+                  <div><dt>${tr('landing2.cardTook', 'Duration')}</dt><dd>${c.took}</dd></div>
                   <div><dt>${tr('landing2.cardModel', 'Model')}</dt><dd>${c.model}</dd></div>
                 </dl>` : ''}
                 <div class="ld-v2-card-actions">
                   <${CopyButton} text=${c.prompt} className="btn-outline ld-v2-card-copy"
                     label=${tr('common.copyForAi', 'Copy the prompt for your AI')}
-                    copiedLabel=${tr('landing2.cardCopied', 'Copied. Paste it into your AI')} />
+                    copiedLabel=${tr('landing2.cardCopied', 'Copied. Paste it in your AI chat')} />
                   ${built
-                    ? html`<a class="ld-sh-door showroom-door" href=${href} onClick=${open}>${tr('landing2.cardOpen', 'Open what it made →')}</a>`
-                    : html`<span class="ld-v2-card-notyet">${tr('landing2.cardNotYet', 'Not built yet. Be the first: run it.')}</span>`}
+                    ? html`<a class="ld-sh-door showroom-door" href=${href} onClick=${open}>${tr('landing2.cardOpen', 'Open the result →')}</a>`
+                    : html`<span class="ld-v2-card-notyet">${tr('landing2.cardNotYet', 'Not built yet. You can be the first to run the prompt.')}</span>`}
                 </div>
               </div>
             </article>`;
@@ -299,10 +299,10 @@ export function Wall2() {
     <section class="ld-v2-wall">
       <h2 class="ld-h2">${tr('landing2.wallTitle', 'Built by people and their AI.')}</h2>
       ${community.length > 0 ? html`
-        <p class="ld-sh-text ld-v2-wall-lead">${tr('landing2.wallCommunity', 'These were built by people who came here with their own AI. Every one of them is proof from somebody we have never met.').replace('{n}', String(community.length))}</p>
+        <p class="ld-sh-text ld-v2-wall-lead">${tr('landing2.wallCommunity', 'These were built by people who came here with their own AI. We have never met them.').replace('{n}', String(community.length))}</p>
         <div class="ld-gallery">${community.map((a) => html`<${AppCard} a=${a} key=${a.owner + '/' + a.filename} />`)}</div>` : ''}
       ${own.length > 0 ? html`
-        <h3 class="ld-sh-h3 ld-v2-wall-own">${tr('landing2.wallOwn', 'And by us, here, every day.')}</h3>
+        <h3 class="ld-sh-h3 ld-v2-wall-own">${tr('landing2.wallOwn', 'Apps by AIMEAT')}</h3>
         <div class="ld-gallery">${ownShown.map((a) => html`<${AppCard} a=${a} key=${a.owner + '/' + a.filename} />`)}</div>
         ${hidden > 0 ? html`
           <div class="ld-wall-more">

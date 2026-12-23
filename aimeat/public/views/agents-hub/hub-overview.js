@@ -53,7 +53,7 @@ export function HubOverview({ data, waiting, items, problems, navigate, onOpen }
 
   return html`
     <${PageSection} group ends title=${w('waits.title', 'Waits for you')}>
-      ${nothing ? html`<${Note} kind="quiet">${w('waits.none', 'Nothing about your agents waits for you.')}<//>` : null}
+      ${nothing ? html`<${Note} kind="quiet">${w('waits.none', 'Nothing waiting.')}<//>` : null}
       ${stopped.length ? html`<${LineList} rows=${stopped.map(([name, p]) => ({
           id: name, name: byName.get(name)?.display_name || name, text: p.short,
           href: `/v1/home?agents=1&a=${encodeURIComponent(name)}`,

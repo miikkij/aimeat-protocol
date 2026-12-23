@@ -12,6 +12,7 @@
  *   WsGrantList (shared workspace checkbox+role list).
  * @usage import { InvitePanel, PendingInvites } from '/views/profile/organisms/invite-panel.js';
  * @version-history
+ *   v1.13.0 — 2026-12-23 — A pending invitation says "1 workspace" in the singular (tn()).
  *   v1.12.1 — 2026-11-27 — A sent invitation's kind (an email address or a member) draws the mail or
  *     person Glyph instead of emoji.
  *   v1.12.0 — 2026-09-28 — An email invitation can say where the invitee lands after joining: the
@@ -45,7 +46,7 @@ import { h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, tn } from '/js/i18n.js';
 import * as orgService from '/js/services/organisms.js';
 import { swallowed } from '/js/swallowed.js';
 import { fmtDate } from '/views/profile/organisms/helpers.js';
@@ -178,10 +179,10 @@ export function InvitePanel({ orgId, wsOptions, showToast, onChanged, onClose })
     <${Box}>
       <${Fields}>
         <${Row} wrap align="end">
-          <${Field} label=${t('organisms.whoLabel') || 'Owner name or email'}>
+          <${Field} label=${t('organisms.whoLabel') || 'Username or email'}>
             <${ContactPicker} value=${who} onChange=${setWho} onSubmit=${submit} autofocus=${true}
               kinds=${['ghii']}
-              placeholder=${t('organisms.whoPlaceholder') || 'owner name or name@example.com'} disabled=${busy} />
+              placeholder=${t('organisms.whoPlaceholder') || 'username or name@example.com'} disabled=${busy} />
           <//>
           <${Select} label=${t('organisms.inviteRoleLabel') || 'Role'} value=${role} onChange=${setRole} options=${[
             ['member', t('organisms.roleMember') || 'Member'],
@@ -298,7 +299,7 @@ export function PendingInvites({ orgId, invitations, emailInvites, wsOptions, sh
               <//>` : null}>
               <${Name} tag=${html`<${Mark}>${row.role === 'admin' ? (t('organisms.roleAdmin') || 'Admin') : (t('organisms.roleMember') || 'Member')}<//>`}><${Glyph} name=${row.kind === 'email' ? 'mail' : 'person'} /> ${row.label}<//>
               <${Desc}>
-                ${row.grants.length ? `${row.grants.length} ${t('organisms.workspacesShort') || 'ws'}` : ''}${row.grants.length && row.meta ? ' · ' : ''}${row.meta}
+                ${row.grants.length ? tn('organisms.workspacesCount', row.grants.length) : ''}${row.grants.length && row.meta ? ' · ' : ''}${row.meta}
               <//>
               <${Doors}>
                 <${Action} small row disabled=${busy} expanded=${isOpen}

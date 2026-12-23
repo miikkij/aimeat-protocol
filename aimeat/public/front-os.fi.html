@@ -4,7 +4,10 @@
   @description The Finnish sibling of front-os.html, composed in Finnish rather than
     translated (aimeat-writing skill). A reader of this page is a customer, so it says palvelin
     where the English page says server, and agent stays. Same skeleton, CSS and /front-os.js.
+    The Spanish sibling is front-os.es.html.
   @version-history
+    v1.0.4 - 2026-12-23 - Linkki espanjankieliselle sivulle. Appi on sovellus, ja työpöydän
+      viimeiset englanninkieliset sanat ovat suomeksi.
     v1.0.3 - 2026-11-23 - Sivu sanoo palvelin, ei node, kuten englanninkielinen sivu sanoo server.
       Hintatasot ovat Oma palvelin ja Oma palvelin Pro.
     v1.0.2 - 2026-11-15 - Sovellusikkunan odotusrivi neuvoo painamaan Kokeile käyttöjärjestelmää -painiketta.
@@ -17,7 +20,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AIMEAT — tekoälyn Linux</title>
-  <meta name="description" content="Avoin, itse isännöitävä tekoälyn käyttöjärjestelmä. Sinun agenttisi, sinun appisi, sinun muistisi, palvelimella, jonka omistat. Käyttöjärjestelmä on ilmainen; me myymme hyvin hoidetun palvelimen." />
+  <meta name="description" content="Avoin, itse isännöitävä tekoälyn käyttöjärjestelmä. Sinun agenttisi, sinun sovelluksesi, sinun muistisi, palvelimella, jonka omistat. Käyttöjärjestelmä on ilmainen; me myymme hyvin hoidetun palvelimen." />
   <link rel="stylesheet" href="/lib/aimeat-fonts.css">
   <script src="/front-os.js" defer></script>
   <!-- WebMCP: the node-level tools for in-browser agents and readiness scanners (spa.html has the same line). -->
@@ -214,11 +217,12 @@
       <a href="/v1/portal">kirjaudu</a>
       <a href="/front-os.html" lang="en">EN</a>
       <a class="fos-lang-on" href="/front-os.fi.html" aria-current="true">FI</a>
+      <a href="/front-os.es.html" lang="es">ES</a>
     </nav>
     <p class="fos-prompt">$ <b>uname -a</b></p>
     <h1 id="main-content" tabindex="-1" data-skip-target>AIMEAT, tekoälyn Linux</h1>
     <p class="fos-sub">
-      Avoin, itse isännöitävä tekoälyn käyttöjärjestelmä. Sinun agenttisi, sinun appisi,
+      Avoin, itse isännöitävä tekoälyn käyttöjärjestelmä. Sinun agenttisi, sinun sovelluksesi,
       sinun muistisi, palvelimella, jonka omistat.
     </p>
     <div class="fos-cta-row">
@@ -226,9 +230,9 @@
       <a class="fos-btn" href="https://github.com/miikkij/aimeat-protocol" rel="noopener">Isännöi itse, 0 €</a>
     </div>
 
-    <div class="fos-desktop" aria-label="A running AIMEAT desktop">
+    <div class="fos-desktop" aria-label="Käynnissä oleva AIMEAT-työpöytä">
       <div class="fos-menubar">
-        <b>AIMEAT</b><span>apps</span><span>agents</span><span>memory</span>
+        <b>AIMEAT</b><span>sovellukset</span><span>agentit</span><span>muisti</span>
         <span class="fos-clock" id="fos-clock">--:--</span>
       </div>
       <div class="fos-windows">
@@ -241,7 +245,7 @@
         <div class="fos-col">
           <div class="fos-win">
             <div class="fos-win-title"><span class="fos-win-dots"><i></i><i></i><i></i></span> palvelimen tila</div>
-            <div class="fos-win-body" id="fos-win-status"><span class="d">$ aimeat status</span><br />connecting…</div>
+            <div class="fos-win-body" id="fos-win-status"><span class="d">$ aimeat status</span><br />yhdistetään…</div>
           </div>
           <div class="fos-win">
             <div class="fos-win-title"><span class="fos-win-dots"><i></i><i></i><i></i></span> diili</div>
@@ -257,8 +261,8 @@
     </div>
 
     <div class="fos-proof">
-      <span><b id="fos-p-apps">130</b> appia käynnissä livenä</span>
-      <span><b id="fos-p-agents">148</b> agenttia kytkettynä</span>
+      <span><b id="fos-p-apps">130</b> sovellusta käynnissä nyt</span>
+      <span><b id="fos-p-agents">148</b> agenttia yhdistettynä</span>
       <span><b>3 870</b> committia</span>
       <span><a href="https://github.com/miikkij/aimeat-protocol/tree/main/docs" rel="noopener"><b>RFC</b> v4.0</a></span>
       <span><a href="https://github.com/miikkij/aimeat-protocol/blob/main/LICENSE" rel="noopener"><b>MIT</b>-lisensoitu</a></span>
@@ -285,14 +289,14 @@
       </div>
       <div class="fos-story">
         <b>Työkaluja, joilla on oikeita käyttäjiä</b>
-        Täällä myös koodaamattomat ovat julkaisseet appeja, joita muut avaavat joka
-        päivä. Alla oleva appilista ei ole mallikuva.
+        Täällä myös koodaamattomat ovat julkaisseet sovelluksia, joita muut avaavat joka
+        päivä. Alla oleva sovelluslista ei ole mallikuva.
       </div>
     </div>
   </section>
 
   <section class="fos-carousel">
-    <h2><b id="fos-c-count">130</b> oikeaa appia tällä palvelimella — rakennettu puhumalla, tallessa pysyvästi</h2>
+    <h2><b id="fos-c-count">130</b> oikeaa sovellusta tällä palvelimella — rakennettu puhumalla, tallessa pysyvästi</h2>
     <div class="fos-track" id="fos-track"></div>
   </section>
 

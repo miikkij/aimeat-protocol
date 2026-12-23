@@ -178,7 +178,7 @@ export function DisplayPrefsFields({ region, timezone, onChange }) {
         ${REGIONS.map(([tag, name]) => html`<option key=${tag} value=${tag}>${name} (${tag})</option>`)}
       </select>
       <div class="poster-hint">${tr('profile.prefs.regionHint',
-    'Separate from the language above. The language decides which words you read; this decides whether a date is 9/12/2026 or 12.9.2026.')}</div>
+    'How dates and numbers are written, for example 9/12/2026 or 12.9.2026. The language above does not affect it.')}</div>
     </label>
 
     <label class="display-prefs-field">

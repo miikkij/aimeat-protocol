@@ -43,8 +43,8 @@ const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fa
 
 const BEATS = [
   { id: 'pick', label: () => tr('connectStory.beat1', 'Pick the AI you already use') },
-  { id: 'plug', label: () => tr('connectStory.beat2', 'Plug it in') },
-  { id: 'prove', label: () => tr('connectStory.beat3', 'Prove it with one prompt') },
+  { id: 'plug', label: () => tr('connectStory.beat2', 'Connect the AI') },
+  { id: 'prove', label: () => tr('connectStory.beat3', 'Check with one prompt') },
   { id: 'run', label: () => tr('connectStory.beat4', 'Run everything from your chat') },
 ];
 
@@ -120,7 +120,7 @@ export default function ConnectStory({ navigate }) {
             <span>${tr('connectStory.title1', 'Connect the AI')}</span>
             <span>${tr('connectStory.title2', 'you already use')}</span>
           </h1>
-          <p class="ld-sh-position">${tr('connectStory.position', 'After this, you run all of it from your own chat.')}</p>
+          <p class="ld-sh-position">${tr('connectStory.position', 'After this, you use AIMEAT from your own chat.')}</p>
           <p class="bs-lead">${tr('connectStory.lead', 'These are all the steps, shown once, before you make an account. Read them through, or skip to the end.')}</p>
           <a class="ld-sh-door showroom-door" href="#cs-door" onClick=${toDoor}>${tr('connectStory.skip', 'Skip to making an account ↓')}</a>
         </div>
@@ -150,7 +150,7 @@ export default function ConnectStory({ navigate }) {
           alt=${tr('connectStory.b2Alt', 'A friendly retro robot plugs a glowing coral cable into a wall socket shaped like a small house while a delighted person watches')} />
         <div class="bs-beat-copy">
           <span class="bs-num">2</span>
-          <h2 class="ld-sh-h2"><span>${tr('connectStory.b2Title1', 'Plug it in:')}</span><span class="ld-sh-accent">${tr('connectStory.b2Title2', 'one address, one minute')}</span></h2>
+          <h2 class="ld-sh-h2"><span>${tr('connectStory.b2Title1', 'Connect the AI:')}</span><span class="ld-sh-accent">${tr('connectStory.b2Title2', 'one address, one minute')}</span></h2>
           <p class="ld-sh-text">${tr('connectStory.b2Text', 'Every AI tool has a place for connectors. Copy the address below into it, then approve the connection once with your own account. The guided path shows the exact clicks for your tool, and checks each one as you go.')}</p>
           <div class="cs-address poster-frame">
             <span class="cs-address-label">${tr('connectStory.addressLabel', 'Connection address')}</span>
@@ -160,7 +160,7 @@ export default function ConnectStory({ navigate }) {
           </div>
           <ul class="cs-steps">
             <li class="cs-step">${tr('landing.connectLoop1', 'Add your AIMEAT as a connector in your AI tool')}</li>
-            <li class="cs-step">${tr('connectStory.b2Approve', 'Approve it once, here, with your own account')}</li>
+            <li class="cs-step">${tr('connectStory.b2Approve', 'Approve the connection once with your own account')}</li>
             <li class="cs-step">${tr('connectStory.b2Done', 'Done. Nothing to install, nothing to keep running')}</li>
           </ul>
         </div>
@@ -169,9 +169,9 @@ export default function ConnectStory({ navigate }) {
       <section class="bs-beat poster-row--thing" id="beat-prove">
         <div class="bs-beat-copy">
           <span class="bs-num">3</span>
-          <h2 class="ld-sh-h2"><span>${tr('connectStory.b3Title1', 'Prove it')}</span><span class="ld-sh-accent">${tr('connectStory.b3Title2', 'with one prompt')}</span></h2>
+          <h2 class="ld-sh-h2"><span>${tr('connectStory.b3Title1', 'Check the connection')}</span><span class="ld-sh-accent">${tr('connectStory.b3Title2', 'with one prompt')}</span></h2>
           <p class="ld-sh-text">${tr('connectStory.b3Text', 'A connection can look fine when it is not there: the AI keeps answering and shows no error. So the guided path gives you one prompt, you paste it into your chat, and one button here shows the answer. When the answer arrives, your AI is connected.')}</p>
-          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('connectStory.b3WhyLabel', 'Why this step exists:')}</span> ${tr('connectStory.b3Why', 'because with a silent failure you would build on a connection that is not there. Two minutes now, and you never wonder again.')}</div>
+          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('connectStory.b3WhyLabel', 'Why this step exists:')}</span> ${tr('connectStory.b3Why', 'Without the check you would build on a connection that is not there and not notice it. The check takes two minutes.')}</div>
         </div>
         <img class="bs-picture bs-picture--ink" src="/img/connect-story/beat3-prove.jpg" width="1200" height="900" loading="lazy"
           alt=${tr('connectStory.b3Alt', 'A person types one line into a huge speech bubble while a retro robot holds up a big green check-mark sign')} />
@@ -192,13 +192,13 @@ export default function ConnectStory({ navigate }) {
         <h2 class="ld-sh-h2">${tr('connectStory.doorTitle', 'Your account')}</h2>
         <p class="ld-sh-text bs-builder-lead">${signedIn
           ? tr('connectStory.doorSignedIn', 'You are signed in, so the guided path is one click away.')
-          : tr('connectStory.doorLead', 'The connection is to YOUR space, so there has to be one: an account takes a minute, and the guided path opens right after.')}</p>
+          : tr('connectStory.doorLead', 'The connection is made to your own space, so you need an account. Creating one takes a minute, and the guided path opens right after.')}</p>
         <div class="cs-door-actions">
           ${signedIn
             ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href=${GUIDED_PATH} onClick=${open('signin')}>${tr('landing.connectCta', 'Open the guided path →')}</a>`
             : html`
               <a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/portal" onClick=${open('register')}>${tr('connectStory.doorCreate', 'Create your account →')}</a>
-              <a class="ld-sh-door showroom-door" href="/v1/portal" onClick=${open('signin')}>${tr('connectStory.doorSignIn', 'I already have one, sign me in →')}</a>`}
+              <a class="ld-sh-door showroom-door" href="/v1/portal" onClick=${open('signin')}>${tr('connectStory.doorSignIn', 'Sign in with an existing account →')}</a>`}
         </div>
       </section>
     </div>`;

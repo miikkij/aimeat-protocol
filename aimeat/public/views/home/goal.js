@@ -65,7 +65,7 @@ const titled = (title, term) => html`${title} <${HelpTip} term=${term} label=${t
 /** A goal's status in words and the tone of its fact. */
 export function goalStatusWords(status) {
   return ({
-    proposed: { word: g('statusProposed', 'Proposed, waits for your yes'), tone: 'attention' },
+    proposed: { word: g('statusProposed', 'Proposed, waits for your approval'), tone: 'attention' },
     active: { word: g('statusActive', 'Running'), tone: 'fine' },
     paused: { word: g('statusPaused', 'Paused'), tone: 'attention' },
     done: { word: g('statusDone', 'Done'), tone: 'fine' },
@@ -79,11 +79,11 @@ const takerName = (name) => (name === 'model' ? g('modelName', 'AIMEAT\'s model'
 
 /** A work's state as one phrase. */
 function workState(w) {
-  if (w.status === 'claimed') return g('wClaimed', '{agent} is doing it').replace('{agent}', takerName(w.claimed_by));
+  if (w.status === 'claimed') return g('wClaimed', 'in progress: {agent}').replace('{agent}', takerName(w.claimed_by));
   if (w.status === 'done') return w.kind === 'human' ? g('wAnswered', 'answered') : g('wDone', 'done by {agent}').replace('{agent}', takerName(w.claimed_by ?? w.result?.by));
-  if (w.status === 'open') return w.kind === 'human' ? g('wYours', 'waits for you') : w.nobody_took ? g('wNobody', 'nobody took it yet') : g('wOpen', 'not taken yet');
-  if (w.status === 'waiting') return g('wWaiting', 'starts when the works before it are done');
-  if (w.status === 'failed') return g('wFailed', 'could not be done');
+  if (w.status === 'open') return w.kind === 'human' ? g('wYours', 'waits for you') : w.nobody_took ? g('wNobody', 'unassigned') : g('wOpen', 'not assigned yet');
+  if (w.status === 'waiting') return g('wWaiting', 'starts when the jobs before it are done');
+  if (w.status === 'failed') return g('wFailed', 'failed');
   if (w.status === 'declined') return g('wDeclined', 'asked again');
   return g('wCancelled', 'not needed any more');
 }
@@ -107,8 +107,8 @@ function WorkStep({ w, open, onToggle }) {
       before=${w.status === 'claimed' ? html`<${Mark} live>${g('now', 'now')}<//>` : null}
       title=${w.title}
       after=${html`<${Note} kind="quiet" size="small">${workWho(w)}<//>`}
-      doors=${has ? html`<${FoldButton} expanded=${open} onClick=${onToggle}>${w.status === 'claimed' ? g('whatNow', 'What it is doing') : g('whatDid', 'What it did')}<//>` : null}>
-      <${PlanNote}>${workState(w)}${w.hop > 0 ? ' · ' + g('hop', 'link {n} of the chain').replace('{n}', String(w.hop)) : ''}${w.round ? ' · ' + g('round', 'round {n}').replace('{n}', String(w.round)) : ''}<//>
+      doors=${has ? html`<${FoldButton} expanded=${open} onClick=${onToggle}>${w.status === 'claimed' ? g('whatNow', 'Details') : g('whatDid', 'Details')}<//>` : null}>
+      <${PlanNote}>${workState(w)}${w.hop > 0 ? ' · ' + g('hop', 'step {n} of the chain').replace('{n}', String(w.hop)) : ''}${w.round ? ' · ' + g('round', 'round {n}').replace('{n}', String(w.round)) : ''}<//>
       ${open && html`
         ${w.reason && html`<${Note} kind="quiet">${g('why', 'Why')}: ${w.reason}<//>`}
         ${w.result?.summary && html`<${Markdown} text=${keepLineBreaks(w.result.summary)} small />`}
@@ -118,7 +118,7 @@ function WorkStep({ w, open, onToggle }) {
              w.settled_at && g('ended', 'ended {when}').replace('{when}', ago(w.settled_at)),
              w.cost_usd > 0 && money(w.cost_usd)].filter(Boolean).join(' · ')}
         <//>
-        ${trace && html`<${Action} tone="more" href=${trace}>${g('wholeTrace', 'The whole trace →')}<//>`}`}
+        ${trace && html`<${Action} tone="more" href=${trace}>${g('wholeTrace', 'All details of this job →')}<//>`}`}
     <//>`;
 }
 
@@ -227,7 +227,7 @@ export default function GoalView({ navigate }) {
           sub: g('progress', '{done} of {total} done, {running} running').replace('{done}', String(p.done)).replace('{total}', String(p.total)).replace('{running}', String(p.running)) },
         { k: titled(g('carrier', 'Who runs it'), 'concept.coordinator'),
           v: goal.mode === 'coordinator' && goal.coordinator ? g('coordinatorIs', 'Coordinator: {agent}').replace('{agent}', goal.coordinator)
-            : goal.mode === 'plan' ? g('carrierPlan', 'A fixed plan') : g('carrierSingle', 'One agent takes the whole goal; agents give the next work to each other') },
+            : goal.mode === 'plan' ? g('carrierPlan', 'A fixed plan') : g('carrierSingle', 'One agent, which can give the next job to another agent') },
         goal.done_when?.text && { k: g('doneWhen', 'Done when'), v: goal.done_when.text },
         { k: titled(g('spent', 'Spent'), 'concept.spending'),
           v: goal.limits.usd !== null ? `${money(goal.spent.usd)} / ${money(goal.limits.usd)}` : money(goal.spent.usd),
@@ -242,7 +242,7 @@ export default function GoalView({ navigate }) {
           ${' '}<${Action} tone="inline" disabled=${busy} onClick=${() => act('resume')}>${g('resume', 'Resume')}<//><//>`}
 
       ${goal.status === 'proposed' && html`
-        <${PageSection} group ends title=${g('proposalTitle', 'A proposal waits for your yes')}>
+        <${PageSection} group ends title=${g('proposalTitle', 'A proposal waits for your approval')}>
           <${Note}>${g('proposalNote', 'Your AI proposed this goal. Read the work below; nothing starts and nobody is asked anything until you approve it.')}<//>
           <${Actions}>
             <${Loud} control disabled=${busy} onClick=${() => act('approve')}>${g('approveStart', 'Approve and start')}<//>
@@ -265,7 +265,7 @@ export default function GoalView({ navigate }) {
             <div key=${w.id}>
               <${Note} kind="message"><b>${w.title}</b> · ${takerName(w.claimed_by ?? w.result?.by)}<//>
               <${Markdown} text=${keepLineBreaks(whole ? text : text.slice(0, 1500))} small />
-              ${text.length > 1500 && html`<${FoldButton} expanded=${whole} onClick=${() => setWholeOutput((o) => ({ ...o, [w.id]: !whole }))}>${whole ? g('less', 'Show less') : g('wholeResult', 'Show all of it')}<//>`}
+              ${text.length > 1500 && html`<${FoldButton} expanded=${whole} onClick=${() => setWholeOutput((o) => ({ ...o, [w.id]: !whole }))}>${whole ? g('less', 'Show less') : g('wholeResult', 'Show all')}<//>`}
             </div>`;
           })}
         <//>`}
@@ -297,7 +297,7 @@ export default function GoalView({ navigate }) {
               live=${i === 0 && goal.works.some((w) => w.status === 'claimed')}
               text=${e.why ? `${e.what} (${e.why})` : e.what} when=${ago(e.at)} />`)}
         <//>
-        ${logNewest.length > 8 && html`<${FoldButton} expanded=${showLog} onClick=${() => setShowLog(!showLog)}>${showLog ? g('less', 'Show less') : g('allLog', 'Everything that happened')}<//>`}
+        ${logNewest.length > 8 && html`<${FoldButton} expanded=${showLog} onClick=${() => setShowLog(!showLog)}>${showLog ? g('less', 'Show less') : g('allLog', 'All activity')}<//>`}
       <//>
 
       <${PageSection} group ends title=${g('changesTitle', 'Changes')}>
@@ -313,7 +313,7 @@ export default function GoalView({ navigate }) {
       ${goal.status === 'proposed' && actionError && html`<${ErrorNote} text=${actionError} />`}
       ${goal.status !== 'proposed' && html`
       <${PageSection} group ends title=${g('controlTitle', 'Goal controls')}>
-      <${PromptCard} label=${g('ownAi', 'Manage it from your own AI')} prompt=${goalPrompt(goal)} />
+      <${PromptCard} label=${g('ownAi', 'Prompt for managing the goal')} prompt=${goalPrompt(goal)} />
       ${actionError && html`<${ErrorNote} text=${actionError} />`}
       <${Actions}>
         ${goal.status === 'active' && html`<${Action} control disabled=${busy} onClick=${() => act('pause')}>${g('pause', 'Pause')}<//>`}

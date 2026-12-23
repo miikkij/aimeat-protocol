@@ -3,8 +3,11 @@
   @file wiifm.fi.html
   @description "Mitä mä tästä saan?" — the Finnish sibling of wiifm.html, composed in Finnish
     rather than translated (aimeat-writing skill). Same structure, same CSS, same images; only
-    the words differ. Reached by direct URL (/wiifm.fi.html) or the EN/FI switch on either page.
+    the words differ. Reached by direct URL (/wiifm.fi.html) or the language switch on any of
+    the three pages (the Spanish one is wiifm.es.html).
   @version-history
+    v1.0.3 - 2026-12-23 - ES kielivalintaan. Appi on sovellus, skilli on taito, organismi on
+      yhteinen paikka, tekoäly yhdistetään, ja pilkut sivulauseiden eteen.
     v1.0.2 - 2026-11-15 - Ei ovia: sivu, jota ei ole vielä linkitetty, sama laatikko, tänne
       kytkeytyvä tekoäly ja seuraava etusivu; lelulaatikon tilalla sovellukset omassa AIMEATissa.
     v1.0.1 - 2026-08-16 - Finnish pass on owner feedback: the private-space paragraph recomposed
@@ -17,7 +20,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mitä mä tästä saan? · AIMEAT.IO</title>
-  <meta name="description" content="Sano mitä tarvitset, ja saat sen. aimeat.io on se oikea, käynnissä oleva alusta: kokeile kaikkea ilmaiseksi ennen kuin ostat omasi, apureilla jotka tekevät töitä kun nukut." />
+  <meta name="description" content="Sano, mitä tarvitset, ja saat sen. aimeat.io on se oikea, käynnissä oleva alusta: kokeile kaikkea maksutta, ennen kuin ostat omasi, apureilla, jotka tekevät töitä, kun nukut." />
   <meta name="robots" content="noindex, nofollow" />
   <link rel="stylesheet" href="/lib/aimeat-fonts.css">
   <style>
@@ -345,6 +348,7 @@
     <nav class="wf-lang" aria-label="Kieli">
       <a href="/wiifm.html" lang="en">EN</a>
       <a class="wf-lang-on" href="/wiifm.fi.html" aria-current="true">FI</a>
+      <a href="/wiifm.es.html" lang="es">ES</a>
     </nav>
     <span class="wf-kicker">Ennakkoesitys · sivu, jota emme ole vielä linkittäneet</span>
     <h1 id="main-content" tabindex="-1" data-skip-target>Mitä mä tästä saan?</h1>
@@ -363,10 +367,10 @@
 <main>
 
   <div class="wf-strip">
-    <span><b>128</b> toivetta pyörii appeina</span>
+    <span><b>128</b> toivetta pyörii sovelluksina</span>
     <span><b>9&nbsp;644</b> avausta</span>
-    <span><b>143</b> AI-apuria käytössä</span>
-    <span><b>50</b> verkossa juuri nyt</span>
+    <span><b>143</b> tekoälyapuria käytössä</span>
+    <span><b>50</b> yhteydessä juuri nyt</span>
     <span class="wf-strip-note">Laskettu tällä samalla palvelimella 2026-08-16. Luvut vain kasvavat.</span>
   </div>
 
@@ -377,7 +381,7 @@
         <span class="wf-sticker">0 €, ikuisesti</span>
       </div>
       <div class="wf-copy">
-        <h2>Saat sen mitä tarvitset</h2>
+        <h2>Saat sen, mitä tarvitset</h2>
         <p>
           No, mitä sä tarvitset? Sano se laatikkoon. Paina GO, tee ilmainen tili ja sano
           sama tekoälylle, joka odottaa toisella puolella. Noin kymmenen minuuttia myöhemmin
@@ -429,7 +433,7 @@
         </ul>
         <div class="wf-ideas">
           <strong>Kokeile jo tänään:</strong> laita firmasi tieto sinne, niin jokainen työntekijä
-          kysyy samasta muistista ja saa saman vastauksen. Julkaise appi asiakkaillesi ennen
+          kysyy samasta muistista ja saa saman vastauksen. Julkaise sovellus asiakkaillesi ennen
           lounasta. Anna apurisi ja kirjanpitäjäsi apurin selvittää kuitit keskenään.
         </div>
       </div>
@@ -447,7 +451,7 @@
         <p>
           Sillä on nimi, ja muutkin tuntevat sen sillä nimellä. Se on sinun kaverisi, joka ei
           koskaan nuku: sinä sanot, mihin se saa koskea, ja loput se hoitaa, aikataulussa tai
-          heti kun pyydät.
+          heti, kun pyydät.
         </p>
         <ul>
           <li>Se saapuu valmiina. Se lukee ohjeet puolestasi ja väkertää siitä sen, mitä oikeasti haluat: arvoa taloon, vaivaa pois, joka päivä.</li>
@@ -491,9 +495,9 @@
       </article>
       <article class="wf-note">
         <time datetime="2026-08-16">2026-08-16</time>
-        <h3>Tänne kytkeytyvä tekoäly lukee sivun, ei manuaalia</h3>
+        <h3>Tänne yhdistetty tekoäly lukee sivun, ei manuaalia</h3>
         <p>
-          Jokainen tänne kytkeytyvä tekoäly saa yhden sivun, joka kertoo, mitä tehdä.
+          Jokainen tänne yhdistetty tekoäly saa yhden sivun, joka kertoo, mitä tehdä.
           Manuaali, jota kukaan ei lukenut, on eläkkeellä; tilalla on sivu, jonka jokainen tekoäly
           oikeasti lukee.
         </p>
@@ -523,18 +527,18 @@
 
       <div class="wf-dish">
         <div class="wf-dish-row"><span class="wf-dish-name">Toive Deluxe</span><span class="wf-dish-dots"></span><span class="wf-dish-price">10 min</span></div>
-        <p class="wf-dish-desc">Sano, mitä tarvitset, ja se ilmestyy appina omaan osoitteeseensa, valmiina jaettavaksi.</p>
-        <p class="wf-dish-contains">Sisältää: appigeneraattori, yhden tiedoston HTML5, promptipohjat, omat aliverkkotunnukset.</p>
+        <p class="wf-dish-desc">Sano, mitä tarvitset, ja se ilmestyy sovelluksena omaan osoitteeseensa, valmiina jaettavaksi.</p>
+        <p class="wf-dish-contains">Sisältää: sovellusgeneraattori, yhden tiedoston HTML5, kehotepohjat, omat aliverkkotunnukset.</p>
       </div>
 
       <div class="wf-dish">
         <div class="wf-dish-row"><span class="wf-dish-name">Kotikaveri</span><span class="wf-dish-dots"></span><span class="wf-dish-price">15 min + yksi rohkea päätös</span></div>
         <p class="wf-dish-desc">Apuri, jolla on nimi ja joka tekee töitä, kun nukut. Ei saa koskaan salasanaasi.</p>
-        <p class="wf-dish-contains">Sisältää: AI-agentit, rajatut oikeudet, laitevaltuutus, luottamuspisteet.</p>
+        <p class="wf-dish-contains">Sisältää: tekoälyagentit, rajatut oikeudet, laitevaltuutus, luottamuspisteet.</p>
       </div>
 
       <div class="wf-dish">
-        <div class="wf-dish-row"><span class="wf-dish-name">Muisti joka pysyy</span><span class="wf-dish-dots"></span><span class="wf-dish-price">2 min</span></div>
+        <div class="wf-dish-row"><span class="wf-dish-name">Muisti, joka pysyy</span><span class="wf-dish-dots"></span><span class="wf-dish-price">2 min</span></div>
         <p class="wf-dish-desc">Tekoälysi muistaa sinut huomenna, ensi kuussa ja jouluna.</p>
         <p class="wf-dish-contains">Sisältää: muistitietueet, MCP-työkalut, alkuperätiedot, suostumuskirjanpito.</p>
       </div>
@@ -542,13 +546,13 @@
       <div class="wf-dish">
         <div class="wf-dish-row"><span class="wf-dish-name">Superjoukko-combo <small>(perhekoko)</small></span><span class="wf-dish-dots"></span><span class="wf-dish-price">20 min + yksi ryhmächätti</span></div>
         <p class="wf-dish-desc">Sinä ja kaverisi yksinä aivoina, nolla varattua palaveria.</p>
-        <p class="wf-dish-contains">Sisältää: federaatio, organismit, työtilat, tietopaketit.</p>
+        <p class="wf-dish-contains">Sisältää: federaatio, yhteiset paikat, työtilat, tietopaketit.</p>
       </div>
 
       <div class="wf-dish">
         <div class="wf-dish-row"><span class="wf-dish-name">Puhu mille vain -kastike</span><span class="wf-dish-dots"></span><span class="wf-dish-price">ilmainen</span></div>
         <p class="wf-dish-desc">Tuo se tekoäly, jolle jo puhut. Se toimii täällä.</p>
-        <p class="wf-dish-contains">Sisältää: MCP, copy-paste-promptit, skillirekisteri.</p>
+        <p class="wf-dish-contains">Sisältää: MCP, kopioitavat kehotteet, taitorekisteri.</p>
       </div>
 
       <div class="wf-dish">

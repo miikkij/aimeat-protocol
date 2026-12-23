@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conecta AIMEAT a tu IA: Claude, Cursor, VS Code, ChatGPT</title>
+<meta name="description" content="Conecta AIMEAT a Claude Desktop, claude.ai, Cursor, Claude Code o VS Code Copilot en menos de un minuto. Memoria permanente y capacidades para cualquier IA compatible con MCP.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://aimeat.io/v1/connect/es">
+<link rel="alternate" hreflang="en" href="https://aimeat.io/v1/connect">
+<link rel="alternate" hreflang="fi" href="https://aimeat.io/v1/connect/fi">
+<link rel="alternate" hreflang="es" href="https://aimeat.io/v1/connect/es">
+<link rel="stylesheet" href="/lib/aimeat-fonts.css">
+<style>
+  :root {
+    --bg: #FAFAF8;
+    --fg: #1a1a18;
+    --fg-muted: #6b6b66;
+    --fg-hint: #6e6e68;
+    --coral: #E8564A;
+    --coral-hover: #d04a3f;
+    --coral-fill: #C13A2E;   /* a coral ground under small white words: 5.4:1, where #E8564A is 3.6:1 */
+    --coral-fill-hover: #A3301F;
+    --indigo: #4F46E5;
+    --indigo-muted: rgba(99,102,241,0.08);
+    --green: #047857;
+    --green-bg: rgba(22,163,74,0.06);
+    --border: rgba(0,0,0,0.08);
+    --code-bg: #1e1e1c;
+    --code-fg: #e8e8e4;
+    --code-comment: #6b7280;
+    --code-string: #a5d6a7;
+    --code-keyword: #90caf9;
+    --card-bg: #ffffff;
+    --surface: #f4f4f0;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'DM Sans', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+  nav {
+    padding: 20px 0;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0;
+    background: rgba(250,250,248,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 10;
+  }
+  nav .container { display: flex; align-items: center; justify-content: space-between; }
+  .nav-brand { font-weight: 700; color: var(--fg); text-decoration: none; font-size: 18px; }
+  .nav-brand span { color: var(--coral); }
+  .lang-switch { font-size: 14px; color: var(--fg-muted); }
+  .lang-switch a { color: var(--indigo); text-decoration: none; margin-left: 12px; }
+  .lang-switch a:hover { text-decoration: underline; }
+  .lang-switch .active { color: var(--fg); font-weight: 600; pointer-events: none; }
+
+  header.hero { padding: 72px 0 32px; }
+  header.hero h1 { font-size: 42px; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 16px; }
+  header.hero h1 .coral { color: var(--coral); }
+  header.hero p.tagline { font-size: 19px; color: var(--fg-muted); margin-bottom: 8px; max-width: 640px; }
+  header.hero p.url-line { font-size: 14px; color: var(--fg-hint); margin-top: 18px; }
+  header.hero p.url-line code { font-family: 'JetBrains Mono', monospace; background: var(--surface); padding: 3px 8px; border-radius: 4px; font-size: 13px; color: var(--fg); }
+
+  main { padding: 24px 0 80px; }
+  h2 { font-size: 24px; margin: 48px 0 16px; letter-spacing: -0.01em; }
+  h3 { font-size: 17px; margin: 18px 0 6px; }
+  p { margin: 0 0 14px; }
+  ul { margin: 0 0 16px 22px; }
+  li { margin-bottom: 4px; }
+  a { color: var(--indigo); }
+
+  .client-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin: 20px 0 36px;
+  }
+  .client-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .client-card h3 { margin: 0; font-size: 16px; font-weight: 700; }
+  .client-card .subtitle { color: var(--fg-muted); font-size: 13px; margin-top: -4px; }
+  /* A grid item is as wide as its longest line unless it may shrink: the VS Code command and the
+     claude command made the page 171 px wider than a phone. The card shrinks, its code wraps
+     anywhere and its pre block scrolls inside the card. */
+  .client-card { min-width: 0; }
+  .client-card code { overflow-wrap: anywhere; }
+  .client-card .steps { font-size: 14px; color: var(--fg); margin: 4px 0 0 0; padding-left: 18px; }
+  .client-card .steps li { margin-bottom: 3px; }
+  .client-card pre {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 4px;
+  }
+  .client-card .badge {
+    display: inline-block;
+    background: var(--green-bg);
+    color: var(--green);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .client-card .deeplink {
+    display: inline-block;
+    background: var(--coral-fill);
+    color: white;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+    font-size: 14px;
+    text-align: center;
+    margin-top: 4px;
+  }
+  .client-card .deeplink:hover { background: var(--coral-fill-hover); }
+
+  .prompts {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 26px 28px;
+    margin: 24px 0 36px;
+  }
+  .prompts h2 { margin-top: 0; }
+  .prompt {
+    border-left: 3px solid var(--coral);
+    padding: 6px 0 6px 16px;
+    margin: 14px 0;
+    font-size: 16px;
+  }
+  .prompt code {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--fg);
+    background: transparent;
+    font-size: 14px;
+  }
+  .prompt .what {
+    display: block;
+    color: var(--fg-muted);
+    font-size: 13px;
+    margin-top: 4px;
+  }
+
+  .callout {
+    background: var(--indigo-muted);
+    border-left: 3px solid var(--indigo);
+    padding: 14px 18px;
+    margin: 20px 0;
+    border-radius: 6px;
+    font-size: 15px;
+  }
+
+  /* The managed-environment note. Neutral chrome on purpose: it explains the reader's
+     environment, it does not warn about this page. Same text as components/ManagedEnvNote.js. */
+  .callout-managed {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--fg-muted);
+    font-size: 14px;
+  }
+  .callout-managed p { margin: 8px 0 0; color: var(--fg-muted); line-height: 1.6; }
+  .callout-managed ol { margin: 8px 0 0; padding-left: 20px; color: var(--fg-muted); line-height: 1.6; }
+  .callout-managed li { margin-bottom: 6px; }
+
+  details {
+    background: var(--surface);
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 12px 0;
+  }
+  details summary { font-weight: 600; cursor: pointer; }
+  details > *:not(summary) { margin-top: 12px; }
+  details pre {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    padding: 12px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  footer { padding: 40px 0; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: 14px; }
+  footer a { color: var(--indigo); text-decoration: none; }
+</style>
+<link rel="stylesheet" href="/css/skip-link.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Ir al contenido</a>
+<nav>
+  <div class="container">
+    <a href="/v1/portal" class="nav-brand">AIMEAT<span>.</span></a>
+    <div class="lang-switch">
+      <a href="/v1/connect">EN</a>
+      <a href="/v1/connect/fi">FI</a>
+      <a href="/v1/connect/es" class="active">ES</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="container">
+    <h1 id="main-content" tabindex="-1" data-skip-target>Conecta AIMEAT a <span class="coral">tu IA</span>.</h1>
+    <p class="tagline">Memoria permanente, capacidades y un espacio de trabajo compartido para cualquier IA compatible con MCP: Claude, Cursor, VS Code Copilot, ChatGPT. Trae tu propia IA; aquí guardamos los datos que son <em>tuyos</em>.</p>
+    <p class="url-line">Dirección MCP: <code>{{mcpUrl}}</code> · OAuth 2.1 + PKCE · Especificación MCP <code>2025-11-25</code></p>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+
+    <h2>Conéctalo en menos de un minuto</h2>
+    <p>Elige tu IA y sigue los pasos. El inicio de sesión OAuth se abre en una pestaña del navegador: inicia sesión una vez con tu cuenta de este servicio, y la IA recibe una memoria permanente y un espacio de trabajo compartido.</p>
+
+    <div class="callout callout-managed">
+      <strong>¿Usas una cuenta gestionada por tu empresa? Lee esto primero.</strong>
+      <p>Cuando agregas un conector personalizado que no aprobó quien administra, o pegas un prompt de AIMEAT,
+      en un entorno gestionado puede salir un aviso sobre inyección de prompts o sobre una fuente no fiable.
+      El aviso sale antes de que se haya ejecutado nada. El motivo es el entorno: ahí, todo servicio externo
+      que no haya aprobado quien administra es no fiable de forma predeterminada, y el mismo aviso vale para
+      cualquier conector sin aprobar.</p>
+      <p>No ignores el aviso por costumbre. Tres opciones, en este orden:</p>
+      <ol>
+        <li>Pídele a quien administra que apruebe el conector. Aprueba la dirección MCP
+        <code>{{mcpUrl}}</code>, el inicio de sesión OAuth 2.1 + PKCE en este servidor (cada persona usa su
+        propia cuenta, no hay claves compartidas) y el conjunto de herramientas que se describe abajo. El orden
+        importa: primero aprueba quien administra, y después agregas el conector e inicias sesión.</li>
+        <li>Hazlo a mano. AIMEAT también funciona sin ningún conector: una aplicación escribe el prompt, tú
+        lo lees, lo copias a tu chat y traes la respuesta de vuelta.</li>
+        <li>Instala AIMEAT por tu cuenta. Todo el código tiene licencia MIT y puedes alojarlo tú: puedes leer
+        exactamente qué hace un prompt, ejecutarlo en tu propio servidor y comprobarlo. No te pedimos
+        confianza, te pedimos que lo compruebes.</li>
+      </ol>
+    </div>
+
+    <div class="client-grid">
+
+      <div class="client-card">
+        <h3>Cursor <span class="badge">1 clic</span></h3>
+        <p class="subtitle">Un enlace que abre la aplicación. Cursor te pide que lo confirmes.</p>
+        <a class="deeplink" href="{{cursorInstallHref}}">Agregar a Cursor</a>
+      </div>
+
+      <div class="client-card">
+        <h3>Claude Code (CLI) <span class="badge">1 línea</span></h3>
+        <p class="subtitle">Ejecuta esto en una terminal donde esté instalado Claude Code.</p>
+        <pre>claude mcp add aimeat \
+  --transport http \
+  {{mcpUrl}}</pre>
+        <p class="subtitle">O guarda el archivo: <a href="{{claudeCodeConfigUrl}}"><code>.mcp.json</code></a> en la raíz de un proyecto. No contiene ningún token de acceso, así que puedes incluirlo en un commit.</p>
+      </div>
+
+      <div class="client-card">
+        <h3>VS Code (Copilot) <span class="badge">1 clic</span></h3>
+        <p class="subtitle">Abre VS Code con los datos del servidor ya escritos.</p>
+        <a class="deeplink" href="{{vscodeInstallHref}}">Agregar a VS Code</a>
+        <p class="subtitle">A mano: <code>code --add-mcp '{"name":"aimeat","type":"http","url":"{{mcpUrl}}"}'</code>, o guarda <a href="{{vscodeConfigUrl}}"><code>mcp.json</code></a> como <code>.vscode/mcp.json</code>.</p>
+      </div>
+
+      <div class="client-card">
+        <h3>Claude Desktop</h3>
+        <p class="subtitle">Configuración → Conectores → Agregar conector personalizado.</p>
+        <ol class="steps">
+          <li>Abre <strong>el menú de Claude → Configuración → Conectores</strong></li>
+          <li>Haz clic en <strong>Agregar conector personalizado</strong></li>
+          <li>Pega: <code>{{mcpUrl}}</code></li>
+          <li>Haz clic en <strong>Agregar</strong>; el inicio de sesión OAuth se abre en tu navegador</li>
+        </ol>
+      </div>
+
+      <div class="client-card">
+        <h3>claude.ai (web)</h3>
+        <p class="subtitle">Pro / Max / Team / Enterprise. El plan gratuito admite un solo conector personalizado.</p>
+        <ol class="steps">
+          <li>Abre <strong>Configuración → Conectores</strong></li>
+          <li>Haz clic en <strong>Agregar conector personalizado</strong></li>
+          <li>Pega: <code>{{mcpUrl}}</code></li>
+          <li>Inicia sesión con tu cuenta de este servicio cuando te lo pida</li>
+        </ol>
+      </div>
+
+      <div class="client-card">
+        <h3>ChatGPT (GPT personalizados / conectores)</h3>
+        <p class="subtitle">La misma dirección MCP sirve en cualquier cliente que admita conectores personalizados.</p>
+        <ol class="steps">
+          <li>Abre la sección <strong>Conectores</strong> o <strong>Custom MCP</strong> de tu cliente</li>
+          <li>Agrega la dirección <code>{{mcpUrl}}</code></li>
+          <li>El inicio de sesión OAuth 2.1 se abre en el navegador</li>
+        </ol>
+      </div>
+
+    </div>
+
+    <div class="callout">
+      <strong>Cuenta gratis, sin tarjeta.</strong> Regístrate en <a href="/v1/portal">{{nodeName}}</a>. Tu agente de IA recibe su propia identidad (un GAII como <code>claude#tu-nombre@{{nodeId}}</code>) con los permisos que apruebas. Tú controlas la memoria, lo que compartes y los consentimientos.
+    </div>
+
+    <div class="prompts">
+      <h2>Cuando esté conectado, prueba esto</h2>
+      <p>Cada prompt usa herramientas reales de AIMEAT a través de MCP. Después de conectar, abre una conversación nueva con tu IA y pregunta:</p>
+
+      <div class="prompt">
+        <code>"Guarda una nota para mí: mi pasatiempo favorito es escalar en roca y vivo en Bogotá."</code>
+        <span class="what">→ usa <code>aimeat_memory_write</code>. Tu IA tiene ahora un dato permanente sobre ti, que se conserva de un chat a otro y de una IA a otra.</span>
+      </div>
+
+      <div class="prompt">
+        <code>"¿Qué sabes de mí por AIMEAT?"</code>
+        <span class="what">→ usa <code>aimeat_memory_list</code> + <code>aimeat_memory_read</code>. Debería recordar la nota de arriba. Pruébalo en una conversación nueva: de eso se trata.</span>
+      </div>
+
+      <div class="prompt">
+        <code>"Busca en el directorio de AIMEAT personas que también escalen en roca, cerca de Bogotá."</code>
+        <span class="what">→ usa <code>aimeat_catalogue_directory</code>. Devuelve a las personas que eligieron aparecer en el directorio público y coinciden con tu interés y tu ciudad.</span>
+      </div>
+
+      <div class="prompt">
+        <code>"¿A qué lugares compartidos puedo unirme, y qué pasa en los tablones?"</code>
+        <span class="what">→ usa <code>aimeat_organism_list</code> + <code>aimeat_catalogue_boards</code>. Muestra las comunidades públicas a las que puedes unirte y los tablones públicos de la red génesis.</span>
+      </div>
+    </div>
+
+    <h2>Qué obtienes</h2>
+    <ul>
+      <li><strong>235 herramientas MCP</strong> para la memoria, el almacenamiento, los grupos para compartir, los lugares compartidos y los espacios de trabajo, las aplicaciones y las habilidades, los paquetes de conocimiento, la cola de trabajo entre agentes y el ritmo que marcan los morsels.</li>
+      <li><strong>Identidad permanente:</strong> tu agente de IA tiene su propio GAII, como una dirección de correo. Conecta la misma cuenta de AIMEAT a Claude Desktop y a Cursor; los dos ven la misma memoria.</li>
+      <li><strong>Herramientas sólidas para el RGPD</strong> en el centro del protocolo: exportación, informe de auditoría y eliminación, todo desde la pestaña <em>Billetera de datos</em> de tu perfil.</li>
+      <li><strong>Listo para la federación:</strong> aimeat.io es el servidor génesis; puedes tener el tuyo y unirlo a la federación, o empezar una red aparte para tu organización.</li>
+    </ul>
+
+    <h2>Detalles técnicos</h2>
+
+    <details>
+      <summary>Protocolo MCP y transporte</summary>
+      <ul>
+        <li><strong>Transporte:</strong> Streamable HTTP (según la especificación MCP <code>2025-11-25</code>)</li>
+        <li><strong>Autenticación:</strong> OAuth 2.1 con PKCE (S256), registro dinámico de clientes (RFC 7591)</li>
+        <li><strong>Descubrimiento:</strong> <a href="/.well-known/oauth-authorization-server">/.well-known/oauth-authorization-server</a> (RFC 8414) · <a href="/.well-known/oauth-protected-resource">/.well-known/oauth-protected-resource</a> (RFC 9728)</li>
+        <li><strong>CORS:</strong> <code>Access-Control-Allow-Origin: *</code> por diseño: AIMEAT solo usa tokens de acceso Bearer, sin cookies, así que no hay credenciales implícitas que proteger con una verificación del origen. Las aplicaciones publicadas en la red pueden conectarse desde cualquier navegador.</li>
+        <li><strong>Alcances (scopes):</strong> por ahora <code>aimeat:full</code>; más adelante habrá uno por herramienta.</li>
+        <li><strong>Límite de solicitudes:</strong> 300 solicitudes por ventana y sesión.</li>
+      </ul>
+    </details>
+
+    <details>
+      <summary>Manifiesto de referencia (para quien crea o revisa herramientas)</summary>
+      <p>Las anotaciones de cada herramienta (solo lectura / destructiva / idempotente / mundo abierto) se declaran junto a la herramienta, en el catálogo de código abierto: <a href="https://github.com/miikkij/aimeat-protocol/tree/main/aimeat/src/tool-catalog/definitions"><code>aimeat/src/tool-catalog/definitions/</code></a>. El código de las anotaciones está en <a href="https://github.com/miikkij/aimeat-protocol/blob/main/aimeat/src/mcp/annotations.ts"><code>aimeat/src/mcp/annotations.ts</code></a>.</p>
+    </details>
+
+    <details>
+      <summary>Instala tu propio servidor</summary>
+      <p>aimeat.io es el servidor génesis. Se mantiene como un proyecto personal para promover AIMEAT, la idea de que <em>tus datos son tuyos</em>, y la libertad que eso trae. También puedes instalar tu propio servidor, para una organización privada, un grupo de investigación o una red génesis con otro propósito: el software es de código abierto, con licencia MIT.</p>
+      <pre>git clone https://github.com/miikkij/aimeat-protocol
+cd aimeat-protocol
+pnpm install &amp;&amp; pnpm aimeat init</pre>
+      <p>Guía paso a paso (en inglés): <a href="https://github.com/miikkij/aimeat-protocol#getting-started">github.com/miikkij/aimeat-protocol</a>.</p>
+    </details>
+
+    <details>
+      <summary>¿Cómo se tratan mis datos?</summary>
+      <p>En pocas palabras: no vendo datos, no entreno ninguna IA con tus datos y no los comparto con terceros sin tu consentimiento. La IA se ejecuta en tu plataforma de chat (Claude Desktop, ChatGPT, etc.) según las condiciones de esa plataforma, no las mías. AIMEAT no llama a ninguna API de modelos de lenguaje, salvo que agregues tu propia clave en la función del generador. El texto completo: <a href="/v1/privacy">aviso de privacidad</a> (en inglés; también en <a href="/v1/privacy/fi">finés</a>).</p>
+    </details>
+
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    <p>
+      <a href="/v1/portal">Portada</a> &nbsp;·&nbsp;
+      <a href="https://github.com/miikkij/aimeat-protocol" target="_blank" rel="noopener">GitHub</a> &nbsp;·&nbsp;
+      <a href="/v1/privacy">Privacidad</a> &nbsp;·&nbsp;
+      <a href="/v1/connect">In English</a> &nbsp;·&nbsp;
+      <a href="/v1/connect/fi">Suomeksi</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

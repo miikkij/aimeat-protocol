@@ -17,6 +17,7 @@
  * @structure HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer })
  * @usage html`<${HubArea} item=${item} record=${rec} work=${work} problem=${p} connectors=${list} tab=${t} onTab=${setTab} onChanged=${reload} onAddComputer=${addPc} />`
  * @version-history
+ *   v1.2.1 — 2026-12-23 — A basic agent's own description is shown in the page's language (js/services/seeded-text.js).
  *   v1.2.0 — 2026-12-13 — The subject ends with how well it uses AIMEAT (capabilityWord).
  *   v1.1.0 — 2026-12-12 — The head's mark is one short word (needs you, working now, stopped) and
  *     the state line leads the subject, so a phone shows the agent's whole name.
@@ -34,6 +35,7 @@ import { ConversationBody, ConversationComposer } from '/views/agents-hub/hub-ag
 import { HubRoutines } from '/views/agents-hub/hub-routines.js';
 import { ResultsPart, LinksPart, SettingsPart } from '/views/agents-hub/hub-panel.js';
 import { howItWorks } from '/views/agents-hub/hub-howto.js';
+import { basicAgentText } from '/js/services/seeded-text.js';
 import { w, whereLine, stateLine, capabilityWord } from '/views/agents-hub/hub-words.js';
 
 /** The tabs of one agent, in their order. */
@@ -42,8 +44,8 @@ export const AREA_TABS = ['talk', 'routines', 'results', 'links', 'settings'];
 /** Whether it starts by itself, in the head's words. */
 function startWord(item, record) {
   const how = howItWorks(item, record);
-  if (how === 'self') return w('head.self', 'starts by itself');
-  if (how === 'ask') return w('head.ask', 'asks you first');
+  if (how === 'self') return w('head.self', 'starts automatically');
+  if (how === 'ask') return w('head.ask', 'starts after approval');
   if (how === 'stopped') return w('head.stopped', 'stopped');
   return '';
 }
@@ -57,10 +59,10 @@ export function HubArea({ item, record, work, problem, connectors, tab, onTab, o
   const reload = () => { work.reload(); onChanged?.(); };
   // The head's mark is one short word, so the name keeps its room on a phone; the whole state line
   // leads the line under the name, and a problem is said in full by its card just below.
-  const mark = problem ? w('head.needs', 'Needs you')
+  const mark = problem ? w('head.needs', 'Waiting for you')
     : item.stopped ? w('state.stopped', 'Stopped')
       : item.active > 0 ? w('state.working', 'Working now') : '';
-  const subject = [problem ? '' : stateLine(item, null), item.description,
+  const subject = [problem ? '' : stateLine(item, null), basicAgentText(item.name, item.description),
     whereLine({ ...item, client: record?.mcp_client || item.client }), startWord(item, record), capabilityWord(item)]
     .filter(Boolean).join(' · ');
   const label = (t) => w(`tab.${t}`, { talk: 'Conversation', routines: 'Routines', results: 'Results', links: 'Connections', settings: 'Settings' }[t]);

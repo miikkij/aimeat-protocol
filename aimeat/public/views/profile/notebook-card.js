@@ -561,7 +561,7 @@ export default function NoteCard({ note, showToast, orgNames, settings, autoEnri
       ${trackMsg && html`
         <${Note} kind="aside" size="small">
           <${Row} gap="medium" justify="between">
-            <${Row} gap="medium"><span>${(t('inbox.trackParkedBadge') || 'Owes a reply to {peer}').replace('{peer}', trackPeer || '')}</span><//>
+            <${Row} gap="medium"><span>${(t('inbox.trackParkedBadge') || 'Reply due: {peer}').replace('{peer}', trackPeer || '')}</span><//>
             <${Loud} control onClick=${() => setTrackOpen(true)}>${t('inbox.trackResponse')}<//>
           <//>
         <//>`}

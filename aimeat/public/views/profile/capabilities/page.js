@@ -12,6 +12,8 @@
  * @structure renderPage · shelf · secOther · secAgent
  * @usage import { renderPage } from './capabilities/page.js';
  * @version-history
+ *   v1.24.1 -- 2026-12-23 -- The search and the order read the name and the summary the row shows; the
+ *     search finds the stored English ones too.
  *   v1.24.0 -- 2026-12-12 -- AI functions have a shelf of their own, first, always drawn: what an AI
  *     function is in one paragraph and the prompt that makes one with the person's own AI. Each shelf
  *     says at its top, in plain words, what is on it and that the person's AI uses it for them (the
@@ -73,7 +75,7 @@ import { t } from '/js/i18n.js';
 import { PageSection } from '/components/PageSection.js';
 import { Section } from '/components/Section.js';
 import { SettingsPage } from '/components/SettingsPage.js';
-import { x, crumb, pageLinks, agentRule, openTab, functionNewPrompt } from './frame.js';
+import { x, shownName, shownSummary, crumb, pageLinks, agentRule, openTab, functionNewPrompt } from './frame.js';
 import { providerRow, loadingRow } from './rows.js';
 import { shownToAgents } from './publish.js';
 import { Hint } from '/components/Hint.js';
@@ -174,10 +176,10 @@ function shelf(ctx, key, num, title, sub, list, first) {
   if (F.use === 'never') rows = rows.filter((g) => g.calls === 0);
   if (F.priced) rows = rows.filter((g) => g.priced);
   if (F.vouched) rows = rows.filter((g) => g.vouches > 0);
-  if (q) rows = rows.filter((g) => matches(q, g.name, g.summary, g.members.map((m) => m.member + ' ' + (m.summary || '')).join(' ')));
+  if (q) rows = rows.filter((g) => matches(q, shownName(g), shownSummary(g), g.name, g.summary, g.members.map((m) => m.member + ' ' + (m.summary || '')).join(' ')));
   // An entry of the person's own that the operator rejected comes first, then their own, then the most called.
   const rejectedOwn = (g) => (g.own && g.status === 'rejected' ? 1 : 0);
-  rows = rows.slice().sort((a, b) => (rejectedOwn(b) - rejectedOwn(a)) || (b.own - a.own) || (b.calls - a.calls) || a.name.localeCompare(b.name));
+  rows = rows.slice().sort((a, b) => (rejectedOwn(b) - rejectedOwn(a)) || (b.own - a.own) || (b.calls - a.calls) || shownName(a).localeCompare(shownName(b)));
   const shown = rows.slice(0, ctx.shown[key]);
   const set = (patch) => ctx.setFilter(key, patch);
   const tog = (field, value) => set({ [field]: F[field] === value ? '' : value });

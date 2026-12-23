@@ -162,7 +162,7 @@ export default function HomeHistoryView({ navigate }) {
   if (!session) {
     return html`
       <${PageFrame}>
-        <${PageIntro} title=${tr('home.history.signInTitle', 'Your record is yours to read')}
+        <${PageIntro} title=${tr('home.history.signInTitle', 'Your account history')}
           sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
         <${ActionRow}>
           <${Loud} onClick=${() => navigate('/v1/portal')}>
@@ -195,13 +195,13 @@ export default function HomeHistoryView({ navigate }) {
            Without them, an account past its window looks like an account that lost rows. */''}
       <${PageIntro} title=${tr('home.feed.title', 'Activity')}
         sub=${windowSize > 0
-          ? tr('home.history.sub', 'The last {n} things on your account, newest first.')
+          ? tr('home.history.sub', 'The last {n} events on your account, newest first.')
               .replace('{n}', String(windowSize))
           : tr('home.history.subPlain', 'Everything on your account, newest first.')} />
 
       ${shown.length === 0
         ? html`<${DayEmpty}>
-            ${tr('home.history.empty', 'Nothing has been recorded here yet. It fills up as you use your AIMEAT.')}
+            ${tr('home.history.empty', 'No events yet. They show here when you use your AIMEAT.')}
           <//>`
         : html`<${DayList}>
             ${byDay(shown).map(group => html`<${Day} group=${group} key=${group.day} />`)}
@@ -211,8 +211,8 @@ export default function HomeHistoryView({ navigate }) {
            holds everything, and a heading over an empty list invents a place that does not
            exist yet. */''}
       ${archiveTotal > 0 && html`
-        <${ArchiveSection} title=${tr('home.history.archiveTitle', 'Older than that')}
-          note=${tr('home.history.archiveNote', '{n} things have moved out of the window. They are still here, just slower to read.')
+        <${ArchiveSection} title=${tr('home.history.archiveTitle', 'Older events')}
+          note=${tr('home.history.archiveNote', 'The archive holds {n} older events. They take longer to load.')
             .replace('{n}', String(archiveTotal))}>
           ${archiveOpen && archiveShown.length > 0 && html`
             <${DayList}>
@@ -221,7 +221,7 @@ export default function HomeHistoryView({ navigate }) {
           ${remaining > 0 && html`
             <${ArchiveMore} disabled=${busy} onClick=${loadArchive}>
               ${busy
-                ? tr('home.history.reading', 'Reading…')
+                ? tr('home.history.reading', 'Loading…')
                 : archiveOpen
                   ? tr('home.history.showMore', 'Show {n} more').replace('{n}', String(Math.min(remaining, ARCHIVE_PAGE)))
                   : tr('home.history.openArchive', 'Open the archive')}

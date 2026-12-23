@@ -61,7 +61,7 @@ export function PlanView({ plan, onPlan, onStart, onRedo, busy }) {
         { k: g('goal', 'Goal'), v: plan.title },
         plan.doneWhen && { k: g('doneWhen', 'Done when'), v: plan.doneWhen },
         { k: html`${g('lead', 'Who leads it')} <${HelpTip} term="concept.coordinator" label=${g('lead', 'Who leads it')} />`,
-          v: plan.coordinator ? g('leadAgent', 'Your agent {agent} coordinates it').replace('{agent}', plan.coordinator) : g('leadRules', 'AIMEAT runs it: each work starts when the one before it is done') },
+          v: plan.coordinator ? g('leadAgent', 'Coordinator: {agent}').replace('{agent}', plan.coordinator) : g('leadRules', 'AIMEAT runs it: each job starts when the one before it is done') },
         { k: html`${g('limit', 'It may spend')} <${HelpTip} term="concept.spending" label=${g('limit', 'It may spend')} />`,
           v: money(plan.limitUsd), sub: models ? g('limitSub', '{n} of the works use AIMEAT\'s model with your key; the limit stops it').replace('{n}', String(models)) : g('limitNone', 'No work here uses AIMEAT\'s model') },
         { k: g('days', 'It runs for'), v: g('daysV', '{n} days').replace('{n}', String(plan.days)) },
@@ -75,19 +75,19 @@ export function PlanView({ plan, onPlan, onStart, onRedo, busy }) {
             after=${html`<${Note} kind="quiet" size="small">${doerWords(w.doer)}<//>`}>
             ${w.description && html`<${PlanNote}>${w.description}<//>`}
             ${w.options?.length > 0 && html`<${PlanNote}>${g('options', 'Choices: {list}').replace('{list}', w.options.join(' · '))}<//>`}
-            ${w.after?.length > 0 && html`<${PlanNote}>${g('after', 'Starts after work {list}').replace('{list}', w.after.join(', '))}<//>`}
-            ${editing && html`<${Check} checked=${!w.left} onChange=${(on) => leaveOut(i, on)}>${g('keep', 'Keep this work')}<//>`}
+            ${w.after?.length > 0 && html`<${PlanNote}>${g('after', 'Starts after job {list}').replace('{list}', w.after.join(', '))}<//>`}
+            ${editing && html`<${Check} checked=${!w.left} onChange=${(on) => leaveOut(i, on)}>${g('keep', 'Keep this job')}<//>`}
           <//>`)}
       <//>
     <//>
 
     ${plan.missing.length > 0 && html`
       <${PageSection} group title=${g('missing', 'What it still lacks')}>
-        <${Note} kind="quiet">${g('missingNote', 'The goal starts with what you have. These works wait as open work until you make the agent that takes them; you can do it right after starting.')}<//>
+        <${Note} kind="quiet">${g('missingNote', 'The goal starts with what you have. These jobs wait as open work until you make the agent that takes them; you can do it right after starting.')}<//>
         ${plan.missing.map((m, i) => html`<${Card} key=${i} tone="framed" kicker=${g('missingKicker', 'A new agent')} name=${m.sentence}>${m.why && html`<${Note} kind="quiet">${m.why}<//>`}<//>`)}
       <//>`}
 
-    <${PageSection} group ends title=${g('decide', 'Start it')}>
+    <${PageSection} group ends title=${g('decide', 'Start')}>
       ${editing && html`
         <${Fields}>
           <${TextField} label=${g('goal', 'Goal')} value=${plan.title} onInput=${(v) => set({ title: v })} />
@@ -100,7 +100,7 @@ export function PlanView({ plan, onPlan, onStart, onRedo, busy }) {
       <${Actions}>
         <${Loud} control disabled=${busy || kept.length === 0} onClick=${onStart}>${g('start', 'Start the goal')}<//>
         <${FoldButton} expanded=${editing} onClick=${() => setEditing(!editing)}>${g('change', 'Change before starting')}<//>
-        <${Action} control onClick=${onRedo}>${g('redo', 'Say it differently')}<//>
+        <${Action} control onClick=${onRedo}>${g('redo', 'Rephrase')}<//>
       <//>
     <//>`;
 }
@@ -114,7 +114,7 @@ export function MissingAgents({ goalId, missing, navigate }) {
       ${missing.map((m, i) => html`
         <${Card} key=${i} tone="framed" kicker=${g('missingKicker', 'A new agent')} name=${m.sentence}>
           ${m.why && html`<${Note} kind="quiet">${m.why}<//>`}
-          <${Actions}><${Loud} control onClick=${() => open(m)}>${g('makeAgent', 'Make this agent')}<//><//>
+          <${Actions}><${Loud} control onClick=${() => open(m)}>${g('makeAgent', 'Create agent')}<//><//>
         <//>`)}
       <${Actions}><${Action} control onClick=${() => navigate(`/v1/home?goal=${encodeURIComponent(goalId)}`)}>${g('openGoal', 'Open the goal →')}<//><//>
     <//>`;

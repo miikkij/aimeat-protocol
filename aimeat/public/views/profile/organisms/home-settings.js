@@ -139,7 +139,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
         ...(form.access_requests !== baseline.access_requests ? { access_requests: form.access_requests } : {}),
         ...(form.join_apps.join(' ') !== baseline.join_apps.join(' ') ? { join_apps: form.join_apps } : {}),
       });
-      if (result?.ok !== false) { showToast(t('organisms.updated') || 'Organism updated'); onChanged?.(); }
+      if (result?.ok !== false) { showToast(t('organisms.updated') || 'Shared place updated'); onChanged?.(); }
       else showToast(result?.error?.message || (t('organisms.updateError') || 'Failed to update'));
     } catch (err) {
       // A refusal that names fields shows each message under its field (js/field-errors.js).
@@ -190,15 +190,15 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
   const delStatsText = delStats
     ? (t('organisms.deleteOrganismStats') || 'Deletes {w} workspaces, {r} records and {d} documents. This cannot be undone.')
         .replace('{w}', String(delStats.ws)).replace('{r}', String(delStats.recs)).replace('{d}', String(delStats.docs))
-    : (t('organisms.deleteWarnGeneric') || 'Deletes the organism with all its workspaces and content. This cannot be undone.');
+    : (t('organisms.deleteWarnGeneric') || 'Deletes the shared place with all its workspaces and content. This cannot be undone.');
   const doDelete = () => {
     confirm(`${(t('organisms.confirmDeleteName') || 'Delete “{name}”?').replace('{name}', org.name || org.id)} ${delStatsText}`, async () => {
       try {
         await orgService.deleteOrganism(org.id);
-        showToast(t('organisms.deleted') || 'Organism deleted');
+        showToast(t('organisms.deleted') || 'Shared place deleted');
         onDeleted();
       } catch (err) { swallowed('home-settings', err); showToast(t('organisms.deleteError') || 'Failed to delete'); }
-    }, { danger: true, title: t('organisms.deleteOrganismTitle') || 'Delete this organism' });
+    }, { danger: true, title: t('organisms.deleteOrganismTitle') || 'Delete this shared place' });
   };
   // Archive / unarchive the whole organism: read-only and hidden from AI materials, cascades to
   // its workspaces, fully reversible. Unlike delete, nothing is destroyed.
@@ -212,7 +212,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
         try {
           if (archived) await orgService.archiveContent(org.id, { level: 'organism' });
           else await orgService.unarchiveContent(org.id, { level: 'organism' });
-          showToast(archived ? (t('organisms.organismArchived') || 'Organism archived') : (t('organisms.organismUnarchived') || 'Organism restored'));
+          showToast(archived ? (t('organisms.organismArchived') || 'Shared place archived') : (t('organisms.organismUnarchived') || 'Shared place restored'));
           onChanged?.();
         } catch (e) { showToast((e && e.message) || 'Failed'); }
       },
@@ -243,7 +243,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
     ['og-set-ai', '05', t('organisms.agentPolicyTitle')],
     ['og-set-danger', '06', label('setDanger', 'Archive and delete')],
   ].map(([id, num, words], i) => ({ section: id, href: '#' + id, mark: num, label: words, on: i === 0, key: id }));
-  const back = { back: true, label: label('backToOrganism', 'Back to the organism'), onClick: leave, key: 'back' };
+  const back = { back: true, label: label('backToOrganism', 'Back to the shared place'), onClick: leave, key: 'back' };
   const rail = {
     title: settingsWord,
     groups: canEdit
@@ -289,19 +289,19 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
           <${Choice} label=${label('setAccessRequests', 'Access requests')} value=${form.access_requests} onChange=${(id) => setForm(f => ({ ...f, access_requests: id }))}
             help="organism.access_requests"
             options=${ACCESS_REQUESTS.map(id => ({ value: id, label: t(`organisms.accessRequests.${id}`) || id }))} />
-          <${TagInput} label=${label('setJoinApps', 'Apps that may add members')} tags=${form.join_apps}
+          <${TagInput} label=${label('setJoinApps', 'Apps allowed to add members')} tags=${form.join_apps}
             onChange=${(tags) => setForm(f => ({ ...f, join_apps: tags }))} placeholder=${t('organisms.joinAppsPlaceholder') || 'owner/app.html'} />
-          <${Note} kind="meta">${t('organisms.joinAppsHint') || 'Each app here can add a signed-in person to this organism when the person asks in the app and has allowed it. Joining still follows the setting above. No other app can.'}<//>
+          <${Note} kind="meta">${t('organisms.joinAppsHint') || 'Each app here can add a signed-in person to this shared place, and take them out again, when the person asks in the app and has allowed it. Joining still follows the setting above. No other app can add anyone.'}<//>
           <//>
         <//>
 
         <${Section} id="og-set-vis" num="03" title=${label('setVisibility', 'Visibility')}>
           <${Fields} cols=${2}>
-            <${Choice} label=${label('setOrganismVis', 'Organism')} value=${form.visibility} onChange=${(id) => setForm(f => ({ ...f, visibility: id }))}
+            <${Choice} label=${label('setOrganismVis', 'Shared place')} value=${form.visibility} onChange=${(id) => setForm(f => ({ ...f, visibility: id }))}
               hint=${visHint && !visHint.startsWith('organisms.') ? visHint : undefined}
               options=${VIS.map(id => ({ value: id, label: t(`organisms.vis${id[0].toUpperCase()}${id.slice(1)}`) || id }))} />
             <${Choice} label=${label('memberVisLabel', 'Member list')} value=${form.member_visibility} onChange=${(id) => setForm(f => ({ ...f, member_visibility: id }))}
-              hint=${t('organisms.memberVisHint') || 'Who can see who belongs here. Hides the member list only; content authorship stays visible.'}
+              hint=${t('organisms.memberVisHint') || 'Sets who can see the shared place\'s member list. Hides the list only: content authorship (comments, records, activity) stays visible, and the creator and the admins are always shown.'}
               options=${MEMBER_VIS.map(id => ({ value: id, label: t(`organisms.memberVis.${id}`) || id }))} />
           <//>
           <${Space} above="large">
@@ -328,7 +328,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
         <${Section} id="og-set-danger" num="06" title=${label('setDanger', 'Archive and delete')}>
           <${SettingBox} label=${label('reversible', 'Reversible')}>
             <${SettingRow}>
-              <span><b>${org.archived ? (t('organisms.unarchiveOrganismTitle') || 'Unarchive this organism') : (t('organisms.archiveOrganismTitle') || 'Archive this organism')}.</b> ${org.archived
+              <span><b>${org.archived ? (t('organisms.unarchiveOrganismTitle') || 'Unarchive this shared place') : (t('organisms.archiveOrganismTitle') || 'Archive this shared place')}.</b> ${org.archived
                 ? (t('organisms.unarchiveOrganismSub') || 'Make it active again. Workspaces archived together with it are restored.')
                 : (t('organisms.archiveOrganismSub') || 'Make it read-only and hide it (and its workspaces) from AI operations. Nothing is deleted.')}</span>
               <${Action} small onClick=${() => doArchive(!org.archived)}>${org.archived ? (t('organisms.unarchive') || 'Unarchive') : (t('organisms.archive') || 'Archive')}<//>
@@ -337,12 +337,12 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
           ${isCreator ? html`
             <${SettingBox} irreversible label=${label('irreversible', 'Cannot be undone')}>
               <${SettingRow}>
-                <span><b>${t('organisms.deleteOrganismTitle') || 'Delete this organism'}.</b> ${delStatsText}</span>
+                <span><b>${t('organisms.deleteOrganismTitle') || 'Delete this shared place'}.</b> ${delStatsText}</span>
                 <${Action} small tone="danger" expanded=${delOpen} onClick=${() => { setDelOpen(o => !o); setDelName(''); }}>${t('organisms.deleteDots') || 'Delete…'}<//>
               <//>
               ${delOpen ? html`
                 <${SettingConfirm}>
-                  <${TextField} label=${(t('organisms.confirmTypeName') || 'Type the organism’s name to confirm') + ': ' + (org.name || '')}
+                  <${TextField} label=${(t('organisms.confirmTypeName') || 'Type the shared place\'s name to confirm') + ': ' + (org.name || '')}
                     value=${delName} onInput=${setDelName} placeholder=${org.name || ''} />
                   <${Loud} control danger disabled=${delName.trim() !== (org.name || '').trim()} onClick=${doDelete}>${t('organisms.delete') || 'Delete'}<//>
                 <//>` : null}

@@ -968,6 +968,7 @@
       "/views/profile/organisms/members.js": "/views/profile/organisms/members.js",
       "/views/profile/organisms/invite-panel.js": "/views/profile/organisms/invite-panel.js",
       "/js/services/contacts.js": "/js/services/contacts.js",
+      "/js/services/seeded-text.js": "/js/services/seeded-text.js",
       "/js/services/notifications.js": "/js/services/notifications.js",
       "/js/services/email.js": "/js/services/email.js",
       "/js/services/companies.js": "/js/services/companies.js",
@@ -1269,6 +1270,15 @@
 
     const html = htm.bind(h);
 
+    // The failure texts are in the shell itself: a page that could not load may have no locale file
+    // either, and t() then answers the key.
+    const FAILURE_WORDS = {
+      en: { view: 'Failed to load page', network: 'Network error', retry: 'Retry', boot: 'AIMEAT did not start', unknown: 'Unknown error', reload: 'Reload' },
+      fi: { view: 'Sivun lataus epäonnistui', network: 'Verkkovirhe', retry: 'Yritä uudelleen', boot: 'AIMEAT ei käynnistynyt', unknown: 'Tuntematon virhe', reload: 'Lataa uudelleen' },
+      es: { view: 'No se pudo cargar la página', network: 'Error de red', retry: 'Reintentar', boot: 'AIMEAT no se inició', unknown: 'Error desconocido', reload: 'Recargar' },
+    };
+    const failureWords = () => FAILURE_WORDS[getLocale()] || FAILURE_WORDS.en;
+
     // ── Notification cold-open deep link ──
     // A push-notification click can open '/v1/profile?tab=messages#inbox/<conversationId>' (or
     // the bell's '#<tab>[/<rest>]' hash form) in a fresh window. Prime the landing page's
@@ -1309,7 +1319,7 @@
           return html`
             <div style="text-align:center; padding:3rem 1.5rem; color:var(--text-dim,#888);">
               <h2 style="color:var(--text-bright,#fff); margin-bottom:0.5rem;">${t('common.somethingWentWrong')}</h2>
-              <p style="margin-bottom:1rem; font-size:0.9rem;">${this.state.error?.message || 'Unknown error'}</p>
+              <p style="margin-bottom:1rem; font-size:0.9rem;">${this.state.error?.message || failureWords().unknown}</p>
               <button class="btn-primary" onClick=${retry} style="animation:none;">${t('common.retry')}</button>
             </div>
           `;
@@ -1763,9 +1773,9 @@
         <main class="page-content" id="main-content" tabindex="-1">
           ${viewError
             ? html`<div style="text-align:center; padding:3rem 1.5rem; color:var(--text-dim,#888);">
-                <h2 style="color:var(--text-bright,#fff); margin-bottom:0.5rem;">Failed to load page</h2>
-                <p style="margin-bottom:1rem; font-size:0.9rem;">${viewError.message || 'Network error'}</p>
-                <button class="btn-primary" onClick=${retryView} style="animation:none;">Retry</button>
+                <h2 style="color:var(--text-bright,#fff); margin-bottom:0.5rem;">${failureWords().view}</h2>
+                <p style="margin-bottom:1rem; font-size:0.9rem;">${viewError.message || failureWords().network}</p>
+                <button class="btn-primary" onClick=${retryView} style="animation:none;">${failureWords().retry}</button>
               </div>`
             : View
               ? html`<${ErrorBoundary} onRetry=${retryView}><${View} navigate=${navigate} locale=${locale} /></${ErrorBoundary}>`
@@ -2532,11 +2542,11 @@
       const wrap = document.createElement('div');
       wrap.style.cssText = 'text-align:center;padding:3rem;color:#6B7280;font-family:DM Sans,system-ui';
       const h = document.createElement('h2');
-      h.textContent = 'AIMEAT failed to start';
+      h.textContent = failureWords().boot;
       const p = document.createElement('p');
-      p.textContent = err.message || 'Unknown error';
+      p.textContent = err.message || failureWords().unknown;
       const btn = document.createElement('button');
-      btn.textContent = 'Reload';
+      btn.textContent = failureWords().reload;
       btn.style.cssText = 'margin-top:1rem;padding:0.6rem 1.5rem;background:linear-gradient(135deg,#E8564A,#FF6B6B);color:#fff;border:none;border-radius:10px;cursor:pointer;font-weight:700';
       btn.onclick = () => location.reload();
       wrap.appendChild(h);

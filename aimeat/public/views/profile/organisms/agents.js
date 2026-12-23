@@ -130,8 +130,8 @@ export function OrgAgentsPanel({ org, ghii, canManage, showToast, onChanged }) {
     <${Split}>
       <${Row} align="start" justify="between" gap="medium">
         <${HeadDesc}>${org.agentAccess === 'listed'
-          ? (t('organisms.agentsDescListed') || "This organism admits only the agents listed here. Each one acts with its owner's member rights. The members' other agents cannot read or write here.")
-          : (t('organisms.agentsDesc') || 'An attached agent works in this organism with its owner’s member rights — it shows up in workspace participants and activity.')}<//>
+          ? (t('organisms.agentsDescListed') || "This shared place admits only the agents listed here. Each one acts with its owner's member rights. The members' other agents cannot read or write here.")
+          : (t('organisms.agentsDesc') || 'An attached agent works in this shared place with its owner\'s member rights. It shows up in workspace participants and activity.')}<//>
         <${Loud} control expanded=${showAttach} onClick=${() => setShowAttach(s => !s)}>${'+ '}${t('organisms.attachAgent') || 'Attach agent'}<//>
       <//>
 

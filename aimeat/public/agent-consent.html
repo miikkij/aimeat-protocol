@@ -8,6 +8,7 @@
     the shared scope model and the shared consent vocabulary, so its presets and sentences can never
     diverge from the SPA's AgentConsent panel again.
   @version-history
+    2026-12-23 — The browser tab's title is in the page's language (agentConsentPage.title).
     2026-12-02 — "Full, without payments" is offered beside the other levels, as on the MCP consent page
         and the SPA's panel; this page's preselection is unchanged.
     2026-11-04 — The page signs nobody in, and reads the session from the refresh cookie as
@@ -52,7 +53,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agent Authorization — AIMEAT</title>
+  <title>Agent Authorization · AIMEAT</title>
   <!-- No-flash theme boot: same storage key as spa.html and oauth-consent.html, so the choice
        carries between them. Plain inline JS (NOT a module — modules defer and reintroduce the
        flash). Unset key = follow the OS preference, as spa.html does (Jouni, 2026-10-22,
@@ -201,6 +202,7 @@
     // a bare key is agentConsentPage.*; a dotted key (consent.*, profile.*) passes through.
     await loadTranslations();
     const t = (key, vars) => translate(key.includes('.') ? key : 'agentConsentPage.' + key, vars);
+    document.title = `${t('title')} · AIMEAT`;
 
     // ── Theme switch: both options visible, the active one marked, stored in the same
     // 'aimeat-theme' key the SPA reads, via the SPA's own controller module. ──

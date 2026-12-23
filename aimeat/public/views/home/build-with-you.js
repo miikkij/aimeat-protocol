@@ -103,7 +103,7 @@ const STATE_WORDS = {
   building: ['home.buildWithYou.state.building', 'Being built'],
   invited: ['home.buildWithYou.state.invited', 'Invitation sent'],
   done: ['home.buildWithYou.state.done', 'Ready'],
-  declined: ['home.buildWithYou.state.declined', 'Not taken on'],
+  declined: ['home.buildWithYou.state.declined', 'Not accepted'],
 };
 
 function title() {
@@ -213,7 +213,7 @@ function QueueStatus({ request }) {
       ${request.note && html`<${NamedRow} label=${tr('home.buildWithYou.noteLabel', 'Message from the builders')}>${request.note}<//>`}
       <${SpecRows} spec=${request.spec} />
       <${Actions}>
-        <${Action} small soft href="/v1/home?trail=1">${tr('home.buildWithYou.trailLink', 'Everything done in your AIMEAT')} →<//>
+        <${Action} small soft href="/v1/home?trail=1">${tr('home.buildWithYou.trailLink', 'Activity log')} →<//>
       <//>
     <//>`;
 }
@@ -244,17 +244,17 @@ function InvitedGuide({ request, queueOrigin }) {
         <${IndexStep}>
           ${fill(tr('home.buildWithYou.follow', 'Follow the work on {host}.'), { host })}
           ${/* A short label: the organism's name is in the lead above, and as a link it ran past a phone's edge. */''}
-          ${orgHref && html`<${Actions}><${Action} small href=${orgHref} newTab>${fill(tr('home.buildWithYou.followButton', 'Open it on {host}'), { host })} →<//><//>`}
+          ${orgHref && html`<${Actions}><${Action} small href=${orgHref} newTab>${fill(tr('home.buildWithYou.followButton', 'Open on {host}'), { host })} →<//><//>`}
         <//>
         <${IndexStep}>
           ${fill(tr('home.buildWithYou.connectThere', 'Connect your AI to {host} too, the same way as here: open Connect your AI on {host}, pick your AI and follow the steps on the page. At the end you approve the connection.'), { host })}
-          ${connectHref && html`<${Actions}><${Action} small href=${connectHref} newTab>${tr('home.buildWithYou.connectThereButton', 'Connect your AI there')} →<//><//>`}
+          ${connectHref && html`<${Actions}><${Action} small href=${connectHref} newTab>${tr('home.buildWithYou.connectThereButton', 'Connect your AI')} →<//><//>`}
         <//>
       <//>
       ${request.note && html`<${NamedRow} label=${tr('home.buildWithYou.noteLabel', 'Message from the builders')}>${request.note}<//>`}
       <${SpecRows} spec=${request.spec} />
       <${Actions}>
-        <${Action} small soft href="/v1/home?trail=1">${tr('home.buildWithYou.trailLink', 'Everything done in your AIMEAT')} →<//>
+        <${Action} small soft href="/v1/home?trail=1">${tr('home.buildWithYou.trailLink', 'Activity log')} →<//>
       <//>
     <//>`;
 }
@@ -266,8 +266,8 @@ function Finished() {
       <${Note} kind="lead">${tr('home.buildWithYou.doneTitle', 'Your agent is ready and working.')}<//>
       <${BandNote}>${tr('home.buildWithYou.continue', 'From here you can carry on alone with your own AI. Claude Code, Codex and a Grok bot can all connect to your AIMEAT and keep developing what was built.')}<//>
       <${Actions}>
-        <${Action} small href="/v1/help#outside">${tr('home.buildWithYou.continueLink', 'How to connect them')} →<//>
-        <${Action} small soft href="/v1/home?trail=1">${tr('home.buildWithYou.trailLink', 'Everything done in your AIMEAT')} →<//>
+        <${Action} small href="/v1/help#outside">${tr('home.buildWithYou.continueLink', 'Connection guide')} →<//>
+        <${Action} small soft href="/v1/home?trail=1">${tr('home.buildWithYou.trailLink', 'Activity log')} →<//>
       <//>
     <//>`;
 }

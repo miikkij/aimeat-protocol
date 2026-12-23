@@ -68,8 +68,8 @@ export function ManualGoalForm({ statement, agents, navigate }) {
   return html`
     <${Fields}>
       <${Choice} label=${g('modeLabel', 'How the work is shared')} value=${mode} onChange=${setMode} boxed cols=${3} dot name="goal-mode" options=${[
-        { value: 'single', label: g('modeSingle', 'One agent takes the whole goal'), hint: g('modeSingleHint', 'Best for a capable agent. It may give the next work to another agent.') },
-        { value: 'coordinator', label: g('modeCoordinator', 'A coordinator leads'), hint: g('modeCoordinatorHint', 'An agent plans, assigns work, makes subgoals and asks you.') },
+        { value: 'single', label: g('modeSingle', 'One agent'), hint: g('modeSingleHint', 'Best for a capable agent. It may give the next job to another agent.') },
+        { value: 'coordinator', label: g('modeCoordinator', 'Coordinator'), hint: g('modeCoordinatorHint', 'An agent plans, assigns work, makes subgoals and asks you.') },
         { value: 'plan', label: g('modePlan', 'A fixed plan'), hint: g('modePlanHint', 'For narrow tool agents: your own AI writes the steps.') },
       ]} />
       ${mode === 'coordinator' && html`
@@ -78,7 +78,7 @@ export function ManualGoalForm({ statement, agents, navigate }) {
       ${mode === 'plan' && html`<${Note} kind="quiet">${g('planNote', 'Write the goal here, then ask your own AI to write its steps (the prompt below).')}<//>`}
 
       <${Choice} label=${g('whoLabel', 'Who may take part')} value=${who} onChange=${setWho} options=${[
-        ['any', g('whoAny', 'Any of my agents')], ['skills', g('whoSkills', 'Agents that know…')], ['named', g('whoNamed', 'These agents')],
+        ['any', g('whoAny', 'Any of my agents')], ['skills', g('whoSkills', 'Agents by skill')], ['named', g('whoNamed', 'Selected agents')],
       ]} />
       ${who === 'skills' && html`<${TextField} label=${g('skills', 'Skills, separated by commas')} value=${skills} onInput=${setSkills}
         placeholder=${g('skillsPh', 'research, writing')} help="concept.open_work" />`}

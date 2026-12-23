@@ -146,7 +146,7 @@ export function SetupGuide({ poster = false, asideInstall = false, facts = false
   const [toolId, setToolId] = useState(rememberedTool);
   const [allTools, setAllTools] = useState(false);
   const pick = (id) => { setToolId(id); rememberTool(id); };
-  if (!tools) return html`<p class="setup-guide-note">${tr('setup.loadingTools', 'Reading the setup instructions from this server…')}</p>`;
+  if (!tools) return html`<p class="setup-guide-note">${tr('setup.loadingTools', 'Loading setup instructions…')}</p>`;
   if (!tools.length) return html`<p class="setup-guide-note">${tr('setup.toolsFailed', 'Could not read the setup instructions just now. The Connect your AI page has the same steps.')}</p>`;
   const tool = pickTool(tools, toolId);
   const cmd = tool.mcp.command || null;
@@ -229,7 +229,7 @@ export function InstructionsDialog({ open, onClose }) {
       title=${tr('setup.instrTitle', 'AI chat instructions')}>
       <p class="setup-guide-lead">${tr('setup.instrLead', 'Paste this into your AI’s instructions and every conversation starts already knowing your structure. You stop re-explaining it, the AI stops guessing where things go, your agents write into the same places so they can build on each other’s work, and the same context stops being re-sent as tokens in every chat.')}</p>
 
-      ${orgs === null ? html`<p class="setup-guide-note">${tr('setup.loadingOrgs', 'Reading your shared places…')}</p>`
+      ${orgs === null ? html`<p class="setup-guide-note">${tr('setup.loadingOrgs', 'Loading your shared places…')}</p>`
         : orgs.length === 0 ? html`<p class="setup-guide-note">${tr('setup.noOrgs', 'You have no organism yet, and the block is generated from one. Create it first: the Hello MCP step on the MCP tab has a ready prompt for it.')}</p>`
         : html`
           ${orgs.length > 1 ? html`
@@ -241,7 +241,7 @@ export function InstructionsDialog({ open, onClose }) {
 
       ${tool ? html`
         <div class="setup-guide-where">
-          <div class="setup-guide-where-head">${tr('setup.whereTitle', 'Where it goes in your tool')}</div>
+          <div class="setup-guide-where-head">${tr('setup.whereTitle', 'Location in your tool')}</div>
           <${ToolPicker} tools=${tools} value=${tool.id} onPick=${pick} poster />
           <p class="setup-guide-where-path">${tool.instructions.where}</p>
           ${tool.instructions.docs ? html`

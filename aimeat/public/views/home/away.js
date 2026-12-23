@@ -114,7 +114,7 @@ export function AwayCard() {
   }
   return html`
     <${Timeline} title=${title} band=${true}
-      more=${rows.length > ROWS ? { href: '/v1/home?history=1', text: tr('home.away.more', 'See everything that has happened') } : null}>
+      more=${rows.length > ROWS ? { href: '/v1/home?history=1', text: tr('home.away.more', 'Show all activity') } : null}>
       ${rows.slice(0, ROWS).map((r, i) => html`
         <${TimelineRow} key=${i} category=${r.category} href=${r.href} text=${r.text} when=${ago(r.at, { horizonDays: Infinity })} />`)}
     <//>`;

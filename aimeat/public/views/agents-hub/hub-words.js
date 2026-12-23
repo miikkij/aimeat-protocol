@@ -47,17 +47,17 @@ export function signInWords(credential) {
   const again = w('signin.again', 'Connect it again the same way you connected it the first time: from the computer it works on, or from your own AI.');
   if (s === 'ok') {
     return credential.kind === 'key-and-card'
-      ? { text: w('signin.okKey', 'In order: it signs itself in with its own key'), tone: 'fine', todo: null }
-      : { text: w('signin.okDays', 'In order for about {n} more days').replace('{n}', String(credential.days_left ?? 0)), tone: 'fine', todo: null };
+      ? { text: w('signin.okKey', 'OK: the agent signs in with its own key'), tone: 'fine', todo: null }
+      : { text: w('signin.okDays', 'Valid for about {n} more days').replace('{n}', String(credential.days_left ?? 0)), tone: 'fine', todo: null };
   }
   if (s === 'expiring') {
-    const when = credential.days_left === 0 ? w('signin.today', 'Its sign-in ends today.')
-      : w('signin.inDays', 'Its sign-in ends in about {n} days.').replace('{n}', String(credential.days_left));
+    const when = credential.days_left === 0 ? w('signin.today', 'The sign-in ends today.')
+      : w('signin.inDays', 'The sign-in ends in about {n} days.').replace('{n}', String(credential.days_left));
     return { text: when, tone: 'attention', todo: w('signin.expiringTodo', 'It cannot renew it itself. Before it ends:') + ' ' + again };
   }
-  if (s === 'dead') return { text: w('signin.dead', 'It cannot sign in any more: its sign-in has ended.'), tone: 'danger', todo: again };
-  if (s === 'never') return { text: w('signin.never', 'It has not connected yet.'), tone: null, todo: w('signin.neverTodo', 'Its computer or your own AI takes it into use when you connect it.') };
-  return { text: w('signin.unreadable', 'Its card cannot be read.'), tone: 'danger', todo: w('signin.unreadableTodo', 'Ask the people who run this AIMEAT for help.') };
+  if (s === 'dead') return { text: w('signin.dead', 'The sign-in has ended.'), tone: 'danger', todo: again };
+  if (s === 'never') return { text: w('signin.never', 'Not connected yet.'), tone: null, todo: w('signin.neverTodo', 'The agent comes into use when you connect it from its computer or from your own AI.') };
+  return { text: w('signin.unreadable', 'The agent\'s card cannot be read.'), tone: 'danger', todo: w('signin.unreadableTodo', 'Ask the people who run this AIMEAT for help.') };
 }
 
 /** The route segments a trail line names in the person's language; any other segment is shown as it is. */
@@ -86,9 +86,9 @@ export function trailLine(e) {
 export function taskWord(status) {
   if (status === 'done') return w('task.done', 'Done');
   if (status === 'failed') return w('task.failed', 'Failed');
-  if (status === 'declined') return w('task.declined', 'Declined by the agent');
+  if (status === 'declined') return w('task.declined', 'Declined');
   if (status === 'active') return w('task.active', 'Working');
-  if (status === 'stalled') return w('task.stalled', 'Cannot go on');
+  if (status === 'stalled') return w('task.stalled', 'Stalled');
   if (status === 'draft' || status === 'paused' || status === 'revision_requested') return w('task.yours', 'Waits for you');
   return w('task.queued', 'Queued');
 }
@@ -123,12 +123,12 @@ export function whereLine(item) {
   if (isTalkAi(item)) {
     const app = typeof item.client === 'string' ? item.client : '';
     return app
-      ? w('where.aiIn', 'You talk to it in {app}').replace('{app}', app)
-      : w('where.ai', 'You talk to it in its own program');
+      ? w('where.aiIn', 'Used in {app}').replace('{app}', app)
+      : w('where.ai', 'Used in its own program');
   }
   if (item.connector) return machineName(item.connector);
-  if (item.webhook && item.webhook.state !== 'off') return w('where.webhook', 'Gets its work at {host}').replace('{host}', item.webhook.host);
-  if (item.used_by_app) return w('where.app', 'An app uses it');
+  if (item.webhook && item.webhook.state !== 'off') return w('where.webhook', 'Webhook: {host}').replace('{host}', item.webhook.host);
+  if (item.used_by_app) return w('where.app', 'Used by an app');
   return w('where.none', 'No computer yet');
 }
 

@@ -34,9 +34,9 @@ export function MobileNudge({ onDismiss }) {
     return html`
         <div class="poster-aside poster-aside--suggestion poster-nudge" role="note">
             <span class="poster-nudge-text">
-                <strong>${tr('chat.nudgeMobileTitle', 'Put this on your phone')}</strong>
+                <strong>${tr('chat.nudgeMobileTitle', 'Install AIMEAT on your phone.')}</strong>
                 ${' '}
-                ${tr('chat.nudgeMobileBody', 'It installs as an app, and with notifications on I can tell you when something finishes instead of you coming back to check.')}
+                ${tr('chat.nudgeMobileBody', 'AIMEAT installs as an app. With notifications on, you get a notification when something finishes.')}
             </span>
             <button type="button" class="poster-action poster-action--text poster-nudge-dismiss" onClick=${onDismiss}>
                 ${tr('chat.nudgeDismiss', 'Not now')}

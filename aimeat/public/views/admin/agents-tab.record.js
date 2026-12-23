@@ -15,6 +15,7 @@
  *   - Trust — the score and the breakdown behind it
  *
  * @version-history
+ *   v2.1.1 — 2026-12-23 — A basic agent's own description is shown in the page's language (js/services/seeded-text.js).
  *   v2.1.0 — 2026-10-19 — An agent that has its own avatar shows it beside its GAII under the record's
  *     title (AgentAvatar); an agent without one keeps the heading as it was.
  *   v2.0.0 — 2026-09-27 — Library components only: the List's Panel with its title and close door,
@@ -27,6 +28,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { basicAgentText } from '/js/services/seeded-text.js';
 import { Panel } from '/components/List.js';
 import { Action, Loud } from '/components/Action.js';
 import { Mark, Marks, Label } from '/components/Mark.js';
@@ -115,7 +117,7 @@ export default function AgentRecord({ agent, detail, loading, now, onClose, onOw
 
       <${Beside} narrow side=${html`<${Trust} agent=${agent} detail=${detail} loading=${loading} />`}>
         ${detail?.description
-    ? html`<${Note} kind="lead">${detail.description}<//>`
+    ? html`<${Note} kind="lead">${basicAgentText(agent.gaii.split('#')[0], detail.description)}<//>`
     : html`<${Note} kind="quiet">${loading ? A('reading') : A('noDescription')}<//>`}
         <${Facts} rows=${[
     { key: 'whose', k: A('fWhose'), v: agent.owner, sub: A('fWhoseWhy'),

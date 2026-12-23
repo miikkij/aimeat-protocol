@@ -176,7 +176,7 @@ export function Hero2({ navigate, picture = true }) {
       <${Steps2} />
       <div class="ld-sh-action ld-v2-action">
         <${WishBox2} navigate=${navigate} />
-        <p class="ld-sh-lead">${tr('landing2.wishLead', 'Or type what you want and press GO. New here? You get an account on the way, and nothing you typed is lost.')}</p>
+        <p class="ld-sh-lead">${tr('landing2.wishLead', 'Or type what you want and press GO. New here? You create an account in the same step, and nothing you typed is lost.')}</p>
         <div class="ld-v2-doors">
           <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('landing2.getOwn', 'Get your own AIMEAT →')} />
         </div>
@@ -281,7 +281,7 @@ export function TenSeconds({ navigate }) {
           <div class="ld-v2-dots" aria-hidden="true">
             ${Array.from({ length: total }, (_, i) => html`<span class=${`ld-v2-dot ${i === idx ? 'is-on' : ''} ${i >= FRAMES.length ? 'ld-v2-dot--end' : ''}`} key=${i}></span>`)}
           </div>
-          <button type="button" class="btn-outline ld-v2-replay" onClick=${replay}>${tr('landing2.tenReplay', 'Play it again')}</button>
+          <button type="button" class="btn-outline ld-v2-replay" onClick=${replay}>${tr('landing2.tenReplay', 'Play again')}</button>
         </div>`}
       <p class="ld-v2-ten-after">
         ${tr('landing2.tenAfter', 'Nothing new to learn. You keep talking to the AI you already use, and it gets these capabilities here.')}
@@ -309,7 +309,7 @@ export function LinuxLine() {
            app was built but nothing on this site linked to it. The link is for the visitor's own
            platform and carries no version; /js/desktop-download.js decides, and sends a phone or
            an unknown platform to the release page, where every file is listed. -->
-      <a class="showroom-door" href=${desktopDownloadUrl()}>${tr('landing.heroGetApp', 'Put it on your computer →')}</a>
+      <a class="showroom-door" href=${desktopDownloadUrl()}>${tr('landing.heroGetApp', 'Install on your computer →')}</a>
     </section>`;
 }
 

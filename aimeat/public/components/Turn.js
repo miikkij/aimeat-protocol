@@ -101,7 +101,7 @@ export function Turn({ turn: saved, id }) {
             </div>
             <div class="poster-time poster-turn-meta">
                 <span>${timeShort(turn.at)}</span>
-                ${turn.model ? html`<span class="poster-turn-model" title=${tr('chat.modelTitle', 'The model that answered this turn')}>${turn.model}</span>` : ''}
+                ${turn.model ? html`<span class="poster-turn-model" title=${tr('chat.modelTitle', 'AI model of this answer')}>${turn.model}</span>` : ''}
                 <!-- The RAW markdown, which is what pastes usefully into an editor or another chat.
                      Same control and same behaviour as the message bubbles in the inbox. -->
                 ${turn.text ? html`<${CopyButton} text=${String(turn.text)} className="poster-action poster-action--text poster-turn-copy"

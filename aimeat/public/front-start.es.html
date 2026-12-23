@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<!--
+  @file front-start.es.html
+  @description The Spanish front page (es-419, tú): the hero with rotating slogans and a chat demo,
+    what you get, four apps that run on aimeat.io, who it is for, governance, and the two paths (try
+    it free, or an AIMEAT of your own from the store). The siblings are front-start.html (English)
+    and front-start.fi.html (Finnish). Same skeleton, same /front-start.css and /front-start.js.
+    Served at / when AIMEAT_FRONT_PAGE=start, and reachable at /front-start.es.html either way.
+  @version-history
+    v1.0.0 - 2026-12-23 - Initial: the front page composed in Spanish.
+-->
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIMEAT · La IA se encarga de las tareas, tú marcas el rumbo</title>
+  <meta name="description" content="AIMEAT reúne la memoria, los agentes y las aprobaciones en un solo lugar. La IA hace el trabajo y sugiere el siguiente paso, y tú decides. Pruébalo gratis o consigue tu propio AIMEAT." />
+  <link rel="stylesheet" href="/lib/aimeat-fonts.css">
+  <link rel="stylesheet" href="/front-start.css">
+  <script type="module" src="/front-start.js"></script>
+  <!-- The node's sign-in dialog, which "Iniciar sesión" opens on this page. -->
+  <script src="/v1/libs/aimeat-auth.js" defer></script>
+  <!-- WebMCP: the node-level tools for in-browser agents and readiness scanners (spa.html has the same line). -->
+  <script src="/v1/libs/aimeat-webmcp.js?expose=node" defer></script>
+<link rel="stylesheet" href="/css/skip-link.css">
+</head>
+<body>
+<a class="skip-link" href="#slogan">Ir al contenido</a>
+
+  <header class="nav">
+    <div class="wrap">
+      <a class="logo" href="/"><span role="img" aria-label="AIMEAT, portada">AIME<span class="heart">&#9829;</span><span class="brand-at">AT</span></span></a>
+      <nav aria-label="Menú principal">
+        <a href="#obtienes">Qué obtienes</a>
+        <a href="#aplicaciones">Aplicaciones</a>
+        <a href="#para-quien">Para quién</a>
+        <a href="#control">Control</a>
+        <a href="#empezar">Precios</a>
+      </nav>
+      <a class="lang fs-lang" href="/front-start.html" lang="en" hreflang="en">EN</a>
+      <a class="lang fs-lang" href="/front-start.fi.html" lang="fi" hreflang="fi">FI</a>
+      <a class="btn sec sm" id="fs-enter" href="/v1/portal">Iniciar sesión</a>
+      <a class="btn pri sm" href="https://store.aimeat.io/?lang=es">Tu propio AIMEAT</a>
+    </div>
+  </header>
+<main>
+
+  <div class="hero" id="top">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow-live">Demo gratis · código abierto</p>
+        <div class="slogan-rot" aria-live="polite">
+          <h1 id="slogan" tabindex="-1" data-skip-target>La IA se encarga de las tareas. <span>Tú marcas el rumbo.</span></h1>
+        </div>
+        <div class="slogan-dots" id="slogan-dots" aria-hidden="true"></div>
+        <p class="lead">La memoria, los agentes y las aprobaciones en un solo lugar. La IA hace el trabajo y sugiere el siguiente paso. Tú decides.</p>
+        <p class="lead it"><b>TI y dirección:</b> los permisos, el registro, el Reglamento de IA de la UE y el RGPD en un solo lugar.</p>
+        <div class="ctas">
+          <a class="btn pri" href="https://store.aimeat.io/?lang=es">Consigue tu propio AIMEAT</a>
+          <a class="btn sec" href="/v1/connect-your-ai">Pruébalo gratis</a>
+        </div>
+        <ul class="badges"><li>Prueba sin tarjeta</li><li>Tus datos siguen siendo tuyos</li><li>Código abierto</li></ul>
+      </div>
+      <div class="chat" aria-label="Ejemplo: así avanza el trabajo en el chat">
+        <div class="top"><span class="dot"></span>Tu IA · AIMEAT</div>
+        <div class="chips" id="chips" role="group" aria-label="Elige un ejemplo">
+          <button type="button" data-s="0" aria-pressed="true">CADENCE</button>
+          <button type="button" data-s="1" aria-pressed="false">Agente</button>
+          <button type="button" data-s="2" aria-pressed="false">Aprobación</button>
+        </div>
+        <div class="stage" id="stage" aria-live="polite">
+          <div class="msg me show">Revisa mis contactos. ¿A quién debería contactar esta semana, y por qué? Ayúdame a precisar la meta.</div>
+        </div>
+        <button type="button" class="replay" id="replay">Ver otra vez</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="alt reveal" id="obtienes">
+    <div class="wrap">
+      <p class="eyebrow">Qué obtienes hoy</p>
+      <h2>Memoria, agentes e historial en un solo lugar.</h2>
+      <p class="sub">Una memoria compartida, agentes que esperan tu aprobación y un historial que resiste una auditoría.</p>
+      <div class="g3">
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></div>
+          <h3>Memoria compartida</h3>
+          <p>Metas, contactos, decisiones e instrucciones, guardados una sola vez. El chat, los agentes y el equipo usan la misma memoria, así que no hay que explicar nada dos veces.</p>
+          <div class="ex">“Recuerda la meta del próximo trimestre y a quién no se llama sin mi permiso.”</div>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/></svg></div>
+          <h3>Agentes y aprobación</h3>
+          <p>Un agente sugiere el siguiente paso, escribe un borrador o hace una cadena de tareas. Nada sale hasta que tú lo apruebas.</p>
+          <div class="ex">“Sugiere cinco contactos para esta semana. No envíes nada.”</div>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></div>
+          <h3>Un historial para la auditoría</h3>
+          <p>Quién, qué, cuándo y con qué modelo. Lo que hizo la IA lleva su etiqueta. Respondes al directorio y a TI sin un proyecto aparte.</p>
+          <div class="ex">“Muestra todo lo que salió esta semana.” → se abre el registro.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal" id="aplicaciones">
+    <div class="wrap">
+      <p class="eyebrow">Hecho con AIMEAT</p>
+      <h2>Aplicaciones que ya funcionan.</h2>
+      <p class="sub">Estas aplicaciones funcionan ahora en aimeat.io. Abre una y pruébala.</p>
+      <div class="g4">
+        <a class="card app" href="https://safereach.apps.aimeat.io/">
+          <img src="/front-start-media/safereach.jpg" width="640" height="360" alt="La vista de campaña de SAFEREACH y su cola de aprobación" loading="lazy">
+          <div class="t"><p class="who">Ventas · aprobación</p><h3>SAFEREACH</h3><p>La IA escribe el borrador de un mensaje B2B. Una persona con nombre lo aprueba y lo envía desde su propio correo.</p><span class="go">Abrir →</span></div>
+        </a>
+        <a class="card app" href="https://tosite.apps.aimeat.io/">
+          <img src="/front-start-media/tosite.jpg" width="640" height="360" alt="TOSITE lee un recibo fotografiado" loading="lazy">
+          <div class="t"><p class="who">Finanzas</p><h3>TOSITE</h3><p>Toma una foto del recibo. El modelo propone el asiento y tú lo revisas. Un resumen del IVA y los archivos para tu contador.</p><span class="go">Abrir →</span></div>
+        </a>
+        <a class="card app" href="https://soitinkaveri.apps.aimeat.io/">
+          <img src="/front-start-media/soitinkaveri.jpg" width="640" height="360" alt="El historial de práctica de Soitinkaveri" loading="lazy">
+          <div class="t"><p class="who">Pasatiempo</p><h3>Soitinkaveri</h3><p>Practica un instrumento: ves la nota y la digitación, tocas con partitura y sigues tu propio progreso.</p><span class="go">Abrir →</span></div>
+        </a>
+        <a class="card app" href="https://tv-opas.apps.aimeat.io/">
+          <img src="/front-start-media/tv-opas.jpg" width="640" height="360" alt="La lista de TV-OPAS con lo que hay ahora" loading="lazy">
+          <div class="t"><p class="who">Medios</p><h3>TV-OPAS</h3><p>Los canales de TV abierta en una sola lista. Ves qué hay ahora y planeas lo que verás en la semana.</p><span class="go">Abrir →</span></div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt reveal" id="para-quien">
+    <div class="wrap">
+      <p class="eyebrow">Para quién</p>
+      <h2>Para quién está hecho AIMEAT.</h2>
+      <p class="sub">Para ventas, que quiere saber el siguiente paso. Para un equipo con una memoria compartida. Para una dirección que quiere decidir.</p>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Para quién">
+        <button type="button" role="tab" id="tab-0" aria-controls="persona-0" aria-selected="true">Ventas y gerencia</button>
+        <button type="button" role="tab" id="tab-1" aria-controls="persona-1" aria-selected="false" tabindex="-1">Equipo y operaciones</button>
+        <button type="button" role="tab" id="tab-2" aria-controls="persona-2" aria-selected="false" tabindex="-1">TI y dirección</button>
+      </div>
+      <div class="persona" id="persona-0" role="tabpanel" aria-labelledby="tab-0">
+        <div>
+          <h3>CADENCE: sabes a quién llamar, y por qué.</h3>
+          <p>CADENCE guarda los contactos, las empresas, los negocios y las tareas en un solo lugar. La IA sugiere el siguiente paso y da el motivo. Tú decides.</p>
+          <ul><li>El siguiente paso, sugerido y sin enviar</li><li>Un motivo para cada sugerencia</li><li>Las metas y la memoria en un solo lugar</li></ul>
+        </div>
+        <div class="say"><div class="q">El próximo trimestre se renuevan contratos. ¿A quién contacto esta semana? Dame los motivos.</div><div class="a">Cinco sugerencias con sus motivos. Los borradores esperan en SAFEREACH. ¿Apruebas los dos primeros?</div></div>
+      </div>
+      <div class="persona" id="persona-1" role="tabpanel" aria-labelledby="tab-1" hidden>
+        <div>
+          <h3>Agentes, una memoria y un espacio de trabajo compartidos.</h3>
+          <p>El equipo usa la misma memoria y el mismo espacio de trabajo. Un agente hace una cadena de tareas, pero solo sale lo que ustedes aprueban. Todos ven cómo se usa la IA.</p>
+          <ul><li>Memoria y espacio de trabajo compartidos</li><li>El trabajo de los agentes pasa por una cola de aprobación</li><li>El mismo historial para todos: quién hizo qué</li></ul>
+        </div>
+        <div class="say"><div class="q">Inicia un agente: prepara las renovaciones de contrato y sugiere horarios de reunión. No envíes nada.</div><div class="a">Hay 3 resúmenes y 2 horarios en la cola. El equipo ve lo mismo. Esperan tu aprobación.</div></div>
+      </div>
+      <div class="persona" id="persona-2" role="tabpanel" aria-labelledby="tab-2" hidden>
+        <div>
+          <h3>Todas las pruebas con IA en un solo lugar.</h3>
+          <p>El personal ya usa IA. AIMEAT hace visible ese uso: los permisos, el registro, las etiquetas de IA, y la exportación y eliminación de datos según el RGPD.</p>
+          <ul><li>Quién usa qué, y con qué modelo</li><li>Aprobación antes de que algo salga</li><li>Tu propio servidor: los datos no van a otro lugar</li></ul>
+        </div>
+        <div class="say"><div class="q">Muestra qué equipos usaron IA con datos de clientes este mes.</div><div class="a">3 equipos y 41 eventos. Todos están en el registro, y 2 esperan aprobación.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal" id="control">
+    <div class="wrap gov">
+      <div>
+        <p class="eyebrow">Control</p>
+        <h2>Usa la IA, bajo control.</h2>
+        <p class="sub">Las pruebas con IA del personal en un solo lugar. Los permisos, el registro y la exportación de datos ya están listos, sin un proyecto aparte.</p>
+        <div class="log" role="img" aria-label="Ejemplo de un registro de eventos">
+          <div class="h"># Historial · hoy</div>
+          08:12  María · TOSITE · registró un recibo · modelo etiquetado<br>
+          08:30  Agente · Cotización #41 · borrador · espera aprobación<br>
+          08:31  Javier · aprobó · motivo registrado<br>
+          09:02  TI · exportación (RGPD) · 1 persona · lista
+        </div>
+        <ul class="eu"><li>Reglamento de IA de la UE</li><li>RGPD</li><li>Tus propios datos</li><li>Libertad para cambiar de proveedor</li></ul>
+      </div>
+      <div class="govlist">
+        <div class="govitem"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg></div><div><b>La parte de la IA lleva etiqueta</b><span>Cada aplicación y cada resultado dicen qué hizo la IA y cómo.</span></div></div>
+        <div class="govitem"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div><div><b>Un registro de todo</b><span>Quién, qué, cuándo y con qué modelo. Lo ves tú, sin tener que preguntarle al proveedor.</span></div></div>
+        <div class="govitem"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg></div><div><b>Permisos y tus propias claves</b><span>Tú decides qué puede leer y hacer cada IA y cada agente. Aprobación antes de enviar.</span></div></div>
+        <div class="govitem"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></div><div><b>Tus datos siguen siendo tuyos</b><span>Tu propio AIMEAT en tu servidor, o en uno nuestro. Los datos no se quedan en la plataforma de otros.</span></div></div>
+        <div class="govitem"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></div><div><b>Exportar y eliminar datos</b><span>Los datos de una persona se exportan o se eliminan con una sola solicitud, según el RGPD.</span></div></div>
+        <p class="research">Contexto para la dirección: <a href="https://www.mckinsey.com/capabilities/business-building/our-insights/beyond-productivity-how-ai-creates-value-in-private-equity" rel="noopener">McKinsey: cómo la IA crea valor (en inglés)</a> · <a href="/v1/transparency">Informe de transparencia</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt reveal" id="empezar">
+    <div class="wrap">
+      <p class="eyebrow">Dos caminos</p>
+      <h2>Empieza por probarlo. Hazlo tuyo cuando quieras.</h2>
+      <p class="sub">Los dos funcionan igual. La diferencia es de quién es el servidor donde están los datos.</p>
+      <div class="paths">
+        <div class="path">
+          <p class="tag">1 · Pruébalo</p>
+          <h3>Prueba gratis</h3>
+          <p>Conecta tu propia IA y crea tu primera herramienta hoy.</p>
+          <ul><li>Sin tarjeta</li><li>Listo en un par de minutos</li><li>Un servidor de prueba compartido</li></ul>
+          <a class="btn sec" href="/v1/connect-your-ai">Pruébalo gratis</a>
+        </div>
+        <div class="path b">
+          <p class="tag">2 · Hazlo tuyo</p>
+          <h3>Tu propio AIMEAT</h3>
+          <p class="price">Solo: 29 € al mes</p>
+          <p>Un servidor propio, para ti o para tu empresa: tus datos, tus usuarios, tu control.</p>
+          <ul><li>Todos tus datos bajo tu control</li><li>Usuarios, permisos y registro</li><li>Ayuda para la puesta en marcha</li></ul>
+          <a class="btn pri" href="https://store.aimeat.io/?lang=es">Ver precios y pedir →</a>
+        </div>
+      </div>
+      <p class="dev">¿Desarrollas software? Instálalo por tu cuenta: <a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">el código abierto en GitHub</a> · <a href="/v1/connect-your-ai">conecta una IA (MCP)</a></p>
+    </div>
+  </section>
+
+  </main>
+<footer class="f">
+    <div class="wrap">
+      <div><b>AIMEAT</b> · la IA que tú controlas</div>
+      <nav aria-label="Menú del pie de página"><a href="/v1/privacy">Privacidad</a><a href="/v1/terms">Términos</a><a href="/v1/transparency">Transparencia</a><a href="/v1/everything">Todas las funciones</a><a href="/v1/changelog">Registro de cambios</a><a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">GitHub</a><a class="fs-lang" href="/front-start.html" lang="en" hreflang="en">In English</a><a class="fs-lang" href="/front-start.fi.html" lang="fi" hreflang="fi">Suomeksi</a></nav>
+      <p class="demo-note">aimeat.io es un servidor público de prueba. No guardes datos sensibles ahí. Tu propio AIMEAT mantiene los datos contigo. Una IA escribió el borrador del texto de esta página, y una persona lo aprobó.</p>
+    </div>
+  </footer>
+
+</body>
+</html>

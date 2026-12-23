@@ -20,6 +20,8 @@
  *     (notebook.settings). The forgiving read is for drawing; a save reads with the strict one or
  *     refuses (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.7.1 — 2026-12-23 — The names and texts a new place, workspace and document space get are in the
+ *     page's language; the space's namespace stays `pages`.
  *   v1.7.0 — 2026-12-06 — A new workspace is provisioned by the server under the organism (POST
  *     /v1/organisms/:id/workspaces with its manifest and readme): it was written under the person's own
  *     account, registry entry included, so their erasure would have removed it.
@@ -52,8 +54,11 @@ import {
 } from '/js/services/organisms.js';
 import { handleOf } from '/js/services/messages-ai-prompts.js';
 import { swallowed } from '/js/swallowed.js';
+import { tOr } from '/js/i18n.js';
 
 const DOC_SPACE = 'pages';
+const notebookName = () => tOr('profile.notebook.title', 'Notebook');
+const createdFromNotebook = () => tOr('profile.notebook.createdFrom', 'Created from the notebook');
 
 function rid(prefix) {
   const r = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
@@ -196,11 +201,11 @@ export async function saveNotebookSettings(settings) {
 
 /** A document-space objectType for a memory-backed workspace. */
 function docSpaceObjectType() {
-  return { name: 'Pages', namespace: DOC_SPACE, schemaRef: 'schema:document@1', mode: 'document', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true };
+  return { name: tOr('profile.notebook.pagesSpace', 'Pages'), namespace: DOC_SPACE, schemaRef: 'schema:document@1', mode: 'document', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true };
 }
 
 function newWorkspaceManifest(orgId, name) {
-  return { manifestVersion: '1.0', id: orgId, name: name || 'Notebook', kind: 'project', status: 'active', objectTypes: [docSpaceObjectType()] };
+  return { manifestVersion: '1.0', id: orgId, name: name || notebookName(), kind: 'project', status: 'active', objectTypes: [docSpaceObjectType()] };
 }
 
 /** Read a workspace's manifest through the workspace read (the copy that counts, for any member who
@@ -233,8 +238,8 @@ export async function materializeDocument(plan) {
   // 1. Organism — create if needed.
   if (!organismId) {
     const resp = await createOrganism({
-      name: (plan.organismName || 'Notebook').trim(),
-      description: 'Created from the notebook',
+      name: (plan.organismName || notebookName()).trim(),
+      description: createdFromNotebook(),
       type: 'project',
       join_policy: 'approval_required',
       visibility: 'private',
@@ -250,7 +255,7 @@ export async function materializeDocument(plan) {
   if (!workspaceId) {
     const manifest = newWorkspaceManifest(organismId, plan.workspaceName);
     const made = await apiPost(`/v1/organisms/${encodeURIComponent(organismId)}/workspaces`,
-      { name: manifest.name, manifest, readme: `# ${manifest.name}\n\nCreated from the notebook.` });
+      { name: manifest.name, manifest, readme: `# ${manifest.name}\n\n${createdFromNotebook()}.` });
     workspaceId = made?.data?.ws;
     if (!workspaceId) throw new Error(made?.error?.message || 'Could not create the workspace');
     space = DOC_SPACE;

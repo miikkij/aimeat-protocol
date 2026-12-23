@@ -10,6 +10,7 @@
  *   config side by side with the words that take you to their pages.
  * @structure OverviewTab({ data, switchPage }) — status section · numeral strip · economy + config
  * @version-history
+ *   v3.1.1 -- 2026-12-23 -- The status word is in the reader's language, and a crossed limit is written in the reader's language, not as ">= 2 (danger)".
  *   v3.1.0 -- 2026-12-02 -- The burn-mint row is left out where the node says it is not applicable.
  *   v3.0.0 -- 2026-09-27 -- Library components only: the status is the Verdict with the Readings
  *     beside it, the strip the FigureStrip whose figures are doors, the sections Section, the
@@ -71,7 +72,14 @@ export default function OverviewTab(props) {
 
   // One row per health metric: what it is called, a sentence about what it measures and what
   // follows, its zone, and the value with the crossed threshold when it is over the line.
-  const thresholdOf = (metric) => w.find(x => x.metric === metric)?.threshold || null;
+  // The server writes a threshold as ">= 2 (danger)"; the page says it with the reader's words and numbers.
+  const thresholdOf = (metric) => {
+    const raw = w.find(x => x.metric === metric)?.threshold || null;
+    const m = raw && /^(>=|<=) ([\d.]+) \((danger|watch)\)$/.exec(raw);
+    if (!m) return raw;
+    const zone = t(m[3] === 'danger' ? 'dashboard.badgeDanger' : 'dashboard.badgeWatch').toLowerCase();
+    return t('dashboard.ovLimit', { limit: `${m[1] === '>=' ? '≥' : '≤'} ${num(Number(m[2]))}`, zone });
+  };
   const metricRow = (metric, labelKey, whyKey, obj) => ({
     key: metric,
     name: t('dashboard.' + labelKey),
@@ -80,6 +88,8 @@ export default function OverviewTab(props) {
     value: `${obj.value}${thresholdOf(metric) ? ' · ' + thresholdOf(metric) : ''}`,
   });
 
+  const STATUS_WORD = { healthy: 'dashboard.badgeHealthy', watch: 'dashboard.badgeWatch', danger: 'dashboard.badgeDanger' };
+  const statusWord = STATUS_WORD[h_.status] ? t(STATUS_WORD[h_.status]) : h_.status;
   const alertLine = w.length === 0 ? t('dashboard.ovAlertsNone')
     : w.length === 1 ? t('dashboard.ovAlertsOne')
       : t('dashboard.ovAlertsMany', { n: w.length });
@@ -90,7 +100,7 @@ export default function OverviewTab(props) {
 
   return html`
     <${Section} num="01" title=${t('dashboard.nodeHealth')} doors=${door('economy', t('dashboard.ovToEconomy'))}>
-      <${Verdict} word=${h_.status} tone=${STATUS_TONE[h_.status]} line=${alertLine}
+      <${Verdict} word=${statusWord} tone=${STATUS_TONE[h_.status]} line=${alertLine}
         stamp=${`${t('dashboard.uptime')}: ${fmtUp(d.uptime_seconds)} · ${t('dashboard.storage')}: ${d.storage_type}`}>
         <${Readings} rows=${[
           // Left out where there is no morsel economy to measure (nothing minted, or a store place).

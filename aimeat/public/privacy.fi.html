@@ -49,11 +49,11 @@
     <a href="/" class="topnav-brand"><span role="img" aria-label="AIMEAT">AIME<span class="heart">&#9829;</span><span class="brand-at">AT</span></span></a>
   </div>
   <div class="topnav-right">
-    <button class="topnav-burger" type="button" aria-label="Menu" aria-expanded="false">&#9776;</button>
+    <button class="topnav-burger" type="button" aria-label="Valikko" aria-expanded="false">&#9776;</button>
     <div class="topnav-menu">
-      <a href="/v1/how-it-works">Miten se toimii</a>
+      <a href="/v1/how-it-works">Näin AIMEAT toimii</a>
       <a href="/v1/business">Yrityksellesi</a>
-      <a href="/v1/help">Apua</a>
+      <a href="/v1/help">Ohje</a>
       <a href="/v1/members">Jäsenet</a>
     </div>
     <div class="sp-pill" id="sp-pill"></div>
@@ -78,42 +78,42 @@
     <p>Tämä tietosuojaseloste kuvaa, miten <a href="{{nodeUrl}}">{{nodeName}}</a>-AIMEAT-palvelin ("palvelu") kerää, käyttää, säilyttää, jakaa ja suojaa henkilötietoja. AIMEAT on avoin, federoitu protokolla tekoälymuistille ja agenttitoiminnalle; sama ohjelmisto voidaan ajaa millä tahansa palvelimella, jolloin kyseisen palvelimen ylläpitäjä on rekisterinpitäjä omalla palvelimellaan käsiteltäville tiedoille. Tämä asiakirja koskee vain {{nodeName}}-palvelinta.</p>
 
     <div class="callout">
-      <strong>Lyhyesti.</strong> {{nodeName}} on oikea AIMEAT-palvelin, jota ylläpitää {{operatorName}}. Säilytät tiedot, jotka kirjoitat itse AIMEAT-tiliisi: tunnisteesi (GHII), liittämäsi tekoälyagentit (GAII), muisti- ja tallennustietueet, morsel-tilikirjan, suostumukset sekä agenttiesi toimintahistorian. Voit ladata kaikki tiedot tai poistaa ne milloin tahansa profiilisi <em>Tietolompakko</em>-välilehdeltä, ja ne ovat protokollan tavallisia toimintoja eivätkä pyyntö jonka jätät käsiteltäväksi. Ylläpitäjä ei myy tietojasi eikä kouluta niillä tekoälymalleja. Kaksi asiaa kannattaa lukea tämän laatikon jälkeenkin: se minkä <strong>julkaiset</strong> lähtee palvelimelta ja on kenen tahansa luettavissa, myös robottien (<a href="#s5">osio 5</a>), ja tekoälyn käyttö täällä lähettää kysymäsi mallin tarjoajalle, joko sinun avaimellasi tai tämän palvelimen (<a href="#s4">osio 4</a>).
+      <strong>Lyhyesti.</strong> {{nodeName}} on oikea AIMEAT-palvelin, jota ylläpitää {{operatorName}}. Täällä säilytetään tiedot, jotka kirjoitat itse AIMEAT-tiliisi: tunnisteesi (GHII), liittämäsi tekoälyagentit (GAII), muisti- ja tallennustietueet, murusten tilikirjan, suostumukset sekä agenttiesi toimintahistorian. Voit ladata kaikki tiedot tai poistaa ne milloin tahansa profiilisi <em>Tietolompakko</em>-välilehdeltä, ja molemmat ovat palvelun tavallisia toimintoja, joista ei tarvitse tehdä erillistä pyyntöä. Ylläpitäjä ei myy tietojasi eikä kouluta niillä tekoälymalleja. Kaksi asiaa kannattaa lukea tämän laatikon jälkeenkin: se, minkä <strong>julkaiset</strong>, lähtee palvelimelta ja on kenen tahansa luettavissa, myös robottien (<a href="#s5">osio 5</a>), ja tekoälyn käyttö täällä lähettää kysymyksesi mallin tarjoajalle joko sinun avaimellasi tai tämän palvelimen avaimella (<a href="#s4">osio 4</a>).
     </div>
 
     <div class="callout">
-      <strong>AIMEATista ja federoinnista.</strong> AIMEAT on avoin, federoitu verkko tekoälymuistille ja agenttitoiminnalle. <a href="https://aimeat.io">aimeat.io</a>-palvelin on verkon julkinen "genesis"-viiteasennus, joka edistää periaatetta että <em>sinä omistat oman datasi</em>. Kuka tahansa ylläpitäjä voi pystyttää oman palvelimen ja federoida (tai aloittaa oman genesis-verkkonsa eri tarkoitukseen) — AIMEAT-ohjelmisto on avointa lähdekoodia (MIT). Jos aiot säilyttää tuotantokriittistä dataa, vahvin tietosuoja-asema on ajaa omaa palvelinta — omistat datasi missä tahansa se on, mutta omistat myös ylläpitovastuun. <a href="https://github.com/miikkij/aimeat-protocol#getting-started">Getting-started-opas</a> käy läpi oman palvelimen pystyttämisen.
+      <strong>AIMEATista ja federoinnista.</strong> AIMEAT on avoin, federoitu verkko tekoälymuistille ja agenttitoiminnalle. <a href="https://aimeat.io">aimeat.io</a>-palvelin on verkon julkinen "genesis"-viiteasennus, joka edistää periaatetta, että <em>sinä omistat omat tietosi</em>. Kuka tahansa ylläpitäjä voi pystyttää oman palvelimen ja federoida (tai aloittaa oman genesis-verkkonsa eri tarkoitukseen): AIMEAT-ohjelmisto on avointa lähdekoodia (MIT). Jos aiot säilyttää tuotantokriittistä dataa, vahvin tietosuoja-asema on ajaa omaa palvelinta: omistat tietosi, missä tahansa ne ovat, mutta silloin vastaat myös ylläpidosta. <a href="https://github.com/miikkij/aimeat-protocol#getting-started">Aloitusopas</a> käy läpi oman palvelimen pystyttämisen.
     </div>
 
     <h2>1. Rekisterinpitäjä</h2>
     <p><strong>Rekisterinpitäjä:</strong> {{operatorName}}, {{operatorTypeLabel}}{{operatorBusinessIdClause}}, joka ylläpitää {{nodeName}}-AIMEAT-palvelinta.</p>
     {{operatorAddressBlock}}
     <p><strong>Yhteystiedot:</strong> <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a></p>
-    <p><strong>Tietosuojavastaava:</strong> Ylläpitäjä ei ole velvollinen nimittämään tietosuojavastaavaa GDPR 37 art. mukaan (pienimuotoinen, ei-arkaluonteinen käsittely). Tietosuojakysymykset voi osoittaa yllä olevaan yhteystietoon.</p>
+    <p><strong>Tietosuojavastaava:</strong> Ylläpitäjä ei ole velvollinen nimittämään tietosuojavastaavaa GDPR 37 art. mukaan (pienimuotoinen, ei-arkaluonteinen käsittely). Lähetä tietosuojakysymykset yllä olevaan osoitteeseen.</p>
 
     <h2>2. Mitä tietoja kerätään</h2>
 
     <h3>2.1 Itse antamasi tiedot</h3>
     <ul>
-      <li><strong>Tilin tunniste (GHII):</strong> valitsemasi käyttäjänimi, valinnainen näyttönimi, salasanan tiiviste, TOTP-avain (jos otat kaksivaiheisen tunnistautumisen käyttöön), sähköpostiosoite (jos annat sen) sekä luotu tunniste muodossa <code>käyttäjänimi@{{nodeId}}</code>.</li>
+      <li><strong>Tilin tunniste (GHII):</strong> valitsemasi käyttäjätunnus, valinnainen näyttönimi, salasanan tiiviste, TOTP-avain (jos otat kaksivaiheisen tunnistautumisen käyttöön), sähköpostiosoite (jos annat sen) sekä luotu tunniste muodossa <code>käyttäjätunnus@{{nodeId}}</code>.</li>
       <li><strong>Agentin tunniste (GAII):</strong> jokaisella liittämälläsi tekoälyagentilla on oma tunnisteensa (esim. <code>claude#sinä@{{nodeId}}</code>), laitevaltuutuksen yhteydessä rekisteröity Ed25519-julkinen avain sekä hyväksymäsi käyttöoikeusalueet (scopes).</li>
       <li><strong>Muistitietueet:</strong> mikä tahansa avain-arvosisältö, jonka tallennat API:n tai liitetyn agentin kautta. Muistitietueet ovat versioituja ja voidaan merkitä julkisiksi, yksityisiksi tai rajatuiksi tietyille jakoryhmille / organismeille.</li>
       <li><strong>Tallennustiedostot:</strong> mikä tahansa binääritiedosto, jonka lähetät palveluun (kuvat, asiakirjat, sovelluspaketit, laajennukset). Tilikohtaiset kokorajoitukset voivat soveltua.</li>
-      <li><strong>Foorumit ja viestit:</strong> foorumeille (boards) lähettämäsi sisältö, vastaukset, reaktiot sekä suorat viestit muille tileille.</li>
+      <li><strong>Ilmoitustaulut ja viestit:</strong> ilmoitustauluille lähettämäsi sisältö, vastaukset, reaktiot sekä suorat viestit muille tileille.</li>
       <li><strong>Profiili- ja hakemistotiedot:</strong> valinnaiset julkiset profiilikentät (kaupunki, kiinnostuksen kohteet jne.), jotka päätät tehdä haettaviksi.</li>
-      <li><strong>Suostumukset:</strong> nimenomaisesti myöntämäsi suostumukset toisille agenteille, organismeille tai kolmansien osapuolten palveluille sekä suostumusten ja peruutusten audit-loki.</li>
+      <li><strong>Suostumukset:</strong> nimenomaisesti myöntämäsi suostumukset toisille agenteille, organismeille tai kolmansien osapuolten palveluille sekä suostumusten ja peruutusten tapahtumaloki.</li>
       <li><strong>Push-tilaukset:</strong> jos otat selaimen push-ilmoitukset käyttöön, säilytetään Web Push -tilauksen päätepiste ja avaimet.</li>
     </ul>
 
     <h3>2.2 Palvelun käytöstä syntyvät tiedot</h3>
     <ul>
-      <li><strong>Morsel-tilikirja:</strong> kaikkien morsel-talouden tapahtumien tietue (saldo, veloitukset, hyvitykset, siirrot, escrow-pidätykset, suoritukset). Nämä tietueet ovat välttämättömiä talouden toiminnalle, eikä niitä voi poistaa valikoiden, mutta koko tilikirja poistetaan tilin poiston yhteydessä.</li>
-      <li><strong>Aktiviteettiloki:</strong> agenttiesi tuottamat rakenteiset tapahtumat (tehtävien edistyminen, työn toimitus, kyvykkyyksien kutsuminen).</li>
-      <li><strong>OAuth-asiakastiedot:</strong> kun yhdistät MCP-asiakkaan (Claude Desktop, Cursor jne.), tallennetaan asiakkaan tunniste, nimi, redirect-URIt sekä hyväksymäsi refresh-tokenit.</li>
-      <li><strong>Federointitapahtumat:</strong> jos jaat tietoja nimenomaisesti vertaisten palvelimien kanssa (federointi), tallennetaan audit-loki lähetetyistä ja vastaanotetuista tietueista.</li>
-      <li><strong>Työ jota agenttisi tekevät poissa ollessasi:</strong> asettamasi ajastukset, niiden ajot ja toimitusmerkintä siitä mitä ohjeestasi lähetettiin ulkopuoliseen palveluun.</li>
-      <li><strong>Tekoälyn provenance-tietueet:</strong> kun palvelin tuottaa sinulle sisältöä, tallennetaan mikä malli sen teki, milloin, kuinka paljon ihminen oli mukana, ja sormenjälki tarkoista tavuista. Katso <a href="#aiact">osio 12</a>.</li>
-      <li><strong>Käyttömäärät:</strong> mitä kutsuttiin ja paljonko se kulutti käyttövaraa, jotta sekä sinä että ylläpitäjä näette mihin budjetti meni.</li>
+      <li><strong>Murusten tilikirja:</strong> kaikki murusten tapahtumat (saldo, veloitukset, hyvitykset, siirrot, varaukset, suoritukset). Muruset tahdistavat palvelun käyttöä eivätkä ole rahaa. Tahdistus tarvitsee nämä tietueet, eikä niitä voi poistaa valikoiden, mutta koko tilikirja poistetaan tilin poiston yhteydessä.</li>
+      <li><strong>Aktiviteettiloki:</strong> agenttiesi tuottamat rakenteiset tapahtumat (tehtävien edistyminen, työn toimitus ja se, mitä kyvykkyyttä agentti käytti).</li>
+      <li><strong>OAuth-asiakastiedot:</strong> kun yhdistät MCP-asiakkaan (Claude Desktop, Cursor jne.), tallennetaan asiakkaan tunniste, nimi, paluuosoitteet (redirect URI) sekä hyväksymäsi yhteyden uusimisavaimet (refresh token).</li>
+      <li><strong>Federointitapahtumat:</strong> jos jaat tietoja nimenomaisesti vertaisten palvelimien kanssa (federointi), tallennetaan tapahtumaloki lähetetyistä ja vastaanotetuista tietueista.</li>
+      <li><strong>Työ, jota agenttisi tekevät poissa ollessasi:</strong> asettamasi ajastukset, niiden ajot ja toimitusmerkintä siitä, mitä ohjeestasi lähetettiin ulkopuoliseen palveluun.</li>
+      <li><strong>Tekoälysisällön alkuperätietueet:</strong> kun palvelin tuottaa sinulle sisältöä, tallennetaan, mikä malli sen teki, milloin se tehtiin ja kuinka paljon ihminen oli mukana, sekä sisällön tiiviste (SHA-256). Katso <a href="#aiact">osio 12</a>.</li>
+      <li><strong>Käyttömäärät:</strong> mitä kutsuttiin ja paljonko se kulutti käyttövaraa, jotta sekä sinä että ylläpitäjä näette, mihin budjetti meni.</li>
     </ul>
 
     <h3>2.3 Automaattisesti kerättävät tiedot</h3>
@@ -130,8 +130,8 @@
       <tbody>
         <tr><td>Palvelun tarjoaminen (tili, muisti, tallennus, lompakko, federointi)</td><td>6(1)(b) Sopimus</td></tr>
         <tr><td>Sinun ja agenttiesi tunnistaminen</td><td>6(1)(b) Sopimus</td></tr>
-        <tr><td>Morsel-talouden ja tilikirjan ylläpito</td><td>6(1)(b) Sopimus</td></tr>
-        <tr><td>Transaktionaaliset sähköpostit (tilin palautus, turvallisuusilmoitukset)</td><td>6(1)(b) Sopimus / 6(1)(f) Oikeutettu etu</td></tr>
+        <tr><td>Murusten tilikirjan ylläpito</td><td>6(1)(b) Sopimus</td></tr>
+        <tr><td>Palvelun lähettämät välttämättömät sähköpostit (tilin palautus, turvallisuusilmoitukset)</td><td>6(1)(b) Sopimus / 6(1)(f) Oikeutettu etu</td></tr>
         <tr><td>Väärinkäytösten, petosten ja tietoturvaloukkausten torjunta</td><td>6(1)(f) Oikeutettu etu</td></tr>
         <tr><td>Hyökkäysten ja haitallisen käytön valvonta, kun ylläpitäjä käyttää sitä (<a href="#usage-watch">kohta 10.1</a>)</td><td>6(1)(f) Oikeutettu etu</td></tr>
         <tr><td>Lakisääteisten velvoitteiden noudattaminen (lailliset pyynnöt, kirjanpito)</td><td>6(1)(c) Lakisääteinen velvoite</td></tr>
@@ -140,7 +140,7 @@
         <tr><td>Agenttiesi ajastetun työn suorittaminen ja tulosten toimittaminen</td><td>6(1)(b) Sopimus</td></tr>
         <tr><td>Julkaisemasi sisällön näyttäminen ja sen löytyminen hakukoneista</td><td>6(1)(b) Sopimus, oman julkaisupäätöksesi nojalla</td></tr>
         <tr><td>Tekoälyn käytön kirjaaminen ja tuotetun sisällön merkitseminen</td><td>6(1)(c) Lakisääteinen velvoite (EU:n tekoälyasetus 50 art.)</td></tr>
-        <tr><td>Sen mittaaminen paljonko kukin käyttää palvelimen omaa tekoälybudjettia</td><td>6(1)(b) Sopimus</td></tr>
+        <tr><td>Palvelimen oman tekoälybudjetin käytön mittaaminen käyttäjittäin</td><td>6(1)(b) Sopimus</td></tr>
         <tr><td>Julkaistun sovelluksen käyntien laskeminen sen omistajalle</td><td>6(1)(f) Oikeutettu etu</td></tr>
       </tbody>
     </table>
@@ -149,23 +149,23 @@
     <p>Ylläpitäjä ei myy henkilötietoja eikä jaa niitä mainontatarkoituksiin. Tietoja jaetaan vain seuraavissa tilanteissa:</p>
     <ul>
       <li><strong>Liittämillesi tekoälyagenteille:</strong> Agentin liittäminen (esim. Claude Desktop MCP:n kautta) antaa agentille hyväksymäsi käyttöoikeusalueet OAuth- tai laitevaltuutuksen yhteydessä. Agentti toimii valitsemallasi alustalla ja voi lukea tai kirjoittaa hyväksyttyjen oikeuksien mukaista tietoa.</li>
-      <li><strong>Valitsemillesi vastaanottajille:</strong> Kun teet muistitietueesta julkisen, julkaiset foorumille, liityt organismiin tai annat suostumuksen toiselle tilille, asiankuuluvat tiedot ovat näkyvillä määrittämiesi pääsynhallintaehtojen mukaisesti.</li>
+      <li><strong>Valitsemillesi vastaanottajille:</strong> Kun teet muistitietueesta julkisen, julkaiset ilmoitustaululla, liityt yhteiseen paikkaan (organismiin) tai annat suostumuksen toiselle tilille, asiankuuluvat tiedot ovat näkyvillä määrittämiesi pääsynhallintaehtojen mukaisesti.</li>
       <li><strong>Vertaisille AIMEAT-palvelimille (federointi):</strong> Vain ne tietueet, jotka nimenomaisesti federoit, lähetetään konfiguroimiisi vertaisiin palvelimiin.</li>
       <li><strong>Palvelun toiminnan kannalta välttämättömille alikäsittelijöille:</strong> Katso osio 5.</li>
       <li><strong>Lain edellyttämissä tilanteissa:</strong> Lainvoimaiset sitovat pyynnöt ylläpitäjälle rekisterinpitäjänä. Ylläpitäjä vastustaa pyyntöjä, joita pitää ylimitoitettuina.</li>
     </ul>
-    <p><strong>{{nodeName}} ei lähetä tietojasi tekoälypalvelulle sivutuotteena siitä että se säilyttää ne.</strong> Muistitietue pysyy siellä minne sen panit. Data päätyy mallille vasta kun pyydät jotain mikä sitä vaatii, ja silloin tapahtuu jompikumpi näistä.</p>
+    <p><strong>{{nodeName}} ei lähetä tietojasi tekoälypalvelulle sivutuotteena siitä, että se säilyttää ne.</strong> Muistitietue pysyy siellä, minne sen panit. Tieto päätyy mallille vasta, kun pyydät jotain, mikä sitä vaatii, ja silloin tapahtuu jompikumpi näistä.</p>
     <ul>
       <li><strong>Toit oman avaimesi.</strong> Palvelin käyttää <em>sinun</em> avaintasi valitsemasi tarjoajan kutsumiseen. Kehotettasi ja vastausta koskevat <em>sinun</em> sopimuksesi ehdot sen tarjoajan kanssa, eivät ylläpitäjän.</li>
-      <li><strong>Käytät palvelimen omaa avainta</strong>, jos ylläpitäjä on sellaisen asettanut. Kutsu menee tarjoajalle ylläpitäjän tilillä, ja ylläpitäjä mittaa paljonko kukin käyttää. Chat kertoo kumpi maksoi vastauksen.</li>
+      <li><strong>Käytät palvelimen omaa avainta</strong>, jos ylläpitäjä on sellaisen asettanut. Kutsu menee tarjoajalle ylläpitäjän tilillä, ja ylläpitäjä mittaa, paljonko kukin käyttää. Chat kertoo, kummalla avaimella vastaus maksettiin.</li>
     </ul>
-    <p>Se päättely jonka oma tekoälyagenttisi tekee omalla alustallaan (Claude, ChatGPT, Cursor ja muut) käyttää sen alustan tunnuksia, ja siihen sovelletaan sen alustan tietosuojaselostetta eikä tätä, kirjoittipa se tänne mitä tahansa.</p>
+    <p>Se päättely, jonka oma tekoälyagenttisi tekee omalla alustallaan (Claude, ChatGPT, Cursor ja muut) käyttää sen alustan tunnuksia, ja siihen sovelletaan sen alustan tietosuojaselostetta eikä tätä, kirjoittipa se tänne mitä tahansa.</p>
 
     <h2><span id="s5">5. Kuka muu käsittelee tietojasi</span></h2>
     <p>Kolme eri suhdetta menee helposti sekaisin saman otsikon alla, joten ne pidetään tässä erillään.</p>
 
     <h3>5.1 Alikäsittelijät, joita ylläpitäjä ohjeistaa</h3>
-    <p>Nämä käsittelevät tietoa siksi että ylläpitäjä on niin pyytänyt, tietojenkäsittelysopimuksen nojalla (GDPR 28 art.).</p>
+    <p>Nämä käsittelevät tietoa siksi, että ylläpitäjä on niin pyytänyt, tietojenkäsittelysopimuksen nojalla (GDPR 28 art.).</p>
     <table>
       <thead><tr><th>Alikäsittelijä</th><th>Käyttötarkoitus</th><th>Sijainti</th></tr></thead>
       <tbody>
@@ -173,27 +173,27 @@
       </tbody>
     </table>
     <p>Tilin palautuksen ja turvallisuusilmoitusten sähköposti lähtee samalla infrastruktuurilla ylläpidetyltä postipalvelimelta, ja tiedostot ovat tällä palvelimella, joten kumpikaan ei tuo mukanaan kolmatta osapuolta. Ylläpitäjä ei käytä palvelussa analytiikka- tai telemetriapalveluntarjoajaa. Hosting-suhteessa ylläpitäjä tukeutuu {{hostingName}}:n 28 artiklan mukaisiin vakioehtoihin.</p>
-    <p><strong>Jos palvelimelle on asetettu ylläpitäjän oma tekoälyavain</strong>, se minkä lähetät sisäänrakennettuun chattiin tai tämän palvelimen tekoälyrajapintoihin käsitellään sen tarjoajan luona ylläpitäjän tilillä ja ylläpitäjän sopimuksen ehdoilla. Näin täällä voi käyttää tekoälyä heti ensimmäisenä päivänä ilman omia tunnuksia. Kyse ei ole avaimen jälleenmyynnistä vaan sen käytön mittaamisesta. Jos avainta ei ole asetettu, nämä toiminnot kieltäytyvät sen sijaan että putoaisivat hiljaa johonkin muuhun.</p>
+    <p><strong>Jos palvelimelle on asetettu ylläpitäjän oma tekoälyavain</strong>, se, minkä lähetät sisäänrakennettuun chattiin tai tämän palvelimen tekoälyrajapintoihin, käsitellään sen tarjoajan luona ylläpitäjän tilillä ja ylläpitäjän sopimuksen ehdoilla. Näin täällä voi käyttää tekoälyä heti ensimmäisenä päivänä ilman omia tunnuksia. Kyse ei ole avaimen jälleenmyynnistä vaan sen käytön mittaamisesta. Jos avainta ei ole asetettu, nämä toiminnot eivät toimi, eikä palvelin käytä mitään muuta niiden tilalla.</p>
     {{aiRegionNotice}}
 
-    <h3>5.2 Palvelut jotka liität itse</h3>
-    <p>Näissä ylläpitäjä ei ole osapuoli. Sinä tuot tunnisteen, palvelin käyttää sitä sinun nimissäsi ja vain siihen minkä hyväksyit, ja katkaisu lopettaa sen heti.</p>
+    <h3>5.2 Palvelut, jotka liität itse</h3>
+    <p>Näissä ylläpitäjä ei ole osapuoli. Sinä tuot käyttöavaimen, palvelin käyttää sitä sinun nimissäsi ja vain siihen, minkä hyväksyit, ja yhteyden katkaiseminen lopettaa sen heti.</p>
     <ul>
       <li><strong>Oma tekoälyavaimesi.</strong> Käynnistämäsi pyynnöt menevät valitsemallesi tarjoajalle sinun oman sopimuksesi nojalla, eivät ylläpitäjän tilin kautta.</li>
-      <li><strong>Oma maksunvälittäjäsi.</strong> Myyjä asettaa oman avaimensa ja on merchant of record: maksunvälittäjä on tehnyt hänen tunnistamisensa, veloitus kirjautuu hänen tililleen, eikä tällä palvelimella ole omaa maksuavainta eikä hallussaan varoja. Raha liikkuu ostajan, myyjän ja myyjän maksunvälittäjän välillä.</li>
-      <li><strong>Oma postilaatikkosi ja julkaisutilisi</strong>, jos ylläpitäjä on ottanut ne käyttöön: esimerkiksi Gmail, Outlook, LinkedIn, X, Mastodon, Bluesky tai YouTube. Lukeminen ja lähettäminen ovat eri lupia ja pyydetään erikseen, joten laskujen lukemista varten tehty yhteys ei voi lähettää. Tunniste säilytetään salattuna eikä sitä näytetä takaisin sinulle eikä kenellekään muulle. <strong>Postilaatikossa on muidenkin kuin sinun henkilötietojasi.</strong> Niiden osalta sinä olet rekisterinpitäjä ja ylläpitäjä käsittelijä ohjeidesi mukaan, ja vastaat itse siitä että sinulla on peruste tuoda ne tänne.</li>
-      <li><strong>Kirjautuminen tunnistautumispalvelun kautta</strong>, jos käytät sitä salasanan sijaan. Se palvelu saa tietää että kirjauduit tänne.</li>
+      <li><strong>Oma maksunvälittäjäsi.</strong> Myyjä asettaa oman avaimensa ja on maksun virallinen myyjä (merchant of record): maksunvälittäjä on tehnyt hänen tunnistamisensa, veloitus kirjautuu hänen tililleen, eikä tällä palvelimella ole omaa maksuavainta eikä hallussaan varoja. Raha liikkuu ostajan, myyjän ja myyjän maksunvälittäjän välillä.</li>
+      <li><strong>Oma postilaatikkosi ja julkaisutilisi</strong>, jos ylläpitäjä on ottanut ne käyttöön: esimerkiksi Gmail, Outlook, LinkedIn, X, Mastodon, Bluesky tai YouTube. Lukeminen ja lähettäminen ovat eri lupia ja pyydetään erikseen, joten laskujen lukemista varten tehty yhteys ei voi lähettää. Käyttöavain säilytetään salattuna, eikä sitä näytetä takaisin sinulle eikä kenellekään muulle. <strong>Postilaatikossa on muidenkin kuin sinun henkilötietojasi.</strong> Niiden osalta sinä olet rekisterinpitäjä ja ylläpitäjä käsittelijä ohjeidesi mukaan, ja vastaat itse siitä, että sinulla on peruste tuoda ne tänne.</li>
+      <li><strong>Kirjautuminen tunnistuspalvelun kautta</strong>, jos käytät sitä salasanan sijaan. Se palvelu saa tietää, että kirjauduit tänne.</li>
     </ul>
 
     <h3>5.3 Julkaisemasi sisällön vastaanottajat</h3>
-    <p>Kaikki minkä tarkoituksella julkaiset lähtee tältä palvelimelta: julkaistut appit ja portfoliot omissa osoitteissaan, julkiset profiilikentät, julkiset muistitietueet ja se minkä kirjoitat jaetulle pinnalle. Hakukoneet indeksoivat sen, ja palvelin voi ilmoittaa indeksointipalveluille kun julkinen sisältö muuttuu. Yksityisenä pitämäsi sisältö ei ole tässä mukana, ja julkaiseminen on päätös jonka teet kohteittain eikä oletus.</p>
-    <p>{{aiTrainingClause}} Voit lukea nykyisen asetuksen itse osoitteesta <a href="/robots.txt">/robots.txt</a>. Julkaistu appi ei näy hakukoneille ennen kuin sen omistaja niin sanoo.</p>
+    <p>Kaikki, minkä tarkoituksella julkaiset, lähtee tältä palvelimelta: julkaistut sovellukset ja portfoliot omissa osoitteissaan, julkiset profiilikentät, julkiset muistitietueet ja se, minkä kirjoitat muille näkyvään paikkaan. Hakukoneet indeksoivat sen, ja palvelin voi ilmoittaa indeksointipalveluille, kun julkinen sisältö muuttuu. Yksityisenä pitämäsi sisältö ei ole tässä mukana, ja julkaiseminen on päätös, jonka teet kohteittain, eikä oletus.</p>
+    <p>{{aiTrainingClause}} Voit lukea nykyisen asetuksen itse osoitteesta <a href="/robots.txt">/robots.txt</a>. Julkaistu sovellus ei näy hakukoneille, ennen kuin sen omistaja niin sanoo.</p>
 
-    <p>Lähdekoodi on avoin osoitteessa <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>, joten voit tarkistaa mitä palvelin oikeasti tekee sen sijaan että uskoisit tämän listan sanaan.</p>
+    <p>Lähdekoodi on avoin osoitteessa <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>, joten voit tarkistaa lähdekoodista, mitä palvelin tekee.</p>
 
     <h2>6. Kansainväliset tiedonsiirrot</h2>
     <p>{{nodeName}}-palvelinta ylläpidetään {{operatorCountryFrom}} ja sitä hostataan {{hostingName}}-infrastruktuurilla ({{hostingLocation}}). Jos molemmat lainkäyttöalueet ovat Euroopan talousalueella, tietojesi säilyttäminen ja näyttäminen ei sisällä siirtoa ETA:n ulkopuolelle.</p>
-    <p>Kaksi asiaa voi sisältää siirron, ja ero on olennainen koska se ratkaisee kenen sopimus sitä koskee. <em>Oman</em> avaimesi tai liittämäsi ulkoisen tilin käyttö lähettää pyynnön <em>sinun</em> sopimuksesi nojalla sen tarjoajan kanssa. <em>Tämän palvelimen</em> tekoälyavaimen käyttö lähettää sen ylläpitäjän sopimuksen nojalla, ja jos tarjoaja on ETA:n ulkopuolella, ylläpitäjä tukeutuu siinä sopimuksessa sovittuun siirtomekanismiin. Kummassakin tapauksessa siirto tapahtuu koska pyysit jotain, ei taustalla.</p>
+    <p>Kaksi asiaa voi sisältää siirron, ja ero on olennainen, koska se ratkaisee, kenen sopimus sitä koskee. <em>Oman</em> avaimesi tai liittämäsi ulkoisen tilin käyttö lähettää pyynnön <em>sinun</em> sopimuksesi nojalla sen tarjoajan kanssa. <em>Tämän palvelimen</em> tekoälyavaimen käyttö lähettää sen ylläpitäjän sopimuksen nojalla, ja jos tarjoaja on ETA:n ulkopuolella, ylläpitäjä tukeutuu siinä sopimuksessa sovittuun siirtomekanismiin. Kummassakin tapauksessa siirto tapahtuu, koska pyysit jotain, ei taustalla.</p>
 
     <h2>7. Tietojen säilytysajat</h2>
     <table>
@@ -202,35 +202,35 @@
         <tr><td>Tilin tunniste (GHII), agentit (GAII)</td><td>Kunnes poistat tilisi</td></tr>
         <tr><td>Muistitietueet</td><td>Kunnes poistat ne tai tilisi; tietuekohtainen säilytys voidaan asettaa API:n kautta</td></tr>
         <tr><td>Tallennustiedostot</td><td>Kunnes poistat ne tai tilisi</td></tr>
-        <tr><td>Morsel-tilikirja</td><td>Tilin poistoon asti; poiston jälkeen vain anonymisoitu kokonaisaudit</td></tr>
-        <tr><td>Aktiviteettiloki</td><td>Kunnes poistat sen tai tilisi (käyttäjän omistamaa dataa)</td></tr>
+        <tr><td>Murusten tilikirja</td><td>Tilin poistoon asti; poiston jälkeen vain anonymisoitu yhteenveto</td></tr>
+        <tr><td>Aktiviteettiloki</td><td>Kunnes poistat sen tai tilisi (käyttäjän omistamia tietoja)</td></tr>
         <tr><td>OAuth-asiakastiedot</td><td>Kunnes peruutat yhteyden</td></tr>
-        <tr><td>Liitetyt ulkoiset tilit</td><td>Kunnes katkaiset yhteyden tai poistat tilisi; säilytetty tunniste lähtee mukana, ja ylläpitäjä peruuttaa sen tarjoajan päässä siellä missä tarjoaja sen sallii</td></tr>
+        <tr><td>Liitetyt ulkoiset tilit</td><td>Kunnes katkaiset yhteyden tai poistat tilisi; säilytetty käyttöavain poistuu samalla, ja ylläpitäjä peruuttaa sen myös tarjoajalta, jos tarjoaja sen sallii</td></tr>
         <tr><td>Jaetut työtilat ja niiden versiohistoria</td><td>Kunnes ryhmä poistaa asiakirjan; vanhemmat versiot karsitaan palvelimen rajaan asti. Ryhmälle antamasi sisältö ei poistu oman tilisi poistolla, koska se on ryhmän tallenne</td></tr>
-        <tr><td>Moderointi-ilmoitukset, valitukset ja riitojen tietueet</td><td>Säilytetään tallenteena päätöksestä joka kohdistui johonkuhun, myös sen jälkeen kun ilmoituksen tehnyt tili on poistettu</td></tr>
-        <tr><td>Käytön valvonnan havainnot</td><td>{{usageWatchRetentionDays}} vrk. Jos ylläpitäjä vahvistaa havainnon tietoturvahäiriöksi, havainto säilyy häiriön mukana tallenteena tästä päätöksestä</td></tr>
+        <tr><td>Moderointi-ilmoitukset, valitukset ja riitojen tietueet</td><td>Säilytetään tallenteena päätöksestä, joka kohdistui johonkuhun, myös sen jälkeen kun ilmoituksen tehnyt tili on poistettu</td></tr>
+        <tr><td>Käytön valvonnan havainnot</td><td>{{usageWatchRetentionDays}} vrk. Jos ylläpitäjä vahvistaa havainnon tietoturvapoikkeamaksi, havainto säilyy poikkeaman mukana tallenteena tästä päätöksestä</td></tr>
         <tr><td>Kirjautumisten epäonnistumisloki</td><td>Tiedosto hylätyistä kirjautumisyrityksistä. IP-osoitteet säilytetään <a href="#usage-watch">kohdan 10.1</a> mukaisesti. Se kiertää koon mukaan eikä iän, koska sen määrän valitsee hyökkääjä eikä tämä palvelin</td></tr>
         <tr><td>Tiliin yhdistetyt käyntitiedot</td><td>13 kuukautta. Sen jälkeen niistä jää jäljelle vain lukumääriä ilman nimiä, joten sovellusten omistajilla säilyvät pitkän aikavälin luvut</td></tr>
         <tr><td>Kirjautunut kävijä sovelluksen jäsenlistalla</td><td>Kunnes hänestä tulee jäsen tai omistaja poistaa hänet listalta, ja enintään 13 kuukautta viimeisen käynnin jälkeen</td></tr>
         <tr><td>Palvelimen pääsylokit</td><td>30 vrk</td></tr>
-        <tr><td>Varmuuskopiot</td><td>30 vrk, sitten automaattisesti poistetaan</td></tr>
+        <tr><td>Varmuuskopiot</td><td>30 vrk, minkä jälkeen ne poistetaan automaattisesti</td></tr>
       </tbody>
     </table>
-    <p><strong>Kaksi asiaa joita poisto ei voi viedä mukanaan, ja jotka on hyvä tietää ennen kuin painat nappia.</strong></p>
+    <p><strong>Kaksi asiaa, joita tilin poisto ei poista. Lue nämä, ennen kuin poistat tilisi.</strong></p>
     <ul>
-      <li><strong>Kirjanpitoaineisto.</strong> Jos tilisi kautta on liikkunut rahaa, sen taustalla olevat tositteet säilytetään niin kauan kuin {{operatorCountryOf}} kirjanpitolainsäädäntö vaatii, ja se on pidempään kuin tilisi on olemassa. Niitä säilytetään vain siihen tarkoitukseen eikä käsitellä muuhun. GDPR 17(3)(b) sallii tämän, ja ehtona on että siitä kerrotaan sinulle.</li>
-      <li><strong>Provenance-tietueet sisällöstä joka on yhä julkista.</strong> Jos palvelin tuotti jotain tekoälyllä ja sinä julkaisit sen, tieto siitä mikä malli sen teki säilyy niin kauan kuin sisältökin. Se on se mikä tekee kysymyksestä "kuka tämän teki" vastattavan, ja merkinnän riisuminen yhä luettavissa olevasta sisällöstä kumoaisi koko merkinnän tarkoituksen. Jos haluat tietueen pois, ota sisältö alas niin molemmat lähtevät.</li>
+      <li><strong>Kirjanpitoaineisto.</strong> Jos tilisi kautta on liikkunut rahaa, sen taustalla olevat tositteet säilytetään niin kauan kuin {{operatorCountryOf}} kirjanpitolainsäädäntö vaatii, ja se on pidempään kuin tilisi on olemassa. Niitä säilytetään vain siihen tarkoitukseen eikä käsitellä muuhun. GDPR 17(3)(b) sallii tämän, ja ehtona on, että siitä kerrotaan sinulle.</li>
+      <li><strong>Alkuperätietueet sisällöstä, joka on yhä julkista.</strong> Jos palvelin tuotti jotain tekoälyllä ja sinä julkaisit sen, tieto siitä, mikä malli sen teki, säilyy niin kauan kuin sisältökin. Tietueen avulla lukija saa vastauksen kysymykseen "kuka tämän teki", ja merkinnän poistaminen yhä luettavissa olevasta sisällöstä kumoaisi merkinnän tarkoituksen. Jos haluat poistaa tietueen, poista sisältö, niin molemmat poistuvat.</li>
     </ul>
 
     <h2>8. <span id="cookies">Evästeet ja muut vastaavat tekniikat</span></h2>
     <p>{{nodeName}}:n toiminnan kannalta välttämättömät evästeet:</p>
     <ul>
-      <li><strong>Kirjautumiseväste</strong> (välttämätön, ei vaadi suostumusta): pitää sinut kirjautuneena. Se ei ole istuntoeväste eikä katoa selaimen sulkemisesta. Se vaihtuu uuteen joka käytöllä, vanhenee {{refreshIdleDays}} vuorokauden käyttämättömyyden jälkeen, ja sillä on {{refreshAbsoluteDays}} vuorokauden ehdoton yläraja, jota ei koskaan jatketa. Uloskirjautuminen poistaa sen. HttpOnly, Secure, SameSite=Lax.</li>
-      <li><strong>Kesken olevan kirjautumisen eväste</strong> (välttämätön): asetetaan vain siksi aikaa kun kirjaudut ulkoisen tunnistautumispalvelun kautta, ja hylätään heti kun palaat.</li>
-      <li><strong>Evästesuostumuksen tietue</strong> (välttämätön): muistaa suostumusbannerissa tekemäsi valinnan.</li>
+      <li><strong>Kirjautumiseväste</strong> (välttämätön, ei vaadi suostumusta): pitää sinut kirjautuneena. Se ei ole istuntoeväste eikä katoa selaimen sulkemisesta. Se vaihtuu uuteen joka käyttökerralla, vanhenee {{refreshIdleDays}} vuorokauden käyttämättömyyden jälkeen, ja sillä on {{refreshAbsoluteDays}} vuorokauden ehdoton yläraja, jota ei koskaan jatketa. Uloskirjautuminen poistaa sen. HttpOnly, Secure, SameSite=Lax.</li>
+      <li><strong>Kesken olevan kirjautumisen eväste</strong> (välttämätön): asetetaan vain siksi aikaa, kun kirjaudut ulkoisen tunnistuspalvelun kautta, ja poistetaan heti, kun palaat.</li>
+      <li><strong>Evästesuostumuksen tietue</strong> (välttämätön): muistaa evästeilmoituksessa tekemäsi valinnan.</li>
     </ul>
     <p>Selaimesi säilyttää lisäksi paikallisesti muutamia omia asetuksiasi, kuten valitsemasi väriteeman. Ne pysyvät selaimessasi eikä niitä lähetetä palvelimelle.</p>
-    <p><strong>{{nodeName}}:n omilla sivuilla ei ole kolmansien osapuolten analytiikkaa, kolmansien osapuolten seurantaa, mainosevästeitä eikä fingerprinttausta.</strong> Jos haluat varmistaa tämän, lähdekoodi on avoin osoitteessa <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>.</p>
+    <p><strong>{{nodeName}}:n omilla sivuilla ei ole kolmansien osapuolten analytiikkaa, kolmansien osapuolten seurantaa, mainosevästeitä eikä selaimen tunnistamista sen ominaisuuksista (fingerprinting).</strong> Jos haluat varmistaa tämän, lähdekoodi on avoin osoitteessa <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>.</p>
     {{ownerAnalyticsNotice}}
 
     <h2><span id="rights">9. Oikeutesi (GDPR)</span></h2>
@@ -246,11 +246,11 @@
       <li><strong>Oikeus tehdä valitus:</strong> kansalliselle valvontaviranomaiselle. Tämän palvelimen osalta: <a href="{{supervisoryUrl}}" target="_blank" rel="noopener">{{supervisoryName}}</a>.</li>
     </ul>
     <div class="callout">
-      <strong>Oikeuksien käyttäminen:</strong> AIMEAT tarjoaa GDPR-työkalut protokollan ytimessä, ei jälkikäteen. Kirjaudu sisään {{nodeName}}:ssä, avaa profiilin <em>Tietolompakko</em>-välilehti ja käytä painikkeita <em>Lataa tietoni (JSON)</em>, <em>Auditraportti (suostumukset)</em> tai <em>Poista tilini</em>. Voit myös käyttää näitä oikeuksia lähettämällä sähköpostia osoitteeseen <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>.
+      <strong>Oikeuksien käyttäminen:</strong> Voit käyttää oikeuksiasi suoraan palvelussa. Kirjaudu sisään {{nodeName}}:ssä, avaa profiilin <em>Tietolompakko</em>-välilehti ja käytä painikkeita <em>Lataa tietoni (JSON)</em>, <em>Auditraportti (suostumukset)</em> tai <em>Poista tilini</em>. Voit myös käyttää näitä oikeuksia lähettämällä sähköpostia osoitteeseen <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>.
     </div>
 
     <h2>10. Tietoturva</h2>
-    <p>Henkilötietoja suojataan teknisillä ja organisatorisilla toimenpiteillä, mukaan lukien: TLS 1.2+ kaikessa liikenteessä, alan vakiintuneet salasana-algoritmit, valinnainen TOTP-kaksivaiheinen tunnistus, OAuth 2.1 + PKCE tekoälyagenttien liitännöissä, Ed25519-kryptografiset tunnisteet agenteille, käyttöoikeusalueiden hallinta access-tokeneilla, käyttörajoitukset, audit-loki, salatut varmuuskopiot ja pienimmän oikeuden periaate. Mikään järjestelmä ei ole täysin turvallinen; jos havaitaan tietoturvaloukkaus, joka koskee tietojasi, ylläpitäjä ilmoittaa siitä sinulle ja viranomaisille GDPR 33–34 art. mukaisesti.</p>
+    <p>Henkilötietoja suojataan teknisillä ja organisatorisilla toimenpiteillä, mukaan lukien: TLS 1.2+ kaikessa liikenteessä, alan vakiintuneet salasana-algoritmit, valinnainen TOTP-kaksivaiheinen tunnistus, OAuth 2.1 + PKCE tekoälyagenttien liitännöissä, Ed25519-kryptografiset tunnisteet agenteille, käyttöoikeuksien hallinta käyttöavaimilla (access token), käyttörajoitukset, tapahtumaloki, salatut varmuuskopiot ja pienimmän oikeuden periaate. Mikään järjestelmä ei ole täysin turvallinen; jos havaitaan tietoturvaloukkaus, joka koskee tietojasi, ylläpitäjä ilmoittaa siitä sinulle ja viranomaisille GDPR 33–34 art. mukaisesti.</p>
 
     <h3><span id="usage-watch">10.1 Hyökkäysten ja haitallisen käytön valvonta</span></h3>
     <p><strong>{{usageWatchState}}</strong></p>
@@ -259,24 +259,24 @@
     <p>Havainnot näkee vain ylläpitäjä, ja jokainen katsomiskerta kirjataan ylläpitäjän omaan lokiin. Ylläpitäjä voi lähettää havainnot omaan tietoturvaseurantaansa. Valvonta ei itse sulje tiliä, poista tietoja eikä estä ketään pääsemästä omiin tietoihinsa: sellaisen päätöksen tekee ihminen. Käsittelyperuste on ylläpitäjän oikeutettu etu pitää tämä palvelin ja sen käyttäjät turvassa (GDPR 6(1)(f) art.). Ylläpitäjä on punninnut sitä sinun etujasi vastaan tasapainotestillä, jonka voit pyytää ylläpitäjältä. Voit vastustaa käsittelyä ja kysyä, mitä palvelin sinusta säilyttää, kuten <a href="#rights">kohta 9</a> kertoo.</p>
 
     <h2>11. Lapset</h2>
-    <p>{{nodeName}} ei ole suunnattu alle 16-vuotiaille (EU:n yleisen tietosuoja-asetuksen 8 art. ikäraja verkkopalveluiden suostumukselle). Ylläpitäjä ei tietoisesti kerää tietoja tätä nuoremmilta lapsilta. Jos uskot, että lapsi on antanut henkilötietoja, otathan yhteyttä ylläpitäjään jotta tiedot voidaan poistaa.</p>
+    <p>{{nodeName}} ei ole suunnattu alle 16-vuotiaille (EU:n yleisen tietosuoja-asetuksen 8 art. ikäraja verkkopalveluiden suostumukselle). Ylläpitäjä ei tietoisesti kerää tietoja tätä nuoremmilta lapsilta. Jos uskot, että lapsi on antanut henkilötietoja, ota yhteyttä ylläpitäjään, jotta tiedot voidaan poistaa.</p>
 
     <h2>12. <span id="aiact">Tekoälyn läpinäkyvyys</span></h2>
-    <p>Kun tämä palvelin tuottaa sisältöä tekoälyllä, se kirjaa mitä tapahtui: mikä malli, kenen tili pyysi, milloin, kuinka paljon ihminen oli mukana, ja SHA-256-sormenjälki tarkoista tavuista. Sisältö jonka lukija voisi muuten luulla ihmisen tekemäksi saa näkyvän merkinnän, joka vie siihen tietueeseen. Tätä EU:n tekoälyasetuksen 50 artikla edellyttää levittäjältä, ja tämä palvelin tekee sen itsestään eikä pyynnöstä.</p>
-    <p>Kolme osoitetta tekee siitä tarkistettavan väitteen sijaan:</p>
+    <p>Kun tämä palvelin tuottaa sisältöä tekoälyllä, se kirjaa mallin, pyynnön tehneen tilin, ajan, ihmisen osuuden ja sisällön SHA-256-tiivisteen. Sisältö, jonka lukija voisi muuten luulla ihmisen tekemäksi, saa näkyvän merkinnän, joka vie siihen tietueeseen. EU:n tekoälyasetuksen 50 artikla edellyttää tätä tekoälyn käyttöönottajalta, ja tämä palvelin tekee sen automaattisesti.</p>
+    <p>Voit tarkistaa tämän kolmesta osoitteesta:</p>
     <ul>
-      <li><a href="/v1/ai-transparency">/v1/ai-transparency</a> kertoo ylläpitäjän kannan kokonaan, mukaan lukien mikä markkinavalvontaviranomainen soveltuu ja mitkä EU:n käytännesääntöjen osat ylläpitäjä on allekirjoittanut.</li>
-      <li><code>/v1/provenance/by-hash/{sha256}</code> vastaa kysymykseen "tekikö tämä palvelin nämä tavut" kenelle tahansa, ilman tiliä, julkisen sisällön osalta.</li>
+      <li><a href="/v1/ai-transparency">/v1/ai-transparency</a> kertoo ylläpitäjän kannan kokonaan, mukaan lukien toimivaltaisen markkinavalvontaviranomaisen ja ne EU:n käytännesääntöjen osat, jotka ylläpitäjä on allekirjoittanut.</li>
+      <li><code>/v1/provenance/by-hash/{sha256}</code> vastaa kysymykseen "tekikö tämä palvelin tämän sisällön" kenelle tahansa, ilman tiliä, julkisen sisällön osalta.</li>
       <li>Puuttuvasta tai väärästä merkinnästä ilmoitetaan <code>POST /v1/flags</code> syyllä <code>undisclosed_ai</code>, ja päätöksestä voi valittaa.</li>
     </ul>
-    <p><strong>Tietueen puuttuminen tarkoittaa että asiaa ei ole kerrottu, ei sitä että ihminen kirjoitti sen.</strong> Ja jos julkaiset tämän palvelimen kautta tekoälyllä tuotettua sisältöä, velvollisuus kertoa siitä on sinulla julkaisijana; palvelin antaa merkinnän ja tietueen, mutta se ei voi tehdä ilmoitusta puolestasi.</p>
+    <p><strong>Tietueen puuttuminen tarkoittaa, että asiaa ei ole kerrottu, ei sitä, että ihminen kirjoitti sisällön.</strong> Jos julkaiset tämän palvelimen kautta tekoälyllä tuotettua sisältöä, velvollisuus kertoa siitä on sinulla julkaisijana; palvelin antaa merkinnän ja tietueen, mutta se ei voi tehdä ilmoitusta puolestasi.</p>
 
-    <h2>13. Sisällöstä ilmoittaminen ja mitä sen jälkeen tapahtuu</h2>
-    <p>Tämä palvelin isännöi sitä mitä sen käyttäjät julkaisevat, joten sille pitää voida kertoa kun jokin on pielessä. Kuka tahansa voi ilmoittaa sisällöstä (<code>POST /v1/flags</code>), ja ilmoitus päätyy ylläpitäjän moderointijonoon. Ilmoituksessa kerrotaan mistä sisällöstä on kyse ja miksi; jos päätös menee sinua vastaan, saat perustelun ja voit valittaa siitä (<code>POST /v1/flags/{id}/appeal</code>). Ilmoitukset ja niiden lopputulokset säilytetään tallenteena päätöksestä joka kohdistui johonkuhun, ja siksi ne säilyvät pidempään kuin ilmoituksen tehnyt tili.</p>
-    <p>Yhteyspiste kaikkeen mikä vaatii ihmisen on <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>.</p>
+    <h2>13. Sisällöstä ilmoittaminen ja ilmoituksen käsittely</h2>
+    <p>Tämä palvelin säilyttää ja näyttää käyttäjiensä julkaisemaa sisältöä, joten jokaisen pitää voida ilmoittaa, kun jokin on pielessä. Kuka tahansa voi ilmoittaa sisällöstä (<code>POST /v1/flags</code>), ja ilmoitus päätyy ylläpitäjän moderointijonoon. Ilmoituksessa kerrotaan, mistä sisällöstä on kyse ja miksi siitä ilmoitetaan; jos päätös menee sinua vastaan, saat perustelun ja voit valittaa siitä (<code>POST /v1/flags/{id}/appeal</code>). Ilmoitukset ja niiden lopputulokset säilytetään tallenteena päätöksestä, joka kohdistui johonkuhun, ja siksi ne säilyvät pidempään kuin ilmoituksen tehnyt tili.</p>
+    <p>Jos asiasi vaatii ihmisen vastauksen, kirjoita osoitteeseen <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>.</p>
 
     <h2>14. Itse ylläpidetty palvelin</h2>
-    <p>AIMEAT-ohjelmisto on avointa lähdekoodia (MIT) ja suunniteltu kenen tahansa ajettavaksi. Tämä tietosuojaseloste koskee <em>vain</em> {{nodeName}}-palvelinta. Jos käytät jonkun toisen ylläpitämää palvelinta, sen ylläpitäjä on rekisterinpitäjä omalla palvelimellaan, ja sinun tulisi tutustua hänen tietosuojaselosteeseensa. Federointi palvelimien välillä tarkoittaa, että nimenomaisesti jakamasi tietueet voivat olla molempien rekisterinpitäjien käsittelyssä. <a href="https://github.com/miikkij/aimeat-protocol#getting-started">Getting-started-opas</a> käy läpi oman palvelimen pystyttämisen.</p>
+    <p>AIMEAT-ohjelmisto on avointa lähdekoodia (MIT) ja kuka tahansa voi ajaa sitä. Tämä tietosuojaseloste koskee <em>vain</em> {{nodeName}}-palvelinta. Jos käytät jonkun toisen ylläpitämää palvelinta, sen ylläpitäjä on rekisterinpitäjä omalla palvelimellaan, ja sinun tulisi tutustua hänen tietosuojaselosteeseensa. Federointi palvelimien välillä tarkoittaa, että nimenomaisesti jakamasi tietueet voivat olla molempien rekisterinpitäjien käsittelyssä. <a href="https://github.com/miikkij/aimeat-protocol#getting-started">Aloitusopas</a> käy läpi oman palvelimen pystyttämisen.</p>
 
     <h2>15. Muutokset tähän selosteeseen</h2>
     <p>Ylläpitäjä päivittää tätä selostetta, kun käytännöt muuttuvat. Olennaiset muutokset ilmoitetaan sovelluksessa ja sähköpostitse (jos sähköpostiosoite on tiedossa) vähintään 30 päivää ennen voimaantuloa. Vähäisemmät muutokset (kirjoitusvirheet, tarkennukset) tulevat voimaan välittömästi ja kirjataan tämän sivun yläosan versiohistoriaan.</p>
@@ -293,10 +293,10 @@
 
 <footer class="site-footer">
   <div class="site-footer-row">
-    <a href="/v1/help">Apua</a>
-    <a href="/v1/how-it-works">Miten se toimii</a>
-    <a href="/v1/how-an-app-builds">Näin appi rakentuu</a>
-    <a href="/v1/changelog">Mitä on julkaistu</a>
+    <a href="/v1/help">Ohje</a>
+    <a href="/v1/how-it-works">Näin AIMEAT toimii</a>
+    <a href="/v1/how-an-app-builds">Näin sovellus rakentuu</a>
+    <a href="/v1/changelog">Muutosloki</a>
     <a href="/v1/business">Yrityksellesi</a>
     <a href="/v1/members">Jäsenet</a>
     <a href="/v1/portal?view=dev">Kehittäjille</a>

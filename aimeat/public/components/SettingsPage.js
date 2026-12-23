@@ -50,6 +50,7 @@
  *          strip=${strip} railTitle=${x('railTitle')} sections=${sections} pagesLabel=${x('pages')} pages=${pages}
  *          after=${html`<${ctx.ConfirmUI} />`}>…the sections…<//>`
  * @version-history
+ *   v1.9.1 — 2026-12-23 — A rail that lists only the related pages is named after them; its bar on a phone had no name.
  *   v1.9.0 — 2026-12-05 — `descText`: the words of a description that holds a link, for the page
  *     start's explain prompt (the Packages page's link to Get apps). Additive: nothing else changes.
  *   v1.8.0 — 2026-11-27 — `desk`: the head of a page whose work area takes the screen is one row. The
@@ -96,7 +97,7 @@ export function settingsRail({ railTitle, sections, back, pages, pagesLabel, rai
   if (own.length) groups.push({ label: railTitle, items: own });
   // A sibling page is marked → on both sides, whichever way it opens (a tab, a link, a route).
   if (pages && pages.length) groups.push({ label: pagesLabel, items: pages.filter(Boolean).map((p) => ({ mark: '→', count: '→', ...p })) });
-  return groups.length ? { title: railTitle, groups } : null;
+  return groups.length ? { title: railTitle || pagesLabel, groups } : null;
 }
 
 /**

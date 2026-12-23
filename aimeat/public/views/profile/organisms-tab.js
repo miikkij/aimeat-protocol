@@ -336,7 +336,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
       const res = await fetch('/v1/organisms/import', { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/zip' }, body: file });
       const body = await res.json();
       if (!res.ok) throw new Error(refusalMessage(body, 'Import failed'));
-      showToast(t('organisms.orgImported') || 'Organism imported');
+      showToast(t('organisms.orgImported') || 'Shared place imported');
       await loadData();
       if (body.data?.organism_id) setOpenId(body.data.organism_id);
     } catch (e) { showToast((e && e.message) || 'Import failed', true); }
@@ -468,7 +468,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
     confirm(t('organisms.confirmLeave')?.replace('{name}', name) || `Leave "${name}"?`, async () => {
       try {
         await orgService.leaveOrganism(id);
-        showToast(t('organisms.left') || 'Left organism');
+        showToast(t('organisms.left') || 'You left the shared place');
         setOpenId(null); setOpenWs(null);
         loadData();
       } catch (err) {
@@ -482,7 +482,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
     confirm(t('organisms.confirmDelete')?.replace('{name}', name) || `Delete "${name}"? This cannot be undone.`, async () => {
       try {
         await orgService.deleteOrganism(id);
-        showToast(t('organisms.deleted') || 'Organism deleted');
+        showToast(t('organisms.deleted') || 'Shared place deleted');
         setExpanded(null);
         setOpenId(null); setOpenWs(null);
         loadData();
@@ -507,7 +507,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
         try {
           if (archived) await orgService.archiveContent(id, { level: 'organism' });
           else await orgService.unarchiveContent(id, { level: 'organism' });
-          showToast(archived ? (t('organisms.organismArchived') || 'Organism archived') : (t('organisms.organismUnarchived') || 'Organism restored'));
+          showToast(archived ? (t('organisms.organismArchived') || 'Shared place archived') : (t('organisms.organismUnarchived') || 'Shared place restored'));
           loadData();
         } catch (e) { showToast((e && e.message) || 'Failed'); }
       },
@@ -556,7 +556,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
 
     const menuItems = isMine ? [
       canEdit && { label: t('organisms.settings') || 'Settings', onClick: () => openHome(true) },
-      { label: t('organisms.exportOrg') || 'Export organism', onClick: () => exportOrganismZip(org, showToast) },
+      { label: t('organisms.exportOrg') || 'Export shared place', onClick: () => exportOrganismZip(org, showToast) },
       canEdit && (org.archived
         ? { label: t('organisms.unarchive') || 'Unarchive', onClick: () => handleArchive(org.id, org.name, false) }
         : { label: t('organisms.archive') || 'Archive', onClick: () => handleArchive(org.id, org.name, true) }),
@@ -780,7 +780,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
 
     ${/* Cross-organism content search: one box over ALL my organisms, results grouped per organism */ ''}
     <${SearchLine} value=${gQuery} onInput=${e => setGQuery(e.target.value)}
-      placeholder=${t('search.allOrgsPlaceholder') || 'Search across all organisms…'} label=${t('search.allOrgsPlaceholder') || 'Search across all organisms'}>
+      placeholder=${t('search.allOrgsPlaceholder') || 'Search all shared places…'} label=${t('search.allOrgsPlaceholder') || 'Search all shared places…'}>
       ${gHits !== null ? html`<${Action} small onClick=${() => setGQuery('')}>${t('search.clear') || 'Clear'}<//>` : null}
     <//>
 
@@ -815,7 +815,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
             ['name', t('organisms.sortName') || 'Name A–Z'],
             ['newest', t('organisms.sortNewest') || 'Newest first'],
           ]} />` : null}
-      <${Action} small disabled=${importingOrg} title=${t('organisms.importOrgHint') || 'Restore an organism from a .zip backup'} onClick=${() => orgFileRef.current && orgFileRef.current.click()}>${t('organisms.importOrg') || 'Import'}<//>
+      <${Action} small disabled=${importingOrg} title=${t('organisms.importOrgHint') || 'Restore a shared place from a .zip backup'} onClick=${() => orgFileRef.current && orgFileRef.current.click()}>${t('organisms.importOrg') || 'Import'}<//>
       <${Loud} control onClick=${() => setShowCreate(true)}>${'+ '}${t('organisms.createNew') || 'Create shared place'}<//>`}>
     ${(() => {
       // Active organisms drive the working list; archived ones move into a collapsed "Archived"

@@ -75,12 +75,12 @@ export function ChatUnavailable({ status }) {
         ? tr('chat.ai.downTitle', 'The chat does not work on this server')
         : noAgent
             ? tr('chat.ai.offTitle', 'The chat is off on this server')
-            : tr('chat.ai.noAiTitle', 'The chat has no AI to answer with');
+            : tr('chat.ai.noAiTitle', 'The chat has no AI');
     const body = down
         ? tr('chat.ai.downBody', 'The chat agent does not start on this server. The operator can fix this.')
         : noAgent
             ? tr('chat.ai.offBody', 'This server has no chat agent set up. The operator can turn the chat on.')
-            : (status?.fix?.message || tr('chat.ai.noAiBody', 'No AI key can pay for the chat on this server. Add your own OpenRouter key, or ask the operator.'));
+            : (status?.fix?.message || tr('chat.ai.noAiBody', 'This server has no AI key that the chat can use. Add your own OpenRouter key, or ask the operator.'));
     const technical = status?.technical || status?.fix?.code || '';
     const subject = noAgent ? tr('chat.ai.mailSubjectOff', 'Turning on the chat') : tr('chat.ai.mailSubjectNoAi', 'AI for the chat');
     const advice = tr('chat.ai.mcpAdvice', 'You need this chat only when you have no paid AI service with MCP support. If you use Claude, ChatGPT or Grok, connect it to this server and do your work through it.');
@@ -191,7 +191,7 @@ export function ChatAiSettings({ status, onChanged }) {
                 <//>`}
             <${Field} label=${tr('chat.ai.key', 'Key')}
                 hint=${key.can_set_chat_key ? tr('chat.ai.keyChatOnly', 'A key of the chat’s own pays for this chat and nothing else.') : undefined}>
-                <${Note} kind="quiet">${key.source ? keyWords[key.source] : tr('chat.ai.keyNone', 'No key pays for the chat yet')}<//>
+                <${Note} kind="quiet">${key.source ? keyWords[key.source] : tr('chat.ai.keyNone', 'No key for the chat')}<//>
                 ${key.can_set_chat_key && html`
                     <${Actions}>
                         <${Action} small disabled=${busy} onClick=${() => setKeyOpen((v) => !v)}>

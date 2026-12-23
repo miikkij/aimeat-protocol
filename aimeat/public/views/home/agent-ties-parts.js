@@ -119,15 +119,15 @@ export function AppOffer({ name, fresh, navigate }) {
   return html`
     <${Space} above="small" below="part">
     <${Box} tone="raised">
-      <${SubHeading} level=${2}>${p('offerTitle', 'Make an app of its work')}<//>
+      <${SubHeading} level=${2}>${p('offerTitle', 'App of the agent\'s work')}<//>
       <${Note} kind="lead">${p('offerLead', 'The agent does the work. An app shows it to you, to your group or to everyone, without anyone opening the agent\'s page.')}<//>
       <${Fields}>
         <${TextArea} label=${p('offerLabel', 'What do you want to see?')} rows=${2} value=${say} onInput=${setSay} onSend=${go}
           placeholder=${p('offerPlaceholder', 'Say it in one sentence. You see the app before anything is made.')} />
         <${FormActions}>
-          <${Loud} control onClick=${go}>${say.trim() ? p('offerShow', 'Show the options') : p('offerSuggest', 'Suggest some to me')}<//>
+          <${Loud} control onClick=${go}>${say.trim() ? p('offerShow', 'Show the options') : p('offerSuggest', 'Suggest')}<//>
           <${Action} onClick=${() => { putAway(name); setHidden(true); }}>${p('offerLater', 'Not now')}<//>
-          <${Action} onClick=${() => setIdeasOpen(true)}>${tr('home.ideas.offerIdeas', 'Ideas: what an app could show')} →<//>
+          <${Action} onClick=${() => setIdeasOpen(true)}>${tr('home.ideas.offerIdeas', 'Ideas for the app\'s content')} →<//>
         <//>
       <//>
       <${IdeasDialog} open=${ideasOpen} onClose=${() => setIdeasOpen(false)}
@@ -175,7 +175,7 @@ export function AgentApps({ name, owner, worker, navigate, onChanged }) {
   return html`
     <${PageSection} group ends title=${p('appsTitle', 'Apps')}>
       ${apps.length === 0
-        ? html`<${Note} kind="quiet">${p('appsNone', 'No app shows this agent\'s work yet.')}<//>`
+        ? html`<${Note} kind="quiet">${p('appsNone', 'No apps tied.')}<//>`
         : html`
           <${Note} kind="quiet">${p('appsLead', 'The apps that show this agent\'s work.')}<//>
           <${LineList} rows=${apps.map((app) => ({
@@ -189,8 +189,8 @@ export function AgentApps({ name, owner, worker, navigate, onChanged }) {
 
       ${mode === null && html`
         <${FormActions}>
-          <${Action} href=${appPage(name)} onClick=${(e) => { e.preventDefault(); navigate(appPage(name)); }}>${p('appsNew', 'Make a new app of its work →')}<//>
-          <${Action} onClick=${() => open('tie')}>${p('appsTie', 'Tie an app that already exists')}<//>
+          <${Action} href=${appPage(name)} onClick=${(e) => { e.preventDefault(); navigate(appPage(name)); }}>${p('appsNew', 'Create a new app of the agent\'s work →')}<//>
+          <${Action} onClick=${() => open('tie')}>${p('appsTie', 'Tie an existing app')}<//>
           ${apps.length > 0 && html`<${Action} onClick=${() => open('untie')}>${p('appsUntie', 'Untie an app')}<//>`}
         <//>`}
 
@@ -208,7 +208,7 @@ export function AgentApps({ name, owner, worker, navigate, onChanged }) {
                 items=${free.map((a) => ({ id: a.filename, name: a.name, sub: a.filename }))}
                 placeholder=${p('tiePick', 'Type a part of the app\'s name')}
                 onPick=${(item) => setPicked(item?.id ?? '')} onType=${() => setPicked('')}
-                noMatchLabel=${p('tieNoMatch', 'No app of yours has that in its name.')} />`}
+                noMatchLabel=${p('tieNoMatch', 'No matches.')} />`}
           <${Note} kind="quiet">${p('tieNote', 'The tie is a statement on the app\'s data map. It gives the app no new permission.')}<//>
           <${FormActions}>
             <${Loud} control disabled=${busy || !picked} onClick=${act}>${p('tieDo', 'Tie the app')}<//>

@@ -65,7 +65,7 @@ function AgentIdeas({ ideas, onPick }) {
         name=${idea.name} text=${idea.gets}
         lines=${[{ label: n('when', 'Trigger'), count: whenText(idea.when) }]}
         meta=${'"' + idea.say + '"'}
-        doors=${html`<${Action} small onClick=${() => onPick(idea)}>${n('useThis', 'Use this')} →<//>`} />`)}
+        doors=${html`<${Action} small onClick=${() => onPick(idea)}>${n('useThis', 'Use')} →<//>`} />`)}
     <//>`;
 }
 
@@ -76,9 +76,9 @@ function AppIdeas({ ideas, onPick, onPickApp }) {
       ${ideas.apps.map((idea) => {
         const agent = ideas.agents.find((a) => a.id === idea.agent);
         const doors = onPickApp
-          ? html`<${Action} small onClick=${() => onPickApp(idea)}>${n('useForApp', 'Use this for the app')} →<//>`
+          ? html`<${Action} small onClick=${() => onPickApp(idea)}>${n('useForApp', 'Use for the app')} →<//>`
           : html`
-            ${agent && html`<${Action} small onClick=${() => onPick(agent)}>${n('makeAgent', 'Make its agent')} →<//>`}
+            ${agent && html`<${Action} small onClick=${() => onPick(agent)}>${n('makeAgent', 'Create agent')} →<//>`}
             ${!idea.ready_app && html`<${Action} small copy=${buildAppRequest(idea)} copiedLabel=${n('copied', 'Copied: paste it to your AI')}>${t('common.copyForAi')}<//>`}`;
         return html`<${Card} key=${idea.id} tone="framed"
           kicker=${idea.ready_app ? n('ready', 'Ready') + ': ' + idea.ready_app : n('idea', 'Idea')}
@@ -107,8 +107,8 @@ export function IdeasDialog({ open, onClose, tab = 'agents', onPick, onPickApp }
   const pickApp = onPickApp ? (idea) => { onPickApp(idea); onClose(); } : null;
   if (!open) return null;
   return html`
-    <${Modal} open=${open} onClose=${onClose} size="xl" title=${n('title', 'Ideas to start from')}>
-      ${!onPickApp && html`<${ChooserChoices} label=${n('title', 'Ideas to start from')}>
+    <${Modal} open=${open} onClose=${onClose} size="xl" title=${n('title', 'Ideas')}>
+      ${!onPickApp && html`<${ChooserChoices} label=${n('title', 'Ideas')}>
         <${ChooserChoice} on=${shown === 'agents'} onClick=${() => setShown('agents')}>${n('tabAgents', 'Agents')}<//>
         <${ChooserChoice} on=${shown === 'apps'} onClick=${() => setShown('apps')}>${n('tabApps', 'App and agent')}<//>
       <//>`}

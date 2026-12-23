@@ -77,7 +77,7 @@ export function HubCapability({ item }) {
 
   const head = html`<${SubHeading} level=${3}><${HelpLabel} term="concept.capability_map">${w('cap.title', 'Capability map')}<//><//>`;
   if (data === undefined) return head;
-  const askButton = html`<${Actions}><${Action} small disabled=${busy} onClick=${ask}>${data?.finishedAt ? w('cap.again', 'Run the test again') : w('cap.ask', 'Ask it to take the test')}<//><//>`;
+  const askButton = html`<${Actions}><${Action} small disabled=${busy} onClick=${ask}>${data?.finishedAt ? w('cap.again', 'Run the test again') : w('cap.ask', 'Start the test')}<//><//>`;
   const done = data && data.finishedAt && Array.isArray(data.items) && data.items.length;
 
   return html`
@@ -99,7 +99,7 @@ export function HubCapability({ item }) {
           <${Stack} gap="tight">${data.suggestions.map((s) => html`<${Note} key=${s} kind="hint">${w(`cap.suggest.${s}`, s)}<//>`)}<//>` : null}` : null}
       ${askButton}
       ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}
-      <${Note} kind="aside">${w('cap.chat', 'The same to your own AI: "How well does this agent use AIMEAT, and what should I not use it for?"')}<//>
+      <${Note} kind="aside">${w('cap.chat', 'Prompt for your AI: "How well does this agent use AIMEAT, and what should I not use it for?"')}<//>
     <//>`;
 }
 

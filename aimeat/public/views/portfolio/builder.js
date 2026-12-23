@@ -288,7 +288,7 @@ export function PortfolioBuilder({ session, navigate }) {
     try {
       await apiPut('/v1/portfolio/config', { ...(existingConfig || {}), enabled: false, tags: ['portfolio'] });
       setExistingConfig({ ...(existingConfig || {}), enabled: false });
-      setUploadStatus({ ok: true, msg: tr('portfolio.builder.unpublished', 'Portfolio unpublished') });
+      setUploadStatus({ ok: true, msg: tr('portfolio.builder.unpublished', 'Unpublished. The page is still stored here, and you can publish it again below.') });
     } catch (err) {
       setUploadStatus({ ok: false, msg: err.message || 'Failed' });
     }
@@ -538,7 +538,7 @@ export function PortfolioBuilder({ session, navigate }) {
           </div>
           ${authGates.has('custom') && html`
             <textarea class="portfolio-custom-desc" rows="2" maxLength=${INPUT_LIMITS.description}
-              placeholder=${tr('portfolio.builder.customGatePlaceholder', 'Describe the custom auth-gated sections…')}
+              placeholder=${tr('portfolio.builder.customGatePlaceholder', 'Describe the custom sections that require sign-in…')}
               value=${customGateDesc} onInput=${(e) => setCustomGateDesc(e.target.value)}></textarea>
           `}
         </div>

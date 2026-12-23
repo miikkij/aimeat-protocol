@@ -17,6 +17,8 @@
  * @structure marksOf · providerRow · providerOpen · technical
  * @usage import { providerRow } from './rows.js';
  * @version-history
+ *   v2.2.1 -- 2026-12-23 -- A shipped AI function's name, summary and "when to use" are shown in the page's
+ *     language (js/services/seeded-text.js).
  *   v2.2.0 -- 2026-12-12 -- An opened row with one member shows what it handles as a table (each
  *     field, its kind of data, required, personal, its description) with an AI function's data map,
  *     and an AI function shows how it works as a lane diagram (how-it-works.js).
@@ -76,7 +78,8 @@ import { FoldRow } from '/components/Folds.js';
 import { Space } from '/components/Layout.js';
 import { TextArea } from '/components/TextField.js';
 import { List, Row, Name, Desc, Num, Doors, Panel } from '/components/List.js';
-import { x, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab, functionEditPrompt, shortText, rowAnchor } from './frame.js';
+import { functionText } from '/js/services/seeded-text.js';
+import { x, shownName, shownSummary, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab, functionEditPrompt, shortText, rowAnchor } from './frame.js';
 import { shownToAgents } from './publish.js';
 import { functionFacts } from './function-facts.js';
 import { dataTable, functionFlow } from './how-it-works.js';
@@ -109,8 +112,8 @@ export function providerRow(ctx, g) {
   return html`
     <${Row} key=${g.key} id=${rowAnchor(g.key)} open=${open} onToggle=${() => ctx.toggle(g)} rail=${rejected ? 'warn' : undefined}>
       <${Name} dot=${g.status === 'active' ? 'active' : 'inactive'} tag=${g.version && g.shelf === 'ext' ? 'v' + g.version : null}
-        end=${html`<${Chevron} down=${open} />`} desc=${open ? g.summary : shortText(g.summary)} marks=${marksOf(g)}
-        attention=${rejected} note=${rejected ? x('rejectedNote') : undefined}>${g.name}<//>
+        end=${html`<${Chevron} down=${open} />`} desc=${open ? shownSummary(g) : shortText(shownSummary(g))} marks=${marksOf(g)}
+        attention=${rejected} note=${rejected ? x('rejectedNote') : undefined}>${shownName(g)}<//>
       ${open ? providerOpen(ctx, g) : null}
     <//>`;
 }
@@ -126,9 +129,9 @@ function providerOpen(ctx, g) {
   const toggleVouch = () => ctx.vouch(g);
   const how = html`
     <${Box} name=${x('howK')} doors=${html`
-      <${Action} small copy=${agentText} copiedLabel=${x('copied')} onCopied=${() => ctx.showToast?.(x('copiedToast', { name: g.name }))}>${t('common.copyForAi')}<//>
+      <${Action} small copy=${agentText} copiedLabel=${x('copied')} onCopied=${() => ctx.showToast?.(x('copiedToast', { name: shownName(g) }))}>${t('common.copyForAi')}<//>
       ${ownFn ? html`<${Action} small soft copy=${functionEditPrompt(g)} copiedLabel=${x('copied')} onCopied=${() => ctx.showToast?.(x('editCopiedToast'))}>${x('editWithAi')}<//>` : null}`}>
-      <${Note} kind="lead">${x('how.' + kindOf(g), { name: g.name })}<//>
+      <${Note} kind="lead">${x('how.' + kindOf(g), { name: shownName(g) })}<//>
       ${ownFn ? html`<${Note} kind="lead">${x('how.fnOwn')}<//>` : null}
     <//>`;
   const doors = g.own ? html`
@@ -141,7 +144,7 @@ function providerOpen(ctx, g) {
     <${Panel} doors=${doors}>
       ${how}
       <${Facts} rows=${[
-        when && { k: x('whenK'), v: when },
+        when && { k: x('whenK'), v: functionText(first.id, 'situation', when) },
         many && { k: x('membersK'), v: g.members.map((c) => c.member || c.id).join(', ') },
         // A price only when it has one: an AI function costs a model call whoever pays, which its own Cost row says.
         { k: x('whoMayCall'), v: first ? `${authWord(first)}${g.priced ? ` · ${costWord(first)}` : ''}` : '', sub: g.priced ? x('whoMayCallSub') : undefined },

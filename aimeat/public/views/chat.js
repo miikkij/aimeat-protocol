@@ -433,7 +433,7 @@ export default function ChatView() {
                     // The chat agent did not start or stopped mid-turn: the status says the chat is out
                     // of use, and the message box gives way to the explanation (ChatAi.js).
                     if (update.code === 'CHAT_AGENT_DOWN') reloadStatus();
-                    const message = update.message || tr('chat.turnFailed', 'The turn could not be completed.');
+                    const message = update.message || tr('chat.turnFailed', 'The answer was not completed.');
                     setFailure(update.settingsUrl || update.choices
                         ? { message, href: update.settingsUrl || '', choices: update.choices || null } : message);
                 }
@@ -441,7 +441,7 @@ export default function ChatView() {
         } catch (err) {
             // An abort is the person's own decision, and half an answer is still an answer.
             if (err.name !== 'AbortError') {
-                setFailure(err.message || tr('chat.turnFailed', 'The turn could not be completed.'));
+                setFailure(err.message || tr('chat.turnFailed', 'The answer was not completed.'));
             }
         } finally {
             abortRef.current = null;
@@ -758,7 +758,7 @@ export default function ChatView() {
                         title=${tr('chat.capTitle', 'This conversation has used up its free share.')}
                         body=${tr('chat.capBody', "Chat here runs on this server's own AI budget, and this session has reached its share (about 50,000 tokens). The conversation stays right here — nothing is lost. Two ways to keep going:")}
                         ways=${[
-                            { loud: true, href: '/v1/profile?tab=ai', label: tr('chat.capOwnKey', 'Bring your own key →') },
+                            { loud: true, href: '/v1/profile?tab=ai', label: tr('chat.capOwnKey', 'Use your own key →') },
                             // The store is the one price door; a node without one offers only the key.
                             // While the store does not take orders the way is named, and leads nowhere.
                             storeHref() ? (storeOpensSoon()

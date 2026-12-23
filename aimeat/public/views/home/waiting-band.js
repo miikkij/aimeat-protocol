@@ -251,7 +251,7 @@ export function WaitingRows({ data, navigate, groups }) {
       await apiPost(call.url, {});
       setSettled((s) => ({ ...s, [keyOf(item)]: settledWords(item.kind, answer) }));
     } catch (err) {
-      setSettled((s) => ({ ...s, [keyOf(item)]: err?.message || tr('home.waiting.done.failed', 'That did not work. Open it and try there.') }));
+      setSettled((s) => ({ ...s, [keyOf(item)]: err?.message || tr('home.waiting.done.failed', 'The action failed. Open the item and try again there.') }));
     } finally {
       setBusy(false);
     }

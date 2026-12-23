@@ -67,7 +67,7 @@ export function HubIdentities({ item }) {
     setBusy(true); setSaid(null);
     try {
       const out = await fn();
-      if (out && out.success === false) setSaid({ ok: false, text: out.error?.message || w('ids.failed', 'That did not work.') });
+      if (out && out.success === false) setSaid({ ok: false, text: out.error?.message || w('ids.failed', 'The action failed.') });
       else if (okText) setSaid({ ok: true, text: okText(out) });
       await load();
     } catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); } finally { setBusy(false); }
@@ -99,7 +99,7 @@ export function HubIdentities({ item }) {
     <${Stack} gap="small">
       <${SubHeading} level=${3}><${HelpLabel} term="concept.agent_other_identities">${w('ids.title', 'Identities in other systems')}<//><//>
       ${list === null ? null : list.length === 0
-        ? html`<${Note} kind="quiet">${w('ids.none', 'It has told of no identity in another system, and you have added none.')}<//>`
+        ? html`<${Note} kind="quiet">${w('ids.none', 'No identities in other systems.')}<//>`
         : html`<${Facts} rows=${list.map((row) => ({
             k: systemName(row.system),
             v: html`<${Stack} gap="tight"><${Code}>${row.id}<//>${status(row)}${row.checkError ? html`<${Note} kind="hint">${row.checkError}<//>` : null}<//>`,
@@ -121,7 +121,7 @@ export function HubIdentities({ item }) {
           <//>`
         : html`<${Actions}><${Action} small onClick=${() => setAdding(true)}>+ ${w('ids.add', 'Add an identity')}<//><//>`}
       ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}
-      <${Note} kind="aside">${w('ids.chat', 'The same to your own AI: "Which identities does this agent have, and which of them are checked?"')}<//>
+      <${Note} kind="aside">${w('ids.chat', 'Prompt for your AI: "Which identities does this agent have, and which of them are checked?"')}<//>
     <//>`;
 }
 

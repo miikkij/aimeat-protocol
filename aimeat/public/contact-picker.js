@@ -12,6 +12,8 @@
  *   result is posted to that one origin, never broadcast.
  * @usage Served at /contact-picker.html; opened by an app with ?origin=<its own origin>.
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Spanish, one table for the three languages, and the language picked on this
+ *     device counts before the browser's, as on the offline page.
  *   v1.0.0 — 2026-08-17 — Initial.
  */
 (function () {
@@ -22,29 +24,58 @@
   var subtitleEl = document.getElementById('subtitle');
   var footEl = document.getElementById('foot');
 
-  var fi = (navigator.language || '').toLowerCase().indexOf('fi') === 0;
-  var T = fi ? {
-    title: 'Valitse kontakti',
-    subtitle: 'Sovellus pyytää saada kirjoittaa yhdelle osoitekirjasi henkilölle. Se ei näe listaasi eikä osoitetta, ja viestin lähettää AIMEAT.',
-    filter: 'Suodata…',
-    empty: 'Osoitekirjassasi ei ole vielä ketään, jolla on tallennettu sähköpostiosoite. Lisää henkilö profiilisi Kontaktit-välilehdellä.',
-    signIn: 'Kirjaudu ensin sisään AIMEATiin tässä selaimessa ja avaa tämä ikkuna uudelleen.',
-    noOpener: 'Tämä sivu avataan sovelluksesta. Sovellus ei kertonut mistä se avattiin, joten mitään ei voi antaa sille.',
-    failed: 'Valinta ei onnistunut.',
-    cancel: 'Peruuta',
-    foot: 'Valinta on voimassa kymmenen minuuttia. Voit perua sen poistamalla kontaktin.',
-  } : {
-    title: 'Choose a contact',
-    subtitle: 'An app is asking to write to ONE person in your address book. It never sees your list or their address, and AIMEAT sends the message.',
-    filter: 'Filter…',
-    empty: 'Nobody in your address book has a saved email address yet. Add a person on the Contacts tab of your profile.',
-    signIn: 'Sign in to AIMEAT in this browser first, then open this window again.',
-    noOpener: 'This page is opened by an app. The app did not say where it was opened from, so nothing can be given to it.',
-    failed: 'Could not make that choice.',
-    cancel: 'Cancel',
-    foot: 'A choice lasts ten minutes. Removing the contact cancels it.',
+  var STRINGS = {
+    en: {
+      title: 'Choose a contact',
+      subtitle: 'An app is asking to write to ONE person in your address book. It never sees your list or their address, and AIMEAT sends the message.',
+      filter: 'Filter…',
+      empty: 'No contacts with an email address. Add a contact on the Contacts page.',
+      signIn: 'Sign in to AIMEAT in this browser first, then open this window again.',
+      noOpener: 'This page is opened by an app. The app did not give its address, so it cannot receive a contact.',
+      failed: 'The choice failed.',
+      cancel: 'Cancel',
+      foot: 'A choice lasts ten minutes. Removing the contact cancels it.',
+      viaMail: 'email',
+      viaInbox: 'inbox',
+    },
+    fi: {
+      title: 'Valitse kontakti',
+      subtitle: 'Sovellus pyytää saada kirjoittaa yhdelle osoitekirjasi henkilölle. Se ei näe listaasi eikä osoitetta, ja viestin lähettää AIMEAT.',
+      filter: 'Suodata…',
+      empty: 'Osoitekirjassasi ei ole kontakteja, joilla on sähköpostiosoite. Lisää kontakti Kontaktit-sivulla.',
+      signIn: 'Kirjaudu ensin sisään AIMEATiin tässä selaimessa ja avaa tämä ikkuna uudelleen.',
+      noOpener: 'Tämä sivu avataan sovelluksesta. Sovellus ei kertonut osoitettaan, joten sille ei voi antaa kontaktia.',
+      failed: 'Valinta epäonnistui.',
+      cancel: 'Peruuta',
+      foot: 'Valinta on voimassa kymmenen minuuttia. Voit perua sen poistamalla kontaktin.',
+      viaMail: 'sähköposti',
+      viaInbox: 'viestit',
+    },
+    es: {
+      title: 'Elige un contacto',
+      subtitle: 'Una aplicación pide escribir a una sola persona de tu libreta de direcciones. No ve tu lista ni la dirección, y el mensaje lo envía AIMEAT.',
+      filter: 'Filtrar…',
+      empty: 'No hay contactos con dirección de correo. Agrega un contacto en la página Contactos.',
+      signIn: 'Primero inicia sesión en AIMEAT en este navegador y vuelve a abrir esta ventana.',
+      noOpener: 'Esta página la abre una aplicación. La aplicación no indicó su dirección, así que no puede recibir un contacto.',
+      failed: 'La elección falló.',
+      cancel: 'Cancelar',
+      foot: 'La elección vale diez minutos. Si quitas el contacto, se cancela.',
+      viaMail: 'correo',
+      viaInbox: 'mensajes',
+    },
   };
+  var lang = (function () {
+    var nav = (navigator.language || '').slice(0, 2).toLowerCase();
+    // The language picker writes its choice to this cookie as well as to localStorage (js/utils.js).
+    var stored = (document.cookie.match(/(?:^|;\s*)aimeat-lang=([a-z]{2})(?:;|$)/) || [])[1];
+    if (stored && STRINGS[stored]) return stored;
+    return STRINGS[nav] ? nav : 'en';
+  })();
+  var T = STRINGS[lang];
 
+  document.documentElement.lang = lang;
+  document.title = T.title + ' · AIMEAT';
   document.getElementById('title').textContent = T.title;
   subtitleEl.textContent = T.subtitle;
   filterEl.placeholder = T.filter;
@@ -115,7 +146,7 @@
       label.textContent = c.display_name || c.contact_id;
       var via = document.createElement('span');
       via.className = 'item-via';
-      via.textContent = c.kind === 'mail' ? 'email' : 'inbox';
+      via.textContent = c.kind === 'mail' ? T.viaMail : T.viaInbox;
       b.appendChild(label);
       b.appendChild(via);
       b.addEventListener('click', function () { choose(c); });

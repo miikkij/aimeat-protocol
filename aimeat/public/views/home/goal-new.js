@@ -107,7 +107,7 @@ export default function GoalNewView({ navigate }) {
   const back = html`<${BackLink} href="/v1/home?agents=1" onClick=${(e) => { e.preventDefault(); navigate('/v1/home?agents=1'); }}>↩ ${g('back', 'Back to your agents')}<//>`;
   const intro = html`<${PageIntro} title=${html`${g('title', 'A new goal')} <${HelpTip} term="concept.goal" label=${g('title', 'A new goal')} />`}
     sub=${g('subAi', 'Say what you want done. Your AI plans who does what and shows it to you before anything starts.')} />`;
-  const ownAi = html`<${PromptCard} label=${g('ownAiPropose', 'Or give it to your own AI (Claude, ChatGPT, Codex…)')}
+  const ownAi = html`<${PromptCard} label=${g('ownAiPropose', 'Prompt for your own AI (Claude, ChatGPT, Codex…)')}
     prompt=${ownAiGoalRequest(statement.trim() || '…')} />`;
 
   // Signed out, the page asks for a sign-in, as every other page of the home does (goal.js): it showed
@@ -135,17 +135,17 @@ export default function GoalNewView({ navigate }) {
             placeholder=${g('statementPh', 'For example: find out our three biggest competitors and write a comparison by Monday')} />
           ${phase === 'ask' && html`
             <${FormActions}>
-              <${Loud} disabled=${!statement.trim() || !ctx} onClick=${() => makePlan(statement)}>${g('planIt', 'Plan it')}<//>
+              <${Loud} disabled=${!statement.trim() || !ctx} onClick=${() => makePlan(statement)}>${g('planIt', 'Plan')}<//>
             <//>`}
         <//>`}
 
       ${phase === 'drafting' && html`
         <${Note}>"${statement}"<//>
-        <${Spinner} text=${g('planning', 'Your AI plans who does what…')} />`}
+        <${Spinner} text=${g('planning', 'Planning the goal…')} />`}
 
       ${phase === 'nomodel' && html`
         <${PageSection} group ends title=${g('noModelTitle', 'Your AI plans it')}>
-          <${Note}>${g('noModelNote', 'There is no model here to plan it with. Give the sentence to your own AI: it reads your agents, plans the goal and proposes it, and the proposal waits on your home for your yes.')}<//>
+          <${Note}>${g('noModelNote', 'This server has no AI model to plan the goal with. Give the sentence to your own AI: it reads your agents, plans the goal and proposes it. The proposal waits on your home until you approve it.')}<//>
           ${ownAi}
           <${FormActions}><${Loud} disabled=${!statement.trim()} onClick=${() => makePlan(statement)}>${g('tryAgain', 'Try the model here again')}<//><//>
         <//>`}

@@ -13,6 +13,7 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.18.1 — 2026-12-23 — The overview chart's own words come from the locale files, without emoji.
  *   v1.18.0 — 2026-12-06 — createWorkspace registers through POST /v1/organisms/:id/workspaces (held by
  *     the organism, as provisioning holds one) and deleteWorkspace leaves the registry to the server,
  *     which takes the workspace out of every copy; the browser writes no registry copy any more.
@@ -68,7 +69,7 @@
 import { api, apiGet, apiPost, apiPut, apiPatch, apiDelete } from '/js/api.js';
 import { decodeEntities } from '/js/utils.js';
 import { wsRoot, isMemorySpace, isDocSpace } from './organisms.shared.js';
-import { mlbl } from './organisms.charts.js';
+import { mlbl, chartWord } from './organisms.charts.js';
 import { swallowed } from '/js/swallowed.js';
 import { getSession, getStoredGhii } from '/js/services/auth.js';
 import { listWorkspaces, getWorkspaceSources } from './organisms.records.js';
@@ -637,30 +638,30 @@ export async function buildOrganismOverviewMermaid(orgId) {
     const ws = await getWorkspace(orgId, w.id).catch(err => { swallowed('organisms: nodeId', err); return null; });
     const sources = await getWorkspaceSources(orgId, w.id).catch(err => { swallowed('organisms: nodeId', err); return []; });
     const types = (ws?.manifest?.objectTypes || []).filter(isMemorySpace)
-      .map(o => `${o.name} (${isDocSpace(o) ? 'doc' : 'rec'})`);
+      .map(o => `${o.name} (${chartWord(isDocSpace(o) ? 'documentSpace' : 'recordSpace')})`);
     const knowledge = sources.filter(s => s.type === 'knowledge').map(s => s.label || s.packageId);
     wsData.push({ name: w.name || w.id, types, knowledge });
   }
 
-  const nodes = [`  ORG(["🏢 ${mlbl(org.name || orgId)}"])`];
+  const nodes = [`  ORG(["${mlbl(org.name || orgId)}"])`];
   const edges = [];
   const externalIds = new Set();
 
   if (members.length) {
-    nodes.push('  subgraph USERS["👥 Users"]', '  direction TB');
+    nodes.push(`  subgraph USERS["${chartWord('users')}"]`, '  direction TB');
     members.forEach((m, i) => {
       // External = a member whose GHII names a DIFFERENT node (federated). Local members are keyed by
       // the bare owner name (no @node), so only an explicit @other-node counts as external.
       const isExt = !!m.ghii && m.ghii.includes('@') && !!nodeId && !m.ghii.endsWith('@' + nodeId);
       if (isExt) externalIds.add('U' + i);
-      nodes.push(`    U${i}["👤 ${mlbl(m.ghii)}${m.role ? ' · ' + mlbl(m.role) : ''}${isExt ? ' · 🌐 external' : ''}"]`);
+      nodes.push(`    U${i}["${mlbl(m.ghii)}${m.role ? ' · ' + mlbl(m.role) : ''}${isExt ? ` · ${chartWord('external')}` : ''}"]`);
     });
     nodes.push('  end');
-    members.forEach((m, i) => edges.push(externalIds.has('U' + i) ? `  U${i} -. consent .-> ORG` : `  U${i} --> ORG`));
+    members.forEach((m, i) => edges.push(externalIds.has('U' + i) ? `  U${i} -. ${chartWord('consent')} .-> ORG` : `  U${i} --> ORG`));
   }
   if (agents.length) {
-    nodes.push('  subgraph AGENTS["🤖 Agents"]', '  direction TB');
-    agents.forEach((a, i) => nodes.push(`    A${i}["🤖 ${mlbl(a)}"]`));
+    nodes.push(`  subgraph AGENTS["${chartWord('agents')}"]`, '  direction TB');
+    agents.forEach((a, i) => nodes.push(`    A${i}["${mlbl(a)}"]`));
     nodes.push('  end');
     agents.forEach((a, i) => edges.push(`  A${i} --> ORG`));
   }
@@ -668,25 +669,25 @@ export async function buildOrganismOverviewMermaid(orgId) {
   const kmap = new Map();   // knowledge label -> node id
   for (const w of wsData) for (const k of w.knowledge) if (!kmap.has(k)) kmap.set(k, 'K' + kmap.size);
   if (kmap.size) {
-    nodes.push('  subgraph KNOWLEDGE["📚 Knowledge packages"]', '  direction TB');
-    for (const [label, kid] of kmap) nodes.push(`    ${kid}["📚 ${mlbl(label)}"]`);
+    nodes.push(`  subgraph KNOWLEDGE["${chartWord('knowledge')}"]`, '  direction TB');
+    for (const [label, kid] of kmap) nodes.push(`    ${kid}["${mlbl(label)}"]`);
     nodes.push('  end');
   }
   if (wsData.length) {
-    nodes.push('  subgraph WORKSPACES["🗂️ Workspaces"]', '  direction TB');
+    nodes.push(`  subgraph WORKSPACES["${chartWord('workspaces')}"]`, '  direction TB');
     wsData.forEach((w, i) => {
-      nodes.push(`    W${i}["🗂️ ${mlbl(w.name)}"]`);
+      nodes.push(`    W${i}["${mlbl(w.name)}"]`);
       if (w.types.length) nodes.push(`    W${i}S["${mlbl(w.types.join(' · '))}"]`);
     });
     nodes.push('  end');
     wsData.forEach((w, i) => {
       edges.push(`  ORG --> W${i}`);
       if (w.types.length) edges.push(`  W${i} --> W${i}S`);
-      for (const k of w.knowledge) edges.push(`  W${i} -. uses .-> ${kmap.get(k)}`);
+      for (const k of w.knowledge) edges.push(`  W${i} -. ${chartWord('uses')} .-> ${kmap.get(k)}`);
     });
   }
   if (!members.length && !agents.length && !wsData.length) {
-    edges.push('  EMPTY["No members, agents or workspaces yet"] --> ORG');
+    edges.push(`  EMPTY["${chartWord('empty')}"] --> ORG`);
   }
   return ['graph LR', ...nodes, ...edges].join('\n');
 }

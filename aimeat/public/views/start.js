@@ -73,7 +73,7 @@ function Question({ q, onPick, onBack }) {
 function Verdict({ tier, score, shareText, onContinue, onBack }) {
   return html`
     <div class="st-verdict">
-      <div class="st-verdict-label">${tr('start.verdictLabel', 'Verdict')}</div>
+      <div class="st-verdict-label">${tr('start.verdictLabel', 'Result')}</div>
       <div class="st-verdict-card">
         <div class="st-verdict-name">${trr(tier.name)}</div>
         <p class="st-verdict-desc">${trr(tier.desc)}</p>
@@ -81,10 +81,10 @@ function Verdict({ tier, score, shareText, onContinue, onBack }) {
       </div>
       <div class="st-verdict-actions">
         <${CopyButton} text=${shareText} className="btn-outline"
-          label=${tr('start.copyVerdict', 'Copy the verdict')} copiedLabel=${tr('common.copied', 'Copied')} />
+          label=${tr('start.copyVerdict', 'Copy the result')} copiedLabel=${tr('common.copied', 'Copied')} />
         <button type="button" class="showroom-slab showroom-slab--hot" onClick=${onContinue}>${tr('start.buildCta', 'Build my playbook →')}</button>
       </div>
-      <p class="st-verdict-note">${tr('start.buildIntro', 'Verdict delivered. A few more choices, and they become your playbook.')}</p>
+      <p class="st-verdict-note">${tr('start.buildIntro', 'The result is ready. A few more choices, and they become your playbook.')}</p>
       <button type="button" class="st-back" onClick=${onBack}>${tr('start.back', '← Change previous answer')}</button>
     </div>
   `;
@@ -151,7 +151,7 @@ function Playbook({ answers, tier, onBack, onRestart }) {
         <p class="st-doors-sub">${tr('start.doors.sub', 'The same AIMEAT, three ways to start. Your playbook covers the one you picked; the others are here.')}</p>
         <div class="st-doors-grid">
           <a class="st-door" href="/v1/portal">
-            <span class="st-door-name">${tr('start.doors.hosted', 'Try it hosted')}</span>
+            <span class="st-door-name">${tr('start.doors.hosted', 'Try the hosted service')}</span>
             <span class="st-door-desc">${tr('start.doors.hostedDesc', 'Free account, nothing to install.')}</span>
           </a>
           <a class="st-door" href="https://github.com/miikkij/aimeat-protocol" target="_blank" rel="noopener">
@@ -193,7 +193,7 @@ export default function StartView() {
   const tier = tierFor(score);
 
   const shareUrl = `${location.origin}/v1/start${slug ? `?from=${encodeURIComponent(slug)}` : ''}`;
-  const shareText = tr('start.share', 'I took the AIMEAT agent diagnosis. Result: {tier}. See what shape your agents are in: {url}')
+  const shareText = tr('start.share', 'I took the AIMEAT agent test. Result: {tier}. See what shape your agents are in: {url}')
     .replace('{tier}', trr(tier.name)).replace('{url}', shareUrl);
 
   const pick = (qid, optId) => {
@@ -251,9 +251,9 @@ export default function StartView() {
           <h1 class="st-h1">${trr(entrance.title)}</h1>
           <p class="st-hero-sub">${trr(entrance.sub)}</p>
           <button type="button" class="showroom-slab showroom-slab--hot" onClick=${() => { setPhase('diag'); setIdx(0); }}>
-            ${tr('start.startCta', 'Start the diagnosis')}
+            ${tr('start.startCta', 'Start the test')}
           </button>
-          <p class="st-hero-meta">${tr('start.meta', '{n} questions · a verdict · a playbook')
+          <p class="st-hero-meta">${tr('start.meta', '{n} questions · a result · a playbook')
             .replace('{n}', String(diagQs.length + buildQuestionsFor({}).length))}</p>
         </div>
       ` : html`

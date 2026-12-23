@@ -30,10 +30,12 @@
  *   PICTURES come from this server: GET /v1/package-catalogue/picture?group_id=&n= fetches the
  *   address the catalogue names and serves it from this origin, which the page's img-src allows.
  * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · languageWord(tag)
- *   · languagesOf(e, entries) · inReaderLanguage(tags) · languagesWord(tags, short) · languagesRow(e, entries, none) · nameOf · summaryOf
+ *   · languagesOf(e, entries) · inReaderLanguage(tags) · languagesWord(tags, short) · languagesRow(e, entries, none) · nameOf · storedNameOf · summaryOf
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-23 -- nameOf and summaryOf show a bundled package in the page's language (js/services/seeded-text.js);
+ *     storedNameOf is the name an install is given, as before.
  *   2026-12-21 -- pictureOf sends a private entry's `picture_key` as `k`: the picture route answers a
  *     private entry only with it (security review portion 29, F-3e097f08ec).
  *   2026-12-20 -- languagesOf, inReaderLanguage, languagesWord, languagesRow: the languages of an entry's own
@@ -72,6 +74,7 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import * as pkgService from '/js/services/packages.js';
+import { packagePart, packageSummary, packageText } from '/js/services/seeded-text.js';
 import { x } from '/views/profile/packages/frame.js';
 import { choicesOf } from '/views/appcat/choice-dialog.js';
 
@@ -126,16 +129,23 @@ export function languagesRow(e, entries, none) {
     ...(inReaderLanguage(tags) ? {} : { sub: x('cat.notInMyLanguage'), subTone: 'notice' }) };
 }
 
+/** The app of an entry that carries exactly one, else null. */
+const oneAppOf = (e) => { const apps = (e.parts ?? []).filter((p) => p.type === 'app'); return apps.length === 1 ? apps[0] : null; };
 /**
  * An entry by the name a person knows: its catalogue name, else the name of its one app (a package of
- * this AIMEAT often has no catalogue fields), else the package's own name.
+ * this AIMEAT often has no catalogue fields), else the package's own name. A bundled package's name is
+ * in the page's language.
  */
 export function nameOf(e) {
-  const apps = (e.parts ?? []).filter((p) => p.type === 'app');
-  const oneApp = apps.length === 1 ? (apps[0].app?.name || apps[0].label) : '';
-  return pick(e.catalog?.name) || oneApp || e.name;
+  const app = oneAppOf(e);
+  return pick(e.catalog?.name) || packagePart(e.group_id, app?.id, app?.app?.name || app?.label) || packageText(e.group_id, 'title', e.name);
 }
-export const summaryOf = (e) => pick(e.catalog?.summary) || e.description || '';
+/** The same name as the package stores it: what an install is named. */
+export function storedNameOf(e) {
+  const app = oneAppOf(e);
+  return pick(e.catalog?.name) || app?.app?.name || app?.label || e.name;
+}
+export const summaryOf = (e) => pick(e.catalog?.summary) || packageSummary(e.group_id, e.description) || '';
 export const categoryOf = (e) => e.catalog?.category || e.category || '';
 /**
  * The host of an address ("lattice-ai-sheets.apps.aimeat.io"); an address without one is shown as
@@ -406,7 +416,7 @@ export function useGetApps({ active, me, say }) {
       // A package that makes a shared place: the name typed in the question is the reader's name for it.
       const place = e.places?.[0];
       const placeName = place ? String(placeNames[e.group_id] ?? '').trim() : '';
-      const r = await pkgService.installPackage(a.local, { label: name, ...(Object.keys(config).length ? { config } : {}), ...(grantApps[e.group_id] ? { grant_apps: true } : {}),
+      const r = await pkgService.installPackage(a.local, { label: storedNameOf(e), ...(Object.keys(config).length ? { config } : {}), ...(grantApps[e.group_id] ? { grant_apps: true } : {}),
         ...(placeName ? { organism_names: { [place.key]: placeName } } : {}), ...extra });
       if (!r?.ok) { if (!askChoice(r, e, 'install')) fail(r); return; }
       const d = r.data || {};

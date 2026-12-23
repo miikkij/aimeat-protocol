@@ -95,7 +95,7 @@ export const FIELD_DEMOS = {
       <${TextField} label="Max rounds" type="number" size="short" value="5" onInput=${noop} />
     <//>
     <${Fields} cols=${4}>
-      <${Select} label="Visible to" value="public" options=${[['public', 'Everyone'], ['contacts', 'Contacts']]} onChange=${noop} />
+      <${Select} label="Visible to" value="public" options=${[['public', 'Public'], ['contacts', 'Contacts']]} onChange=${noop} />
       <${TextField} label="Morsels" type="number" value="20" onInput=${noop} />
       <${TextField} label="Money" type="number" value="4.50" onInput=${noop} />
       <${Select} label="Currency" value="eur" options=${[['eur', 'EUR'], ['usd', 'USD']]} onChange=${noop} />
@@ -108,7 +108,7 @@ export const FIELD_DEMOS = {
       <${Field} id="dl-field-plain-tags" label="Tags" labelNote="comma separated">
         <${TextField} id="dl-field-plain-tags" value="ferries, maps" onInput=${noop} />
       <//>
-      <${Select} label="Visible to" value="public" options=${[['public', 'Everyone'], ['private', 'Only me']]} onChange=${noop} />
+      <${Select} label="Visible to" value="public" options=${[['public', 'Public'], ['private', 'Only you']]} onChange=${noop} />
     <//>`) },
     { name: 'labels beside', render: () => root(html`<${Fields} plain beside>
       <${Select} label="Language" value="en" options=${[['en', 'English'], ['fi', 'Suomi'], ['es', 'Español']]} onChange=${noop} />
@@ -211,7 +211,7 @@ export const FIELD_DEMOS = {
     { name: 'empty, with a placeholder', render: () => root(html`<${Select} label="Agent" value="" placeholder="Choose…" placeholderDisabled options=${[['bot', 'bot'], ['invoice-drafter', 'invoice-drafter']]} onChange=${noop} />`) },
     { name: 'invalid, with a message', render: () => root(html`<${Select} label="Agent" value="" placeholder="Choose…" options=${[['bot', 'bot']]} message="Pick the agent that runs it." error onChange=${noop} />`) },
     { name: 'disabled', render: () => root(html`<${Select} ariaLabel="Role" value="" placeholder="Pick an agent first" disabled options=${[]} />`) },
-    { name: 'fit', render: () => root(html`<p>Visible to <${Select} fit ariaLabel="Visibility" value="private" options=${[['private', 'Only me'], ['public', 'Everyone']]} onChange=${noop} /></p>`) },
+    { name: 'fit', render: () => root(html`<p>Visible to <${Select} fit ariaLabel="Visibility" value="private" options=${[['private', 'Only you'], ['public', 'Public']]} onChange=${noop} /></p>`) },
     { name: 'attention', render: () => root(html`<${Select} label="Audience" attention value="all" placeholder="Nobody yet" options=${[['all', 'Every user of this node'], ['admins', 'The operators']]} onChange=${noop} />`) },
     { name: 'groups', render: () => root(html`<${Select} label="Provider" value="openrouter" options=${[{ group: 'Hosted', options: [['openrouter', 'OpenRouter'], ['anthropic', 'Anthropic']] }, { group: 'On your machine', options: [['lmstudio', 'LM Studio']] }]} onChange=${noop} />`) },
     { name: 'long', render: () => root(html`<${Select} label="Which workspace the Nordic Ferries agent reads its timetables from" hint=${LONG_HINT} value="w1"

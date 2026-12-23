@@ -161,7 +161,7 @@ function ConsentCard({ req, onApprove, onDeny, busy, variant }) {
 
       ${variant === 'step' && html`
         <p class="agent-consent-caption agent-consent-explain">
-          ${tr('agentConsent.explain', 'Approving lets this AI read and write things in your home on your behalf. You choose how much it may do, and you can change it or remove the agent at any time.')}
+          ${tr('agentConsent.explain', 'Approving lets this AI read and write data in your AIMEAT on your behalf. You choose how much it may do, and you can change it or remove the agent at any time.')}
         </p>`}
 
       ${expanded ? html`

@@ -165,7 +165,7 @@ export function MadeForYouOffer({ visit }) {
       <${Note} kind="hint" size="text">${String(work.body).split('\n').map((line, i) => html`${i ? html`<br />` : ''}${line}`)}<//>
       ${phase === 'error' && html`<${Note} kind="report" tone="err" role="alert">${tr('home.madeForYou.failed', 'Your answer was not saved. Try again in a moment.')}<//>`}
       <${Actions}>
-        <${Loud} onClick=${answer('kept')} disabled=${phase === 'busy'}>${tr('home.madeForYou.keep', 'Keep it')}<//>
+        <${Loud} onClick=${answer('kept')} disabled=${phase === 'busy'}>${tr('home.madeForYou.keep', 'Save')}<//>
         <${Action} small soft onClick=${answer('declined')} disabled=${phase === 'busy'}>${tr('home.madeForYou.decline', 'No thanks')}<//>
       <//>
     <//>`;

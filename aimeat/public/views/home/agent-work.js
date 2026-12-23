@@ -162,7 +162,7 @@ export default function AgentWorkView({ navigate }) {
           sub: !ended && todos.length > 0
             ? p('steps', '{done} of {total} steps done').replace('{done}', String(stepsDone)).replace('{total}', String(todos.length))
             : undefined },
-        { k: p('asked', 'Asked'), v: ago(task.createdAt) },
+        { k: p('asked', 'Requested'), v: ago(task.createdAt) },
         ended && { k: p('finished', 'Ended'), v: ago(outcome?.at || task.completedAt || task.updatedAt) },
         // Where the result is, and who sees it: the workspaces it is shared with (the outcome's
         // `shared_with`), or the agent's own memory. Said only when there is a result to be
@@ -184,9 +184,9 @@ export default function AgentWorkView({ navigate }) {
         ${task.status === 'active' && html`<${Note} kind="quiet">${p('running', 'The agent is working on this now. The result appears here when it is done.')}<//>`}
         ${!ended && task.status !== 'active' && html`<${Note} kind="quiet">${p('waiting', 'This work has not started yet.')}<//>`}
         ${ended && outcome?.message && html`
-          <${Note} kind="message" error=${task.status === 'failed'}><b>${p('says', 'The agent says')}:</b><//>
+          <${Note} kind="message" error=${task.status === 'failed'}><b>${p('says', 'Agent\'s description')}:</b><//>
           <${Markdown} text=${keepLineBreaks(outcome.message)} small />`}
-        ${result.state === 'loading' && html`<${Spinner} text=${p('loadingResult', 'Reading the result…')} />`}
+        ${result.state === 'loading' && html`<${Spinner} text=${p('loadingResult', 'Loading the result…')} />`}
         ${result.state === 'ready' && html`<${DeliverableBody} value=${result.value} alt=${task.title || ''} />`}
         ${result.state === 'empty' && html`<${Note} kind="quiet">${p('noOutput', 'The agent saved no separate result. Its own words are above.')}<//>`}
       <//>

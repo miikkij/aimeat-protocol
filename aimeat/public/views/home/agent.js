@@ -23,6 +23,7 @@
  * @structure default AgentView({ navigate })
  * @usage routed at /v1/home?agent=<name> by spa.html (optional started=running|waiting|made)
  * @version-history
+ *   v1.9.2 — 2026-12-23 — A basic agent's own description is shown in the page's language (js/services/seeded-text.js).
  *   v1.9.1 — 2026-12-10 — An agent the person connected from their own AI is not shown here, so the
  *     page opens its card in Settings & Controls in place of "No such agent"
  *     (wish-overview-open-opens-a-connected-agent-s-page).
@@ -60,6 +61,7 @@ import { getSession } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { ago, dateTime } from '/js/format.js';
+import { basicAgentText } from '/js/services/seeded-text.js';
 import { areaLine, invitesPeople, invitesSentence } from '/js/consent-vocab.js';
 import { PageFrame } from '/components/PageFrame.js';
 import { PageIntro } from '/components/PageIntro.js';
@@ -242,14 +244,14 @@ export default function AgentView({ navigate }) {
     ? html`${machineName(worker.connector)} <${Mark} kind="status" tone=${worker.connector.online ? 'fine' : 'attention'}>
         ${worker.connector.online ? tr('home.agents.connected', 'Connected') : p('notConnected', 'Not connected')}
       <//>`
-    : p('noMachineYet', 'No computer has taken it on yet.');
+    : p('noMachineYet', 'The agent has no computer yet.');
   // The agent's picture for the title: /v1/home/agents carries it, GET /v1/agents as well.
   const pic = avatarOf(worker) ?? avatarOf(record);
 
   return html`
     <${PageFrame} width="narrow">
       ${back}
-      <${PageIntro} title=${pic ? html`<${AgentAvatar} avatar=${pic} />${worker.display_name || name}` : (worker.display_name || name)} sub=${worker.description || ''} />
+      <${PageIntro} title=${pic ? html`<${AgentAvatar} avatar=${pic} />${worker.display_name || name}` : (worker.display_name || name)} sub=${basicAgentText(name, worker.description) || ''} />
 
       ${startedNote && html`<${Note} kind="message">${startedNote}<//>`}
       ${startedAs && startedAs !== 'made' && html`<${Note} kind="quiet">${p('firstRun', 'It does its work once now, so you see that it works. The result comes to Latest work.')}<//>`}
@@ -262,7 +264,7 @@ export default function AgentView({ navigate }) {
           // A stopped agent's next scheduled run is skipped, so the line that promises it is left out.
           sub: worker.stopped
             ? p('stoppedSince', 'Stopped {when}. Tasks and messages wait, and scheduled runs are skipped, until you start it.').replace('{when}', ago(worker.stopped_at))
-            : worker.schedule?.next_run_at ? p('next', 'Next work {when}').replace('{when}', dateTime(worker.schedule.next_run_at, { dateStyle: 'medium', timeStyle: 'short' })) : undefined,
+            : worker.schedule?.next_run_at ? p('next', 'Next job {when}').replace('{when}', dateTime(worker.schedule.next_run_at, { dateStyle: 'medium', timeStyle: 'short' })) : undefined,
           action: html`<${Action} small disabled=${busy} onClick=${stopOrStart}>${worker.stopped ? p('start', 'Start the agent') : p('stop', 'Stop the agent')}<//>` },
         { k: p('when', 'Trigger'), v: whenWords(worker) },
         { k: p('where', 'Where it runs'), v: where,
@@ -275,7 +277,7 @@ export default function AgentView({ navigate }) {
           sub: (record.invites_people ?? invitesPeople(record.default_scopes ?? [])) ? invitesSentence(t) : undefined },
         // Its skills are its tags: the open work of a goal it may take (services/goals/goals-agents.ts).
         { k: html`<${HelpLabel} term="concept.open_work" label=${p('takes', 'Skills')}>${p('takes', 'Skills')}<//>`,
-          v: (record.tags ?? []).length ? record.tags.join(', ') : p('takesNone', 'None: it has no skills set'),
+          v: (record.tags ?? []).length ? record.tags.join(', ') : p('takesNone', 'No skills set'),
           sub: p('takesSub', 'A goal\'s open work that asks for one of these skills.'),
           action: html`<${Action} small href=${`/v1/profile?tab=agents&agent=${encodeURIComponent(name)}`}>${p('takesChange', 'Change')}<//>` },
         { k: p('goes', 'Destination'),
@@ -344,7 +346,7 @@ export default function AgentView({ navigate }) {
 
       <${PageSection} group ends title=${p('latestTitle', 'Latest work')}>
         ${(tasks ?? []).length === 0
-          ? html`<${Note} kind="quiet">${p('latestNone', 'It has not been given any work yet.')}<//>`
+          ? html`<${Note} kind="quiet">${p('latestNone', 'No work yet.')}<//>`
           : html`<${LineList} rows=${tasks.map((task) => ({
               id: task.id,
               name: task.title || task.id,

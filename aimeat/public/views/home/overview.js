@@ -88,7 +88,7 @@ function itemSub(i) {
     case 'organism': return i.workspaces != null ? o('workspacesN', '{n} workspaces', { n: i.workspaces }) : o('organism', 'Shared place');
     case 'workspace': return o('workspace', 'Workspace');
     case 'app-tools': return `${o('toolsSub', '{n} tools, {f} free', { n: i.tools, f: i.free_tools })}${i.exchange ? ` · ${o('onExchange', 'on EXCHANGE')}` : ''}`;
-    case 'agent-offer': return i.capability ? o('offerPublic', 'Public, a capability on this server') : o('offerPrivate', 'Private, not yet a capability');
+    case 'agent-offer': return i.capability ? o('offerPublic', 'Public, a capability on this server') : o('offerPrivate', 'Private, not in the capability register');
     case 'agent': return i.tasks_done ? o('tasksDone', '{n} tasks done', { n: i.tasks_done }) : o('agent', 'Agent');
     default: return '';
   }
@@ -338,7 +338,7 @@ function mineFor(view, lane, rangeLabel) {
     case 'machines': return o('mine.machines', 'You have now: {n} computers, {c} connected.', { n: t.machines, c: items.filter((i) => i.lane === 'machines' && i.online).length });
     case 'agents': return o('mine.agents', 'You have now: {n} agents, {u} of them working in the period ({r}).', { n: t.agents, u: used('agents'), r: rangeLabel });
     case 'apps': return o('mine.apps', 'You have now: {n} apps, {u} of them opened in the period ({r}).', { n: t.apps, u: used('apps'), r: rangeLabel });
-    case 'knowledge': return o('mine.knowledge', 'You have now: {n} shared places, {u} of them written to in the period ({r}).', { n: t.organisms, u: used('knowledge'), r: rangeLabel });
+    case 'knowledge': return o('mine.knowledge', 'You have now: {n} shared places, {u} of them updated in the period ({r}).', { n: t.organisms, u: used('knowledge'), r: rangeLabel });
     case 'offerings': return o('mine.offerings', 'You have now: {n} on offer, {u} of them used in the period ({r}).', { n: t.offerings, u: used('offerings'), r: rangeLabel });
     default: return '';
   }

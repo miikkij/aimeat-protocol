@@ -121,7 +121,7 @@ export function line(item) {
     case 'account_created':
       return tr('home.feed.accountCreated', 'Your account was created.');
     case 'welcome_mat':
-      return tr('home.feed.welcomeMat', 'You made your introduction page. Look at it.');
+      return tr('home.feed.welcomeMat', 'You created your introduction page.');
     case 'agent_knocking':
       return tr('home.feed.agentKnocking', 'Your agent is asking to connect.');
     case 'agent_connected':
@@ -459,8 +459,8 @@ export function HomeFeed({ items, band }) {
   // than a glance: a "see all" under six rows offers a page that shows the same six.
   return html`
     <${Timeline} title=${html`${tr('home.feed.title', 'Activity')} <${HelpTip} term="home.feed" label=${tr('home.feed.title', 'Activity')} />`} band=${!!band}
-      quiet=${quiet ? { href: '/v1/chat', text: tr('home.feed.quiet', 'Quiet here lately. Shall we make something happen? Open the chat and say what you need.') } : null}
-      more=${shown.length > CARD_ROWS ? { href: '/v1/home?history=1', text: tr('home.feed.seeAll', 'See everything that has happened') } : null}>
+      quiet=${quiet ? { href: '/v1/chat', text: tr('home.feed.quiet', 'No new activity. Open the chat and say what you need.') } : null}
+      more=${shown.length > CARD_ROWS ? { href: '/v1/home?history=1', text: tr('home.feed.seeAll', 'Show all activity') } : null}>
       ${shown.slice(0, CARD_ROWS).map((item, i) => html`<${FeedRow} item=${item} key=${i} />`)}
     <//>`;
 }

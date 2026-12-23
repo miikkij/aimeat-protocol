@@ -12,6 +12,8 @@
  *   - sinceWords(iso) — "2 days", "5 hours", in the operator's language
  *
  * @version-history
+ *   v2.0.1 — 2026-12-23 — A bundled package's title and description are shown in the page's language
+ *     (js/services/seeded-text.js).
  *   v2.0.0 — 2026-09-27 — Library components only: the queue is a List whose rows open on a click
  *     anywhere (the caret ↑/↓ kept in its own cell), the opened listing the row's Panel with its
  *     facts (Facts), the note and reason TextFields, Loud Approve and the danger Action Reject; the
@@ -28,6 +30,7 @@ import { t } from '/js/i18n.js';
 import { when, Badge, Spinner } from './shared.js';
 import { reviewTemplate, approveTemplate, rejectTemplate } from '/js/services/admin.js';
 import { swallowed } from '/js/swallowed.js';
+import { packageSummary, packageText } from '/js/services/seeded-text.js';
 import { Note } from '/components/Note.js';
 import { List, Row, Name, Cell } from '/components/List.js';
 import { Facts } from '/components/Facts.js';
@@ -116,7 +119,7 @@ function ReviewPanel({ item, onDone }) {
       { k: P('colWaiting'), v: when(d.proposedAt || d.createdAt), mono: true },
       { k: P('colInside'), v: chips.length ? chips.join(', ') : '–', mono: true },
     ]} />
-    ${d.description ? html`<${Note} kind="lead">${d.description}<//>` : null}
+    ${d.description ? html`<${Note} kind="lead">${packageSummary(d.packageGroupId, d.description)}<//>` : null}
     <${TextField} label=${P('noteLabel')} value=${note} onInput=${setNote} placeholder=${P('notePlaceholder')} />
     <${TextField} label=${P('reasonLabel')} value=${reason} onInput=${setReason} placeholder=${P('reasonPlaceholder')} />
     <${Actions}>
@@ -142,7 +145,7 @@ export function ReviewBoard({ pending, history, onReload }) {
     return html`
         <${Row} key=${item.id} open=${open} onToggle=${() => setOpenId(open ? null : item.id)}
           panel=${html`<${ReviewPanel} item=${item} onDone=${() => { setOpenId(null); onReload(); }} />`}>
-          <${Name}>${item.name || item.title || '–'}<//>
+          <${Name}>${item.name || packageText(item.packageGroupId, 'title', item.title) || '–'}<//>
           <${Cell} meta>${item.packageGroupId || item.packageName || '–'}<//>
           <${Cell} meta>${item.author || '–'}<//>
           <${Cell} meta>${sinceWords(item.proposedAt || item.createdAt)}<//>

@@ -277,7 +277,7 @@ body {
 /* ── Language selector cards (Step 1) ── */
 .lang-cards {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: .75rem;
   margin-bottom: 1.5rem;
 }
@@ -527,6 +527,11 @@ body {
             <div class="lang-name">Suomi</div>
             <div class="lang-native">Finnish</div>
           </div>
+          <div class="lang-card" data-lang="es">
+            <div class="lang-flag">ES</div>
+            <div class="lang-name">Español</div>
+            <div class="lang-native">Spanish</div>
+          </div>
         </div>
       </div>
     </div>
@@ -567,7 +572,7 @@ body {
             <input type="radio" name="nodeType" value="full">
             <div>
               <div class="radio-label" data-i18n="wizard.node.typeFull">Other people too</div>
-              <div class="radio-desc" data-i18n="wizard.node.typeFullDesc">A server that other people reach over the internet. Its security settings are stricter: for example, it does not connect to addresses in its own local network. It can also host personal servers for other people, when you turn that on.</div>
+              <div class="radio-desc" data-i18n="wizard.node.typeFullDesc">A server that other people reach over the internet. Its security settings are stricter: for example, it does not connect to addresses in its own local network. It can also host personal servers for other people, when you turn that feature on.</div>
             </div>
           </label>
         </div>
@@ -770,7 +775,7 @@ body {
           <td class="s-value" id="sumNodeId"></td>
         </tr>
         <tr>
-          <td class="s-label" data-i18n="wizard.summary.nodeType">Who uses it</td>
+          <td class="s-label" data-i18n="wizard.summary.nodeType">Users</td>
           <td class="s-value" id="sumNodeType"></td>
         </tr>
         <tr>
@@ -836,7 +841,7 @@ var T = {
     "wizard.node.typePersonal": "Only me",
     "wizard.node.typePersonalDesc": "A personal server on your own computer or home network. It may use AI models that run on this computer or in your local network.",
     "wizard.node.typeFull": "Other people too",
-    "wizard.node.typeFullDesc": "A server that other people reach over the internet. Its security settings are stricter: for example, it does not connect to addresses in its own local network. It can also host personal servers for other people, when you turn that on.",
+    "wizard.node.typeFullDesc": "A server that other people reach over the internet. Its security settings are stricter: for example, it does not connect to addresses in its own local network. It can also host personal servers for other people, when you turn that feature on.",
     "wizard.node.portLabel": "Port",
     "wizard.node.portHint": "The network port the server answers on. On this computer, its address is then http://localhost:<port>. Change it only if another program already uses the port.",
 
@@ -873,14 +878,14 @@ var T = {
     "wizard.summary.title": "Check and create",
     "wizard.summary.desc": "Check the details. The button below creates your account on this server.",
     "wizard.summary.nodeName": "Server name",
-    "wizard.summary.nodeType": "Who uses it",
+    "wizard.summary.nodeType": "Users",
     "wizard.summary.port": "Port",
     "wizard.summary.username": "Username",
     "wizard.summary.displayName": "Display name",
     "wizard.summary.email": "Email",
     "wizard.summary.network": "Other servers",
     "wizard.summary.standaloneValue": "On its own",
-    "wizard.summary.customValue": "Join a network",
+    "wizard.summary.customValue": "Joins a network",
     "wizard.summary.personalValue": "Only me",
     "wizard.summary.fullValue": "Other people too",
     "wizard.summary.noneValue": "(none)",
@@ -890,8 +895,9 @@ var T = {
 
     "wizard.init.working": "Creating your account...",
     "wizard.init.success": "Your server is ready.",
-    "wizard.init.successDetail": "Redirecting to the portal...",
+    "wizard.init.successDetail": "Opening the front page…",
     "wizard.init.error": "Setup failed",
+    "wizard.init.networkError": "Network error",
     "wizard.init.tryAgain": "Go back and fix the issue",
     "wizard.restart.working": "The server is restarting. This page goes on by itself when the server answers again.",
     "wizard.restart.timeout": "The server did not answer within five minutes. Check that it is running, and start it again if it is not. Then reload this page.",
@@ -915,7 +921,7 @@ var T = {
   fi: {
     "wizard.subtitle": "Palvelimen käyttöönotto",
     "wizard.welcome.title": "Tervetuloa AIMEATiin",
-    "wizard.welcome.desc": "AIMEAT on tekoälyn Linux: avoin tekoälyjärjestelmä, joka toimii omalla palvelimellasi ja liittyy muihin palvelimiin, kun itse niin päätät. Tietosi pysyvät sinun, ja tekoälysi tekee työtä sinulle. Viisi vaihetta ottaa tämän palvelimen käyttöön ja luo sinulle tilin.",
+    "wizard.welcome.desc": "AIMEAT on tekoälyn Linux: avoin tekoälyjärjestelmä, joka toimii omalla palvelimellasi ja liittyy muihin palvelimiin, kun itse niin päätät. Tietosi pysyvät sinun, ja tekoälysi tekee työtä sinulle. Viidessä vaiheessa otat tämän palvelimen käyttöön ja luot itsellesi tilin.",
     "wizard.welcome.chooseLang": "Oma kielesi",
     "wizard.welcome.langHint": "Tämä käyttöönotto näkyy nyt tällä kielellä, ja tilisi muistaa valinnan: palvelin kirjoittaa sinulle viestit ja sähköpostit tällä kielellä. Kieli ei ole palvelimen asetus, vaan jokainen käyttäjä valitsee omansa.",
     "wizard.btn.getStarted": "Aloita",
@@ -925,15 +931,15 @@ var T = {
     "wizard.btn.saveRestart": "Tallenna ja käynnistä uudelleen",
 
     "wizard.node.title": "Palvelimen asetukset",
-    "wizard.node.desc": "Nämä asetukset koskevat koko palvelinta ja kaikkia sen käyttäjiä. Jos muutat niitä, palvelin tallentaa ne ja käynnistyy uudelleen ennen kuin tilisi luodaan. Näin tilisi saa palvelimen uuden nimen.",
+    "wizard.node.desc": "Nämä asetukset koskevat koko palvelinta ja kaikkia sen käyttäjiä. Jos muutat niitä, palvelin tallentaa ne ja käynnistyy uudelleen, ennen kuin tilisi luodaan. Näin tilisi saa palvelimen uuden nimen.",
     "wizard.node.locked": "Arvo tulee palvelimen asetustiedostosta tai ympäristöstä, eikä tämä käyttöönotto muuta sitä. Jos haluat muuttaa sitä, muuta palvelimen asetuksia ja käynnistä palvelin uudelleen.",
     "wizard.node.nameLabel": "Palvelimen nimi",
     "wizard.node.nameHint": "Palvelimen nimi AIMEAT-verkossa. Palvelimen tilien osoitteet päättyvät siihen, esimerkiksi liisa@oma-palvelin. Kirjaimia, numeroita, pisteitä, väliviivoja ja alaviivoja.",
     "wizard.node.typeLabel": "Kuka palvelinta käyttää",
-    "wizard.node.typePersonal": "Vain minä",
+    "wizard.node.typePersonal": "Vain sinä",
     "wizard.node.typePersonalDesc": "Henkilökohtainen palvelin omalla tietokoneellasi tai kotiverkossasi. Se saa käyttää tekoälymalleja, jotka toimivat tällä tietokoneella tai lähiverkossasi.",
     "wizard.node.typeFull": "Myös muut ihmiset",
-    "wizard.node.typeFullDesc": "Palvelin, jota muut käyttävät internetin kautta. Sen tietoturva-asetukset ovat tiukemmat: se ei esimerkiksi ota yhteyttä oman lähiverkkonsa osoitteisiin. Se voi myös ylläpitää henkilökohtaisia palvelimia muille, kun otat sen käyttöön.",
+    "wizard.node.typeFullDesc": "Palvelin, jota muut käyttävät internetin kautta. Sen tietoturva-asetukset ovat tiukemmat: se ei esimerkiksi ota yhteyttä oman lähiverkkonsa osoitteisiin. Se voi myös ylläpitää henkilökohtaisia palvelimia muille, kun otat toiminnon käyttöön.",
     "wizard.node.portLabel": "Portti",
     "wizard.node.portHint": "Verkkoportti, josta palvelin vastaa. Tällä tietokoneella sen osoite on silloin http://localhost:<portti>. Vaihda portti vain, jos jokin toinen ohjelma käyttää sitä jo.",
 
@@ -943,11 +949,11 @@ var T = {
     "wizard.identity.modeCreate": "Uusi avain",
     "wizard.identity.modeCreateDesc": "Palvelin tekee tilillesi uuden avaimen. Valitse tämä, jos et ole varma.",
     "wizard.identity.modeImport": "Olemassa oleva avain",
-    "wizard.identity.modeImportDesc": "Tilisi käyttää sellaisen AIMEAT-identiteetin julkista avainta, joka sinulla on jo. Kirjaudut silti käyttäjänimellä ja salasanalla.",
-    "wizard.identity.usernameLabel": "Käyttäjänimi",
-    "wizard.identity.usernameHint": "Kirjaudut sillä, ja osoitteesi palvelimella alkaa sillä (käyttäjänimi@palvelimen-nimi). 3–30 merkkiä: pieniä kirjaimia, numeroita, väliviivoja ja alaviivoja.",
+    "wizard.identity.modeImportDesc": "Tilisi käyttää sellaisen AIMEAT-identiteetin julkista avainta, joka sinulla on jo. Kirjaudut silti käyttäjätunnuksella ja salasanalla.",
+    "wizard.identity.usernameLabel": "Käyttäjätunnus",
+    "wizard.identity.usernameHint": "Kirjaudut sillä, ja osoitteesi palvelimella alkaa sillä (käyttäjätunnus@palvelimen-nimi). 3–30 merkkiä: pieniä kirjaimia, numeroita, väliviivoja ja alaviivoja.",
     "wizard.identity.displayLabel": "Näyttönimi",
-    "wizard.identity.displayHint": "Nimi, jonka muut näkevät. Vapaaehtoinen: jos jätät sen tyhjäksi, palvelin käyttää käyttäjänimeäsi.",
+    "wizard.identity.displayHint": "Nimi, jonka muut näkevät. Vapaaehtoinen: jos jätät sen tyhjäksi, palvelin käyttää käyttäjätunnustasi.",
     "wizard.identity.emailLabel": "Sähköposti",
     "wizard.identity.emailHint": "Vapaaehtoinen. Palvelin vahvistaa osoitteesi ja lähettää siihen kirjautumislinkkejä.",
     "wizard.identity.passwordLabel": "Salasana",
@@ -970,15 +976,15 @@ var T = {
     "wizard.summary.title": "Tarkista ja luo",
     "wizard.summary.desc": "Tarkista tiedot. Alla oleva painike luo tilisi tälle palvelimelle.",
     "wizard.summary.nodeName": "Palvelimen nimi",
-    "wizard.summary.nodeType": "Kuka käyttää",
+    "wizard.summary.nodeType": "Käyttäjät",
     "wizard.summary.port": "Portti",
-    "wizard.summary.username": "Käyttäjänimi",
+    "wizard.summary.username": "Käyttäjätunnus",
     "wizard.summary.displayName": "Näyttönimi",
     "wizard.summary.email": "Sähköposti",
     "wizard.summary.network": "Muut palvelimet",
     "wizard.summary.standaloneValue": "Oma erillinen palvelin",
-    "wizard.summary.customValue": "Liity verkkoon",
-    "wizard.summary.personalValue": "Vain minä",
+    "wizard.summary.customValue": "Liittyy verkkoon",
+    "wizard.summary.personalValue": "Vain sinä",
     "wizard.summary.fullValue": "Myös muut ihmiset",
     "wizard.summary.noneValue": "(ei määritetty)",
     "wizard.summary.identityMode": "Tilin avain",
@@ -987,8 +993,9 @@ var T = {
 
     "wizard.init.working": "Tiliäsi luodaan...",
     "wizard.init.success": "Palvelimesi on valmis.",
-    "wizard.init.successDetail": "Ohjataan portaaliin...",
-    "wizard.init.error": "Alustus epäonnistui",
+    "wizard.init.successDetail": "Avataan etusivu…",
+    "wizard.init.error": "Käyttöönotto epäonnistui",
+    "wizard.init.networkError": "Verkkovirhe",
     "wizard.init.tryAgain": "Palaa taaksepäin ja korjaa ongelma",
     "wizard.restart.working": "Palvelin käynnistyy uudelleen. Sivu jatkaa itse, kun palvelin vastaa taas.",
     "wizard.restart.timeout": "Palvelin ei vastannut viidessä minuutissa. Tarkista, että palvelin on käynnissä, ja käynnistä se tarvittaessa. Lataa sitten tämä sivu uudelleen.",
@@ -997,7 +1004,7 @@ var T = {
     "wizard.setupCode.hint": "Tähän palvelimeen pääsee muilta tietokoneilta, joten käyttöönotto vaatii kertakäyttöisen koodin. Palvelin kirjoitti koodin käynnistyslokiinsa. Kopioi se riviltä, joka alkaa sanoilla \"Setup code\".",
     "wizard.validate.setupCodeRequired": "Kirjoita käyttöönottokoodi palvelimen käynnistyslokista",
 
-    "wizard.validate.usernameRequired": "Käyttäjänimi puuttuu",
+    "wizard.validate.usernameRequired": "Käyttäjätunnus puuttuu",
     "wizard.validate.usernameFormat": "3–30 merkkiä: pieniä kirjaimia, numeroita, väliviivoja ja alaviivoja",
     "wizard.validate.passwordRequired": "Salasana puuttuu",
     "wizard.validate.passwordMin": "Salasanassa pitää olla vähintään 8 merkkiä, iso kirjain, pieni kirjain ja numero.",
@@ -1008,6 +1015,104 @@ var T = {
     "wizard.validate.genesisRequired": "Kirjoita verkon pääpalvelimen osoite",
     "wizard.validate.genesisFormat": "Osoitteen pitää alkaa http:// tai https://",
     "wizard.validate.nodeIdFormat": "Käytä kirjaimia, numeroita, pisteitä, väliviivoja ja alaviivoja. Ensimmäinen merkki on kirjain tai numero."
+  },
+  es: {
+    "wizard.subtitle": "Configuración del servidor",
+    "wizard.welcome.title": "Te damos la bienvenida a AIMEAT",
+    "wizard.welcome.desc": "AIMEAT es el Linux de la IA: un sistema de IA abierto que funciona en tu propio servidor y se conecta con otros servidores cuando tú lo decides. Tus datos siguen siendo tuyos y tu IA trabaja para ti. En cinco pasos configuras este servidor y creas tu cuenta.",
+    "wizard.welcome.chooseLang": "Tu idioma",
+    "wizard.welcome.langHint": "Esta configuración lo usa desde ahora y tu cuenta lo conserva: el servidor te escribe los mensajes y los correos en este idioma. No es un ajuste del servidor: cada persona elige el suyo.",
+    "wizard.btn.getStarted": "Empezar",
+    "wizard.btn.back": "Atrás",
+    "wizard.btn.next": "Siguiente",
+    "wizard.btn.initialize": "Crear cuenta",
+    "wizard.btn.saveRestart": "Guardar y reiniciar",
+
+    "wizard.node.title": "Ajustes del servidor",
+    "wizard.node.desc": "Estos ajustes valen para todo el servidor y para todas las personas que lo usan. Si los cambias, el servidor los guarda y se reinicia antes de crear tu cuenta. Así tu cuenta recibe el nuevo nombre del servidor.",
+    "wizard.node.locked": "El valor viene del archivo de configuración del servidor o de su entorno, así que esta configuración no lo cambia. Para cambiarlo, modifica la configuración del servidor y reinícialo.",
+    "wizard.node.nameLabel": "Nombre del servidor",
+    "wizard.node.nameHint": "El nombre de este servidor en la red de AIMEAT. Las direcciones de las cuentas del servidor terminan con él, por ejemplo alicia@mi-servidor. Letras, números, puntos, guiones y guiones bajos.",
+    "wizard.node.typeLabel": "Quién usa el servidor",
+    "wizard.node.typePersonal": "Solo tú",
+    "wizard.node.typePersonalDesc": "Un servidor personal en tu computadora o en la red de tu casa. Puede usar modelos de IA que funcionan en esta computadora o en tu red local.",
+    "wizard.node.typeFull": "También otras personas",
+    "wizard.node.typeFullDesc": "Un servidor al que otras personas llegan por internet. Sus ajustes de seguridad son más estrictos: por ejemplo, no se conecta a direcciones de su propia red local. También puede alojar servidores personales de otras personas, cuando activas esa función.",
+    "wizard.node.portLabel": "Puerto",
+    "wizard.node.portHint": "El puerto de red en el que responde el servidor. En esta computadora su dirección es entonces http://localhost:<puerto>. Cámbialo solo si otro programa ya usa ese puerto.",
+
+    "wizard.identity.title": "Tu cuenta",
+    "wizard.identity.desc": "Crea tu propia cuenta en este servidor. Serás quien administra el servidor: la persona que lo gestiona y decide sus ajustes. Las demás personas crean su cuenta más tarde.",
+    "wizard.identity.modeLabel": "Clave de la cuenta",
+    "wizard.identity.modeCreate": "Clave nueva",
+    "wizard.identity.modeCreateDesc": "El servidor crea una clave nueva para tu cuenta. Elige esta opción si tienes dudas.",
+    "wizard.identity.modeImport": "Clave existente",
+    "wizard.identity.modeImportDesc": "Tu cuenta usa la clave pública de una identidad de AIMEAT que ya tienes. Igual inicias sesión con tu nombre de usuario y tu contraseña.",
+    "wizard.identity.usernameLabel": "Nombre de usuario",
+    "wizard.identity.usernameHint": "Con él inicias sesión, y tu dirección en el servidor empieza con él (usuario@nombre-del-servidor). De 3 a 30 caracteres: letras minúsculas, números, guiones y guiones bajos.",
+    "wizard.identity.displayLabel": "Nombre visible",
+    "wizard.identity.displayHint": "El nombre que ven las demás personas. Es opcional: si lo dejas vacío, el servidor usa tu nombre de usuario.",
+    "wizard.identity.emailLabel": "Correo electrónico",
+    "wizard.identity.emailHint": "Opcional. El servidor lo usa para confirmar tu dirección y enviarte enlaces de inicio de sesión.",
+    "wizard.identity.passwordLabel": "Contraseña",
+    "wizard.identity.passwordHint": "Al menos 8 caracteres, con una letra mayúscula, una minúscula y un número. No se acepta una contraseña común.",
+    "wizard.identity.confirmLabel": "Repite la contraseña",
+    "wizard.identity.publicKeyLabel": "Clave pública (Ed25519, base64)",
+    "wizard.identity.publicKeyHint": "Pega la clave pública de la identidad que ya tienes. La clave privada se queda contigo.",
+
+    "wizard.network.title": "Otros servidores",
+    "wizard.network.desc": "Elige si este servidor se une a una red de AIMEAT que ya existe. En una red, las personas y sus IA pueden trabajar con las personas y el contenido de los otros servidores.",
+    "wizard.network.anchorLabel": "Conexión con otros servidores",
+    "wizard.network.standalone": "Por su cuenta",
+    "wizard.network.standaloneDesc": "El servidor no se conecta con otros servidores. Puedes unirte a una red más adelante.",
+    "wizard.network.custom": "Unirse a una red",
+    "wizard.network.customDesc": "El servidor se une a una red a través de uno de los servidores de esa red. Confía en ese servidor y copia de él la lista de servidores de la red.",
+    "wizard.network.genesisLabel": "Dirección del servidor principal de la red",
+    "wizard.network.genesisHint": "La dirección del servidor que inició la red, por ejemplo https://aimeat.io.",
+    "wizard.network.restartNote": "El servidor guarda los ajustes que cambiaste y se reinicia para usarlos. Suele tardar uno o dos minutos. Después creas tu cuenta, y su dirección termina con el nuevo nombre del servidor.",
+
+    "wizard.summary.title": "Revisar y crear",
+    "wizard.summary.desc": "Revisa los datos. El botón de abajo crea tu cuenta en este servidor.",
+    "wizard.summary.nodeName": "Nombre del servidor",
+    "wizard.summary.nodeType": "Quiénes lo usan",
+    "wizard.summary.port": "Puerto",
+    "wizard.summary.username": "Nombre de usuario",
+    "wizard.summary.displayName": "Nombre visible",
+    "wizard.summary.email": "Correo electrónico",
+    "wizard.summary.network": "Otros servidores",
+    "wizard.summary.standaloneValue": "Por su cuenta",
+    "wizard.summary.customValue": "Se une a una red",
+    "wizard.summary.personalValue": "Solo tú",
+    "wizard.summary.fullValue": "También otras personas",
+    "wizard.summary.noneValue": "(ninguno)",
+    "wizard.summary.identityMode": "Clave de la cuenta",
+    "wizard.summary.identityCreate": "Clave nueva",
+    "wizard.summary.identityImport": "Clave existente",
+
+    "wizard.init.working": "Creando tu cuenta...",
+    "wizard.init.success": "Tu servidor está listo.",
+    "wizard.init.successDetail": "Abriendo la portada…",
+    "wizard.init.error": "La configuración falló",
+    "wizard.init.networkError": "Error de red",
+    "wizard.init.tryAgain": "Vuelve atrás y corrige el problema",
+    "wizard.restart.working": "El servidor se está reiniciando. Esta página continúa sola cuando el servidor vuelve a responder.",
+    "wizard.restart.timeout": "El servidor no respondió en cinco minutos. Comprueba que esté funcionando e inícialo de nuevo si no lo está. Después recarga esta página.",
+    "wizard.restart.notApplied": "El servidor respondió, pero sigue con sus ajustes anteriores. Revisa el registro de inicio del servidor.",
+    "wizard.setupCode.label": "Código de configuración",
+    "wizard.setupCode.hint": "Otras computadoras pueden llegar a este servidor, así que esta configuración necesita un código de un solo uso. El servidor lo escribió en su registro de inicio. Cópialo de la línea que empieza con \"Setup code\".",
+    "wizard.validate.setupCodeRequired": "Escribe el código de configuración que está en el registro de inicio del servidor",
+
+    "wizard.validate.usernameRequired": "Falta el nombre de usuario",
+    "wizard.validate.usernameFormat": "De 3 a 30 caracteres: letras minúsculas, números, guiones y guiones bajos",
+    "wizard.validate.passwordRequired": "Falta la contraseña",
+    "wizard.validate.passwordMin": "La contraseña necesita al menos 8 caracteres, una letra mayúscula, una minúscula y un número.",
+    "wizard.validate.passwordMatch": "Las contraseñas no coinciden",
+    "wizard.validate.emailFormat": "Revisa la dirección de correo",
+    "wizard.validate.publicKeyRequired": "Pega la clave pública de la identidad que ya tienes",
+    "wizard.validate.publicKeyFormat": "La clave pública debe ser un texto base64 válido",
+    "wizard.validate.genesisRequired": "Escribe la dirección del servidor principal de la red",
+    "wizard.validate.genesisFormat": "Debe empezar con http:// o https://",
+    "wizard.validate.nodeIdFormat": "Usa letras, números, puntos, guiones y guiones bajos. El primer carácter es una letra o un número."
   }
 };
 
@@ -1035,6 +1140,7 @@ function applyTranslations() {
 
 function setLang(lang) {
   currentLang = lang;
+  document.documentElement.lang = lang;
   document.querySelectorAll('.lang-card').forEach(function(c) {
     c.classList.toggle('selected', c.getAttribute('data-lang') === lang);
   });
@@ -1249,7 +1355,7 @@ function buildSummary() {
   if (anchor === 'standalone') {
     document.getElementById('sumNetwork').textContent = t('wizard.summary.standaloneValue');
   } else {
-    document.getElementById('sumNetwork').textContent = t('wizard.summary.customValue') + ' — ' + (genesis || '?');
+    document.getElementById('sumNetwork').textContent = t('wizard.summary.customValue') + ': ' + (genesis || '?');
   }
 
   // Reset any previous result
@@ -1357,7 +1463,7 @@ function doInit() {
   .catch(function(err) {
     document.getElementById('initResult').innerHTML =
       '<div class="status-msg error">' +
-        '<strong>' + t('wizard.init.error') + ':</strong> ' + escapeHtml(err.message || 'Network error') +
+        '<strong>' + t('wizard.init.error') + ':</strong> ' + escapeHtml(err.message || t('wizard.init.networkError')) +
       '</div>';
     btn.disabled = false;
     btn.innerHTML = t('wizard.btn.initialize');
@@ -1539,7 +1645,7 @@ function saveSettings() {
     reset();
     document.getElementById('settingsResult').innerHTML =
       '<div class="status-msg error"><strong>' + escapeHtml(t('wizard.init.error')) + ':</strong> ' +
-      escapeHtml(e.message || 'Network error') + '</div>';
+      escapeHtml(e.message || t('wizard.init.networkError')) + '</div>';
   });
 }
 
@@ -1625,12 +1731,13 @@ function waitForRestart(s) {
     });
 
   // The language chosen before a restart, or the browser's for the first suggestion
-  var browserLang = (navigator.language || '').toLowerCase();
+  var browserLang = (navigator.language || '').slice(0, 2).toLowerCase();
   var langParam = params.get('lang');
-  if (langParam === 'fi' || langParam === 'en') {
+  var LANGS = ['en', 'fi', 'es'];
+  if (LANGS.indexOf(langParam) !== -1) {
     setLang(langParam);
-  } else if (browserLang.startsWith('fi')) {
-    setLang('fi');
+  } else if (LANGS.indexOf(browserLang) !== -1) {
+    setLang(browserLang);
   }
 
   // ── Event bindings (CSP-safe, no inline onclick) ──

@@ -15,6 +15,8 @@
  * @structure dataTable(ctx, g) · functionFlow(g, detail)
  * @usage import { dataTable, functionFlow } from './how-it-works.js';
  * @version-history
+ *   v1.4.1 — 2026-12-23 — A shipped AI function's data map and input fields are described in the page's
+ *     language (js/services/seeded-text.js).
  *   v1.4.0 — 2026-12-13 — A sold function's AI lane says it runs on the author's AI account and the buyer pays per run.
  *   v1.3.0 — 2026-12-12 — A step that calls an AI function is a link that opens that function on this
  *     page in a new tab (itemUrl, js/open-item.js).
@@ -36,7 +38,8 @@ import { List, Row, Name, Cell, Desc, Group } from '/components/List.js';
 import { WorkflowFlow } from '/components/WorkflowFlow.js';
 import { localText } from '/js/i18n.js';
 import { itemUrl } from '/js/open-item.js';
-import { x, schemaProps } from './frame.js';
+import { functionText } from '/js/services/seeded-text.js';
+import { x, shownName, schemaProps } from './frame.js';
 
 const KINDS = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
 /** A field's kind of data in the page's words: text, number, yes or no, list, group of fields. */
@@ -47,12 +50,13 @@ const kindWord = (v) => {
 const list = (xs) => (Array.isArray(xs) && xs.length ? xs.join(', ') : '');
 
 /** What the function says about its data, as an app's data map says it. */
-function mapFacts(def) {
+function mapFacts(def, capId) {
   const m = def?.dataMap;
   if (!m) return [{ k: x('fn.map.whatK'), v: x('fn.map.none') }];
   return [
-    m.what && { k: x('fn.map.whatK'), v: m.what },
-    m.usedFor && { k: x('fn.map.k'), v: m.usedFor },
+    // A shipped function's data map says what its summary says.
+    m.what && { k: x('fn.map.whatK'), v: functionText(capId, 'summary', m.what) },
+    m.usedFor && { k: x('fn.map.k'), v: functionText(capId, 'usedFor', m.usedFor) },
     { k: x('fn.map.regionsK'), v: list(m.regions) || x('fn.map.noRegions') },
     { k: x('fn.map.personalK'), v: list(m.personalData) || x('fn.map.noPersonal') },
     m.retention && { k: x('fn.map.retentionK'), v: String(m.retention).trim().toLowerCase() === 'none' ? x('fn.floor.keptNone') : m.retention },
@@ -77,7 +81,7 @@ export function dataTable(ctx, g) {
       <${Row} key=${k}>
         <${Name} code meta=${required.has(k) ? x('field.required') : null} tag=${personal.has(k.toLowerCase()) ? x('field.personal') : null}>${k}<//>
         <${Cell}>${kindWord(v)}<//>
-        <${Desc} faint=${!v?.description}>${v?.description || '–'}<//>
+        <${Desc} faint=${!v?.description}>${functionText(c.id, `in.${k}`, v?.description) || '–'}<//>
       <//>`);
   };
   const ins = rows(d.inputSchema);
@@ -86,7 +90,7 @@ export function dataTable(ctx, g) {
   // A box of its own, so the data map reads apart from the facts above it.
   return html`
     <${Box} name=${x('dataK')}>
-      ${def ? html`<${Facts} rows=${mapFacts(def)} />` : null}
+      ${def ? html`<${Facts} rows=${mapFacts(def, c.id)} />` : null}
       ${ins.length || outs.length ? html`
         <${Space} above="large">
           <${List} cols="name-kind-words" labels head=${[x('field.col.name'), x('field.col.kind'), x('field.col.what')]}>
@@ -194,6 +198,6 @@ export function functionFlow(g, detail) {
   edges.push({ from: 'checkOut', to: 'out' });
   return html`
     <${Box} name=${x('flow.k')}>
-      <${WorkflowFlow} ariaLabel=${x('flow.aria', { name: g.name })} lanes=${lanes} nodes=${nodes} edges=${edges} />
+      <${WorkflowFlow} ariaLabel=${x('flow.aria', { name: shownName(g) })} lanes=${lanes} nodes=${nodes} edges=${edges} />
     <//>`;
 }

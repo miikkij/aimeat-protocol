@@ -114,7 +114,7 @@ export default function BuildStory({ navigate }) {
               <span class="bs-track-desc">${tr('landing.trackAtelierDesc', 'The new track: living looks (newspaper, gallery, neon console…), layouts your AI can rearrange later without republishing, motion built in.')}</span>
             </div>
           </div>
-          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('story.b1PacksLabel', 'Packs, picked for you:')}</span> ${tr('landing.genPacksHint', 'Charts, editable flow diagrams, games, 3D. Self-hosted libraries with AI instructions included in the prompt. Your idea text pre-selects matching packs.')}</div>
+          <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('story.b1PacksLabel', 'Library packs chosen for you:')}</span> ${tr('landing.genPacksHint', 'Charts, editable flow diagrams, games, 3D. Self-hosted libraries with AI instructions included in the prompt. Your idea text pre-selects matching packs.')}</div>
         </div>
         <img class="bs-picture bs-picture--sun" src="/img/build-story/beat1-say.jpg" width="1200" height="900" loading="lazy"
           alt=${tr('story.b1Alt', 'A person at a bright workshop counter telling a friendly retro robot what they want; the robot writes it on a paper ticket')} />

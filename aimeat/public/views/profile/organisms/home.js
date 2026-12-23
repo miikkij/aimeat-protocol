@@ -282,7 +282,7 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
       ]}
       desc=${orgDescription(org) || null}
       actions=${html`
-        <${Loud} quiet=${creatingWs} onClick=${() => goTo('ai', 'og-ai')}>${tr('organisms.forAi', 'Bring your AI')}<//>
+        <${Loud} quiet=${creatingWs} onClick=${() => goTo('ai', 'og-ai')}>${tr('organisms.forAi', 'Prompt for your AI')}<//>
         <${Actions}>
           <${Action} small onClick=${() => setView('settings')}>${tr('organisms.settings', 'Settings')}<//>
           <${Action} small soft onClick=${() => exportOrganismZip(org, showToast)}>${tr('organisms.exportBackup', 'Export backup')}<//>

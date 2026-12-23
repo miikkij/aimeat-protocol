@@ -100,10 +100,10 @@ const HOME = '/v1/home';
 
 /** How a machine runs agents, in the words the proposal page uses. */
 function runWords(modes) {
-  if (!modes) return m('runUnknown', 'It has not said.');
+  if (!modes) return m('runUnknown', 'Unknown');
   return modes.includes('resident')
-    ? m('runBoth', 'It starts an agent when work arrives, and it can keep one always on.')
-    : m('runSpawn', 'It starts an agent when work arrives.');
+    ? m('runBoth', 'Starts when work arrives, or always on')
+    : m('runSpawn', 'Starts when work arrives');
 }
 
 /**
@@ -157,12 +157,12 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
   };
 
   const forget = () => confirm(
-    m('forgetAsk', 'Forget {name}? Its agents stay. An agent that was waiting for it goes to the next computer that connects.').replace('{name}', machineName(c)),
+    m('forgetAsk', 'Remove {name}? Its agents stay. An agent that was waiting for it goes to the next computer that connects.').replace('{name}', machineName(c)),
     async () => {
       try { await apiDelete(path); onChanged(); }
       catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
     },
-    { danger: true, confirmLabel: m('forget', 'Forget this computer') },
+    { danger: true, confirmLabel: m('forget', 'Remove computer') },
   );
 
   const ask = async () => {
@@ -214,7 +214,7 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
     rows.push({ k: m('can', 'What it can do'), missing: silent, v: tools.length
       ? html`<${Marks}>${tools.map((id) => html`<${Mark} key=${id}>${id}<//>`)}<//>`
       : silent ? m('canSilent', 'The computer did not answer. The program that runs agents on it may be stopped.')
-        : m('canNone', 'Its runtime named no tools.'),
+        : m('canNone', 'No tools reported.'),
       sub: models > 0 ? m('models', '{n} AI models are available to it.').replace('{n}', String(models)) : undefined });
   }
   if (c.reported_name && c.reported_name !== c.name) rows.push({ k: m('reported', 'Host name'), v: c.reported_name, mono: true });
@@ -259,10 +259,10 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
           ${!naming && html`<${Action} small onClick=${() => { setName(c.name || ''); setNaming(true); }}>${m('rename', 'Rename')}<//>`}
           ${embedded ? null : html`<${Action} small href=${`/v1/home?overview=1&focus=${encodeURIComponent(`machine:${c.id}`)}`}>${tr('home.overview.showIn', 'Show in the overview')}<//>`}
           ${c.online && c.agents.length > 0 && !menu && html`
-            <${Action} small disabled=${asking} onClick=${ask}>${asking ? m('asking', 'Asking the computer…') : m('ask', 'Show capabilities')}<//>`}
+            <${Action} small disabled=${asking} onClick=${ask}>${asking ? m('asking', 'Loading tools…') : m('ask', 'Show capabilities')}<//>`}
           ${everyone.length > 0 && others.length > 0 && !moving && !c.online && html`
-            <${Action} small onClick=${() => setMoving(true)}>${m('move', 'Move its agents to another computer')}<//>`}
-          ${!c.online && html`<${Action} small tone="danger" onClick=${forget}>${m('forget', 'Forget this computer')}<//>`}
+            <${Action} small onClick=${() => setMoving(true)}>${m('move', 'Move agents to another computer')}<//>`}
+          ${!c.online && html`<${Action} small tone="danger" onClick=${forget}>${m('forget', 'Remove computer')}<//>`}
         <//>
       <//>
     <//>`;
@@ -343,11 +343,11 @@ export default function MachinesView({ navigate, embedded, focus }) {
           <${Machine} key=${c.id} c=${c} others=${machines.filter((o) => o.id !== c.id)} onChanged=${load} confirm=${confirm} embedded=${embedded} />`)}
         ${machines.length > 1 && html`
           <${SubHeading} level=${2} desc=${m('matrix.desc', 'Press another computer on an agent\'s row to move that agent there.')}>
-            ${m('matrix.title', 'Which agent runs on which computer')}
+            ${m('matrix.title', 'Agents by computer')}
           <//>
           <${AgentComputerMatrix} machines=${machines} onChanged=${load} />`}
         ${machines.some((c) => c.programs?.length) && html`
-          <${PromptCard} label=${tr('home.machines.programs.ownAi', 'Manage the programs from your own AI')} prompt=${programsPrompt()} />`}
+          <${PromptCard} label=${tr('home.machines.programs.ownAi', 'Prompt for managing the programs')} prompt=${programsPrompt()} />`}
       <//>`;
 
   return html`
@@ -364,7 +364,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
           <//>
           <${DesktopApp} />
           <${SubHeading} level=${3} desc=${m('commandsDesc', 'For a server, or a computer the app does not run on. Run these two commands on it, approve the code it shows, and the computer appears on this page, where you give it a name.')}>
-            <${HelpLabel} term="computer.commands">${siteLink('desktopApp') ? m('commandsTitle', 'Or with two commands') : m('commandsOnly', 'With two commands')}<//>
+            <${HelpLabel} term="computer.commands">${siteLink('desktopApp') ? m('commandsTitle', 'Adding from the command line') : m('commandsOnly', 'Adding from the command line')}<//>
           <//>
           <${ConnectorSteps} session=${session} accepting=${true} />
           <${Note} kind="quiet">${m('addNote', 'The computer does work only while it is switched on.')}<//>`

@@ -17,6 +17,7 @@
  * @structure placeMarks · placesBlock · placeNameField · setRow · removalWords · fillPrompt
  * @usage import { placeMarks, placesBlock, setRow } from './places.js';
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The package's title is shown in the page's language (js/services/seeded-text.js).
  *   v1.1.0 — 2026-12-06 — Before the install the words are in Get apps, where new packages are got now:
  *     placeNameField is the name field of the install's question there, without a button of its own.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
@@ -30,6 +31,7 @@ import { Note } from '/components/Note.js';
 import { Facts, FactLine } from '/components/Facts.js';
 import { TextField } from '/components/TextField.js';
 import { Row, Name, Desc, Who, Doors, Panel } from '/components/List.js';
+import { packageText } from '/js/services/seeded-text.js';
 import { x, dateWord } from './frame.js';
 
 const p = (key, vars) => x('place.' + key, vars);
@@ -140,7 +142,7 @@ export function setRow(ctx, s) {
         ${gone ? p('gone') : p('rowDesc', { place: placeNames(s), state: words.long })}
       <//>
       <${Who} sub=${source?.system ? x('bySystem') : source ? x('byAuthor', { author: source.author }) : x('packageGone')}>
-        ${x('fromPackage')} <${Action} tone="link" onClick=${() => ctx.jumpTo(s.group_id)}>${source?.title || s.name}<//>
+        ${x('fromPackage')} <${Action} tone="link" onClick=${() => ctx.jumpTo(s.group_id)}>${packageText(s.group_id, 'title', source?.title) || s.name}<//>
       <//>
       <${Doors}>
         <${Action} small row expanded=${open} onClick=${toggle}>${open ? x('close') : x('open')}<//>

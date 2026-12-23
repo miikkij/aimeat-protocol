@@ -20,6 +20,8 @@
  * @usage html`<${HubList} items=${items} problems=${byName} waitingCount=${n} selected=${name} view=${v} pc=${id} computers=${pcs}
  *          onOpen=${open} onOverview=${home} onNew=${newAgent} onComputers=${pcsView} />`
  * @version-history
+ *   v3.0.2 — 2026-12-23 — A basic agent's own description is shown and found in the page's language
+ *     (js/services/seeded-text.js).
  *   v3.0.1 — 2026-12-19 — The search field reads its text from the input event. It stored the event
  *     itself (SearchLine calls onInput with the event, TextField with the text), so the page failed
  *     at the first character typed. `pnpm check:find-fields` now refuses that handler.
@@ -38,6 +40,7 @@ import { ConversationList, ConversationRows, ConversationSection, ConversationRo
 import { SearchLine } from '/components/List.js';
 import { Loud } from '/components/Action.js';
 import { machineName } from '/views/home/agents-band.js';
+import { basicAgentText } from '/js/services/seeded-text.js';
 import { w, whereLine, stateLine, initialsOf } from '/views/agents-hub/hub-words.js';
 
 /** When the agent last did something, for the order of the list. */
@@ -55,7 +58,7 @@ export function HubList({ items, problems, waitingCount, selected, view, pc, com
   const [pcsOpen, setPcsOpen] = useState(true);
   const q = find.trim().toLowerCase();
   const shown = (q
-    ? items.filter((it) => `${it.display_name} ${it.name} ${it.description || ''}`.toLowerCase().includes(q))
+    ? items.filter((it) => `${it.display_name} ${it.name} ${it.description || ''} ${basicAgentText(it.name, it.description) || ''}`.toLowerCase().includes(q))
     : [...items]
   ).sort((a, b) => (Number(problems.has(b.name)) - Number(problems.has(a.name)))
     || ((b.active > 0 ? 1 : 0) - (a.active > 0 ? 1 : 0))
@@ -63,7 +66,7 @@ export function HubList({ items, problems, waitingCount, selected, view, pc, com
 
   const overviewLine = waitingCount > 0
     ? w('overview.waiting', '{n} wait for you').replace('{n}', String(waitingCount))
-    : w('overview.quiet', 'Nothing waits for you');
+    : w('overview.quiet', 'Nothing waiting');
 
   return html`
     <${ConversationList}>
@@ -84,7 +87,7 @@ export function HubList({ items, problems, waitingCount, selected, view, pc, com
             preview=${stateLine(it, problems.get(it.name))}
             unread=${problems.has(it.name) ? 1 : undefined}
             active=${selected === it.name} onOpen=${() => onOpen(it.name)}
-            openLabel=${`${whereLine(it)}${it.description ? ' · ' + it.description : ''}`} />`)}
+            openLabel=${`${whereLine(it)}${it.description ? ' · ' + basicAgentText(it.name, it.description) : ''}`} />`)}
       <//>
       <${ConversationSection} kind="agents" label=${w('list.computers', 'Computers')} count=${(computers ?? []).length}
         open=${pcsOpen} onToggle=${() => setPcsOpen(!pcsOpen)}>

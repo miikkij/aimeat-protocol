@@ -147,13 +147,13 @@ export default function AgentAppView({ navigate }) {
     return html`
       <${PageFrame} width="narrow">
         ${back}
-        <${PageIntro} title=${p('askTitle', 'An app of its work')}
+        <${PageIntro} title=${p('askTitle', 'App of the agent\'s work')}
           sub=${p('askSub', 'Say in one sentence what you want to see of the work of {agent}. You see the app before anything is made.').replace('{agent}', display)} />
         <${Fields}>
           <${TextArea} label=${p('askLabel', 'What do you want to see?')} rows=${2} value=${sentence} onInput=${setSentence}
             onSend=${() => draft(worker, sentence)} placeholder=${p('askPlaceholder', 'For example: the newest work on my phone, and the earlier ones by date.')} />
           <${FormActions}>
-            <${Loud} control onClick=${() => draft(worker, sentence)}>${sentence.trim() ? p('askShow', 'Show the options') : p('askSuggest', 'Suggest some to me')}<//>
+            <${Loud} control onClick=${() => draft(worker, sentence)}>${sentence.trim() ? p('askShow', 'Show the options') : p('askSuggest', 'Suggest')}<//>
             <${Action} onClick=${goBack}>${tr('home.agentNew.cancel', 'Cancel')}<//>
           <//>
         <//>
@@ -187,15 +187,15 @@ export default function AgentAppView({ navigate }) {
       ${back}
       <${PageIntro} title=${p('title', 'This is how it would work')} />
       ${sentence.trim() && html`<${Note} kind="quiet">${p('asked', 'You asked: “{sentence}”').replace('{sentence}', sentence.trim())}<//>`}
-      <${Note} kind="lead">${p('nothingYet', 'Nothing has been made yet. Pick an option, change what you want, and then choose who builds it.')}<//>
+      <${Note} kind="lead">${p('nothingYet', 'The app has not been created yet. Pick an option, change it if you need to, and then choose the AI that builds it.')}<//>
       ${fallback && html`
         <${Note} kind="message">${p('fallback', 'No AI model answered here, so this is one option made from your own words. You can change it below.')}<//>
         <${FormActions}><${Action} onClick=${() => draft(worker, sentence)}>${p('retry', 'Ask the model again')}<//><//>`}
 
       ${options.length > 1 && html`
-        <${PageSection} group ends title=${p('optionsTitle', 'Three ways to show its work')}>
+        <${PageSection} group ends title=${p('optionsTitle', 'Options')}>
           <${Fields}>
-            <${Choice} boxed cols=${1} ariaLabel=${p('optionsTitle', 'Three ways to show its work')} value=${picked}
+            <${Choice} boxed cols=${1} ariaLabel=${p('optionsTitle', 'Options')} value=${picked}
               onChange=${(v) => take(options, v)}
               options=${options.map((o, i) => ({ value: String(i), label: o.name, hint: o.shows }))} />
             <${FormActions}>
@@ -222,9 +222,9 @@ export default function AgentAppView({ navigate }) {
         <${Note} kind="quiet">${p('builderLead', 'An AI builds the app. Choose which one. You read the prompt before any AI gets it.')}<//>
         <${Choice} boxed cols=${1} ariaLabel=${p('builderTitle', 'Builder')} value=${builder} onChange=${setBuilder}
           options=${[
-            { value: 'own', label: p('builderOwn', 'Your own AI that is connected here'), hint: p('builderOwnHint', 'Claude Code, Codex, Cursor or another connected AI. It builds and publishes the app itself.') },
-            ...(chatOn ? [{ value: 'chat', label: p('builderChat', 'This AIMEAT\'s own chat'), hint: p('builderChatHint', 'The prompt opens in the chat, ready. You read it and send it. Nothing is sent before you press.') }] : []),
-            { value: 'other', label: p('builderOther', 'An AI that cannot connect'), hint: p('builderOtherHint', 'For example ChatGPT or Gemini without a connection. You copy the prompt, the AI writes the app, and you bring it back here.') },
+            { value: 'own', label: p('builderOwn', 'Your own connected AI'), hint: p('builderOwnHint', 'Claude Code, Codex, Cursor or another connected AI. It builds and publishes the app itself.') },
+            ...(chatOn ? [{ value: 'chat', label: p('builderChat', 'This AIMEAT\'s chat'), hint: p('builderChatHint', 'The prompt opens in the chat, ready. You read it and send it. Nothing is sent before you press.') }] : []),
+            { value: 'other', label: p('builderOther', 'AI without a connection'), hint: p('builderOtherHint', 'For example ChatGPT or Gemini without a connection. You copy the prompt, the AI writes the app, and you bring it back here.') },
           ]} />
       <//>
 
@@ -236,14 +236,14 @@ export default function AgentAppView({ navigate }) {
           <${FormActions}><${Loud} control onClick=${toChat}>${p('toChat', 'Open the chat with this prompt')}<//><//>`}
         ${builder === 'other' && html`
           <${Note} kind="quiet">${p('otherLead', 'This AI cannot read your AIMEAT, so the prompt contains everything: the agent, the structure of its latest result and the whole build specification. It is long.')}<//>
-          ${full.state === 'none' && html`<${FormActions}><${Loud} control onClick=${loadFull}>${p('otherMake', 'Make the whole prompt')}<//><//>`}
+          ${full.state === 'none' && html`<${FormActions}><${Loud} control onClick=${loadFull}>${p('otherMake', 'Create the full prompt')}<//><//>`}
           ${full.state === 'loading' && html`<${Spinner} />`}
           ${full.state === 'failed' && html`<${Note} kind="message" error>${full.text}<//>`}
           ${full.state === 'ready' && html`
             <${PromptCard} loud showPrompt=${false} label=${p('otherLabel', 'The whole prompt ({n} characters)').replace('{n}', String(full.text.length))} prompt=${full.text}
               copiedLabel=${p('copied', 'Copied. Paste it to your AI')} />
             <${FormActions}><${Action} href="/v1/appcat?create=1">${p('otherAdd', 'Add the finished app here →')}<//><//>
-            <${Note} kind="quiet">${p('otherTie', 'When the app is added, tie it to the agent on the agent\'s page: Apps, "Tie an app that already exists".')}<//>`}`}
+            <${Note} kind="quiet">${p('otherTie', 'When the app is added, tie it to the agent on the agent\'s page: Apps, "Tie an existing app".')}<//>`}`}
       <//>
 
       <${PageSection} group ends title=${p('nextTitle', 'What happens then')}>

@@ -96,16 +96,16 @@ export function problemOf(item, record, tasks, failing, connectors) {
   const wokenByWebhook = item.webhook && item.webhook.state !== 'off';
   if (!item.connector && waiting > 0 && !wokenByWebhook) {
     return { kind: 'nocomputer', task,
-      short: w('problem.nocomputer.short', 'Cannot start: no computer runs it'),
+      short: w('problem.nocomputer.short', 'Cannot start: no computer'),
       title: w('problem.nocomputer.title', '{name} needs a computer').replace('{name}', name),
-      text: w('problem.nocomputer.text', 'No computer runs it yet.') + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(waiting)) };
+      text: w('problem.nocomputer.text', 'The agent has no computer yet.') + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(waiting)) };
   }
   if (signin) return signin;
   if (task?.status === 'stalled') {
     return { kind: 'quiet', task,
-      short: w('problem.quiet.short', 'Cannot go on: the agent does not answer'),
+      short: w('problem.quiet.short', 'Stalled: the agent does not answer'),
       title: w('problem.quiet.title', '{name} does not answer').replace('{name}', name),
-      text: w('problem.quiet.text', 'Its computer is on, but the agent has said nothing about the task. It last reported {when}. It may have stopped on that computer.')
+      text: w('problem.quiet.text', 'The computer is on, but the agent has reported nothing about the task. The last report came {when}. The agent may have stopped.')
         .replace('{when}', ago(task.lastEventAt || task.updatedAt || task.createdAt)) };
   }
   if (failing) {
@@ -139,12 +139,12 @@ export function HubProblem({ item, record, problem, connectors, onChanged, onAdd
     catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
     finally { setBusy(false); }
   };
-  const move = () => act(() => moveAgent(name, target), w('problem.moved', 'Moved. It goes on with the work on that computer.'));
+  const move = () => act(() => moveAgent(name, target), w('problem.moved', 'Moved. The agent goes on with the work on the new computer.'));
   const cancel = () => act(() => deleteTask(name, task.id), w('problem.cancelled', 'The task is cancelled.'));
   const again = () => act(() => createTask(name, { title: task.title || '', description: task.description || task.title || '' }),
     w('problem.again', 'The task is queued again. It starts when the agent is free.'));
   const allow = () => act(() => updateAgentScopes(name, [...new Set([...(record?.default_scopes ?? []), ...problem.needed])]),
-    w('problem.allowed', 'Allowed. It goes on with the work.'));
+    w('problem.allowed', 'Allowed. The agent goes on with the work.'));
 
   const canMove = problem.kind === 'computer' || problem.kind === 'nocomputer';
   // A computer that is off: the first way is to bring that computer back, so the agent works where it
@@ -162,7 +162,7 @@ export function HubProblem({ item, record, problem, connectors, onChanged, onAdd
           <${Note} kind="state" tone="attention">${w('problem.waitingFor', 'Waiting for {pc} to connect…').replace('{pc}', problem.pc)}<//>
           ${other ? html`
             ${moving ? html`
-              <${Choice} boxed cols=${1} ariaLabel=${w('problem.moveTo', 'Move it to')} value=${target} onChange=${setTarget}
+              <${Choice} boxed cols=${1} ariaLabel=${w('problem.moveTo', 'Move to computer')} value=${target} onChange=${setTarget}
                 options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
               <${Actions}>
                 <${Loud} control disabled=${busy || !target} onClick=${move}>${w('problem.moveDo', 'Move and go on')}<//>
@@ -173,7 +173,7 @@ export function HubProblem({ item, record, problem, connectors, onChanged, onAdd
                 ${others.length > 0 ? html`<${Action} onClick=${() => setMoving(true)}>${w('problem.move', 'Move to another computer')}<//>` : null}
                 ${task ? html`<${Action} disabled=${busy} onClick=${cancel}>${w('problem.cancel', 'Cancel the task')}<//>` : null}
               <//>`}` : html`
-            <${Actions}><${Action} small onClick=${() => setOther(true)}>${w('problem.other', 'The computer is no longer in use? Other ways')}<//><//>`}
+            <${Actions}><${Action} small onClick=${() => setOther(true)}>${w('problem.other', 'Other options')}<//><//>`}
           ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}
         <//>
       <//>`;
@@ -184,14 +184,14 @@ export function HubProblem({ item, record, problem, connectors, onChanged, onAdd
         <${Note} kind="lead">${problem.text}<//>
         ${problem.kind === 'nocomputer' && onAddComputer && !moving ? html`<${Actions}><${Loud} control onClick=${onAddComputer}>${w('problem.addComputer', 'Add a computer')}<//><//>` : null}
         ${moving ? html`
-          <${Choice} boxed cols=${1} ariaLabel=${w('problem.moveTo', 'Move it to')} value=${target} onChange=${setTarget}
+          <${Choice} boxed cols=${1} ariaLabel=${w('problem.moveTo', 'Move to computer')} value=${target} onChange=${setTarget}
             options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
           <${Actions}>
             <${Loud} control disabled=${busy || !target} onClick=${move}>${w('problem.moveDo', 'Move and go on')}<//>
             <${Action} disabled=${busy} onClick=${() => setMoving(false)}>${w('problem.cancelMove', 'Cancel')}<//>
           <//>` : html`
           <${Actions}>
-            ${canMove && others.length > 0 ? html`<${Action} onClick=${() => setMoving(true)}>${w('problem.moveExisting', 'Run it on a computer you have')}<//>` : null}
+            ${canMove && others.length > 0 ? html`<${Action} onClick=${() => setMoving(true)}>${w('problem.moveExisting', 'Choose from your computers')}<//>` : null}
             ${problem.kind === 'permission' ? html`<${Loud} control disabled=${busy} onClick=${allow}>${w('problem.allow', 'Allow')}<//>` : null}
             ${(problem.kind === 'quiet' || problem.kind === 'failed') && task ? html`<${Loud} control disabled=${busy} onClick=${again}>${w('problem.againDo', 'Retry the task')}<//>` : null}
             ${task && problem.kind !== 'failed' ? html`<${Action} disabled=${busy} onClick=${cancel}>${w('problem.cancel', 'Cancel the task')}<//>` : null}

@@ -108,7 +108,7 @@ export function MailboxRow({ mail }) {
   return html`
     <${StatLine} href="/v1/profile?tab=messages" tone=${unread > 0 ? 'alert' : undefined}>
       ${unread > 0
-        ? bigNumber(tr('home.mail.unread', '{n} unread, go have a look'), '{n}', unread)
+        ? bigNumber(tr('home.mail.unread', 'Unread messages: {n}'), '{n}', unread)
         : tr('home.mail.empty', 'Mailbox: nothing new')}
     <//>`;
 }
@@ -152,7 +152,7 @@ export function YourTurn({ threads, total, anyTime, max, days, onDays }) {
             rows=${rows.map((r) => ({ id: r.id, name: r.who, text: r.said, href: r.question ? `/v1/profile#inbox/${r.id}` : '/v1/profile?tab=messages',
               ...(r.question ? { mark: tr('home.turn.question', 'Question') } : {}) }))}
             more=${hidden > 0 ? bigNumber(tr('home.turn.more', '{n} more are waiting'), '{n}', hidden) : null} />`
-        : html`<${QuietNote}>${tr('home.turn.noneFresh', 'Nobody is waiting for your answer in this time.')}<//>`}
+        : html`<${QuietNote}>${tr('home.turn.noneFresh', 'No conversations wait for your answer in this period.')}<//>`}
     <//>`;
 }
 
@@ -206,7 +206,7 @@ function ChipRow({ label, title, rows, starred, onStar, fold }) {
       ${shown.map((r) => html`
         <${ThingChip} key=${r.id} href=${r.href} label=${r.name} n=${r.n}
           starred=${isStar(r.id)}
-          starTitle=${tr('home.things.star', 'Keep this one always visible')}
+          starTitle=${tr('home.things.star', 'Always show')}
           onStar=${() => onStar(r.id)} />`)}
       ${hidden > 0 && html`
         <${FoldButton} onClick=${() => setOpen(true)}>
@@ -247,7 +247,7 @@ export function Things({ usage, orgs, packages, prefs, onStar, children }) {
   })));
   if (!rows.length && !orgRows.length && !pkgRows.length) return null;
   const starred = prefs?.stars ?? [];
-  const explain = tr('home.things.knowledgeExplain', 'Structured knowledge: what you have organised out of your AI chats, for your AIs, your apps and, when you choose, other people to use.');
+  const explain = tr('home.things.knowledgeExplain', 'Structured knowledge is information collected from your AI chats. Your AIs, your apps and, when you choose, other people can use it.');
   return html`
     <${Band} title=${html`${tr('home.things.title', 'What you have made')} <${HelpTip} term="home.things" label=${tr('home.things.title', 'What you have made')} />`}>
       ${rows.length > 0 && html`
@@ -306,7 +306,7 @@ export function FavoriteApps({ apps, favorites, owner, prefs, onMode }) {
   // with the spaces and the knowledge above it rather than a section of its own.
   return html`
     <${NamedRow} label=${title}>
-      ${noneOpened && html`<${QuietNote}>${tr('home.apps.noneOpened', 'Nothing opened on this device yet.')}<//>`}
+      ${noneOpened && html`<${QuietNote}>${tr('home.apps.noneOpened', 'No apps opened on this device.')}<//>`}
       ${rows.map((r) => html`
         <${ThingLink} key=${r.id} href=${r.href} label=${r.name} named=${true} newTab=${true} />`)}
       ${favRefs.length === 0 && html`
@@ -353,15 +353,15 @@ export function Playbooks({ playbooks, tour }) {
   // tried-so-far row beside this one sits under the same heading.
   return html`
     <${NumberedIndex}
-      lead=${tr('home.playbooks.lead', 'Each one is a real thing you can do here, with the steps and the prompt that gets it done.')}
-      label=${tr('home.playbooks.row', 'To set up')}
-      tour=${tour ? { href: tour, label: tr('home.playbooks.tour', 'Not sure what this can do? Take the tour →') } : null}
+      lead=${tr('home.playbooks.lead', 'Each guide has the steps and a prompt for your AI.')}
+      label=${tr('home.playbooks.row', 'Guides')}
+      tour=${tour ? { href: tour, label: tr('home.playbooks.tour', 'Take the tour →') } : null}
       panel=${playbooks.filter((pb) => pb.id === open).map((pb) => html`
         <${IndexPanel} key=${pb.id}
           what=${tr(`home.playbooks.${pb.id}.lead`, '')}
           steps=${Array.from({ length: pb.steps }, (_, i) => tr(`home.playbooks.${pb.id}.step${i + 1}`, '')).filter(Boolean)}
           proof=${pb.proof?.length > 0 && html`
-            ${tr('home.playbooks.proof', 'Already running here:')}${' '}
+            ${tr('home.playbooks.proof', 'In use on this server:')}${' '}
             ${pb.proof.map((pr, i) => html`
               <${'span'} key=${pr.name}>${i > 0 ? ' · ' : ''}<a href=${pr.url} target="_blank" rel="noopener">${pr.name}</a><//>`)}`}>
           ${/* The wish rail the landing page already uses (sessionStorage 'aimeat.wish'): the chat
@@ -399,7 +399,7 @@ export function TrustLine() {
       ${/* The explicit space matters: HTM collapses the line break, and the link sat glued to the
             sentence's full stop ("...asks.How this works"). */''}
       <p>${tr('home.trust.ai', 'AI-made content is labelled here, as the EU AI Act asks.')}${' '}
-        <a href="/v1/transparency">${tr('home.trust.more', 'How this works →')}</a></p>
+        <a href="/v1/transparency">${tr('home.trust.more', 'Learn more →')}</a></p>
       <p>${tr('home.trust.data', 'Your data is yours: export it or delete it, and nothing is shared until you share it.')}</p>
     <//>`;
 }
@@ -431,7 +431,7 @@ export function Achievements({ state, usage, markers, chatStatus, orgs, packages
       href: 'https://experience-center.apps.aimeat.io', external: true },
   ];
   return html`
-    <${NamedRow} label=${tr('home.ach.title', 'Tried so far')}>
+    <${NamedRow} label=${tr('home.ach.title', 'Achievements')}>
       ${list.map((a) => html`
         <${CheckItem} key=${a.id} done=${a.done} href=${a.href} external=${!!a.external}
            onClick=${a.id === 'experience' && !a.done ? () => onTried('experience') : undefined}>

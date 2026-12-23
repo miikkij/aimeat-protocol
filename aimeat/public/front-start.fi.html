@@ -3,10 +3,12 @@
   @file front-start.fi.html
   @description The Finnish front page: the hero with rotating slogans and a chat demo, what you
     get, four apps that run on aimeat.io, who it is for, governance, and the two paths (try it
-    free, or an AIMEAT of your own from the store). The English sibling is front-start.html.
+    free, or an AIMEAT of your own from the store). The siblings are front-start.html (English)
+    and front-start.es.html (Spanish).
     Same skeleton, same /front-start.css and /front-start.js. Served at / when
     AIMEAT_FRONT_PAGE=start, and reachable at /front-start.fi.html either way.
   @version-history
+    v2.0.2 - 2026-12-23 - Links to the Spanish page; "yhdistä" for connecting an AI, and commas.
     v2.0.1 - 2026-11-06 - The store links carry ?lang=fi, so the store opens in Finnish (Jouni:
       the front page and the store in the same language). "Kirjaudu" opens the sign-in dialog of
       /v1/libs/aimeat-auth.js on this page instead of going to /v1/portal.
@@ -45,6 +47,7 @@
         <a href="#aloita">Hinnat</a>
       </nav>
       <a class="lang fs-lang" href="/front-start.html" lang="en" hreflang="en">EN</a>
+      <a class="lang fs-lang" href="/front-start.es.html" lang="es" hreflang="es">ES</a>
       <a class="btn sec sm" id="fs-enter" href="/v1/portal">Kirjaudu</a>
       <a class="btn pri sm" href="https://store.aimeat.io/?lang=fi">Oma AIMEAT</a>
     </div>
@@ -86,7 +89,7 @@
     <div class="wrap">
       <p class="eyebrow">Mitä saat tänään</p>
       <h2>Muisti, agentit ja jälki samassa paikassa.</h2>
-      <p class="sub">Yhteinen muisti, agentit jotka odottavat hyväksyntääsi, ja jälki joka kestää tarkastuksen.</p>
+      <p class="sub">Yhteinen muisti, agentit, jotka odottavat hyväksyntääsi, ja jälki, joka kestää tarkastuksen.</p>
       <div class="g3">
         <div class="card">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></div>
@@ -166,7 +169,7 @@
         <div>
           <h3>Kaikki tekoälykokeilut yhteen paikkaan.</h3>
           <p>Työntekijät käyttävät tekoälyä jo. AIMEAT tuo käytön näkyviin: oikeudet, loki, tekoälymerkinnät sekä tietojen vienti ja poisto GDPR:n mukaan.</p>
-          <ul><li>Kuka käyttää mitä ja millä mallilla</li><li>Hyväksyntä ennen kuin mitään lähtee ulos</li><li>Oma palvelin: data ei siirry muualle</li></ul>
+          <ul><li>Kuka käyttää mitä ja millä mallilla</li><li>Hyväksyntä, ennen kuin mitään lähtee ulos</li><li>Oma palvelin: data ei siirry muualle</li></ul>
         </div>
         <div class="say"><div class="q">Näytä, mitkä tiimit käyttivät tekoälyä asiakastietoihin tässä kuussa.</div><div class="a">3 tiimiä ja 41 tapahtumaa. Kaikki ovat lokissa, ja 2 odottaa hyväksyntää.</div></div>
       </div>
@@ -208,7 +211,7 @@
         <div class="path">
           <p class="tag">1 · Kokeile</p>
           <h3>Ilmainen kokeilu</h3>
-          <p>Liitä oma tekoälysi ja tee ensimmäinen työkalu tänään.</p>
+          <p>Yhdistä oma tekoälysi ja tee ensimmäinen työkalu tänään.</p>
           <ul><li>Ilman korttia</li><li>Valmis parissa minuutissa</li><li>Yhteinen kokeilupalvelin</li></ul>
           <a class="btn sec" href="/v1/connect-your-ai">Kokeile ilmaiseksi</a>
         </div>
@@ -221,7 +224,7 @@
           <a class="btn pri" href="https://store.aimeat.io/?lang=fi">Katso hinnat ja tilaa →</a>
         </div>
       </div>
-      <p class="dev">Kehittäjä? Asenna itse: <a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">avoin lähdekoodi GitHubissa</a> · <a href="/v1/connect-your-ai">liitä tekoäly (MCP)</a></p>
+      <p class="dev">Kehittäjä? Asenna itse: <a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">avoin lähdekoodi GitHubissa</a> · <a href="/v1/connect-your-ai">yhdistä tekoäly (MCP)</a></p>
     </div>
   </section>
 
@@ -229,7 +232,7 @@
 <footer class="f">
     <div class="wrap">
       <div><b>AIMEAT</b> · tekoäly, jota sinä ohjaat</div>
-      <nav aria-label="Alavalikko"><a href="/v1/privacy">Tietosuoja</a><a href="/v1/terms">Käyttöehdot</a><a href="/v1/transparency">Läpinäkyvyys</a><a href="/v1/everything">Kaikki ominaisuudet</a><a href="/v1/changelog">Muutosloki</a><a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">GitHub</a><a class="fs-lang" href="/front-start.html" lang="en" hreflang="en">In English</a></nav>
+      <nav aria-label="Alavalikko"><a href="/v1/privacy">Tietosuoja</a><a href="/v1/terms">Käyttöehdot</a><a href="/v1/transparency">Läpinäkyvyys</a><a href="/v1/everything">Kaikki ominaisuudet</a><a href="/v1/changelog">Muutosloki</a><a href="https://github.com/miikkij/aimeat-protocol" rel="noopener">GitHub</a><a class="fs-lang" href="/front-start.html" lang="en" hreflang="en">In English</a><a class="fs-lang" href="/front-start.es.html" lang="es" hreflang="es">En español</a></nav>
       <p class="demo-note">aimeat.io on julkinen kokeilupalvelin. Älä tallenna sinne arkaluonteisia tietoja. Oma AIMEAT pitää datan sinulla. Tekoäly luonnosteli tämän sivun tekstin, ja ihminen hyväksyi sen.</p>
     </div>
   </footer>

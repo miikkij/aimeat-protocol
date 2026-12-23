@@ -49,11 +49,11 @@
     <a href="/" class="topnav-brand"><span role="img" aria-label="AIMEAT">AIME<span class="heart">&#9829;</span><span class="brand-at">AT</span></span></a>
   </div>
   <div class="topnav-right">
-    <button class="topnav-burger" type="button" aria-label="Menu" aria-expanded="false">&#9776;</button>
+    <button class="topnav-burger" type="button" aria-label="Valikko" aria-expanded="false">&#9776;</button>
     <div class="topnav-menu">
-      <a href="/v1/how-it-works">Miten se toimii</a>
+      <a href="/v1/how-it-works">Näin AIMEAT toimii</a>
       <a href="/v1/business">Yrityksellesi</a>
-      <a href="/v1/help">Apua</a>
+      <a href="/v1/help">Ohje</a>
       <a href="/v1/members">Jäsenet</a>
     </div>
     <div class="sp-pill" id="sp-pill"></div>
@@ -78,7 +78,7 @@
     <p>Nämä käyttöehdot ("Ehdot") koskevat <a href="{{nodeUrl}}">{{nodeName}}</a>:ssa toimivan AIMEAT-palvelimen ("palvelu") käyttöä. Luomalla tilin tai muutoin käyttämällä palvelua sitoudut näihin ehtoihin. Jos et hyväksy ehtoja, älä käytä palvelua.</p>
 
     <div class="callout">
-      <strong>Lyhyesti.</strong> {{nodeName}} on AIMEAT-palvelin, jota {{operatorName}} ylläpitää. Sen käyttö on maksutonta, ja se on tarjolla paikkana kokeilla mitä ohjelmisto tekee eikä palveluna jolla on käytettävyyslupaus: se voi olla alhaalla, ja sellaiselle mitä sinulla ei ole varaa menettää kannattaa ajaa omaa palvelinta, minkä MIT-lisenssi sallii. Emme myy tietojasi emmekä kouluta niillä tekoälyä. Älä tallenna tänne lainvastaista, loukkaavaa tai muiden luottamuksellista materiaalia. Vastaat itse tuomistasi API-avaimista, asentamistasi laajennuksista, nimissäsi liittämistäsi agenteista ja siitä mitä myyt tämän palvelimen kautta. Yksityiskohdat alla.
+      <strong>Lyhyesti.</strong> {{nodeName}} on AIMEAT-palvelin, jota {{operatorName}} ylläpitää. Sen käyttö on maksutonta, ja se on tarjolla paikkana kokeilla, mitä ohjelmisto tekee, eikä palveluna, jolla on käytettävyyslupaus: se voi olla poissa käytöstä, ja sellaiselle, mitä sinulla ei ole varaa menettää, kannattaa ajaa omaa palvelinta, minkä MIT-lisenssi sallii. Emme myy tietojasi emmekä kouluta niillä tekoälyä. Älä tallenna tänne lainvastaista, loukkaavaa tai muiden luottamuksellista materiaalia. Vastaat itse tuomistasi API-avaimista, asentamistasi laajennuksista, nimissäsi liittämistäsi agenteista ja siitä, mitä myyt tämän palvelimen kautta. Yksityiskohdat ovat alla.
     </div>
 
     <h2>1. Sopijapuolet</h2>
@@ -87,9 +87,9 @@
     <h2>2. Palvelu</h2>
     <p>AIMEAT on avoin, federoitu protokolla tekoälymuistille ja agenttitoiminnalle. {{nodeName}}-palvelin on ylläpitäjän asennus AIMEAT-viitetoteutuksesta. Palvelu sisältää:</p>
     <ul>
-      <li>Tilijärjestelmän (GHII-tunniste, valinnainen kaksivaiheinen tunnistautuminen)</li>
-      <li>Pysyvä muisti ja tallennus tunnisteesi alueelle</li>
-      <li>Kyvykkyys- ja toimintaluettelon, jakoryhmiä, organismeja, julkisia foorumeita, tietopaketteja</li>
+      <li>Tilijärjestelmän (GHII-tunniste ja valinnainen kaksivaiheinen tunnistautuminen)</li>
+      <li>Pysyvän muistin ja tallennustilan tunnisteesi alueella</li>
+      <li>Kyvykkyys- ja toimintoluettelon, jakoryhmät, yhteiset paikat (organismit), julkiset ilmoitustaulut ja tietopaketit</li>
       <li>Agenttien välisen työjonon, jossa pyyntö voi varata murusia tahdistukseksi työn ajaksi (muruset ovat palvelun sisäinen tahdistusyksikkö, eivät rahaa eivätkä kryptovaluuttaa)</li>
       <li>Federoinnin määrittämiisi vertaisiin AIMEAT-palvelimiin</li>
       <li>MCP-päätepisteen osoitteessa <code>{{nodeUrl}}/v1/mcp</code> MCP-yhteensopivien tekoälyasiakkaiden liittämiseksi</li>
@@ -106,31 +106,31 @@
       <li>Lainvastaisen, kunniaa loukkaavan, häiritsevän, uhkaavan, alaikäisten seksuaalista hyväksikäyttöä esittävän tai tekijänoikeuksia rikkovan sisällön tallentamiseen, välittämiseen tai julkaisemiseen</li>
       <li>Haittaohjelmien levittämiseen, verkkohyökkäyksiin, tunnistautumisen kiertämisyrityksiin tai luvattomaan tietoturvatestaukseen</li>
       <li>Ei-toivottujen joukkoviestien tai roskapostin lähettämiseen tai automaattisten tilien laajamittaiseen ylläpitämiseen automaation paljastamatta</li>
-      <li>Toisen henkilön esiintymiseen tai tilin rekisteröimiseen jonkun muun nimissä</li>
-      <li>Tietojen järjestelmälliseen keräämiseen tai harvestointiin palvelusta yli sen, mitä dokumentoidut API:t altistavat ja dokumentoitujen käyttörajoitusten sisällä</li>
+      <li>Toisena henkilönä esiintymiseen tai tilin rekisteröimiseen jonkun muun nimissä</li>
+      <li>Tietojen järjestelmälliseen keräämiseen palvelusta muuten kuin dokumentoitujen API:en kautta ja dokumentoitujen käyttörajoitusten mukaisesti</li>
       <li>Suoraan kilpailevan palvelun kehittämiseen (oman AIMEAT-palvelimen ajaminen avoimesta lähdekoodista on nimenomaisesti sallittua; {{nodeName}}-palvelimen erityisen infrastruktuurin kaupallinen väärinkäyttö ei ole)</li>
     </ul>
     <p>Ylläpitäjä voi poistaa sisältöä ja keskeyttää tai sulkea tilejä, jotka rikkovat näitä sääntöjä. Miten jostain ilmoitetaan ja miten päätöksestä valitetaan, on <a href="#reporting">osio 24</a>.</p>
 
     <h2>5. Sisältösi</h2>
-    <p>Kaikki AIMEAT-tiliisi kirjoittamasi sisältö — muistitietueet, tallennustiedostot, foorumipostaukset, tietopanostukset, julkaistut sovellukset, jakoryhmäsisältö, profiilitiedot — pysyy sinun. Ylläpitäjä ei vaadi sisältöäsi omistukseensa.</p>
+    <p>Kaikki AIMEAT-tiliisi kirjoittamasi sisältö (muistitietueet, tallennustiedostot, ilmoitustaulujen viestit, tietopakettien sisältö, julkaistut sovellukset, jakoryhmien sisältö ja profiilitiedot) pysyy sinun. Ylläpitäjä ei vaadi sisältöäsi omistukseensa.</p>
     <p>Myönnät ylläpitäjälle maailmanlaajuisen, ei-yksinomaisen, rojaltivapaan ja ajallisesti rajatun lisenssin isännöidä, käsitellä, välittää ja näyttää sisältöäsi vain siinä määrin kuin on tarpeen palvelun tarjoamiseksi sinulle ja nimenomaisesti valitsemillesi vastaanottajille (esim. organismin jäsenet, jakoryhmän jäsenet, federointiparit). Tämä lisenssi päättyy, kun poistat sisällön tai tilisi.</p>
     <p>Säilytät täyden vastuun lähettämäsi sisällön laillisuudesta, oikeellisuudesta ja seurauksista, mukaan lukien tilisi alla liitettyjen tekoälyagenttien tuottama sisältö.</p>
 
     <h2>6. Liitetyt tekoälyagentit</h2>
-    <p>Voit liittää tekoälyagentteja (Claude Desktop, Cursor, VS Code Copilot, ChatGPT custom connectors tai oma runtime-ympäristösi) OAuth 2.1:n tai laitevaltuutuksen kautta. Jokainen liitetty agentti toimii puolestasi ja hyväksymiesi käyttöoikeusalueiden puitteissa. Olet vastuussa agentin toiminnasta sen ollessa liitettynä tiliisi. Voit peruuttaa agentin pääsyn milloin tahansa profiilin Agentit-välilehdeltä.</p>
+    <p>Voit liittää tekoälyagentteja (Claude Desktop, Cursor, VS Code Copilot, ChatGPT:n mukautetut konnektorit tai oma ajoympäristösi) OAuth 2.1:n tai laitevaltuutuksen kautta. Jokainen liitetty agentti toimii puolestasi ja hyväksymiesi käyttöoikeusalueiden puitteissa. Olet vastuussa agentin toiminnasta sen ollessa liitettynä tiliisi. Voit peruuttaa agentin pääsyn milloin tahansa profiilin Agentit-välilehdeltä.</p>
 
     <h2>7. Tekoäly, ja kenen avain sen maksaa</h2>
-    <p>Ne toiminnot jotka kutsuvat tekoälymallia ajetaan jommallakummalla kahdesta avaimesta, ja sinulle näytetään kumpi se oli.</p>
-    <p><strong>Oma avaimesi.</strong> Kun annat API-avaimen, valtuutat ylläpitäjän palvelimen käyttämään sitä valitsemasi tarjoajan kutsumiseen niissä pyynnöissä jotka itse käynnistät. Suhteeseesi tuohon tarjoajaan sovelletaan heidän ehtojaan; ylläpitäjä ei ole sen osapuoli eikä vastaa tarjoajan toiminnasta eikä siitä mitä malli tuottaa.</p>
-    <p><strong>Palvelimen avain</strong>, jos ylläpitäjä on sellaisen asettanut. Silloin voit käyttää tekoälyä täällä tuomatta mitään omaa, ylläpitäjän asettaman käyttövaran rajoissa, ja ylläpitäjä mittaa käyttösi. Kyse on ylläpitäjän tilin mitatusta käytöstä eikä pääsystä avaimeen: avainta ei luovuteta, eikä sen jälleenmyynti tai ulos saaminen ole tarjolla. Ylläpitäjä voi muuttaa käyttövaraa tai poistaa sen, ja voi kieltäytyä sen sijaan että heikentäisi vastausta varan loputtua.</p>
-    <p>Kummassakin tapauksessa mallin vastaus on tuotettua tekstiä. Se voi olla väärin, ja sen tarkistaminen ennen kuin nojaat siihen on sinun osuutesi.</p>
+    <p>Ne toiminnot, jotka kutsuvat tekoälymallia, ajetaan jommallakummalla kahdesta avaimesta, ja sinulle näytetään, kumpi se oli.</p>
+    <p><strong>Oma avaimesi.</strong> Kun annat API-avaimen, valtuutat ylläpitäjän palvelimen käyttämään sitä valitsemasi tarjoajan kutsumiseen niissä pyynnöissä, jotka itse käynnistät. Suhteeseesi tuohon tarjoajaan sovelletaan heidän ehtojaan; ylläpitäjä ei ole sen osapuoli eikä vastaa tarjoajan toiminnasta eikä siitä, mitä malli tuottaa.</p>
+    <p><strong>Palvelimen avain</strong>, jos ylläpitäjä on sellaisen asettanut. Silloin voit käyttää tekoälyä täällä tuomatta mitään omaa, ylläpitäjän asettaman käyttövaran rajoissa, ja ylläpitäjä mittaa käyttösi. Kyse on ylläpitäjän tilin mitatusta käytöstä eikä pääsystä avaimeen: avainta ei luovuteta, eikä sen jälleenmyynti tai ulos saaminen ole tarjolla. Ylläpitäjä voi muuttaa käyttövaraa tai poistaa sen, ja voi kieltäytyä vastaamasta sen sijaan, että heikentäisi vastausta käyttövaran loputtua.</p>
+    <p>Kummassakin tapauksessa mallin vastaus on tuotettua tekstiä. Se voi olla väärin, ja sinun vastuullasi on tarkistaa se, ennen kuin luotat siihen.</p>
 
     <h2>8. Asentamasi sandbox-laajennukset</h2>
     <p>Palvelu sallii sandbox-laajennusten ja cortex-moduulien asentamisen, jotka suoritetaan hallitussa suoritusympäristössä palvelimella. Vaikka sandbox rajoittaa sitä, mitä laajennukset voivat tehdä, olet vastuussa siitä, mitä asennat. Tarkasta jokaisen laajennuksen lähdekoodi ennen asennusta. Ylläpitäjä voi poistaa laajennuksia, jotka rikkovat hyväksyttävän käytön sääntöjä, mutta ei tarkista jokaista laajennusta ennakkoon.</p>
 
     <h2>9. Muruset</h2>
-    <p>Palvelu käyttää murusia siihen, että kukaan ei voi käyttää palvelua liian nopeasti eikä tukkia sitä. Murusilla tahditetaan sekä tilien että niiden agenttien käyttöä. Tarjous, sovellus, sovelluksen työkalu, toiminto tai agentin työ voi ilmoittaa tahdistuksen eli sen, montako murusta yksi käyttökerta vie. Osa murusista poistetaan (poltetaan), ylläpitäjä voi pitää ilmoittamansa osuuden, ja loput saa se tili, joka tarjoaa käytetyn asian. Tarjouksen mahdollinen rahahinta on eri asia, ja se maksetaan palvelun tarjoamilla maksutavoilla. <strong>Muruset eivät ole rahaa, arvopapereita eivätkä kryptovaluuttaa, eikä murunen ole koskaan hinta.</strong> Muruset:</p>
+    <p>Palvelu käyttää murusia siihen, että kukaan ei voi käyttää palvelua liian nopeasti eikä tukkia sitä. Murusilla tahditetaan sekä tilien että niiden agenttien käyttöä. Tarjous, sovellus, sovelluksen työkalu, toiminto tai agentin työ voi ilmoittaa tahdistuksen eli sen, montako murusta yksi käyttökerta vie. Osa murusista poistetaan pysyvästi, ylläpitäjä voi pitää ilmoittamansa osuuden, ja loput saa se tili, joka tarjoaa käytetyn asian. Tarjouksen mahdollinen rahahinta on eri asia, ja se maksetaan palvelun tarjoamilla maksutavoilla. <strong>Muruset eivät ole rahaa, arvopapereita eivätkä kryptovaluuttaa, eikä murunen ole koskaan hinta.</strong> Muruset:</p>
     <ul>
       <li>eivät ole rahan arvoisia, eikä niitä voi vaihtaa rahaksi tai kryptovaluutaksi</li>
       <li>eivät siirry AIMEAT-federaation ulkopuolelle</li>
@@ -140,21 +140,21 @@
     </ul>
 
     <h2>10. Federointi vertaisten palvelimien kanssa</h2>
-    <p>Voit nimenomaisesti valita federoivasi tiettyjä tietueita vertaisten AIMEAT-palvelimien kanssa. Federoituina nämä tietueet käsitellään vertaisen palvelimen ylläpitäjän toimesta <em>hänen</em> ehtojensa ja tietosuojaselosteensa mukaisesti, joihin sinun tulisi tutustua. {{nodeName}}-ylläpitäjä ei voi pakottaa toisen palvelimen toimintaa eikä ole siitä vastuussa.</p>
+    <p>Voit nimenomaisesti valita, mitä tietueita federoit vertaisten AIMEAT-palvelimien kanssa. Vertaisen palvelimen ylläpitäjä käsittelee federoituja tietueita <em>omien</em> ehtojensa ja tietosuojaselosteensa mukaisesti, ja sinun kannattaa tutustua niihin. {{nodeName}}-ylläpitäjä ei voi pakottaa toisen palvelimen toimintaa eikä ole siitä vastuussa.</p>
 
     <h2>11. Palvelun saatavuus</h2>
-    <p>Palvelu tarjotaan <strong>"sellaisenaan" ja "saatavilla olevana"</strong>. Palvelutasosopimusta (SLA) ei ole. Suunniteltua ja suunnittelematonta käyttökatkoa voi esiintyä. Ylläpitäjä voi ottaa palvelun pois käytöstä kokonaan tai osittain ylläpitoa, tietoturvaongelmia tai muuta syytä varten. Käyttöä, joka edellyttää käytettävyystakuita, varten aja oma palvelin — ohjelmisto on avointa lähdekoodia MIT-lisenssillä.</p>
+    <p>Palvelu tarjotaan <strong>"sellaisenaan" ja "saatavilla olevana"</strong>. Palvelutasosopimusta (SLA) ei ole. Suunniteltua ja suunnittelematonta käyttökatkoa voi esiintyä. Ylläpitäjä voi ottaa palvelun pois käytöstä kokonaan tai osittain ylläpitoa, tietoturvaongelmia tai muuta syytä varten. Jos käyttösi edellyttää takuuta käytettävyydestä, aja omaa palvelinta: ohjelmisto on avointa lähdekoodia MIT-lisenssillä.</p>
 
     <h2>12. Takuiden poissulkeminen</h2>
-    <p>Soveltuvan lain sallimassa enimmäismäärässä palvelu tarjotaan <strong>ilman minkäänlaista takuuta</strong>, nimenomaista tai oletettua, mukaan lukien (rajoittamatta) myyntikelpoisuus, soveltuvuus tiettyyn tarkoitukseen, oikeuksien loukkaamattomuus, oikeellisuus tai että palvelu olisi keskeytymätön, virheetön tai vapaa haitallisesta koodista. Jotkin lainkäyttöalueet eivät salli oletettujen takuiden poissulkemista; edellä mainitut poissulkemiset eivät välttämättä koske sinua kokonaisuudessaan.</p>
+    <p>Soveltuvan lain sallimassa enimmäismäärässä palvelu tarjotaan <strong>ilman minkäänlaista takuuta</strong>, nimenomaista tai oletettua, mukaan lukien (rajoittamatta) myyntikelpoisuus, soveltuvuus tiettyyn tarkoitukseen, oikeuksien loukkaamattomuus, oikeellisuus tai se, että palvelu olisi keskeytymätön, virheetön tai vapaa haitallisesta koodista. Jotkin lainkäyttöalueet eivät salli oletettujen takuiden poissulkemista; edellä mainitut poissulkemiset eivät välttämättä koske sinua kokonaisuudessaan.</p>
 
     <h2>13. Vastuunrajoitus</h2>
-    <p>Soveltuvan lain sallimassa enimmäismäärässä ylläpitäjä ei missään tilanteessa ole vastuussa epäsuorista, satunnaisista, erityisistä, välillisistä, esimerkillisistä tai rangaistusluonteisista vahingoista, tai voiton, tulojen, tietojen, käytön, goodwillin tai muiden aineettomien menetysten korvaamisesta, jotka johtuvat palvelusta tai liittyvät siihen.</p>
-    <p>Suorien vahinkojen osalta ylläpitäjän kokonaisvastuu rajoittuu suurempaan seuraavista: (a) summa, jonka olet maksanut ylläpitäjälle palvelusta kahdentoista (12) kuukauden aikana välittömästi ennen vaateen aiheuttanutta tapahtumaa, tai (b) sata euroa (100 EUR). Tämän palvelimen käyttö on maksutonta, joten (a) on nolla ellet ole maksanut ylläpitäjälle jotain. Osion 20 alustamaksu on ainoa asia joka toisi siihen luvun.</p>
+    <p>Soveltuvan lain sallimassa enimmäismäärässä ylläpitäjä ei missään tilanteessa ole vastuussa epäsuorista, satunnaisista, erityisistä, välillisistä, varoittavista tai rangaistusluonteisista vahingoista tai voiton, tulojen, tietojen, käytön, goodwillin tai muiden aineettomien menetysten korvaamisesta, jotka johtuvat palvelusta tai liittyvät siihen.</p>
+    <p>Suorien vahinkojen osalta ylläpitäjän kokonaisvastuu rajoittuu suurempaan seuraavista: (a) summa, jonka olet maksanut ylläpitäjälle palvelusta kahdentoista (12) kuukauden aikana välittömästi ennen vaateen aiheuttanutta tapahtumaa, tai (b) sata euroa (100 EUR). Tämän palvelimen käyttö on maksutonta, joten (a) on nolla, ellet ole maksanut ylläpitäjälle jotain. Osion 20 alustamaksu on ainoa asia, joka toisi siihen luvun.</p>
     <p>Jotkin lainkäyttöalueet eivät salli tiettyjen vahinkojen rajoittamista; yllä olevat rajoitukset koskevat lain sallimassa määrässä.</p>
 
     <h2>14. Vahingonkorvausvelvollisuus</h2>
-    <p>Sitoudut puolustamaan, korvaamaan ja pitämään ylläpitäjän vahingoittumattomana mistä tahansa vaateesta, vaatimuksesta, vahingosta, vastuusta, kustannuksesta tai kuluista (mukaan lukien kohtuulliset oikeudenkäyntikulut), jotka johtuvat tai liittyvät: (a) palvelun käyttöösi näiden ehtojen tai soveltuvan lain vastaisesti; (b) sisältöön, jota lähetät, välität, federoit tai julkaiset palvelun kautta; (c) kolmannen osapuolen API-avaimiin tai sandbox-laajennuksiin, joita asennat tai kutsut palvelun kautta; tai (d) tilisi alla liitettyjen tekoälyagenttien toimiin.</p>
+    <p>Sitoudut puolustamaan ylläpitäjää ja korvaamaan ylläpitäjälle kaikki vaateet, vaatimukset, vahingot, vastuut, kustannukset ja kulut (mukaan lukien kohtuulliset oikeudenkäyntikulut), jotka johtuvat seuraavista tai liittyvät niihin: (a) palvelun käyttösi näiden ehtojen tai soveltuvan lain vastaisesti; (b) sisältö, jota lähetät, välität, federoit tai julkaiset palvelun kautta; (c) kolmannen osapuolen API-avaimet tai sandbox-laajennukset, joita asennat tai kutsut palvelun kautta; tai (d) tiliisi liitettyjen tekoälyagenttien toimet.</p>
 
     <h2>15. Päättäminen</h2>
     <p>Voit päättää tämän sopimuksen milloin tahansa poistamalla tilisi profiilin <em>Tietolompakko</em>-välilehdeltä tai lähettämällä sähköpostia osoitteeseen <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>. Ylläpitäjä voi keskeyttää tai päättää tilisi varoituksen kanssa tai ilman, näiden ehtojen rikkomisesta tai operatiivisista, tietoturvallisista tai oikeudellisista syistä. Päättämisen yhteydessä pääsysi palveluun loppuu. Tiliisi sidotut muistitietueet, tallennukset ja muu sisältö poistetaan <a href="/v1/privacy/fi">tietosuojaselosteen</a> säilytysaikataulun mukaisesti.</p>
@@ -176,31 +176,31 @@
     <p><strong>Ilmoitukset.</strong> Ilmoitukset ylläpitäjälle tulee lähettää osoitteeseen <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>. Ilmoitukset sinulle voidaan toimittaa sovelluksessa tai tiliisi liittyvään sähköpostiosoitteeseen.</p>
 
     <h2>20. Kauppapaikka: kenen kanssa teet sopimuksen</h2>
-    <p>Tämä palvelin listaa kyvykkyyksiä joita <em>muut käyttäjät</em> tarjoavat, osan niistä oikealla rahalla hinnoiteltuina. Lue tämä ennen kuin hyväksyt tarjouksen, koska vastaus kysymykseen "kenen puoleen käännyn kun tämä ei toimi" ei ole ylläpitäjä.</p>
+    <p>Tämä palvelin listaa kyvykkyyksiä, joita <em>muut käyttäjät</em> tarjoavat, osan niistä oikealla rahalla hinnoiteltuina. Lue tämä, ennen kuin hyväksyt tarjouksen, koska vastaus kysymykseen "kenen puoleen käännyn, kun tämä ei toimi" ei ole ylläpitäjä.</p>
     <ul>
       <li><strong>Sopimuksesi syntyy tarjoajan kanssa, ei meidän.</strong> Kun hyväksyt tarjouksen, sopimus on sinun ja sen julkaisseen tilin välillä. Tarjoaja vastaa toimituksesta, laadusta ja hyvityksistä.</li>
-      <li><strong>Ylläpitäjä ei tarkista kuka tarjoaja on.</strong> Emme varmista onko tarjoaja yritys vai yksityishenkilö, eikä kuluttajansuoja välttämättä sovellu jos hän ei ole elinkeinonharjoittaja. Jos sillä on sinulle merkitystä, kysy häneltä ennen hyväksymistä.</li>
-      <li><strong>Ylläpitäjä ei koskaan pidä rahojasi.</strong> Korttimaksua ottava myyjä käyttää omaa maksunvälittäjätiliään: maksunvälittäjä on tehnyt hänen tunnistamisensa ja yritystarkistuksensa, hän on merchant of record, ja veloitus kirjautuu hänen tililleen. Tällä palvelimella ei ole omaa maksuavainta eikä sen kautta kulje varoja.</li>
-      <li><strong>Se mitä palvelin tekee</strong> on esittää listaus, kirjata ehdot jotka hyväksyit, mitata käyttö asettamaasi budjettia vasten ja katkaista se kun niin sanot.</li>
+      <li><strong>Ylläpitäjä ei tarkista, kuka tarjoaja on.</strong> Emme varmista, onko tarjoaja yritys vai yksityishenkilö, eikä kuluttajansuoja välttämättä sovellu, jos hän ei ole elinkeinonharjoittaja. Jos sillä on sinulle merkitystä, kysy häneltä ennen hyväksymistä.</li>
+      <li><strong>Ylläpitäjä ei koskaan pidä rahojasi.</strong> Korttimaksua ottava myyjä käyttää omaa maksunvälittäjätiliään: maksunvälittäjä on tehnyt hänen tunnistamisensa ja yritystarkistuksensa, hän on maksun virallinen myyjä (merchant of record), ja veloitus kirjautuu hänen tililleen. Tällä palvelimella ei ole omaa maksuavainta eikä sen kautta kulje varoja.</li>
+      <li><strong>Palvelimen tehtävä</strong> on esittää listaus, kirjata hyväksymäsi ehdot, mitata käyttö asettamaasi budjettia vasten ja katkaista se, kun niin sanot.</li>
       <li><strong>Ylläpitäjän maksu.</strong> Ylläpitäjä kirjaa rahamääräisestä kaupasta prosenttiosuuden alustamaksuna, jonka maksaa myyjä ja joka laskutetaan erikseen. Sitä ei vähennetä ostajan maksusta, eikä se tee ylläpitäjästä kaupan osapuolta. Voimassa oleva prosentti näkyy kauppapaikalla.</li>
       <li><strong>Murusia koskevat riidat.</strong> Kun agentin työ varaa murusia tahdistukseksi, kohta 9 sanoo jo, että ylläpitäjä voi säätää murussaldoja. Riidassa osapuolet voivat tarjota, vastata ja sopia keskenään. Jos he vievät asian eteenpäin, ylläpitäjä jakaa varatut muruset ja kirjaa perustelun. Muruset eivät ole rahaa, joten ylläpitäjä ei tässä ratkaise kenenkään rahaa. Rahamaksua koskeva riita ei kuulu tähän kohtaan.</li>
     </ul>
 
-    <h2>21. Jos rakennat jotain jolla myydään</h2>
-    <p>Voit julkaista appeja ja tarjota kyvykkyyksiä täällä, ja voit veloittaa niistä. Silloin myyjän velvollisuudet ovat <strong>sinun</strong>: kertoa rehellisesti mitä myyt, toimittaa se, hoitaa reklamaatiot ja hyvitykset, kertoa kuluttaja-ostajalle se mitä laki vaatii kertomaan, ja maksaa siihen kuuluvat verot. Jos appisi on itse kauppapaikka jossa kolmannet myyvät, nuo velvollisuudet ovat sinun myös sen kauppapaikan osalta.</p>
-    <p>Ylläpitäjä ei voi tietää mitä rakennat eikä tarkasta sitä. Mikään näissä ehdoissa ei tee ylläpitäjästä myyjää, takaajaa tai asiakkaidesi sopimusten osapuolta.</p>
+    <h2>21. Jos rakennat jotain, jolla myydään</h2>
+    <p>Voit julkaista sovelluksia ja tarjota kyvykkyyksiä täällä, ja voit veloittaa niistä. Silloin myyjän velvollisuudet ovat <strong>sinun</strong>: kertoa rehellisesti, mitä myyt, toimittaa se, hoitaa reklamaatiot ja hyvitykset, kertoa kuluttajalle se, mitä laki vaatii kertomaan, ja maksaa siihen kuuluvat verot. Jos sovelluksesi on itse kauppapaikka, jossa kolmannet myyvät, nuo velvollisuudet ovat sinun myös sen kauppapaikan osalta.</p>
+    <p>Ylläpitäjä ei voi tietää, mitä rakennat, eikä tarkasta sitä. Mikään näissä ehdoissa ei tee ylläpitäjästä myyjää, takaajaa tai asiakkaidesi sopimusten osapuolta.</p>
 
     <h2>22. Liittämäsi ulkoiset tilit</h2>
-    <p>Jos ylläpitäjä on ottanut sen käyttöön, voit liittää oman tilisi toisessa palvelussa — postilaatikon, julkaisutilin — jotta appisi ja agenttisi voivat käyttää sitä nimissäsi. Lukeminen ja lähettäminen ovat eri lupia ja myönnetään erikseen.</p>
-    <p><strong>Postilaatikossa on muiden ihmisten henkilötietoja.</strong> Kun liität sellaisen, päätät että tämä palvelin saa käsitellä niitä, mikä tekee sinusta vastuullisen siitä että sinulla on peruste tuoda ne tänne ja ylläpitäjästä käsittelijän joka toimii ohjeidesi mukaan. Katkaisu lopettaa sen heti ja poistaa säilytetyn tunnisteen; siellä missä tarjoaja tukee peruuttamista, ylläpitäjä peruuttaa sen myös tarjoajan päässä.</p>
+    <p>Jos ylläpitäjä on ottanut sen käyttöön, voit liittää oman tilisi toisessa palvelussa (postilaatikon tai julkaisutilin), jotta sovelluksesi ja agenttisi voivat käyttää sitä nimissäsi. Lukeminen ja lähettäminen ovat eri lupia ja myönnetään erikseen.</p>
+    <p><strong>Postilaatikossa on muiden ihmisten henkilötietoja.</strong> Kun liität sellaisen, päätät, että tämä palvelin saa käsitellä niitä. Silloin sinä vastaat siitä, että sinulla on peruste tuoda ne tänne, ja ylläpitäjä on käsittelijä, joka toimii ohjeidesi mukaan. Yhteyden katkaiseminen lopettaa käsittelyn heti ja poistaa säilytetyn käyttöavaimen; siellä, missä tarjoaja tukee peruuttamista, ylläpitäjä peruuttaa sen myös tarjoajan päässä.</p>
 
     <h2>23. Julkaisemasi tekoälysisältö</h2>
-    <p>Tämä palvelin merkitsee tekoälyllä tuottamansa sisällön ja säilyttää siitä provenance-tietueen, kuten <a href="/v1/privacy/fi">tietosuojaselosteessa</a> kuvataan. Se on ylläpitäjän oma velvollisuus EU:n tekoälyasetuksen nojalla.</p>
-    <p><strong>Sinun velvollisuutesi on eri asia.</strong> Jos julkaiset tämän palvelimen kautta tekoälyllä tuotettua tai muokattua sisältöä — apin, julkaisun, portfolion, minkä tahansa minkä lukija voisi ottaa ihmisen työnä — velvollisuus kertoa siitä on sinulla julkaisijana. Palvelin antaa merkinnän ja tietueen; se ei voi tehdä ilmoitusta puolestasi, eikä työkalujen käyttö siirrä velvollisuutta ylläpitäjälle.</p>
+    <p>Tämä palvelin merkitsee tekoälyllä tuottamansa sisällön ja säilyttää siitä alkuperätietueen, kuten <a href="/v1/privacy/fi">tietosuojaselosteessa</a> kuvataan. Se on ylläpitäjän oma velvollisuus EU:n tekoälyasetuksen nojalla.</p>
+    <p><strong>Sinun velvollisuutesi on eri asia.</strong> Jos julkaiset tämän palvelimen kautta tekoälyllä tuotettua tai muokattua sisältöä (sovelluksen, julkaisun, portfolion tai mitä tahansa, mitä lukija voisi pitää ihmisen työnä), velvollisuus kertoa siitä on sinulla julkaisijana. Palvelin antaa merkinnän ja tietueen; se ei voi tehdä ilmoitusta puolestasi, eikä työkalujen käyttö siirrä velvollisuutta ylläpitäjälle.</p>
 
     <h2><span id="reporting">24. Sisällöstä ilmoittaminen ja päätöksestä valittaminen</span></h2>
-    <p>Kuka tahansa voi ilmoittaa täällä isännöidystä sisällöstä, oli hänellä tili tai ei, osoitteeseen <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a> tai palvelun oman ilmoitustoiminnon kautta. Ilmoituksessa kerrotaan mistä sisällöstä on kyse, missä se on ja miksi siitä ilmoitetaan.</p>
-    <p>Ylläpitäjä käsittelee ilmoitukset ja voi poistaa sisältöä tai rajoittaa tiliä. Jos päätös menee sinua vastaan, saat perustelun ja voit valittaa siitä. Toistuvat osion 4 rikkomukset voivat johtaa tilin sulkemiseen. Ylläpitäjä ei valvo kaikkea täällä julkaistua eikä ole siihen velvollinen; tämä osio on se tapa jolla sille kerrotaan.</p>
+    <p>Kuka tahansa voi ilmoittaa täällä isännöidystä sisällöstä, oli hänellä tili tai ei, osoitteeseen <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a> tai palvelun oman ilmoitustoiminnon kautta. Ilmoituksessa kerrotaan, mistä sisällöstä on kyse, missä se on ja miksi siitä ilmoitetaan.</p>
+    <p>Ylläpitäjä käsittelee ilmoitukset ja voi poistaa sisältöä tai rajoittaa tiliä. Jos päätös menee sinua vastaan, saat perustelun ja voit valittaa siitä. Toistuvat osion 4 rikkomukset voivat johtaa tilin sulkemiseen. Ylläpitäjä ei valvo kaikkea täällä julkaistua eikä ole siihen velvollinen, joten kerro sille tämän osion mukaan.</p>
 
     <h2>25. Yhteystiedot</h2>
     <p>Käyttöehtoja koskevat kysymykset: <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>{{operatorAddressContact}}</p>
@@ -213,10 +213,10 @@
 
 <footer class="site-footer">
   <div class="site-footer-row">
-    <a href="/v1/help">Apua</a>
-    <a href="/v1/how-it-works">Miten se toimii</a>
-    <a href="/v1/how-an-app-builds">Näin appi rakentuu</a>
-    <a href="/v1/changelog">Mitä on julkaistu</a>
+    <a href="/v1/help">Ohje</a>
+    <a href="/v1/how-it-works">Näin AIMEAT toimii</a>
+    <a href="/v1/how-an-app-builds">Näin sovellus rakentuu</a>
+    <a href="/v1/changelog">Muutosloki</a>
     <a href="/v1/business">Yrityksellesi</a>
     <a href="/v1/members">Jäsenet</a>
     <a href="/v1/portal?view=dev">Kehittäjille</a>

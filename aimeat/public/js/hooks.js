@@ -13,12 +13,14 @@
  *   for the same three outcomes (loading, failed, loaded).
  *
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The two failure texts are in the page's language.
  *   v1.1.0 — 2026-10-16 — A thrown refusal keeps the node's message in `error` (every ok:false landed
  *     as "Network error", because api() throws) (QA audit F6-05).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import { useState, useEffect } from 'preact/hooks';
 import { api } from '/js/api.js';
+import { tOr } from '/js/i18n.js';
 
 /**
  * Fetch data from an AIMEAT API endpoint with automatic loading/error state.
@@ -58,13 +60,13 @@ export function useApiCall(endpoint, options = {}) {
         setData(r.data ?? r);
         setError(null);
       } else {
-        setError(r.error?.message ?? String(r.error ?? 'Request failed'));
+        setError(r.error?.message ?? String(r.error ?? tOr('common.requestFailed', 'The request failed')));
         setData(null);
       }
     }).catch((err) => {
       // api() throws on ok:false, so this is where a refusal lands too: keep the node's own words.
       // `data` is left as it was, so a failed reload is not drawn as an empty result.
-      if (!cancelled) setError(err?.message || 'Network error — please try again');
+      if (!cancelled) setError(err?.message || tOr('common.networkErrorRetry', 'Network error. Try again.'));
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });

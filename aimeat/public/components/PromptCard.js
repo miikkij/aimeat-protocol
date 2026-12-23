@@ -129,13 +129,13 @@ export function PromptCard({
           ${saveIntent && html`
             <button type="button" class="poster-menu-row" disabled=${busy || saved}
               onClick=${(e) => { stop(e); run(saveIntent, () => setSaved(true)); }}>
-              ${saved ? tr('prompt.saved', 'Waiting on your list') : tr('prompt.save', 'Leave it waiting')}
+              ${saved ? tr('prompt.saved', 'Saved to your list') : tr('prompt.save', 'Save to your list')}
             </button>`}
           ${canGive && agents.map(a => html`
             <button type="button" key=${a.gaii || a.name} class="poster-menu-row"
               disabled=${busy}
               onClick=${(e) => { stop(e); run(() => onGiveToAgent(a)); }}>
-              ${tr('prompt.giveTo', 'Give it to')} ${a.display_name || a.name}
+              ${tr('prompt.giveTo', 'Give to')} ${a.display_name || a.name}
             </button>`)}
           ${extraActions.map((a, idx) => html`
             <button type="button" key=${'x' + idx} class="poster-menu-row"

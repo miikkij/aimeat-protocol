@@ -507,7 +507,7 @@ export default function ConfigTab({ data, reload, configFind }) {
       // Removing the saved value does not change the running one: the node keeps it until a restart.
       // A secret's message names no value.
       const words = schema[path] && schema[path].set_path
-        ? tr('dashboard.cfgResetDoneRestartSecret', 'The value saved here for {name} is removed. This server uses the change after it restarts. After the restart the value comes from: {source}.')
+        ? tr('dashboard.cfgResetDoneRestartSecret', 'The value saved on this page for {name} is removed. This server uses the change after it restarts. After the restart the value comes from: {source}.')
         : tr('dashboard.cfgResetDoneRestart', 'The value saved here for {name} is removed. This server runs with {value} until it restarts. After the restart the value comes from: {source}.');
       setResult({ ok: true, msg: words
         .replace('{name}', label(path)).replace('{value}', shownIn(path, schema[path], schema[path] && schema[path].value))

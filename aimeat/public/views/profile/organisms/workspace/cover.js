@@ -218,7 +218,7 @@ function renderCover(ctx) {
       <//>` : null}`;
 
   const actions = html`
-    <${Loud} onClick=${openAiRow}>${tr('organisms.forAi', 'Bring your AI')}<//>
+    <${Loud} onClick=${openAiRow}>${tr('organisms.forAi', 'Prompt for your AI')}<//>
     <${Actions}>
       <${Action} small onClick=${() => pickTab('share')}>${tr('organisms.share', 'Share')}<//>
       <${Action} small onClick=${() => guardWsDirty(() => setShowSettings(true))}>${tr('organisms.settings', 'Settings')}<//>

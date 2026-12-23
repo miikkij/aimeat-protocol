@@ -259,12 +259,12 @@ export const OPERATOR_DEMOS = {
 
   'status-page-preview': { variants: [
     { name: 'preview', render: () => admin('Maintenance', html`<${StatusPagePreview} status="503 Service Unavailable" type="text/html"
-      node="aimeat-local-001-dev" head="Down for work" message="Back at 14:00 UTC." sub="Your data is untouched and you are still signed in."
+      node="aimeat-local-001-dev" head="In maintenance" message="Back at 14:00 UTC." sub="Your data is untouched and you are still signed in."
       label="What they see" hint="The same line goes in the response body, so an agent reads it too." />`) },
     { name: 'live', render: () => admin('Maintenance', html`<${StatusPagePreview} live status="503 Service Unavailable" type="text/html"
-      node="aimeat-local-001-dev" head="Down for work" message="Back at 14:00 UTC." label="Live" />`) },
+      node="aimeat-local-001-dev" head="In maintenance" message="Back at 14:00 UTC." label="Live" />`) },
     { name: 'long', render: () => admin('Maintenance', html`<${StatusPagePreview} status="503 Service Unavailable" type="text/html; charset=utf-8"
-      node="aimeat-local-001-dev" head="Down for work" message=${`${LONG}. We move the database to a larger machine and come back as soon as it answers.`} label="What they see" />`) },
+      node="aimeat-local-001-dev" head="In maintenance" message=${`${LONG}. We move the database to a larger machine and come back as soon as it answers.`} label="What they see" />`) },
   ] },
 
   'search-preview': { variants: [

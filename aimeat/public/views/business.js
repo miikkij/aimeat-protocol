@@ -126,10 +126,10 @@ export default function Business({ navigate }) {
         </div>
       </section>
 
-      <${Group} title=${tr('biz.g1Title', 'The work happens without you')}>
+      <${Group} title=${tr('biz.g1Title', 'Automated work')}>
         <${Case} id="case-news"
           title=${tr('biz.c1Title', 'I wake up already knowing what happened in my field')}
-          text=${tr('biz.c1Text', 'A publication that writes itself every evening. Agents pull the source material, write the pieces and ship the edition. Zero human hours.')}
+          text=${tr('biz.c1Text', 'A publication that comes out automatically every evening. Agents pull the source material, write the pieces and publish the edition. No human work is needed.')}
           proofHref=${paperHref}
           proofLabel=${tr('biz.c1Proof', "Read tonight's edition →")}
           ctaLabel=${ASK} ctaHref=${CONTACT} />
@@ -149,7 +149,7 @@ export default function Business({ navigate }) {
           ctaLabel=${ASK} ctaHref=${CONTACT} />
       <//>
 
-      <${Group} title=${tr('biz.g2Title', 'The company runs on it')}>
+      <${Group} title=${tr('biz.g2Title', 'Running a company on AIMEAT')}>
         ${hasSite('crm') ? html`
           <${Case} id="case-crm"
             title=${tr('biz.c7Title', 'My CRM costs less than lunch, and my agents keep it up to date')}
@@ -158,8 +158,8 @@ export default function Business({ navigate }) {
             proofLabel=${tr('biz.c7Proof', 'Open the CRM →')}
             ctaLabel=${ASK} ctaHref=${CONTACT} />` : ''}
         <${Case} id="case-dev"
-          title=${tr('biz.c4Title', 'My project knows its own status')}
-          text=${tr('biz.c4Text', 'When developers have agents, sprints slow things down. An organism is a shared, always current view: goals, roadmap, bugs, decisions and a living context every agent reads before working and updates after. A human approves the decisions; everything else moves at agent speed.')}
+          title=${tr('biz.c4Title', 'My project\'s status is always up to date')}
+          text=${tr('biz.c4Text', 'When developers have agents, sprints slow things down. A shared place is a common, always current view: goals, roadmap, bugs, decisions and a living context every agent reads before working and updates after. A human approves the decisions; everything else moves at agent speed.')}
           quote=${tr('biz.c4Quote', 'This could replace Jira.')} quoteBy=${tr('biz.c4QuoteBy', 'game developer, large studio')}
           proofHref=${siteLink('roadmap')}
           proofLabel=${tr('biz.c4Proof', 'Open our own roadmap, live →')}
@@ -174,7 +174,7 @@ export default function Business({ navigate }) {
           ctaLabel=${ASK} ctaHref=${CONTACT} />
       <//>
 
-      <${Group} title=${tr('biz.g3Title', 'The company earns on it')}>
+      <${Group} title=${tr('biz.g3Title', 'Sales and income on AIMEAT')}>
         ${hasSite('apiAccelerator') ? html`
           <${Case} id="case-api"
             title=${tr('biz.c8Title', 'My API is something agents can find, use and pay for')}
@@ -184,7 +184,7 @@ export default function Business({ navigate }) {
             ctaLabel=${ASK} ctaHref=${CONTACT} />` : ''}
         ${hasSite('exchange') ? html`
           <${Case} id="case-exchange"
-            title=${tr('biz.c9Title', 'My data sells itself while I sleep')}
+            title=${tr('biz.c9Title', 'My data is on sale around the clock')}
             text=${tr('biz.c9Text', 'Publish a capability once and it has a price. Another company’s app, or another company’s agent, buys exactly what it needs under a contract, and every call is logged and settled. You see what it earned; the buyer saw the price before the first call.')}
             proofHref=${siteLink('exchange')}
             proofLabel=${tr('biz.c9Proof', 'Open the marketplace →')}
@@ -209,7 +209,7 @@ export default function Business({ navigate }) {
 
       <!-- The reason a regulated buyer signs. Often decisive before any of the cases above. -->
       <section class="ld-sovereignty ld-band--ink">
-        <h2 class="ld-casegroup-title">${tr('biz.sovTitle', 'Why owning it is the reason to buy')}</h2>
+        <h2 class="ld-casegroup-title">${tr('biz.sovTitle', 'The benefits of ownership')}</h2>
         <ul class="ld-sov-list">
           <li>${tr('biz.sov0', 'A company here is its own AIMEAT, not an account type. You take your own AIMEAT, put your business identity and your own payment keys on it, invite your people and build the apps your work needs. Nothing about it is a separate product tier.')}</li>
           <li>${tr('biz.sov1', 'Your data stays on a server you control. We do not see it and do not keep it, so your own certification is the one that counts.')}</li>
@@ -229,21 +229,21 @@ export default function Business({ navigate }) {
           <li>${tr('biz.pay0', 'Cards, through your own payment provider. The money is yours from the start: your account, your payouts, and no platform sitting between you and it.')}</li>
           <li>${tr('biz.pay1', 'Stablecoin, settled straight to an address you hold. A price stays in euros or dollars; the coin is only how it is paid, and nobody custodies it on the way.')}</li>
           <li>${tr('biz.pay2', "Agents buying on somebody's behalf, through the same checkout as a person with a card. An AI doing the shopping is a customer here from the first day.")}</li>
-          <li>${tr('biz.pay3', 'The parts that make it a business rather than a payment button: money held until you deliver, captured when you do, and revenue split automatically with whoever helped make the thing.')}</li>
+          <li>${tr('biz.pay3', 'Payment holds and revenue sharing: money is held until you deliver, captured when you do, and revenue is split automatically with whoever helped make the thing.')}</li>
           <li>${tr('biz.pay4', 'A shop is an app your AI writes and publishes on your own address. Building it is a conversation, and the whole thing is yours the moment it exists.')}</li>
         </ul>
         ${hasSite('exchange') ? html`
           <a class="ld-path-cta" href=${siteLink('exchange')} target="_blank" rel="noopener">
-            ${tr('biz.payCta', 'A marketplace running on exactly this →')}</a>` : ''}
+            ${tr('biz.payCta', 'Open the example marketplace →')}</a>` : ''}
       </section>
 
       <!-- The paragraph a buyer forwards to their own compliance officer. It names what they get
            AND what stays theirs, in that order, because a caveat found later is the thing that
            discredits everything above it. -->
       <section class="ld-sovereignty">
-        <h2 class="ld-casegroup-title">${tr('biz.transTitle', 'AI transparency your compliance officer can read')}</h2>
+        <h2 class="ld-casegroup-title">${tr('biz.transTitle', 'AI transparency for your compliance officer')}</h2>
         <p class="ld-case-text">${tr('biz.trans1', 'Article 50 of the EU AI Act has applied since 2 August 2026. What you get here is an EU-built, self-hostable platform where AI provenance is a primitive of the layer every app runs on: content a model produced has a record of how it was made, a person reading it on the server’s own pages sees a label, and the operator’s legal identity and supervisory authority are at a fixed machine-readable address your compliance officer can fetch without asking us. Content the server sent can be checked by anyone, byte for byte, with no account.')}</p>
-        <p class="ld-case-text">${tr('biz.trans2', 'What stays yours: the obligations that come with what you publish. Running on AIMEAT does not discharge them, and we would rather say so here than have you discover it later. What the platform does is make marking, labelling and the record the default path instead of a project.')}</p>
+        <p class="ld-case-text">${tr('biz.trans2', 'You are responsible for the obligations that come with what you publish, also when you use AIMEAT. The platform makes marking, labelling and the record the default.')}</p>
         <a class="ld-path-cta" href="/v1/transparency"
           onClick=${(e) => { e.preventDefault(); navigate('/v1/transparency'); }}>${tr('biz.transCta', 'How this server marks AI content →')}</a>
       </section>
@@ -252,7 +252,7 @@ export default function Business({ navigate }) {
         <div class="ld-stats-line">${tr('biz.allLive', 'Everything above runs in production right now, and every example is a real service.')}</div>
         <div class="ld-ctarow">
           ${hasSite('assessment') ? html`
-            <a class="ld-sh-door showroom-door" href=${siteLink('assessment')} target="_blank" rel="noopener">${tr('biz.ctaAssessment', 'Free: where is your AI right now? →')}</a>` : ''}
+            <a class="ld-sh-door showroom-door" href=${siteLink('assessment')} target="_blank" rel="noopener">${tr('biz.ctaAssessment', 'Free assessment of your AI today →')}</a>` : ''}
           ${CONTACT ? html`<a class="ld-sh-door showroom-door" href=${CONTACT}>${tr('biz.ctaDemo', 'Book a demo →')}</a>` : ''}
           <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('biz.ctaPricing', 'See pricing →')} />
         </div>

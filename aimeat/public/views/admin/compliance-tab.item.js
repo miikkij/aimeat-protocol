@@ -17,13 +17,14 @@
  * @structure placeWord() · placeHref() · placeQuery() · gapsOf() · itemRow() · ItemDetail() · itemPrompt()
  * @usage imported by compliance-tab.browse.js
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A law question's chosen option is in the reader's language (the catalog's `translations`).
  *   v1.1.0 — 2026-12-10 — The transfer impact assessments (`tias`) and the anonymisation assessments
  *     (`anonymisations`), and a DPIA's fundamental rights section (`fria`, EU AI Act art. 27).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvlftkh9zmc9, C7.7).
  */
 import { h } from 'preact';
 import htm from 'htm';
-import { t, tOr } from '/js/i18n.js';
+import { t, tOr, getLocale } from '/js/i18n.js';
 import { getNodeUrl } from '/js/services/auth.js';
 import { Facts } from '/components/Facts.js';
 import { Readings } from '/components/Readings.js';
@@ -258,7 +259,8 @@ function LawQuestions({ item, answers, sources, catalog }) {
     const a = mine[q.id];
     if (a === undefined || a === null || a === '') return null;
     if (q.type === 'boolean') return a ? O('yes') : O('no');
-    return (q.options || []).find(o => o.value === a)?.label || String(a);
+    return fw.translations?.[getLocale().slice(0, 2)]?.options?.[q.id]?.[a]
+      || (q.options || []).find(o => o.value === a)?.label || String(a);
   };
   const ordered = [...qs].sort((a, b) => (say(a) === null ? 0 : 1) - (say(b) === null ? 0 : 1));
   return html`<${Readings} rows=${ordered.map((q, i) => ({

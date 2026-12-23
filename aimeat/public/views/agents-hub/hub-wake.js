@@ -85,7 +85,7 @@ export function HubWake({ item, record, onChanged }) {
     setBusy(true); setSaid(null);
     try {
       const out = await fn();
-      if (out && out.success === false) setSaid({ ok: false, text: out.error?.message || w('wake.failedDo', 'That did not work.') });
+      if (out && out.success === false) setSaid({ ok: false, text: out.error?.message || w('wake.failedDo', 'The action failed.') });
       else setSaid({ ok: true, text: okText });
       await load();
       // The agents list carries the webhook state the panel's lines read, so it is read again too.

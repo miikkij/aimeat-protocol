@@ -125,7 +125,7 @@ export function WorkspaceComments({ orgId, ws, space, instanceId, showToast, bat
           ${mine(c.author) || canModerate ? html`<${Action} small disabled=${busy} onClick=${() => remove(c)}>${t('organisms.delete') || 'Delete'}<//>` : null}`} />`)}
       <${ThreadForm}>
         ${replyTo ? html`<${Note} kind="meta">${t('organisms.replyingTo') || 'Replying to'}: “${(String(replyTo.body || '').slice(0, 60))}” <${Action} small onClick=${() => setReplyTo(null)}>${t('organisms.cancel') || 'Cancel'}<//><//>` : null}
-        <${TextField} placeholder=${t('organisms.anchorQuotePlaceholder') || 'Optional: quote a passage to anchor the comment'} value=${anchorQuote} onInput=${setAnchorQuote} />
+        <${TextField} placeholder=${t('organisms.anchorQuotePlaceholder') || 'Optional: quote the passage the comment is about'} value=${anchorQuote} onInput=${setAnchorQuote} />
         ${/* The node keeps the first 10 000 characters of a comment, so the field stops there. */''}
         <${TextArea} rows=${2} maxLength=${INPUT_LIMITS.description} placeholder=${t('organisms.commentPlaceholder') || 'Add a comment…'} value=${body} onInput=${setBody} />
         <${Loud} control disabled=${busy || !body.trim()} onClick=${submit}>${t('organisms.postComment') || 'Comment'}<//>

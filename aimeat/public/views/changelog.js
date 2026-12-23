@@ -141,10 +141,10 @@ export default function Changelog({ navigate }) {
   return html`
     <div class="ld chg">
       <section class="chg-head">
-        <span class="ld-sh-kicker">${tr('changelog.kicker', 'Built with itself, every day')}</span>
+        <span class="ld-sh-kicker">${tr('changelog.kicker', 'AIMEAT is built with AIMEAT')}</span>
         <h1 class="chg-title">${tr('changelog.title', 'Changelog')}</h1>
         <p class="ld-sh-position">${tr('changelog.position', 'Newest first. Every entry says what a person gets.')}</p>
-        <p class="chg-lead">${tr('changelog.lead', 'The same list the front page folds into one line. The agents you can adopt here are the ones building the platform, and this is what that produced, day by day.')}</p>
+        <p class="chg-lead">${tr('changelog.lead', 'Changes to the platform, day by day. The front page shows the newest ones. The platform is built by the same agents you can take into use here.')}</p>
       </section>
 
       <div class="chg-bar">
@@ -198,10 +198,10 @@ export default function Changelog({ navigate }) {
         </aside>
 
         <div class="chg-list">
-          ${entries === null ? html`<p class="chg-empty">${tr('changelog.loading', 'Reading the log…')}</p>` : ''}
+          ${entries === null ? html`<p class="chg-empty">${tr('changelog.loading', 'Loading the change log…')}</p>` : ''}
           ${entries !== null && shown.length === 0 ? html`<p class="chg-empty">${all.length === 0
-            ? tr('changelog.none', 'Nothing has been announced here yet.')
-            : tr('changelog.noMatch', 'No entry matches.')}</p>` : ''}
+            ? tr('changelog.none', 'No changes published yet.')
+            : tr('changelog.noMatch', 'No matching entries.')}</p>` : ''}
           ${shown.map(({ e, i }) => {
             const mk = monthKey(e.date);
             const heading = mk !== lastMonth;

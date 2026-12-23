@@ -187,7 +187,7 @@ export function HubRoutines({ name, onChanged }) {
   // while the person looks at another tab, because the working area keeps every tab mounted.
   const list = html`
     <${Stack} gap="small">
-      <${Note} kind="hint"><${HelpLabel} term="concept.routine">${w('routine.lede', 'The work it does by itself on a timetable.')}<//><//>
+      <${Note} kind="hint"><${HelpLabel} term="concept.routine">${w('routine.lede', 'The agent\'s scheduled work.')}<//><//>
       ${jobs === null ? html`<${Note} kind="loading" />`
         : jobs.length === 0 ? html`<${Note} kind="quiet">${w('routine.none', 'No routines yet.')}<//>`
         : jobs.map((job) => html`<${Routine} key=${job.id} job=${job} onChanged=${changed} />`)}
@@ -200,7 +200,7 @@ export function HubRoutines({ name, onChanged }) {
       <${Box} id=${formId} tone="raised" name=${w('routine.new', 'New routine')}>
         <${Fields}>
           <${TextArea} label=${w('routine.what', 'Instructions')} value=${what} onInput=${setWhat}
-            placeholder=${w('routine.whatPlaceholder', 'Say it as you would say it to a person.')} />
+            placeholder=${w('routine.whatPlaceholder', 'Write the instructions as you would to a person.')} />
           <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} day=${day} setDay=${setDay} />
           <${FormActions}>
             <${Loud} control disabled=${busy || !what.trim()} onClick=${add}>${w('routine.addDo', 'Save the routine')}<//>

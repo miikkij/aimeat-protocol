@@ -41,7 +41,7 @@ const g = (key, fallback) => tr('home.goal.' + key, fallback);
 export function kindWord(kind) {
   return ({
     choose: g('kindChoose', 'Choose'), approve: g('kindApprove', 'Approve'), answer: g('kindAnswer', 'Answer'),
-    do: g('kindDo', 'Do it yourself'), provide: g('kindProvide', 'Give'),
+    do: g('kindDo', 'Do it yourself'), provide: g('kindProvide', 'Provide information'),
   })[kind] ?? kind;
 }
 
@@ -82,14 +82,14 @@ export function StepCard({ item, onDone, showGoal }) {
       <//>`;
   } else if (w.human_kind === 'approve') {
     body = html`
-      ${w.held && html`<${Note} kind="quiet">${g('heldNote', 'The next work waits for your yes: {title}.').replace('{title}', w.held.title)}<//>`}
+      ${w.held && html`<${Note} kind="quiet">${g('heldNote', 'The next job waits for your approval: {title}.').replace('{title}', w.held.title)}<//>`}
       <${Actions}>
         <${Loud} control disabled=${busy} onClick=${() => send({ approve: true })}>${g('approve', 'Approve')}<//>
         <${Action} control onClick=${() => setAsking(!asking)}>${g('askAgain', 'Reject and ask again')}<//>
       <//>
       ${asking && html`
         <${TextArea} label=${g('whyLabel', 'What was not good?')} value=${reason} onInput=${setReason} rows=${2} />
-        <${Note} kind="quiet" size="small">${g('whyNote', 'The next work gets the result and your reason.')}<//>
+        <${Note} kind="quiet" size="small">${g('whyNote', 'The next job gets the result and your reason.')}<//>
         <${Actions}><${Loud} control disabled=${busy || !reason.trim()} onClick=${() => send({ approve: false, reason })}>${g('askAgainSend', 'Ask again')}<//><//>`}`;
   } else if (w.human_kind === 'answer') {
     body = html`
@@ -97,8 +97,8 @@ export function StepCard({ item, onDone, showGoal }) {
         actions=${html`<${Loud} control disabled=${busy || !text.trim()} onClick=${() => send({ text })}>${g('send', 'Send')}<//>`} />`;
   } else if (w.human_kind === 'do') {
     const lead = (w.links ?? []).length && (w.texts ?? []).length
-      ? g('doLeadLinks', 'Your turn. Open each link, copy the ready text under it and post it there yourself. Then press "I did this".')
-      : g('doLead', 'Your turn: this is something only you can do. When it is done, press "I did this".');
+      ? g('doLeadLinks', 'Your turn. Open each link, copy the ready text under it and post it there yourself. Then press "Mark as done".')
+      : g('doLead', 'Your turn: this is something only you can do. When it is done, press "Mark as done".');
     body = html`
       <${Note}>${lead}<//>
       ${(w.links ?? []).map((l, i) => html`
@@ -114,7 +114,7 @@ export function StepCard({ item, onDone, showGoal }) {
           <${Action} small copy=${tx} copiedLabel=${g('copied', 'Copied')}>${g('copyText', 'Copy the text')}<//>
         </div>`)}
       ${w.prompt && html`<${PromptCard} label=${g('promptLabel', 'Prompt for any AI')} prompt=${w.prompt} />`}
-      <${Actions}><${Loud} control disabled=${busy} onClick=${() => send({ text: text || undefined })}>${g('didIt', 'I did this')}<//><//>`;
+      <${Actions}><${Loud} control disabled=${busy} onClick=${() => send({ text: text || undefined })}>${g('didIt', 'Mark as done')}<//><//>`;
   } else if (w.human_kind === 'provide') {
     body = html`
       <${TextArea} label=${g('provideLabel', 'The text, or the key of a stored file')} value=${text} onInput=${setText} rows=${3} />
@@ -140,7 +140,7 @@ export function ProposalCard({ item, navigate }) {
   const by = raw === 'owner' ? g('youWord', 'You') : raw.split('#')[0];
   return html`
     <${Card} tone="framed" state="raised" kicker=${g('proposalTag', 'Proposed goal')} name=${item.goal}>
-      <${Note} kind="quiet">${g('proposalBy', '{who} proposed it, with {n} works. Nothing starts before you approve it.').replace('{who}', by || g('yourAi', 'Your AI')).replace('{n}', String(item.works ?? 0))}<//>
+      <${Note} kind="quiet">${g('proposalBy', '{who} proposed it, with {n} jobs. Nothing starts before you approve it.').replace('{who}', by || g('yourAi', 'Your AI')).replace('{n}', String(item.works ?? 0))}<//>
       <${Actions}>
         <${Loud} control onClick=${() => navigate?.(`/v1/home?goal=${encodeURIComponent(item.goal_id)}`)}>${g('proposalOpen', 'Read and approve')}<//>
       <//>
@@ -154,13 +154,13 @@ export function NobodyCard({ item, navigate }) {
   const prompt = g('nobodyPrompt', 'In my AIMEAT goal {goal} there is open work no agent took: "{title}". Take it with aimeat_goal_work (action "claim", goal_id {id}, work_id {work}) and do it, or tell me what you need.')
     .replace('{goal}', item.goal).replace('{title}', w.title).replace('{id}', item.goal_id).replace('{work}', w.id);
   return html`
-    <${Card} tone="framed" kicker=${`${g('nobodyTag', 'Nobody took it')} · ${item.goal}`} name=${w.title}>
+    <${Card} tone="framed" kicker=${`${g('nobodyTag', 'Unassigned')} · ${item.goal}`} name=${w.title}>
       <${Note} kind="quiet">${w.wants?.length
         ? g('nobodyWants', 'None of your agents that know {skills} took it. Choose how it gets done:').replace('{skills}', w.wants.join(', '))
         : g('nobodyAny', 'No agent took it. Choose how it gets done:')}<//>
-      <${PromptCard} label=${g('nobodyOwnAi', 'Your own AI does it now')} prompt=${prompt} />
+      <${PromptCard} label=${g('nobodyOwnAi', 'Prompt for your own AI')} prompt=${prompt} />
       <${Actions}>
-        <${Action} control onClick=${() => navigate?.('/v1/home?new-agent=1&say=' + encodeURIComponent(sentence))}>${g('nobodyMake', 'Make an agent for it')}<//>
+        <${Action} control onClick=${() => navigate?.('/v1/home?new-agent=1&say=' + encodeURIComponent(sentence))}>${g('nobodyMake', 'Create agent')}<//>
       <//>
     <//>`;
 }

@@ -129,7 +129,7 @@ export function ConnectInvite({ onNavigate }) {
             onClick=${(e) => { e.preventDefault(); onNavigate('/v1/connect-your-ai'); }}>
             ${tr('landing.connectCta', 'Open the guided path →')}
           </a>
-          <span class="ld-connect-hint">${tr('landing.connectAccount', 'Takes an account: the connection is to YOUR space, so there has to be one.')}</span>
+          <span class="ld-connect-hint">${tr('landing.connectAccount', 'Requires an account: the connection is made to your own AIMEAT.')}</span>
         </div>
       <//>
     </section>
@@ -147,14 +147,14 @@ export function BuildHero({ onNavigate }) {
       <h1 class="ld-hero2-title">${tr('landing.heroTitle', 'Owner, or tenant. Which one do you want to be?')}</h1>
       <p class="ld-hero2-sub">${tr('landing.heroSub', 'Your memory, your agents, your balance sheet. On a rented platform you build a tool and pay for it. Here the tool can bill someone else, and it is yours.')}</p>
       <div class="ld-hero2-cta">
-        <a class="btn-primary" href="/v1/business" onClick=${(e) => { e.preventDefault(); onNavigate('/v1/business'); }}>${tr('landing.heroCtaBusiness', 'See what it does for a business →')}</a>
+        <a class="btn-primary" href="/v1/business" onClick=${(e) => { e.preventDefault(); onNavigate('/v1/business'); }}>${tr('landing.heroCtaBusiness', 'AIMEAT for business →')}</a>
       </div>
       <div class="ld-hero2-more">
-        <a href="https://github.com/miikkij/aimeat-protocol/releases/latest" target="_blank" rel="noopener">${tr('landing.heroGetOwn', 'Run it on your own server →')}</a>
+        <a href="https://github.com/miikkij/aimeat-protocol/releases/latest" target="_blank" rel="noopener">${tr('landing.heroGetOwn', 'Run on your own server →')}</a>
         <!-- The desktop app, for the visitor's own platform (Windows, Apple-silicon Mac or Linux),
              at an address that never carries a version; the release page when no build fits.
              /js/desktop-download.js decides. -->
-        <a href=${desktopDownloadUrl()}>${tr('landing.heroGetApp', 'Put it on your computer →')}</a>
+        <a href=${desktopDownloadUrl()}>${tr('landing.heroGetApp', 'Install on your computer →')}</a>
         ${hasSite('learn') ? html`<a href=${siteLink('learn')} target="_blank" rel="noopener">${tr('landing.ecLinkShort', 'Learn it hands-on, free →')}</a>` : ''}
         <${StoreDoor} label=${tr('landing.heroPricing', 'Pricing →')} />
       </div>

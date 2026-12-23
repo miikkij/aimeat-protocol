@@ -54,7 +54,7 @@ export function SignageShowcase({ url = siteLink('signage'), admin = siteLink('s
       </div>
       <div class="ld-v2-doors">
         <a class="ld-sh-door showroom-door" href=${url} target="_blank" rel="noopener">${tr('landing2.signageOpenScreen', 'Open the screen full size →')}</a>
-        <a class="ld-sh-door showroom-door" href=${admin} target="_blank" rel="noopener">${tr('landing2.signageOpenAdmin', 'Open the admin panel it was made in →')}</a>
+        <a class="ld-sh-door showroom-door" href=${admin} target="_blank" rel="noopener">${tr('landing2.signageOpenAdmin', 'Open the signage admin panel →')}</a>
       </div>
     </section>`;
 }

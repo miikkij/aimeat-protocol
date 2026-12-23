@@ -177,7 +177,7 @@ export function McpQuickConnect({ serverName, guideHref = '/v1/profile?tab=mcp',
         </div>` : null}
 
       <a class="mcpi-more" href=${guideHref}>
-        ${tr('mcpInstall.more', 'Another tool, or the steps in full')} →
+        ${tr('mcpInstall.more', 'Other tools and full instructions')} →
       </a>
     </div>`;
 }

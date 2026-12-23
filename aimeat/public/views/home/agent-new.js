@@ -158,7 +158,7 @@ const n = (key, fallback) => tr('home.agentNew.' + key, fallback);
  * runs no crew definitions (`runs_crews` of GET /v1/home/agents), that nothing on it starts this agent.
  */
 function machineHint(c) {
-  if (c.runs_crews === false) return n('machineNoCrews', 'This computer has not said that it runs crew definitions, so nothing on it starts this agent. Choose a computer that runs crewaimeat.');
+  if (c.runs_crews === false) return n('machineNoCrews', 'This computer has reported no crew runtime, so the agent does not start on it. Choose a computer that runs crewaimeat.');
   return c.online ? n('machineOn', 'Connected.') : n('machineOff', 'Not connected. The agent is made now and starts when this computer connects again.');
 }
 
@@ -175,7 +175,7 @@ function proposalReach(proposal, scopes) {
   const beyond = Array.isArray(proposal.beyond_place) ? proposal.beyond_place : [];
   return html`
     <${FactLine}>${n('reachPlace', 'Every tool of this AIMEAT, so its work does not stop at a missing permission. It cannot pay, read your secrets, share your data, change permissions, send in your name or delete anything for good.')}<//>
-    ${beyond.length > 0 && html`<${FactLine} subTone="notice" sub=${beyond.map((s) => scopeSentence(s, t)).join(' ')}>${n('reachBeyond', 'This proposal also gives it:')}<//>`}
+    ${beyond.length > 0 && html`<${FactLine} subTone="notice" sub=${beyond.map((s) => scopeSentence(s, t)).join(' ')}>${n('reachBeyond', 'Additional permissions in this proposal:')}<//>`}
     <${ChooserFold} summary=${n('reachAll', 'All permissions ({n})').replace('{n}', String(scopes.length))}>
       ${scopes.map((s) => html`<${FactLine} key=${s}>${scopeSentence(s, t)}<//>`)}
     <//>`;
@@ -500,7 +500,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     return html`
       <${Frame} width="narrow">
         ${back}
-        <${PageIntro} title=${n('goneTitle', 'This proposal is no longer waiting')}
+        <${PageIntro} title=${n('goneTitle', 'Proposal already handled')}
           sub=${problem || n('goneSub', 'It was approved or declined already. Your agents are on your home.')} />
       <//>`;
   }
@@ -519,12 +519,12 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     return html`
       <${Frame} width="narrow">
         ${back}
-        <${PageIntro} title=${n('ownAiTitle', 'Ask your own AI to make it')}
+        <${PageIntro} title=${n('ownAiTitle', 'Create the agent with your own AI')}
           sub=${n('ownAiSub', 'No AI model answers on this AIMEAT right now, so the agent is written by the AI you already use. Copy this to it. Its proposal arrives on your home, and you approve it there.')} />
         <${PromptCard} label=${n('ownAiLabel', 'What to say to your AI')} prompt=${ownAiRequest(sentence.trim(), chosen && machines.length > 1 ? machineName(chosen) : '')}
           loud copiedLabel=${tr('common.copied', 'Copied')} />
         <${FormActions}>
-          <${Action} onClick=${() => setPhase('ask')}>${tOr('home.ideas.startExample', 'Or start from an example')}<//>
+          <${Action} onClick=${() => setPhase('ask')}>${tOr('home.ideas.startExample', 'Examples')}<//>
         <//>
       <//>`;
   }
@@ -546,14 +546,14 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
           <//>
         <//>
         <${SubHeading} level=${2} desc=${tOr('home.ideas.stripDesc', 'Agents other people made from one sentence. Choose one, change the words, and see the agent before anything is made.')}>
-          ${tOr('home.ideas.stripTitle', 'Not sure what to ask? Start from an example')}
+          ${tOr('home.ideas.stripTitle', 'Examples')}
         <//>
         ${!ideas ? html`<${Spinner} />` : html`<${CardGrid} cols="three">
           ${ideas.agents.filter((i) => STRIP_IDEAS.includes(i.id)).map((idea) => html`<${Card} key=${idea.id} tone="framed"
             kicker=${idea.app ? tOr('home.ideas.uses', 'Uses') + ' ' + idea.app : tOr('home.ideas.noApp', 'Needs no app')}
             name=${idea.name} text=${idea.gets} clamp
             onOpen=${() => takeIdea(idea)}
-            openLabel=${tOr('home.ideas.useThis', 'Use this')} />`)}
+            openLabel=${tOr('home.ideas.useThis', 'Use')} />`)}
         <//>`}
         <${Actions} apart>
           <${Action} onClick=${() => setIdeasOpen(true)}>${tOr('home.ideas.all', 'All ideas, also for apps')} →<//>
@@ -579,9 +579,9 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
   const writes = (proposal ? scopes.some((s) => s === '*' || s === 'organism:write' || s === 'organism:*') : draft.reach !== 'readonly')
     && (definition?.agents ?? []).some((m) => Array.isArray(m?.tools) && m.tools.includes('workspace_write'));
   const whenOptions = [
-    { value: 'ask', label: tr('home.agents.when.ask', 'When I ask'), hint: n('whenAskHint', 'You give it a task when you need one. Otherwise it does nothing.') },
+    { value: 'ask', label: tr('home.agents.when.ask', 'On request'), hint: n('whenAskHint', 'You give it a task when you need one. Otherwise it does nothing.') },
     { value: 'clock', label: tr('home.agents.when.clock', 'On a schedule'), hint: n('whenClockHint', 'It gets the same task at the times you set.') },
-    { value: 'talk', label: tr('home.agents.when.talk', 'When someone writes to it'), hint: n('whenTalkHint', 'It answers a message within seconds, at any hour.') },
+    { value: 'talk', label: tr('home.agents.when.talk', 'On a new message'), hint: n('whenTalkHint', 'It answers a message within seconds, at any hour.') },
     {
       value: 'always', label: tr('home.agents.when.always', 'Always on'), disabled: !residentHere,
       hint: residentHere
@@ -611,7 +611,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
       <${PageIntro} title=${n('title', 'This is how it would work')}
         sub=${proposal
           ? n('fromProposal', 'Nothing has been made yet. Read the proposal, choose, and start it.')
-          : n('fromDraft', 'Nothing has been made yet. Read it, change what you want, and start it.')} />
+          : n('fromDraft', 'The agent has not been created yet. Read the proposal, change it if you need to, and start the agent.')} />
 
       ${/* A definition no agent program checked is not a clean one: said before the press, so the
             person does not approve an agent whose first run refuses it (crewfive recommendation 07). */''}
@@ -660,7 +660,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
           ? html`<${Facts} wide rows=${[{ k: n('reach', 'What it can access'), v: proposalReach(proposal, scopes) }]} />`
           : html`<${Choice} label=${n('reach', 'What it can access')} hint=${areaLine(scopes, t)}
               value=${draft.reach} onChange=${set('reach')}
-              options=${[['readonly', n('reachRead', 'Reads only')], ['standard', n('reachWrite', 'Reads and writes')]]} />`}
+              options=${[['readonly', n('reachRead', 'Read only')], ['standard', n('reachWrite', 'Read and write')]]} />`}
 
         ${/* What of the person's own the agent's instructions name: an app by the sku of a tool, a
              workspace by its id. Shown only when the definition names one. */''}
@@ -710,13 +710,13 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
              computer uses the model in its own settings, and the page says what that can mean. */''}
         ${machines.length > 0 && (llm.models.length > 0
           ? html`<${Select} label=${n('model', 'Which model it uses')} help="crew.agent_model" value=${model} onChange=${setModel}
-              placeholder=${n('modelUnset', 'Not chosen: the computer picks')}
+              placeholder=${n('modelUnset', 'Not chosen: the computer\'s default model')}
               hint=${model
                 ? n('modelHintSet', 'The agent uses this model from its first work. It is paid with the key that is on the computer. You can change it later on the agent\'s page.')
                 : n('modelHintUnset', 'With no choice, the computer uses the model in its own settings. That can be a small, cheap model whose work you need to check. Choose a model here when the work needs a strong one.')}
               options=${llm.models.map((m) => ({ value: `model:${m.label}`, label: m.label }))} />`
           : html`<${Facts} wide rows=${[{
-              k: n('model', 'Which model it uses'), v: n('modelComputer', 'The computer picks'),
+              k: n('model', 'Which model it uses'), v: n('modelComputer', 'The computer\'s default model'),
               sub: n('modelNoList', 'No agent on this computer is connected to say which models it can use, so the computer uses the model in its own settings. You can choose a model on the agent\'s page after it has started.'),
             }]} />`)}
 
@@ -725,7 +725,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         <${Facts} wide rows=${[{
           k: n('offer', 'What it offers'),
           v: offered?.title || String(draft.displayName || draft.name || ''),
-          sub: `${offered?.ask || String(draft.purpose || '')} ${n('offerHint', 'This shows on your "Agent offers" page once the agent has started. It has no price and is not on the Exchange.')}`.trim(),
+          sub: `${offered?.ask || String(draft.purpose || '')} ${n('offerHint', 'This shows on your "Agent offers" page once the agent has started. It has no price and is not on EXCHANGE.')}`.trim(),
         }]} />
 
         ${/* The one choice about the agent's results (Jouni, 2026-10-11): its own memory unless the

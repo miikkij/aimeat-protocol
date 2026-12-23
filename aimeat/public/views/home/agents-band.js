@@ -91,9 +91,9 @@ export function whenWords(worker) {
   }
   if (worker.when === 'always') return tr('home.agents.when.always', 'Always on');
   if (worker.when === 'records') return tr('home.agents.when.records', 'When something new arrives in a workspace');
-  if (worker.when === 'talk') return tr('home.agents.when.talk', 'When someone writes to it');
+  if (worker.when === 'talk') return tr('home.agents.when.talk', 'On a new message');
   if (worker.when === 'clock') return tr('home.agents.when.clock', 'On a schedule');
-  return tr('home.agents.when.ask', 'When I ask');
+  return tr('home.agents.when.ask', 'On request');
 }
 
 /** What the agent is doing or last did, in one phrase. */
@@ -203,9 +203,9 @@ export function AgentsBand({ data, navigate }) {
           label=${tr('home.agents.askLabel', 'What should the agent do?')}
           placeholder=${tr('home.agents.askPlaceholder', 'For example: gather the industry news every weekday morning and write a summary')}
           value=${say} onInput=${setSay} onEnter=${make}
-          actions=${html`<${Loud} control onClick=${make}>${tr('home.agents.make', 'Make the agent')}<//>`} />
+          actions=${html`<${Loud} control onClick=${make}>${tr('home.agents.make', 'Create agent')}<//>`} />
         <${Note} kind="quiet">
-          ${tr('home.agents.ownAi', 'Would you rather do this in your own AI? Say the same sentence to it. Its proposal comes here for you to approve.')}
+          ${tr('home.agents.ownAi', 'You can also do this with your own AI. Say the same sentence to it. Its proposal comes here for you to approve.')}
         <//>
       <//>
 
@@ -244,7 +244,7 @@ export function AgentsBand({ data, navigate }) {
         <//>`}
 
       ${connected.length > 0 && html`
-        <${NamedRow} stack label=${tr('home.agents.connectedLabel', 'From your own AI')}>
+        <${NamedRow} stack label=${tr('home.agents.connectedLabel', 'Your AIs')}>
           <${LineList} rows=${connected.map(connectedLine)}
             more=${(data.connected_total ?? connected.length) > connected.length && html`<${Action} tone="more" href="/v1/profile?tab=agents">
               ${tr('home.agents.all', 'All agents →')}
@@ -261,7 +261,7 @@ export function AgentsBand({ data, navigate }) {
               <//>`)}
           <//>
           <${Action} tone="more" href="/v1/home?computers=1">
-            ${tr('home.agents.machinesDoor', 'Computers and what they can do →')}
+            ${tr('home.agents.machinesDoor', 'Computers and their tools →')}
           <//>
         <//>`}
 

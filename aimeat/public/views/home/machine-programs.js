@@ -49,7 +49,7 @@ const HOME = '/v1/home';
 
 /** What a program is for, in the words the person reads. */
 const purposeWords = (use) => use === 'wake'
-  ? p('useWake', 'Wakes the agent when new work arrives')
+  ? p('useWake', 'Starts the agent when new work arrives')
   : p('useRunner', 'Runs the agent for each task');
 
 /** How the computer came to allow it, or that it waits. */
@@ -64,7 +64,7 @@ function originWords(row) {
 
 /** The status mark: allowed, waiting for the person, or not allowed. */
 function statusMark(row) {
-  if (row.status === 'waiting') return html`<${Mark} kind="status" tone="attention">${p('waiting', 'Waits for your approval')}<//>`;
+  if (row.status === 'waiting') return html`<${Mark} kind="status" tone="attention">${p('waiting', 'Your approval')}<//>`;
   if (row.status === 'declined') return html`<${Mark} kind="status" tone="off">${p('declined', 'Not allowed')}<//>`;
   return html`<${Mark} kind="status" tone="fine">${p('allowed', 'Allowed')}<//>`;
 }
@@ -127,7 +127,7 @@ export function MachinePrograms({ c, onChanged }) {
         : (shared
           ? p('denyDoesMany', 'The program does not start. {agent} wait until you allow it later.')
           : p('denyDoes', 'The program does not start. {agent} waits until you allow it later.'))).replace('{agent}', agent)}>
-        <${Action} small control disabled=${!!busy} onClick=${() => decide(hash, 'deny')}>${first.status === 'allowed' ? p('stop', 'Stop allowing it') : p('deny', "Don't allow")}<//>
+        <${Action} small control disabled=${!!busy} onClick=${() => decide(hash, 'deny')}>${first.status === 'allowed' ? p('stop', 'Withdraw permission') : p('deny', "Don't allow")}<//>
       <//>`;
     return {
       key: hash,

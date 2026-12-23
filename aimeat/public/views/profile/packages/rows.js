@@ -9,9 +9,11 @@
  *   the parts with their labels, the maker, the gallery's counts when there are any, and the install
  *   field. One of the owner's own publications: the same plus visibility, the listing's state and the
  *   doors an author has.
- * @structure packageNameOf · sourceOf · instanceRow · ownRow · loadingRow · partList
+ * @structure packageNameOf · installNameOf · sourceOf · instanceRow · ownRow · loadingRow · partList
  * @usage import { instanceRow, ownRow } from './rows.js';
  * @version-history
+ *   2026-12-23 -- A bundled package's name, description, parts and default install name are shown in the
+ *     page's language (js/services/seeded-text.js); the texts for an AI stay as stored.
  *   2026-12-05 -- The redesign after the cold review (Jouni, 2026-12-05): the offer rows are gone (new
  *     packages are got from Get apps); an installed row names the package by its catalogue name
  *     (packageNameOf) and links to its page in Get apps, a row with a newer version has Update as its
@@ -84,6 +86,7 @@ import { TextField } from '/components/TextField.js';
 import { List, Row, Name, Desc, Who, Cell, Doors, Panel } from '/components/List.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { swallowed } from '/js/swallowed.js';
+import { packagePart, packageSummary, packageText } from '/js/services/seeded-text.js';
 import { pick, versionWhen } from '/views/appcat/get-state.js';
 import { x, partWord, partTab, partCounts, categoryWord, listingWord, dateWord, versionDate, agentTextFor, openTab } from './frame.js';
 import { ownSaleRows, ownSaleWord } from './sale.js';
@@ -99,21 +102,27 @@ function installField(ctx, key, label, onInstall) {
     actions=${html`<${Action} small disabled=${ctx.busy} onClick=${onInstall}>${ctx.busy === key ? x('installing') : x('install')}<//>`} />`;
 }
 
-/** The parts of an offered or own package, as a table in its opened panel (also an entry of the app catalogue). */
-export function partList(components) {
+/** The parts of the offered or own package `groupId`, as a table in its opened panel (also an entry of the app catalogue). */
+export function partList(components, groupId) {
   return html`
     <${Label} block>${x('partsCount', { n: components.length })}<//>
     <${List} cols="kind-name-desc" dense apart>
       ${components.map((c) => html`
         <${Row} key=${c.id}>
           <${Cell}><${Code}>${partWord(c.type)}<//><//>
-          <${Name} meta=${c.id}>${c.label || c.id}<//>
+          <${Name} meta=${c.id}>${packagePart(groupId, c.id, c.label) || c.id}<//>
           <${Desc}>${(c.dependencies || []).length ? x('needs', { list: c.dependencies.join(', ') }) : null}<//>
         <//>`)}
     <//>`;
 }
 
 /* ── An installed package ─────────────────────────────────────────────────────────────────────── */
+
+/** The one app of a package's record and that app's name as stored, or `{ id: '', name: '' }`. */
+function oneAppOf(source) {
+  const apps = (source?.components ?? []).filter((c) => c.type === 'app');
+  return apps.length === 1 ? { id: apps[0].id, name: apps[0].meta?.app?.name || apps[0].label || '' } : { id: '', name: '' };
+}
 
 /**
  * A package by the name a person knows it by: its catalogue name in the page's language, else its
@@ -123,9 +132,18 @@ export function packageNameOf(source, groupId) {
   let catalogName = null;
   try { catalogName = JSON.parse(source?.manifest || source?.pkg?.manifest || 'null')?.catalog?.name ?? null; } catch (e) { swallowed('packages: catalogue name', e); }
   // The name of its one app, as Get apps names an entry without catalogue fields (get-state.js nameOf).
-  const apps = (source?.components ?? []).filter((c) => c.type === 'app');
-  const oneApp = apps.length === 1 ? (apps[0].meta?.app?.name || apps[0].label) : '';
-  return pick(catalogName) || oneApp || source?.title || source?.name || String(groupId || '').split('::')[0];
+  const app = oneAppOf(source);
+  return pick(catalogName) || packagePart(groupId, app.id, app.name) || packageText(groupId, 'title', source?.title) || source?.name || String(groupId || '').split('::')[0];
+}
+
+/**
+ * An install's own name. Get apps names an install after the package's one app; an install that still
+ * has that name reads in the page's language, and a name the person typed is shown as typed.
+ */
+export function installNameOf(source, inst) {
+  if (!inst.label) return packageNameOf(source, inst.packageGroupId);
+  const app = oneAppOf(source);
+  return inst.label === app.name ? packagePart(inst.packageGroupId, app.id, inst.label) : inst.label;
 }
 
 /** The record an install came from: the owner's own package, a copy pulled from elsewhere, or one on offer here. */
@@ -151,8 +169,8 @@ export function instanceRow(ctx, inst, update = false) {
   return html`
     <${Row} key=${inst.id} open=${open}>
       <${Name} dot=${running ? 'active' : 'inactive'} tag=${versionDate(inst.packageVersion)}
-        meta=${[running ? x('running') : x('status.' + inst.status), x('partsN', { n: comps.length }), x('installedOn', { date: dateWord(inst.installedAt) })].join(' · ')}>${inst.label || packageNameOf(source, inst.packageGroupId)}<//>
-      <${Desc} lines=${4} marks=${partTags(comps)}>${source?.description || x('instanceDesc')}<//>
+        meta=${[running ? x('running') : x('status.' + inst.status), x('partsN', { n: comps.length }), x('installedOn', { date: dateWord(inst.installedAt) })].join(' · ')}>${installNameOf(source, inst)}<//>
+      <${Desc} lines=${4} marks=${partTags(comps)}>${packageSummary(inst.packageGroupId, source?.description) || x('instanceDesc')}<//>
       <${Who} sub=${update ? `${who} · ${x('newerOut', { date: versionDate(source?.version) })}` : who}>
         ${x('fromPackage')} <${Action} tone="link" ...${toPackage}>${packageNameOf(source, inst.packageGroupId)}<//>
       <//>
@@ -225,7 +243,7 @@ export function ownRow(ctx, p) {
   return html`
     <${Row} key=${key} open=${open} id=${'pk-row-' + p.packageGroupId.replace(/[^a-z0-9]/gi, '-')}>
       <${Name} tag=${versionDate(p.version)} meta=${[x('partsN', { n: (p.components || []).length }), categoryWord(p.category), dateWord(p.updatedAt || p.createdAt)].filter(Boolean).join(' · ')}>${p.name}<//>
-      <${Desc} lines=${4} marks=${partTags(p.components)}>${p.description || ''}<//>
+      <${Desc} lines=${4} marks=${partTags(p.components)}>${packageSummary(p.packageGroupId, p.description) || ''}<//>
       <${Who} sub=${[
         p.status === 'published' ? '' : x('statusWord.' + p.status),
         ownSaleWord(ctx, p) || (state ? listingWord(state) : x('notInGallery')),
@@ -264,8 +282,8 @@ function ownOpen(ctx, p, key, listing, state, installed) {
     ${p.status === 'published' && !state ? html`<${Action} small soft disabled=${busy} onClick=${() => ctx.propose(p)}>${x('propose')}<//>` : null}`;
   return html`
     <${Panel} doors=${doors}>
-      <${Note} kind="lead">${p.description || ''}<//>
-      ${partList(p.components || [])}
+      <${Note} kind="lead">${packageSummary(p.packageGroupId, p.description) || ''}<//>
+      ${partList(p.components || [], p.packageGroupId)}
       <${Facts} rows=${[
         { k: x('versionsK'), v: versions ? x('versionsLine', { n: versions.length, latest: versionDate(p.version) }) : x('versionsLoading'), sub: x('versionsSub') },
         {

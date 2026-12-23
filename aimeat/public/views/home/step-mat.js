@@ -52,18 +52,18 @@ const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fa
 function missingLine(reason, missing) {
   if (reason === 'empty') return tr('home.mat.errEmpty', 'The box was empty.');
   if (reason === 'empty_page') {
-    return tr('home.mat.errEmptyPage', 'That was a page, but there was nothing on it. Ask your AI to write some content into it.');
+    return tr('home.mat.errEmptyPage', 'The page you pasted is empty. Ask your AI to write content for it.');
   }
   const parts = [];
   if (missing?.includes('doctype')) parts.push(tr('home.mat.missDoctype', 'a line starting with <!doctype html>'));
   if (missing?.includes('html-tag')) parts.push(tr('home.mat.missHtml', 'an <html> tag'));
   if (missing?.includes('body-tag')) parts.push(tr('home.mat.missBody', 'a <body> tag'));
-  if (!parts.length) return tr('home.mat.errGeneric', 'I could not find a page in what you pasted.');
+  if (!parts.length) return tr('home.mat.errGeneric', 'No page was found in the text you pasted.');
   // "X, Y and Z" — joining all three with "and" reads as a machine listing conditions.
   const list = parts.length === 1
     ? parts[0]
     : `${parts.slice(0, -1).join(tr('home.mat.listComma', ', '))}${tr('home.mat.listAnd', ' and ')}${parts[parts.length - 1]}`;
-  return tr('home.mat.errMissing', 'I could not find a page in what you pasted. I was looking for {list}.')
+  return tr('home.mat.errMissing', 'The text you pasted is not a web page: it is missing {list}.')
     .replace('{list}', list);
 }
 
@@ -125,7 +125,7 @@ export function StepMat({ onDone }) {
 
       <${PasteBox} id="koti-paste" boxRef=${boxRef}
         label=${tr('home.mat.pasteLabel', 'Your AI\'s answer')}
-        placeholder=${tr('home.mat.pastePlaceholder', 'Everything it wrote is fine, explanation and all.')}
+        placeholder=${tr('home.mat.pastePlaceholder', 'Paste your AI\'s whole answer here, explanations included.')}
         value=${paste}
         onInput=${(e) => setPaste(e.target.value)} />
 
@@ -136,7 +136,7 @@ export function StepMat({ onDone }) {
             ${attempts > 1 ? ` ${tr('home.mat.attempts', 'Attempts so far: {n}.').replace('{n}', String(attempts))}` : ''}`}>
           ${fallbackPrompt && !usingFallback && html`
             <${ErrorNoteFallback} onClick=${() => setUsingFallback(true)}>
-              ${tr('home.mat.tryShorter', 'Show me a shorter prompt to try')}
+              ${tr('home.mat.tryShorter', 'Show a shorter prompt')}
             <//>`}
         <//>`}
 
@@ -145,7 +145,7 @@ export function StepMat({ onDone }) {
           quiet=${!hasPaste}
           disabled=${busy || !hasPaste}
           onClick=${submit}>
-          ${busy ? tr('home.mat.sending', 'Reading it…') : tr('home.mat.submit', 'Save profile')}
+          ${busy ? tr('home.mat.sending', 'Processing…') : tr('home.mat.submit', 'Save profile')}
         <//>
       <//>
     <//>`;

@@ -223,14 +223,14 @@ export function OrgMemberManager({ org, ghii, canManage, isCreator, showToast, c
     'organisms.reviewFailed');
 
   const remove = (memberGhii, ban) => confirm(
-    (ban ? (t('organisms.confirmBlockMember') || 'Block {member} and remove them from this organism?') : (t('organisms.confirmRemoveMember') || 'Revoke {member}’s access to this organism?')).replace('{member}', memberGhii),
+    (ban ? (t('organisms.confirmBlockMember') || 'Block {member} and remove them from this shared place?') : (t('organisms.confirmRemoveMember') || 'Revoke {member}\'s access to this shared place?')).replace('{member}', memberGhii),
     () => run(() => orgService.removeMember(orgId, memberGhii, ban), ban ? (t('organisms.memberBlocked') || 'Member blocked') : (t('organisms.memberRemoved') || 'Member removed'), 'organisms.removeFailed'),
     { danger: true });
 
   const unban = (memberGhii) => run(() => orgService.unbanMember(orgId, memberGhii), (t('organisms.banLifted') || 'Block lifted'), 'organisms.removeFailed');
 
   const transfer = (toWhom) => confirm(
-    (t('organisms.confirmTransfer') || 'Make {member} the creator? You will become an admin.').replace('{member}', toWhom),
+    (t('organisms.confirmTransfer') || 'Transfer ownership to {member}? After that you are no longer an owner, but you stay as an admin. To add them alongside you instead, use "Make owner too".').replace('{member}', toWhom),
     () => run(() => orgService.transferOwnership(orgId, toWhom), (t('organisms.ownershipTransferred') || 'Ownership transferred'), 'organisms.transferFailed'),
     { danger: true });
 
@@ -314,7 +314,7 @@ export function OrgMemberManager({ org, ghii, canManage, isCreator, showToast, c
             (isCreator && m.role === 'admin') && { label: t('organisms.removeAdmin') || 'Remove admin', onClick: () => demoteAdmin(m.ghii) },
             wsOptions.length > 0 && { label: t('organisms.editAccess') || 'Edit access', onClick: () => setAccessEditFor(f => f === bare ? null : bare) },
             isCreator && { label: t('organisms.addOwner') || 'Make owner too', onClick: () => addOwner(m.ghii) },
-            isCreator && { label: t('organisms.makeCreator') || 'Transfer and step back', onClick: () => transfer(m.ghii) },
+            isCreator && { label: t('organisms.makeCreator') || 'Transfer ownership', onClick: () => transfer(m.ghii) },
             { label: t('organisms.remove') || 'Remove', danger: true, onClick: () => remove(m.ghii, false) },
             { label: t('organisms.block') || 'Block', danger: true, onClick: () => remove(m.ghii, true) },
           ].filter(Boolean) : []));
@@ -325,8 +325,8 @@ export function OrgMemberManager({ org, ghii, canManage, isCreator, showToast, c
             : null;
           const agentsLine = (m.agents || []).length
             ? html`<span title=${agentAccess === 'listed'
-              ? (t('organisms.memberAgentsHintListed') || "This member's agents that the organism admits. They act with the member's rights.")
-              : (t('organisms.memberAgentsHint') || "This member's agents — they inherit the membership and can act in this organism")}>${t('organisms.memberAgents') || 'Agents'}: ${sortAgents(m.agents).map(agentLabel).join(', ')}</span>`
+              ? (t('organisms.memberAgentsHintListed') || "This member's agents that the shared place admits. They act with the member's rights.")
+              : (t('organisms.memberAgentsHint') || "This member's agents. They inherit the membership and can act in this shared place")}>${t('organisms.memberAgents') || 'Agents'}: ${sortAgents(m.agents).map(agentLabel).join(', ')}</span>`
             : null;
           // Whether the member's own AI is connected: an agent of theirs that has opened an MCP
           // session (mcp_last_seen). Shown only where the roster names agents at all.
@@ -339,7 +339,7 @@ export function OrgMemberManager({ org, ghii, canManage, isCreator, showToast, c
           // the app's own tools (writes_past_app_rules, organism:direct). Every member sees who they are.
           const direct = sortAgents((m.agents || []).filter(a => a.writes_past_app_rules));
           const directLine = direct.length
-            ? html`<span title=${t('organisms.memberAgentsDirectHint') || "Its owner let this agent write the apps' protected data directly, without the app's own tools. The apps' rules do not stop it."}>${t('organisms.memberAgentsDirect') || 'Writes past the apps\' rules'}: ${direct.map(agentLabel).join(', ')}</span>`
+            ? html`<span title=${t('organisms.memberAgentsDirectHint') || "Its owner let this agent write the apps' protected data directly, without the app's own tools. The apps' rules do not stop it."}>${t('organisms.memberAgentsDirect') || 'Direct write access'}: ${direct.map(agentLabel).join(', ')}</span>`
             : null;
           const accessOpen = canManage && accessEditFor === bare;
           return html`

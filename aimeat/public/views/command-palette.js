@@ -176,7 +176,7 @@ export function CommandPalette({ navigate }) {
       <${QuickFind}
         value=${q}
         onInput=${setQ}
-        placeholder=${t('search.palettePlaceholder') || 'Search organisms, workspaces, records…'}
+        placeholder=${t('search.palettePlaceholder') || 'Search shared places, workspaces, records…'}
         hint=${t('search.openHint') || '↵ open · Esc close'}
         busy=${busy}
         busyLabel=${t('search.searching') || 'Searching…'}

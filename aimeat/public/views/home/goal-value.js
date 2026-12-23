@@ -59,10 +59,10 @@ export function GoalValue({ goal }) {
   const per = b ? g('per.' + b.per, b.per) : '';
   const rows = [
     b
-      ? { k: g('baseline', 'Baseline'), v: fill(g('baselineV', '{time} per {per}'), { time: duration(b.minutes), per }), sub: b.note || (b.set_at ? fill(g('setAt', 'You said so on {d}'), { d: date(b.set_at) }) : undefined) }
-      : { k: g('baseline', 'Baseline'), v: g('noBaseline', 'Not told yet') },
+      ? { k: g('baseline', 'Baseline'), v: fill(g('baselineV', '{time} per {per}'), { time: duration(b.minutes), per }), sub: b.note || (b.set_at ? fill(g('setAt', 'Set on {d}'), { d: date(b.set_at) }) : undefined) }
+      : { k: g('baseline', 'Baseline'), v: g('noBaseline', 'Not set') },
     b?.measure && { k: g('measure', 'Should move'), v: b.measure },
-    v && { k: g('results', 'Results'), v: String(v.results), sub: fill(g('resultsSub', '{asIs} as they were · {corrected} corrected · {used} opened by someone else · {gone} gone'), { asIs: v.as_is, corrected: v.corrected, used: v.used, gone: v.gone }) },
+    v && { k: g('results', 'Results'), v: String(v.results), sub: fill(g('resultsSub', '{asIs} unchanged · {corrected} corrected · {used} opened by others · {gone} deleted'), { asIs: v.as_is, corrected: v.corrected, used: v.used, gone: v.gone }) },
     { k: g('cost', 'AI cost'), v: money(goal.spent?.usd ?? 0) },
     v && v.saving_minutes !== null && { k: g('saving', 'Time saved'), v: duration(v.saving_minutes), sub: g('savingSub', 'The baseline times the results still in use; your AI reads what it is based on.') },
   ].filter(Boolean);

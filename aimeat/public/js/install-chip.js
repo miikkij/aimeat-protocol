@@ -6,7 +6,7 @@
  *   HTML by the head-meta pass (app-head-meta.ts), the same way the manifest link is: the browser
  *   never proposes installing on its own, so when it hands over an install offer
  *   (`beforeinstallprompt`, Chromium only), this shows a small button on the node's row of marks
- *   at the bottom-left, "Install this app" in the visitor's language, and a click opens the
+ *   at the bottom-left, "Install app" in the visitor's language, and a click opens the
  *   browser's real dialog. No offer, no button: on iOS and Firefox this script does nothing at
  *   all. Classic script on purpose: it runs inside somebody else's single-file app, where a module
  *   import and any framework assumption would be one dependency too many.
@@ -14,6 +14,7 @@
  *   prompt on click
  * @usage <script src="/js/install-chip.js" defer></script> (injected at serve time)
  * @version-history
+ *   v1.5.2 — 2026-12-23 — Shorter button text in the three languages.
  *   v1.5.1 — 2026-12-12 — The chip sits after the feedback mark too (--aimeat-mark-feedback-w).
  *   v1.5.0 — 2026-12-02 — The words follow the app's own language (<html lang>) before the browser's.
  *   v1.4.0 — 2026-10-18 — Placed after the app-info mark too (--aimeat-mark-info-w); the tucked row
@@ -39,12 +40,12 @@
   if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return;
 
   var LABELS = {
-    en: { install: 'Install this app', dismiss: 'Dismiss' },
-    fi: { install: 'Asenna tämä appi', dismiss: 'Sulje' },
-    es: { install: 'Instalar esta app', dismiss: 'Cerrar' },
+    en: { install: 'Install app', dismiss: 'Dismiss' },
+    fi: { install: 'Asenna sovellus', dismiss: 'Sulje' },
+    es: { install: 'Instalar aplicación', dismiss: 'Cerrar' },
   };
   // The app's own language first (its <html lang>, which the node fills from what the app declares),
-  // then the browser's: a Finnish app opened in an English browser said "Install this app" (Solo walk C17).
+  // then the browser's: a Finnish app opened in an English browser had an English button (Solo walk C17).
   var pageLang = (document.documentElement.getAttribute('lang') || '').slice(0, 2).toLowerCase();
   var browserLang = (navigator.language || '').slice(0, 2).toLowerCase();
   var T = LABELS[pageLang] || LABELS[browserLang] || LABELS.en;

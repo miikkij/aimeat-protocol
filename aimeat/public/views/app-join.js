@@ -128,7 +128,7 @@ export default function AppJoin() {
     } finally { setBusy(false); }
   }
 
-  if (state.status === 'loading') return html`<${AskPage} message=${tr('appJoin.loading', 'Reading the membership…')} />`;
+  if (state.status === 'loading') return html`<${AskPage} message=${tr('appJoin.loading', 'Loading the membership…')} />`;
   if (state.status === 'error') return html`<${AskPage} title=${tr('appJoin.errorTitle', 'The membership cannot be shown')} doors=${back}><${Note} kind="lead">${state.error}<//><//>`;
 
   const name = offer.name;

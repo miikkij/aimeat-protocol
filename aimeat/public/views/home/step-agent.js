@@ -210,16 +210,16 @@ export function StepAgent({ onChanged, showToast }) {
           <//>
         </div>
       ` : html`
-        <${NamedValue} label=${tr('home.agent.named', 'Your agent is called')} value=${agentName}
-          renameLabel=${tr('home.agent.rename', 'Change it')}
+        <${NamedValue} label=${tr('home.agent.named', 'Agent name')} value=${agentName}
+          renameLabel=${tr('home.agent.rename', 'Change')}
           onRename=${() => { setNamed(false); setWaiting(false); }} />
 
         <${ModeTabs}>
           <${ModeTab} on=${mode === 'prompt'} onClick=${() => setMode('prompt')}>
-            ${tr('home.agent.modePrompt', 'Give it a prompt')}
+            ${tr('home.agent.modePrompt', 'With a prompt')}
           <//>
           <${ModeTab} on=${mode === 'steps'} onClick=${() => setMode('steps')}>
-            ${tr('home.agent.modeSteps', 'Do it step by step')}
+            ${tr('home.agent.modeSteps', 'Step by step')}
           <//>
         <//>
 

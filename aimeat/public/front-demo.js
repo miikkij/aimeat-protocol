@@ -7,6 +7,7 @@
  *   Every step degrades to the static HTML: a fetch that fails leaves the baked-in numbers
  *   and the baked-in arcade line exactly as they are.
  * @version-history
+ *   v1.0.1 - 2026-12-23 - An app nobody has opened yet says "new app" / "uusi sovellus".
  *   v1.0.0 - 2026-08-19 - Initial: numbers strip, arcade wall (8 apps), signed-in chip.
  */
 (function () {
@@ -68,7 +69,7 @@
         var opens = a.downloads || a.opens || 0;
         meta.textContent = opens > 0
           ? (FI ? (opens + ' avausta') : (opens + ' opens'))
-          : (FI ? 'uusi kone' : 'fresh machine');
+          : (FI ? 'uusi sovellus' : 'new app');
         card.appendChild(name); card.appendChild(desc); card.appendChild(meta);
         grid.appendChild(card);
       });

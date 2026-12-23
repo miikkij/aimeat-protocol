@@ -40,7 +40,7 @@ export function OverviewBand({ data, navigate }) {
     { lane: 'machines', n: t.machines, a: o('block.machines', '{c} connected', { c: t.online }) },
     { lane: 'agents', n: t.agents, a: o('block.agents', '{u} at work', { u: t.used.agents }), b: busiest(items, 'agents') },
     { lane: 'apps', n: t.apps, a: o('block.apps', '{u} opened', { u: t.used.apps }), b: busiest(items, 'apps') },
-    { lane: 'knowledge', n: t.organisms, a: o('block.knowledge', '{u} written to', { u: t.used.knowledge }) },
+    { lane: 'knowledge', n: t.organisms, a: o('block.knowledge', '{u} updated', { u: t.used.knowledge }) },
     { lane: 'offerings', n: t.offerings, a: o('block.offerings', '{u} used', { u: t.used.offerings }) },
   ];
   const go = (ev) => { ev.preventDefault(); navigate?.(PAGE); };
@@ -60,7 +60,7 @@ export function OverviewBand({ data, navigate }) {
             </div>`)}
         </div>
         <div class="ovb-foot">
-          <p>${t.quiet ? o('block.attention', '{n} things have been quiet for 30 days or more. You can tidy them away on the overview.', { n: t.quiet }) : o('block.allFine', 'Nothing has gone quiet.')}</p>
+          <p>${t.quiet ? o('block.attention', '{n} things have been quiet for 30 days or more. You can tidy them away on the overview.', { n: t.quiet }) : o('block.allFine', 'No quiet items.')}</p>
           <${Loud} href=${PAGE} onClick=${go}>${o('block.open', 'Open the overview')} →<//>
         </div>
       </div>

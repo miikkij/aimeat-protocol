@@ -114,9 +114,9 @@ export function ConversationBody({ item, work, problem, active = true }) {
   if (isTalkAi(item)) {
     const trail = work.trail;
     return html`
-      <${Note} kind="quiet">${w('ai.lede', 'You talk to it in its own program. Here you see what it did for you.')}<//>
+      <${Note} kind="quiet">${w('ai.lede', 'You talk to this AI in its own program. This page shows what it did for you.')}<//>
       ${trail === null ? null : trail.length === 0
-        ? html`<${Note} kind="quiet">${w('ai.none', 'It has changed nothing here in the last 24 hours.')}<//>`
+        ? html`<${Note} kind="quiet">${w('ai.none', 'No changes in the last 24 hours.')}<//>`
         : html`<${LineList} rows=${trail.slice(0, 30).map((e, i) => ({
             id: `${e.at}-${i}`, name: trailLine(e), text: `${e.target ? e.target + ' · ' : ''}${ago(e.at)}`,
           }))} />`}`;
@@ -125,7 +125,7 @@ export function ConversationBody({ item, work, problem, active = true }) {
   return html`
     <${Thread} scrollRef=${scrollRef}>
       ${tasks !== null && tasks.length === 0 && work.messages.length === 0
-        ? html`<${Note} kind="quiet">${w('turn.none', 'Nothing here yet. Write below to give it work.')}<//>` : null}
+        ? html`<${Note} kind="quiet">${w('turn.none', 'No messages yet. Write below to give the agent work.')}<//>` : null}
       ${turns.map((turn) => html`
         <${Message} key=${turn.key} id=${turn.key} mine=${turn.mine}
           who=${turn.mine ? w('turn.you', 'You') : (item.display_name || name)}
@@ -156,8 +156,8 @@ export function ConversationComposer({ item, work, onChanged }) {
       else await createTask(name, { title: text.slice(0, 80), description: text });
       reset?.();
       setSaid({ ok: true, text: item.stopped
-        ? w('sent.waits', 'It waits. The agent gets it when you start the agent.')
-        : hears ? w('sent.message', 'Sent. The agent answers here.') : w('sent.task', 'The agent has it as a task. The result comes here.') });
+        ? w('sent.waits', 'Your text waits. The agent gets it when you start the agent.')
+        : hears ? w('sent.message', 'Sent. The agent answers here.') : w('sent.task', 'Sent as a task. The result shows here.') });
       await work.reload();
       onChanged?.();
     } catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
@@ -167,7 +167,7 @@ export function ConversationComposer({ item, work, onChanged }) {
   return html`
     ${said ? html`<${PaneNote}>${said.text}<//>` : null}
     <${PaneNote}>${hears
-      ? w('composer.message', 'A message wakes the agent, and it answers here.')
+      ? w('composer.message', 'A message starts the agent, and the agent answers here.')
       : w('composer.task', 'This agent does not read messages: what you write goes to it as a task.')}<//>
     <${MessageComposer} key=${'hub-' + name} recipient=${name}
       placeholder=${hears ? undefined : w('composer.taskPlaceholder', 'Write a task for {name}').replace('{name}', item.display_name || name)}

@@ -1,17 +1,25 @@
 /**
  * @file front-os.js
- * @description The OS front page's behaviour (front-os.html + front-os.fi.html): the skippable
+ * @description The OS front page's behaviour (front-os.html, .fi.html and .es.html): the skippable
  *   sub-2s boot sequence (first visit only, localStorage-remembered), the menubar clock, and
  *   the live fills — the desktop's applications window, the node-status window, the proof
  *   strip and the app carousel, all from this node's own public API. Plain same-origin script.
  *   Everything degrades to the baked-in HTML: a dead fetch leaves true, dated numbers.
  * @version-history
+ *   v1.1.0 - 2026-12-23 - Spanish boot lines and server status words (front-os.es.html); Finnish says
+ *     sovellus and yhteydessä.
  *   v1.0.0 - 2026-08-19 - Initial: boot, clock, apps window, status window, proof, carousel.
  */
 (function () {
   'use strict';
 
-  var FI = document.documentElement.lang === 'fi';
+  var LANG = ['fi', 'es'].indexOf(document.documentElement.lang) >= 0 ? document.documentElement.lang : 'en';
+  // The words of the server status window. The numbers beside them are read live.
+  var STATUS = {
+    en: { apps: 'apps:', running: ' running', agents: 'agents:', online: ' online', opens: 'opens:', uptime: 'uptime:', always: 'always, that is the point' },
+    fi: { apps: 'sovelluksia:', running: ' käynnissä', agents: 'agentteja:', online: ' yhteydessä', opens: 'avauksia:', uptime: 'käynnissä:', always: 'koko ajan, se on koko pointti' },
+    es: { apps: 'aplicaciones:', running: ' en marcha', agents: 'agentes:', online: ' con conexión ahora', opens: 'aperturas:', uptime: 'en marcha:', always: 'siempre, de eso se trata' }
+  }[LANG];
   var BOOT_KEY = 'aimeat.os.booted';
 
   /* ── Boot sequence: under two seconds, skippable, first visit only. ── */
@@ -29,12 +37,18 @@
   if (!boot || seen) {
     if (boot) boot.classList.add('fos-boot-off');
   } else {
-    var LINES = FI ? [
-      'AIMEAT BIOS v4.0 — muisti kunnossa',
-      'liitetään työtilat........ ok',
+    var LINES = LANG === 'fi' ? [
+      'AIMEAT BIOS v4.0 · muisti kunnossa',
+      'otetaan työtilat käyttöön. ok',
       'herätetään agentit........ ok',
-      'avataan appikatalogi...... ok',
+      'avataan sovelluskatalogi.. ok',
       'sinun AIMEATisi, sinun datasi: käynnistetään työpöytä',
+    ] : LANG === 'es' ? [
+      'AIMEAT BIOS v4.0 · memoria en orden',
+      'abriendo espacios......... ok',
+      'despertando agentes....... ok',
+      'abriendo el catálogo...... ok',
+      'tu AIMEAT, tus datos: iniciando el escritorio',
     ] : [
       'AIMEAT BIOS v4.0 — memory check ok',
       'mounting workspaces....... ok',
@@ -95,10 +109,10 @@
           st.appendChild(document.createElement('br'));
         };
         line('$ aimeat status', '', 'd');
-        line(FI ? 'appeja:' : 'apps:', fmt(d.apps) + (FI ? ' käynnissä' : ' running'));
-        line(FI ? 'agentteja:' : 'agents:', fmt(d.agents) + (FI ? ', verkossa ' + fmt(d.agents_online) : ', ' + fmt(d.agents_online) + ' online'));
-        line(FI ? 'avauksia:' : 'opens:', fmt(d.downloads));
-        line('uptime:', FI ? 'koko ajan, se on koko pointti' : 'always, that is the point', 'a');
+        line(STATUS.apps, fmt(d.apps) + STATUS.running);
+        line(STATUS.agents, fmt(d.agents) + ', ' + fmt(d.agents_online) + STATUS.online);
+        line(STATUS.opens, fmt(d.downloads));
+        line(STATUS.uptime, STATUS.always, 'a');
       }
     })
     .catch(function (err) { console.warn('[front-os] totals not refreshed, the baked-in numbers stand:', err.message); });

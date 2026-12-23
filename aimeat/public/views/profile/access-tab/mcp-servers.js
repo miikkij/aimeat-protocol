@@ -237,7 +237,7 @@ export function McpServersSection({ showToast, inRow }) {
       const url = res?.data?.authorize_url;
       if (!url) {
         // The far side needed nobody. Saying so beats silence after a button press.
-        showToast(t('profile.access.mcpNoSignInNeeded') || 'That server needed no sign-in. It is ready.');
+        showToast(t('profile.access.mcpNoSignInNeeded') || 'That server requires no sign-in. It is ready to use.');
         await load();
         return;
       }
@@ -348,7 +348,7 @@ export function McpServersSection({ showToast, inRow }) {
   const remove = useCallback((s) => {
     confirm(
       (t('profile.access.mcpRemoveAsk')
-        || 'Remove "{name}"? Everything acting for you loses those tools at once.')
+        || 'Remove "{name}"? Your AI, your agents and your apps lose these tools at once.')
         .replace('{name}', s.slug),
       async () => {
         try {
@@ -424,7 +424,7 @@ export function McpServersSection({ showToast, inRow }) {
               <${Row} key=${x.name}>
                 <${Name} code>${x.name}<//>
                 <${Cell} line>${toolKind(x)}<//>
-                <${Desc} faint=${!toolSentence(x)}>${toolSentence(x) || (t('profile.access.mcpToolNoDesc') || 'The server does not say what this tool does.')}<//>
+                <${Desc} faint=${!toolSentence(x)}>${toolSentence(x) || (t('profile.access.mcpToolNoDesc') || 'No description.')}<//>
               <//>`)}
           <//>` : html`
           <${Note} kind="meta">${t('profile.access.mcpNoTools') || 'This server offers no tools right now.'}<//>`) : null}>
@@ -488,7 +488,7 @@ export function McpServersSection({ showToast, inRow }) {
           ariaLabel=${t('profile.access.mcpTitleField') || 'Display name (optional)'}
           value=${draft.title} onInput=${v => setDraft({ ...draft, title: v })} />
         <${Select} fit value=${draft.auth} onChange=${v => setDraft({ ...draft, auth: v })}
-          options=${[['token', t('profile.access.mcpAuthToken') || 'It gave me a token'], ['oauth', t('profile.access.mcpAuthOauth') || 'I sign in to it']]} />
+          options=${[['token', t('profile.access.mcpAuthToken') || 'Token'], ['oauth', t('profile.access.mcpAuthOauth') || 'Sign-in']]} />
         ${draft.auth === 'token' && html`
           <${TextField} type="password" autoComplete="off"
             placeholder=${t('profile.access.mcpToken') || 'Token, if it needs one'}

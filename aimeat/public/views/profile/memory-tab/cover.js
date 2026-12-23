@@ -500,7 +500,7 @@ function renderCover(ctx) {
 
   return html`
     <${SettingsPage} name="mp" crumb=${crumb(ctx, [])} title=${t('profile.memory.title') || 'Memory'} help="concept.memory" marks=${marks}
-      desc=${c('desc', 'What you and your agents have written here: notes, settings, research and what you wrote in shared places (a shared place is a group of people who share workspaces). Yours, and yours to decide about.')}
+      desc=${c('desc', 'The information you and your agents have written: notes, settings, research and what you wrote in shared places (a shared place is a group of people who share workspaces). It is yours, and you decide about it.')}
       actions=${actions} start=${start} strip=${strip} railTitle=${railTitle} sections=${sections} pages=${pageDoors(ctx, null)}>
       ${resultRows}
       <${Section} id="mp-own" num=${nOwn} first=${searchResults === null} title=${c('own', 'Mine')} count=${ownCount}
@@ -517,7 +517,7 @@ function renderCover(ctx) {
       <//>` : null}
 
       ${draws.sys ? html`<${Section} fold id="mp-sys" num=${nSys} title=${c('sys', 'System records')} sub=${`${keysN(sysCount)} · ${formatBytes(sysBytes)}`} open=${sysOpen} onToggle=${() => setSysOpen(o => !o)}>
-        <${Note} kind="hint">${c('sysHint', 'What your environment and your agents write for their own use: notices, meters, receipts. Yours as well, but rarely for you to read.')}<//>
+        <${Note} kind="hint">${c('sysHint', 'Records the system and your agents write for their own use: notices, meters, receipts. They are yours too, but you rarely need to read them.')}<//>
         ${spaceTable(ctx, cls.sys, { head: false, id: 'sys' })}
       <//>` : null}
 
@@ -543,7 +543,7 @@ function renderCover(ctx) {
 
       ${draws.rest ? html`<${Section} ...${fold('mp-stale')} id="mp-stale" num=${nStale} title=${c('stale', 'Stale')} sub=${keysN(stale.count)}>
         <${Note} kind="hint">${c('staleHint', 'Keys nobody has changed in 90 days. Open one to decide; delete what no longer matters.')}<//>
-        <${List} cols="key-doors" keepCols empty=${memReady ? c('noStale', 'Nothing has gone stale.') : null}>${shownStale.map(m => html`
+        <${List} cols="key-doors" keepCols empty=${memReady ? c('noStale', 'No stale keys.') : null}>${shownStale.map(m => html`
           <${ListRow} key=${m.key}>
             <${Name} asKey meta=${`${formatBytes(m.bytes)} · ${formatRelativeTime(m.updated_at || m.created_at)}`}>${m.key}<//>
             <${Doors}>
@@ -562,7 +562,7 @@ function renderCover(ctx) {
           fedKeys.length ? tn('profile.memory.cover.fedKeys', fedKeys.length) : null,
         ].filter(Boolean).join(' · ') : c('seenNone', 'only you and your agents')}>
         <${Actions}><${Action} small soft onClick=${() => openTab('access')}>${t('profile.tabs.access') || 'Access'} →<//><//>
-        <${List} cols="name-kind-doors" keepCols head=${seenRows.length ? [c('colKey', 'Key'), c('colVisibility', 'Visibility'), ''] : null} empty=${c('none', 'Nobody but you and your agents.')}>${seenRows}<//>
+        <${List} cols="name-kind-doors" keepCols head=${seenRows.length ? [c('colKey', 'Key'), c('colVisibility', 'Visibility'), ''] : null} empty=${c('none', 'No other readers.')}>${seenRows}<//>
       <//>` : null}
     <//>`;
 }
@@ -596,7 +596,7 @@ function renderSpace(ctx, id) {
       { label: c('thisSpace', 'This key space'), items: [
         prefix ? { key: 'share', mark: '·', label: c('shareGroup', 'Share with a group'), count: '→', onClick: () => openSharePanel((s.items ? s.items[0] : s.latest)?.key || prefix) } : null,
         prefix ? { key: 'export', mark: '·', label: c('exportSpace', 'Export this space'), count: '→', onClick: () => handleExport(prefix) } : null,
-        { key: 'cart', mark: '·', label: c('toCart', 'To the collection'), count: `+${s.count}`,
+        { key: 'cart', mark: '·', label: c('toCart', 'Add to collection'), count: `+${s.count}`,
           onClick: () => (s.items ? addCartItems(s.items.map(memCartItem)) : keyPages.addSpaceToCart(s, addCartItems, memCartItem)) },
       ] },
       prefix ? { items: [{ key: 'delete', mark: '·', label: c('deleteSpace', 'Delete the space'), count: '…', onClick: () => deleteGroup(s.g, s.count) }] } : null,
@@ -675,7 +675,7 @@ function renderRecord(ctx, key) {
     groups: [
       { label: c('thisRecord', 'This record'), items: [{ back: true, key: 'space', label: space ? space.label : g.id, onClick: () => pickView({ kind: 'space', id: g.id }) }] },
       { items: [
-        { key: 'cart', mark: '·', label: inIt ? (t('profile.memory.cartRemove') || 'Remove from collection') : c('toCart', 'To the collection'), count: inIt ? '✓' : '+', onClick: () => toggleCartItem(memCartItem(m)) },
+        { key: 'cart', mark: '·', label: inIt ? (t('profile.memory.cartRemove') || 'Remove from collection') : c('toCart', 'Add to collection'), count: inIt ? '✓' : '+', onClick: () => toggleCartItem(memCartItem(m)) },
         { key: 'share', mark: '·', label: c('shareGroup', 'Share with a group'), count: '→', onClick: () => { openSharePanel(key); pickView({ kind: 'space', id: g.id }); } },
         fedConsents[key]
           ? { key: 'fed', mark: '·', label: t('profile.memory.stopSharing') || 'Stop federation sharing', count: '→', disabled: togglingFed === key, onClick: () => handleStopSharing(key) }

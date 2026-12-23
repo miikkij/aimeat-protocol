@@ -1,6 +1,6 @@
 /**
  * @file front-start.js
- * @description The only script of the front page (front-start.html and front-start.fi.html).
+ * @description The only script of the front page (front-start.html, .fi.html and .es.html).
  *   Every part degrades to the static HTML, which carries the first slogan, the first chat
  *   scenario's question and all three audience panels:
  *   1. The hero slogan changes every six seconds, through the page language's list. Not with
@@ -10,11 +10,12 @@
  *   4. A signed-in visitor gets a "Your home" link (/v1/home) in place of "Sign in". No
  *      automatic redirect: this page is the public front page, and a signed-in visitor may
  *      still want to read it. A guest's "Sign in" opens the sign-in dialog of the auth lib.
- *   5. The EN/FI link stores the person's pick, so the front page at / keeps it on this device.
+ *   5. The EN/FI/ES link stores the person's pick, so the front page at / keeps it on this device.
  *   6. Sections fade in once as they scroll into view.
  *   An ES module (type="module", deferred by the browser) for its one import, showLoginModal from
  *   /js/services/auth.js, which itself imports nothing; the page has no importmap and needs none.
  * @version-history
+ *   v2.2.0 - 2026-12-23 - Spanish: slogans, chat demo and the home link for front-start.es.html.
  *   v2.1.1 - 2026-11-15 - One slogan says "One owner. The help of a team." / "Yksi omistaja. Tiimin
  *     verran apua." in place of a name on the door (Jouni).
  *   v2.1.0 - 2026-11-06 - "Sign in" opens the sign-in dialog on this page instead of going to
@@ -30,7 +31,7 @@ import { showLoginModal } from '/js/services/auth.js';
 (function () {
   'use strict';
 
-  var FI = document.documentElement.lang === 'fi';
+  var LANG = ['fi', 'es'].indexOf(document.documentElement.lang) >= 0 ? document.documentElement.lang : 'en';
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -209,10 +210,96 @@ import { showLoginModal } from '/js/services/auth.js';
       "Hold the goal. Keep options open.",
       "Your will. Many ways to get there.",
       "A task for the tool. Choice for you."
+    ],
+    es: [
+      "La IA se encarga de las tareas. Tú marcas el rumbo.",
+      "Tú pones el rumbo. La IA pone la velocidad.",
+      "Dale las tareas a la IA. Quédate con las decisiones.",
+      "El trabajo se reparte. La última palabra es tuya.",
+      "Para la IA, la lista de tareas. Para ti, la última palabra.",
+      "Tú dices adónde. La IA te ayuda a llegar.",
+      "Contrata inteligencia. Tú sigues al mando.",
+      "Tú llevas las riendas. La IA pone los caballos.",
+      "Para la máquina, el overol. Para ti, la corona.",
+      "La máquina está de turno. Tú tienes el veto.",
+      "La IA se ocupa de la rutina. Tú tienes tiempo para lo importante.",
+      "Menos rutina. Más tiempo para tus ideas.",
+      "Dale trabajo a la IA. Date tiempo a ti.",
+      "Tareas para la IA. Un respiro para ti.",
+      "La lista de tareas se acorta. La tarde se alarga.",
+      "La IA tiene trabajo. Tú tienes una vida.",
+      "Déjale la prisa a la máquina. Tómate tu tiempo.",
+      "La IA va a toda marcha. Tú sales a caminar.",
+      "Ayuda de la IA. Resultados con tu estilo.",
+      "Más ayuda. Y tú, igual que siempre.",
+      "La IA hace su parte. Tú dejas tu huella.",
+      "La idea es tuya. Ahora con más fuerza.",
+      "Tu estilo. Más ayuda.",
+      "La velocidad es de la IA. El carácter es tuyo.",
+      "La IA toma el lápiz. La letra sigue siendo tuya.",
+      "La máquina escribe las líneas. Tú les das voz.",
+      "Tu cabeza. Ahora con refuerzos.",
+      "Multiplica tu fuerza. Conserva tus rarezas.",
+      "Tú traes la idea. La IA te ayuda a hacerla realidad.",
+      "Una idea tuya. Ayuda para la primera versión.",
+      "Una buena idea en la cabeza. Una primera versión lista.",
+      "Menos “algún día debería”. Más “aquí empieza”.",
+      "A ti se te ocurre. A la IA le toca trabajar.",
+      "Tú preguntas “¿y si…?”. La IA te ayuda a probarlo.",
+      "La IA, a trabajar. Las ideas, a caminar.",
+      "Tus ideas pasaron a los hechos.",
+      "Tu idea salió del cajón.",
+      "Un equipo pequeño. Con la IA manos a la obra.",
+      "Lo que sabes hacer. Con más refuerzos.",
+      "La empresa puede ser pequeña. Los planes pueden ser grandes.",
+      "Poca gente. Más posibilidades.",
+      "Tú eres toda la empresa. No tienes que hacerlo todo a solas.",
+      "La IA te acompaña en el trabajo. Tú tienes espacio para intentar.",
+      "Más ayuda. Sin otra taza de café.",
+      "Más ayuda en el escritorio. Sin más sillas.",
+      "Una sola persona en la empresa. Ya no lo hace todo.",
+      "Una sola persona al frente. La ayuda de un equipo.",
+      "La IA ayuda con el trabajo. Tú te concentras en lo importante.",
+      "Menos pendientes. Más espacio para pensar.",
+      "Dale la lista a la IA. Dales espacio a tus ideas.",
+      "La IA hace su parte. En tu cabeza cabe algo más.",
+      "No todo tiene que vivir en tu cabeza.",
+      "Los pendientes, a la máquina. El espacio, para tus ideas.",
+      "Menos pestañas abiertas en la cabeza.",
+      "Cierra unas pestañas. También las de tu cabeza.",
+      "Llamó tu cabeza. Pidió refuerzos.",
+      "La rutina se mudó a la máquina. En tu cabeza quedó espacio.",
+      "Una buena idea merece refuerzos.",
+      "Tu visión. Más fuerza para hacerla realidad.",
+      "Tú subes la vara. La IA se pone a trabajar.",
+      "Piensa en grande. Dale algo que hacer a la IA.",
+      "Ponle nombre al sueño. Ponle tarea a la IA.",
+      "Tu idea puede ser grande. La primera tarea, pequeña.",
+      "Los grandes planes necesitan guantes de trabajo.",
+      "Pon lo “imposible” en la lista de tareas.",
+      "La cabeza en las nubes. La IA hace el trabajo práctico.",
+      "Tú haces castillos en el aire. La IA dibuja las escaleras.",
+      "La IA ayuda. Tu criterio decide.",
+      "Las opciones, de la IA. La decisión, tuya.",
+      "Una buena ayuda deja espacio para tu propio criterio.",
+      "La IA puede sugerir. Tú puedes preguntar por qué.",
+      "Inteligencia en uso. Con criterio incluido.",
+      "A la máquina también se le puede preguntar: ¿por qué?",
+      "La IA puede cuestionarte. Tú puedes contradecirla.",
+      "La IA sugiere. Tú no tienes que asentir.",
+      "La IA habla con soltura. Tú puedes interrumpir.",
+      "La IA a tu lado. Con tus condiciones.",
+      "Tu trabajo. A tu manera.",
+      "Elige las herramientas. Conserva tu propio rumbo.",
+      "Primero tu meta. Después, la herramienta.",
+      "Las herramientas pueden cambiar. La idea es tuya.",
+      "Mantén la meta. Deja abiertas las opciones.",
+      "Tu voluntad. Muchas formas de cumplirla.",
+      "Para la herramienta, una tarea. Para ti, la elección."
     ]
   };
 
-  var slogans = SLOGANS[FI ? 'fi' : 'en'];
+  var slogans = SLOGANS[LANG];
   var slot = $('#slogan');
   var dots = $('#slogan-dots');
   var DOTS = 12;
@@ -242,9 +329,9 @@ import { showLoginModal } from '/js/services/auth.js';
   }
 
   // 2. Chat demo. The names in it are invented.
-  var SCENARIOS = FI ? [
+  var SCENARIOS = { fi: [
     { me: 'Käy kontaktini läpi. Ketä lähestyn tällä viikolla, ja miksi? Auta kirkastamaan tavoite.',
-      ai: 'Kävin CADENCEssa läpi 48 kontaktia. Viisi ehdotusta ja perusteet alla. Mitään ei lähde ennen kuin hyväksyt.',
+      ai: 'Kävin CADENCEssa läpi 48 kontaktia. Viisi ehdotusta ja perusteet alla. Mitään ei lähde, ennen kuin hyväksyt.',
       h: 'CADENCE · seuraavat askeleet',
       rows: [['Acme Oy · päättäjä', 'tarjous auki'], ['NordSoft · sopimus päättyy', 'soita ensin'], ['Tavoite', 'kirkastettu']],
       trail: ['Tekoälyn ehdotus merkitty', 'Hyväksyjä: sinä', 'Muisti: yhteinen'] },
@@ -258,7 +345,7 @@ import { showLoginModal } from '/js/services/auth.js';
       h: 'SAFEREACH · hyväksyntäjono',
       rows: [['Vastaanottaja', 'NordSoft'], ['Peruste', 'kirjattu'], ['Tila', 'odottaa hyväksyntää']],
       trail: ['Päätösloki tallessa', 'Tekoälyn osuus merkitty'] }
-  ] : [
+  ], en: [
     { me: 'Go through my contacts. Who should I approach this week, and why? Help me sharpen the goal.',
       ai: 'I went through 48 contacts in CADENCE. Five suggestions and the reasons are below. Nothing goes out before you approve it.',
       h: 'CADENCE · next steps',
@@ -274,7 +361,23 @@ import { showLoginModal } from '/js/services/auth.js';
       h: 'SAFEREACH · approval queue',
       rows: [['Recipient', 'NordSoft'], ['Reason', 'recorded'], ['Status', 'waiting for approval']],
       trail: ['Decision log kept', 'AI part labelled'] }
-  ];
+  ], es: [
+    { me: 'Revisa mis contactos. ¿A quién debería contactar esta semana, y por qué? Ayúdame a precisar la meta.',
+      ai: 'Revisé 48 contactos en CADENCE. Abajo hay cinco sugerencias con sus motivos. Nada sale antes de que lo apruebes.',
+      h: 'CADENCE · siguientes pasos',
+      rows: [['Acme S.A. · quien decide', 'cotización abierta'], ['NordSoft · termina el contrato', 'llamar primero'], ['Meta', 'precisada']],
+      trail: ['Sugerencia de la IA etiquetada', 'Aprueba: tú', 'Memoria: compartida'] },
+    { me: 'Inicia un agente: sugiere los mensajes de seguimiento y prepara los resúmenes. No envíes nada.',
+      ai: 'El agente terminó. Hay 3 resúmenes en borrador y 2 sugerencias de calendario que esperan tu aprobación.',
+      h: 'Agente · te espera',
+      rows: [['Resúmenes', '3 borradores'], ['Calendario', '2 sugerencias'], ['Mensajes por salir', '0, bloqueados']],
+      trail: ['Cadena: memoria → agente → cola', 'Modelo etiquetado'] },
+    { me: 'Escribe en SAFEREACH un borrador para NordSoft y registra el motivo. No lo envíes antes de que lo apruebe.',
+      ai: 'El borrador está en la cola. Motivo: el contrato termina el próximo trimestre. Sale solo cuando presionas Aprobar.',
+      h: 'SAFEREACH · cola de aprobación',
+      rows: [['Para', 'NordSoft'], ['Motivo', 'registrado'], ['Estado', 'espera aprobación']],
+      trail: ['Registro de decisiones guardado', 'Parte de la IA etiquetada'] }
+  ] }[LANG];
 
   var stage = $('#stage');
   var timers = [];
@@ -349,7 +452,7 @@ import { showLoginModal } from '/js/services/auth.js';
     signedIn = !!(raw && JSON.parse(raw).jwt);
   } catch (err) { console.warn('[front-start] session not readable, staying a guest:', err.message); }
   if (enter && signedIn) {
-    enter.textContent = FI ? 'Kotiisi' : 'Your home';
+    enter.textContent = { fi: 'Kotiisi', en: 'Your home', es: 'Tu inicio' }[LANG];
     enter.setAttribute('href', '/v1/home');
   }
   if (enter && !signedIn) {
@@ -367,7 +470,7 @@ import { showLoginModal } from '/js/services/auth.js';
     });
   }
 
-  // 5. The EN/FI link is the person's pick: the address / keeps it on this device.
+  // 5. The EN/FI/ES link is the person's pick: the address / keeps it on this device.
   $$('.fs-lang').forEach(function (link) {
     link.addEventListener('click', function () {
       var year = ';path=/;max-age=31536000;SameSite=Lax';

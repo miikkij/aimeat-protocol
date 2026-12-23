@@ -148,7 +148,7 @@ export function HomeJourney({ nextAbove = false } = {}) {
       ${(action === 'agent' || action === 'app') && html`<${ChooserLinks}>
         <${Action} onClick=${() => setIdeasOpen(true)}>${tOr(action === 'agent' ? 'home.ideas.homeAgents' : 'home.ideas.homeApps',
           action === 'agent' ? 'Ideas: agents that were made and run' : 'Ideas: apps and the agents that use them')} →<//>
-        ${idea && action === 'agent' && html`<${Action} href=${'/v1/home?new-agent=1&idea=' + idea.id}>${tOr('home.ideas.makeHere', 'Or make it here, on this page')} →<//>`}
+        ${idea && action === 'agent' && html`<${Action} href=${'/v1/home?new-agent=1&idea=' + idea.id}>${tOr('home.ideas.makeHere', 'Or create on this page')} →<//>`}
       <//>`}
       ${withIdea && html`<${Hint}>${tOr('home.ideas.inPrompt', 'The example is in the prompt below:')} ${idea.name}.<//>`}
       <${IdeasDialog} open=${ideasOpen} onClose=${() => setIdeasOpen(false)} tab=${action === 'app' ? 'apps' : 'agents'}

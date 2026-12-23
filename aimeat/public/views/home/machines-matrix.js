@@ -71,13 +71,13 @@ export function AgentComputerMatrix({ machines, onChanged }) {
     }
     const allowed = c.online || agent.waits;
     return html`<${Action} small disabled=${!allowed || !!busy}
-      title=${allowed ? undefined : m('offHint', 'This computer is not on. Only an agent that still waits for its computer can be moved here.')}
+      title=${allowed ? undefined : m('offHint', 'This computer is not connected. Only an agent that still waits for its computer can be moved here.')}
       onClick=${() => move(agent, c)}>${busy === agent.name ? m('moving', 'Moving…') : m('move', 'Move here')}<//>`;
   };
 
   return html`
     <${DataTable} stack
-      headers=${[m('agent', 'Agent'), ...machines.map((c) => `${machineName(c)}${c.online ? '' : ` · ${m('off', 'not on')}`}`)]}
+      headers=${[m('agent', 'Agent'), ...machines.map((c) => `${machineName(c)}${c.online ? '' : ` · ${m('off', 'not connected')}`}`)]}
       rows=${agents.map((a) => [
         html`<a href=${`/v1/home?agents=1&a=${encodeURIComponent(a.name)}`}>${a.name}</a>`,
         ...machines.map((c) => cell(a, c)),

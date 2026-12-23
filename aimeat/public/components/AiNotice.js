@@ -65,7 +65,7 @@ export function AiNotice({ compact = false, main = false, className = '', moreLa
                              person's own context beats a shared one that is nearly right. -->
                        <${AiInteractionNotice} class="poster-ai-notice-line" bodyKey="chat.aiNoticeBody" />`}
             <button type="button" class="poster-action poster-action--notice poster-ai-notice-more" onClick=${() => setOpen(true)}>
-                ${moreLabel || tr('chat.aiMore', 'What does that mean?')}
+                ${moreLabel || tr('chat.aiMore', 'Learn more')}
             </button>
             <${Modal} open=${open} onClose=${() => setOpen(false)}
                 title=${tr('chat.aiDialogTitle', 'You are talking to an AI')}>

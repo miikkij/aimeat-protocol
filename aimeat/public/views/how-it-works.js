@@ -87,18 +87,18 @@ function Diagram() {
     { title: tr('hiw.mapPlaces', 'Shared places'), lines: [tr('hiw.mapPlaces1', 'People and their AIs work on one record')] },
     { title: tr('hiw.mapAgents', 'Agents'), lines: [tr('hiw.mapAgents1', 'Work on a schedule while you are away')] },
   ];
-  const gate = { title: tr('hiw.mapGate', 'You decide'), lines: [tr('hiw.mapGate1', 'You choose which steps wait for your approval. The rest your AI does on its own.')] };
+  const gate = { title: tr('hiw.mapGate', 'Your own decision'), lines: [tr('hiw.mapGate1', 'You choose which steps wait for your approval. The rest your AI does on its own.')] };
   const out = [
     { title: tr('hiw.mapColleagues', 'Your colleagues’ AIs'), lines: [tr('hiw.mapColleagues1', 'From any vendor. They read the same shared place, with no migration.')] },
     { title: tr('hiw.mapNodes', 'Other AIMEAT servers'), lines: [tr('hiw.mapNodes1', 'Share with another organisation on its own server.')] },
-    { title: tr('hiw.mapSell', 'Selling, if you want'), lines: [tr('hiw.mapSell1', 'What your work produces can have a price.')] },
+    { title: tr('hiw.mapSell', 'Selling (optional)'), lines: [tr('hiw.mapSell1', 'What your work produces can have a price.')] },
   ];
   const life = [
     [tr('hiw.lifeIn', 'Bring in'), tr('hiw.lifeIn1', 'Chats, mail and files')],
     [tr('hiw.lifeRefine', 'Refine'), tr('hiw.lifeRefine1', 'Raw material becomes records')],
     [tr('hiw.lifeUse', 'Use'), tr('hiw.lifeUse1', 'Your AI, your apps and your agents read them')],
     [tr('hiw.lifeChange', 'Keep current'), tr('hiw.lifeChange1', 'Every change is saved, and earlier versions stay')],
-    [tr('hiw.lifeRemove', 'Remove'), tr('hiw.lifeRemove1', 'What stopped mattering, you delete')],
+    [tr('hiw.lifeRemove', 'Remove'), tr('hiw.lifeRemove1', 'You delete what no longer matters')],
   ];
   return html`
     <section class="hiw-diagram" aria-label=${tr('hiw.dAria', 'How AIMEAT works')}>
@@ -115,7 +115,7 @@ function Diagram() {
             <${Box} ...${gate} cls="hiw-gate poster-aside poster-aside--small" />
           </div>
         </div>
-        <${Link} label=${tr('hiw.mapLinkOut', 'only what you share')} />
+        <${Link} label=${tr('hiw.mapLinkOut', 'only shared data')} />
         <div class="hiw-col">
           ${out.map((o) => html`<${Box} key=${o.title} ...${o} />`)}
         </div>
@@ -194,7 +194,7 @@ export default function HowItWorks({ navigate }) {
       <div class="ld-stats ld-stats--withimg">
         <img class="ld-example-img" src="/img/toimitus.png" alt="" loading="lazy"
           onError=${(e) => { e.target.style.display = 'none'; }} />
-        <div class="ld-stats-line">${tr('hiw.exampleTitle', 'Examples running here')}</div>
+        <div class="ld-stats-line">${tr('hiw.exampleTitle', 'Working examples')}</div>
         <div class="ld-stats-own">
           ${tr('hiw.exampleText2', 'AIMEAT Sanomat is written by agents every evening: one gathers the news, writer agents write the articles, and the paper comes out with no human hours.')}
           ${hasSite('paper') ? html`
@@ -207,7 +207,7 @@ export default function HowItWorks({ navigate }) {
         ${hasSite('crm') ? html`
           <div class="ld-stats-own">
             ${tr('hiw.exampleApps', 'An app you own: CADENCE is a CRM built by describing it. Contacts, deals and follow-ups as versioned records, kept up to date by agents.')}
-            <a class="ld-stats-cta" href=${siteLink('crm')} target="_blank" rel="noopener">${tr('hiw.exampleAppsCta', 'Open it →')}</a>
+            <a class="ld-stats-cta" href=${siteLink('crm')} target="_blank" rel="noopener">${tr('hiw.exampleAppsCta', 'Open →')}</a>
           </div>` : ''}
         ${hasSite('exchange') ? html`
           <div class="ld-stats-own">

@@ -206,7 +206,7 @@ function BuildAppPrompt({ numbered = true }) {
 
   return html`
     <div class="ld-gen">
-      <p class="ld-gen-intro">${tr('landing.genIntroConnected', 'Your own AI builds the app and publishes it here. It reads this server\'s build instructions first, asks you a few questions and waits for your yes before it builds.')}</p>
+      <p class="ld-gen-intro">${tr('landing.genIntroConnected', 'Your own AI builds the app and publishes it here. It reads this server\'s build instructions first, asks you a few questions and waits for your approval before it builds.')}</p>
 
       ${first ? html`<div class="ld-gen-step">
         <${StepHead} n=${1} numbered=${numbered}>${tr('landing.genConnectStep', 'Connect your AI')}<//>
@@ -223,7 +223,7 @@ function BuildAppPrompt({ numbered = true }) {
 
       <div class="ld-gen-step">
         <${StepHead} n=${first + 2} numbered=${numbered}>${tr('landing.genGiveStep', 'Give the prompt to your AI')}<//>
-        <p class="ld-gen-hint">${tr('landing.genGiveHint', 'Copy the prompt and paste it into your connected AI. It asks what it needs to know, shows you what it will build and waits for your yes. It publishes the finished app itself and gives you its address.')}</p>
+        <p class="ld-gen-hint">${tr('landing.genGiveHint', 'Copy the prompt and paste it into your connected AI. It asks what it needs to know, shows you what it will build and waits for your approval. It publishes the finished app itself and gives you its address.')}</p>
         <div class="ld-gen-preview-label">${tr('landing.genPreview', 'Prompt preview')}</div>
         <div class="ld-gen-preview" tabindex="0" role="region" aria-label=${tr('landing.genPreview', 'Prompt preview')}>${prompt}</div>
         <${ManagedEnvNote} />
@@ -231,7 +231,7 @@ function BuildAppPrompt({ numbered = true }) {
           label=${tr('common.copyPrompt', 'Copy prompt')} copiedLabel=${tr('common.copied', '✓ Copied')} />
       </div>
 
-      <${Collapsible} title=${tr('landing.genOtherTitle', 'Your AI cannot connect?')} open=${other} onToggle=${() => setOther(o => !o)}>
+      <${Collapsible} title=${tr('landing.genOtherTitle', 'AI without a connection')} open=${other} onToggle=${() => setOther(o => !o)}>
         <${OtherAi} idea=${idea} />
       <//>
     </div>`;

@@ -12,6 +12,7 @@
  * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, tech, test, form) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'capabilities'.
  * @version-history
+ *   v3.5.1 -- 2026-12-23 -- A toast and a question name a shipped AI function as its row does (shownName).
  *   v3.5.0 -- 2026-12-12 -- One entry opens from elsewhere (useOpenItem, also ?tab=capabilities&open=<id>
  *     in a new tab): its row opens and the page scrolls to it.
  *   v3.4.0 -- 2026-12-12 -- An opened AI function that a workflow does also reads that workflow
@@ -50,7 +51,7 @@ import { copyToClipboard } from '/js/utils.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { renderPage } from './capabilities/page.js';
-import { x, groupCapabilities, agentTextFor, schemaProps, refusalText, rowAnchor } from './capabilities/frame.js';
+import { x, shownName, groupCapabilities, agentTextFor, schemaProps, refusalText, rowAnchor } from './capabilities/frame.js';
 import { manualCreateBody, visibilityPatch, waitsForReview } from './capabilities/publish.js';
 import { refusalMessage } from '/js/refusal-words.js';
 import { useOpenItem, scrollToElementSoon } from '/js/open-item.js';
@@ -162,7 +163,7 @@ export default function CapabilitiesTab({ session, showToast }) {
   const copyForAgent = async (g) => {
     for (const c of g.members) if (!details[c.id]) await loadDetail(c);
     const ok = await copyToClipboard(agentTextFor(g, details));
-    showToast?.(ok === false ? x('copyFailed') : x('copiedToast', { name: g.name }), ok === false);
+    showToast?.(ok === false ? x('copyFailed') : x('copiedToast', { name: shownName(g) }), ok === false);
   };
   const vouch = async (g) => {
     const already = g.members.some((c) => vouched[c.id]);
@@ -173,7 +174,7 @@ export default function CapabilitiesTab({ session, showToast }) {
         if (r && r.ok === false) { fail(r); return; }
         setVouched((m) => ({ ...m, [c.id]: !already }));
       }
-      showToast?.(already ? x('unvouchedToast', { name: g.name }) : x('vouchedToast', { name: g.name }));
+      showToast?.(already ? x('unvouchedToast', { name: shownName(g) }) : x('vouchedToast', { name: shownName(g) }));
       load();
     } catch (e) { fail(e); } finally { setBusy(null); }
   };
@@ -188,15 +189,15 @@ export default function CapabilitiesTab({ session, showToast }) {
         if (waitsForReview(r?.data)) pending = true;
       }
       const toast = visibility !== 'public' ? 'hiddenToast' : pending ? 'pendingToast' : published ? 'publishedToast' : 'shownToast';
-      showToast?.(x(toast, { name: g.name }));
+      showToast?.(x(toast, { name: shownName(g) }));
       load();
     } catch (e) { fail(e); } finally { setBusy(null); }
   };
   // The confirm takes the action to run on yes (components/Modal.js useConfirm): the call that awaited
   // it passed its options as that action, so the dialog had no title and no danger tone, and its
   // Confirm removed nothing.
-  const remove = (g) => confirm(x('confirmRemove', { name: g.name }), () => removeNow(g),
-    { title: x('confirmRemoveTitle', { name: g.name }), confirmLabel: x('remove'), danger: true });
+  const remove = (g) => confirm(x('confirmRemove', { name: shownName(g) }), () => removeNow(g),
+    { title: x('confirmRemoveTitle', { name: shownName(g) }), confirmLabel: x('remove'), danger: true });
   const removeNow = async (g) => {
     setBusy(g.key);
     try {
@@ -205,7 +206,7 @@ export default function CapabilitiesTab({ session, showToast }) {
         if (r && r.ok === false) { fail(r); return; }
       }
       setExpanded((m) => { const n = { ...m }; delete n[g.key]; return n; });
-      showToast?.(x('removedToast', { name: g.name }));
+      showToast?.(x('removedToast', { name: shownName(g) }));
       load();
     } catch (e) { fail(e); } finally { setBusy(null); }
   };

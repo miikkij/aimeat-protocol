@@ -165,7 +165,7 @@ export function OpenItemsList({ maxAgeDays } = {}) {
                     ? `${String(i.agent).split('#')[0]} ${tr('openItems.isDoing', 'is doing this')}`
                     : `${originLabel(i.origin)} · ${timeAgo(i.createdAt)}`}
                 ${i.by === 'ai' && html`
-                  <span class="open-items-byai">${tr('openItems.byAi', 'your AI put this here')}</span>`}
+                  <span class="open-items-byai">${tr('openItems.byAi', 'added by your AI')}</span>`}
               </div>
             </div>
 
@@ -178,11 +178,11 @@ export function OpenItemsList({ maxAgeDays } = {}) {
               <div class="open-items-decide">
                 <button type="button" class="poster-action" disabled=${acting === i.id}
                   onClick=${() => act(i.id, () => reviewDecision(i.object.id, 'confirmed'))}>
-                  ${tr('openItems.decision.confirm', 'It was right')}
+                  ${tr('openItems.decision.confirm', 'Correct decision')}
                 </button>
                 <button type="button" class="poster-action" disabled=${acting === i.id}
                   onClick=${() => act(i.id, () => reviewDecision(i.object.id, 'overridden'))}>
-                  ${tr('openItems.decision.override', 'It was wrong')}
+                  ${tr('openItems.decision.override', 'Wrong decision')}
                 </button>
               </div>`}
 
@@ -193,7 +193,7 @@ export function OpenItemsList({ maxAgeDays } = {}) {
               <div class="open-items-control">
                 <${CardMenu} state=${i.status === 'working' ? 'working' : 'open'} label=${i.title}
                   actions=${[{
-                    label: tr('openItems.off', 'Take it off'),
+                    label: tr('openItems.off', 'Remove from the list'),
                     run: () => act(i.id, () => switchOff(i.id)),
                   }]} />
               </div>`}

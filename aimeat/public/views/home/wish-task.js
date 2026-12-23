@@ -78,7 +78,7 @@ export function WishTask({ connected, journey }) {
 
   return html`
     <${Band} title=${tr('home.wishTask.title', 'What you want done')}>
-      <${NamedValue} label=${tr('home.wishTask.wrote', 'You wrote')} value=${'"' + wish + '"'}
+      <${NamedValue} label=${tr('home.wishTask.wrote', 'Text of the wish')} value=${'"' + wish + '"'}
         renameLabel=${tr('home.wishTask.removeWish', 'Remove the wish')} onRename=${remove} />
       <${BandNote}>${tr('home.wishTask.lead', 'You wrote this on the front page. Your own AI does it for you: nothing starts until you give it the message below.')}<//>
       ${connected

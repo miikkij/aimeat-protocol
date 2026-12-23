@@ -38,7 +38,7 @@ export function GooseCredit({ model, open = false } = {}) {
         <details class="poster-credit" open=${open}>
             <summary class="poster-action poster-action--more poster-credit-toggle">${tr('chat.aboutEngine', 'About the AI')}</summary>
             <div class="poster-credit-body">
-                ${model && html`<span class="poster-turn-model" title=${tr('chat.modelTitle', 'The model that answered this turn')}>${model}</span>`}
+                ${model && html`<span class="poster-turn-model" title=${tr('chat.modelTitle', 'AI model of this answer')}>${model}</span>`}
                 <a class="poster-action poster-action--more poster-credit-link" href="https://github.com/block/goose" target="_blank" rel="noopener noreferrer">
                     <span>${tr('chat.poweredBy', 'Powered by goose')}</span>
                 </a>
