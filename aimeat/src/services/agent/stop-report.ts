@@ -27,6 +27,8 @@
  *   listStopReports · siemState
  * @usage const id = await writeStopReport({ storage, config }, report);
  * @version-history
+ *   2026-12-23 — A report is closed on the incident as it is stored then, so one deleted meanwhile does not
+ *     come back (security review portion 45, F-e19c5d2fbd).
  *   2026-12-16 — endStopReport keeps the newest CLOSED_OWN_STOPS_KEPT (20) closed own-account stop reports
  *     per account and removes the older (Lifecycle Central decision
  *     decision-closed-own-account-stop-reports-are-kept-to-the-newest-20-pe, F-e92eec9eec, security review
@@ -36,9 +38,10 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import {
-  recordSecurityIncident, listSecurityIncidents, findSecurityIncident, saveSecurityIncident, deleteSecurityIncident,
+  recordSecurityIncident, listSecurityIncidents, findSecurityIncident, changeSecurityIncident, deleteSecurityIncident,
   securityIncidentsOfType, type SecurityIncidentValue,
 } from '../security-incident.js';
+import { UNCHANGED } from '../record-cas.js';
 import { siemHasTarget, siemSendsKind } from '../node-admin/siem-export.js';
 import { logger } from '../../utils/logger.js';
 import type { StopSurvey, SurveyPoint } from './stop-survey.js';
@@ -140,15 +143,13 @@ export async function writeStopReport(deps: ReportDeps, report: StopReport): Pro
 
 async function patchReport(deps: ReportDeps, id: string, change: (r: StopReport) => StopReport, resolve: boolean): Promise<StopReport | null> {
   const rec = await findSecurityIncident(deps.storage, deps.config, id);
-  const value = rec?.value as SecurityIncidentValue | undefined;
-  if (!rec || !value?.report) return null;
-  const next = change(value.report as unknown as StopReport);
+  if (!rec) return null;
   const now = new Date().toISOString();
-  await saveSecurityIncident(deps.storage, rec, {
-    ...value, report: next as unknown as Record<string, unknown>,
+  const written = await changeSecurityIncident(deps.storage, rec, cur => (!cur.report ? UNCHANGED : {
+    ...cur, report: change(cur.report as unknown as StopReport) as unknown as Record<string, unknown>,
     ...(resolve ? { status: 'resolved', resolvedAt: now } : {}),
-  });
-  return next;
+  }));
+  return (written?.report as unknown as StopReport | undefined) ?? null;
 }
 
 /** Close a stop's or a drill's incident with how it ended. */

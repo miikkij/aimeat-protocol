@@ -30,6 +30,8 @@
  * @usage
  *   await seedBuiltinExtensions(storage, config, scheduler);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-23 — The incident of a held name is looked up among the node's own incidents, all of them
+ *     (security review portion 45, F-8f1793a9b7).
  *   v1.1.0 — 2026-10-27 — A record under a shipped name that another account holds (not `system`,
  *     not an operator) is left as it is and gets no shipped code; the operator is told once with the
  *     security incident BUILTIN_EXTENSION_NAME_HELD, as the bundled cortex seeder does
@@ -45,7 +47,7 @@ import { BUILTIN_EXTENSIONS, type BuiltinExtension } from '../data/builtin-exten
 import { logger } from '../utils/logger.js';
 import { localAccountName } from '../utils/gaii.js';
 import { isOperatorCaller } from './operator/override.js';
-import { recordSecurityIncident, SECURITY_INCIDENT_PREFIX, securityOwner } from './security-incident.js';
+import { recordSecurityIncident, hasIncidentFromSource } from './security-incident.js';
 
 /** The owner a shipped extension is recorded under. Not a sign-in account. */
 export const BUILTIN_EXTENSION_OWNER = 'system';
@@ -72,9 +74,7 @@ async function heldByNode(storage: Storage, config: AimeatConfig, installedBy: s
 /** One incident per account found holding a shipped extension name; a later start opens none. */
 async function reportHeldName(storage: Storage, config: AimeatConfig, existing: ExtensionRecord): Promise<void> {
   const source = `extension-name:${existing.name}@${existing.installedBy}`;
-  const { items } = await storage.listAllMemory({ prefix: SECURITY_INCIDENT_PREFIX, limit: 1000 });
-  const owner = securityOwner(config.nodeId);
-  if (items.some(r => r.ownerGaii === owner && ((r.value as { sources?: string[] })?.sources ?? []).includes(source))) return;
+  if (await hasIncidentFromSource(storage, config, source)) return;
   await recordSecurityIncident(storage, { nodeId: config.nodeId }, {
     type: 'extension_name', code: 'BUILTIN_EXTENSION_NAME_HELD', actorGhii: existing.installedBy, source: 'builtin_extension_seeder',
     detail: `The extension "${existing.name}" is one this node ships, and the record under that name was installed by ${existing.installedBy}. `

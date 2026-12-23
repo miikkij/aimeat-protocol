@@ -6,11 +6,13 @@
  *   /v1/admin/usage/summary and the MCP tool aimeat_admin_usage both call readUsageSummary(), so a
  *   report name, a day, a default window or an owner name is read the same way whichever interface
  *   asked. The caller gates on the operator role before it calls this; nothing here checks it.
- * @structure UsageSummaryInput · UsageSummaryResult · readUsageSummary(storage, nodeId, input)
+ * @structure UsageSummaryInput · UsageSummaryResult · readUsageSummary(storage, nodeId, actor, input)
  * @usage
- *   const r = await readUsageSummary(storage, config.nodeId, { report: 'tool', from, to });
+ *   const r = await readUsageSummary(storage, config.nodeId, principal, { report: 'tool', from, to });
  *   if (!r.ok) return res.status(400).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-23 — A report about one person writes the operator's audit row, on REST and MCP alike
+ *     (security review portion 45, F-1639105c76).
  *   2026-11-20 — report value (the node's value report) and rhythm (use per feature and its rhythm); both node-wide only.
  *   v1.0.0 — 2026-11-14 — Initial: moved out of routes/admin/usage.ts so aimeat_admin_usage reads the
  *     same reports with the same validation.
@@ -20,6 +22,7 @@ import { readUsageRhythm, type UsageRhythm } from '../value/usage-rhythm.js';
 import { readDataReport, type DataReport } from '../value/data-report.js';
 import type { Storage } from '../../storage/interface.js';
 import { readUsageReport, UnknownReportError, dayNDaysAgo, type UsageReport } from './usage-read.js';
+import { recordOperatorSummaryRead } from './calls-read.js';
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -44,9 +47,12 @@ export type UsageSummaryResult =
   | { ok: true; data: UsageReport | ValueReport | UsageRhythm | DataReport }
   | { ok: false; code: 'INVALID_INPUT'; message: string };
 
-/** Read one operator usage report. A bad day or an unknown report name is INVALID_INPUT. */
+/**
+ * Read one operator usage report. A bad day or an unknown report name is INVALID_INPUT. `actor` is the
+ * exact principal that asked: a report about one person writes the audit row the raw calls write.
+ */
 export async function readUsageSummary(
-  storage: Storage, nodeId: string, input: UsageSummaryInput,
+  storage: Storage, nodeId: string, actor: string, input: UsageSummaryInput,
 ): Promise<UsageSummaryResult> {
   const report = input.report ?? 'day';
   const owner = input.owner ? input.owner : null;
@@ -66,16 +72,18 @@ export async function readUsageSummary(
     return { ok: true, data: await readValueReport({ storage }, { kind: 'node' }, { from, to }) };
   }
 
+  // A bare owner name and a full GHII both work; the operator types whichever they have.
+  const ownerGhii = owner ? (owner.includes('@') ? owner : `${owner}@${nodeId}`) : undefined;
   try {
     const data = await readUsageReport(storage, {
       report,
       scope: owner ? 'owner' : 'node',
-      // A bare owner name and a full GHII both work; the operator types whichever they have.
-      ownerGhii: owner ? (owner.includes('@') ? owner : `${owner}@${nodeId}`) : undefined,
+      ownerGhii,
       from, to, grain,
       series: input.series !== false && input.series !== 'false',
       limit: Number(input.limit) || undefined,
     });
+    if (ownerGhii) recordOperatorSummaryRead(actor, { inspected: ownerGhii, report, from, to });
     return { ok: true, data };
   } catch (err) {
     if (err instanceof UnknownReportError) return { ok: false, code: 'INVALID_INPUT', message: err.message };

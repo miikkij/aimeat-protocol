@@ -26,6 +26,8 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — aimeat_admin_federation_join writes the operator's usage line, as the route does
+ *     (security review portion 45, F-8c3448485b).
  *   2026-12-22 — aimeat_admin_federation_join: ask another node to become this node's peer, through the same
  *     service POST /v1/admin/federation/join calls (services/federation/join.ts).
  *   2026-12-16 — aimeat_federation_network "own_nodes" sets what this hub's own people may attach (federation phase C.1).
@@ -65,6 +67,7 @@ import { setPeerRelayClaim, peerRelayClaimView } from '../services/relay-claim-p
 import { emitChange } from '../services/event-bus.js';
 import { removePeer } from '../services/federation/peer-remove.js';
 import { joinNode } from '../services/federation/join.js';
+import { recordFederationJoin } from '../services/operator/access-audit.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {
@@ -137,6 +140,7 @@ export function registerAdminFederationTools(
       if (!(await resolveOperatorAgentName(storage, agentGaii, scopes))) return refuse(OPERATOR_AGENT_REFUSAL);
       const out = await joinNode({ config, storage, peers }, { url, tier, role });
       if (!out.ok) return toolError(out.code, out.message);
+      recordFederationJoin(agentGaii, out.body);
       return text(out.body);
     });
 

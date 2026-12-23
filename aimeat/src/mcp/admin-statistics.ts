@@ -26,6 +26,8 @@
  * @structure registerAdminStatisticsTools(mcp, storage, config, getAgentGaii, scopes) — three reads.
  * @usage registerAdminStatisticsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — aimeat_admin_usage with an owner writes the operator's audit row, as the route does
+ *     (security review portion 45, F-1639105c76).
  *   2026-12-23 — aimeat_admin_app_errors_review: the operator's agent marks an app's errors as looked at (services/app/error-review.ts).
  *   2026-12-21 — aimeat_admin_app_errors: every app of the node with page errors (services/app/error-overview.ts).
  *   2026-11-14 — aimeat_admin_usage reads any node usage report (report, owner, from, to, grain,
@@ -132,7 +134,7 @@ export function registerAdminStatisticsTools(
         if (ask_provider === true) {
           return toolError('INVALID_INPUT', 'ask_provider reads the cost page; leave out report, owner, grain, series and limit to use it.');
         }
-        const result = await readUsageSummary(storage, config.nodeId, { report, owner, from, to, grain, series, limit });
+        const result = await readUsageSummary(storage, config.nodeId, agentGaii, { report, owner, from, to, grain, series, limit });
         return result.ok ? text(result.data) : toolError(result.code, result.message);
       }
 

@@ -12,6 +12,8 @@
  * @structure registerAdminSecurityTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminSecurityTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 -- Closing an incident hands the exact agent to the service, which writes it on the
+ *     incident and in the operator trail (security review portion 45, F-7faba6bc5c).
  *   2026-12-15 -- The refusal of a malformed decision names "retry", the action of a username an erasure
  *     keeps reserved (F-2eeac82ed3).
  *   2026-11-21 -- The refusal of a malformed decision names "enforce", the action of a workspace space
@@ -51,6 +53,7 @@ import { buildSecurityOverview } from '../services/security-overview.js';
 import { resolveSecurityIncident } from '../services/security-incident.js';
 import { decideIncidentCase } from '../services/incident-decisions.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -84,7 +87,7 @@ export function registerAdminSecurityTools(
         if (!decided.ok) return toolError(decided.code, decided.message);
         return text({ id, ...decided.data });
       }
-      const r = await resolveSecurityIncident(storage, config, id);
+      const r = await resolveSecurityIncident(storage, config, id, { operatorGhii: ownerGhiiOf(agentGaii), principal: agentGaii });
       if (r.ok) return text({ resolved: true, id, resolved_at: r.resolvedAt });
       if (r.code === 'CONFLICT') {
         return toolError('CONFLICT', r.message ?? 'This incident closes when every case in it is decided. Decide each one with "name" and "resolution".');

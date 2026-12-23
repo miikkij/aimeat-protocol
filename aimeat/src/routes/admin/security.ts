@@ -15,6 +15,9 @@
  *   - POST   /v1/admin/security/incidents/:id/resolve   (with { name, resolution }: decide one case)
  *   - DELETE /v1/admin/security/incidents/:id
  * @version-history
+ *   2026-12-23 -- Closing, deleting and downloading an incident hand the caller to the service, which
+ *     writes the operator trail; a delete whose kept file the store did not delete answers 503
+ *     FILE_NOT_DELETED and keeps the incident (security review portion 45, F-7faba6bc5c, F-e48f789b31).
  *   2026-12-19 -- Mounts the event targets' and the operator alerts' endpoints (event-targets.ts).
  *   2026-12-17 -- Deleting an incident is signalled to the usage watch (services/usage-watch/watch.ts).
  *   2026-12-15 -- An entry's action can be "retry" (a username an erasure keeps reserved,
@@ -50,7 +53,7 @@
  *     so the Security tab can show who was turned away instead of only counting them.
  *   v1.0.0 -- 2026-06-09 -- Initial: list / inspect / resolve / delete security incidents.
  */
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { adminEventTargetsRouter } from './event-targets.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -58,8 +61,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import {
-  listSecurityIncidents, findSecurityIncident, resolveSecurityIncident, deleteSecurityIncident,
-  type SecurityIncidentValue,
+  listSecurityIncidents, readIncidentFile, resolveSecurityIncident, deleteSecurityIncident, type IncidentActor,
 } from '../../services/security-incident.js';
 import { buildSecurityOverview } from '../../services/security-overview.js';
 import { readRecentAuthFailures } from '../../services/auth-audit.js';
@@ -77,6 +79,11 @@ const UNDECIDED = 'This incident closes when every case in it is decided. Decide
 
 export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+  /** Who acts: the operator's account, and the operator in person or the agent of theirs that called. */
+  const actorOf = (req: Request): IncidentActor => {
+    const c = callerOf(req, config.nodeId, storage);
+    return { operatorGhii: c.ownerGhii, principal: c.principal };
+  };
 
   /* ── GET /v1/admin/security/overview — the Security page in one read ── */
   router.get('/v1/admin/security/overview', requireAuth(), requireOperator(storage), async (_req, res) => {
@@ -99,11 +106,8 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
 
   /* ── GET /v1/admin/security/incidents/:id/quarantine — download the quarantined payload ── */
   router.get('/v1/admin/security/incidents/:id/quarantine', requireAuth(), requireOperator(storage), async (req, res) => {
-    const rec = await findSecurityIncident(storage, config, req.params.id as string);
-    const qk = rec && (rec.value as SecurityIncidentValue).quarantine_key;
-    if (!rec || !qk) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No quarantined payload for this incident')); return; }
-    const file = await storage.getStorageFile(rec.ownerGaii, qk);
-    if (!file) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Quarantined payload not found')); return; }
+    const file = await readIncidentFile(storage, config, req.params.id as string, actorOf(req));
+    if (!file.ok) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', file.message)); return; }
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', attachmentDisposition(`quarantine-${req.params.id as string}.zip`));
     res.send(file.data);
@@ -136,7 +140,7 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
       res.json(success(config.nodeId, { id, ...r.data }));
       return;
     }
-    const r = await resolveSecurityIncident(storage, config, id);
+    const r = await resolveSecurityIncident(storage, config, id, actorOf(req));
     if (!r.ok) {
       if (r.code === 'CONFLICT') { res.status(409).json(error(config.nodeId, 'CONFLICT', r.message ?? UNDECIDED)); return; }
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Incident not found'));
@@ -166,14 +170,16 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
   /* ── DELETE /v1/admin/security/incidents/:id — remove the incident + its quarantined blob ── */
   router.delete('/v1/admin/security/incidents/:id', requireAuth(), requireOperator(storage), async (req, res) => {
     const id = req.params.id as string;
-    const r = await deleteSecurityIncident(storage, config, id);
+    const actor = actorOf(req);
+    const r = await deleteSecurityIncident(storage, config, id, actor);
     if (!r.ok) {
+      if (r.code === 'FILE_NOT_DELETED') { res.status(503).json(error(config.nodeId, r.code, r.message ?? 'The kept file could not be deleted')); return; }
       if (r.code === 'CONFLICT') { res.status(409).json(error(config.nodeId, 'CONFLICT', r.message ?? UNDECIDED)); return; }
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Incident not found'));
       return;
     }
     // Deleting an incident deletes the evidence kept with it: the usage watch judges it (kind 12).
-    watchSignal({ name: 'incident_deleted', actor: callerOf(req, config.nodeId, storage).principal, actorKind: 'operator', target: id, entry: 'http' });
+    watchSignal({ name: 'incident_deleted', actor: actor.principal, actorKind: 'operator', target: id, entry: 'http' });
     res.json(success(config.nodeId, { deleted: true, id }));
   });
 

@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-23 -- Add e2e-admin-acts-recorded.ts: an operator's acts on the admin routes are in the trail, on REST, MCP and the CLI (security review portion 45).
+ *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
  *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
  *   2026-12-22 -- Add e2e-dataproduct-links.ts: which app a data product comes from, who reads it, and who is told.
  *   2026-12-22 -- Add e2e-customer-mail-rules.ts: what a mail to a customer keeps (the unsubscribe, the invoice permission, the reply address, the tracking image) (security review portion 37).
@@ -323,6 +325,7 @@
  *   2026-12-17 -- test/e2e-usage-watch.ts and test/e2e-usage-watch-export.ts join ALL_SUITES (not the guard tier): the usage watch's simulated attacks, investigation and export.
  *   2026-12-15 -- test/e2e-memory-read-back-as-owner.ts joins ALL_SUITES (not the guard tier): an agent reads back the person's memory it wrote, or is told it lacks memory:read-as-owner.
  *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
+ *   2026-12-23 -- test/e2e-incident-operator-trail.ts joins ALL_SUITES (not the guard tier): incidents, notices and event targets in the operator trail (security review portion 45).
  *   2026-12-19 -- test/e2e-event-targets.ts joins ALL_SUITES (not the guard tier): the node's event targets and the operator alerts.
  *   2026-12-06 -- NextGen 2026-12 E2E coverage joins ALL_SUITES (not the guard tier): e2e-privacy-proof,
  *     e2e-ai-act-status, e2e-agent-mandate, e2e-siem-agent-events, e2e-handover,
@@ -1662,10 +1665,14 @@ const ALL_SUITES = [
     'test/e2e-operator-override.ts',
     // The operator trail on the identity and scheduler routes (secaudit2026oct22).
     'test/e2e-admin-operator-trail.ts',
+    // Every other act on the admin routes is in the trail, and a wrong schedule change or setting is refused before the write (security review portion 45).
+    'test/e2e-admin-acts-recorded.ts',
     // GET /v1/admin/backup: the classification reader for the operator's agent, and the export trail.
     'test/e2e-admin-backup-reader.ts',
     // POST /v1/admin/restore: the operator trail in each person's feed and the clearance bound for the operator's agent (secaudit2026oct26).
     'test/e2e-admin-restore-trail.ts',
+    // What bounds the operator's own acts: a restore by their agent, the erase of an account, their own profile, the public pages (security review portion 45).
+    'test/e2e-operator-bounds.ts',
     // The realtime upgrade on a node set to signed-in content access admits its own accounts only.
     'test/e2e-realtime-signed-in-only.ts',
     // A room its creator opened to visitors admits a connection with no credential, and nothing else does.
@@ -2955,6 +2962,9 @@ const ALL_SUITES = [
     // The node's event targets and the operator alerts: a webhook and a syslog receiver of the suite's
     // own, the queue across a receiver's pause, the kind ops, and REST, MCP and the CLI handler.
     'test/e2e-event-targets.ts',
+    // What an operator does with a security incident, a notice and an event target is in the operator's
+    // log with the exact principal, and the person's erasure takes them out of the incident.
+    'test/e2e-incident-operator-trail.ts',
     // The usage watch on a node of its own: a simulated attack of each of the twelve kinds gives its
     // finding, harmless traffic does not, and the operator investigates on REST, MCP and the CLI.
     'test/e2e-usage-watch.ts',

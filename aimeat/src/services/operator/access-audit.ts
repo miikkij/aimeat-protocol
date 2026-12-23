@@ -24,13 +24,17 @@
  *
  *   NOT FOR THE OPERATOR'S OWN DATA. An operator opening an entry of their own account has nobody to
  *   tell, and a principal that is not a person (no `owner@node` behind it) has no feed to tell.
- * @structure OperatorAccess · recordOperatorAccess(storage, config, access) · OperatorAction ·
- *   recordOperatorAction(storage, config, act) · OperatorNodeAct · recordOperatorNodeAct(act)
+ * @structure operatorActor(principal) · OperatorAccess · recordOperatorAccess(storage, config, access) · OperatorAction ·
+ *   recordOperatorAction(storage, config, act) · OperatorNodeAct · recordOperatorNodeAct(act) ·
+ *   recordFederationJoin(principal, joined)
  * @usage
  *   await recordOperatorAccess(storage, config, {
  *     operatorGhii, actorGaii: operatorGhii, ownerOf: rec.ownerGaii, action: 'read', key: rec.key,
  *   });
  * @version-history
+ *   2026-12-23 — operatorActor(): the operator and the exact principal of an act, from one identity.
+ *     OperatorAction.ownEvent: an act with an account event of its own kind gets the usage row, the log
+ *     line and the monitoring event only (security review portion 45).
  *   2026-12-17 — OperatorNodeAct.meta may carry a settings change's old and new values (services/config/admin-view.ts).
  *   2026-11-15 — Each of the three acts also goes to the organisation's monitoring as an `operator`
  *     event (services/node-admin/siem-export.ts, team setup T10).
@@ -51,6 +55,11 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { recordAccountEvent } from '../account/events.js';
 import { logger } from '../../utils/logger.js';
 import { siemEmit } from '../node-admin/siem-export.js';
+
+/** The two names every act below carries, from the exact principal that acted (resolveIdentity). */
+export function operatorActor(principal: string): { operatorGhii: string; actorGaii: string } {
+  return { operatorGhii: ownerGhiiOf(principal), actorGaii: principal };
+}
 
 /** What the operator did, as the person's feed names it. */
 export type OperatorAccessAction = 'read' | 'search' | 'delete' | 'restore' | 'export';
@@ -132,6 +141,8 @@ export interface OperatorAction {
   subject?: string;
   /** Short facts the feed sentence may name. */
   data?: Record<string, string>;
+  /** The caller writes an account event of its own kind for this act, so no `operator_acted` line is added. */
+  ownEvent?: boolean;
 }
 
 /**
@@ -166,6 +177,7 @@ export async function recordOperatorAction(
     meta: { inspected: ownerGhii, ...(act.subject !== undefined ? { subject: act.subject } : {}) },
   });
 
+  if (act.ownEvent) return;
   await recordAccountEvent(storage, {
     ownerGhii,
     kind: 'operator_acted',
@@ -207,5 +219,15 @@ export function recordOperatorNodeAct(act: OperatorNodeAct): void {
     counterpartyGhii: '',
     outcome: 'ok',
     meta: { ...(act.meta ?? {}) },
+  });
+}
+
+/** The line for a join of another node, for POST /v1/admin/federation/join and aimeat_admin_federation_join. */
+export function recordFederationJoin(
+  principal: string, joined: { target_node_id: string; target_url: string; tier: string; status: string },
+): void {
+  recordOperatorNodeAct({
+    ...operatorActor(principal), area: 'federation', action: 'join',
+    meta: { node: joined.target_node_id, url: joined.target_url, tier: joined.tier, status: joined.status },
   });
 }

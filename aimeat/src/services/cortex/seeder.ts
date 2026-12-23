@@ -23,6 +23,8 @@
  *   2026-12-20 — A refresh keeps the replaced version before it overwrites the lib, and keeps the new
  *     version after; a fresh install keeps the version it brings. The refresh overwrote the only copy,
  *     so an app pinned to the old version answered 404 (plan of 2026-12-04, item 3).
+ *   2026-12-23 — The incident of a held name is looked up among the node's own incidents, all of them
+ *     (security review portion 45, F-8f1793a9b7).
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -30,7 +32,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Storage, CortexExtensionRecord } from '../../storage/interface.js';
 import { parseCortexManifest } from './manifest.js';
-import { recordSecurityIncident, SECURITY_INCIDENT_PREFIX, securityOwner } from '../security-incident.js';
+import { recordSecurityIncident, hasIncidentFromSource } from '../security-incident.js';
 import { logger } from '../../utils/logger.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 // Not ../component/versions.js: that module imports ../component/address.js, which imports this one.
@@ -56,9 +58,7 @@ export function bundledCortexNames(): Set<string> {
 /** One incident per account found holding a shipped name; a later boot finds it and opens none. */
 async function reportHeldName(storage: Storage, nodeId: string, existing: CortexExtensionRecord): Promise<void> {
   const source = `cortex-name:${existing.name}@${existing.installedBy}`;
-  const { items } = await storage.listAllMemory({ prefix: SECURITY_INCIDENT_PREFIX, limit: 1000 });
-  const owner = securityOwner(nodeId);
-  if (items.some(r => r.ownerGaii === owner && ((r.value as { sources?: string[] })?.sources ?? []).includes(source))) return;
+  if (await hasIncidentFromSource(storage, { nodeId }, source)) return;
   await recordSecurityIncident(storage, { nodeId }, {
     type: 'cortex_name', code: 'BUNDLED_CORTEX_NAME_HELD', actorGhii: existing.installedBy, source: 'cortex_seeder',
     detail: `The cortex "${existing.name}" is a library this node ships, and the record under that name was installed by ${existing.installedBy}. Apps that load /v1/cortex/${existing.name}/ get that account's code. The record was left as it is. Uninstall it if it is not yours, and the next start installs the shipped library.`,

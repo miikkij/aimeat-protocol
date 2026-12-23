@@ -3,6 +3,7 @@
 # green in that lane on 2026-12-15. A suite on the shared callTool is here or in cli-lane-excluded.txt
 # (test/unit/cli-lane-lists.test.ts holds that). A suite leaves this list only by a decision.
 e2e-access-token-presets
+e2e-admin-acts-recorded
 e2e-app-domains-holder
 e2e-agent-capabilities
 e2e-agent-checkout-feeds
@@ -130,6 +131,7 @@ e2e-finance-voucher-mcp
 e2e-goals
 e2e-hook-when-missing
 e2e-iam-parties
+e2e-incident-operator-trail
 e2e-input-validation
 e2e-invitation-rights
 e2e-invite-email-preview

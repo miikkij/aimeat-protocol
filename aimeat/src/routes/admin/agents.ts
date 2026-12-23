@@ -12,6 +12,8 @@
  *   - the inventory of AI tools, /v1/admin/ai-tools (routes/admin/ai-tools.ts)
  *
  * @version-history
+ *   2026-12-23 — PUT /v1/admin/agents/:gaii/cors names the principal that asked, and a change to another
+ *     person's agent writes the operator trail (security review portion 45, F-17a1c8c3a9).
  *   2026-12-16 — GET /v1/admin/agents builds each row with operatorAgentRow, which aimeat_admin_agents
  *     calls too (portion 17, coherence C7). Same answer.
  *   v1.6.0 — 2026-12-05 — Registers the inventory of AI tools routes (routes/admin/ai-tools.ts).
@@ -41,7 +43,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { setCorsList } from '../../services/cors-overview.js';
 import { parseAppScopes } from '../../services/protected-resource.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { operatorAgentList, operatorAgentRow } from '../../services/node-admin/agent-list.js';
 import { registerAiToolsRoutes } from './ai-tools.js';
 
@@ -149,7 +151,7 @@ export function adminAgentsRouter(
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent not found: ${gaii}`));
             return;
         }
-        const r = await setCorsList(storage, config, gaii, (req.body ?? {}).allowed_origins);
+        const r = await setCorsList(storage, config, resolveIdentity(req.auth!, config.nodeId), gaii, (req.body ?? {}).allowed_origins);
         if (!r.ok) {
             res.status(r.code === 'NOT_FOUND' ? 404 : r.code === 'INVALID_INPUT' ? 400 : 500).json(error(config.nodeId, r.code, r.message));
             return;

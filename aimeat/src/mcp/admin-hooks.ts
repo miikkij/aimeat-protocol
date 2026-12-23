@@ -13,6 +13,8 @@
  * @structure registerAdminHooksTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminHooksTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — aimeat_admin_hook_set names the agent that asked, for the operator's usage history
+ *     (security review portion 45, F-337154b7e4).
  *   2026-11-19 — aimeat_admin_hook_set takes `when_missing` and calls setHookBinding, the PUT route's write.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -59,7 +61,7 @@ export function registerAdminHooksTools(
     annotations: annotationsFor('aimeat_admin_hook_set') },
     async ({ hook, actions, when_missing }) => {
       if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
-      const out = await setHookBinding(config, storage, hook, { actions, when_missing });
+      const out = await setHookBinding(config, storage, agentGaii, hook, { actions, when_missing });
       if (!out.ok) return refuse(`${out.code}: ${out.message}`);
       emitChange('config');
       return text(out);

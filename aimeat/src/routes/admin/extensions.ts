@@ -13,6 +13,9 @@
  *   - /scaffold, /:name/actions, GET|PUT /:name/scripts/:actionId: authoring endpoints
  *
  * @version-history
+ *   2026-12-23 -- An install, a scaffold, a script written, an action added and a reinstall write the
+ *     operator's usage line, and a reinstall of another account's extension is on that person's account
+ *     feed (security review portion 45, F-337154b7e4).
  *   2026-12-17 -- GET /v1/admin/extensions/available reads the installed extensions lean, without their
  *     action scripts (security review portion 27, C5).
  *   v1.6.0 -- 2026-11-14 -- Every filesystem path built from a route value goes through
@@ -52,6 +55,7 @@ import { buildExtensionRecordFromManifest } from '../../services/extension/manif
 import { writeExtensionRecord, activateExtension } from '../../services/extension/lifecycle.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { operatorTrail } from './operator-trail.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -199,6 +203,7 @@ type Deployed =
 
 export function adminExtensionsRouter(config: AimeatConfig, storage: Storage, scheduler?: Scheduler): Router {
   const router = Router();
+  const trail = operatorTrail(config, storage);
 
   /**
    * Deploy a bundled extension from disk the way every other install path deploys one: the shared
@@ -294,7 +299,7 @@ export function adminExtensionsRouter(config: AimeatConfig, storage: Storage, sc
       if (!deployed.ok) { res.status(deployed.status).json(error(config.nodeId, deployed.code, deployed.message)); return; }
       const { record: created, schedulesNotRegistered } = deployed;
 
-      logger.info(`Bundled extension installed: ${created.name}`, { version: created.version, by: resolveIdentity(req.auth!, config.nodeId) });
+      trail.node(req.auth!, 'extension', 'install', { extension: created.name, version: created.version });
 
       res.status(201).json(success(config.nodeId, {
         extension: {
@@ -466,7 +471,7 @@ actions:
       writeFileSync(listPath, listScript, 'utf-8');
       writeFileSync(createPath, createScript, 'utf-8');
 
-      logger.info(`Extension scaffolded on disk: ${name}`, { dir: extDir, by: req.auth!.sub });
+      trail.node(req.auth!, 'extension', 'scaffold', { extension: name });
 
       res.status(201).json(success(config.nodeId, {
         name,
@@ -531,7 +536,7 @@ actions:
       const { writeFileSync: wfs } = await import('node:fs');
       wfs(scriptPath, scriptContent, 'utf-8');
 
-      logger.info(`Extension script saved: ${name}/actions/${actionId}.js`, { by: req.auth!.sub });
+      trail.node(req.auth!, 'extension', 'script-write', { extension: name, script: actionId, characters: scriptContent.length });
       res.json(success(config.nodeId, { actionId, saved: true }));
       emitChange('admin-extensions');
     } catch (err) {
@@ -615,7 +620,7 @@ return { ok: true };
 `;
       wfs(scriptPath, scriptTemplate, 'utf-8');
 
-      logger.info(`New action added: ${name}/${id}`, { by: req.auth!.sub });
+      trail.node(req.auth!, 'extension', 'action-add', { extension: name, action: id });
       res.json(success(config.nodeId, { id, method: actionMethod, created: true }));
       emitChange('admin-extensions');
     } catch (err) {
@@ -644,7 +649,14 @@ return { ok: true };
       const deployed = await deployBundled(req, name, bundled, existingExt);
       if (!deployed.ok) { res.status(deployed.status).json(error(config.nodeId, deployed.code, deployed.message)); return; }
       const { record } = deployed;
-      logger.info(existingExt ? `Extension reinstalled (updated): ${name}` : `Extension installed from disk: ${name}`, { by: resolveIdentity(req.auth!, config.nodeId) });
+      // The person who installed it reads on their account feed that its code was replaced. An extension of
+      // the operator's own account, or of no account on this node, is an act on the node.
+      const installer = existingExt?.installedBy;
+      if (installer && installer !== req.auth!.owner && await storage.getOwner(installer)) {
+        await trail.account(req.auth!, installer, { area: 'extension', action: 'reinstall', subject: name, data: { version: record.version } });
+      } else {
+        trail.node(req.auth!, 'extension', existingExt ? 'reinstall' : 'install', { extension: name, version: record.version });
+      }
 
       res.json(success(config.nodeId, {
         extension: { name, version: record.version, status: record.status, actionsCount: record.actions.length },

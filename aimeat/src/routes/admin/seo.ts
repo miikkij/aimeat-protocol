@@ -28,6 +28,8 @@
  *                                       POST /v1/admin/apps/:owner/:filename/seo-approve
  * @usage registerAdminSeoRoutes(router, config, storage, canonicalOwner);
  * @version-history
+ *   v1.7.0 — 2026-12-23 — The search block and the search approval of a person's app write the operator
+ *     trail with the app and the reason (security review portion 45, F-fd1355c9ee).
  *   v1.6.1 — 2026-11-13 — buildSeoStatus, its key-file check and announceNote moved unchanged to
  *     services/seo/seo-status.ts, so the MCP SEO tools import no route file (structure programme unit 2).
  *   v1.6.0 — 2026-11-09 — sitemap.page_count counts the pages this node lists (less the ones handed to
@@ -60,6 +62,7 @@ import { planAnnouncement, announceEverything, type AnnounceScope } from '../../
 import { localAccountName } from '../../utils/gaii.js';
 import type { CanonicalOwner } from '../apps/helpers.js';
 import { buildSeoStatus, announceNote } from '../../services/seo/seo-status.js';
+import { operatorTrail } from './operator-trail.js';
 
 /** "all" or "pages", or null for anything else. Absent means all. */
 function parseScope(raw: unknown): AnnounceScope | null {
@@ -73,6 +76,8 @@ export function registerAdminSeoRoutes(
   storage: Storage,
   canonicalOwner: CanonicalOwner,
 ): void {
+  const trail = operatorTrail(config, storage);
+
   router.get('/v1/admin/seo/status', requireAuth(), requireOperator(storage), async (_req, res) => {
     res.json(success(config.nodeId, await buildSeoStatus(config, storage), [
       { description: 'Change a setting', method: 'PUT', url: '/v1/admin/config' },
@@ -175,6 +180,9 @@ export function registerAdminSeoRoutes(
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
         return;
       }
+      await trail.account(req.auth!, app.ownerGaii, {
+        area: 'app', action: body.blocked ? 'search-block' : 'search-unblock', subject: `${owner}/${filename}`, data: reason ? { reason } : {},
+      });
       const after = await storage.getAppByOwnerName(owner, filename);
       emitChange('apps');
       res.json(success(config.nodeId, {
@@ -217,6 +225,7 @@ export function registerAdminSeoRoutes(
           ? { approvedBy: operatorName, approvedAt: now }
           : { approvedBy: undefined, approvedAt: undefined },
       });
+      await trail.account(req.auth!, app.ownerGaii, { area: 'app', action: body.approved ? 'search-approve' : 'search-withdraw', subject: `${owner}/${filename}` });
       const after = await storage.getAppByOwnerName(owner, filename);
       emitChange('apps');
       res.json(success(config.nodeId, {

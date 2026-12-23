@@ -21,6 +21,8 @@
  *   - operatorPlaceVars(operator, locale): the template variables portal.ts puts on the two pages
  *
  * @version-history
+ *   v1.0.1 — 2026-12-23 — Says which values are markup and which are escaped at the fill (security
+ *     review portion 45, F-721dffe9dc).
  *   v1.0.0 — 2026-11-01 — Initial: a private person's pages give the email only, not the address.
  */
 import type { OperatorConfig } from '../../config-types.js';
@@ -97,7 +99,8 @@ const ADDRESS_LABEL: Record<Locale, string> = { en: 'Postal address', fi: 'Posti
  * genitive and elative; the name itself in en and es), operatorAddressBlock (section 1's postal
  * address paragraph), operatorAddressContact (the contact section's postal address line, with the
  * line break before it) and operatorAddressClause (", located at …" after the operator's name).
- * The last three are empty for a private person.
+ * The last three are empty for a private person. They are markup and escape the address here; the
+ * country values are plain text, which routes/portal.ts escapes when it fills the page.
  */
 export function operatorPlaceVars(operator: OperatorConfig, locale: Locale): Record<string, string> {
   const person = operator.type === 'natural_person';

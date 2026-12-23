@@ -37,6 +37,8 @@
  *   import { adminComplianceRouter } from './routes/admin/compliance.js';
  *   app.use(adminComplianceRouter(config, storage));
  * @version-history
+ *   v1.5.2 — 2026-12-23 — The audit rows name the principal that read or stored the report, and reading a
+ *     kept report or the draft writes one too (security review portion 45, F-516c2a45f5).
  *   v1.5.1 — 2026-12-16 — The register's writes record the principal (an agent's GAII when an agent writes)
  *     as updatedBy, as the MCP tool does; they recorded the owner's identity.
  *   v1.5.0 — 2026-12-16 — PATCH /v1/admin/compliance/usecases/:id: one use case changed, added from the node's
@@ -91,6 +93,12 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
   // Who wrote a register entry: the principal itself (an agent's GAII when an agent writes), as the
   // MCP tool records it, so the register names the same writer whichever surface was used.
   const writerOf = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
+  // The audit row of every read that returns the node-wide report, a kept copy or the draft, and of the
+  // snapshot: the operator's usage stream, with the principal that asked (F-516c2a45f5).
+  const recordRow = (req: Request, coordinate: string, meta: Record<string, string | number>) => recordUsageCall({
+    ownerGhii: operatorOf(req), actorGaii: writerOf(req), actorKind: 'operator', surface: 'operator',
+    coordinate, counterpartyGhii: '', outcome: 'ok', meta,
+  });
 
   // ── GET /v1/admin/compliance/report ───────────────────────────────────────────────────────
   router.get('/v1/admin/compliance/report', ...canRead, async (req: Request, res: Response) => {
@@ -112,13 +120,9 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
 
     // The audit row, written before the response. See the file header.
     const operator = operatorOf(req);
-    recordUsageCall({
-      ownerGhii: operator, actorGaii: operator, actorKind: 'operator', surface: 'operator',
-      coordinate: 'compliance.report', counterpartyGhii: '', outcome: 'ok',
-      meta: {
-        period: `${report.scope.period.from}..${report.scope.period.to}`,
-        usecases: report.register.usecases.length, gaps: report.gaps.length,
-      },
+    recordRow(req, 'compliance.report', {
+      period: `${report.scope.period.from}..${report.scope.period.to}`,
+      usecases: report.register.usecases.length, gaps: report.gaps.length,
     });
     logger.info('admin-compliance: operator read the node-wide report', {
       operator, gaps: report.gaps.length, usecases: report.register.usecases.length,
@@ -155,6 +159,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
           + 'and you can keep the report as it stands now with POST /v1/admin/compliance/snapshot.'));
         return;
       }
+      recordRow(req, 'compliance.report', { id: raw });
       res.json(success(config.nodeId, { id: raw, kind: storedReportKind(raw), report: stored }));
       return;
     }
@@ -177,11 +182,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
     // Same reason the report read is audited: a snapshot copies every account's activity into a
     // record that outlives the page it was taken from.
     const operator = operatorOf(req);
-    recordUsageCall({
-      ownerGhii: operator, actorGaii: operator, actorKind: 'operator', surface: 'operator',
-      coordinate: 'compliance.snapshot', counterpartyGhii: '', outcome: 'ok',
-      meta: { id: saved.id, gaps: saved.gaps, usecases: saved.usecases },
-    });
+    recordRow(req, 'compliance.snapshot', { id: saved.id, gaps: saved.gaps, usecases: saved.usecases });
     logger.info('admin-compliance: operator kept a snapshot', { operator, id: saved.id });
 
     res.status(201).json(success(config.nodeId, saved, [
@@ -198,6 +199,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
     const draft = await draftRegisterFromActivity(storage, config, {
       sinceDays: Number.isFinite(sinceDays) ? sinceDays : undefined,
     });
+    recordRow(req, 'compliance.draft', { usecases: draft.usecases.length });
     res.json(success(config.nodeId, draft, [
       { description: 'Save it, once you have looked at it', method: 'PUT', url: '/v1/admin/compliance/usecases' },
     ]));

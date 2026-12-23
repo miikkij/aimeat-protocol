@@ -16,6 +16,9 @@
  *   - POST /v1/admin/agents/:gaii/remind    -- Send reminder to stuck agent
  *   - POST /v1/admin/agents/:gaii/onboarding/skip -- Skip onboarding step
  * @version-history
+ *   v1.5.0 -- 2026-12-23 -- A platform name an agent reported is counted on an object with no prototype
+ *     (F-ba20e5646c). The reminder names the principal that sent it, and the reminder, the skipped
+ *     step and the two notices write the operator trail (F-17a1c8c3a9; security review portion 45).
  *   v1.4.0 -- 2026-12-03 -- The two skill bundle routes tell the agents (services/skill-bundle/notify.ts,
  *     one message each in the agent's message log) and answer how many were told; they answered
  *     "notified" and "regeneration queued" and did nothing. A bundle is built on each download, so
@@ -41,6 +44,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { notifySkillBundleUpdate } from '../../services/skill-bundle/notify.js';
 import { createWebhookDispatcher } from '../../services/webhook-dispatcher.js';
 import { emitResourceUpdated } from '../../services/resource-events.js';
+import { operatorActor, recordOperatorAction, recordOperatorNodeAct } from '../../services/operator/access-audit.js';
 import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
 
 interface CustomPlatform {
@@ -72,7 +76,8 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
     const platforms = getKnownPlatforms();
     const agents = await storage.listAgents();
 
-    const platformCounts: Record<string, number> = {};
+    // The platform is text the agent reported, so the counts are kept on an object with no prototype.
+    const platformCounts: Record<string, number> = Object.create(null);
     for (const agent of agents) {
       const p = agent.platform ?? 'other';
       platformCounts[p] = (platformCounts[p] || 0) + 1;
@@ -179,7 +184,8 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
   router.get('/v1/admin/skill-bundles', requireAuth(), requireOperator(storage), async (_req, res) => {
     const agents = await storage.listAgents();
 
-    const platformBundles: Record<string, { agents: number; outdated: number }> = {};
+    // No prototype: a reported name such as 'constructor' is a key like any other (F-ba20e5646c).
+    const platformBundles: Record<string, { agents: number; outdated: number }> = Object.create(null);
     for (const agent of agents) {
       const p = agent.platform ?? 'generic';
       if (!platformBundles[p]) platformBundles[p] = { agents: 0, outdated: 0 };
@@ -217,7 +223,9 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
 
   /* ── POST /v1/admin/skill-bundles/regenerate ── */
   router.post('/v1/admin/skill-bundles/regenerate', requireAuth(), requireOperator(storage), async (req, res) => {
-    const { notified, failed } = await notifyAgents(resolveIdentity(req.auth!, config.nodeId), null);
+    const actor = resolveIdentity(req.auth!, config.nodeId);
+    const { notified, failed } = await notifyAgents(actor, null);
+    recordOperatorNodeAct({ ...operatorActor(actor), area: 'skill-bundle', action: 'notify', meta: { platform: '(every platform)', notified, failed } });
     res.json(success(config.nodeId, {
       regenerated: false, notified, failed,
       message: 'A bundle is built on each download, so there is nothing to regenerate. Every agent was told to install its current bundle.',
@@ -254,17 +262,20 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Agent not found'));
       return;
     }
+    // Signed by the principal that sent it: the operator in person, or the operator's agent.
+    const actor = resolveIdentity(req.auth!, config.nodeId);
     await storage.createMessage({
       id: randomUUID(),
       agentGaii,
       threadId: `reminder-${randomUUID().slice(0, 8)}`,
       direction: 'inbound',
-      senderGaii: `${req.auth!.owner}@${config.nodeId}`,
+      senderGaii: actor,
       content: 'Your onboarding is stuck. Please check your integration status and complete the remaining steps.',
       status: 'delivered',
       createdAt: new Date().toISOString(),
     });
     emitChange('agent-messages');
+    await recordOperatorAction(storage, config, { ...operatorActor(actor), ownerOf: agentGaii, area: 'agent', action: 'remind', subject: agentGaii });
     res.json(success(config.nodeId, { reminded: true }));
   });
 
@@ -290,13 +301,18 @@ export function adminAgentIntegrationRouter(config: AimeatConfig, storage: Stora
     step.validatedAt = new Date().toISOString();
     await storage.updateOnboarding(agentGaii, { steps: onboarding.steps });
     emitChange('agent-onboarding');
+    await recordOperatorAction(storage, config, {
+      ...operatorActor(resolveIdentity(req.auth!, config.nodeId)), ownerOf: agentGaii, area: 'agent', action: 'skip-step', subject: agentGaii, data: { step: step.title },
+    });
     res.json(success(config.nodeId, { skipped: true, step_id }));
   });
 
   /* ── POST /v1/admin/skill-bundles/:platform/notify ── */
   router.post('/v1/admin/skill-bundles/:platform/notify', requireAuth(), requireOperator(storage), async (req, res) => {
     const platform = req.params.platform as string;
-    const { notified, failed } = await notifyAgents(resolveIdentity(req.auth!, config.nodeId), platform);
+    const actor = resolveIdentity(req.auth!, config.nodeId);
+    const { notified, failed } = await notifyAgents(actor, platform);
+    recordOperatorNodeAct({ ...operatorActor(actor), area: 'skill-bundle', action: 'notify', meta: { platform, notified, failed } });
     res.json(success(config.nodeId, { platform, notified, failed }));
   });
 

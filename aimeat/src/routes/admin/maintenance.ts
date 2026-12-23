@@ -13,6 +13,8 @@
  *   - POST /v1/admin/maintenance/compact-workspace-versions: one-shot version-history compaction
  *
  * @version-history
+ *   v1.5.0 — 2026-12-23 — A hook change, maintenance mode on and off, the version compaction and the feed
+ *     backfill write the operator's usage line (security review portion 45, F-337154b7e4).
  *   v1.4.0 — 2026-11-19 — PUT on a hook takes `when_missing` ('pass' | 'refuse') for a blocking hook,
  *     with or without `actions` (services/hooks-overview.ts setHookBinding).
  *   v1.3.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
@@ -33,8 +35,10 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { listHooks } from '../../services/hooks.js';
-import { buildHooksOverview, setHookActions, setHookBinding } from '../../services/hooks-overview.js';
+import { buildHooksOverview, setHookBinding } from '../../services/hooks-overview.js';
 import { emitChange } from '../../services/event-bus.js';
+import { resolveIdentity } from '../../utils/gaii.js';
+import { operatorTrail } from './operator-trail.js';
 
 export function adminMaintenanceRouter(
     config: AimeatConfig,
@@ -45,6 +49,7 @@ export function adminMaintenanceRouter(
     },
 ): Router {
     const router = Router();
+    const trail = operatorTrail(config, storage);
 
     /**
      * GET /v1/admin/hooks — the Hooks page in one read.
@@ -69,7 +74,7 @@ export function adminMaintenanceRouter(
     // hook also takes `when_missing` ('pass' | 'refuse'): what it does when its bound action is missing.
     router.put('/v1/admin/hooks/:hookName', requireAuth(), requireOperator(storage), async (req, res) => {
         const body = (req.body ?? {}) as { actions?: unknown; when_missing?: unknown };
-        const out = await setHookBinding(config, storage, req.params.hookName as string, { actions: body.actions, when_missing: body.when_missing });
+        const out = await setHookBinding(config, storage, resolveIdentity(req.auth!, config.nodeId), req.params.hookName as string, { actions: body.actions, when_missing: body.when_missing });
         if (!out.ok) {
             res.status(out.code === 'INTERNAL_ERROR' ? 500 : 400).json(error(config.nodeId, out.code, out.message));
             return;
@@ -85,7 +90,7 @@ export function adminMaintenanceRouter(
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Hook "${hookName}" not found`));
             return;
         }
-        const out = await setHookActions(config, storage, hookName, []);
+        const out = await setHookBinding(config, storage, resolveIdentity(req.auth!, config.nodeId), hookName, { actions: [] });
         if (!out.ok) {
             res.status(out.code === 'INTERNAL_ERROR' ? 500 : 400).json(error(config.nodeId, out.code, out.message));
             return;
@@ -105,6 +110,7 @@ export function adminMaintenanceRouter(
             const organismId = typeof req.body?.organism_id === 'string' && req.body.organism_id.trim() ? req.body.organism_id.trim() : undefined;
             const { compactWorkspaceVersions } = await import('../../services/workspace/versions.js');
             const result = await compactWorkspaceVersions(storage, config, organismId ? { organismId } : undefined);
+            trail.node(req.auth!, 'maintenance', 'compact-versions', { organism: organismId ?? '(every organism)', pruned: result.pruned });
             res.json(success(config.nodeId, result));
         } catch (err) {
             res.status(500).json(error(config.nodeId, 'COMPACTION_FAILED', `Workspace version compaction failed: ${(err as Error).message}`));
@@ -140,6 +146,7 @@ export function adminMaintenanceRouter(
                     logger.warn('backfill-home-feed: one owner failed', { owner, error: String(err) });
                 }
             }
+            trail.node(req.auth!, 'maintenance', 'backfill-feed', { owner: one ?? '(every account)', written });
             res.json(success(config.nodeId, { owners: owners.length, written, failed }));
         } catch (err) {
             res.status(500).json(error(config.nodeId, 'BACKFILL_FAILED', `Home-feed backfill failed: ${(err as Error).message}`));
@@ -167,6 +174,7 @@ export function adminMaintenanceRouter(
         };
         await storage.setMaintenanceMode(state);
         if (maintenanceCache) maintenanceCache.set(state);
+        trail.node(req.auth!, 'maintenance', enabled ? 'on' : 'off', { message: state.message ?? '' });
         res.json(success(config.nodeId, state));
         emitChange('maintenance');
     });

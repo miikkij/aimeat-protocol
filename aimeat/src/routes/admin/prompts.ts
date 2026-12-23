@@ -13,6 +13,9 @@
  *   - versions + restore: append version records, prune to 50
  *
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A change, a reset and a restore store the principal that did it (an agent's own
+ *     address when an agent did it) and write the operator's usage line; reset-all, which deletes every
+ *     stored version, writes that line too (security review portion 45, F-ce81faa3cd).
  *   v1.2.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.1.0 — 2026-09-12 — Every row carries `source_kind` and `differs_from_default`, read from
  *     prompt-ownership.ts (the rule the seeder follows), because the page cannot work either out
@@ -30,9 +33,12 @@ import { PROMPT_SEEDS } from '../../services/prompt-defaults.js';
 import { seedSystemPrompts } from '../../services/prompts/seeder.js';
 import { promptSourceKind, promptDiffersFromDefault } from '../../services/prompts/ownership.js';
 import type { SystemPromptRecord } from '../../storage/interface.js';
+import { resolveIdentity } from '../../utils/gaii.js';
+import { operatorTrail } from './operator-trail.js';
 
 export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+  const trail = operatorTrail(config, storage);
 
   /**
    * The two facts the page cannot work out for itself, on every row it is handed.
@@ -57,7 +63,7 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
       return;
     }
     const now = new Date().toISOString();
-    const owner = req.auth!.owner;
+    const actor = resolveIdentity(req.auth!, config.nodeId);
     let resetCount = 0;
     // Two things this does besides replacing the text, and the page says both out loud before it
     // runs: a prompt the operator had switched off comes back on, and the language overrides go
@@ -73,14 +79,15 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
       await storage.upsertSystemPrompt({
         id: seed.id, group: seed.group, name: seed.name, description: seed.description,
         content: seed.content, active: true, variables: seed.variables, usedIn: seed.usedIn,
-        version: newVersion, updatedAt: now, updatedBy: owner,
+        version: newVersion, updatedAt: now, updatedBy: actor,
       });
       await storage.createSystemPromptVersion({
         promptId: seed.id, version: newVersion, content: seed.content,
-        changedBy: owner, changedAt: now, changeNote: `Reset group "${group}" to factory defaults`,
+        changedBy: actor, changedAt: now, changeNote: `Reset group "${group}" to factory defaults`,
       });
       resetCount++;
     }
+    trail.node(req.auth!, 'prompt', 'reset-group', { group, prompts: resetCount });
     const prompts = await storage.listSystemPrompts({ group });
     res.json(success(config.nodeId, {
       prompts: prompts.map(withOwnership), resetCount, group, switchedOn, localesDropped,
@@ -92,6 +99,8 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
     await storage.deleteAllSystemPrompts();
     await seedSystemPrompts(storage);
     const prompts = await storage.listSystemPrompts();
+    // The reset deletes every stored version, so this line is the one record of who did it (F-ce81faa3cd).
+    trail.node(req.auth!, 'prompt', 'reset-all', { prompts: prompts.length });
     res.json(success(config.nodeId, { prompts: prompts.map(withOwnership), resetCount: prompts.length }));
   });
 
@@ -147,7 +156,7 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
                            (locales !== undefined && stableStringify(locales) !== stableStringify(existing.locales));
 
     const now = new Date().toISOString();
-    const owner = req.auth!.owner;
+    const actor = resolveIdentity(req.auth!, config.nodeId);
     const newVersion = contentChanged ? existing.version + 1 : existing.version;
 
     const updated = await storage.upsertSystemPrompt({
@@ -157,7 +166,7 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
       ...(active !== undefined && { active }),
       version: newVersion,
       updatedAt: now,
-      updatedBy: owner,
+      updatedBy: actor,
     });
 
     if (contentChanged) {
@@ -166,12 +175,13 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
         version: newVersion,
         content: updated.content,
         locales: updated.locales,
-        changedBy: owner,
+        changedBy: actor,
         changedAt: now,
         changeNote: changeNote as string | undefined,
       });
       await storage.pruneSystemPromptVersions(id, 50);
     }
+    trail.node(req.auth!, 'prompt', 'edit', { prompt: id, version: newVersion, active: updated.active ? 'yes' : 'no' });
 
     res.json(success(config.nodeId, { prompt: withOwnership(updated) }));
   });
@@ -186,7 +196,7 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
     if (!seed) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No factory default for this prompt'));
 
     const now = new Date().toISOString();
-    const owner = req.auth!.owner;
+    const actor = resolveIdentity(req.auth!, config.nodeId);
     const newVersion = existing.version + 1;
 
     const updated = await storage.upsertSystemPrompt({
@@ -195,18 +205,19 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
       locales: undefined,
       version: newVersion,
       updatedAt: now,
-      updatedBy: owner,
+      updatedBy: actor,
     });
 
     await storage.createSystemPromptVersion({
       promptId: id,
       version: newVersion,
       content: seed.content,
-      changedBy: owner,
+      changedBy: actor,
       changedAt: now,
       changeNote: 'Reset to factory default',
     });
     await storage.pruneSystemPromptVersions(id, 50);
+    trail.node(req.auth!, 'prompt', 'reset', { prompt: id, version: newVersion });
 
     res.json(success(config.nodeId, { prompt: withOwnership(updated) }));
   });
@@ -239,7 +250,7 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
     if (!oldVersion) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Version not found'));
 
     const now = new Date().toISOString();
-    const owner = req.auth!.owner;
+    const actor = resolveIdentity(req.auth!, config.nodeId);
     const newVersion = existing.version + 1;
 
     const updated = await storage.upsertSystemPrompt({
@@ -248,7 +259,7 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
       locales: oldVersion.locales,
       version: newVersion,
       updatedAt: now,
-      updatedBy: owner,
+      updatedBy: actor,
     });
 
     await storage.createSystemPromptVersion({
@@ -256,11 +267,12 @@ export function adminPromptsRouter(config: AimeatConfig, storage: Storage): Rout
       version: newVersion,
       content: oldVersion.content,
       locales: oldVersion.locales,
-      changedBy: owner,
+      changedBy: actor,
       changedAt: now,
       changeNote: `Restored from version ${version}`,
     });
     await storage.pruneSystemPromptVersions(id, 50);
+    trail.node(req.auth!, 'prompt', 'restore', { prompt: id, version: newVersion, restored: version });
 
     res.json(success(config.nodeId, { prompt: withOwnership(updated) }));
   });

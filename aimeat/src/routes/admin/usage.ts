@@ -28,6 +28,9 @@
  *   import { adminUsageRouter } from './routes/admin/usage.js';
  *   app.use(adminUsageRouter(config, storage));
  * @version-history
+ *   v1.7.0 — 2026-12-23 — The audit row of /calls names the person behind ?actor=, a summary of one person
+ *     writes the same row, and the archive prune and the rollup rebuild write who ran them (security
+ *     review portion 45, F-1639105c76, F-6e1a27491e).
  *   v1.6.1 — 2026-12-07 — /calls ?app_id= takes `owner/name` without `.html` (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.6.0 — 2026-12-06 — GET /v1/admin/usage/calls takes ?days=, reads its rows through
  *     services/usage/calls-read.ts, and with surface=mcp-remote answers the gateway's view as
@@ -64,11 +67,13 @@ import { chatUsesSharedKey } from '../../services/goose/env.js';
 import { freeModelOf } from '../../services/ai/openrouter-region.js';
 import { nodeOpenRouterKey } from '../../services/ai/node-openrouter-key.js';
 import { logger } from '../../utils/logger.js';
+import { operatorTrail } from './operator-trail.js';
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+  const trail = operatorTrail(config, storage);
 
   // ── GET /v1/admin/usage/summary ── node-wide, or scoped to one owner.
   //
@@ -80,7 +85,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
     async (req: Request, res: Response) => {
       // The argument handling is services/usage/usage-summary.ts, which aimeat_admin_usage calls too.
       const q = (name: string) => typeof req.query[name] === 'string' ? req.query[name] as string : undefined;
-      const result = await readUsageSummary(storage, config.nodeId, {
+      const result = await readUsageSummary(storage, config.nodeId, resolveIdentity(req.auth!, config.nodeId), {
         report: q('report'), owner: q('owner'), from: q('from'), to: q('to'),
         grain: q('grain'), series: q('series'), limit: q('limit'),
       });
@@ -156,9 +161,11 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
       // The actor is the caller itself: the operator's GHII in person, or the operator's agent's GAII.
       const actorIdentity = resolveIdentity(req.auth!, config.nodeId);
       const operatorGhii = ownerGhiiOf(actorIdentity);
-      recordOperatorCallsRead(actorIdentity, { ...(ownerGhii ? { inspected: ownerGhii } : {}), returned: calls.length, from: filter.from, to: filter.to });
+      // Whose calls they are: the owner asked for, or the person behind the actor asked for (F-1639105c76).
+      const inspected = ownerGhii ?? (filter.actorGaii ? ownerGhiiOf(filter.actorGaii) : undefined);
+      recordOperatorCallsRead(actorIdentity, { ...(inspected ? { inspected } : {}), returned: calls.length, from: filter.from, to: filter.to });
       logger.info('admin-usage: operator read raw calls', {
-        operator: operatorGhii, inspected: ownerGhii ?? '(all owners)', returned: calls.length,
+        operator: operatorGhii, inspected: inspected ?? '(all owners)', returned: calls.length,
       });
 
       res.json(success(config.nodeId, {
@@ -331,7 +338,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
 
       const grain = req.body?.grain === 'hour' ? 'hour' : req.body?.grain === 'day' ? 'day' : undefined;
       const result = await rebuildUsageRollup(storage, { from, grain });
-      logger.info('admin-usage: rollup rebuilt', { from, grain: grain ?? 'all', cleared: result.cleared });
+      trail.node(req.auth!, 'usage', 'rollup-rebuild', { from, grain: grain ?? 'all', cleared: result.cleared });
       res.json(success(config.nodeId, {
         from, grain: grain ?? 'all',
         cleared_rows: result.cleared,
@@ -360,6 +367,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
       logger.warn('admin-usage: archive pruned by operator', {
         before, calls: deleted.usageCalls, events: deleted.usageEvents,
       });
+      trail.node(req.auth!, 'usage', 'archive-prune', { before, calls: deleted.usageCalls, events: deleted.usageEvents });
       res.json(success(config.nodeId, { before, deleted }));
     });
 

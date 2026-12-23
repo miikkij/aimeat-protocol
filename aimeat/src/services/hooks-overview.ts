@@ -22,7 +22,8 @@
  * @structure
  *   - buildHooksOverview(config, storage) — the page's one read
  *   - setHookActions(config, storage, hookName, actions) — bind, or clear with []
- *   - setHookBinding(config, storage, hookName, { actions, when_missing }) — the PUT and the tool
+ *   - setHookBinding(config, storage, actor, hookName, { actions, when_missing }) — the PUT, the
+ *     DELETE and the tool
  *   - settleStoredHookBindings(config, storage) — at start, once per node, every stored reference to
  *     the form a binding is stored in now
  *   - moveAccountNameHookBindings(config, storage) — at start, once per node, each `id#name` to the
@@ -34,6 +35,8 @@
  * @usage
  *   const overview = await buildHooksOverview(config, storage);
  * @version-history
+ *   v1.8.0 — 2026-12-23 — setHookBinding takes the principal that asked and writes the operator's usage
+ *     line for each change (security review portion 45, F-337154b7e4).
  *   v1.7.0 — 2026-11-19 — Each gate's row says whether a bound action is missing (`missing`) and what
  *     the gate then does (`when_missing`); the read lists the missing gates (feature audit 2.4).
  *   v1.6.0 — 2026-09-26 — followActionsToFullIdentity(): the move of `id#name` bindings, out of
@@ -72,6 +75,7 @@ import { HOOK_NAMES, hookKind, HOOK_TIMEOUT_MS, indexActionRefs, resolveHookRef,
 import { readHookRuns, recordHookRun, HOOK_RUNS_KEPT, type HookRun } from './hook-log.js';
 import { whenMissingOf, whenMissingRefusal, setHookWhenMissing } from './hooks/when-missing.js';
 import type { HookWhenMissing } from '../config-types.js';
+import { operatorActor, recordOperatorNodeAct } from './operator/access-audit.js';
 import { logger } from '../utils/logger.js';
 
 /** Which part of the node a moment belongs to. The page groups its rows by this. */
@@ -332,8 +336,26 @@ export type SetHookBindingOutcome =
  * The write behind PUT /v1/admin/hooks/:hookName and aimeat_admin_hook_set: the actions, the
  * setting for a missing action (`when_missing`), or both. Both are checked before either is written,
  * so a refused list leaves the setting as it was. Without `when_missing` this is setHookActions.
+ * `actor` is the exact principal that asked; a change writes one line in the operator's usage history.
  */
 export async function setHookBinding(
+  config: AimeatConfig, storage: Storage, actor: string, hookName: string, input: { actions?: unknown; when_missing?: unknown },
+): Promise<SetHookBindingOutcome> {
+  const out = await writeHookBinding(config, storage, hookName, input);
+  if (out.ok) {
+    recordOperatorNodeAct({
+      ...operatorActor(actor), area: 'hook', action: 'set',
+      meta: {
+        hook: out.hook,
+        ...(out.actions !== undefined ? { actions: out.actions.join(', ') } : {}),
+        ...(out.when_missing !== undefined ? { when_missing: out.when_missing } : {}),
+      },
+    });
+  }
+  return out;
+}
+
+async function writeHookBinding(
   config: AimeatConfig, storage: Storage, hookName: string, input: { actions?: unknown; when_missing?: unknown },
 ): Promise<SetHookBindingOutcome> {
   const wants = input.when_missing !== undefined;

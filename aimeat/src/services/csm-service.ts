@@ -34,6 +34,8 @@
  *   const compiled = await getCsmCompiled(storage, 'alice.sensor');  // { name, version, jsonSchema, hash }
  *   const out = await createCsmAs({ storage, config }, caller, { yaml });  // { ok, status, data } | refusal
  * @version-history
+ *   2026-12-23 — deleteCsmAs with asOperator writes the operator trail too: DELETE /v1/admin/csm/:name
+ *     removed another person's CSM with no line on their account feed (security review portion 45, F-326d00fd1e).
  *   2026-11-08 — The removal notice says incoming webhooks where it said receivers (secaudit2026nov08b round 15b).
  *   2026-11-08 — isRegisteringAccount and the read test moved unchanged to services/csm/readers.ts, so the
  *     schema-lock rule and the memory write's lock check ask the same test (secaudit2026nov08b round 15).
@@ -61,6 +63,7 @@ import { parseAudience, formatAudience, isOrganismMember } from './audience.js';
 import { isRegisteringAccount, csmMayReadAs, csmLockHiddenFrom } from './csm/readers.js';
 import { csmVisibilityDefault } from './content-defaults.js';
 import { operatorOverride } from './operator/override.js';
+import { operatorActor, recordOperatorAction } from './operator/access-audit.js';
 import { emitChange } from './event-bus.js';
 import { notify } from './notify.js';
 import { stableStringify } from '../utils/stable-json.js';
@@ -631,6 +634,13 @@ export async function deleteCsmAs(deps: CsmDeps, caller: CallerContext, name: st
   // The operator deleting another person's CSM writes the operator trail (secaudit 2026-10, C2).
   if (trail && !(await operatorOverride(deps.storage, deps.config, caller.auth, { ownerOf: record.registeredBy, area: 'csm', action: 'delete', subject: name }))) {
     return refuse(403, 'FORBIDDEN', 'You can only delete CSM services you registered');
+  }
+  // On the admin route the gate has answered already, so the same line is written without asking again
+  // (security review portion 45, F-326d00fd1e).
+  if (opts.asOperator) {
+    await recordOperatorAction(deps.storage, deps.config, {
+      ...operatorActor(caller.principal), ownerOf: `${record.registeredBy}@${deps.config.nodeId}`, area: 'csm', action: 'delete', subject: name,
+    });
   }
   await deps.storage.deleteSchema(record.jsonSchemaKey);
   await deps.storage.deleteCsm(name);

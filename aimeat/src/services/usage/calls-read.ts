@@ -10,9 +10,11 @@
  *
  *   The audit row of an operator's read of other people's calls is written here too
  *   (recordOperatorCallsRead), so the raw drill and the gateway view record the same thing.
- * @structure readUsageCalls · recordOperatorCallsRead
+ * @structure readUsageCalls · recordOperatorCallsRead · recordOperatorSummaryRead
  * @usage const rows = await readUsageCalls(storage, { ownerGhii, surface: 'mcp-remote', limit: 31 });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — recordOperatorSummaryRead(): the same row for one person's usage report
+ *     (security review portion 45, F-1639105c76).
  *   v1.0.0 — 2026-12-06 — Initial: the merge of stored and buffered rows that four readers each kept.
  */
 import type { Storage, UsageCallFilter, UsageCallRecord } from '../../storage/interface.js';
@@ -33,14 +35,25 @@ export async function readUsageCalls(storage: Storage, filter: UsageCallFilter):
  * person or the operator's agent), whose (`inspected`, or every account), how many rows came back.
  */
 export function recordOperatorCallsRead(actor: string, read: { inspected?: string; returned: number; from?: string; to?: string }): void {
+  const { inspected, ...meta } = read;
+  recordUsageRead(actor, 'usage.calls', inspected, meta);
+}
+
+/** The audit row of an operator reading one person's usage report: whose, which report, which days. */
+export function recordOperatorSummaryRead(actor: string, read: { inspected: string; report: string; from: string; to: string }): void {
+  const { inspected, ...meta } = read;
+  recordUsageRead(actor, 'usage.summary', inspected, meta);
+}
+
+function recordUsageRead(actor: string, coordinate: string, inspected: string | undefined, meta: Record<string, unknown>): void {
   recordUsageCall({
     ownerGhii: ownerGhiiOf(actor),
     actorGaii: actor,
     actorKind: 'operator',
     surface: 'operator',
-    coordinate: 'usage.calls',
-    counterpartyGhii: read.inspected ?? '',
+    coordinate,
+    counterpartyGhii: inspected ?? '',
     outcome: 'ok',
-    meta: { inspected: read.inspected ?? '(all owners)', returned: read.returned, from: read.from, to: read.to },
+    meta: { inspected: inspected ?? '(all owners)', ...meta },
   });
 }

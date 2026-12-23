@@ -9,6 +9,8 @@
  * @structure registerAdminCorsTools(mcp, storage, config, getAgentGaii, scopes) — two operator tools.
  * @usage registerAdminCorsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — aimeat_admin_cors_set names the agent that asked, so a change in another person's
+ *     account writes the operator trail (security review portion 45, F-326d00fd1e).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-05 — The input schemas are the catalog's: zodShapeFor(name) (secaudit 2026-10, M3).
@@ -51,7 +53,7 @@ export function registerAdminCorsTools(
     annotations: annotationsFor('aimeat_admin_cors_set') },
     async ({ who, origins }) => {
       if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
-      const r = await setCorsList(storage, config, who, origins);
+      const r = await setCorsList(storage, config, agentGaii, who, origins);
       return r.ok ? text(r) : refuse(`${r.code}: ${r.message}`);
     });
 }

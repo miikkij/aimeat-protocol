@@ -15,11 +15,13 @@
  * @structure
  *   - validateOrigins(value)                    -- pure: the one check both PUT doors apply
  *   - buildCorsOverview(config, storage)        -- the composed read the route and the tool serve
- *   - setCorsList(storage, config, who, origins) -- the write behind the two PUT routes and the tool
+ *   - setCorsList(storage, config, actor, who, origins) -- the write behind the two PUT routes and the tool
  * @usage
  *   const overview = await buildCorsOverview(config, storage);
- *   const r = await setCorsList(storage, config, 'alice@node', ['https://app.example']);
+ *   const r = await setCorsList(storage, config, resolveIdentity(req.auth!, config.nodeId), 'alice@node', ['https://app.example']);
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- setCorsList takes the principal that asked and writes the operator trail for
+ *     a list in another person's account (security review portion 45, F-326d00fd1e, F-17a1c8c3a9).
  *   v1.0.0 -- 2026-09-08 -- Initial: the CORS page in the poster face (design canvas "AIMEAT Admin
  *     CORS", direction A).
  */
@@ -27,6 +29,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { COOKIE_AUTHED_PATHS } from '../middleware/cors.js';
 import { emitChange } from '../services/event-bus.js';
+import { operatorActor, recordOperatorAction } from './operator/access-audit.js';
 
 /** The order the middleware asks the lists in; the first non-empty one is the whole answer. */
 export const CORS_PRECEDENCE = ['record', 'agent', 'person', 'default'] as const;
@@ -118,11 +121,16 @@ export type SetCorsResult =
  * Set or clear a list for a person or an agent. `who` is an agent's address (`name#owner@node`), a
  * person's (`owner@node`) or a bare owner name; the `#` is what tells an agent from a person.
  * The change event is the one each PUT route has always emitted, so the admin page re-reads.
+ * `actor` is the exact principal that asked: a change in another person's account writes the operator
+ * trail (services/operator/access-audit.ts).
  */
-export async function setCorsList(storage: Storage, config: AimeatConfig, who: string, rawOrigins: unknown): Promise<SetCorsResult> {
-  void config;
+export async function setCorsList(storage: Storage, config: AimeatConfig, actor: string, who: string, rawOrigins: unknown): Promise<SetCorsResult> {
   const checked = validateOrigins(rawOrigins);
   if (!checked.ok) return { ok: false, code: 'INVALID_INPUT', message: checked.message };
+  const trail = (subject: string) => recordOperatorAction(storage, config, {
+    ...operatorActor(actor), ownerOf: subject, area: 'cors', action: checked.origins === null ? 'clear' : 'set', subject,
+    data: { origins: (checked.origins ?? []).slice(0, 5).join(', ') },
+  });
   // `null` rather than `undefined` for "back to the default". Undefined is the absence of an
   // instruction, and the Postgres provider reads it as "leave this column alone"; SQLite rewrites the
   // whole row and reads it as cleared. The two admin doors passed undefined for as long as they
@@ -134,6 +142,7 @@ export async function setCorsList(storage: Storage, config: AimeatConfig, who: s
     if (!agent) return { ok: false, code: 'NOT_FOUND', message: `Agent not found: ${who}` };
     const updated = await storage.updateAgent(who, updates);
     if (!updated) return { ok: false, code: 'INTERNAL', message: 'This one is on us — the change could not be saved. It is already reported; try again in a moment.' };
+    await trail(updated.gaii);
     emitChange('config');
     return { ok: true, kind: 'agent', gaii: updated.gaii, allowed_origins: updated.allowedOrigins ?? null };
   }
@@ -142,6 +151,7 @@ export async function setCorsList(storage: Storage, config: AimeatConfig, who: s
   if (!record) return { ok: false, code: 'NOT_FOUND', message: `GHII not found: ${who}` };
   const updated = await storage.updateGHII(record.ghii, updates);
   if (!updated) return { ok: false, code: 'INTERNAL', message: 'This one is on us — the change could not be saved. It is already reported; try again in a moment.' };
+  await trail(updated.ghii);
   emitChange('features');
   return { ok: true, kind: 'person', ghii: updated.ghii, allowed_origins: updated.allowedOrigins ?? null };
 }
