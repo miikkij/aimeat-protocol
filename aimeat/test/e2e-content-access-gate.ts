@@ -22,6 +22,8 @@
  * @version-history
  *   2026-12-23 — The page that approves a backup computer and a data export's signed link join the open
  *     list, with a case that takes a computer from the approval to its downloaded file.
+ *   2026-12-23 — POST /v1/public/compliance-report-mail/stop joins the open list: the stop link of a mailed
+ *     compliance report (credential kind 'report-mail-stop'), which refuses a request without its token.
  *   2026-12-18 — The protected-resource documents of /mcp and of each /v2/mcp/<role> join the open list: RFC 9728
  *     discovery, public like the /v1/mcp one.
  *   2026-12-16 — The holder routes of a publication and the publisher's notice (federation phase E) join the open list:
@@ -182,6 +184,8 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/download/{}', 'PUT /v1/upload/{}', 'GET /v1/connections/media/{}/{}', 'GET /v1/outbound/unsubscribe', 'POST /v1/outbound/unsubscribe',
     'GET /v1/docsign/wallet', 'GET /v1/docsign/wallet/{}/document/{}', 'GET /v1/docsign/wallet/{}/request', 'POST /v1/docsign/wallet/response', 'POST /v1/docsign/wallet/{}/response', 'POST /',
     'POST /v1/commerce/webhooks/stripe/{}',
+    // The stop link of a mailed compliance report (its token), for a reader with no account.
+    'POST /v1/public/compliance-report-mail/stop',
     // A booking's mailed confirmation link (its token): the GET describes the booking, the POST confirms it.
     'GET /v1/public/bookings/confirm', 'POST /v1/public/bookings/confirm',
     // The public check of a signed record and of an agent mandate, read by their unguessable ids by a
