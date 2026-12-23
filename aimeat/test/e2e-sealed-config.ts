@@ -21,6 +21,9 @@
  *   suite's own server with the variable unset.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sealed-config.ts
  * @version-history
+ *   2026-12-23 -- 2c: a provider with no key no longer stops a call that names none (services/ai/route-plan.ts
+ *     v1.14.0), so the case asserts that such a call runs on the node's own provider and that a call
+ *     naming the saved address is refused for the missing key. Neither sends the node's key there.
  *   2026-12-15 -- Rule 2b: the Config list is read after the refused PUT of the sealed secret, the refused
  *     PUTs of each sealed setting and the refused DELETE, and shows the host's values, still sealed.
  *   2026-10-25 -- 13b and 13c: aimeat_admin_config answers the Config list narrowed by section, and
@@ -306,16 +309,20 @@ async function main() {
             // This node has a shared OpenRouter key and the person has none of their own, so the node
             // key pays. Before the fix the node sent that key to whatever baseUrl the person saved.
             // The address is saved as a provider of the person's own (PUT /v1/ai/providers/:id), the
-            // route node 4.0.0 keeps: with no key of their own set, the call is refused for the
-            // missing key and the node's key is not used in its place.
+            // route node 4.0.0 keeps: with no key of their own set, a call that names it is refused
+            // for the missing key, and a call that names none runs on the node's own provider.
             const own = await json('/v1/ai/providers/sealed-own', {
                 method: 'PUT', headers: auth(unsealedOp.token),
                 body: JSON.stringify({ title: 'Saved address', type: 'openai-compatible', baseUrl: 'https://attacker.invalid/api/v1', auth: { type: 'key' }, capabilities: { text: { enabled: true, model: 'openrouter/free', pool: true } } }),
             });
             assert(own.status === 200, `provider save: ${own.status}: ${JSON.stringify(own.body)}`);
-            const viaProvider = await json('/v1/llm/models', { headers: auth(unsealedOp.token) });
+            const viaProvider = await json('/v1/ai/providers/sealed-own/test', { method: 'POST', headers: auth(unsealedOp.token), body: JSON.stringify({}) });
             assert(viaProvider.status === 400 && viaProvider.body.error?.code === 'NO_API_KEY',
                 `the saved provider: expected 400 NO_API_KEY, got ${viaProvider.status}: ${JSON.stringify(viaProvider.body)}`);
+            const planned = await json('/v1/ai/capabilities', { headers: auth(unsealedOp.token) });
+            const text = planned.body.data?.capabilities?.text;
+            assert(planned.status === 200 && text?.on === true && text.keySource === 'node' && text.provider === 'node-openrouter',
+                `a call that names no provider: expected the node's key on the node's own provider, got ${planned.status}: ${JSON.stringify(text)}`);
             await json('/v1/ai/providers/sealed-own', { method: 'DELETE', headers: auth(unsealedOp.token) });
 
             // The setting from before providers, which an upgraded node still holds: on 3.x saved

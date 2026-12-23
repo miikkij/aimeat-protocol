@@ -296,7 +296,7 @@ try {
     const disputed = await reg('memdisp');
     const done = await json(`/v1/apps/${seller.name}/${APP}/members`, { method: 'POST', headers: auth(seller.token), body: JSON.stringify({ account: disputed.name, role: ROLE, days: 30 }) });
     assert(done.status === 201, `member ${done.status}: ${JSON.stringify(done.body?.error)}`);
-    await updateMemberRow(node.storage, `${seller.name}/${APP}`, disputed.ghii, cur => (cur ? { ...cur, paid: { via: 'stripe', until: cur.expiresAt!, renews: false, charges: [`pi_disp_${stamp}`] } } : UNCHANGED));
+    await updateMemberRow(node.storage, `${seller.name}/${APP}`, disputed.ghii, cur => (cur ? { ...cur, paid: { via: 'stripe', until: cur.expiresAt!, renews: false, charges: [`pi_disp_${stamp}`], at: new Date().toISOString() } } : UNCHANGED));
     assert((await coach(disputed.token)).status === 200, 'a member before the dispute');
     const dispute = (id: string, type: string, status: string) => stripeDelivery(seller.name, { id: `${id}_${stamp}`, type, data: { object: {
       id: `dp_${stamp}`, object: 'dispute', charge: `ch_disp_${stamp}`, payment_intent: `pi_disp_${stamp}`, amount: 490, currency: 'eur', status } } });

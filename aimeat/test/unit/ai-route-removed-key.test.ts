@@ -12,6 +12,7 @@
  *   this machine is never replaced by one outside it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-route-removed-key.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The node's key never goes to the address of the provider that has no key.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -56,7 +57,7 @@ async function withOwnKey(storage: Storage, gaii: string): Promise<void> {
   });
   await setOwnerProviderKey(storage, base, gaii, 'openrouter', 'sk-own-key-of-alice');
   // The provider answered its test, as far as the route is concerned: no call leaves this test.
-  await setRouting(storage, gaii, { rules: { onlyTested: false } }, [], { kind: 'owner' });
+  await setRouting(storage, gaii, { rules: { onlyTested: false } }, new Set<string>(), { kind: 'owner' });
 }
 
 const chat = { caller: 'chat' as const, appId: 'llm-proxy' };
@@ -128,6 +129,21 @@ describe('an owner removes only the key of their own provider', () => {
       capabilities: { text: { enabled: true, pool: true, model: 'claude-opus-4-1' } },
     });
     await expect(prepareAiCall(storage, base, gaii, { ...chat, provider: 'claude' })).rejects.toMatchObject({ code: 'NO_API_KEY' });
+  });
+
+  it('never sends the node\'s key to the address of the provider that has no key', async () => {
+    const { storage, gaii } = await owner();
+    const nodeAddress = (await prepareAiCall(storage, base, gaii, chat)).baseUrl;
+    await putOwnerAiProvider(storage, base, gaii, 'saved', {
+      title: 'Saved address', type: 'openai-compatible', baseUrl: 'https://saved.invalid/api/v1', auth: { type: 'key' },
+      capabilities: { text: { enabled: true, pool: true, model: MODEL } },
+    });
+    const plan = await prepareAiCall(storage, base, gaii, chat);
+    expect(plan.keyScope).toBe('node');
+    expect(plan.baseUrl).toBe(nodeAddress);
+    expect(plan.candidates.map(c => c.provider.id)).not.toContain('saved');
+    expect(plan.candidates.filter(c => c.target.baseUrl.includes('saved.invalid'))).toEqual([]);
+    await expect(prepareAiCall(storage, base, gaii, { ...chat, provider: 'saved' })).rejects.toMatchObject({ code: 'NO_API_KEY' });
   });
 
   it('never replaces a provider on this machine by one outside it', async () => {
