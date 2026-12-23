@@ -10,20 +10,24 @@
  *   whose answer came after a newer row was applied did the same the other way round.
  *
  *   A row this process saved itself counts as seen. Without that, a value another process saved again
- *   after it looked like the one already in use here, and was not applied.
+ *   after it looked like the one already in use here, and was not applied. The rows count as seen from the
+ *   read the start applied (config/overrides.ts), so what another process saves while this one starts is
+ *   taken at its first reload.
+ *
+ *   EVERY WRITER TAKES A TURN: applyConfigChanges, with its check of what an AI may change, resetConfigValue,
+ *   the hook rows (services/hooks/stored-row.ts, hooks-overview.ts) and the pass that encrypts a row
+ *   (at-rest-rows.ts). `aimeat config import` runs in a process of its own and has no reload.
  * @structure inRowTurn(config, fn) · noteStoredRow(config, path, raw) · seenRows(config)
  * @usage await inRowTurn(config, async () => { await storeConfigValue(storage, config, path, raw); take(); });
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, C4).
  */
-import type { AimeatConfig } from '../../config-types.js';
-
 interface RowState { last: Promise<unknown>; seen: Map<string, string> }
 
 // process-local: what this process's own running config took from the stored rows; each process has its own.
-const states = new WeakMap<AimeatConfig, RowState>();
+const states = new WeakMap<object, RowState>();
 
-function stateOf(config: AimeatConfig): RowState {
+function stateOf(config: object): RowState {
   let state = states.get(config);
   if (!state) states.set(config, state = { last: Promise.resolve(), seen: new Map() });
   return state;
@@ -33,7 +37,7 @@ function stateOf(config: AimeatConfig): RowState {
  * Run `fn` after every earlier save and reload of this process's settings, and before every later one.
  * `fn` must not call inRowTurn itself: it would wait for its own end.
  */
-export function inRowTurn<T>(config: AimeatConfig, fn: () => Promise<T>): Promise<T> {
+export function inRowTurn<T>(config: object, fn: () => Promise<T>): Promise<T> {
   const state = stateOf(config);
   const run = state.last.then(fn);
   // The next one starts whether or not this one failed; its own caller gets the failure.
@@ -41,14 +45,14 @@ export function inRowTurn<T>(config: AimeatConfig, fn: () => Promise<T>): Promis
   return run;
 }
 
-/** The stored text of `path` as this process has just saved it, or null for a row it removed. */
-export function noteStoredRow(config: AimeatConfig, path: string, raw: string | null): void {
+/** The stored text of `path` as this process has just saved it or read it at its start, or null for a row it removed. */
+export function noteStoredRow(config: object, path: string, raw: string | null): void {
   const { seen } = stateOf(config);
   if (raw === null) seen.delete(path);
   else seen.set(path, raw);
 }
 
 /** The rows, as stored text, that this process has read or saved last. */
-export function seenRows(config: AimeatConfig): Map<string, string> {
+export function seenRows(config: object): Map<string, string> {
   return stateOf(config).seen;
 }

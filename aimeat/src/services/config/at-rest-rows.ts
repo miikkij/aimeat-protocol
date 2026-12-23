@@ -10,11 +10,14 @@
  * @structure ConfigRowStore · sealSettingForStorage · sealPlaintextConfigSecrets
  * @usage await storage.setConfigValue(path, sealSettingForStorage(path, serializeConfigValue(value), config));
  * @version-history
+ *   2026-12-23 — The pass takes its turn among the saves of the process, so it does not write back the
+ *     value a save has just replaced (security review portion 50, C4).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09, S4b).
  */
 import { ALL_CONFIG_MAP } from './schema.js';
 import { isSecretField } from './sealing.js';
 import { sealSettingValue, openStoredSetting, SEALED_SETTING_PREFIX, type AtRestKeyConfig } from './at-rest.js';
+import { inRowTurn, noteStoredRow } from './stored-rows.js';
 import { logger } from '../../utils/logger.js';
 
 /** The part of storage the boot step reads and writes. */
@@ -55,14 +58,17 @@ export async function sealPlaintextConfigSecrets(storage: ConfigRowStore, config
   let sealed = 0;
   try {
     if (!storage.supportsConfigPersistence()) return { sealed };
-    for (const [path, raw] of Object.entries(await storage.getAllConfigValues())) {
-      if (!isSecretPath(path) || raw === '' || raw.startsWith(SEALED_SETTING_PREFIX)) continue;
-      const next = sealSettingValue(path, raw, config);
-      if (next === null) return { sealed };
-      if (openStoredSetting(path, next, config) !== raw) continue;
-      await storage.setConfigValue(path, next);
-      sealed++;
-    }
+    await inRowTurn(config, async () => {
+      for (const [path, raw] of Object.entries(await storage.getAllConfigValues())) {
+        if (!isSecretPath(path) || raw === '' || raw.startsWith(SEALED_SETTING_PREFIX)) continue;
+        const next = sealSettingValue(path, raw, config);
+        if (next === null) return;
+        if (openStoredSetting(path, next, config) !== raw) continue;
+        await storage.setConfigValue(path, next);
+        noteStoredRow(config, path, next);
+        sealed++;
+      }
+    });
   } catch (err) {
     logger.error('config: the start-up pass over stored secret settings failed; nothing else changed', { error: String(err) });
   }

@@ -35,6 +35,8 @@
  * @usage
  *   const overview = await buildHooksOverview(config, storage);
  * @version-history
+ *   2026-12-23 — The two moves of stored bindings read and write them in one turn among the saves and
+ *     reloads of the process (services/config/stored-rows.ts; security review portion 50, C4).
  *   2026-12-23 — setHookActions writes through storeHookRow, and a cleared event is cleared on the node's
  *     other processes too (security review portion 50, C4).
  *   v1.8.1 — 2026-12-23 — A binding is stored before the running node takes it, and a change that stops after
@@ -78,7 +80,8 @@ import type { ActionRecord } from '../storage/types/commerce.js';
 import { HOOK_NAMES, hookKind, HOOK_TIMEOUT_MS, indexActionRefs, resolveHookRef, qualifiedRef, isBareRef, type HookKind } from './hooks.js';
 import { readHookRuns, recordHookRun, HOOK_RUNS_KEPT, type HookRun } from './hook-log.js';
 import { whenMissingOf, whenMissingRefusal, setHookWhenMissing } from './hooks/when-missing.js';
-import { storeHookRow } from './hooks/stored-row.js';
+import { storeHookRow, writeHookRow } from './hooks/stored-row.js';
+import { inRowTurn } from './config/stored-rows.js';
 import type { HookWhenMissing } from '../config-types.js';
 import { operatorActor, recordOperatorNodeAct } from './operator/access-audit.js';
 import { logger } from '../utils/logger.js';
@@ -440,28 +443,29 @@ export async function settleStoredHookBindings(config: AimeatConfig, storage: St
 
   let saved = true;
   for (const name of HOOK_NAMES) {
-    const refs = config.extensionHooks[name] ?? [];
-    if (!refs.some(isBareRef)) continue;
-    const next: string[] = [];
-    for (const ref of refs) {
-      if (!isBareRef(ref) || ambiguous.has(ref)) { next.push(ref); continue; }
-      const found = byRef.get(ref);
-      if (found) {
-        next.push(qualifiedRef(found));
-        settled.pinned.push({ hook: name, from: ref, to: qualifiedRef(found) });
-      } else {
-        settled.removed.push({ hook: name, ref });
+    await inRowTurn(config, async () => {
+      const refs = config.extensionHooks[name] ?? [];
+      if (!refs.some(isBareRef)) return;
+      const next: string[] = [];
+      for (const ref of refs) {
+        if (!isBareRef(ref) || ambiguous.has(ref)) { next.push(ref); continue; }
+        const found = byRef.get(ref);
+        if (found) {
+          next.push(qualifiedRef(found));
+          settled.pinned.push({ hook: name, from: ref, to: qualifiedRef(found) });
+        } else {
+          settled.removed.push({ hook: name, ref });
+        }
       }
-    }
-    if (next.length === refs.length && next.every((ref, i) => ref === refs[i])) continue;
-    config.extensionHooks[name] = next;
-    try {
-      if (next.length === 0) await storage.deleteConfigValue(`hooks.${name}`);
-      else await storage.setConfigValue(`hooks.${name}`, JSON.stringify(next));
-    } catch (err) {
-      saved = false;
-      logger.error(`hooks-overview: the settled binding of ${name} could not be saved. It applies until the node stops, and the next start settles it again.`, { error: String(err) });
-    }
+      if (next.length === refs.length && next.every((ref, i) => ref === refs[i])) return;
+      config.extensionHooks[name] = next;
+      try {
+        await writeHookRow(config, storage, `hooks.${name}`, next.length === 0 ? null : JSON.stringify(next));
+      } catch (err) {
+        saved = false;
+        logger.error(`hooks-overview: the settled binding of ${name} could not be saved. It applies until the node stops, and the next start settles it again.`, { error: String(err) });
+      }
+    });
   }
 
   for (const { hook, from, to } of settled.pinned) {
@@ -539,30 +543,32 @@ export async function followActionsToFullIdentity(
   const left: MovedHookBindings['left'] = [];
   let saved = true;
   for (const hook of HOOK_NAMES) {
-    const refs = config.extensionHooks[hook] ?? [];
-    let changed = false;
-    const next = refs.map((ref) => {
-      const parsed = accountNameRef(ref);
-      if (!parsed || !ghiiOf.has(parsed.name)) return ref;
-      const ghii = ghiiOf.get(parsed.name);
-      const to = ghii ? `${parsed.id}#${ghii}` : null;
-      const found = to ? byRef.get(to) : undefined;
-      if (to && found && qualifiedRef(found) === to) {
-        moved.push({ hook, from: ref, to });
-        changed = true;
-        return to;
+    await inRowTurn(config, async () => {
+      const refs = config.extensionHooks[hook] ?? [];
+      let changed = false;
+      const next = refs.map((ref) => {
+        const parsed = accountNameRef(ref);
+        if (!parsed || !ghiiOf.has(parsed.name)) return ref;
+        const ghii = ghiiOf.get(parsed.name);
+        const to = ghii ? `${parsed.id}#${ghii}` : null;
+        const found = to ? byRef.get(to) : undefined;
+        if (to && found && qualifiedRef(found) === to) {
+          moved.push({ hook, from: ref, to });
+          changed = true;
+          return to;
+        }
+        left.push({ hook, ref });
+        return ref;
+      });
+      if (!changed) return;
+      config.extensionHooks[hook] = next;
+      try {
+        await writeHookRow(config, storage, `hooks.${hook}`, JSON.stringify(next));
+      } catch (err) {
+        saved = false;
+        logger.error(`hooks-overview: the moved binding of ${hook} could not be saved. It applies until the node stops.`, { error: String(err) });
       }
-      left.push({ hook, ref });
-      return ref;
     });
-    if (!changed) continue;
-    config.extensionHooks[hook] = next;
-    try {
-      await storage.setConfigValue(`hooks.${hook}`, JSON.stringify(next));
-    } catch (err) {
-      saved = false;
-      logger.error(`hooks-overview: the moved binding of ${hook} could not be saved. It applies until the node stops.`, { error: String(err) });
-    }
   }
   for (const { hook, from, to } of moved) {
     logger.info(`hooks-overview: "${from}" on ${hook} is stored as ${to}, where its action is published now`);

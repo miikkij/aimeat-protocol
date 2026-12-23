@@ -8,8 +8,8 @@
  *   itself, so a setting such as turning registration off held on one process until the others
  *   restarted (codebase analysis 2026-11-03, HA 2b).
  *
- *   ONLY WHAT CHANGED. The reload compares the stored rows with the rows it saw last (primed when the
- *   relay starts) and applies the rows that are new or different, the way the saving process applied
+ *   ONLY WHAT CHANGED. The reload compares the stored rows with the rows it saw last (from the
+ *   read the start applied; stored-rows.ts) and applies the rows that are new or different, the way the saving process applied
  *   them: the same checks as at boot (an immutable, sealed, unknown or invalid row is not applied), a
  *   row that takes effect at a restart is not written to the running config, and the extension hook
  *   rows (`hooks.<name>`) are bound as at boot. A setting's row that was removed changes nothing here, as
@@ -18,7 +18,7 @@
  *   it. A value this process holds for
  *   another reason (a Consul watch) is left as it is unless the stored row for it changed.
  * @structure createStoredConfigReload(config, storage) → { prime, reload }
- * @usage const cfg = createStoredConfigReload(config, storage); await cfg.prime(); … await cfg.reload();
+ * @usage const cfg = createStoredConfigReload(config, storage); … await cfg.reload();
  * @version-history
  *   v1.2.0 — 2026-12-23 — A hook binding cleared on one process is cleared on the others: they went on
  *     calling the action, and refusing by its answer, until a restart (security review portion 50, C4).

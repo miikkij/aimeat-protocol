@@ -169,7 +169,7 @@ export function adminConfigRouter(
             res.status(credential.status).json(error(config.nodeId, credential.code, credential.message));
             return;
         }
-        const reset = await resetConfigValue({ storage, caller: req.auth! }, path);
+        const reset = await resetConfigValue({ config, storage, caller: req.auth! }, path);
         if (!reset.ok) {
             res.status(reset.status).json(error(config.nodeId, reset.code, reset.message, undefined, reset.details));
             return;

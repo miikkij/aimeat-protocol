@@ -17,6 +17,8 @@
  *   With several processes per node (node.processes = multiple) each registry also has a stored mark
  *   that a timer compares, so a lost event is made good within REGISTRY_RESYNC_MS.
  * @version-history
+ *   2026-12-23 — The settings are not marked as read here: the rows the start applied are the ones in use
+ *     (config/overrides.ts), and one saved since then is applied at the first reload (security review portion 50, C4).
  *   v1.2.0 — 2026-12-23 — The AI model catalogue: only the process that refreshed it used the new prices
  *     until the others restarted (security review portion 38, F-13df928844).
  *   v1.1.0 — 2026-11-08 — Several processes: registry marks and the resync timer (secaudit2026nov08 round 14).
@@ -62,7 +64,6 @@ export async function startNodeBusRelay(deps: BusRelayDeps): Promise<void> {
   if (!storage.busWire) return;
   try {
     const settings = createStoredConfigReload(config, storage);
-    await settings.prime();
     const reloads = registryReloads(deps, () => settings.reload());
     // Several processes per node: the registries also carry stored marks a timer compares, so a lost
     // event cannot keep a removed peer or a closed opening in force (services/bus-relay.ts).

@@ -14,6 +14,8 @@
  * @usage
  *   import { applyConfigOverrides } from '../config.js';   // re-exported
  * @version-history
+ *   2026-12-23 — The rows read here count as seen (services/config/stored-rows.ts), so a row another
+ *     process saves later in this start is applied (security review portion 50, C4).
  *   2026-10-25 — The running log level follows node.log_level after the stored values are applied.
  *   v1.2.0 — 2026-10-11 — The copy of the rate-limit settings into the limiter tiers moved to
  *     services/config-rate-limit-sync.ts, which the live write paths call too.
@@ -32,6 +34,7 @@ import { MUTABLE_CONFIG_MAP, parseConfigValue, isImmutable, writeConfigField } f
 import { syncRateLimitTiers } from '../services/config/rate-limit-sync.js';
 import { isSealed } from '../services/config/sealing.js';
 import { openStoredSetting } from '../services/config/at-rest.js';
+import { noteStoredRow } from '../services/config/stored-rows.js';
 import type { ConfigProvenance } from '../services/config/provenance.js';
 import type { Storage } from '../storage/interface.js';
 import { logger, setLogLevel } from '../utils/logger.js';
@@ -56,6 +59,7 @@ export async function applyConfigOverrides(
   const sealed: string[] = [];
 
   for (const [dotPath, rawValue] of Object.entries(dbValues)) {
+    noteStoredRow(config, dotPath, rawValue);
     if (isImmutable(dotPath)) {
       skipped.push(dotPath);
       continue;
