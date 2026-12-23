@@ -4,48 +4,41 @@
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
  *   2026-12-20: a focused service choice also shows a ring, not only the coral line.
  *   2026-12-20: the danger word is in --accent-text, which reads at 5.1:1.
+ *   2026-12-23: the Selkeä theme (house.css v2.0.0).
  */
 /* This page's own layout. The faces, the tokens and the shapes are in house.css. */
 .state-line { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; font-size: 1.05rem; }
 .service { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-.service .name { font-weight: var(--font-poster-strong-weight); flex: 0 0 8rem; }
+.service .name { font-weight: 700; flex: 0 0 8rem; }
 .service .where { font-family: var(--font-mono); font-size: .8rem; color: var(--text-dim); flex: 1; min-width: 10rem; }
-.service select {
-  background: transparent; color: var(--text); border: 0; border-bottom: 3px solid var(--text);
-  border-radius: 0; font-family: var(--font-mono); font-size: .85rem; padding: .2rem 0; max-width: 16rem;
-}
-.service select:focus { outline: none; border-color: var(--accent); }
-/* The focus is also a ring, not only a colour (WCAG 1.4.1 and 2.4.7). */
-.service select:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.service select option { background: var(--card-bg); color: var(--text); }
-.danger { color: var(--accent-text); border-bottom-color: var(--accent); }
+.service select { max-width: 16rem; font-size: .9rem; }
+.poster-aside.danger { border-left-color: var(--accent); }
+.poster-action.danger { border-color: var(--accent); color: var(--accent); }
+.poster-action.danger:hover { background: var(--accent); color: var(--card-bg); }
 .acts .spacer { flex: 1; }
-.checks { display: flex; gap: 1.4rem; flex-wrap: wrap; font-size: .85rem; color: var(--text-dim); }
-.checks input { accent-color: var(--accent); margin-right: .35rem; }
+.checks { display: flex; gap: 1.4rem; flex-wrap: wrap; font-size: .9rem; }
+.checks label { display: inline-flex; align-items: center; gap: .45rem; }
 .log {
-  border: 2px solid var(--text); background: var(--card-bg); padding: .8rem 1rem; margin-top: 1rem;
+  border: 1.5px solid var(--text); border-radius: var(--corner); background: var(--bg-surface); padding: .8rem 1rem; margin-top: 1rem;
   font-family: var(--font-mono); font-size: .75rem; line-height: 1.5;
   white-space: pre-wrap; word-break: break-all; max-height: 26rem; overflow: auto;
 }
 .toast {
   position: fixed; right: 1.2rem; bottom: 1.2rem; max-width: 26rem; z-index: 10;
-  border: 2px solid var(--text); background: var(--card-bg); color: var(--text);
-  box-shadow: 4px 4px 0 var(--sun); padding: .8rem 1rem; font-size: .9rem;
+  border: 1.5px solid var(--text); border-left: 6px solid var(--sun); border-radius: var(--corner);
+  background: var(--card-bg); color: var(--text); padding: .8rem 1rem; font-size: .95rem;
 }
-.toast.error { border-color: var(--accent); box-shadow: 4px 4px 0 var(--accent); }
+.toast.error { border-left-color: var(--accent); }
 dialog {
-  color: var(--text); background: var(--card-bg); border: 2px solid var(--text);
+  color: var(--text); background: var(--card-bg); border: 1.5px solid var(--text); border-radius: var(--corner);
   width: min(38rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
   overflow: auto; margin: auto; padding: 1.5rem; box-sizing: border-box;
 }
 dialog::backdrop { background: var(--bg); opacity: .8; }
-dialog .poster-action { max-width: 100%; white-space: normal; text-align: left; }
 #restoreSummary, #backupResult, #lastBackup, #stateError { overflow-wrap: anywhere; white-space: pre-wrap; }
 #backupPasswordFile { overflow-wrap: anywhere; }
 .service > * { min-width: 0; }
-.service select { min-height: 2.5rem; max-width: 100%; }
+.service select { max-width: 100%; }
 @media (max-width: 600px) {
-  /* The Spanish restore button is wider than a narrow window. */
-  .poster-action { white-space: normal; text-align: left; }
   .toast { left: 1rem; right: 1rem; max-width: none; }
 }

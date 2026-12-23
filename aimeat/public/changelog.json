@@ -4,6 +4,27 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-the-desktop-app-explains-itself-and-has-a-new-look",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "The desktop app explains itself and has a new, clearer look",
+        "fi": "Työpöytäsovellus neuvoo käyttäjää, ja sen ulkoasu on selkeämpi"
+      },
+      "body": {
+        "en": "From version 0.9.1, the desktop app opens with what you can use it for: work privately on your own computer, keep a copy of your online AIMEAT, and join other AIMEATs. A guide with figures and a word list explains the rest, and a question mark beside a setting tells what the setting does. The new Status page shows what works on your computer right now. The app also tells how each AI program connects to an AIMEAT on your own computer, and which ones cannot. The buttons and pages look the same as on aimeat.io.",
+        "fi": "Versiosta 0.9.1 alkaen työpöytäsovellus kertoo heti, mihin sitä käytetään: voit tehdä töitä yksityisesti omalla koneella, pitää kopion verkossa olevasta AIMEATistasi ja liittyä muihin AIMEATeihin. Oppaassa on kaavioita ja sanasto, ja asetuksen vieressä oleva kysymysmerkki kertoo, mitä asetus tekee. Uusi Tila-sivu näyttää, mikä koneellasi toimii juuri nyt. Sovellus neuvoo myös, miten kukin tekoälyohjelma yhdistetään oman koneen AIMEATiin ja mitkä eivät siihen pysty. Painikkeet ja sivut näyttävät samalta kuin aimeat.io:ssa."
+      },
+      "summary": {
+        "en": "The desktop app now explains what it is for and how to connect your AI, in a clearer look.",
+        "fi": "Työpöytäsovellus kertoo nyt, mihin sitä käytetään ja miten yhdistät tekoälysi. Ulkoasu on selkeämpi."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-search-a-data-product-and-let-it-collect-a-history",
       "highlight": false,
       "audience": [

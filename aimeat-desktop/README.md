@@ -264,7 +264,7 @@ the app-data folder. To iterate on the **server** itself, run it the normal way 
 | [src/nav.js](src/nav.js) | The menu in the header of every page, and links that open in the browser |
 | [src/guide.html](src/guide.html) | The guide; [src/help.js](src/help.js) draws it, the start of the front page and the question marks from [src/help-strings.js](src/help-strings.js) |
 | [src/img/pallerot.webp](src/img/pallerot.webp) | The picture of the AIMEAT figures, © Jouni Miikki. AI made it, and the page says so |
-| [src/house.css](src/house.css) | The house poster face the pages share: faces, tokens and shapes, as literal values |
+| [src/house.css](src/house.css) | The look the pages share, the AIMEAT theme Selkeä: faces, colours and shapes, as literal values that `test/look.test.cjs` compares with the theme |
 | [src/fonts/](src/fonts/) | The three design-language faces, self-hosted (SIL OFL, see `fonts/LICENSE.md`); nothing here fetches a font |
 | [src-tauri/src/main.rs](src-tauri/src/main.rs) | Tauri entry point + command registration |
 | [src-tauri/src/connectors.rs](src-tauri/src/connectors.rs) | Detect the AI tools on this machine; attach and detach by editing their config files |
