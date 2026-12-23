@@ -4376,9 +4376,10 @@
     },
     "src/services/usage-watch/findings-store.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 3,
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the watch's day records of findings and its corrections count (security.watch.*) under the node's security account. No person's content: a finding holds rule names, codes, counts, actors and networks."
+      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the watch's day records of findings and its corrections count (security.watch.*) under the node's security account. No person's content: a finding holds rule names, codes, counts, actors and networks. 2026-12-23 (security review portion 49): listMemory reads every day record under the same account, to take an erased person's name out of the findings."
     },
     "src/services/usage-watch/steps-store.ts": {
       "reads": {

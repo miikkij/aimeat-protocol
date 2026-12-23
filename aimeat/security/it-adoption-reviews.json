@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/setup-code.ts",
@@ -13,19 +13,19 @@
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:aea2ab3bf4ff98c674b6da00"
+      "digest": "sha256:43737fff8195d1ce2dc9b753"
     },
     "01-overview.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-24",
       "watches": [
         ".github/SECURITY.md",
         "docs/coding-guidelines/environment-configs.md",
         "LICENSE"
       ],
-      "digest": "sha256:f07cc4599bafa8602b39d9b0"
+      "digest": "sha256:34e8bb53ea25c94e7f1b96da"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/storage/storage-factory.ts",
@@ -59,18 +59,18 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:4aa4d0fc53b09f94aa1ded79"
+      "digest": "sha256:acbcce3c725f7d0fa0c55418"
     },
     "03-shared-responsibility.md": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/auth/node-keys.ts"
       ],
-      "digest": "sha256:4938e8cee29f26c7cd610eb6"
+      "digest": "sha256:109edade862daf4ed856d2c0"
     },
     "04-identity-access.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/routes/federation-peer/network.ts",
         "aimeat/src/services/federation/network/roles-organism.ts",
@@ -117,10 +117,10 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:5cc84457f86d2ac97cbddcc5"
+      "digest": "sha256:0528f368c753a78cb0263d3e"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -142,10 +142,10 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:723855807bdb806bae286a2c"
+      "digest": "sha256:a487e4024fe54ef39da6113f"
     },
     "06-ai-and-models.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/ai/adapters",
         "aimeat/src/services/ai/types.ts",
@@ -158,7 +158,7 @@
       "digest": "sha256:d1aa44d00b8644552f2e218f"
     },
     "07-security.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -172,10 +172,10 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:651d41d8b45f8a574f4dd78f"
+      "digest": "sha256:e326177d23b0fd8477355f2c"
     },
     "08-threat-model.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "docs/security/threat-model.md",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -189,17 +189,17 @@
       "digest": "sha256:aa6e015a28c1d005159d822b"
     },
     "09-hardening-guide.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/utils/env-validator.ts",
         "aimeat/src/config/runtime.ts",
         "aimeat/src/services/sign-in-policy.ts"
       ],
-      "digest": "sha256:20050543ee6095b3b58e5427"
+      "digest": "sha256:032c8b76c5880248f98a06c3"
     },
     "10-logging-monitoring.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/utils/logger.ts",
         "aimeat/docs/observability-guide.md",
@@ -208,10 +208,10 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:204d71e45948e3e4163b25c7"
+      "digest": "sha256:3db7d249646b436f037c30f7"
     },
     "11-backup-recovery.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "docs/operations/backup-and-restore.md",
         "aimeat/src/auth/node-keys.ts",
@@ -220,10 +220,10 @@
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
         "aimeat/src/server-bootstrap/bus-relay-start.ts"
       ],
-      "digest": "sha256:d2613c2e6cd3cb610c7dd2f7"
+      "digest": "sha256:656f51ebfdb7ca75a8193262"
     },
     "12-updates-releases.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
@@ -231,7 +231,7 @@
       "digest": "sha256:1124bd39135d318239b33c78"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat-desktop/src-tauri/src/claude_desktop.rs",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -277,7 +277,7 @@
       "digest": "sha256:3a0380eb553b63ff2a1bc211"
     },
     "16-known-limitations.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "docs/known_gaps.md",
         "docs/security/threat-model.md",
@@ -292,10 +292,10 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:ab35cd1a3a23224a6ea83088"
+      "digest": "sha256:fb5cdb5634170f4a81889ef2"
     },
     "17-exit-plan.md": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "docs/data-ownership.md",
         "LICENSE",
@@ -303,7 +303,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:a8cd6841b96ff075db7aba93"
+      "digest": "sha256:4301acb08022578181a59244"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-24",
@@ -336,7 +336,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:baa080f90a3674f8b56f5a37"
+      "digest": "sha256:bf9839205f41caa5f622faf6"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -354,12 +354,12 @@
       "digest": "sha256:9ca2a39b3dc17dc4b0e4829a"
     },
     "templates/approval-checklist.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/node/update-check.ts"
       ],
-      "digest": "sha256:7071b876f7582b1e4ac03998"
+      "digest": "sha256:0434770fa0edce7824ee6dfa"
     },
     "templates/organization-profile.md": {
       "reviewedOn": "2026-12-03",
@@ -376,12 +376,12 @@
       "digest": "sha256:8a59b3283df6565af1cdf99c"
     },
     "templates/regulated-sector-addendum.md": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/services/docsign/statement.ts",
         "aimeat/src/services/agent/lifecycle-events.ts"
       ],
-      "digest": "sha256:b0548eda7d24302332df9130"
+      "digest": "sha256:8b8c219f8d841e4142b70c8f"
     },
     "templates/risk-assessment.md": {
       "reviewedOn": "2026-11-19",
@@ -408,16 +408,16 @@
     "00-go-live-checklist.md": {
       "aimeat/src/routes/setup.ts": "7e8314c41e995aa3",
       "aimeat/src/services/setup-code.ts": "de47ba6b1c42fdb5",
-      "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
+      "aimeat/src/config/types-account-security.ts": "aad7f5de8dba4242",
       "aimeat/src/services/config/schema-email.ts": "d49082cc9249e530",
       "aimeat/src/services/config/schema-seo.ts": "aacb857884b0a833",
-      "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
-      "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
+      "aimeat/src/config/posture.ts": "4376b600f7f09f67",
+      "aimeat/src/services/sign-in-policy.ts": "03ad2e098c02a923",
       "aimeat/src/routes/admin/setup-register.ts": "a2f1fcbef2e7a3bf"
     },
     "01-overview.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
+      "docs/coding-guidelines/environment-configs.md": "3eab6a5ef23ee375",
       "LICENSE": "125eb0733ed6fbb1"
     },
     "02-architecture.md": {
@@ -442,7 +442,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "e76ef800bd1a6e96",
+      "aimeat/src/services/job-seeding.ts": "90c917f059782070",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
       "aimeat/src/services/agent/identities.ts": "702614730fc0548a",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
@@ -454,7 +454,7 @@
       "aimeat/src/services/federation/network/relay-attachments.ts": "1611199b191573f9"
     },
     "03-shared-responsibility.md": {
-      "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
+      "aimeat/src/config/posture.ts": "4376b600f7f09f67",
       "aimeat/src/auth/node-keys.ts": "650862c4bb4123ea"
     },
     "04-identity-access.md": {
@@ -466,9 +466,9 @@
       "aimeat/src/services/oidc-providers.ts": "edeb36484413fd7c",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
       "aimeat/src/routes/saml-login.ts": "782d7589c7fd33a4",
-      "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
+      "aimeat/src/config/types-account-security.ts": "aad7f5de8dba4242",
       "aimeat/src/routes/setup.ts": "7e8314c41e995aa3",
-      "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
+      "aimeat/src/services/sign-in-policy.ts": "03ad2e098c02a923",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
       "aimeat/src/services/place-agent-scopes.ts": "bd36d2e5df149756",
@@ -477,19 +477,19 @@
       "aimeat/src/services/receivers/policy.ts": "be9c20d1ec9ab8bb",
       "aimeat/src/services/organism/write-role.ts": "87a0aac5bc45be78",
       "aimeat/src/config/operator-services.ts": "0d9cd58939fa1a15",
-      "aimeat/src/services/operator-services/eligibility.ts": "c4b7c0cbbd53f8e1",
-      "aimeat/src/services/operator-services/person-switch.ts": "97e549e9fd995443",
-      "aimeat/src/services/operator-services/sweep.ts": "a9b502bfd436d6d4",
+      "aimeat/src/services/operator-services/eligibility.ts": "2efc378a5239a2d5",
+      "aimeat/src/services/operator-services/person-switch.ts": "baa2e5fb1b863d53",
+      "aimeat/src/services/operator-services/sweep.ts": "fd986c81b572a304",
       "aimeat/src/services/agent/credential-cut.ts": "df33685084497d69",
       "aimeat/src/routes/agents-v2/card.ts": "87f843ca22eddc94",
       "aimeat/src/services/operator-services/write-fence.ts": "72d8330cf4d6c0f9",
-      "aimeat/src/services/operator-services/listing.ts": "033af10196721372",
+      "aimeat/src/services/operator-services/listing.ts": "8963f9c5c5742ec6",
       "aimeat/src/services/operator-services/required.ts": "7b1b11c5ebc18961",
-      "aimeat/src/services/operator-services/operator-switch.ts": "5395095c25073b49",
+      "aimeat/src/services/operator-services/operator-switch.ts": "71d801e716611368",
       "aimeat/src/services/operator-services/service-key.ts": "87d46b8278d05aa3",
-      "aimeat/src/services/operator-services/private-read.ts": "bcbe9bcbca61966c",
+      "aimeat/src/services/operator-services/private-read.ts": "72d2dc0a472f5e8a",
       "aimeat/src/services/operator-services/config-write.ts": "2281977dd22bd24a",
-      "aimeat/src/services/operator-services/required-restore.ts": "fdbcbf9a8535579d",
+      "aimeat/src/services/operator-services/required-restore.ts": "69f9b62485a3eae7",
       "aimeat/src/services/operator-services/pending.ts": "01fc1cefa22d87fe",
       "aimeat/src/services/sso/ema/assertion.ts": "6d604143c236ce6e",
       "aimeat/src/services/sso/ema/grant.ts": "cc38b3ce1d77433d",
@@ -501,7 +501,7 @@
       "aimeat/src/mcp/oauth-jwt-bearer.ts": "f8fc6334dc106b4e",
       "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
-      "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083",
+      "aimeat/src/services/agent/stop-all.ts": "e1a0b9323381fe5c",
       "aimeat/src/routes/federation-peer/agreements.ts": "3bfafd32fc4bac3a",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
       "aimeat/src/services/federation/network/agreement-member.ts": "fde655075c7130e5",
@@ -519,7 +519,7 @@
       "aimeat/src/services/content/risk-keys.ts": "75558b02a0600126",
       "aimeat/src/services/content/risk-erasure.ts": "136f06b89b752c35",
       "aimeat/src/services/workspace/place-held.ts": "e14ffab99e43cd8d",
-      "aimeat/src/storage/erased-account-records.ts": "a28d409d0f70b424",
+      "aimeat/src/storage/erased-account-records.ts": "61eee38588ea623e",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "2813c185ed70fcc4",
       "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f",
@@ -544,14 +544,14 @@
       "aimeat/src/services/privacy-proof/facts.ts": "720159ea67cb7647"
     },
     "07-security.md": {
-      "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
+      "aimeat/src/config/posture.ts": "4376b600f7f09f67",
       "aimeat/src/middleware/cors.ts": "10f88854daaf3782",
       "aimeat/src/utils/env-validator.ts": "29dd1b5f5d4b423e",
       "docs/security/verification-matrix.md": "221b227e143ae891",
-      "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
+      "aimeat/src/services/sign-in-policy.ts": "03ad2e098c02a923",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
-      "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
+      "aimeat/src/services/eudiw.ts": "1c6129e520ccb8a7",
       "aimeat/src/services/skill/publish-gate.ts": "b62c4bb75f7fa027",
       "aimeat/src/auth/node-enc-key.ts": "46485cdb6a0a137a",
       "aimeat/src/services/federation/network/relay-envelope.ts": "f2e00398bce4f9af"
@@ -567,10 +567,10 @@
       "aimeat/src/services/connect-tunnel/recheck.ts": "9a3d123222bbb3a0"
     },
     "09-hardening-guide.md": {
-      "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
+      "aimeat/src/config/posture.ts": "4376b600f7f09f67",
       "aimeat/src/utils/env-validator.ts": "29dd1b5f5d4b423e",
       "aimeat/src/config/runtime.ts": "139a0040b9c28632",
-      "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac"
+      "aimeat/src/services/sign-in-policy.ts": "03ad2e098c02a923"
     },
     "10-logging-monitoring.md": {
       "aimeat/src/utils/logger.ts": "b8403e0859974c28",
@@ -578,7 +578,7 @@
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",
       "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
       "aimeat/src/services/node-admin/backup-projection.ts": "ecee0adf72f1ac08",
-      "aimeat/src/services/node-admin/event-targets/sender.ts": "b9a1638fce6c5859",
+      "aimeat/src/services/node-admin/event-targets/sender.ts": "5305b4bd69d78461",
       "aimeat/src/services/node-admin/event-targets/service.ts": "cbbad4ab522e5f9b",
       "aimeat/src/services/node-admin/event-targets/store.ts": "d0538743d7247427",
       "aimeat/src/services/node-admin/node-state-watch.ts": "77992880adb76a42",
@@ -587,12 +587,12 @@
       "aimeat/src/services/node-admin/password.ts": "6dd1edf809abea2a",
       "aimeat/src/services/node-admin/restore.ts": "feff9f25328a0b27",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
-      "aimeat/src/services/node-admin/siem-export.ts": "b76c84e9b38ca716",
+      "aimeat/src/services/node-admin/siem-export.ts": "193b1ddc027b08a9",
       "aimeat/src/services/node-admin/siem-formats.ts": "f71b984b8d37350a",
       "aimeat/src/services/node-admin/siem-wire.ts": "1bd25cf0a30551d3",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
       "aimeat/src/services/hooks.ts": "b4468a9339cb5075",
-      "aimeat/src/services/agent/lifecycle-events.ts": "b688bc1fdb3f158f",
+      "aimeat/src/services/agent/lifecycle-events.ts": "a8fe9d90f7aaa902",
       "aimeat/src/services/agent/stop-report.ts": "061ef60abcdb2e18"
     },
     "11-backup-recovery.md": {
@@ -601,7 +601,7 @@
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "7343bad9bc41c61b",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "066e9039fff5b4c2",
-      "aimeat/src/server-bootstrap/bus-relay-start.ts": "79e57713df4b425a"
+      "aimeat/src/server-bootstrap/bus-relay-start.ts": "ecba8b34c2fa0250"
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
@@ -647,16 +647,16 @@
       "aimeat/src/services/operator/access-audit.ts": "edf86fb2a24bb3fe",
       "aimeat/src/services/schedule/fire-claim.ts": "e1c35baf6b7a74db",
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
-      "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
+      "aimeat/src/services/eudiw.ts": "1c6129e520ccb8a7",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
       "aimeat/src/config/visibility.ts": "f1f34f873f9dab11",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
-      "aimeat/src/services/job-seeding.ts": "e76ef800bd1a6e96"
+      "aimeat/src/services/job-seeding.ts": "90c917f059782070"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "0b0424521d649df4",
+      "docs/data-ownership.md": "87a5402053876d4e",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "b1ceeaa6849fb41e",
@@ -670,7 +670,7 @@
       "docs/operations/openrouter-region.md": "dbd7b37332bdcdac"
     },
     "templates/approval-checklist.md": {
-      "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
+      "aimeat/src/services/sign-in-policy.ts": "03ad2e098c02a923",
       "aimeat/src/services/node/update-check.ts": "ea74ac6e4d46a655"
     },
     "templates/organization-profile.md": {
@@ -680,8 +680,8 @@
       "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39"
     },
     "templates/regulated-sector-addendum.md": {
-      "aimeat/src/services/docsign/statement.ts": "6ac1eb557a09e6fc",
-      "aimeat/src/services/agent/lifecycle-events.ts": "b688bc1fdb3f158f"
+      "aimeat/src/services/docsign/statement.ts": "491e551b8b354fb9",
+      "aimeat/src/services/agent/lifecycle-events.ts": "a8fe9d90f7aaa902"
     },
     "templates/risk-assessment.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9"
@@ -696,18 +696,18 @@
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/middleware/rate-limit.ts": "758f7e3f3d80c740",
       "aimeat/src/services/ai-jobs/service.ts": "14fcb8a74a19df18",
-      "aimeat/src/services/config/apply.ts": "95764348967ba54e",
+      "aimeat/src/services/config/apply.ts": "2cea14ba89fd460c",
       "aimeat/src/services/operator/access-audit.ts": "edf86fb2a24bb3fe",
-      "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
+      "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "4c250f3db2dd4201",
-      "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "776e3ce754fe9dc7",
+      "docs/coding-guidelines/environment-configs.md": "3eab6a5ef23ee375",
+      "aimeat/security/process-local-baseline.json": "52152055e5fb8d98",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
       "aimeat/src/services/notifications/sweeps.ts": "b6e674d6d473c2db",
       "aimeat/src/services/bus-relay.ts": "828b4470bb8c9951",
-      "aimeat/src/server-bootstrap/bus-relay-start.ts": "79e57713df4b425a",
+      "aimeat/src/server-bootstrap/bus-relay-start.ts": "ecba8b34c2fa0250",
       "aimeat/src/services/process-lease.ts": "e9528f44db13a61c",
       "aimeat/src/services/ai-jobs/reclaim.ts": "008e0588ddffb9b0",
       "aimeat/src/services/workflow/engine-lock.ts": "51637ef3a2de157d",
