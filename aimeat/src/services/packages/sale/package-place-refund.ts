@@ -31,6 +31,7 @@
  *   no more versions, and Buy is offered again.
  * @structure notePlacePayment() · endPlaceSaleByCharge() · retryPendingRevokes()
  * @version-history
+ *   2026-12-23 — A lost chargeback ends the purchase the same way (commerce/payment-reversal.ts).
  *   2026-12-17 — The note names the buyer that holds the node, and an account's purchase and renewal are
  *     noted too, so their full refund ends the grant and the renewal (F-271c5e6c35); a revoke that fails is
  *     kept, told to the operator and sent again daily (F-bb31c4a63c); a payment is found as an own entry of
@@ -131,7 +132,7 @@ async function tellOperator(deps: { storage: Storage; config: AimeatConfig }, r:
             senderGhii: operator, recipientGhii: operator,
             subject: `A refunded package purchase was not revoked: ${r.group_id}`,
             body: [
-                `A full refund ended the purchase of **${r.group_id}** for the node ${r.node_id}, and the repository ${r.repository} did not take the revoke (${r.last}).`,
+                `A full refund or a lost chargeback ended the purchase of **${r.group_id}** for the node ${r.node_id}, and the repository ${r.repository} did not take the revoke (${r.last}).`,
                 '',
                 `- Payment reference: \`${r.trackingCode}\``,
                 `- Seller: ${r.seller}`,

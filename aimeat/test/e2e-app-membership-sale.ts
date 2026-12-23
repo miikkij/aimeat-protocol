@@ -24,6 +24,7 @@
  *        the end of the running term.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-membership-sale
  * @version-history
+ *   2026-12-23 — 4b: a lost chargeback removes the membership (wish-a-lost-chargeback-ends-the-right-the-payment-bought).
  *   2026-12-15 — Rule 2b: 1d reads the public membership page after the save, and 7b the member list after the
  *     re-approval.
  *   v1.0.1 — 2026-11-28 — The node boots through test/helpers/boot-node.ts, which
@@ -288,6 +289,24 @@ try {
     const sub = await subOf(refunder);
     assert(sub.auto_renew === false && sub.refunded_at && sub.active === false, `the subscription ended: ${JSON.stringify(sub)}`);
     expectRefusal(await coach(refunder.token), 403, 'MEMBERS_ONLY');
+  });
+
+  await test('4b. A lost chargeback removes the membership it paid for; an open dispute leaves it', async () => {
+    // The seller's Stripe key is set by 4a, so the purchase is made from the records a sale writes.
+    const disputed = await reg('memdisp');
+    const done = await json(`/v1/apps/${seller.name}/${APP}/members`, { method: 'POST', headers: auth(seller.token), body: JSON.stringify({ account: disputed.name, role: ROLE, days: 30 }) });
+    assert(done.status === 201, `member ${done.status}: ${JSON.stringify(done.body?.error)}`);
+    await updateMemberRow(node.storage, `${seller.name}/${APP}`, disputed.ghii, cur => (cur ? { ...cur, paid: { via: 'stripe', until: cur.expiresAt!, renews: false, charges: [`pi_disp_${stamp}`] } } : UNCHANGED));
+    assert((await coach(disputed.token)).status === 200, 'a member before the dispute');
+    const dispute = (id: string, type: string, status: string) => stripeDelivery(seller.name, { id: `${id}_${stamp}`, type, data: { object: {
+      id: `dp_${stamp}`, object: 'dispute', charge: `ch_disp_${stamp}`, payment_intent: `pi_disp_${stamp}`, amount: 490, currency: 'eur', status } } });
+    assert((await dispute('evt_dp_open', 'charge.dispute.created', 'needs_response')).status === 200, 'an open dispute is acknowledged');
+    assert((await dispute('evt_dp_won', 'charge.dispute.closed', 'won')).status === 200, 'a won dispute is acknowledged');
+    assert((await coach(disputed.token)).status === 200, 'still a member while the dispute is open, and after it is won');
+    const lost = await dispute('evt_dp_lost', 'charge.dispute.closed', 'lost');
+    assert(lost.status === 200 && lost.body.data.action === 'dispute_lost' && /memberships ended: 1/.test(lost.body.data.detail), `lost: ${JSON.stringify(lost.body)}`);
+    assert(!(await memberRow(disputed)), 'the member row is gone');
+    expectRefusal(await coach(disputed.token), 403, 'MEMBERS_ONLY');
   });
 
   console.log('\n5. A buyer without an account');

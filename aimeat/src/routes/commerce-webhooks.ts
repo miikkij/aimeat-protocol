@@ -19,6 +19,9 @@
  *     delayed payment method has paid.
  *   - charge.refunded → expense voucher for the refunded amount; a full refund of a charge that paid
  *     for a package the seller sells to accounts also ends that purchase.
+ *   - charge.dispute.closed with status lost → expense voucher for the disputed amount, and the payment's
+ *     rights end as on a full refund (commerce/payment-reversal.ts). A dispute that is open, won or only
+ *     an inquiry ends nothing.
  *   - payout.paid → TRANSFER voucher (Stripe balance → bank account; not revenue).
  *   Everything else acks 200 without booking — Stripe retries on non-2xx, and an
  *   unhandled event type is not an error.
@@ -32,6 +35,10 @@
  * @structure verifyStripeSignature · event mapping · commerceWebhooksRouter
  * @usage app.use(commerceWebhooksRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-23 — A lost chargeback (charge.dispute.closed, status lost) books the money that left and ends
+ *     what the payment bought, on the refund's path (commerce/payment-reversal.ts;
+ *     wish-a-lost-chargeback-ends-the-right-the-payment-bought). On both events the rights end before the
+ *     voucher is booked: a locked fiscal year refused the voucher of a refund and left the access on.
  *   2026-12-12 — A full refund of a place's payment for a package revokes its grant and stops its automatic
  *     renewal (services/packages/sale/package-place-refund.ts; Jouni, 2026-12-12).
  *   2026-12-01 — A full refund ends the purchase of one product of an app that the payment made
@@ -67,12 +74,9 @@ import { bookVoucher } from '../services/finance/vouchers.js';
 import { markPaid } from '../services/finance/invoice-service.js';
 import { intakeAgentOrder } from '../commerce/agent-order-intake.js';
 import { completeFromStripeCheckout } from '../commerce/stripe-checkout-complete.js';
-import { refundByTrackingCode } from '../services/packages/sale/package-account-sale.js';
-import { endPlaceSaleByCharge } from '../services/packages/sale/package-place-refund.js';
 import { placePurchasePeers } from '../services/packages/sale/package-place-purchase.js';
 import { handleMembershipStripeEvent } from '../commerce/membership-stripe.js';
-import { endMembershipsByCharge } from '../commerce/membership-end.js';
-import { endProductPurchasesByCharge } from '../commerce/product-sale.js';
+import { endRightsOfPayment } from '../commerce/payment-reversal.js';
 
 const TOLERANCE_SECONDS = 300;
 
@@ -213,6 +217,17 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
       } else if (event.type === 'charge.refunded') {
         const amount = Number(object.amount_refunded ?? 0);
         const intentId = typeof object.payment_intent === 'string' ? object.payment_intent : null;
+        // A FULL refund ends what the payment bought from this seller; a partial refund leaves it. The
+        // rights end before the voucher is booked: a locked fiscal year refuses the voucher, and access
+        // must not go on because of it.
+        if (object.refunded === true) {
+          const refs = [intentId, typeof object.id === 'string' ? object.id : null, typeof object.invoice === 'string' ? object.invoice : null]
+            .filter((r): r is string => !!r);
+          const ended = await endRightsOfPayment({ storage, config, peers }, ownerGhii, { intentId, refs, via: 'refund' });
+          if (ended.memberships) booked = { action: 'membership_refunded' };
+          else if (ended.products) booked = { action: 'product_purchase_refunded' };
+          if (ended.detail) booked.detail = ended.detail;
+        }
         if (amount > 0) {
           const voucher = await bookVoucher(storage, ownerGhii, {
             date, description: 'Stripe refund',
@@ -220,27 +235,23 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
             amountMinor: Math.round(amount), currency,
             trackingCode: intentId, externalRef: event.id,
           });
-          booked = { action: 'refund_booked', voucherId: voucher.id };
+          booked = { ...booked, action: 'refund_booked', voucherId: voucher.id };
         }
-        // A FULL refund of a charge that paid for a package this seller sells to accounts ends that
-        // purchase (services/packages/sale/package-account-sale.ts). A partial refund leaves it.
-        if (intentId && object.refunded === true) await refundByTrackingCode(storage, config, ownerGhii, intentId);
-        // A FULL refund of a place's payment for a package ends its grant and its automatic renewal
-        // (services/packages/sale/package-place-refund.ts). A partial refund leaves them.
-        if (intentId && object.refunded === true) {
-          const ended = await endPlaceSaleByCharge({ storage, config, peers }, ownerGhii, intentId);
-          if (ended) booked = { ...booked, detail: `${booked.detail ? `${booked.detail}; ` : ''}place purchase ended: ${ended}` };
-        }
-        // A FULL refund ends the membership the payment bought, on this node's checkout or the seller's
-        // own Stripe (commerce/membership-end.ts), among this seller's sales only.
-        if (object.refunded === true) {
-          const refs = [intentId, typeof object.id === 'string' ? object.id : null, typeof object.invoice === 'string' ? object.invoice : null]
-            .filter((r): r is string => !!r);
-          const ended = await endMembershipsByCharge(storage, config, ownerGhii, refs);
-          if (ended) booked = { ...booked, action: booked.action === 'ignored' ? 'membership_refunded' : booked.action, detail: `memberships ended: ${ended}` };
-          // One product of an app bought without an account: the refund ends that purchase (commerce/product-sale.ts).
-          const products = await endProductPurchasesByCharge(storage, ownerGhii, refs);
-          if (products) booked = { ...booked, action: booked.action === 'ignored' ? 'product_purchase_refunded' : booked.action, detail: `${booked.detail ? `${booked.detail}; ` : ''}product purchases ended: ${products}` };
+      } else if (event.type === 'charge.dispute.closed' && object.status === 'lost') {
+        // The bank gave the money back to the buyer: the rights end first, as on a refund.
+        const intentId = typeof object.payment_intent === 'string' ? object.payment_intent : null;
+        const refs = [intentId, typeof object.charge === 'string' ? object.charge : null].filter((r): r is string => !!r);
+        const ended = await endRightsOfPayment({ storage, config, peers }, ownerGhii, { intentId, refs, via: 'chargeback' });
+        booked = { action: 'dispute_lost', ...(ended.detail ? { detail: ended.detail } : {}) };
+        const amount = Number(object.amount ?? 0);
+        if (amount > 0) {
+          const voucher = await bookVoucher(storage, ownerGhii, {
+            date, description: 'Stripe dispute lost',
+            direction: 'expense', source: 'stripe',
+            amountMinor: Math.round(amount), currency,
+            trackingCode: intentId, externalRef: event.id,
+          });
+          booked.voucherId = voucher.id;
         }
       } else if (event.type === 'payout.paid') {
         const amount = Number(object.amount ?? 0);

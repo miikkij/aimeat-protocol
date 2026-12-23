@@ -123,9 +123,9 @@ export default async function (ctx, input) {
   decide. Say each line to the owner in their own language.
 - **The owner does two things themselves, signed in:** stores the Stripe key on the Wallet page
   (\`/v1/profile?tab=wallet\`; never in a chat, and the node refuses it there), and adds the webhook
-  endpoint the check names in Stripe, for \`checkout.session.completed\` and \`charge.refunded\`.
-  Without the webhook a buyer who never comes back is completed only on their next visit, and a
-  refund in Stripe does not end the purchase.
+  endpoint the check names in Stripe, for \`checkout.session.completed\`, \`charge.refunded\` and
+  \`charge.dispute.closed\`. Without the webhook a buyer who never comes back is completed only on
+  their next visit, and a refund in Stripe or a lost chargeback does not end the purchase.
 - **The first real payment is watched.** A test card cannot make a live payment. After the live key
   is stored, one real purchase is made from a browser that is not signed in, the paid thing is seen
   to open, and the payment is refunded in Stripe; the purchase then answers \`REFUNDED\`. Tell the

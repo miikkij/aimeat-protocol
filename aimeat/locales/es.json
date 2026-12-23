@@ -16662,7 +16662,7 @@
   "notiftext.package_sale_request_refused.title": "No se aprobó tu solicitud de {name}",
   "notiftext.package_sale_request_refused.body": "El vendedor no la aprobó. No se instaló ni se cobró nada.",
   "notiftext.package_purchase_refunded.title": "Se reembolsó tu compra de {name}",
-  "notiftext.package_purchase_refunded.body": "El autor reembolsó el pago. Ya no puedes instalar ni actualizar el paquete desde esta cuenta. Las copias que instalaste se quedan como están.",
+  "notiftext.package_purchase_refunded.body": "Se te devolvió el pago. Ya no puedes instalar ni actualizar el paquete desde esta cuenta. Las copias que instalaste se quedan como están.",
   "notiftext.package_version_withdrawn.title": "Se retiró la versión de {label} que tienes",
   "notiftext.package_version_withdrawn.body": "Su autor retiró la versión {version}: {reason} Las extensiones que trajo se desactivaron. Tus aplicaciones y registros siguen como están. Instala la próxima versión cuando llegue.",
   "notiftext.app_mail_read_consent.title": "Ahora, leer tu correo requiere un permiso aparte",

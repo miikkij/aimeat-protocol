@@ -317,7 +317,7 @@ async function movePurchase(
 async function tellBuyerRefunded(storage: Storage, config: AimeatConfig, sale: AccountSale, p: AccountPurchase): Promise<void> {
     await notify(storage, `${p.buyer}@${config.nodeId}`, {
         type: 'package_purchase_refunded', title: `Your purchase of ${sale.groupId.split('::')[0]} was refunded`,
-        body: 'The author refunded the payment. The package can no longer be installed or updated from this account; copies you installed stay as they are.',
+        body: 'The payment was returned to you. The package can no longer be installed or updated from this account; copies you installed stay as they are.',
         link: packageLink(sale.groupId), i18n: { key: 'package_purchase_refunded', vars: { name: sale.groupId.split('::')[0] } },
     });
 }
@@ -363,7 +363,7 @@ export async function refundPurchase(
 }
 
 /**
- * A full refund the author's own payment account reported (the Stripe webhook's charge.refunded):
+ * A full refund or a lost chargeback the author's own payment account reported (commerce/payment-reversal.ts):
  * the purchase it paid for stops counting. Answers the order it ended, or null when no purchase of
  * this author was paid with that charge.
  */

@@ -86,10 +86,10 @@ export async function saleReadiness(storage: Storage, config: AimeatConfig, appI
   const hasWebhook = !!(psp as { webhookSecret?: unknown } | undefined)?.webhookSecret;
   if (keyMode !== 'none') {
     lines.push(hasWebhook
-      ? { id: 'webhook', state: 'ok', says: 'A webhook signing secret is stored: a buyer who pays and never comes back is still completed, and a refund in Stripe ends the purchase here.' }
+      ? { id: 'webhook', state: 'ok', says: 'A webhook signing secret is stored: a buyer who pays and never comes back is still completed, and a refund in Stripe or a lost chargeback ends the purchase here.' }
       : { id: 'webhook', state: 'warn',
-        says: 'No webhook signing secret is stored: a buyer who pays and closes the page is completed only when they open the app again, and a refund made in Stripe does not end the purchase here.',
-        fix: `In Stripe, add the endpoint ${config.baseUrl}/v1/commerce/webhooks/stripe/${owner} for checkout.session.completed and charge.refunded, then store its signing secret on the Wallet page: ${wallet}` });
+        says: 'No webhook signing secret is stored: a buyer who pays and closes the page is completed only when they open the app again, and a refund made in Stripe or a lost chargeback does not end the purchase here.',
+        fix: `In Stripe, add the endpoint ${config.baseUrl}/v1/commerce/webhooks/stripe/${owner} for checkout.session.completed, charge.refunded and charge.dispute.closed, then store its signing secret on the Wallet page: ${wallet}` });
   }
 
   const products = declared?.products ?? [];

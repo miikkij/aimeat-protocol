@@ -15883,7 +15883,7 @@
   "notiftext.package_sale_request_refused.title": "Your request for {name} was not approved",
   "notiftext.package_sale_request_refused.body": "The seller did not approve it. Nothing was installed or charged.",
   "notiftext.package_purchase_refunded.title": "Your purchase of {name} was refunded",
-  "notiftext.package_purchase_refunded.body": "The author refunded the payment. You can no longer install or update the package from this account. Copies you installed stay as they are.",
+  "notiftext.package_purchase_refunded.body": "The payment was returned to you. You can no longer install or update the package from this account. Copies you installed stay as they are.",
   "notiftext.package_version_withdrawn.title": "The version of {label} you have was withdrawn",
   "notiftext.package_version_withdrawn.body": "Its author withdrew version {version}: {reason} Any extensions it brought were switched off. Your apps and records stay as they are. Install the next version when it comes.",
   "notiftext.app_mail_read_consent.title": "Reading your mail now takes a permission of its own",

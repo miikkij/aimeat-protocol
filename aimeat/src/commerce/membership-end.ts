@@ -2,10 +2,10 @@
  * @file src/commerce/membership-end.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A refund ends the membership it paid for. The seller refunds in their own Stripe
- *   dashboard, and Stripe reports `charge.refunded` to the seller's own webhook
- *   (routes/commerce-webhooks.ts), which calls endMembershipsByCharge with the payment references the
- *   event names. Every membership one of them paid for, and only among this seller's sales, ends now:
+ * @description A payment that went back ends the membership it paid for. The seller refunds in their own
+ *   Stripe dashboard, or loses a chargeback, and Stripe reports it to the seller's own webhook
+ *   (routes/commerce-webhooks.ts, commerce/payment-reversal.ts), which calls endMembershipsByCharge with
+ *   the payment references the event names. Every membership one of them paid for, and only among this seller's sales, ends now:
  *
  *   - a membership bought on this node's checkout (commerce/membership-sale.ts): its subscription
  *     stops renewing and ends today, marked `refunded_at`, and the member row goes with its grants;
@@ -23,6 +23,8 @@
  * @structure removePaidMember · endMembershipsByCharge
  * @usage const ended = await endMembershipsByCharge(storage, config, sellerGhii, ['pi_…', 'ch_…']);
  * @version-history
+ *   2026-12-23 — A lost chargeback ends it too, and the app's audit log says which of the two it was
+ *     (wish-a-lost-chargeback-ends-the-right-the-payment-bought).
  *   2026-12-17 — A full refund ends an extension plan's subscription bought on the checkout too (its period
  *     ends today and stops renewing), and the member row of a membership bought without an account that does
  *     not renew, whose paid term names the payment on the checkout rail (secaudit portion 28, coherence C2, Q3).
@@ -51,18 +53,18 @@ import { logger } from '../utils/logger.js';
  * Answers whether there was a row to remove.
  */
 export async function removePaidMember(
-  storage: Storage, config: AimeatConfig, appId: string, principal: string, why: { by: string; reference: string },
+  storage: Storage, config: AimeatConfig, appId: string, principal: string, why: { by: string; reference: string; via?: 'refund' | 'chargeback' },
 ): Promise<boolean> {
   const [owner = '', filename = ''] = appId.split('/');
   // The one end of a membership (services/app/member-end.ts): the row and every grant under the app.
-  const ended = await endMembership(storage, config.nodeId, appId, principal, { note: 'membership payment refunded' });
+  const ended = await endMembership(storage, config.nodeId, appId, principal, { note: why.via === 'chargeback' ? 'membership payment lost in a chargeback' : 'membership payment refunded' });
   if (!ended) return false;
   const gone: AppMemberRecord = ended.gone;
   const account = accountOf(principal);
   await sendMemberNotice(storage, ended.address, 'refunded', { app: appStem(filename), role: gone.role }, { link: appDeepLink(appId) });
   await recordAppAudit(storage, {
     ownerGhii: `${owner}@${config.nodeId}`, filename, by: why.by, action: 'member.removed',
-    detail: { account, from: gone.role || null, to: null, via: 'refund', reference: why.reference },
+    detail: { account, from: gone.role || null, to: null, via: why.via ?? 'refund', reference: why.reference },
   });
   return true;
 }
@@ -72,7 +74,7 @@ export async function removePaidMember(
  * ended. Never throws for one membership: each is ended or logged on its own.
  */
 export async function endMembershipsByCharge(
-  storage: Storage, config: AimeatConfig, sellerGhii: string, refs: string[],
+  storage: Storage, config: AimeatConfig, sellerGhii: string, refs: string[], via: 'refund' | 'chargeback' = 'refund',
 ): Promise<number> {
   const wanted = new Set(refs.filter(r => typeof r === 'string' && r));
   if (!wanted.size) return 0;
@@ -99,7 +101,7 @@ export async function endMembershipsByCharge(
         const at = new Date().toISOString();
         await updateSubscription(storage, sub.buyer_ghii, sub.ext, sub.plan, cur => (cur && !cur.refunded_at
           ? { ...cur, auto_renew: false, active_until: at, refunded_at: at, updated_at: at } : UNCHANGED));
-        if (membership) await removePaidMember(storage, config, sub.app!, sub.buyer_ghii, { by: sellerGhii, reference: ref });
+        if (membership) await removePaidMember(storage, config, sub.app!, sub.buyer_ghii, { by: sellerGhii, reference: ref, via });
         emitChange('commerce', sub.buyer_ghii);
         ended++;
       } catch (err) {
@@ -120,7 +122,7 @@ export async function endMembershipsByCharge(
       const ref = m.paid?.charges ? named(m.paid.charges) : undefined;
       if (!ref) continue;
       try {
-        if (await removePaidMember(storage, config, plan.appId, m.owner, { by: sellerGhii, reference: ref })) ended++;
+        if (await removePaidMember(storage, config, plan.appId, m.owner, { by: sellerGhii, reference: ref, via })) ended++;
       } catch (err) {
         logger.error('membership-end: a refunded outside sale could not be ended', { app: plan.appId, member: m.owner, error: String(err) });
       }

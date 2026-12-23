@@ -468,6 +468,24 @@ await test('26. charge.refunded books an expense voucher', async () => {
   assert(vouchers.body.data.vouchers.some((v: any) => v.externalRef === 'evt_refund_1'), 'refund voucher missing');
 });
 
+await test('26b. A lost chargeback books an expense voucher once; an open, a won and an inquiry dispute book nothing', async () => {
+  const dispute = (id: string, type: string, status: string) => ({
+    id, type, created: Math.floor(Date.now() / 1000),
+    data: { object: { id: 'dp_e2e_1', object: 'dispute', charge: 'ch_e2e_1', payment_intent: 'pi_e2e_1', amount: 7700, currency: 'eur', status } },
+  });
+  for (const [id, type, status] of [['evt_dp_open', 'charge.dispute.created', 'needs_response'], ['evt_dp_won', 'charge.dispute.closed', 'won'], ['evt_dp_warn', 'charge.dispute.closed', 'warning_closed']] as const) {
+    const r = await postWebhook(A.owner, dispute(id, type, status));
+    assert(r.status === 200 && r.body.data.action === 'ignored', `${status}: ${JSON.stringify(r.body)}`);
+  }
+  for (let i = 0; i < 2; i++) {
+    const lost = await postWebhook(A.owner, dispute('evt_dp_lost', 'charge.dispute.closed', 'lost'));
+    assert(lost.status === 200 && lost.body.data.action === 'dispute_lost', `lost: ${JSON.stringify(lost.body)}`);
+  }
+  const list = await json('/v1/finance/vouchers?source=stripe&direction=expense', { headers: authed(A.token) });
+  const mine = (list.body.data.vouchers as any[]).filter(v => String(v.externalRef).startsWith('evt_dp_'));
+  assert(mine.length === 1 && mine[0].externalRef === 'evt_dp_lost' && mine[0].amountMinor === 7700, `the vouchers: ${JSON.stringify(mine)}`);
+});
+
 console.log('\nPhase 5 — Finvoice operator (mock adapter)');
 
 await test('27. finvoice delivery submits to the operator and the status loop closes', async () => {

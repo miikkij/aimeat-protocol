@@ -16662,7 +16662,7 @@
   "notiftext.package_sale_request_refused.title": "Pyyntöäsi paketista {name} ei hyväksytty",
   "notiftext.package_sale_request_refused.body": "Myyjä ei hyväksynyt pyyntöä. Mitään ei asennettu eikä veloitettu.",
   "notiftext.package_purchase_refunded.title": "Ostosi {name} on hyvitetty",
-  "notiftext.package_purchase_refunded.body": "Tekijä hyvitti maksun. Et voi enää asentaa etkä päivittää pakettia tältä tililtä. Jo asentamasi kopiot jäävät ennalleen.",
+  "notiftext.package_purchase_refunded.body": "Sait maksun takaisin. Et voi enää asentaa etkä päivittää pakettia tältä tililtä. Jo asentamasi kopiot jäävät ennalleen.",
   "notiftext.package_version_withdrawn.title": "Asennuksesi {label} versio on vedetty pois",
   "notiftext.package_version_withdrawn.body": "Tekijä veti pois version {version}: {reason} Sen mukana tulleet laajennukset on kytketty pois päältä. Sovelluksesi ja tietueesi pysyvät ennallaan. Asenna seuraava versio, kun se tulee.",
   "notiftext.app_mail_read_consent.title": "Sähköpostin lukemiseen tarvitaan nyt oma oikeus",
