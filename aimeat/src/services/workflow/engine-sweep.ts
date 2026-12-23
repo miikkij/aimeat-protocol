@@ -9,6 +9,9 @@
  * @structure sweepSteps
  * @usage const changed = await sweepSteps(this.stepDeps(), ownerGhii, run, this.resolvedMap(run), ctx);
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- Security review portion 39: a check key that cannot be built ends the step with its reason
+ *     (F-19cbc959ce); an agent step whose workspace requires the model report is left to its task's end
+ *     (F-70a0d9df8a); a record that did not change is not judged again (F-d0051034e2).
  *   v1.3.0 -- 2026-12-09 -- A sub-workflow step is decided by its child run, never by its output: the pass settles the
  *     children that ended (engine-child.ts settleChildren) and leaves the step otherwise as it is (L5).
  *   v1.2.0 -- 2026-12-08 -- The question at the cost cap (human.cost, cost-guards.ts) has no timeout either (L4b); a
@@ -21,7 +24,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import type { SignalEvalCtx } from './signal-eval.js';
 import type { ResolvedStep } from './store.js';
-import { evalSignal, recordProgress } from './engine-observe.js';
+import { evalSignal, keyFailure, recordProgress } from './engine-observe.js';
+import { modelReportMissing } from './agent-step-report.js';
 import { sweepHumanStep } from './engine-human.js';
 import { currentCallOpen } from './run-cost.js';
 import { template } from './engine-util.js';
@@ -68,10 +72,22 @@ export async function sweepSteps(
     // leaves after we parked. Re-check-before-failing recovers it instead of discarding the work.
     const rdef = resolved.get(step.id);
     const reads = new Set<string>(rs.reads);
-    const output = await evalSignal(rdef?.success_signal, ctx, reads);
+    const output = await evalSignal(rdef?.success_signal, ctx, reads, rs);
     // A judge call that did not fit the cap stopped the run or put the step on hold: no verdict (cost-guards.ts).
-    if (judgeHeld(r, rs)) { changed = true; if (r.status === 'stopped') break; continue; }
+    if (judgeHeld(r, rs)) { changed = true; if (r.status === 'stopped' || r.status === 'refused') break; continue; }
+    // The judge may not be asked now (the account is deactivated): the step waits as it is (dispatch-authority.ts askFirst).
+    if (output.held) continue;
     rs.reads = [...reads];
+    // Its check names a key this run cannot build, so no later round finds it: the step ends with the reason,
+    // the run with it, and the owner is told. A call still open decides by its own answer first.
+    const unread = currentCallOpen(rs) ? null : keyFailure(output, 'output');
+    if (unread) {
+      rs.state = 'output-red'; rs.endedAt = nowIso; rs.outputObserved = output.observed; setFailure(rs, unread, nowIso);
+      failDownstream(r, step.id);
+      await onStepFail(deps, ownerGhii, r, step.id, 'output-red');
+      changed = true;
+      continue;
+    }
 
     // Track fill progress (count_nonempty leaves). A rising count = the crew is still filling
     // keys (in-progress); a flat count = stuck.
@@ -80,7 +96,9 @@ export async function sweepSteps(
 
     // While the call of the step's current attempt is open (an ai, extension or datapackage step),
     // the output belongs to that call's answer: only the answer or the timeout below ends the step.
-    if (output.ok && !currentCallOpen(rs)) {
+    // An agent step whose workspace requires the model report waits for it: its task's end decides, or its time limit.
+    const unreported = output.ok && isAgentStep(step) ? await modelReportMissing(deps, r, rs.taskIds) : null;
+    if (output.ok && !currentCallOpen(rs) && !unreported) {
       // Recovered: the deliverable is present. Green retroactively; tick un-blocks dependents so a
       // slow edition's downstream (features/editorial) runs instead of being skipped.
       rs.state = 'green'; rs.endedAt = nowIso; rs.outputObserved = output.observed;
@@ -94,7 +112,7 @@ export async function sweepSteps(
     // unreachable won't complete — fail it at the offline grace (not the full timeout_min) with a
     // distinct state. A step that made ANY progress, or whose agent is reachable (working but slow),
     // falls through to the timeout policy below.
-    const producedNothing = (rs.progress?.count ?? 0) === 0;
+    const producedNothing = (rs.progress?.count ?? 0) === 0 && !unreported;
     const sinceDispatch = now - new Date(rs.startedAt).getTime();
     if (isAgentStep(step) && producedNothing && sinceDispatch >= AGENT_OFFLINE_GRACE_MS
         && !(await anyAgentReachable(deps.storage, deps.config, doerOwnerOf(r, step) ?? ownerName, step))) {
@@ -114,7 +132,7 @@ export async function sweepSteps(
     if (now < stallDeadline) continue; // still within the wait window — keep waiting.
 
     // Stalled past timeout_min with no new keys → the existing retry-or-timed-out policy.
-    const stalled = checkFailure('TIMED_OUT', `The step produced nothing its output check accepts within ${step.timeout_min ?? 60} minutes`, output.observed);
+    const stalled = unreported ?? checkFailure('TIMED_OUT', `The step produced nothing its output check accepts within ${step.timeout_min ?? 60} minutes`, output.observed);
     if (step.retry && rs.attempt < step.retry.max) {
       // Re-dispatch; idempotent crew stages make this a gap-fill (only absent keys get written).
       setFailure(rs, stalled, nowIso);

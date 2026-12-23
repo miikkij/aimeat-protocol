@@ -181,6 +181,11 @@
  *   2026-12-21 — persist's body moved unchanged to engine-persist.ts persistRun (max-file-lines), which writes
  *     nothing for a run that was read and deleted since (run-store.ts runIsGone): an erasure during a step's
  *     success check no longer brings the run, its log or its finish notice back.
+ *   2026-12-23 — tick's body moved to engine-pass.ts runPass, where a step's own work starts after the save and the
+ *     authority is asked before the money. sweep passes the accounts side by side and logs a run whose pass fails
+ *     (sweep-round.ts). startRun refuses a start whose check keys cannot be built (start-keys.ts), and checks the
+ *     overlap rule as one step with the save (engine-ops.ts saveAlone). A judge that may not be asked leaves no
+ *     verdict; a key that cannot be built fails the step with its reason and no retry (security review portion 39).
  *   2026-12-23 — sweep removes an active-run entry whose run has ended or no longer exists (lifecycle.ts
  *     dropEndedRun), and starts what waited for that run. Such an entry stopped a scheduled workflow for good.
  */
@@ -195,11 +200,12 @@ import { emitChange, onRowsAppendedEvent, offRowsAppendedEvent, isRemoteEvent, t
 import { logger } from '../../utils/logger.js';
 import { runAsNode } from '../../utils/gaii.js';
 import { buildEvalCtx } from './eval-context.js';
-import { holdForDoer, tellWaitingDoer, mayAnswer } from './team-doer.js';
+import type { SignalEvalCtx } from './signal-eval.js';
+import { mayAnswer } from './team-doer.js';
 import { onStepAllowed } from './team-consent.js';
 import { journalRun } from './team-run.js';
 import { readTeamEntry } from './team-registry.js';
-import { evalSignal, recordProgress, evalRunSignals } from './engine-observe.js';
+import { evalSignal, keyFailure, recordProgress, evalRunSignals } from './engine-observe.js';
 import { validateWorkflow, listRuns, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
 import { readRun } from './run-store.js';
 import { persistRun } from './engine-persist.js';
@@ -211,26 +217,24 @@ import {
 } from './engine-triggers.js';
 import { template, resolveRunVars } from './engine-util.js';
 import { isAgentStep } from './engine-reachability.js';
-import {
-  dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, clearRunOutputs, type StepDeps,
-} from './engine-steps.js';
+import { onStepFail, clearRunOutputs, type StepDeps } from './engine-steps.js';
+import { runPass } from './engine-pass.js';
+import { SweepRound } from './sweep-round.js';
+import { refuseUnbuiltKeys } from './start-keys.js';
 import { writeResultFailure, settleAnswer, type ResultWrite } from './engine-answer.js';
 import { setFailure, checkFailure, noteAnswer, type AnswerInfo } from './step-outcome.js';
 import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
 import { appendRunLog } from './run-log.js';
 import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
-import {
-  spendsAi, capUsd, pinCostEstimates, aiCallAnswered, aiCallOpen, callIdOf, staleCall,
-} from './run-cost.js';
-import { atCostCap, watchCost, answerCostCap, refuseUncappedStart, judgeHeld, tellRaised } from './cost-guards.js';
-import { repeatedStepModels } from './cost-estimate.js';
+import { capUsd, pinCostEstimates, aiCallAnswered, callIdOf, staleCall } from './run-cost.js';
+import { answerCostCap, refuseUncappedStart, judgeHeld, tellRaised } from './cost-guards.js';
+import { repeatedStepModels } from './call-model.js';
 import { refuseTriggerStart, clearRefusal } from './trigger-authority.js';
-import { runPrincipalAtStart, dispatchGate } from './dispatch-authority.js';
+import { runPrincipalAtStart, dispatchGate, askFirst, type DispatchGate } from './dispatch-authority.js';
 import { resumeRuns } from './engine-resume.js';
 import { sweepSteps } from './engine-sweep.js';
-import { initLoops, advanceLoops, answerLoopLimit, type LoopDeps } from './engine-loops.js';
-import { settleJoins } from './engine-join.js';
-import { prepareBranches, dispatchBranches, dispatchWaitingBranches, branchAnswered, branchTaskEnded, type FanDeps } from './engine-fanout.js';
+import { initLoops, answerLoopLimit, type LoopDeps } from './engine-loops.js';
+import { branchAnswered, branchTaskEnded, type FanDeps } from './engine-fanout.js';
 import { RunLock } from './engine-lock.js';
 import { claimedSweep, otherProcessAlive } from '../process-lease.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -250,11 +254,11 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 
 // The readiness rules live in engine-readiness.ts. Imported for use here AND re-exported, because
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
-import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
+import { failDownstream } from './engine-readiness.js';
 import type { RerunReset } from './engine-rerun.js';
-import { rerunRunStep, cancelOneRun, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
+import { rerunRunStep, cancelOneRun, saveAlone, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
 import { startChild, settleChildren } from './engine-child.js';
-import { treeCostOf, treeAnswered, type RootRef } from './tree-ledger.js';
+import { treeAnswered, type RootRef } from './tree-ledger.js';
 import { admitPaid } from './call-bound.js';
 import { sweepExpiredLogs } from './run-retention.js';
 import { readWorkflow } from './def-versions.js';
@@ -276,6 +280,7 @@ export class WorkflowEngine {
   /** Per-run serialization, in this process and across processes (engine-lock.ts); `locks` is its in-process chain. */
   private lock: RunLock;
   get locks(): Map<string, Promise<void>> { return this.lock.locks; }
+  private readonly round = new SweepRound();
   private sweepTimer?: ReturnType<typeof setInterval>;
   private offStepAllowed?: () => void;
 
@@ -319,7 +324,8 @@ export class WorkflowEngine {
 
   /** What the loops need (engine-loops.ts): `flush` writes the run's log and event lines so far, before a loop changes the run. */
   private loopDeps(ownerGhii: string, run: WorkflowRun): LoopDeps {
-    return { storage: this.storage, config: this.config, flush: async () => { journalRun(run.journaled, run); await appendRunLog(this.stepDeps(), ownerGhii, run); } };
+    return { storage: this.storage, config: this.config, flush: async () => { journalRun(run.journaled, run); await appendRunLog(this.stepDeps(), ownerGhii, run); },
+      onFail: stepId => this.onStepFail(ownerGhii, run, stepId, 'output-red') };
   }
 
   private costDeps(): { storage: Storage; config: AimeatConfig } { return { storage: this.storage, config: this.config }; }
@@ -329,8 +335,8 @@ export class WorkflowEngine {
     this.onPushTerminal(o, w, rid, s, ok, cost, call, write, info, branch);
 
   /** What a fan-out step's branches need (engine-fanout.ts): the step services, the run, its pinned signals and its check context. */
-  private fanDeps(ownerGhii: string, run: WorkflowRun): FanDeps {
-    return { ...this.stepDeps(), ownerGhii, run, resolved: this.resolvedMap(run), ctx: buildEvalCtx(this.storage, this.config, ownerGhii, run) };
+  private fanDeps(ownerGhii: string, run: WorkflowRun, ctx: SignalEvalCtx): FanDeps {
+    return { ...this.stepDeps(), ownerGhii, run, resolved: this.resolvedMap(run), ctx };
   }
 
   /** Delegates to the extracted helper; kept as a method so callers (tick/onTaskTerminal/sweep) are unchanged. */
@@ -412,18 +418,20 @@ export class WorkflowEngine {
     // saying the keys distinguish runs (a case reference in vars, the built-in {run}); the
     // validator refuses it beside `fresh`, which wipes the produced keys at start and would take the
     // other run's work with it. signals-only is read-only and never overlaps anything.
-    if (opts.mode === 'full-live' && !def.parallel && !opts.eachEvent && !opts.child && !opts.fnChain) {
+    const alone = opts.mode === 'full-live' && !def.parallel && !opts.eachEvent && !opts.child && !opts.fnChain;
+    const skip = async (inFlight: string): Promise<StartRunResult> => {
+      // `coalesce`: a trigger's event waits for the live run to end and starts one more run then.
+      if (opts.event && coalesces(def.trigger)) await holdForLater(this.triggerDeps(), ownerGhii, workflowId, opts.event);
+      logger.info(`workflow "${workflowId}": a run is already in flight (${inFlight}); skipping this start`);
+      return { runId: inFlight, skipped: true };
+    };
+    if (alone) {
       const active = await readActiveRuns(this.storage, this.config.nodeId);
       const inFlight = active.find(a => a.workflowId === workflowId && a.ownerGhii === ownerGhii);
-      if (inFlight) {
-        // `coalesce`: a trigger's event waits for the live run to end and starts one more run then.
-        if (opts.event && coalesces(def.trigger)) await holdForLater(this.triggerDeps(), ownerGhii, workflowId, opts.event);
-        logger.info(`workflow "${workflowId}": a run is already in flight (${inFlight.runId}); skipping this start`);
-        return { runId: inFlight.runId, skipped: true };
-      }
+      if (inFlight) return skip(inFlight.runId);
     }
 
-    const runId = randomUUID();
+    const runId = opts.child?.runId ?? randomUUID();
     const vars = { ...eventVars(opts.event), ...this.resolveVars(def, opts.vars, runId) }; // a declared variable of the same name wins
     // The finished keys, now that the variables are fixed for the whole run: no step writes, or sends
     // out, a key the node trusts (store.ts reservedStepKeys; save judged only what the templates spell).
@@ -432,17 +440,22 @@ export class WorkflowEngine {
     // Each loop starts in round 1; a for loop's count variable is read now (engine-loops.ts).
     const loops = opts.mode === 'signals-only' ? {} : initLoops(def, vars);
     if (loops.error) return { error: [loops.error] };
+    // A check key these variables cannot complete: the run could not judge its step, so it does not start (start-keys.ts).
+    const unbuilt = await refuseUnbuiltKeys(this.costDeps(), ownerGhii, def, stored.version, v.resolved, vars,
+      !!opts.caller || opts.mode === 'signals-only', (o, rr) => appendRunLog(this.costDeps(), o, rr));
+    if (unbuilt) return unbuilt;
     const now = new Date().toISOString();
     const steps: Record<string, WorkflowRunStep> = {};
     for (const s of def.steps) steps[s.id] = { state: 'pending', attempt: 0, reads: [], writes: [] };
     // Under a cost cap, each ai step starts with the most it cost in recent runs as its estimate.
-    // In a paid loop or fan-out only a past run on the model the step asks for counts (cost-estimate.ts repeatedStepModels).
-    if (opts.mode !== 'signals-only' && capUsd(def) !== null) pinCostEstimates(def, steps, await listRuns(this.storage, ownerGhii, workflowId), await repeatedStepModels(this.costDeps(), ownerGhii, def));
+    // In a paid loop or fan-out only a past run on the model the step's call goes to counts (call-model.ts repeatedStepModels).
+    const aiCaller = await aiCallerForStart(this.storage, def, opts.caller);
+    if (opts.mode !== 'signals-only' && capUsd(def) !== null) pinCostEstimates(def, steps, await listRuns(this.storage, ownerGhii, workflowId), await repeatedStepModels(this.costDeps(), ownerGhii, { workflowId, defSnapshot: def, aiCaller }));
 
     const run: WorkflowRun = {
       runId, workflowId, defSnapshot: def, defVersion: stored.version, resolved: v.resolved, vars,
       mode: opts.mode, keyPrefix: opts.mode === 'full-sandbox' ? `wf-test.${runId}.` : '',
-      status: 'running', steps, startedAt: now, aiCaller: await aiCallerForStart(this.storage, def, opts.caller),
+      status: 'running', steps, startedAt: now, aiCaller,
       // Asked again before every dispatch (dispatch-authority.ts): the starter, or the trigger's saver.
       principal: runPrincipalAtStart(def, opts.caller, ownerGhii),
       ...(def.scope && opts.startedBy ? { startedBy: opts.startedBy } : {}),
@@ -455,8 +468,10 @@ export class WorkflowEngine {
       // Under the run lock from the first save on. The watchdog finds the run as soon as it is saved,
       // and an ecosystem action step's async reply (onPushTerminal) can come at any time; both take
       // this lock, so neither advances the run before this first tick has saved its 'dispatched' state.
-      await this.withLock(runId, async () => {
-        await this.persist(ownerGhii, run);
+      const other = await this.withLock(runId, async () => {
+        // The overlap rule once more, as one step with the save: a start at the same time passed the check above too (engine-ops.ts saveAlone).
+        const beside = alone ? await saveAlone(this.opsDeps(), ownerGhii, workflowId, runId, () => this.persist(ownerGhii, run)) : (await this.persist(ownerGhii, run), null);
+        if (beside) return beside;
         // It runs again: a refusal still open for it is over, and the next one is told anew.
         await clearRefusal(this.storage, this.config.nodeId, ownerGhii, workflowId);
         // fresh mode: wipe the workflow's prior-run output ONCE, before any step dispatches, so an
@@ -464,7 +479,9 @@ export class WorkflowEngine {
         if (run.defSnapshot.fresh) await clearRunOutputs(this.stepDeps(), ownerGhii, run);
         // A child's first pass is its own, after its parent's: a parent's pass starts children, it never runs them (L5).
         if (opts.child) this.later([{ holderGhii: ownerGhii, workflowId, runId }]); else await this.tick(ownerGhii, run);
+        return null;
       });
+      if (other) return skip(other);
     }
     return { runId, skipped: false };
   }
@@ -482,152 +499,18 @@ export class WorkflowEngine {
   }
 
   // ── the advance loop (full-live) ──────────────────────────────────────────────
-  private async tick(ownerGhii: string, run: WorkflowRun): Promise<void> {
-    const resolved = this.resolvedMap(run);
-    const now = new Date().toISOString();
-    const ctx = buildEvalCtx(this.storage, this.config, ownerGhii, run);
-    run.treeCost = await treeCostOf(this.storage, ownerGhii, run); // a tree of sub-workflows: the root's cap covers it (run-cost.ts)
-    let dispatchedAny = false;
-    let mutated = false;
-    let stopped = false;
-    // The run's principal is asked again before each dispatch, resolved once for this tick.
+  /** One pass over the run: engine-pass.ts runPass, where the body moved. `gate`: the caller's, when its own checks asked it already. */
+  private async tick(ownerGhii: string, run: WorkflowRun, gate?: DispatchGate): Promise<void> {
+    await runPass({
+      storage: this.storage, config: this.config, stepDeps: () => this.stepDeps(), loopDeps: (o, r) => this.loopDeps(o, r),
+      onAnswer: this.onAnswer, persist: (o, r) => this.persist(o, r), later: runs => this.later(runs),
+    }, ownerGhii, run, gate);
+  }
+
+  /** The check context of a run in flight, and the gate its judge calls and the pass after them share (dispatch-authority.ts askFirst). */
+  private asking(ownerGhii: string, run: WorkflowRun): { gate: DispatchGate; ctx: SignalEvalCtx } {
     const gate = dispatchGate(this.storage, run, ownerGhii);
-    let refused = false;
-    let paused = false;
-    // ai steps waiting for room under the cost cap: no model call answers inside one tick, so they
-    // wait for the rest of it, and their signals are not asked again in a later pass.
-    const waiting = new Set<string>();
-
-    // Fixpoint: a step reaching a TERMINAL state this tick (green via skip-done, or input-red) can
-    // unblock its dependents, so keep re-computing ready steps until only dispatched (non-terminal)
-    // steps remain. Each step is processed at most once (once non-pending it leaves computeReadySteps),
-    // so this terminates in ≤ N passes.
-    for (;;) {
-      // The rest of a branch that was not taken goes with it, before anything is asked of it.
-      if (pruneNotTaken(run, now)) mutated = true;
-      // A loop whose block ended decides first: another round, the limit question, or on (engine-loops.ts).
-      if (await advanceLoops(this.loopDeps(ownerGhii, run), ownerGhii, run, ctx, now)) mutated = true;
-      // The run's log filled up while the loop wrote it, and the run stopped (run-log.ts): nothing more starts.
-      if (run.status === 'stopped') { stopped = true; mutated = true; break; }
-      // A join over predecessors that holds cancels its rest (rest: cancel), one that cannot hold fails (engine-join.ts).
-      const joins = settleJoins(run, now);
-      if (joins.changed) mutated = true;
-      for (const id of joins.failed) await this.onStepFail(ownerGhii, run, id, 'input-red');
-      const ready = computeReadySteps(run.defSnapshot, run.steps, now);
-      if (ready.length === 0) break;
-      let advancedTerminal = false;
-      for (const step of ready) {
-        // A judge call that did not fit the cap stopped the run, or put a step on hold: no verdict is applied (cost-guards.ts judgeHeld).
-        if (waiting.has(step.id) || judgeHeld(run, undefined)) continue;
-        const r = resolved.get(step.id);
-        const rs = run.steps[step.id];
-        const reads = new Set<string>();
-        // `when` comes first: a step whose condition does not hold is not part of this run, so its
-        // input is not asked for and nobody is told of a failure.
-        if (r?.when) {
-          const taken = await evalSignal(r.when, ctx, reads);
-          if (judgeHeld(run, rs)) { mutated = true; continue; }
-          if (!taken.ok) {
-            rs.state = 'not-taken'; rs.whenObserved = taken.observed; rs.reads = [...reads]; rs.endedAt = now;
-            advancedTerminal = true; mutated = true;
-            continue;
-          }
-        }
-        const input = await evalSignal(r?.required_to_function, ctx, reads);
-        if (judgeHeld(run, rs)) { mutated = true; continue; }
-        rs.reads = [...reads];
-        if (!input.ok) {
-          rs.state = 'input-red'; rs.inputObserved = input.observed; rs.endedAt = now;
-          setFailure(rs, checkFailure('INPUT_MISSING', 'The step\'s input check did not hold, so the step did not start', input.observed), now);
-          failDownstream(run, step.id);
-          await this.onStepFail(ownerGhii, run, step.id, 'input-red');
-          advancedTerminal = true; mutated = true;
-          continue;
-        }
-        // skip-if-done (opt-in): if the deliverable is already present, mark the step green WITHOUT
-        // dispatching the crew — a re-run then continues from the not-yet-done steps instead of
-        // redoing completed work. (fresh cleared outputs at run start, so it never skips there.)
-        if (run.defSnapshot.skip_done && !step.for_each) {
-          const outReads = new Set<string>(rs.reads);
-          const output = await evalSignal(r?.success_signal, ctx, outReads);
-          if (judgeHeld(run, rs)) { mutated = true; continue; }
-          rs.reads = [...outReads];
-          if (output.ok) {
-            rs.state = 'green'; rs.startedAt = rs.startedAt ?? now; rs.endedAt = now;
-            rs.outputObserved = output.observed;
-            recordProgress(rs, output.observed);
-            if (r?.deliverableKey) rs.writes = [...new Set([...rs.writes, template(r.deliverableKey, run.vars)])];
-            advancedTerminal = true; mutated = true;
-            continue;
-          }
-        }
-        // A workspace workflow's step is done by the member it names: asked before every dispatch,
-        // so a withdrawn consent or a member who left holds from this step on (team-doer.ts).
-        const held = await holdForDoer({ storage: this.storage, config: this.config }, run, step, now);
-        if (held) {
-          if (held.first) { mutated = true; await tellWaitingDoer({ storage: this.storage, config: this.config }, ownerGhii, run, step, held); }
-          continue;
-        }
-        // human-input: ask the owner and PARK — no dispatch, no task. Advances via onHumanAnswer
-        // (the answer route) or the sweep's on_timeout policy. Non-terminal, so the run stays open.
-        if (step.action?.kind === 'human-input') {
-          rs.human = await askHumanInput(this.stepDeps(), ownerGhii, run, step, step.action);
-          rs.state = 'waiting-human'; rs.startedAt = now; rs.notBefore = undefined;
-          mutated = true;
-          continue;
-        }
-        // A fan-out step reads its list now: an empty list skips it, a bad or too long one fails it (engine-fanout.ts).
-        const fan = step.for_each ? await prepareBranches(run, step, r, ctx, now) : 'go';
-        if (fan === 'failed') { failDownstream(run, step.id); await this.onStepFail(ownerGhii, run, step.id, 'input-red'); }
-        if (fan !== 'go') { advancedTerminal = true; mutated = true; continue; }
-        // An ai step spends the owner's AI. Under maxCostUsd it starts only when what it is expected to
-        // cost fits beside what the run has spent and what its open model calls hold; otherwise it
-        // stays pending, and after the pass the run stops if no call is open (run-cost.ts).
-        if (spendsAi(step) && await admitPaid(this.costDeps(), ownerGhii, run, step)) { waiting.add(step.id); continue; } // bound, own cap, tree (call-bound.ts)
-        // A deactivated account's run dispatches nothing and stays as it is (dispatch-authority.ts waits).
-        if (await gate.waits()) { paused = true; break; }
-        // Gone, or short of a word this step costs, and the step is not dispatched: the run ends refused.
-        if (await gate.refuses(step, now)) { refused = true; mutated = true; break; }
-        // dispatch (fresh-mode output clearing happens ONCE at run start — see clearRunOutputs)
-        const taskIds = step.for_each ? await dispatchBranches(this.stepDeps(), ownerGhii, run, step, r, this.onAnswer) : await dispatchStep(this.stepDeps(), ownerGhii, run, step, r, this.onAnswer);
-        rs.state = 'dispatched'; rs.taskIds = taskIds; rs.startedAt = now; rs.notBefore = undefined;
-        dispatchedAny = true; mutated = true;
-        // Heads-up if we just dispatched to an offline agent (the sweep fails it after the grace).
-        await maybeAlertAgentOffline(this.stepDeps(), ownerGhii, run, step);
-      }
-      // Only dispatched (non-terminal) steps remained this pass ⇒ nothing new can be unblocked now.
-      if (refused || paused || !advancedTerminal) break;
-    }
-    if (run.status === 'stopped') stopped = true; // a judge call that did not fit stopped it (cost-guards.ts admitJudgeCall)
-    // A fan-out ai step under the cost cap starts more branches as its calls give room back (engine-fanout.ts).
-    if (!refused && !paused && !stopped) {
-      const more = await dispatchWaitingBranches(this.stepDeps(), ownerGhii, run, resolved, this.onAnswer, async s => {
-        if (await gate.waits()) { paused = true; return false; }
-        if (await gate.refuses(s, now)) { refused = true; mutated = true; return false; }
-        return true;
-      });
-      for (const id of more.waiting) waiting.add(id);
-      if (more.dispatched) { dispatchedAny = true; mutated = true; }
-    }
-    // ai steps left waiting with no model call open get no room back: the run stops at its cap, or, with a
-    // paid loop or fan-out, pauses and asks its holder to raise the cap or stop (cost-guards.ts).
-    // 80 % of the cap spent: the holder is told once per run, before a stop at the cap ends the run (cost-guards.ts).
-    if (await watchCost(this.costDeps(), ownerGhii, run)) mutated = true;
-    const capped = refused || stopped ? null : await atCostCap(this.costDeps(), ownerGhii, run, [...waiting], now);
-    if (capped) { mutated = true; if (capped === 'stopped') stopped = true; }
-
-    // A run stopped at its cost cap, or refused before a dispatch, already carries its status, end
-    // and reason (run-cost.ts, dispatch-authority.ts).
-    const outcome = refused ? 'refused' : stopped ? 'stopped' : runOutcome(run.steps);
-    if (outcome === 'done' || outcome === 'partial') {
-      run.status = outcome; run.endedAt = new Date().toISOString();
-    } else if (outcome === 'running') {
-      // A model call still open keeps the run waiting too: its answer can give a waiting step room.
-      run.status = aiCallOpen(run) || Object.values(run.steps).some(s => s.state === 'dispatched' || s.state === 'waiting-human' || s.state === 'waiting-doer') ? 'waiting-step' : 'running';
-    }
-    await this.persist(ownerGhii, run);
-    await gate.tell({ storage: this.storage, config: this.config }, ownerGhii);
-    if (mutated || dispatchedAny || outcome !== 'running') emitChange('workflows');
+    return { gate, ctx: askFirst(buildEvalCtx(this.storage, this.config, ownerGhii, run), gate, run) };
   }
 
   // ── task terminal → advance ────────────────────────────────────────────────────
@@ -650,8 +533,9 @@ export class WorkflowEngine {
       // Only a task the engine dispatched for the attempt that runs now decides the step, and only an
       // agent step. Every retry replaces taskIds, so they are the tasks of the current attempt.
       if (!rs || rs.state !== 'dispatched' || !stepDef || !isAgentStep(stepDef) || !(rs.taskIds ?? []).includes(task.id)) return;
+      const { gate, ctx } = this.asking(ownerGhii, run);
       // A fan-out step: the task's branch is judged when its tasks have ended, then the step's join (engine-fanout.ts).
-      if (rs.branches) { if (await branchTaskEnded(this.fanDeps(ownerGhii, run), stepId, task)) await this.tick(ownerGhii, run); return; }
+      if (rs.branches) { if (await branchTaskEnded(this.fanDeps(ownerGhii, run, ctx), stepId, task)) await this.tick(ownerGhii, run, gate); return; }
 
       // Wait until every task of this step is terminal (a step may fan out to several agents).
       const tasks: AgentTaskRecord[] = [];
@@ -666,64 +550,58 @@ export class WorkflowEngine {
       // Use the signals PINNED at start time (not current offers) — a mid-run offer edit/delete must
       // not silently turn this output check into a false pass.
       const r = this.resolvedMap(run).get(stepId);
-      const ctx = buildEvalCtx(this.storage, this.config, ownerGhii, run);
       const reads = new Set<string>(rs.reads);
-      const output = await evalSignal(r?.success_signal, ctx, reads);
-      if (judgeHeld(run, rs)) { await this.tick(ownerGhii, run); return; } // the judge did not fit the cap: no verdict
+      const output = await evalSignal(r?.success_signal, ctx, reads, rs);
+      // The judge did not fit the cap, or may not be asked now: no verdict, and the watchdog asks again.
+      if (judgeHeld(run, rs) || output.held) { await this.tick(ownerGhii, run, gate); return; }
       const now = new Date().toISOString();
       rs.outputObserved = output.observed;
       rs.reads = [...reads];
       recordProgress(rs, output.observed);
       if (r?.deliverableKey) rs.writes = [...new Set([...rs.writes, template(r.deliverableKey, run.vars)])];
 
+      const unread = keyFailure(output, 'output'); // a key this run cannot build holds in no attempt: no retry
+      const why = unread ?? ((output.ok && required) || agentTaskFailure(tasks, output.observed));
+
       if (output.ok && !required) {
         // Reality check wins: if the leaves are present, the step is green even when the crew task
         // reported `failed` — a slow/partial crew that ultimately filled the keys still produced.
         rs.state = 'green'; rs.endedAt = now;
-      } else if (stepDef.retry && rs.attempt < stepDef.retry.max) {
+      } else if (stepDef.retry && rs.attempt < stepDef.retry.max && !unread) {
         // Deterministic retry with backoff: back to pending, gated by notBefore; the sweep re-ticks.
         // Idempotent crew stages make the re-dispatch a gap-fill (only absent keys get written).
         // Why this attempt failed goes with the next one (step-outcome.ts feedbackScope).
-        setFailure(rs, (output.ok && required) || agentTaskFailure(tasks, output.observed), now);
+        setFailure(rs, why, now);
         rs.attempt += 1; rs.state = 'pending'; rs.taskIds = undefined;
         rs.notBefore = new Date(Date.now() + stepDef.retry.backoff_min * 60_000).toISOString();
       } else {
-        rs.state = 'output-red'; rs.endedAt = now; setFailure(rs, (output.ok && required) || agentTaskFailure(tasks, output.observed), now);
+        rs.state = 'output-red'; rs.endedAt = now; setFailure(rs, why, now);
         failDownstream(run, stepId);
         await this.onStepFail(ownerGhii, run, stepId, 'output-red');
       }
 
-      await this.tick(ownerGhii, run);
+      await this.tick(ownerGhii, run, gate);
     });
   }
 
-  /** One watchdog pass over the in-flight runs of one workflow, now: a step that waited for its doer starts. */
+  /** One watchdog pass over the in-flight runs of one workflow, now: a step that waited for its doer starts. A run whose pass fails is logged. */
   async kick(ownerGhii: string, workflowId: string): Promise<void> {
     for (const e of await readActiveRuns(this.storage, this.config.nodeId)) {
       if (e.ownerGhii !== ownerGhii || e.workflowId !== workflowId) continue;
-      const run = await readRun(this.storage, ownerGhii, workflowId, e.runId);
-      if (run) await this.sweepRun(ownerGhii, run);
+      await this.sweepOne(e).catch((err: unknown) => { logger.error('workflow: the pass over a waiting run failed', { runId: e.runId, error: String(err) }); });
     }
   }
 
   // ── watchdog: timeouts + due retries ─────────────────────────────────────────────
+  /** One round over every account's runs in flight; no account's run holds or stops another's (sweep-round.ts). */
   async sweep(): Promise<void> {
-    for (const e of await readActiveRuns(this.storage, this.config.nodeId)) {
-      const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
-      if (run && (run.status === 'running' || run.status === 'waiting-step')) await this.sweepRun(e.ownerGhii, run);
-      else await this.dropEnded(e);
-    }
+    await this.round.run(await readActiveRuns(this.storage, this.config.nodeId), e => this.sweepOne(e));
     await sweepExpiredLogs(this.storage); // at most hourly: kept run logs whose time is up (run-retention.ts)
   }
 
-  /** The entry of a run that has ended or is gone: removed under the run's lock, and what waited for the run starts. */
-  private async dropEnded(e: ActiveRun): Promise<void> {
-    await this.withLock(e.runId, async () => {
-      const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
-      if (!await dropEndedRun(this.storage, this.config.nodeId, e.runId, run)) return;
-      logger.warn(`workflow "${e.workflowId}": run ${e.runId} ${run ? `ended as ${run.status}` : 'no longer exists'} and was still listed as live; removed from the list`);
-      if (!run || run.mode === 'full-live') startWaiting(this.triggerDeps(), e.ownerGhii, e.workflowId);
-    });
+  private async sweepOne(e: { ownerGhii: string; workflowId: string; runId: string }): Promise<void> {
+    const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
+    if (run) await this.sweepRun(e.ownerGhii, run);
   }
 
   private async sweepRun(ownerGhii: string, run: WorkflowRun): Promise<void> {
@@ -733,11 +611,12 @@ export class WorkflowEngine {
       if (r.status !== 'running' && r.status !== 'waiting-step') return;
       // The pass over the steps (a question's timeout, a late output, an offline agent, a stalled step)
       // is engine-sweep.ts sweepSteps, moved there unchanged (max-file-lines).
-      const changed = await sweepSteps(this.stepDeps(), ownerGhii, r, this.resolvedMap(r), buildEvalCtx(this.storage, this.config, ownerGhii, r));
+      const { gate, ctx } = this.asking(ownerGhii, r);
+      const changed = await sweepSteps(this.stepDeps(), ownerGhii, r, this.resolvedMap(r), ctx);
       // re-tick (fires any now-due pending retries + dispatches steps un-blocked by a recovery),
       // using the run's pinned resolved signals.
       if (changed) await this.persist(ownerGhii, r);
-      await this.tick(ownerGhii, r);
+      await this.tick(ownerGhii, r, gate);
     });
   }
 
@@ -794,9 +673,16 @@ export class WorkflowEngine {
   /** A child run of a sub-workflow step ended (engine-child.ts afterPersist): its parent settles it and goes on. */
   async onChildEnded(p: WorkflowRunParent): Promise<void> {
     await this.withLock(p.runId, async () => {
-      const run = await readRun(this.storage, p.holderGhii, p.workflowId, p.runId);
-      if (run && await settleChildren(this.fanDeps(p.holderGhii, run))) await this.tick(p.holderGhii, run);
+      await this.settleRunChildren(p.holderGhii, p.workflowId, p.runId);
     });
+  }
+
+  /** Settle the ended children of one run and pass it again; the caller holds the run's lock. */
+  private async settleRunChildren(ownerGhii: string, workflowId: string, runId: string): Promise<void> {
+    const run = await readRun(this.storage, ownerGhii, workflowId, runId);
+    if (!run) return;
+    const { gate, ctx } = this.asking(ownerGhii, run);
+    if (await settleChildren(this.fanDeps(ownerGhii, run, ctx))) await this.tick(ownerGhii, run, gate);
   }
 
   /**
@@ -812,10 +698,10 @@ export class WorkflowEngine {
   async resumeInflight(): Promise<void> {
     return resumeRuns({
       storage: this.storage, nodeId: this.config.nodeId, readActiveRuns, withLock: (id, fn) => this.withLock(id, fn),
-      persist: (o, r) => this.persist(o, r), onTaskTerminal: (t, s) => this.onTaskTerminal(t, s),
+      persist: async (o, r) => { await this.persist(o, r); }, onTaskTerminal: (t, s) => this.onTaskTerminal(t, s),
       // The open calls ended with the stopped process only when no other process runs: another one's are live.
       othersAlive: () => otherProcessAlive(this.storage, this.config),
-      settleChildren: (o, w, id) => this.withLock(id, async () => { const r = await readRun(this.storage, o, w, id); if (r && await settleChildren(this.fanDeps(o, r))) await this.tick(o, r); }),
+      settleChildren: (o, w, id) => this.withLock(id, () => this.settleRunChildren(o, w, id)),
     });
   }
 
@@ -845,11 +731,14 @@ export class WorkflowEngine {
    */
   async onPushTerminal(ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite, info?: AnswerInfo, branch?: number): Promise<void> {
     await this.withLock(runId, async () => {
+      let costBefore: number | undefined; // what the step had cost before this answer, for settleAnswer
       try {
         const run = await readRun(this.storage, ownerGhii, workflowId, runId);
         if (!run) return;
         const rs = run.steps[stepId];
         if (!rs) return;
+        costBefore = rs.costUsd ?? 0;
+        const { gate, ctx } = this.asking(ownerGhii, run);
         // What the call cost is kept whatever became of the step while it ran (a cancel, a timeout, a
         // retry, the watchdog finding its output first): the owner paid for it, and the cap and the next
         // run's estimate count it. Only now does the hold it carried go (run-cost.ts aiCallAnswered).
@@ -857,8 +746,8 @@ export class WorkflowEngine {
         this.later(await treeAnswered(this.storage, ownerGhii, run, stepId, call, branch, costUsd)); // the tree's hold back; who waited goes on
         // A fan-out step's branch answered: its own write, its own check, then the step's join (engine-fanout.ts).
         if (branch !== undefined) {
-          const moved = await branchAnswered(this.fanDeps(ownerGhii, run), stepId, branch, { ok, call, write, info }, `workflow ${workflowId} run ${runId}: step "${stepId}"`);
-          if ((moved || answered) && (run.status === 'running' || run.status === 'waiting-step')) await this.tick(ownerGhii, run);
+          const moved = await branchAnswered(this.fanDeps(ownerGhii, run, ctx), stepId, branch, { ok, call, write, info }, `workflow ${workflowId} run ${runId}: step "${stepId}"`);
+          if ((moved || answered) && (run.status === 'running' || run.status === 'waiting-step' || run.status === 'refused')) await this.tick(ownerGhii, run, gate);
           else if (moved || answered) await this.persist(ownerGhii, run);
           return;
         }
@@ -878,17 +767,18 @@ export class WorkflowEngine {
           return;
         }
         const r = this.resolvedMap(run).get(stepId);
-        const ctx = buildEvalCtx(this.storage, this.config, ownerGhii, run);
         const reads = new Set<string>(rs.reads);
-        const output = await evalSignal(r?.success_signal, ctx, reads);
-        if (judgeHeld(run, rs)) { await this.tick(ownerGhii, run); return; } // the judge did not fit the cap: no verdict
+        const output = await evalSignal(r?.success_signal, ctx, reads, rs);
+        // The judge did not fit the cap, or may not be asked now: no verdict, and the watchdog asks again. A failed answer needs none.
+        if (judgeHeld(run, rs) || (ok && output.held)) { noteAnswer(rs, info); await this.tick(ownerGhii, run, gate); return; }
         const now = new Date().toISOString();
         rs.outputObserved = output.observed;
         rs.reads = [...reads];
         recordProgress(rs, output.observed);
         noteAnswer(rs, info);
         // Why this attempt failed: the work's own error, the write's refusal, or the output check.
-        const why = unwritten ?? (ok ? checkFailure('OUTPUT_MISSING', 'The step\'s work ended and its output check did not hold', output.observed)
+        const unread = ok ? keyFailure(output, 'output') : null; // a key this run cannot build holds in no attempt: no retry
+        const why = unread ?? unwritten ?? (ok ? checkFailure('OUTPUT_MISSING', 'The step\'s work ended and its output check did not hold', output.observed)
           : info?.failure ?? { code: 'STEP_FAILED', message: 'The step\'s work did not succeed.' });
 
         const stepDef = run.defSnapshot.steps.find(s => s.id === stepId)!;
@@ -896,7 +786,7 @@ export class WorkflowEngine {
           rs.state = 'green'; rs.endedAt = now;
         } else if (earlier) {
           // An earlier attempt succeeded, and its output is not there: the current attempt decides.
-        } else if (stepDef.retry && rs.attempt < stepDef.retry.max) {
+        } else if (stepDef.retry && rs.attempt < stepDef.retry.max && !unread) {
           setFailure(rs, why, now);
           rs.attempt += 1; rs.state = 'pending'; rs.taskIds = undefined;
           rs.notBefore = new Date(Date.now() + stepDef.retry.backoff_min * 60_000).toISOString();
@@ -905,14 +795,14 @@ export class WorkflowEngine {
           failDownstream(run, stepId);
           await this.onStepFail(ownerGhii, run, stepId, 'output-red');
         }
-        await this.tick(ownerGhii, run);
+        await this.tick(ownerGhii, run, gate);
       } catch (err) {
         // An error inside the engine: the answer's cost and the release of its hold are saved on their
         // own, from the run as last saved (engine-answer.ts settleAnswer). The error goes on to the caller.
         await settleAnswer({
           read: () => readRun(this.storage, ownerGhii, workflowId, runId),
           save: saved => this.persist(ownerGhii, saved),
-        }, `workflow ${workflowId} run ${runId}: step "${stepId}"`, stepId, costUsd, call, branch);
+        }, `workflow ${workflowId} run ${runId}: step "${stepId}"`, stepId, costUsd, call, branch, costBefore);
         throw err;
       }
     });
@@ -971,7 +861,7 @@ export class WorkflowEngine {
   }
 
   /** The save of a run and what it sets off (engine-persist.ts): a run that was read and deleted since writes nothing. */
-  private async persist(ownerGhii: string, run: WorkflowRun): Promise<void> {
-    await persistRun({ storage: this.storage, config: this.config, stepDeps: () => this.stepDeps(), triggerDeps: () => this.triggerDeps(), childHooks: this.childHooks }, ownerGhii, run);
+  private async persist(ownerGhii: string, run: WorkflowRun): Promise<boolean> {
+    return persistRun({ storage: this.storage, config: this.config, stepDeps: () => this.stepDeps(), triggerDeps: () => this.triggerDeps(), childHooks: this.childHooks }, ownerGhii, run);
   }
 }

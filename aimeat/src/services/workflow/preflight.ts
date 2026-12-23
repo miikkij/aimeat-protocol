@@ -15,6 +15,10 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.7.1 — 2026-12-23 — `cost` is of the model each step's call goes to (call-model.ts workflowCostView; portion 39).
+ *   v1.7.0 — 2026-12-23 — Values that cannot complete a check's key answer the reason instead of an error; a judge call
+ *     that does not fit the cost cap sends no notice, since no run stands behind a preflight (cost-guards.ts
+ *     admitJudgeCall; security review portion 39, F-19cbc959ce, F-ba3f5a4bbc).
  *   v1.6.0 — 2026-12-09 — `integrity`: the integrity findings of the workflow and its sub-workflows (integrity-check.ts);
  *     `opts.mayRead` is the workspace read rule asked before a sub-workflow of another workspace is checked (landing L6).
  *   v1.5.0 — 2026-12-09 — `subflows` and `tree`: each sub-workflow step's bound version and price, and the whole tree's
@@ -44,12 +48,14 @@ import { evaluateSignal } from './signal-eval.js';
 import { aiCallerForStart } from './ai-caller.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { maxRounds } from './loop-validation.js';
-import { costViewOf, tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
+import { tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
+import { workflowCostView } from './call-model.js';
 import { logger } from '../../utils/logger.js';
 import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
 import { checkWorkflow } from './integrity-check.js';
 import type { IntegrityFinding } from './integrity.js';
 import type { TeamWhere } from './team-rules.js';
+import { startKeyErrors } from './start-keys.js';
 
 export interface PreflightStep {
   id: string;
@@ -135,6 +141,9 @@ export async function preflightWorkflow(
   // The same run object startRun builds, minus the persist: the eval context reads memory through it.
   const runId = randomUUID();
   const vars = engine.resolveVars(def, varOverrides, runId);
+  // A run started with these values would be refused for the same reason (start-keys.ts).
+  const unbuilt = startKeyErrors(def, v.resolved, vars);
+  if (unbuilt.length > 0) return { ok: false, errors: unbuilt };
   const steps: Record<string, WorkflowRunStep> = {};
   for (const s of def.steps) steps[s.id] = { state: 'pending', attempt: 0, reads: [], writes: [] };
   const run: WorkflowRun = {
@@ -178,7 +187,7 @@ export async function preflightWorkflow(
   const runs = await listRuns(storage, ownerGhii, workflowId);
   const last = runs[0] ?? null;
   // A paid loop or fan-out: its price; repeated agent steps: the most tasks a run gives (cost-estimate.ts).
-  const cost = await costViewOf({ storage, config }, ownerGhii, def, v.resolved, runs);
+  const cost = await workflowCostView({ storage, config }, ownerGhii, def, v.resolved, runs);
   const tasks = tasksViewOf(def);
   // Sub-workflow steps: each child's bound version and price, and what the whole tree may do (subflow-validation.ts).
   // Asked as a save asks it, on a copy, with no right asked: the preflight changes nothing and starts nothing.

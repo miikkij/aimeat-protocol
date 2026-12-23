@@ -17,6 +17,7 @@
  *   Its cost goes onto the step for the run's cost cap, as an ai step's does (run-cost.ts spendsAi).
  * @structure dispatchFunctionStep
  * @version-history
+ *   v1.1.4 — 2026-12-23 — A function that fails after paid model calls reports what they cost (security review portion 39, F-f169b188ee).
  *   v1.1.3 — 2026-12-22 — A run in the owner's name with only some words calls the function with those words (security review portion 33, C2).
  *   v1.1.2 — 2026-12-22 — A call that waited is sent only while the run still waits for it (step-work.ts; security review portion 31, round 5).
  *   v1.1.1 — 2026-12-22 — The function's model call waits for the payer's calls in flight when only they hold the daily budget (`unattended`; security review portion 31).
@@ -37,7 +38,7 @@ import { stepCallEnded } from './step-work.js';
 import { principalCaller } from '../caller-facts.js';
 import { reachableFunction } from '../ai-functions/job.js';
 import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
-import { chainFromRef } from '../ai-functions/chain.js';
+import { chainFromRef, topChain } from '../ai-functions/chain.js';
 import { readAiRecords } from '../ai/inputs.js';
 import { runReader } from './run-reader.js';
 import { doerOwnerOf } from './team-doer.js';
@@ -69,6 +70,8 @@ export function dispatchFunctionStep(
   const attempt = callIdOf(run.steps[stepId]);
   const info: AnswerInfo = {};
   let spentUsd = 0;
+  /** What the function has spent so far, once it runs. */
+  let spent = (): number => 0;
 
   // A workspace workflow's function step (phase 3) runs on the AI account of the member the step names,
   // who allowed it (team-doer.ts asked before this dispatch), through the binding of the function to
@@ -116,13 +119,17 @@ export function dispatchFunctionStep(
     })();
     const rec = await reachableFunction(deps.storage, principal, action.function,
       team ? { workflow: { organism: team.organism, ws: team.ws, id: team.id } } : {});
-    const chain = run.fnChain ? chainFromRef(run.fnChain) : undefined;
+    // The chain counts every model call as it is paid (ai-functions/chain.ts addSpend), so the step reads its cost
+    // there when the function fails too: two paid answers that miss the output schema cost what they cost.
+    const chain = run.fnChain ? chainFromRef(run.fnChain) : topChain(run.mode === 'full-sandbox' ? { dryRun: true } : {});
+    const spentBefore = chain.spent.usd;
+    spent = () => chain.spent.usd - spentBefore;
     const session = { principal, ownerGhii: memberGhii ?? ownerGhii, payer: principalCaller(principal).payer, visitor: false, anonymous: false };
     // A run in the owner's name with only some words (a function that runs as its owner) keeps them here.
     const narrow = !team && run.principal?.kind === 'owner' && run.principal.scopes ? { narrow: run.principal.scopes } : {};
     const out = await runAiFunction(deps, { session, ai, aiAllowed: true, appId: `workflow:${workflowId}`, ...narrow }, rec, await inputOf(), {
       ...(action.version ? { version: action.version } : {}),
-      ...(chain ? { chain } : run.mode === 'full-sandbox' ? { dryRun: true } : {}),
+      chain,
       // The run's cost cap holds its paid steps; the account's AI call limit is not taken per step.
       limit: 'exempt',
       // A model call that waits for the daily budget is sent only while the stored run still waits for it.
@@ -139,7 +146,7 @@ export function dispatchFunctionStep(
     err => {
       logger.warn(`workflow ${workflowId} run ${runId}: function step "${stepId}" failed`, { error: String(err) });
       const failure = err instanceof FunctionRunError ? { code: err.code, message: err.message } : failureOf('FUNCTION_STEP_FAILED', err);
-      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false, spentUsd, attempt, undefined, { ...info, failure });
+      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false, spent(), attempt, undefined, { ...info, failure });
     },
     `workflow ${workflowId} run ${runId}: function step "${stepId}"`);
 }

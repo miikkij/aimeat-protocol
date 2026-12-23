@@ -27,6 +27,9 @@
  * @structure ChildDeps · startChild · settleChildren · openChildren · orphanChildren · afterPersist
  * @usage await startChild(deps, ownerGhii, run, step);   // engine-steps.ts dispatchStep, engine-fanout.ts per branch
  * @version-history
+ *   v1.3.0 -- 2026-12-23 -- Security review portion 39: one attempt of a step has one child run id, so a pass cut off
+ *     before its save goes on with the child it started (F-8c13c8c0ef); a step whose own check has no verdict now, or a
+ *     key that cannot be built, is settled as any step's is (F-52b550b562, F-19cbc959ce).
  *   v1.2.1 -- 2026-12-22 -- A run of an AI function in its owner's name keeps its words in a child run (security review portion 33, C2).
  *   v1.2.0 -- 2026-12-12 -- afterPersist also wakes whoever waits in this process for the run to end (run-end.ts): an
  *     AI function whose body is a workflow (AI functions phase 2).
@@ -37,6 +40,7 @@
  *     for is cancelled when its parent is saved, not at the parent's end (orphanChildren).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L5).
  */
+import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -47,7 +51,8 @@ import type { StartRunOpts, StartRunResult } from './engine-types.js';
 import type { StepDeps } from './engine-steps.js';
 import { onStepFail } from './engine-steps.js';
 import { branchAnswered, type FanDeps } from './engine-fanout.js';
-import { evalSignal } from './engine-observe.js';
+import { evalSignal, keyFailure } from './engine-observe.js';
+import { judgeHeld } from './cost-guards.js';
 import { template } from './engine-util.js';
 import { failDownstream } from './engine-readiness.js';
 import { setFailure, checkFailure, type StepFailureInput } from './step-outcome.js';
@@ -63,6 +68,12 @@ export interface ChildDeps extends StepDeps {
   startRun: (ownerGhii: string, ownerName: string, workflowId: string, opts: StartRunOpts) => Promise<StartRunResult>;
   /** After this pass: the parent's engine settles the child (engine.ts onChildEnded). */
   childEnded: (parent: WorkflowRunParent) => void;
+}
+
+/** The id of the child run one attempt of a step (or branch) starts, shaped as a UUID. `reruns`: how often the parent was continued by hand. */
+function childRunId(p: WorkflowRunParent, reruns: number): string {
+  const h = createHash('sha256').update(`workflow-child\n${p.runId}\n${p.stepId}\n${p.branch ?? ''}\n${p.call}\n${reruns}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 /**
@@ -109,6 +120,19 @@ export async function startChild(deps: ChildDeps, ownerGhii: string, run: Workfl
     const version = a.version ?? t.version;
     const def = await childDefAt(deps, t, version);
     if (!def) { fail({ code: 'CHILD_NOT_STARTED', message: `Version ${version} of workflow "${a.workflow}" is no longer kept, so no child run started` }); return; }
+    const kept = (childId: string): WorkflowChildRef => ({
+      runId: childId, holderGhii: t.holderGhii, workflowId: t.workflowId, workflow: a.workflow, version,
+      ...(t.organism ? { organism: t.organism } : {}), ...(t.ws ? { ws: t.ws } : {}), call, startedAt: now,
+    });
+    // The child of one attempt of one step has one id. A pass that started it and was cut off before its own save
+    // finds it here and goes on with it: a second child would do, and pay for, the same work again.
+    const childId = childRunId(parent, run.reruns?.length ?? 0);
+    const before = await readRun(deps.storage, t.holderGhii, t.workflowId, childId);
+    if (before?.parent?.runId === parent.runId && before.parent.stepId === step.id) {
+      keep(kept(childId));
+      if (CHILD_ENDED.has(before.status)) deps.childEnded(parent);
+      return;
+    }
     const vars = Object.fromEntries(Object.entries(a.vars ?? {}).map(([k, v]) => [k, template(v, run.vars ?? {})]));
     const started = await deps.startRun(t.holderGhii, localAccountName(t.holderGhii), t.workflowId, {
       mode: run.mode === 'full-sandbox' ? 'full-sandbox' : 'full-live', vars,
@@ -116,17 +140,14 @@ export async function startChild(deps: ChildDeps, ownerGhii: string, run: Workfl
         // An AI function in its owner's name keeps its words in the child, and the child records them.
         ...(principal.kind === 'owner' && principal.scopes ? { narrowedOwner: true } : {}) },
       ...(t.ws ? { startedBy: starterName } : {}),
-      child: { def, version, parent },
+      child: { def, version, parent, runId: childId },
     });
     if ('error' in started || started.skipped) {
       const why = 'error' in started ? started.error.join('; ') : started.refused ?? 'the child run did not start';
       fail({ code: 'error' in started && started.denied ? 'CHILD_DENIED' : 'CHILD_NOT_STARTED', message: `Workflow "${a.workflow}" version ${version} did not start: ${why}` });
       return;
     }
-    keep({
-      runId: started.runId, holderGhii: t.holderGhii, workflowId: t.workflowId, workflow: a.workflow, version,
-      ...(t.organism ? { organism: t.organism } : {}), ...(t.ws ? { ws: t.ws } : {}), call, startedAt: now,
-    });
+    keep(kept(started.runId));
   } catch (err) {
     logger.warn(`workflow ${run.workflowId} run ${run.runId}: step "${step.id}" did not start its child run`, { error: String(err) });
     fail({ code: 'CHILD_NOT_STARTED', message: 'The child run could not be started' });
@@ -162,32 +183,43 @@ async function childEnd(storage: Storage, ref: WorkflowChildRef, parent: Workflo
   };
 }
 
-/** A non-branch step whose child ended: green with the child's writes, a retry, or output-red with why. */
-async function settleStep(fd: FanDeps, step: WorkflowStep, rs: WorkflowRunStep, end: ChildEnd, now: string): Promise<void> {
+/**
+ * A non-branch step whose child ended: green with the child's writes, a retry, or output-red with why. False when
+ * the step's own check has no verdict now (its judge did not fit the cap, or may not be asked): the step stays as it is.
+ */
+async function settleStep(fd: FanDeps, step: WorkflowStep, rs: WorkflowRunStep, end: ChildEnd, now: string): Promise<boolean> {
   let failure = end.failure;
+  let unread: StepFailureInput | null = null;
   if (end.status === 'done') {
-    rs.writes = [...new Set([...rs.writes, ...end.writes])].slice(0, 200);
     // The step's own success_signal, when it names one, is asked as for any step; none: the child's end decides.
     const reads = new Set<string>(rs.reads);
-    const output = await evalSignal(fd.resolved.get(step.id)?.success_signal, fd.ctx, reads);
+    const output = await evalSignal(fd.resolved.get(step.id)?.success_signal, fd.ctx, reads, rs);
+    if (output.held || judgeHeld(fd.run, rs)) return false;
+    rs.writes = [...new Set([...rs.writes, ...end.writes])].slice(0, 200);
     rs.reads = [...reads];
     rs.outputObserved = output.observed;
-    if (output.ok) { rs.state = 'green'; rs.endedAt = now; return; }
-    failure = checkFailure('OUTPUT_MISSING', 'The child run ended done and the step\'s output check did not hold', output.observed);
+    if (output.ok) { rs.state = 'green'; rs.endedAt = now; return true; }
+    unread = keyFailure(output, 'output');
+    failure = unread ?? checkFailure('OUTPUT_MISSING', 'The child run ended done and the step\'s output check did not hold', output.observed);
   }
   const childRun = rs.child?.runId;
-  if (step.retry && rs.attempt < step.retry.max) {
+  // A check key that cannot be built holds in no attempt, so another child run is not started for it.
+  if (step.retry && rs.attempt < step.retry.max && !unread) {
     setFailure(rs, failure!, now);
     if (childRun) rs.failure!.childRun = childRun;
     rs.attempt += 1; rs.state = 'pending';
     rs.notBefore = new Date(Date.now() + step.retry.backoff_min * 60_000).toISOString();
-    return;
+    return true;
   }
   rs.state = 'output-red'; rs.endedAt = now; setFailure(rs, failure!, now);
   if (childRun) rs.failure!.childRun = childRun;
   failDownstream(fd.run, step.id);
   await onStepFail(fd, fd.ownerGhii, fd.run, step.id, 'output-red');
+  return true;
 }
+
+/** A child whose end the step's check could not take in yet is settled again at the next round. */
+function notSettled(ref: WorkflowChildRef): void { delete ref.status; delete ref.endedAt; }
 
 /**
  * Settle every sub-workflow step (and branch) of a live run whose child ended, or did not start. Returns whether
@@ -212,6 +244,7 @@ export async function settleChildren(fd: FanDeps): Promise<boolean> {
         if (end.status === 'done') rs.writes = [...new Set([...rs.writes, ...end.writes])].slice(0, 200);
         await branchAnswered(fd, step.id, b.index, { ok: end.status === 'done', call: b.child.call, ...(end.failure ? { info: { failure: end.failure } } : {}) },
           `workflow ${run.workflowId} run ${run.runId}: step "${step.id}"`);
+        if ((b.state as string) === 'dispatched' && LIVE.has(run.status)) notSettled(b.child);
         treeStopped ||= end.treeStopped;
         changed = true;
       }
@@ -219,7 +252,7 @@ export async function settleChildren(fd: FanDeps): Promise<boolean> {
       const end = await childEnd(fd.storage, rs.child, run);
       if (!end) continue;
       rs.child.status = end.status; rs.child.endedAt = now;
-      await settleStep(fd, step, rs, end, now);
+      if (!await settleStep(fd, step, rs, end, now) && LIVE.has(run.status)) notSettled(rs.child);
       treeStopped = end.treeStopped;
       changed = true;
     }

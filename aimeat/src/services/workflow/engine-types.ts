@@ -7,6 +7,7 @@
  * @structure StartRunOpts · StartRunResult
  * @usage import type { StartRunOpts, StartRunResult } from './engine.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-23 -- StartRunOpts.child.runId: one id per attempt of a sub-workflow step (security review portion 39).
  *   v1.4.0 -- 2026-12-12 -- StartRunOpts.pinned and .fnChain: a run an AI function's workflow body starts (AI functions phase 2).
  *   v1.3.0 -- 2026-12-09 -- StartRunOpts.child: a sub-workflow step's child run, its bound definition and its parent (L5).
  *   v1.2.0 -- 2026-12-08 -- StartRunResult's error takes `code` (COST_CAP_REQUIRED: a paid loop or fan-out with no cap; L4b).
@@ -38,9 +39,10 @@ export interface StartRunOpts {
   /**
    * A child run a sub-workflow step starts (engine-child.ts): the definition of the version the step is bound
    * to, which runs in place of the stored one, and the run and step that started it. A child run is part of
-   * its parent's run, so it does not wait for another run of its workflow in flight.
+   * its parent's run, so it does not wait for another run of its workflow in flight. `runId`: the run's id,
+   * the same for every try of one attempt of the step.
    */
-  child?: { def: WorkflowDef; version: number; parent: WorkflowRunParent };
+  child?: { def: WorkflowDef; version: number; parent: WorkflowRunParent; runId?: string };
   /**
    * A run an AI function's workflow body starts (services/ai-functions/body-workflow.ts): the saved
    * version the function is locked to runs in place of the stored one, and the run carries the chain
@@ -58,7 +60,8 @@ export interface StartRunOpts {
  * metric shows (a partner's intake logged a case as started on exactly that, 2026-09-09). With
  * `refused`, nothing started either: a trigger's start found its saver gone or short of a word, and
  * `runId` is the refusal's record, or empty when the account is deactivated and the start was only
- * skipped (services/account/deactivated.ts), or a paid loop or fan-out has no maxCostUsd (cost-guards.ts).
+ * skipped (services/account/deactivated.ts), or a paid loop or fan-out has no maxCostUsd (cost-guards.ts), or a
+ * check key cannot be built from this start's variables (start-keys.ts; by hand that one is an `error`).
  * `code` names an error a door answers with its own code: COST_CAP_REQUIRED for that last case by hand.
  */
 export type StartRunResult =

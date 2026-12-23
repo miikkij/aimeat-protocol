@@ -36,6 +36,9 @@
  * @structure LoopDeps · initLoops · advanceLoops · answerLoopLimit
  * @usage const changed = await advanceLoops(deps, ownerGhii, run, ctx, now);   // engine.ts tick
  * @version-history
+ *   v1.3.0 -- 2026-12-23 -- Security review portion 39: a condition whose key cannot be built fails the loop's last step with
+ *     the reason (F-19cbc959ce), a condition with no verdict leaves the loop undecided (it ended the loop), and the
+ *     judge's verdict on a condition is kept for the round (F-d0051034e2).
  *   v1.2.1 -- 2026-12-22 -- A round numbers its calls after every call the round before may have made (run-cost.ts
  *     pastEveryCall), so its live calls are not taken for ended ones (security review portion 31, round 6).
  *   v1.2.0 -- 2026-12-08 -- No progress in a loop that spends AI: the loop ends by default (tellNoProgress), or with
@@ -53,7 +56,9 @@ import type { AimeatConfig } from '../../config.js';
 import { LOOP_MAX_ROUNDS, loopRoundVar, type WorkflowLoop, type WorkflowRunLoop } from '../../models/workflow-loop.js';
 import type { StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
 import type { SignalEvalCtx } from './signal-eval.js';
-import { evalSignal } from './engine-observe.js';
+import { evalSignal, keyFailure } from './engine-observe.js';
+import { failDownstream } from './engine-readiness.js';
+import { setFailure } from './step-outcome.js';
 import { freshStep } from './engine-rerun.js';
 import { pastEveryCall } from './run-cost.js';
 import { loopBlocks } from './loop-validation.js';
@@ -61,14 +66,14 @@ import { endedWell } from './join-rule.js';
 import { paidInBlock, roundPrints, sameOutput } from './loop-progress.js';
 import { tellAskees } from './team-doer.js';
 import { limitAskees } from './limit-askees.js';
-import { tellPaying } from './cost-guards.js';
+import { tellPaying, judgeHeld } from './cost-guards.js';
 import { notify } from '../notify.js';
 import { openItemLink } from '../notifications/links.js';
 import { loc } from './engine-util.js';
 import { logger } from '../../utils/logger.js';
 
-/** What the loop half needs of the engine: its storage, config, and a save of the run log before a change. */
-export interface LoopDeps { storage: Storage; config: AimeatConfig; flush: () => Promise<void> }
+/** What the loop half needs of the engine: its storage, config, a save of the run log before a change, and the word to the owner of a step that failed. */
+export interface LoopDeps { storage: Storage; config: AimeatConfig; flush: () => Promise<void>; onFail?: (stepId: string) => Promise<void> }
 
 const FAILED = new Set<StepState>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
 const OPEN = new Set<StepState>(['pending', 'dispatched', 'waiting-human', 'waiting-doer']);
@@ -276,7 +281,20 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
       if (st.round >= (st.count ?? 1)) { await end('count-reached'); continue; }
       if (capped) { await end('limit-reached'); continue; }
     } else {
-      const holds = await evalSignal(l.while, ctx, new Set<string>());
+      const last = run.steps[l.last]!;
+      const holds = await evalSignal(l.while, ctx, new Set<string>(), last);
+      // No verdict: the judge may not be asked now, or its call did not fit the cap (cost-guards.ts judgeHeld). The loop asks again later.
+      if (holds.held || judgeHeld(run, last)) return true;
+      const unread = keyFailure(holds, 'condition');
+      if (unread) {
+        // The condition can never be read in this run: the loop's last step fails with the reason, and the loop with it.
+        await deps.flush();
+        last.state = 'output-red'; last.endedAt = now; setFailure(last, unread, now);
+        failDownstream(run, l.last);
+        await end('failed');
+        await deps.onFail?.(l.last);
+        continue;
+      }
       if (!holds.ok) { await end('condition-false'); continue; }
       if (capped || st.round >= (l.max ?? 1) + (st.extra ?? 0)) {
         await deps.flush();

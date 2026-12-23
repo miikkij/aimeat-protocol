@@ -21,6 +21,7 @@
  *   its cost as it runs, and the run's total is counted without it twice (spentUsd counts steps).
  * @structure runWorkflowBody
  * @version-history
+ *   v1.1.2 — 2026-12-23 — A run cancelled at the time limit adds what its steps cost to the chain (security review portion 39).
  *   v1.1.1 — 2026-12-22 — The input never gives the value of `run`, which names the output key (security
  *     review portion 33, F-49c2090a6c).
  *   v1.1.0 — 2026-12-12 — `who.narrow`: in the owner's name, the run starts with only the words the owner gave the function (phase 3).
@@ -36,6 +37,8 @@ import { getDefVersion } from '../workflow/def-versions.js';
 import { awaitRunEnd } from '../workflow/run-end.js';
 import { template } from '../workflow/engine-util.js';
 import { spentUsd } from '../workflow/run-cost.js';
+import { readRun } from '../workflow/run-store.js';
+import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { principalActor } from '../publish-actors.js';
 import { principalKindOf } from '../caller-facts.js';
 import { agentSessionCaller } from '../caller-context.js';
@@ -71,6 +74,14 @@ function outputOf(value: unknown): Record<string, unknown> | null {
     }
   }
   return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
+}
+
+/** Add to the chain what the run's steps cost, beside what its function steps added as they ran here. Answers the run's whole cost. */
+function countRun(chain: RunChain, run: WorkflowRun): number {
+  const ownCost = spentUsd(run);
+  const fnSteps = run.defSnapshot.steps.filter(s => s.action?.kind === 'function').reduce((sum, s) => sum + (run.steps[s.id]?.costUsd ?? 0), 0);
+  addSpend(chain, Math.max(0, ownCost - fnSteps));
+  return ownCost;
 }
 
 export async function runWorkflowBody(
@@ -120,12 +131,12 @@ export async function runWorkflowBody(
     if (!run) {
       await engine.cancelRun(owner, body.workflow, started.runId)
         .catch(err => logger.warn('ai-function workflow body: the run past its time limit was not cancelled', { runId: started.runId, error: String(err) }));
+      // What its steps cost until then was paid all the same.
+      const cut = await readRun(storage, owner, body.workflow, started.runId);
+      if (cut) countRun(chain, cut);
       throw new FunctionRunError('FUNCTION_TIMEOUT', 504, `The workflow run ${started.runId} of ${ref} did not end inside the function's time limit (limits.timeoutMs), so it was cancelled.`);
     }
-    // What the run's steps cost, beside what its function steps added to the chain as they ran here.
-    const ownCost = spentUsd(run);
-    const fnSteps = run.defSnapshot.steps.filter(s => s.action?.kind === 'function').reduce((sum, s) => sum + (run.steps[s.id]?.costUsd ?? 0), 0);
-    addSpend(chain, Math.max(0, ownCost - fnSteps));
+    const ownCost = countRun(chain, run);
     if (run.status !== 'done') {
       throw new FunctionRunError('WORKFLOW_RUN_FAILED', 502, `The workflow run ${run.runId} of ${ref} ended ${run.status}${run.reason ? `: ${run.reason}` : ''}.`, { run_id: run.runId, status: run.status });
     }

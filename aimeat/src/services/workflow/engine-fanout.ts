@@ -26,10 +26,14 @@
  *   hold, the step fails JOIN_UNREACHABLE (output-red), or, with a retry left, waits for its open
  *   branches and then dispatches again only the branches that failed. The watchdog greens a branch whose
  *   output arrived late and times out the branches still open after the step's timeout_min.
- * @structure FanDeps · branchResolved · prepareBranches · dispatchBranches · decideBranches · branchAnswered ·
- *   branchTaskEnded · sweepBranches
- * @usage if (step.for_each) await prepareBranches(...);   // engine.ts tick, then dispatchBranches
+ * @structure FanDeps · branchResolved · prepareBranches · NodeWork, Defer · dispatchBranches · dispatchWaitingBranches ·
+ *   decideBranches · branchAnswered · branchTaskEnded · sweepBranches
+ * @usage if (step.for_each) await prepareBranches(...);   // engine-pass.ts runPass, then dispatchBranches
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- Security review portion 39: a branch's model call is handed to the pass, which starts it after the
+ *     save (Defer; F-8c13c8c0ef); a branch waiting for room asks the run's authority before its hold (F-b0ca80bb28); the
+ *     watchdog leaves a branch whose workspace requires a model report to its task's end (F-db5fb05362); a check with no
+ *     verdict now leaves the branch as it is (F-52b550b562).
  *   v1.3.1 -- 2026-12-22 -- An ai branch's call names its branch, so a branch that ended is not sent (step-work.ts; security review portion 31, round 5).
  *   v1.3.0 -- 2026-12-09 -- Security review of L5: a sub-workflow step's fan-out starts at most CHILD_STARTS_PER_PASS child
  *     runs a pass and asks for another pass for the rest (dispatchWaitingBranches starts them); an ai fan-out is staged
@@ -48,7 +52,7 @@ import { isTerminalTaskStatus } from '../../storage/interface.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
 import { BRANCH_VALUE_MAX, branchVars, branchRunView, joinNeed, type WorkflowRunBranch } from '../../models/workflow-fanout.js';
 import { isKeyPattern, type SignalEvalCtx } from './signal-eval.js';
-import { evalSignal } from './engine-observe.js';
+import { evalSignal, type Observed } from './engine-observe.js';
 import { template } from './engine-util.js';
 import { atPath } from './engine-step-rows.js';
 import { collectSignalKeys, reservedStepKeys, reservedStepKeyErrors, type ResolvedStep } from './store.js';
@@ -59,7 +63,7 @@ import { markCallOpen, branchCallOpen, callIdOf, staleCall, runCapUsd, admitAiSt
 import { CHILD_STARTS_PER_PASS } from '../../models/workflow-subflow.js';
 import { judgeHeld } from './cost-guards.js';
 import { writeResultFailure, type ResultWrite } from './engine-answer.js';
-import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
+import { agentStepReport, agentTaskFailure, modelReportMissing } from './agent-step-report.js';
 import { failDownstream } from './engine-readiness.js';
 
 /** What the fan-out half needs of the engine: its services, the run's holder, the run, its pinned signals and its check context. */
@@ -178,11 +182,22 @@ export async function prepareBranches(run: WorkflowRun, step: WorkflowStep, r: R
 }
 
 /**
+ * Work of a step, or of one branch of it, that runs on this node (a model call, an extension action, a
+ * package publish, a call of a connected app), marked on the run and not started yet: the engine's pass
+ * starts it once the run is saved (engine-pass.ts). `call` is its id, by which its hold is given back when
+ * it is never started.
+ */
+export interface NodeWork { step: WorkflowStep; call: number; branch?: number; start: () => void | Promise<void> }
+/** Takes work to start after the save. Without one it starts at once. */
+export type Defer = (work: NodeWork) => void;
+
+/**
  * Dispatch every branch that waits: an agent step's tasks with the branch's variables, deliverable key
  * and `workflow-branch` in their scope, an ai step's model call with the branch's variables in its
- * templates. Returns every task id of the step's branches, which become the step's taskIds.
+ * templates, which `defer` gets to start after the save. Returns every task id of the step's branches,
+ * which become the step's taskIds.
  */
-export async function dispatchBranches(deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep, r: ResolvedStep | undefined, onPushTerminal: OnPushTerminal): Promise<string[]> {
+export async function dispatchBranches(deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep, r: ResolvedStep | undefined, onPushTerminal: OnPushTerminal, defer?: Defer): Promise<string[]> {
   const rs = run.steps[step.id]!;
   const now = new Date().toISOString();
   const br = branchResolved(step, r);
@@ -196,8 +211,10 @@ export async function dispatchBranches(deps: StepDeps, ownerGhii: string, run: W
     const view = branchRunView(run, step, b.index);
     const onBranch: OnPushTerminal = (o, w, rid, s, ok, cost, call, write, info) => onPushTerminal(o, w, rid, s, ok, cost, call, write, info, b.index);
     if (step.action?.kind === 'ai') {
+      const action = step.action;
       markCallOpen(rs, b.index);
-      dispatchAiStep(deps, ownerGhii, view, step, step.action, onBranch, b.index);
+      const start = (): void => dispatchAiStep(deps, ownerGhii, view, step, action, onBranch, b.index);
+      if (defer) defer({ step, call: callIdOf(rs), branch: b.index, start }); else start();
       delete b.taskIds;
     } else {
       b.taskIds = await dispatchStep(deps, ownerGhii, view, step, br, onBranch, b.index);
@@ -216,7 +233,7 @@ export async function dispatchBranches(deps: StepDeps, ownerGhii: string, run: W
  */
 export async function dispatchWaitingBranches(
   deps: StepDeps, ownerGhii: string, run: WorkflowRun, resolved: Map<string, ResolvedStep>, onPushTerminal: OnPushTerminal,
-  may: (step: WorkflowStep) => Promise<boolean>,
+  may: (step: WorkflowStep) => Promise<boolean>, defer?: Defer,
 ): Promise<{ dispatched: boolean; waiting: string[] }> {
   const out = { dispatched: false, waiting: [] as string[] };
   // A fan-out sub-workflow step whose next child runs wait for this pass (CHILD_STARTS_PER_PASS in dispatchBranches).
@@ -224,17 +241,18 @@ export async function dispatchWaitingBranches(
     const rs = run.steps[step.id];
     if (!step.for_each || step.action?.kind !== 'workflow' || rs?.state !== 'dispatched' || !rs.branches?.some(b => b.state === 'pending')) continue;
     if (!(await may(step))) return out;
-    await dispatchBranches(deps, ownerGhii, run, step, resolved.get(step.id), onPushTerminal);
+    await dispatchBranches(deps, ownerGhii, run, step, resolved.get(step.id), onPushTerminal, defer);
     out.dispatched = true;
   }
   if (runCapUsd(run) === null) return out;
   for (const step of run.defSnapshot.steps) {
     const rs = run.steps[step.id];
     if (!step.for_each || step.action?.kind !== 'ai' || rs?.state !== 'dispatched' || !rs.branches?.some(b => b.state === 'pending')) continue;
-    if (deps.admitPaid ? await deps.admitPaid(ownerGhii, run, step) : admitAiStep(run, step.id) === 'wait') { out.waiting.push(step.id); continue; }
+    // Asked before the admission: a hold taken for a branch that may not start would keep its room for good.
     if (!(await may(step))) return out;
+    if (deps.admitPaid ? await deps.admitPaid(ownerGhii, run, step) : admitAiStep(run, step.id) === 'wait') { out.waiting.push(step.id); continue; }
     const before = rs.branches.filter(b => b.state === 'dispatched').length;
-    await dispatchBranches(deps, ownerGhii, run, step, resolved.get(step.id), onPushTerminal);
+    await dispatchBranches(deps, ownerGhii, run, step, resolved.get(step.id), onPushTerminal, defer);
     if (rs.branches.filter(b => b.state === 'dispatched').length > before) out.dispatched = true;
   }
   return out;
@@ -294,22 +312,25 @@ async function settleStep(fd: FanDeps, step: WorkflowStep, rs: WorkflowRunStep, 
 /**
  * Judge one branch whose work answered: green when `ok`, nothing `blocks` it and the step's success
  * signal holds with the branch's variables; else failed, with `why`. A check that cannot be read fails
- * the branch, never the engine.
+ * the branch, never the engine. Answers `held` when the check has no verdict now (the branch keeps its
+ * state) and `key` when its key cannot be built, which no later look changes.
  */
 async function judgeBranch(
   fd: FanDeps, step: WorkflowStep, rs: WorkflowRunStep, b: WorkflowRunBranch, ok: boolean,
   why: (observed: unknown) => StepFailureInput, blocks?: StepFailureInput | null,
-): Promise<void> {
+): Promise<'judged' | 'held' | 'key'> {
   const now = new Date().toISOString();
   const r = branchResolved(step, fd.resolved.get(step.id));
   const vars = { ...(fd.run.vars ?? {}), ...branchVars(step.for_each!, b) };
-  let output: { ok: boolean; observed: unknown };
+  let output: Observed;
   try {
     const reads = new Set<string>(rs.reads);
-    output = await evalSignal(r?.success_signal, { ...fd.ctx, vars }, reads);
+    output = await evalSignal(r?.success_signal, { ...fd.ctx, vars }, reads, rs);
     // A judge call that did not fit the cap stopped the run or put the step on hold: the branch keeps its state (cost-guards.ts).
-    if (judgeHeld(fd.run, rs)) return;
+    if (judgeHeld(fd.run, rs) || (output.held && ok)) return 'held';
     rs.reads = [...reads].slice(0, 200);
+    const refused = output.keyRefused;
+    if (refused) why = () => failureOf('BRANCH_CHECK_FAILED', refused);
   } catch (err) {
     output = { ok: false, observed: null };
     why = () => failureOf('BRANCH_CHECK_FAILED', err);
@@ -318,11 +339,12 @@ async function judgeBranch(
   if (ok && output.ok && !blocks) {
     b.state = 'green';
     if (r?.deliverableKey) rs.writes = [...new Set([...rs.writes, template(r.deliverableKey, vars)])];
-    return;
+    return 'judged';
   }
   const f = (output.ok && blocks) || why(output.observed);
   b.state = 'failed';
   b.failure = { code: f.code, message: cleanFailureMessage(f.message), at: now };
+  return output.keyRefused ? 'key' : 'judged';
 }
 
 /**
@@ -386,19 +408,29 @@ export async function sweepBranches(fd: FanDeps, step: WorkflowStep, nowMs: numb
   if (!rs || rs.state !== 'dispatched' || !rs.branches) return false;
   const nowIso = new Date(nowMs).toISOString();
   let changed = false;
+  const window = (step.timeout_min ?? 60) * 60_000;
+  const late = (b: WorkflowRunBranch): boolean => nowMs >= new Date(b.startedAt ?? rs.startedAt ?? nowIso).getTime() + window;
+  // The branches with their output there and no report of the model their workspace requires.
+  const unreported = new Map<number, StepFailureInput>();
   for (const b of rs.branches) {
     if (b.state !== 'dispatched' || branchCallOpen(rs, b.index)) continue;
-    await judgeBranch(fd, step, rs, b, true, () => ({ code: 'OUTPUT_MISSING', message: '' }));
-    if ((b.state as WorkflowRunBranch['state']) === 'green') { changed = true; continue; }
+    // Output alone does not end a branch whose workspace requires the model report: its task's end does (agent-step-report.ts).
+    const missing = await modelReportMissing(fd, fd.run, b.taskIds);
+    const said = await judgeBranch(fd, step, rs, b, true, () => ({ code: 'OUTPUT_MISSING', message: '' }), missing);
+    // No verdict now: the run ended or waits at its cap, or the judge may not be asked. The time is not counted out either.
+    if (said === 'held') { if (judgeHeld(fd.run, rs)) return true; if (changed) await settleStep(fd, step, rs, nowIso); return changed; }
+    if ((b.state as WorkflowRunBranch['state']) === 'green' || said === 'key') { changed = true; continue; }
+    if (missing && b.failure?.code === missing.code) unreported.set(b.index, missing);
     // Not there yet: the branch stays open until its answer or the timeout.
     b.state = 'dispatched'; delete b.failure; delete b.endedAt;
   }
   // Each branch has its own time from its own dispatch: under a cost cap branches start in stages.
-  const window = (step.timeout_min ?? 60) * 60_000;
   for (const b of rs.branches) {
-    if (b.state !== 'dispatched' || nowMs < new Date(b.startedAt ?? rs.startedAt ?? nowIso).getTime() + window) continue;
+    if (b.state !== 'dispatched' || !late(b)) continue;
     b.state = 'timed-out'; b.endedAt = nowIso;
-    b.failure = { code: 'TIMED_OUT', message: `The branch produced nothing its output check accepts within ${step.timeout_min ?? 60} minutes`, at: nowIso };
+    const missing = unreported.get(b.index);
+    b.failure = missing ? { ...missing, at: nowIso }
+      : { code: 'TIMED_OUT', message: `The branch produced nothing its output check accepts within ${step.timeout_min ?? 60} minutes`, at: nowIso };
     changed = true;
   }
   if (changed) await settleStep(fd, step, rs, nowIso);

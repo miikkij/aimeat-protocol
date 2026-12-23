@@ -10,8 +10,8 @@
  *   ONE CALL'S ESTIMATE, strongest first:
  *   1. past runs: the most one attempt of the ai step cost in the workflow's last ten finished runs that ran
  *      it with the same action, as a run's own estimate is read (run-cost.ts pastCallUsd);
- *   2. the model's price: the model the step names, else the owner's chat model, priced by the node's model
- *      catalogue or its price table (services/ai/catalog/price.ts), for a token count read from the prompt:
+ *   2. the model's price: the model the step names, else its role's or provider's, else the owner's chat model, priced by
+ *      the node's model catalogue or its price table (services/ai/catalog/price.ts), for a token count read from the prompt:
  *      about four characters a token, and ANSWER_TOKENS for the answer. The records an ai step reads
  *      (prompt_key, input_keys) are not counted, and `note` says so. A judge call of an `llm` leaf counts
  *      its question and the most content the judge is sent (JUDGE_CONTENT_CHARS);
@@ -23,9 +23,17 @@
  *   `rounds_covered_by_cap`: how many such rounds maxCostUsd pays for. `basis`: past-runs when every call
  *   has a past run, model-price when one rests on a price, none when one has neither (then the sums are null).
  * @structure ANSWER_TOKENS · JUDGE_CONTENT_CHARS · CostView · TasksView · costViewOf(deps, holderGhii, def,
- *   resolved, past) · tasksViewOf(def) · priceOfCall(model, provider, promptChars, answerTokens)
- * @usage const cost = await costViewOf({ storage, config }, ownerGhii, def, resolved, past);
+ *   resolved, past, planned) · tasksViewOf(def) · priceOfCall(model, provider, promptChars, answerTokens) ·
+ *   PlannedModels · plannedAsk(step) · firstCallUnbounded(def, paid, planned, chatModel)
+ * @usage const cost = await workflowCostView({ storage, config }, ownerGhii, def, resolved, past);   // call-model.ts
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- A step that names a role or a provider and no model is priced, and noted, by the model its call
+ *     goes to; it was the holder's chat model. A function step always gets the note of a first call with no upper bound
+ *     (firstCallUnbounded, which subflow-validation.ts asks too). The confirmed structure is unchanged (security review
+ *     portion 39, lead of unit u002).
+ *   v1.3.0 -- 2026-12-23 -- priceOfTokens and mostTokensIn: an upper bound counts a token a UTF-8 byte, while the figure
+ *     shown stays the average of four characters a token (F-5a01849b73). repeatedStepModels moved to call-model.ts,
+ *     which asks the call's own planner for the model (F-bccf7dcdc2; security review portion 39).
  *   v1.2.0 -- 2026-12-08 -- Security review of L4b: in a paid repetition a past run counts only on the model the
  *     step would ask for (F1; repeatedStepModels for a run's start), and the structure names the model as it
  *     resolves and the judge model (F3); ownerChatModel is exported for the judge's hold (F2).
@@ -101,7 +109,17 @@ const micro = (n: number): number => Math.round(n * 1e6) / 1e6;
  * Null when neither prices it.
  */
 export function priceOfCall(model: string, provider: string | undefined, promptChars: number, answerTokens: number): number | null {
-  const promptTokens = Math.ceil(promptChars / 4);
+  return priceOfTokens(model, provider, Math.ceil(promptChars / 4), answerTokens);
+}
+
+/**
+ * The most tokens a model can count in this text: one a UTF-8 byte. Four characters a token is an average of English
+ * text; Chinese, Japanese, emoji or dense symbols come near a token a character or more, so a bound counts bytes.
+ */
+export const mostTokensIn = (text: string): number => Buffer.byteLength(text, 'utf8');
+
+/** What one call of a model costs for these prompt and answer tokens, or null when nothing prices it. */
+export function priceOfTokens(model: string, provider: string | undefined, promptTokens: number, answerTokens: number): number | null {
   const id = model.toLowerCase();
   const all = catalogModels();
   const hit = all.find(m => m.id.toLowerCase() === id && (!provider || m.type === provider)) ?? all.find(m => m.id.toLowerCase() === id);
@@ -124,17 +142,54 @@ export async function ownerChatModel(storage: Storage, config: AimeatConfig, hol
   return resolveModelFor(config, prefs, 'chat');
 }
 
+/**
+ * The model each step that names a role or a provider and no model goes to, by step id: the call's own planner says it
+ * (call-model.ts plannedStepModels). A step missing here has no known model, so no price rests on it.
+ */
+export type PlannedModels = Record<string, string | undefined>;
+
+/** A text ai step whose model neither the step nor the holder's chat setting names: its role's or its provider's. */
+export function plannedAsk(step: Pick<WorkflowStep, 'action'>): { role?: string; provider?: string } | null {
+  const a = step.action;
+  if (a?.kind !== 'ai' || a.model || (a.op ?? 'text') !== 'text' || !(a.role || a.provider)) return null;
+  return { ...(a.role ? { role: a.role } : {}), ...(a.provider ? { provider: a.provider } : {}) };
+}
+
+/** The model a paid step's call is priced for: the one it names, its role's or provider's, else the holder's chat model. */
+function pricedModel(step: WorkflowStep, planned: PlannedModels, chatModel: string | undefined): string | undefined {
+  if (plannedAsk(step)) return planned[step.id];
+  return (step.action?.kind === 'ai' ? step.action.model : undefined) ?? chatModel;
+}
+
+/** No price, or no output limit in the catalogue: a call on this model has no upper bound (call-bound.ts). */
+const unbounded = (model: string | undefined, provider?: string): boolean =>
+  !model || priceOfCall(model, provider, 1, 1) === null || outputLimitOf(model) === undefined;
+
+/**
+ * Whether the first call of one of these paid steps has no upper bound, so it may pass the cap by its own cost
+ * (NO_PRICE_NOTE): a function step's never has one, and any other is judged by the model its call goes to.
+ */
+export function firstCallUnbounded(def: Pick<DefLite, 'steps'>, paid: Array<Pick<PaidStep, 'id' | 'llmLeaves'>>, planned: PlannedModels, chatModel: string | undefined): boolean {
+  return paid.some(p => {
+    if (p.llmLeaves > 0 && unbounded(chatModel)) return true;
+    const step = def.steps.find(s => s.id === p.id);
+    const a = step?.action;
+    if (a?.kind === 'function') return true;
+    return !!step && a?.kind === 'ai' && (a.op ?? 'text') === 'text' && unbounded(pricedModel(step, planned, chatModel), a.provider);
+  });
+}
+
 /** One execution's estimate of a paid step: its model call and its judge calls, with the weakest basis among them. */
-function executionCost(step: WorkflowStep, p: PaidStep, past: WorkflowRun[], chatModel: string | undefined, notes: Set<string>): { usd: number | null; basis: CostBasis } {
+function executionCost(step: WorkflowStep, p: PaidStep, past: WorkflowRun[], planned: PlannedModels, chatModel: string | undefined, notes: Set<string>): { usd: number | null; basis: CostBasis } {
   let usd = 0;
   let basis: CostBasis = 'past-runs';
   if (p.ai) {
     const a = step.action?.kind === 'ai' ? step.action : undefined;
     // In a paid repetition a past run counts only on the model this run would ask for (security review of L4b, F1).
-    const seen = pastCallUsd(step, past, p.repeated ? a?.model ?? chatModel ?? '' : undefined);
+    const model = pricedModel(step, planned, chatModel);
+    const seen = pastCallUsd(step, past, p.repeated ? model ?? '' : undefined);
     let call: number | null = seen > 0 ? seen : null;
     if (call === null && a && (a.op ?? 'text') === 'text') {
-      const model = a.model ?? chatModel;
       call = model ? priceOfCall(model, a.provider, (a.prompt ?? '').length, a.reasoning?.max_tokens ?? ANSWER_TOKENS) : null;
       if (call !== null) {
         basis = 'model-price';
@@ -157,11 +212,14 @@ function executionCost(step: WorkflowStep, p: PaidStep, past: WorkflowRun[], cha
 /**
  * The price of a definition with a paid repetition, or null when it has none (a workflow without a paid loop
  * or fan-out shows nothing new). `past` is the workflow's runs, newest first; `holderGhii` is the account
- * whose AI the run spends (its chat model prices a step that names none).
+ * whose AI the run spends (its chat model prices a step that names none). `planned` holds the models of the steps
+ * that name a role or a provider: call-model.ts workflowCostView asks for them and calls this, and is what a
+ * save and a preflight use.
  */
 export async function costViewOf(
   deps: { storage: Storage; config: AimeatConfig }, holderGhii: string, def: DefLite,
   resolved: Array<Pick<ResolvedStepSignals, 'stepId' | 'success_signal' | 'required_to_function' | 'when'>> | undefined, past: WorkflowRun[],
+  planned: PlannedModels = {},
 ): Promise<CostView | null> {
   const paid = paidSteps(def, resolved ?? []);
   const repetitions = paidRepetitions(def, paid);
@@ -173,7 +231,7 @@ export async function costViewOf(
   let perRound = 0; let worst = 0; let missing = false; let priced = false;
   for (const p of paid) {
     const step = def.steps.find(s => s.id === p.id)!;
-    const e = executionCost(step, p, past, chatModel, notes);
+    const e = executionCost(step, p, past, planned, chatModel, notes);
     const calls = callsPerExecution(p) * p.rounds * p.branches * p.attempts;
     rows.push({ step: p.id, per_call_usd: e.usd, basis: e.basis, calls_per_run: calls, in_repetition: p.repeated });
     if (e.usd === null) { missing = true; continue; }
@@ -188,13 +246,8 @@ export async function costViewOf(
   const N = maxPaidCalls(paid);
   const confirm = needsConfirmation(paid).length > 0;
   const lacking = rows.filter(r => r.per_call_usd === null).map(r => `"${r.step}"`);
-  // Priced, and with no output limit in the catalogue: the first call cannot be held at an upper bound (call-bound.ts).
-  const unbounded = paid.some(p => {
-    const a = def.steps.find(s => s.id === p.id)?.action;
-    const ai = a?.kind === 'ai' ? a : undefined;
-    return (p.ai && (ai?.op ?? 'text') === 'text' && outputLimitOf(ai?.model ?? chatModel) === undefined) || (p.llmLeaves > 0 && outputLimitOf(chatModel) === undefined);
-  });
-  if (!missing && unbounded) notes.add(NO_PRICE_NOTE);
+  // Priced, and a first call still cannot be held at an upper bound (call-bound.ts).
+  if (!missing && firstCallUnbounded(def, paid, planned, chatModel)) notes.add(NO_PRICE_NOTE);
   const note = [
     missing
       ? `No estimate: nothing gives a price for ${lacking.join(', ')} (no finished run of this workflow ran it, and the node has no price for its model). A run may make up to ${N} paid calls; maxCostUsd stops it at the cap. ${NO_PRICE_NOTE}`
@@ -209,23 +262,6 @@ export async function costViewOf(
     confirmation_needed: confirm,
     ...(confirm ? { confirmation: { worst_case_usd: worstUsd, ...(worstUsd === null ? { max_paid_calls: N } : {}), structure: structureOf(def, paid, chatModel) } } : {}),
   };
-}
-
-/**
- * The model each ai step of a paid repetition would ask for in a run starting now: the step's own, else the
- * holder's chat model. A run's estimate then reads only past runs on that model (run-cost.ts pinCostEstimates).
- * Undefined for a workflow with no paid repetition, whose estimates are read as before.
- */
-export async function repeatedStepModels(deps: { storage: Storage; config: AimeatConfig }, holderGhii: string, def: DefLite): Promise<Record<string, string> | undefined> {
-  const paid = paidSteps(def).filter(p => p.repeated && p.ai);
-  if (!paidRepetitions(def, paidSteps(def)).length || !paid.length) return undefined;
-  const chat = await ownerChatModel(deps.storage, deps.config, holderGhii);
-  const out: Record<string, string> = {};
-  for (const p of paid) {
-    const a = def.steps.find(s => s.id === p.id)?.action;
-    out[p.id] = (a?.kind === 'ai' ? a.model : undefined) ?? chat ?? '';
-  }
-  return out;
 }
 
 /** The agent tasks a run may dispatch for its repeated agent steps, or null when none repeats. */

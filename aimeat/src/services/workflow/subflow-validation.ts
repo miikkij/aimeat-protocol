@@ -29,6 +29,9 @@
  *   stepRepeats · treeOf · SubflowSaveView · checkSubflowsAtSave
  * @usage const sub = await checkSubflowsAtSave({ storage, config, validate }, { at, id, input, resolved, prior, caller });
  * @version-history
+ *   v1.3.0 -- 2026-12-23 -- The note of a first call with no upper bound is given for a function step and for a role
+ *     with a model that has none; both were judged by the holder's chat model. The rule is firstCallUnbounded in
+ *     cost-estimate.ts, which the price of a workflow asks too (security review portion 39).
  *   v1.2.0 -- 2026-12-09 -- nameOf is exported: the integrity check's walk names a workflow on a path as this one does (L6).
  *   v1.1.0 -- 2026-12-09 -- Security review of L5: the tree's child runs and step dispatches are counted and refused past
  *     SUBFLOW_TREE_MAX (finding 1); a workspace child's rule is asked before the child is looked up (finding 4).
@@ -45,7 +48,8 @@ import type { TeamWhere } from './team-rules.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { deriveContract, diffContracts, contractBreaks, type WorkflowContract, type ContractDiff, type ContractBreak } from './contract.js';
 import { paidSteps, paidRepetitions, maxPaidCalls } from './cost-paid.js';
-import { costViewOf, ownerChatModel, priceOfCall, outputLimitOf, NO_PRICE_NOTE } from './cost-estimate.js';
+import { firstCallUnbounded, ownerChatModel, NO_PRICE_NOTE } from './cost-estimate.js';
+import { plannedStepModels, workflowCostView } from './call-model.js';
 import { pastRuns } from './cost-save.js';
 import { capUsd } from './run-cost.js';
 import { loopBlocks, loopsAround, loopRoundLimit } from './loop-validation.js';
@@ -141,19 +145,11 @@ interface TreeInfo {
   unpriced: boolean;
 }
 
-/** Whether a paid step of `def` names, or falls back to, a model this node has no price for. */
-function hasUnpriced(def: Pick<WorkflowDef, 'steps'>, paid: Array<{ id: string; ai: boolean; llmLeaves: number }>, chatModel: string | undefined): boolean {
-  return paid.some(p => {
-    const a = def.steps.find(s => s.id === p.id)?.action;
-    const ai = a?.kind === 'ai' ? a : undefined;
-    const model = ai?.model ?? chatModel;
-    // No price, or no output limit in the catalogue: no upper bound for the first call (call-bound.ts).
-    if (p.ai && (ai?.op ?? 'text') === 'text' && (!model || priceOfCall(model, ai?.provider, 1, 1) === null || outputLimitOf(model) === undefined)) return true;
-    return p.llmLeaves > 0 && (!chatModel || priceOfCall(chatModel, undefined, 1, 1) === null || outputLimitOf(chatModel) === undefined);
-  });
-}
+/** Whether the first call of a paid step of `def` has no upper bound: the rule the price of a workflow asks too (cost-estimate.ts). */
+const hasUnpriced = async (deps: SubflowDeps, holderGhii: string, def: Pick<WorkflowDef, 'steps'>, paid: ReturnType<typeof paidSteps>, chatModel: string | undefined): Promise<boolean> =>
+  firstCallUnbounded(def, paid, await plannedStepModels(deps, holderGhii, def), chatModel);
 
-function ownInfo(def: Pick<WorkflowDef, 'steps' | 'loops'>, resolved: ResolvedStepSignals[], chatModel?: string): TreeInfo {
+function ownInfo(def: Pick<WorkflowDef, 'steps' | 'loops'>, resolved: ResolvedStepSignals[]): Omit<TreeInfo, 'unpriced'> & { steps: ReturnType<typeof paidSteps> } {
   const paid = paidSteps(def, resolved);
   let agentTasks = 0;
   let size = 0;
@@ -164,7 +160,7 @@ function ownInfo(def: Pick<WorkflowDef, 'steps' | 'loops'>, resolved: ResolvedSt
     if (s.action && s.action.kind !== 'agent') continue;
     agentTasks += stepRepeats(def, s) * agents;
   }
-  return { paid: paid.length > 0, repeatedPaid: paidRepetitions(def, paid).length > 0, paidCalls: maxPaidCalls(paid), agentTasks, size, unpriced: hasUnpriced(def, paid, chatModel) };
+  return { paid: paid.length > 0, repeatedPaid: paidRepetitions(def, paid).length > 0, paidCalls: maxPaidCalls(paid), agentTasks, size, steps: paid };
 }
 
 /**
@@ -172,10 +168,12 @@ function ownInfo(def: Pick<WorkflowDef, 'steps' | 'loops'>, resolved: ResolvedSt
  * deeper than SUBFLOW_MAX_DEPTH, and add up what the tree may do. `path` holds the names from the top down to `def`.
  */
 async function treeOf(
-  deps: SubflowDeps, at: ParentAt, def: Pick<WorkflowDef, 'steps' | 'loops'>, path: string[], budget: { steps: number; chatModel?: string }, errors: string[],
+  deps: SubflowDeps, at: ParentAt, def: Pick<WorkflowDef, 'steps' | 'loops'>, path: string[], budget: { steps: number; priced?: { chatModel?: string } }, errors: string[],
   resolved: ResolvedStepSignals[] = [],
 ): Promise<TreeInfo> {
-  const info = ownInfo(def, resolved, budget.chatModel);
+  const { steps: paid, ...own } = ownInfo(def, resolved);
+  // Asked only for the tree the save answers of (`budget.priced`), not for each child's own share.
+  const info: TreeInfo = { ...own, unpriced: !!budget.priced && await hasUnpriced(deps, at.holderGhii, def, paid, budget.priced.chatModel) };
   for (const s of def.steps) {
     const a = childOf(s);
     if (!a) continue;
@@ -321,7 +319,7 @@ export async function checkSubflowsAtSave(deps: SubflowDeps, args: SubflowSaveAr
     }
     // The child's price: its own repetitions' worst case, from its past runs or its models' prices.
     const childInfo = ownInfo(def, resolved);
-    const cv = childInfo.repeatedPaid ? await costViewOf(deps, t.holderGhii, def, resolved, await pastRuns(deps.storage, t.holderGhii, t.workflowId)) : null;
+    const cv = childInfo.repeatedPaid ? await workflowCostView(deps, t.holderGhii, def, resolved, await pastRuns(deps.storage, t.holderGhii, t.workflowId)) : null;
     view.cost.worst_case_usd = cv?.worst_case_usd ?? null;
     views.push(view);
   }
@@ -338,7 +336,7 @@ export async function checkSubflowsAtSave(deps: SubflowDeps, args: SubflowSaveAr
   const errors: string[] = [];
   const top = nameOf(at, args.id);
   const chatModel = await ownerChatModel(deps.storage, deps.config, at.holderGhii);
-  const tree = await treeOf(deps, at, bindings as WorkflowDef, [top], { steps: TREE_MAX_STEPS, ...(chatModel ? { chatModel } : {}) }, errors, args.resolved);
+  const tree = await treeOf(deps, at, bindings as WorkflowDef, [top], { steps: TREE_MAX_STEPS, priced: chatModel ? { chatModel } : {} }, errors, args.resolved);
   // One run of the whole tree is bounded, as one definition's fan-outs are (security review of L5, finding 1).
   if (tree.size > SUBFLOW_TREE_MAX) {
     errors.push(`one run of this workflow and its sub-workflows may make ${tree.size} child runs and step dispatches, more than ${SUBFLOW_TREE_MAX}; `

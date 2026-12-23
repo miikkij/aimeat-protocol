@@ -20,6 +20,9 @@
  *   import { evaluateSignal } from '../workflow/signal-eval.js';
  *   const { ok, observed } = await evaluateSignal(step.success_signal, ctx);
  * @version-history
+ *   2026-12-23 — signalKeyRefusal: the rule of a key that cannot be built, in one place for the evaluation and for
+ *     the start of a run; an llm leaf's observation says what it was judged on (`of`) and whether the model was asked
+ *     (security review portion 39, F-19cbc959ce, F-d0051034e2).
  *   2026-12-17 — globToRegExp's walk moved to utils/glob-match.ts unchanged, so the data map's families
  *     and the consent's domain globs use it too (secaudit 2026-12, portion 25, coherence review C2).
  *   2026-12-08 — SignalEvalCtx.sequential: a composite's children one at a time, so each judge call of a paid loop
@@ -33,12 +36,27 @@
  *     longer than a text (100 000) match nothing (code scanning 1768, 1769 js/loop-bound-injection).
  *   v1.2.2 — 2026-12-05 — isKeyPattern: whether a key names many records (it holds a star) or one.
  */
+import { createHash } from 'node:crypto';
 import type { Signal, DeterministicSignal } from '../../models/workflow-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { lit, starPart, walkGlob } from '../../utils/glob-match.js';
 
 /** A value read from owner memory (just the parts the evaluator needs). */
-export interface MemoryValue { key: string; value: unknown; }
+export interface MemoryValue {
+  key: string; value: unknown;
+  /** Which record this is and how it stood when it was read (its keyspace, version and time), never its content. */
+  stamp?: string;
+}
+
+/**
+ * What the node's judge said of one `llm` leaf. `unjudged`: the model did not answer the question, so the verdict is
+ * not kept and the judge is asked again at the next check. `held`: the judge may not be asked now
+ * (dispatch-authority.ts askFirst), so the check has no verdict at all.
+ */
+export interface LlmVerdict { ok: boolean; reason: string; unjudged?: boolean; held?: boolean }
+
+/** The verdicts a step keeps (engine-observe.ts), by what was judged: the question, the record and how it stood. */
+export interface KeptVerdicts { get: (of: string) => { ok: boolean; reason: string } | undefined; set: (of: string, ok: boolean) => void }
 
 /** The injected I/O surface — the caller binds these to the owner namespace. */
 export interface SignalEvalCtx {
@@ -54,7 +72,9 @@ export interface SignalEvalCtx {
    * DEGRADES to ok (it does not fail the gate) — the cheap deterministic `when` gate that normally
    * guards it has already done the hard check.
    */
-  llm: ((args: { key: string; content: unknown; ask: string }) => Promise<{ ok: boolean; reason: string }>) | null;
+  llm: ((args: { key: string; content: unknown; ask: string }) => Promise<LlmVerdict>) | null;
+  /** The verdicts the step already has: a record that did not change is not judged, nor paid for, again. */
+  verdicts?: KeptVerdicts;
   /** Optional JSON-schema validator (ajv-backed in production). Absent ⇒ json_schema falls back to json_valid. */
   validateJsonSchema?: (value: unknown, schema: Record<string, unknown>) => { ok: boolean; errors?: string[] };
   /** Judge a composite's children one at a time (a run of a paid loop or fan-out, eval-context.ts); absent: side by side. */
@@ -73,16 +93,23 @@ export class SignalTemplateError extends Error {
 // namespace separator, so neither the template nor any substituted value may contain it (that
 // would target another owner's keys). An unknown {var} is also rejected.
 function templateKey(template: string, vars: Record<string, string>): string {
-  if (template.includes('::')) {
-    throw new SignalTemplateError(`signal key "${template}" must not contain "::" (namespace escape)`);
+  const refused = signalKeyRefusal(template, vars);
+  if (refused) throw new SignalTemplateError(refused);
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_m, name: string) => String(vars[name]));
+}
+
+/**
+ * Why a signal's key cannot be built from these variables, or null when it can. The one rule for the
+ * evaluation (templateKey) and for the start of a run (start-keys.ts). `open`: a variable that is not
+ * there yet (a fan-out branch's item) is left out of the question instead of refused.
+ */
+export function signalKeyRefusal(template: string, vars: Record<string, string>, open = false): string | null {
+  if (template.includes('::')) return `signal key "${template}" must not contain "::" (namespace escape)`;
+  for (const [, name] of template.matchAll(/\{([a-zA-Z0-9_]+)\}/g)) {
+    if (!(name! in vars)) { if (open) continue; return `signal key references undeclared var "{${name}}"`; }
+    if (String(vars[name!]).includes('::')) return `var "{${name}}" value must not contain "::" (namespace escape)`;
   }
-  const out = template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_m, name: string) => {
-    if (!(name in vars)) throw new SignalTemplateError(`signal key references undeclared var "{${name}}"`);
-    const v = String(vars[name]);
-    if (v.includes('::')) throw new SignalTemplateError(`var "{${name}}" value must not contain "::" (namespace escape)`);
-    return v;
-  });
-  return out;
+  return null;
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────────
@@ -297,8 +324,15 @@ export async function evaluateSignal(signal: Signal, ctx: SignalEvalCtx): Promis
     }
     const rec = signal.key ? await ctx.read(key) : (await ctx.listGlob(key))[0] ?? null;
     const content = rec?.value ?? null;
-    const verdict = await ctx.llm({ key, content, ask: signal.ask });
-    return { ok: verdict.ok, observed: { op: 'llm', key, reason: verdict.reason } };
+    // The same question of the same record as it stood: the verdict the step has is the answer. The
+    // watchdog asks every minute, and each question is a paid call (security review portion 39, F-d0051034e2).
+    const stamp = rec ? rec.stamp : 'missing';
+    const of = ctx.verdicts && stamp ? createHash('sha256').update(`${key}\n${signal.ask}\n${stamp}`).digest('hex').slice(0, 24) : undefined;
+    const kept = of ? ctx.verdicts!.get(of) : undefined;
+    const verdict: LlmVerdict = kept ?? await ctx.llm({ key, content, ask: signal.ask });
+    const judged = !verdict.unjudged && !verdict.held;
+    if (of && !kept && judged) ctx.verdicts!.set(of, verdict.ok);
+    return { ok: verdict.ok, observed: { op: 'llm', key, reason: verdict.reason, ...(of && judged ? { ok: verdict.ok, of } : {}) } };
   }
   return { ok: false, observed: { error: 'unrecognized signal node' } };
 }

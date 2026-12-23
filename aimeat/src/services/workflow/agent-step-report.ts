@@ -13,9 +13,11 @@
  *   send. The default is 'optional': nothing changes, and the run log says the model was not reported.
  *   A personal workflow has no such rule. The model is recorded as the agent said it: the node cannot
  *   verify what ran on the agent's side.
- * @structure agentStepReport(deps, run, rs, tasks) · agentTaskFailure(tasks, observed)
+ * @structure agentStepReport(deps, run, rs, tasks) · modelReportMissing(deps, run, taskIds) · agentTaskFailure(tasks, observed)
  * @usage const required = await agentStepReport(deps, run, rs, tasks); const why = required ?? agentTaskFailure(tasks, output.observed);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — modelReportMissing: the watchdog asks the same rule before it greens a step or a branch from its
+ *     output (security review portion 39, F-db5fb05362, F-70a0d9df8a).
  *   v1.2.0 — 2026-12-08 — What the tasks reported their work cost (aimeat_task_complete `cost_usd`, telemetry.costUsd) is
  *     added to the step's and the run's reportedCostUsd, as reported; it never counts toward maxCostUsd (landing L4b).
  *   v1.1.0 — 2026-12-08 — The rule asks of an agent task whatever status it ended in, and a rule that cannot
@@ -54,8 +56,30 @@ export async function agentStepReport(
   }
   // Whatever status the task ended in: a task that wrote the deliverable and then failed would turn
   // the step green as surely as a completed one, so the rule asks of every agent task (F3).
+  if (tasks.length === 0) return null;
+  return workspaceRule(deps, run);
+}
+
+/**
+ * For the watchdog, which finds an agent step's (or a branch's) output before its tasks ended: the failure of a
+ * step whose workspace requires the model and none of whose tasks has told one, else null. The watchdog then
+ * leaves the step to its tasks' end or its time limit, so there is one rule for both ways to green. It records
+ * nothing on the step: what a task told is recorded when the task ends (agentStepReport).
+ */
+export async function modelReportMissing(
+  deps: { storage: Storage; config: AimeatConfig }, run: WorkflowRun, taskIds: readonly string[] | undefined,
+): Promise<StepFailureInput | null> {
+  if (!run.defSnapshot.scope || !taskIds?.length) return null;
+  const required = await workspaceRule(deps, run);
+  if (!required) return null;
+  for (const id of taskIds) if ((await deps.storage.getAgentTask(id))?.telemetry?.model) return null;
+  return required;
+}
+
+/** The failure the run's workspace rule makes of a step with no reported model, or null when it does not require one. */
+async function workspaceRule(deps: { storage: Storage; config: AimeatConfig }, run: WorkflowRun): Promise<StepFailureInput | null> {
   const scope = run.defSnapshot.scope;
-  if (!scope || tasks.length === 0) return null;
+  if (!scope) return null;
   try {
     const rule = await readWorkflowAgentModelRule(deps.storage, scope.organism, scope.ws, deps.config.nodeId);
     return rule === 'required' ? { code: 'AGENT_MODEL_REQUIRED', message: AGENT_MODEL_REQUIRED_MESSAGE } : null;

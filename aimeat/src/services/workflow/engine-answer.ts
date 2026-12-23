@@ -14,6 +14,8 @@
  * @usage  engine-steps.ts and engine-ai-step.ts:
  *   reportOutcome(fire(), write => onPushTerminal(…, true, …, write), err => onPushTerminal(…, false), label);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — settleAnswer keeps the cost when the saved step has no mark of the call too (security review
+ *     portion 39, F-8c13c8c0ef).
  *   v1.4.0 — 2026-12-08 — settleAnswer takes the branch of a fan-out step's answer and releases that branch's call only (L4).
  *   v1.3.0 — 2026-12-08 — writeResultFailure: the write's failure as the step records it, its code kept
  *     (workflow pipelines plan, landing L2). writeResult answers as before.
@@ -66,19 +68,23 @@ export async function writeResultFailure(write: ResultWrite | undefined, label: 
 
 /**
  * After an error inside the engine while it took an answer in: read the run as last saved, and save
- * only that answer's cost and the release of its hold, when the saved run still marks the answer's
- * call as open. The mark goes in the same save as the cost, so the cost is counted once. When this
- * save fails too, one error line names the run, the step and the amount. The caller holds the run's
- * lock.
+ * only that answer's cost and the release of its hold. The mark goes in the same save as the cost, so
+ * the cost is counted once. A saved step with no mark of the call still gets the cost, because the owner
+ * paid it, unless a save after the engine counted it holds it already: `costBefore` is what the step had
+ * cost before this answer. When this save fails too, one error line names the run, the step and the
+ * amount. The caller holds the run's lock.
  */
 export async function settleAnswer(
-  run: { read: () => Promise<WorkflowRun | undefined>; save: (run: WorkflowRun) => Promise<void> },
-  label: string, stepId: string, costUsd: number | undefined, call: number | undefined, branch?: number,
+  run: { read: () => Promise<WorkflowRun | undefined>; save: (run: WorkflowRun) => Promise<unknown> },
+  label: string, stepId: string, costUsd: number | undefined, call: number | undefined, branch?: number, costBefore?: number,
 ): Promise<void> {
   try {
     const saved = await run.read();
     const rs = saved?.steps[stepId];
-    if (!saved || !rs || call === undefined || !(rs.openCalls ?? []).some(open => open.attempt === call && (branch === undefined || open.branch === branch))) return;
+    if (!saved || !rs) return;
+    const marked = call !== undefined && (rs.openCalls ?? []).some(open => open.attempt === call && (branch === undefined || open.branch === branch));
+    const unpaid = (costUsd ?? 0) > 0 && (rs.costUsd ?? 0) <= (costBefore ?? rs.costUsd ?? 0);
+    if (!marked && !unpaid) return;
     aiCallAnswered(rs, call, costUsd, branch);
     await run.save(saved);
   } catch (err) {

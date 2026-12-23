@@ -32,6 +32,11 @@
  * @usage
  *   const capped = await atCostCap(deps, ownerGhii, run, waiting, now);   // 'stopped' | 'paused' | null
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- Security review portion 39: the record of a refused start moved to refused-start.ts, which a
+ *     start with a check key that cannot be built uses too; a judge call of a loop's condition names the loop's last
+ *     step, so with on_cost_limit 'ask' that step is put on hold (it named no step, and the pass threw). admitJudgeCall
+ *     holds the call at the price of the model it goes to (call-model.ts), a token a byte, and a check without a run
+ *     sends no notice.
  *   v1.3.2 -- 2026-12-20 -- refuseUncappedStart writes the refused run once per definition version and newest run:
  *     its id is refusedRunId (owner, workflow, version, the newest run's id) and createRunOnce writes it only when absent, and the log and the notice follow only that write.
  *     Two triggers at once on PostgreSQL both passed the run-list read and wrote two refused runs.
@@ -49,16 +54,16 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { createHash } from 'node:crypto';
 import type { Signal, StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
 import { COST_RAISE_MAX_USD, COST_WARN_SHARE } from '../../models/workflow-cost.js';
 import { capUsd, runCapUsd, spentUsd, reservedUsd, usd, noRoomComes, stopWhenNoRoomComes, stopAtCostCap } from './run-cost.js';
-import { listStoredRuns, createRunOnce } from './run-store.js';
-import { emitChange } from '../event-bus.js';
+import { recordRefusedStart, refusedRunId } from './refused-start.js';
 import { paidSteps, paidRepetitions } from './cost-paid.js';
-import { ownerChatModel, priceOfCall, outputLimitOf } from './cost-estimate.js';
+import { mostTokensIn, outputLimitOf } from './cost-estimate.js';
+import { callModels, boundUsd } from './call-model.js';
+import { workflowAiCaller } from './ai-caller.js';
 import { limitAskees } from './limit-askees.js';
-import { treeJudgeHold } from './tree-ledger.js';
+import { treeJudgeHold, rootOf } from './tree-ledger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { tellAskees } from './team-doer.js';
 import { notify } from '../notify.js';
@@ -67,6 +72,9 @@ import { loc } from './engine-util.js';
 import { logger } from '../../utils/logger.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
+
+/** Above the tokens of the judge's fixed prompt around the question and the content (eval-context.ts judgePrompt, English text). */
+const JUDGE_PROMPT_TOKENS = 120;
 
 /** A start refused for a paid loop or fan-out with no cap: by hand an error with its code, from a trigger a refused run. */
 export type UncappedStart = { error: string[]; code: 'COST_CAP_REQUIRED' } | { runId: string; skipped: true; refused: string };
@@ -89,45 +97,14 @@ export async function refuseUncappedStart(
   const reason = `COST_CAP_REQUIRED: the workflow was not started: step ${names} spends AI inside a loop or a fan-out, and the workflow has no `
     + 'spending limit (maxCostUsd). Save it again with maxCostUsd, the most one run may spend on AI in US dollars.';
   if (byHand) return { error: [reason], code: 'COST_CAP_REQUIRED' };
-  const latest = (await listStoredRuns(deps.storage, ownerGhii, def.id))
-    .sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''))[0];
-  if (latest?.status === 'refused' && latest.reason?.startsWith('COST_CAP_REQUIRED') && latest.defVersion === defVersion) {
-    return { runId: latest.runId, skipped: true, refused: reason };
-  }
-  const at = new Date().toISOString();
-  const steps: Record<string, WorkflowRunStep> = {};
-  for (const s of def.steps) steps[s.id] = { state: 'skipped', attempt: 0, reads: [], writes: [], endedAt: at };
-  const run: WorkflowRun = {
-    runId: refusedRunId(ownerGhii, def.id, defVersion, latest?.runId), workflowId: def.id, defSnapshot: def, ...(typeof defVersion === 'number' ? { defVersion } : {}), resolved: [], vars: {},
-    mode: 'full-live', keyPrefix: '', status: 'refused', steps, startedAt: at, endedAt: at, reason,
-  };
-  // Two triggers at once both pass the read above (on PostgreSQL they run side by side): the id names the
-  // definition version and the newest run both read, so only the first writes the run, its log and the
-  // notice. After another run of the same version a new refusal has a new id, and the owner is told again.
-  if (!await createRunOnce(deps.storage, ownerGhii, run)) return { runId: run.runId, skipped: true, refused: reason };
-  // The refused start has a run log like any run, as a refused trigger start has (trigger-authority.ts).
-  await logRun(ownerGhii, run);
-  emitChange('workflows');
-  logger.warn(`workflow "${def.id}": the trigger's start was refused: no maxCostUsd on a paid loop or fan-out`);
-  const name = loc(def.title) || def.id;
-  try {
-    await notify(deps.storage, ownerGhii, {
-      type: 'workflow_run_refused', title: `Workflow "${name}" did not start`,
-      body: `Step ${names} spends AI inside a loop or a fan-out, and the workflow has no spending limit. Save it again with a spending limit.`,
-      link: openItemLink('workflows', def.id), i18n: { key: 'workflow_cost_cap_required', vars: { name, steps: names } },
-    });
-  } catch (err) { logger.warn('workflow cost: the owner was not told of the refused start', { error: String(err) }); }
-  return { runId: run.runId, skipped: true, refused: reason };
+  return recordRefusedStart(deps, ownerGhii, def, defVersion, {
+    code: 'COST_CAP_REQUIRED', reason,
+    body: `Step ${names} spends AI inside a loop or a fan-out, and the workflow has no spending limit. Save it again with a spending limit.`,
+    i18n: { key: 'workflow_cost_cap_required', vars: { name: loc(def.title) || def.id, steps: names } },
+  }, logRun);
 }
 
-/**
- * The id of the refused start of one definition version of one holder's workflow after its newest run
- * (none when it has no run), shaped as a UUID.
- */
-export function refusedRunId(ownerGhii: string, workflowId: string, defVersion: number | undefined, afterRunId: string | undefined): string {
-  const h = createHash('sha256').update(`workflow-refused\n${ownerGhii}\n${workflowId}\n${defVersion ?? 'none'}\n${afterRunId ?? 'none'}`).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
+export { refusedRunId };
 
 /** Has the run's workflow a loop or fan-out that spends AI? Only such a run is paused at its cap and warned at 80 %. */
 export function hasPaidRepetition(run: Pick<WorkflowRun, 'defSnapshot' | 'resolved'>): boolean {
@@ -188,8 +165,9 @@ type CapPoint = { stepId: string; capUsd: number; spentUsd: number; neededUsd?: 
  * the step goes on hold with the question to raise the cap or stop.
  */
 async function followCostLimit(deps: Deps, holderGhii: string, run: WorkflowRun, at: CapPoint, now: string): Promise<'stopped' | 'paused'> {
-  if (run.defSnapshot.on_cost_limit !== 'ask') { await stopAtCap(deps, holderGhii, run, at, now); return 'stopped'; }
-  const rs = run.steps[at.stepId]!;
+  const rs = run.steps[at.stepId];
+  // No step waits for this call (a late branch of a step already green): there is nothing to put on hold.
+  if (run.defSnapshot.on_cost_limit !== 'ask' || !rs) { await stopAtCap(deps, holderGhii, run, at, now); return 'stopped'; }
   const step = run.defSnapshot.steps.find(s => s.id === at.stepId)!;
   const question: WorkflowHumanQuestion = {
     header: 'Cost limit',
@@ -289,56 +267,63 @@ function llmAsks(signal: Signal | 'none' | undefined, out: string[] = []): strin
   return out;
 }
 
-/** The open step whose checks ask this judge question, in the definition's order. */
-function judgedStep(run: WorkflowRun, ask: string): string | undefined {
-  return run.defSnapshot.steps.find(s => {
+/** The open step whose checks ask this judge question, in the definition's order; for a loop's condition, the loop's last step. */
+export function judgedStep(run: WorkflowRun, ask: string): string | undefined {
+  const step = run.defSnapshot.steps.find(s => {
     const rs = run.steps[s.id];
     if (!rs || (rs.state !== 'pending' && rs.state !== 'dispatched')) return false;
     const r = (run.resolved ?? []).find(x => x.stepId === s.id);
     return [s.success_signal, s.required_to_function, s.when, r?.success_signal, r?.required_to_function, r?.when].some(sig => llmAsks(sig).includes(ask));
   })?.id;
+  return step ?? (run.defSnapshot.loops ?? []).find(l => l.kind !== 'for' && llmAsks(l.while).includes(ask) && !!run.steps[l.last])?.last;
 }
 
 /**
  * May the node's judge be asked one `llm` leaf now? Outside a paid repetition, yes, as before (the judge
  * itself stops asking once the cap is spent). In a run of a paid repetition the call is held against the cap
  * like an ai call (security review of L4b, F2): it is expected to cost the dearest judge call of this run, else
- * the owner's chat model's price for this question and content, and goes when that fits beside what is spent
- * and held; with no price at all it goes as a probe while the run is under its cap. When it does not fit, the
- * run follows on_cost_limit on the step whose check this is (stop by default, the question with 'ask'), and the
- * caller applies no verdict (judgeHeld).
+ * the most this question and content can cost on the model the judge's call goes to, and goes when that fits beside
+ * what is spent and held; with no price at all it goes as a probe while the run is under its cap. When it does not
+ * fit, the run follows on_cost_limit on the step whose check this is (stop by default, the question with 'ask'), and
+ * the caller applies no verdict (judgeHeld). A check without a run (a preflight, a signals-only run) only answers
+ * that the call does not fit: nothing stops or waits there, so nobody is told that it did.
  */
 export async function admitJudgeCall(deps: Deps, holderGhii: string, run: WorkflowRun, ask: string, text: string): Promise<{ go: true; treeKey?: string; maxTokens?: number } | { go: false; reason: string }> {
   const cap = runCapUsd(run);
+  const paid = cap !== null && hasPaidRepetition(run);
   // The judge's model and its catalogue output limit, which the call is sent with where it is held at its bound.
-  const model = cap !== null ? await ownerChatModel(deps.storage, deps.config, holderGhii) : undefined;
-  const limit = outputLimitOf(model);
+  const models = paid || (cap !== null && rootOf(holderGhii, run))
+    ? await callModels(deps, holderGhii, await workflowAiCaller(deps.storage, run), { appId: `workflow:${run.workflowId}` }) : [];
+  const limit = outputLimitOf(models[0]);
   const expectedOf = async (): Promise<number> => {
     let expected = run.costGuard?.judgeMaxUsd ?? 0;
     if (!(expected > 0)) {
       // The upper bound of the call: its whole prompt and the model's own output limit (call-bound.ts). No price, or no
       // output limit: no bound, and the call goes alone as before.
-      expected = (model && limit !== undefined ? priceOfCall(model, undefined, ask.length + text.length + 120, limit) : null) ?? 0;
+      expected = (models.length && limit !== undefined ? boundUsd(models, undefined, JUDGE_PROMPT_TOKENS + mostTokensIn(ask) + mostTokensIn(text), limit) : null) ?? 0;
     }
     return expected;
   };
-  if (cap !== null && hasPaidRepetition(run)) {
+  const limitReached = async (l: Parameters<typeof followCostLimit>[3]): Promise<void> => {
+    if (run.mode !== 'signals-only') await followCostLimit(deps, holderGhii, run, l, new Date().toISOString());
+  };
+  if (cap !== null && paid) {
     const spent = spentUsd(run); const held = reservedUsd(run);
     const expected = await expectedOf();
     const fits = expected > 0 ? spent + held + expected <= cap + 1e-9 : spent + held < cap;
     if (!fits) {
-      await followCostLimit(deps, holderGhii, run, { stepId: judgedStep(run, ask) ?? 'check', capUsd: cap, spentUsd: spent, ...(expected > 0 ? { neededUsd: expected } : {}) }, new Date().toISOString());
+      await limitReached({ stepId: judgedStep(run, ask) ?? 'check', capUsd: cap, spentUsd: spent, ...(expected > 0 ? { neededUsd: expected } : {}) });
       return { go: false, reason: `the judge call would pass this run's spending limit (${usd(cap)})` };
     }
   }
   // In a tree of sub-workflows the judge call is held against the root's record of the tree's spend as an ai call
   // is (tree-ledger.ts), whatever this run's own cap; one that does not fit follows on_cost_limit (security review of L5).
-  const bounded = (cap !== null && hasPaidRepetition(run)) ? limit : undefined;
+  const bounded = paid ? limit : undefined;
   const tree = await treeJudgeHold(deps.storage, holderGhii, run, await expectedOf());
   if (!tree) return { go: true, ...(bounded ? { maxTokens: bounded } : {}) };
   if ('key' in tree) return { go: true, treeKey: tree.key, ...(limit ? { maxTokens: limit } : {}) };
   const l = tree.refused;
-  await followCostLimit(deps, holderGhii, run, { stepId: judgedStep(run, ask) ?? 'check', capUsd: l.capUsd ?? 0, spentUsd: l.spentUsd }, new Date().toISOString());
+  await limitReached({ stepId: judgedStep(run, ask) ?? 'check', capUsd: l.capUsd ?? 0, spentUsd: l.spentUsd });
   return { go: false, reason: `the judge call would pass the spending limit of this run and its sub-workflows (${usd(l.capUsd ?? 0)})` };
 }
 

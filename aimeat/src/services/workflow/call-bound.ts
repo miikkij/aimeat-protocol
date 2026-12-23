@@ -8,8 +8,9 @@
  *
  *   THE BOUND. An ai step's first call, before any call of it has answered in this run or a past one, holds an upper
  *   bound instead of a share of the room: its prompt (the text, or the record prompt_key names) and the records its
- *   input_keys name, each counted at four characters a token and rounded up, plus the most output tokens the call may
- *   produce, priced at the model's catalogue price (cost-estimate.ts priceOfCall). The output limit is made real: the
+ *   input_keys name, each counted at one token a UTF-8 byte, which holds for text in any script, plus the most output
+ *   tokens the call may produce, at the catalogue price of the model the call goes to (call-model.ts stepModels: the
+ *   step's own, its role's, or the paying member's), or of a dearer one it may fall back to. The output limit is real: the
  *   call is sent with it (callMaxTokens: the model's own catalogue output limit, which cuts nothing it could write),
  *   and a step that asks for JSON may ask again JSON_RETRIES times, so its bound counts every ask. A bound that does
  *   not fit the room keeps the call from starting, and the run follows on_cost_limit. A model with no price, or with
@@ -21,6 +22,8 @@
  * @structure boundedRun · callMaxTokens · pinCallBound · admitPaid
  * @usage if (spendsAi(step) && await admitPaid(deps, ownerGhii, run, step)) waiting.add(step.id);
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- The bound is of the model the call uses (F-bccf7dcdc2), counts bytes, the records as they are
+ *     sent and the longest branch (F-5a01849b73; security review portion 39).
  *   v1.0.0 -- 2026-12-09 -- Initial (security review of landing L5).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -28,14 +31,18 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun, WorkflowStep } from '../../models/workflow-schemas.js';
 import { admitAiStep, runCapUsd } from './run-cost.js';
 import { paidSteps, paidRepetitions } from './cost-paid.js';
-import { priceOfCall, ownerChatModel, outputLimitOf } from './cost-estimate.js';
+import { mostTokensIn, outputLimitOf } from './cost-estimate.js';
+import { stepModels, boundUsd } from './call-model.js';
+import { branchVars } from '../../models/workflow-fanout.js';
 import { treeAdmit, rootOf } from './tree-ledger.js';
 import { buildEvalCtx } from './eval-context.js';
 import { template } from './engine-util.js';
 import { JSON_RETRIES } from './engine-ai-step.js';
 
-/** Characters a call adds around the step's own prompt and records (the record headings and the input note). */
-const WRAPPER_CHARS = 600;
+/** Above the tokens of the fixed text a call adds to the step's own (the note before its records, plain English) and of the message around it. */
+const WRAPPER_TOKENS = 144;
+/** Above the tokens of the heading of one record, or of the line that says there is none, beside its key. */
+const RECORD_HEADING_TOKENS = 30;
 
 type Deps = { storage: Storage; config: AimeatConfig };
 const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
@@ -64,22 +71,48 @@ export async function pinCallBound(deps: Deps, ownerGhii: string, run: WorkflowR
   const rs = run.steps[step.id];
   const a = step.action?.kind === 'ai' ? step.action : undefined;
   if (!rs || !a || (a.op ?? 'text') !== 'text' || !boundedRun(ownerGhii, run)) return;
-  const model = a.model ?? await ownerChatModel(deps.storage, deps.config, ownerGhii);
-  const limit = callMaxTokens(model);
+  // The model the call goes to, and the ones it may fall back to (call-model.ts): the bound is the dearest one's.
+  const models = await stepModels(deps, ownerGhii, run, step);
+  const limit = callMaxTokens(models[0]);
   // No catalogue output limit: no cap is sent and no bound is held, as for a model with no price.
-  if (!model || limit === undefined) { delete rs.boundTokens; delete rs.upperBoundUsd; return; }
-  const tokens = limit;
-  rs.boundTokens = tokens;
+  if (limit === undefined) { delete rs.boundTokens; delete rs.upperBoundUsd; return; }
+  rs.boundTokens = limit;
   if (amount(rs.estimateUsd) > 0 || amount(rs.attemptMaxUsd) > 0) return;
-  const ctx = buildEvalCtx(deps.storage, deps.config, ownerGhii, run);
-  const textOf = (v: unknown): number => (typeof v === 'string' ? v.length : v && typeof v === 'object' && typeof (v as { prompt?: unknown }).prompt === 'string' ? ((v as { prompt: string }).prompt).length : JSON.stringify(v ?? null).length);
-  let chars = WRAPPER_CHARS;
-  if (a.prompt) chars += template(a.prompt, run.vars ?? {}).length;
-  if (a.prompt_key) chars += textOf((await ctx.read(template(a.prompt_key, run.vars ?? {})))?.value);
-  for (const k of a.input_keys ?? []) chars += JSON.stringify((await ctx.read(template(k, run.vars ?? {})))?.value ?? null).length + k.length + 8;
-  const one = priceOfCall(model, a.provider, chars, tokens);
+  const one = boundUsd(models, a.provider, await mostPromptTokens(deps, ownerGhii, run, step, a), limit);
   if (one === null) { delete rs.upperBoundUsd; return; }
   rs.upperBoundUsd = Math.round(one * (a.json ? 1 + JSON_RETRIES : 1) * 1e9) / 1e9;
+}
+
+/**
+ * The most prompt tokens one call of this step sends: a token a byte (cost-estimate.ts mostTokensIn) of its prompt and
+ * records, each in the form engine-ai-step.ts sends it. In a fan-out step, of the longest branch still to start.
+ */
+async function mostPromptTokens(deps: Deps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep, a: Extract<NonNullable<WorkflowStep['action']>, { kind: 'ai' }>): Promise<number> {
+  const ctx = buildEvalCtx(deps.storage, deps.config, ownerGhii, run);
+  const reads = new Map<string, unknown>();
+  const valueOf = async (key: string): Promise<unknown> => {
+    if (!reads.has(key)) reads.set(key, (await ctx.read(key))?.value);
+    return reads.get(key);
+  };
+  const sizeWith = async (vars: Record<string, string>): Promise<number> => {
+    let tokens = a.prompt && !a.prompt_key ? mostTokensIn(template(a.prompt, vars)) : 0;
+    if (a.prompt_key) {
+      const v = await valueOf(template(a.prompt_key, vars));
+      const text = typeof v === 'string' ? v : (v as { prompt?: unknown } | undefined)?.prompt;
+      tokens += typeof text === 'string' ? mostTokensIn(template(text, vars)) : 0;
+    }
+    for (const k of a.input_keys ?? []) {
+      const key = template(k, vars);
+      const v = await valueOf(key);
+      tokens += mostTokensIn(key) + RECORD_HEADING_TOKENS + (v === undefined ? 0 : mostTokensIn(typeof v === 'string' ? v : JSON.stringify(v, null, 2) ?? ''));
+    }
+    return tokens;
+  };
+  const vars = run.vars ?? {};
+  const waiting = step.for_each ? (run.steps[step.id]?.branches ?? []).filter(b => b.state === 'pending') : [];
+  let most = waiting.length ? 0 : await sizeWith(vars);
+  for (const b of waiting) most = Math.max(most, await sizeWith({ ...vars, ...branchVars(step.for_each!, b) }));
+  return WRAPPER_TOKENS + most;
 }
 
 /**

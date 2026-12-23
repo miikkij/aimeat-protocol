@@ -28,13 +28,22 @@
  *   run is not ended, and a tick after reactivation dispatches them, as a schedule of that account
  *   waits (services/account/deactivated.ts). A run deleted since it was read or saved (its holder's
  *   erasure) dispatches nothing either; this is asked before every dispatch, one run read each.
- * @structure runPrincipalAtStart(def, caller, ownerGhii) · runPrincipal(run) · dispatchGate(storage, run, ownerGhii)
+ *
+ *   THE NODE'S JUDGE COSTS A WORD TOO. A workflow with `llm.approved` costs ai:use at its start, and its checks
+ *   ask the owner's model after that: before a step is dispatched, when its answer comes and in the watchdog's
+ *   round. askFirst puts the same questions before each of those calls, so a run whose principal lost the word, or
+ *   whose account is deactivated, makes no judge call and its check has no verdict (`held`).
+ * @structure runPrincipalAtStart(def, caller, ownerGhii) · runPrincipal(run) · dispatchGate(storage, run, ownerGhii) · askFirst(ctx, gate, run)
  * @usage
  *   const gate = dispatchGate(storage, run, ownerGhii);
+ *   const ctx = askFirst(buildEvalCtx(storage, config, ownerGhii, run), gate, run);   // the checks of the same critical section
  *   if (await gate.waits()) { ...stop dispatching for this tick... }
  *   if (await gate.refuses(step, now)) { ...stop the tick, persist the run... }
  *   await gate.tell(deps, ownerGhii);   // after the refused run is saved
  * @version-history
+ *   v1.5.0 — 2026-12-23 — askFirst: the run's principal and its account are asked before each judge call too, and a
+ *     dispatch asks for ai:use when the workflow's checks spend it, and for the read of a loop's `while`
+ *     (security review portion 39, F-52b550b562, F-7ceb6034d2).
  *   v1.4.0 — 2026-12-21 — waits(): a run deleted since it was read or saved dispatches no step (an erasure
  *     during a step's success check no longer sends the next step to the erased account's agent).
  *   v1.3.0 — 2026-12-12 — A run of an AI function in its owner's name is asked again with the words the owner gave the function (AI functions phase 3).
@@ -56,6 +65,8 @@ import { saverOfDef, saverAuthority, openInFlightRefusal, type SaverNow, type Tr
 import type { WorkflowDef, WorkflowRun, WorkflowSaver, WorkflowStep } from '../../models/workflow-schemas.js';
 import { setFailure } from './step-outcome.js';
 import { runIsGone } from './run-store.js';
+import { judgedStep } from './cost-guards.js';
+import type { SignalEvalCtx } from './signal-eval.js';
 
 /** The principal a run about to start answers to: whoever starts it, or for a trigger's run the saver. */
 export function runPrincipalAtStart(def: WorkflowDef, caller: WorkflowCaller | undefined, ownerGhii: string): WorkflowSaver {
@@ -109,6 +120,10 @@ export interface DispatchGate {
    * saves the run.
    */
   refuses(step: WorkflowStep, nowIso: string): Promise<boolean>;
+  /** The same for a judge call of step `stepId`'s checks, which costs what the workflow's `llm.approved` costs. */
+  refusesCheck(stepId: string, nowIso: string): Promise<boolean>;
+  /** Whether waits() has said yes in this critical section: nothing more is dispatched, decided or ended in it. */
+  readonly waiting: boolean;
   /** After the refused run is saved: the refusal is opened and the owner told, once. A no-op otherwise. */
   tell(deps: TriggerAuthorityDeps, ownerGhii: string): Promise<void>;
   /**
@@ -125,7 +140,25 @@ export function dispatchGate(storage: Storage, run: WorkflowRun, ownerGhii?: str
   let held: Promise<SaverNow> | null = null;
   let refused: { now: SaverNow; missing: string[]; stepId: string } | null = null;
   let paused: Promise<boolean> | null = null;
+  let waiting = false;
+  /** Asks the principal for the words `steps` cost, and for ai:use when the workflow's checks spend it. */
+  const refusesFor = async (steps: WorkflowStep[], stepId: string, nowIso: string): Promise<boolean> => {
+    if (!principal || (principal.kind === 'owner' && !principal.scopes)) return false;
+    // An AI function in its owner's name holds only the words the owner gave it, and is never gone.
+    held ??= principal.kind === 'owner'
+      ? Promise.resolve({ name: localAccountName(principal.id), gone: false, scopes: principal.scopes ?? [], approveLink: '/v1/profile?tab=capabilities' })
+      : saverAuthority(storage, principal);
+    const now = await held;
+    const asCaller = { roles: [principal.kind === 'app' ? 'app' : 'agent'], scopes: now.scopes };
+    const costs = { steps, authority: run.defSnapshot.authority, llm: run.defSnapshot.llm, loops: run.defSnapshot.loops };
+    const missing = now.gone ? [] : missingStepScopes(costs, asCaller, 'full').map(m => m.scope);
+    if (!now.gone && missing.length === 0) return false;
+    endRefused(run, principal, now, missing, stepId, nowIso);
+    refused = { now, missing, stepId };
+    return true;
+  };
   return {
+    get waiting() { return waiting; },
     async waits() {
       // Asked once per tick, before the first dispatch. A run in flight acts in the account's name
       // with no token, as a schedule fire does, so it waits while the account is deactivated
@@ -138,37 +171,45 @@ export function dispatchGate(storage: Storage, run: WorkflowRun, ownerGhii?: str
         logger.warn('workflow dispatch: the account state could not be read', { runId: run.runId, error: String(err) });
         return false;
       });
-      if (await paused) return true;
+      if (await paused) { waiting = true; return true; }
       // Asked before every dispatch: a run deleted since it was read or saved (its holder's erasure, a
       // step's success check being a model call) sends no step, so no task lands in the erased account
       // or reaches whoever holds its name next (run-store.ts A RUN THAT WAS READ). The save that follows
       // writes nothing either.
       if (ownerGhii && await runIsGone(storage, ownerGhii, run)) {
         logger.info(`workflow "${run.workflowId}" run ${run.runId}: no step dispatched, the run was deleted`);
+        waiting = true;
         return true;
       }
       return false;
     },
-    async refuses(step, nowIso) {
-      if (!principal || (principal.kind === 'owner' && !principal.scopes)) return false;
-      // An AI function in its owner's name holds only the words the owner gave it, and is never gone.
-      held ??= principal.kind === 'owner'
-        ? Promise.resolve({ name: localAccountName(principal.id), gone: false, scopes: principal.scopes ?? [], approveLink: '/v1/profile?tab=capabilities' })
-        : saverAuthority(storage, principal);
-      const now = await held;
-      const asCaller = { roles: [principal.kind === 'app' ? 'app' : 'agent'], scopes: now.scopes };
-      const missing = now.gone ? [] : missingStepScopes({ steps: [step], authority: run.defSnapshot.authority }, asCaller, 'full').map(m => m.scope);
-      if (!now.gone && missing.length === 0) return false;
-      endRefused(run, principal, now, missing, step.id, nowIso);
-      refused = { now, missing, stepId: step.id };
-      return true;
-    },
+    refuses: (step, nowIso) => refusesFor([step], step.id, nowIso),
+    refusesCheck: (stepId, nowIso) => refusesFor([], stepId, nowIso),
     async tell(deps, ownerGhii) {
       if (!refused) return;
       logger.warn(`workflow "${run.workflowId}" run ${run.runId}: refused before step "${refused.stepId}": ${run.reason}`);
       // The run is already saved as refused; a failure to tell the owner must not undo that.
       await openInFlightRefusal(deps, ownerGhii, run, refused.now, refused.missing, refused.stepId)
         .catch(err => logger.error('workflow in-flight refusal: the owner could not be told', { runId: run.runId, error: String(err) }));
+    },
+  };
+}
+
+/**
+ * The check context of a run in flight, with the account and the principal asked before each judge call
+ * (THE NODE'S JUDGE COSTS A WORD TOO, above). A call that may not be made gives its check no verdict: the caller
+ * leaves the step as it is (engine-observe.ts `held`), and a refused run is saved and told as at a dispatch.
+ */
+export function askFirst(ctx: SignalEvalCtx, gate: DispatchGate, run: WorkflowRun): SignalEvalCtx {
+  const judge = ctx.llm;
+  if (!judge) return ctx;
+  return {
+    ...ctx,
+    llm: async (asked) => {
+      if (await gate.waits() || await gate.refusesCheck(judgedStep(run, asked.ask) ?? 'check', new Date().toISOString())) {
+        return { ok: false, reason: 'llm not asked: this run may not ask the model now', held: true };
+      }
+      return judge(asked);
     },
   };
 }

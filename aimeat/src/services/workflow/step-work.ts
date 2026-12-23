@@ -10,6 +10,7 @@
  * @usage const work = stepWork(deps.storage, ownerGhii, run, step.id, callIdOf(rs), account, branch);
  *   await inBudgetTurn(work, () => completeForOwner(…));
  * @version-history
+ *   v1.1.1 — 2026-12-23 — Comment only: a call starts after the save that shows it (engine-pass.ts).
  *   v1.1.0 — 2026-12-22 — Only what the stored run shows as ended ends a call. A branch dispatched in a pass
  *     that had not saved the run yet was dropped with WORK_ENDED (security review portion 31, round 6).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 5).
@@ -31,10 +32,10 @@ const BRANCH_ENDED = new Set<WorkflowRunBranch['state']>(['green', 'failed', 'ti
 
 /**
  * Has what the call is for ended? True only when the stored run says so: the run is gone or ended, the
- * step or the branch is stored in an ended state, or the step is stored in a later attempt. The engine
- * saves a run once, at the end of a pass (engine.ts tick), so a call it dispatched early in a slow pass
- * finds a run without it: a step still `pending`, no branches, the attempt before a retry, the round
- * before of a loop. That call goes on.
+ * step or the branch is stored in an ended state, or the step is stored in a later attempt. Anything
+ * less goes on: a step still `pending`, no branches, the attempt before a retry, the round before of a
+ * loop. The engine starts a call after the save that shows it (engine-pass.ts), so a stored run behind
+ * its call is rare, and it is still no sign that the work has ended.
  *
  * `call` is its id (run-cost.ts callIdOf). A retry, a rerun and a loop's next round give the step a
  * higher one, so a stored id below `call` is what was saved before this call, and one above it is a

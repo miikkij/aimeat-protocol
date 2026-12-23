@@ -17,6 +17,7 @@
  *   setFailure · checkFailure · noteAnswer · feedbackScope · loopRoundScope · settleFailures
  * @usage setFailure(rs, checkFailure('OUTPUT_MISSING', 'The output check did not hold', output.observed), now);
  * @version-history
+ *   v1.2.1 — 2026-12-23 — A model's check that said yes is not named among the problems (security review portion 39).
  *   v1.2.0 — 2026-12-08 — noteAnswer keeps the model the call resolved to as `callModel` (security review of L4b, F1).
  *   v1.1.0 — 2026-12-08 — feedbackScope adds a loop's round, the step's previous output and the loop's feedback
  *     record from round 2 on (loopRoundScope; workflow pipelines plan, landing L3).
@@ -70,7 +71,7 @@ function leafProblem(leaf: Record<string, unknown>): string | null {
     return `${at}: does not match its schema${errs ? ` (${errs})` : ''}`;
   }
   if (typeof leaf.count === 'number' && typeof leaf.min === 'number' && leaf.count < leaf.min) return `${at}: ${leaf.count} of ${leaf.min} filled`;
-  if (leaf.op === 'llm' && 'reason' in leaf) return `${at}: the model's check said no`;
+  if (leaf.op === 'llm' && 'reason' in leaf && leaf.ok !== true) return `${at}: the model's check said no`;
   return null;
 }
 
