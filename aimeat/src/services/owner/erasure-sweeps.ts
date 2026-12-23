@@ -12,6 +12,8 @@
  * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog });
  * @version-history
+ *   2026-12-23 — The open child runs others hold of the account's runs are cancelled (security review
+ *     portion 39, F-3af283db3b).
  *   2026-12-23 — The incidents and the operator's notices written beside the cascade, and the incident of a
  *     reserved name once every step succeeded (security review portion 45, F-d3eeebaa40, F-e1226b940b).
  *   2026-12-23 — The shared matters another person started while the erasure ran (change-prover).
@@ -32,6 +34,7 @@ import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { eraseFromMatters } from '../matters/store.js';
 import { emitChange } from '../event-bus.js';
+import { cancelRunsWithoutParent } from '../workflow/erased-holder.js';
 import { isErasureReservation } from './erasure-pending.js';
 
 /** The account that was erased: its freed name, the GHII the name gives, and its agents. */
@@ -130,6 +133,12 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const runs = runsLine ? await storage.deleteWorkflowRunsByOwner(ghii, runsLine)
     .catch(err => { failed.push('workflow_runs_after_commit'); logger.warn('owner-erasure: the workflow runs were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
   if (runs) deletionLog.push(`workflow_runs_after_commit:${runs}`);
+  //    A run another person holds as a child of one of these runs is cancelled: the limit on what its
+  //    tree may spend was on the run that is gone. Nothing of the erased account is in it, so a failure
+  //    is logged and does not keep the name reserved.
+  const children = await cancelRunsWithoutParent(storage, nodeId, ghii)
+    .catch(err => { logger.warn('owner-erasure: the open child runs of the account\'s runs were not cancelled', { name, error: String(err) }); return 0; });
+  if (children) deletionLog.push(`workflow_child_runs_cancelled:${children}`);
   //    The members of group threads and the accepted contacts the same way: another person who adds,
   //    invites or accepts this account during the erasure still finds it until the commit. One who
   //    writes after this sweep asks for the account once more after the write, and takes it out again

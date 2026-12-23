@@ -9,15 +9,17 @@
  *   record is writable by every member: a holder read from that record would let a member point a
  *   workflow's routes at another person's runs.
  * @structure teamRef · installedIdOf · readTeamEntry · listTeamEntries · readAllTeamEntries · setTeamEntry ·
- *   removeTeamEntry · readTeamDrafts · noteTeamDraft · clearTeamDraft
+ *   removeTeamEntry · readTeamDrafts · noteTeamDraft · clearTeamDraft · forgetTeamHolder
  * @usage import { readTeamEntry, installedIdOf } from './team-registry.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- forgetTeamHolder: an erased account stayed in both indexes (security review portion 39, F-3af283db3b).
  *   v1.1.0 -- 2026-12-05 -- The drafts index (which workspace holds a draft that waits for a publish) and readAllTeamEntries.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** One record under `system@<node>`: every installed workspace workflow of the node, by its reference. */
 const TEAM_INDEX_KEY = 'workflows.team';
@@ -86,7 +88,8 @@ export async function readAllTeamEntries(storage: Storage, nodeId: string): Prom
  * lists a member's workspaces with workflows finds a workspace that holds nothing but a draft.
  */
 const TEAM_DRAFTS_KEY = 'workflows.team.drafts';
-export interface TeamDraftNote { by: string; at: string }
+/** `by` is absent when the account that wrote the draft was erased. */
+export interface TeamDraftNote { by?: string; at: string }
 type DraftIndex = Record<string, TeamDraftNote>;
 const parseDrafts = (v: unknown): DraftIndex => (v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as DraftIndex) } : {});
 
@@ -107,6 +110,26 @@ export async function clearTeamDraft(storage: Storage, nodeId: string, organism:
     delete next[ref];
     return next;
   }, { tag: 'workflow-index' });
+}
+
+/**
+ * An erased account in both indexes. Its installed copies went with its keyspace, so their entries go;
+ * the workspace records stay, and another member may publish them again. A draft is the workspace's
+ * record too, so its note stays and loses the name. Answers in how many of the two the account was.
+ */
+export async function forgetTeamHolder(storage: Storage, nodeId: string, holderGhii: string): Promise<number> {
+  const name = localAccountName(holderGhii);
+  let held = false;
+  let drafted = false;
+  await updateRecord(storage, systemGhiiFor(nodeId), TEAM_INDEX_KEY, parseIndex, cur => {
+    held = Object.values(cur).some(e => e.holderGhii === holderGhii);
+    return held ? Object.fromEntries(Object.entries(cur).filter(([, e]) => e.holderGhii !== holderGhii)) : UNCHANGED;
+  }, { tag: 'workflow-index' });
+  await updateRecord(storage, systemGhiiFor(nodeId), TEAM_DRAFTS_KEY, parseDrafts, cur => {
+    drafted = Object.values(cur).some(d => d.by === name);
+    return drafted ? Object.fromEntries(Object.entries(cur).map(([ref, d]) => [ref, d.by === name ? { at: d.at } : d])) : UNCHANGED;
+  }, { tag: 'workflow-index' });
+  return Number(held) + Number(drafted);
 }
 
 export async function removeTeamEntry(storage: Storage, nodeId: string, organism: string, ws: string, id: string): Promise<void> {

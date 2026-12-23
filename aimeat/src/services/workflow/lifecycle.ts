@@ -12,9 +12,13 @@
  *   - syncWorkflowTriggers(storage, scheduler, nodeId, def, ownerGhii, createdBy)
  *   - removeWorkflowTriggers(storage, scheduler, nodeId, workflowId, ownerGhii)
  *   - readEventTriggers(storage, nodeId) — the engine's roster of event-triggered workflows
+ *   - forgetHolderInIndexes(storage, nodeId, ownerGhii) — an erased account's entries, out of every index
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-23 -- forgetHolderInIndexes; the trigger indexes are changed on their version, as the
+ *     active-run index is; pendingHumanInputs lists a workspace workflow's question to an active member only
+ *     (security review portion 39, F-3af283db3b).
  *   v1.6.0 -- 2026-12-23 -- dropEndedRun removes an active-run entry whose run has ended or no longer exists. An
  *     entry an index update lost before v1.2.0 refused every later start of its workflow.
  *     WORKFLOW_INDEX_KEYS names the indexes an erasure of an account cleans (index-erasure.ts).
@@ -138,24 +142,29 @@ export async function readEventTriggers(storage: Storage, nodeId: string): Promi
   return Array.isArray(arr) ? arr : [];
 }
 
-async function writeEventTriggers(storage: Storage, nodeId: string, entries: EventTrigger[]): Promise<void> {
-  const systemGhii = systemGhiiFor(nodeId);
-  const existing = await storage.getMemory(systemGhii, EVENT_INDEX_KEY);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key: EVENT_INDEX_KEY, ownerGaii: systemGhii, value: entries,
-    visibility: 'private', tags: ['workflow-index'], ttlHours: null,
-    version: existing ? existing.version + 1 : 1,
-    createdAt: existing?.createdAt ?? now, updatedAt: now,
-  });
+/**
+ * Change one of the node's workflow lists on its version, so two saves at once keep each other's
+ * entries. Answers false, and writes nothing, when `change` answers UNCHANGED.
+ */
+async function editList<T>(storage: Storage, nodeId: string, key: string, change: (entries: T[]) => T[] | typeof UNCHANGED): Promise<boolean> {
+  let changed = false;
+  await updateRecord<T[]>(storage, systemGhiiFor(nodeId), key, v => (Array.isArray(v) ? v as T[] : []), entries => {
+    const next = change(entries);
+    changed = next !== UNCHANGED;
+    return next;
+  }, { tag: 'workflow-index' });
+  return changed;
 }
 
-/** Drop this owner's event-index entries for a workflow (used before re-adding, and on delete). */
-async function clearEventTrigger(storage: Storage, nodeId: string, workflowId: string, ownerGhii: string): Promise<EventTrigger[]> {
-  const entries = await readEventTriggers(storage, nodeId);
-  const next = entries.filter(e => !(e.workflowId === workflowId && e.ownerGhii === ownerGhii));
-  if (next.length !== entries.length) await writeEventTriggers(storage, nodeId, next);
-  return next;
+/** Put this owner's entry for a workflow in place of the one the trigger index holds; null removes it. */
+async function setTrigger<T extends { ownerGhii: string; workflowId: string }>(
+  storage: Storage, nodeId: string, key: string, workflowId: string, ownerGhii: string, entry: T | null,
+): Promise<void> {
+  await editList<T>(storage, nodeId, key, entries => {
+    const rest = entries.filter(e => !(e.workflowId === workflowId && e.ownerGhii === ownerGhii));
+    if (entry) return [...rest, entry];
+    return rest.length === entries.length ? UNCHANGED : rest;
+  });
 }
 
 // ── ecosystem-event-trigger index (system namespace; the engine's GEAI-event roster) ──────────────
@@ -165,23 +174,25 @@ export async function readEcosystemEventTriggers(storage: Storage, nodeId: strin
   return Array.isArray(arr) ? arr : [];
 }
 
-async function writeEcosystemEventTriggers(storage: Storage, nodeId: string, entries: EcosystemEventTrigger[]): Promise<void> {
-  const systemGhii = systemGhiiFor(nodeId);
-  const existing = await storage.getMemory(systemGhii, ECO_EVENT_INDEX_KEY);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key: ECO_EVENT_INDEX_KEY, ownerGaii: systemGhii, value: entries,
-    visibility: 'private', tags: ['workflow-index'], ttlHours: null,
-    version: existing ? existing.version + 1 : 1,
-    createdAt: existing?.createdAt ?? now, updatedAt: now,
-  });
-}
-
-async function clearEcosystemEventTrigger(storage: Storage, nodeId: string, workflowId: string, ownerGhii: string): Promise<EcosystemEventTrigger[]> {
-  const entries = await readEcosystemEventTriggers(storage, nodeId);
-  const next = entries.filter(e => !(e.workflowId === workflowId && e.ownerGhii === ownerGhii));
-  if (next.length !== entries.length) await writeEcosystemEventTriggers(storage, nodeId, next);
-  return next;
+/**
+ * An erased account's entries in the two trigger indexes and the active-run index go with it, and an
+ * open run another member holds no longer names it among those its questions are put to. Answers in
+ * how many of the lists it was.
+ */
+export async function forgetHolderInIndexes(storage: Storage, nodeId: string, ownerGhii: string): Promise<number> {
+  let n = 0;
+  for (const key of [EVENT_INDEX_KEY, ECO_EVENT_INDEX_KEY]) {
+    if (await editList<{ ownerGhii: string }>(storage, nodeId, key, entries => {
+      const rest = entries.filter(e => e.ownerGhii !== ownerGhii);
+      return rest.length === entries.length ? UNCHANGED : rest;
+    })) n++;
+  }
+  const name = localAccountName(ownerGhii);
+  if (await editList<ActiveRun>(storage, nodeId, ACTIVE_KEY, entries => {
+    if (!entries.some(e => e.ownerGhii === ownerGhii || e.asks?.includes(name))) return UNCHANGED;
+    return entries.filter(e => e.ownerGhii !== ownerGhii).map(e => (e.asks?.includes(name) ? { ...e, asks: e.asks.filter(a => a !== name) } : e));
+  })) n++;
+  return n;
 }
 
 // ── sync on save ─────────────────────────────────────────────────────────────────
@@ -211,21 +222,12 @@ export async function syncWorkflowTriggers(
   }
 
   // 2. Event-trigger index (event trigger only).
-  const entries = await clearEventTrigger(storage, nodeId, def.id, ownerGhii);
-  if (def.trigger.kind === 'event') {
-    entries.push({ ownerGhii, workflowId: def.id, on: def.trigger.on, match: def.trigger.match });
-    await writeEventTriggers(storage, nodeId, entries);
-  }
+  await setTrigger<EventTrigger>(storage, nodeId, EVENT_INDEX_KEY, def.id, ownerGhii, def.trigger.kind === 'event'
+    ? { ownerGhii, workflowId: def.id, on: def.trigger.on, match: def.trigger.match } : null);
 
   // 3. Ecosystem-event-trigger index (ecosystem.event trigger only).
-  const ecoEntries = await clearEcosystemEventTrigger(storage, nodeId, def.id, ownerGhii);
-  if (def.trigger.kind === 'ecosystem.event') {
-    ecoEntries.push({
-      ownerGhii, workflowId: def.id,
-      app: def.trigger.app, on: def.trigger.on, version: def.trigger.version, match: def.trigger.match,
-    });
-    await writeEcosystemEventTriggers(storage, nodeId, ecoEntries);
-  }
+  await setTrigger<EcosystemEventTrigger>(storage, nodeId, ECO_EVENT_INDEX_KEY, def.id, ownerGhii, def.trigger.kind === 'ecosystem.event'
+    ? { ownerGhii, workflowId: def.id, app: def.trigger.app, on: def.trigger.on, version: def.trigger.version, match: def.trigger.match } : null);
 }
 
 // ── teardown on delete ─────────────────────────────────────────────────────────
@@ -236,8 +238,8 @@ export async function removeWorkflowTriggers(storage: Storage, scheduler: Schedu
     scheduler.removeJob(schedId);
     await storage.deleteScheduledJob(schedId);
   }
-  await clearEventTrigger(storage, nodeId, workflowId, ownerGhii);
-  await clearEcosystemEventTrigger(storage, nodeId, workflowId, ownerGhii);
+  await setTrigger(storage, nodeId, EVENT_INDEX_KEY, workflowId, ownerGhii, null);
+  await setTrigger(storage, nodeId, ECO_EVENT_INDEX_KEY, workflowId, ownerGhii, null);
   await dropWaitingEvents(storage, nodeId, ownerGhii, workflowId);
 }
 
@@ -311,6 +313,8 @@ export async function pendingHumanInputs(
         const run = await getRun(storage, a.ownerGhii, a.workflowId, a.runId);
         if (!run) continue;
         const scope = run.defSnapshot.scope;
+        // As an answer is judged (team-doer.ts mayAnswer): an account that is no active member reads no question.
+        if (scope && (await storage.getMembership(scope.organism, me))?.status !== 'active') continue;
         for (const step of run.defSnapshot.steps) {
             const rs = run.steps[step.id];
             if (rs?.state !== 'waiting-human' || !rs.human) continue;

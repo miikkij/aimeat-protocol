@@ -26,12 +26,17 @@
  *   - takeWaitingEvent(storage, nodeId, ownerGhii, workflowId)
  *   - dropWaitingEvents(storage, nodeId, ownerGhii, workflowId)
  *   - readWaitingEvents(storage, nodeId)
- * @usage imported by engine-triggers.ts (hold, take) and lifecycle.ts (drop on delete).
+ *   - forgetWaitingEventsOf(storage, nodeId, ownerGhii)
+ * @usage imported by engine-triggers.ts (hold, take), lifecycle.ts (drop on delete) and erased-holder.ts.
  * @version-history
+ *   v1.1.0 — 2026-12-23 — forgetWaitingEventsOf: an erased account's entries stayed, with the fields of
+ *     the events they held. Every change is written on the record's version (security review portion 39,
+ *     F-3af283db3b).
  *   v1.0.1 — 2026-12-23 — WAITING_KEY is exported for the erasure of an account (index-erasure.ts).
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { foldEvents, type WorkflowEvent } from './workflow-event.js';
 
 /** Exported for the erasure, which takes an erased owner's entries out (index-erasure.ts). */
@@ -60,16 +65,9 @@ export async function readWaitingEvents(storage: Storage, nodeId: string): Promi
   return Array.isArray(arr) ? arr : [];
 }
 
-async function writeWaitingEvents(storage: Storage, nodeId: string, entries: WaitingEvent[]): Promise<void> {
-  const systemGhii = systemGhiiFor(nodeId);
-  const existing = await storage.getMemory(systemGhii, WAITING_KEY);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key: WAITING_KEY, ownerGaii: systemGhii, value: entries,
-    visibility: 'private', tags: ['workflow-index'], ttlHours: null,
-    version: existing ? existing.version + 1 : 1,
-    createdAt: existing?.createdAt ?? now, updatedAt: now,
-  });
+/** Change the record on its version: a change of another process, or of an erasure, is read again and kept. */
+async function editWaitingEvents(storage: Storage, nodeId: string, change: (entries: WaitingEvent[]) => WaitingEvent[] | typeof UNCHANGED): Promise<void> {
+  await updateRecord(storage, systemGhiiFor(nodeId), WAITING_KEY, v => (Array.isArray(v) ? v as WaitingEvent[] : []), change, { tag: 'workflow-index' });
 }
 
 const same = (e: WaitingEvent, ownerGhii: string, workflowId: string): boolean =>
@@ -77,32 +75,39 @@ const same = (e: WaitingEvent, ownerGhii: string, workflowId: string): boolean =
 
 /** Keep an event until the workflow's run ends. A second one folds into the first. */
 export function holdEvent(storage: Storage, nodeId: string, ownerGhii: string, workflowId: string, event: WorkflowEvent): Promise<void> {
-  return inOrder(nodeId, async () => {
-    const entries = await readWaitingEvents(storage, nodeId);
-    const held = entries.find(e => same(e, ownerGhii, workflowId));
-    if (held) held.event = foldEvents(held.event, event);
-    else entries.push({ ownerGhii, workflowId, event });
-    await writeWaitingEvents(storage, nodeId, entries);
-  });
+  return inOrder(nodeId, () => editWaitingEvents(storage, nodeId, entries => (entries.some(e => same(e, ownerGhii, workflowId))
+    ? entries.map(e => (same(e, ownerGhii, workflowId) ? { ...e, event: foldEvents(e.event, event) } : e))
+    : [...entries, { ownerGhii, workflowId, event }])));
 }
 
 /** Take what waits for this workflow, so that exactly one caller gets it. */
 export function takeWaitingEvent(storage: Storage, nodeId: string, ownerGhii: string, workflowId: string): Promise<WorkflowEvent | null> {
   return inOrder(nodeId, async () => {
-    const entries = await readWaitingEvents(storage, nodeId);
-    const held = entries.find(e => same(e, ownerGhii, workflowId));
-    if (!held) return null;
-    await writeWaitingEvents(storage, nodeId, entries.filter(e => !same(e, ownerGhii, workflowId)));
-    return held.event;
+    let taken: WorkflowEvent | null = null;
+    await editWaitingEvents(storage, nodeId, entries => {
+      taken = entries.find(e => same(e, ownerGhii, workflowId))?.event ?? null;
+      return taken ? entries.filter(e => !same(e, ownerGhii, workflowId)) : UNCHANGED;
+    });
+    return taken;
   });
 }
 
 /** A deleted workflow's waiting events go with it. */
 export function dropWaitingEvents(storage: Storage, nodeId: string, ownerGhii: string, workflowId: string): Promise<void> {
-  return inOrder(nodeId, async () => {
-    const entries = await readWaitingEvents(storage, nodeId);
-    if (entries.some(e => same(e, ownerGhii, workflowId))) {
-      await writeWaitingEvents(storage, nodeId, entries.filter(e => !same(e, ownerGhii, workflowId)));
-    }
+  return inOrder(nodeId, () => editWaitingEvents(storage, nodeId, entries => (entries.some(e => same(e, ownerGhii, workflowId))
+    ? entries.filter(e => !same(e, ownerGhii, workflowId)) : UNCHANGED)));
+}
+
+/**
+ * An erased account's waiting events, with what they carried, go with it. True when there were some.
+ * Not through the chain: the caller is the erasure's transaction, and a change earlier in the chain
+ * may itself wait for that transaction to end. The version check orders the two.
+ */
+export async function forgetWaitingEventsOf(storage: Storage, nodeId: string, ownerGhii: string): Promise<boolean> {
+  let had = false;
+  await editWaitingEvents(storage, nodeId, entries => {
+    had = entries.some(e => e.ownerGhii === ownerGhii);
+    return had ? entries.filter(e => e.ownerGhii !== ownerGhii) : UNCHANGED;
   });
+  return had;
 }

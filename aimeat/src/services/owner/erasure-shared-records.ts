@@ -7,7 +7,9 @@
  *   deleted account name is released for reuse:
  *     - the roles in services an app calls: the claim already refused them for a newer account; the
  *       record kept the name
- *     - the node's list of refused workflow triggers, and the lock record of an app move: the name only
+ *     - the node's workflow lists: refused triggers, waiting events with what they carried, event
+ *       triggers, open runs, installed workspace workflows and drafts (services/workflow/erased-holder.ts)
+ *     - the lock record of an app move: the name only
  *     - another person's answer that a living document they own may use their AI for the changes the
  *       erased person, an agent or an app of theirs published (services/living/pulse-spend.ts)
  *     - another person's grant on an MCP server, written for one of the same three (mcp-client/grants.ts)
@@ -18,6 +20,8 @@
  * @structure forgetAccountInSharedRecords(deps, name) → what named the person
  * @usage const n = await forgetAccountInSharedRecords({ storage, config }, name);   // services/owner/erasure.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Every workflow list of the node, not the refused triggers alone (security
+ *     review portion 39, F-3af283db3b).
  *   v1.1.0 — 2026-12-22 — The answers on living documents and the MCP grants in other people's accounts
  *     (security review portion 31, round 11).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31).
@@ -28,7 +32,7 @@ import { forgetAccountMscRoles } from '../app/msc-roles/records.js';
 import { moveLockKey } from '../app/move-ops.js';
 import { forgetLivingSpenders } from '../living/pulse-spend.js';
 import { removeMcpGrantsForAccount } from '../mcp-client/grants.js';
-import { forgetRefusalsOf } from '../workflow/trigger-authority.js';
+import { forgetWorkflowHolder } from '../workflow/erased-holder.js';
 
 /** Answers how many of these records named the person. Throws when one could not be cleared. */
 export async function forgetAccountInSharedRecords(
@@ -40,7 +44,7 @@ export async function forgetAccountInSharedRecords(
   let n = await forgetAccountMscRoles(storage, name, ghii);
   n += await forgetLivingSpenders(deps, who => who === ghii || who.endsWith(`#${ghii}`));
   n += await removeMcpGrantsForAccount(storage, ghii);
-  if (await forgetRefusalsOf(storage, nodeId, ghii)) n++;
+  n += await forgetWorkflowHolder(storage, nodeId, ghii);
   if (await storage.deleteMemory(`system@${nodeId}`, moveLockKey(name))) n++;
   return n;
 }
