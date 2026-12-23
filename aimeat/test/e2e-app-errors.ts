@@ -280,11 +280,13 @@ await test('13. the operator marks an app as looked at: it leaves the operator\'
   assert(!!rowOf(await list()), 'a refused mark changed the list');
   expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ owner: stranger.name, app: 'no-such.html' }) }), 404, 'NOT_FOUND');
   expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ owner: stranger.name }) }), 400);
+  const still = await list();
+  assert(rowOf(still)?.distinct === 1, 'a refused mark took the app off the list');
 
   // REST and MCP name the app without its .html ending, as every app field may.
   const bare = { ...mark, app: 'review-demo' };
   const done = await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify(bare) });
-  assert(done.status === 200 && done.body.data.app === file &&done.body.data.reviewed_at === row.last_seen, `mark ${done.status} ${JSON.stringify(done.body).slice(0, 200)}`);
+  assert(done.status === 200 && done.body.data.app === file && done.body.data.reviewed_at === row.last_seen, `mark ${done.status} ${JSON.stringify(done.body).slice(0, 200)}`);
   const gone = await list();
   assert(!rowOf(gone) && gone.reviewed_apps >= 1, 'the marked app is still on the operator\'s list');
   const theirs = await json(`/v1/apps/errors?filename=${file}`, { headers: auth(stranger.token) });

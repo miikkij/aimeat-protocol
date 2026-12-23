@@ -97,8 +97,10 @@ export function AppErrorsSection({ number }) {
       key: `${a.owner}/${a.app}`,
       name: `${a.app} · ${a.owner}`,
       why: [errorLine(s.items && s.items[0]), s === a && a.robots && a.robots.distinct ? A('robotsToo', { n: num(a.robots.distinct) }) : ''].filter(Boolean).join(' · '),
-      end: html`<${Note} kind="meta">${A('count', { distinct: num(s.distinct), last: dt(s.items && s.items[0] ? s.items[0].last_seen : a.last_seen) })}<//>
-        <${Action} small row soft disabled=${busy} onClick=${() => review(a)}>${A('review')}<//>`,
+      children: html`<${Note} kind="meta">${A('count', { distinct: num(s.distinct), last: dt(s.items && s.items[0] ? s.items[0].last_seen : a.last_seen) })}<//>`,
+      // The buttons stand in one column at the right edge, on a phone too (Jouni, 2026-12-23).
+      end: html`<${Action} small row soft disabled=${busy} onClick=${() => review(a)}>${A('review')}<//>`,
+      beside: true,
       last: i === list.length - 1,
     };
   });

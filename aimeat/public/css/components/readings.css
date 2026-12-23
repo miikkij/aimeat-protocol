@@ -7,6 +7,7 @@
  *   stamp, the readings beside it. Drawn by components/Readings.js.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — .reading--beside: one short action at the right edge at every width.
  *   v1.1.0 — 2026-12-05 — A reading and the verdict lay themselves out by their own width (wrapping
  *     lines, no window breakpoint above the phone's): the verdict's status is a row of its own under
  *     868px of verdict, a reading's long value or its controls take the next line when the name would
@@ -48,6 +49,10 @@
 .reading-end { flex: 0 1 auto; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; }
 /* Controls stand beside the text only while the text keeps 20rem; else they go under it, at the row's start. */
 .reading--two:has(> .reading-end) > .reading-lead { flex-basis: 20rem; }
+/* One short action keeps the right edge at every width: the text takes what it leaves. */
+.reading.reading--beside { display: flex; flex-wrap: nowrap; align-items: center; }
+.reading--beside.reading--two:has(> .reading-end) > .reading-lead { flex: 1 1 0; }
+.reading.reading--beside > .reading-end { flex: none; max-width: 60%; margin-top: 0; }
 /* A select in the mark cell sizes to its longest option, and the name column gives up its width to
    it: a compliance question whose answer reads "Hiring, task allocation, promotion, or ending
    employment" left the question 65 px wide at 1036 px and 0 px on a phone. The cap keeps the name

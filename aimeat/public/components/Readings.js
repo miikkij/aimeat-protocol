@@ -10,16 +10,18 @@
  *   on main: .adm-mrow, .adm-why, .adm-mval, .adm-ov-grid, .adm-ov-status, .adm-alert-line,
  *   .adm-ov-up in views/admin.css, ~27 admin pages).
  *
- *   Reading({ name, why, mark, value, end, last, children })
+ *   Reading({ name, why, mark, value, end, beside, last, children })
  *   - name: the measured thing (bold). why: the grey line under it. children: the left cell's own
  *     content when it is more than a name and a line (a stamp and a tag); drawn after name and why.
  *   - mark: the state mark (a Mark). Passing the key at all gives the row its middle column, as main's
  *     three-column row; leave it out for the two-column row (.adm-mrow--two).
  *   - value: the reading on the right, mono and grey. end: controls or words on the right instead
  *     (an action, a switch), not mono.
+ *   - beside: the end holds one short action and stands at the right edge beside the text at every
+ *     width, a phone's too, so the actions of a list make one column.
  *   - last: the last row of its section, no rule under it (the section's own rule follows).
  *   On a phone the name takes the left, the mark and the value stack on the right.
- *   Readings({ rows }): the rows as data, [{ key, name, why, mark, value, end, last }]; a falsy row
+ *   Readings({ rows }): the rows as data, [{ key, name, why, mark, value, end, beside, last }]; a falsy row
  *   is left out.
  *   Verdict({ label, word, tone, line, stamp, doors, children }): the status column (label: the row
  *   label over the word; word; tone = 'danger'
@@ -30,6 +32,8 @@
  *          <${Readings} rows=${[{ key: 'burn', name: t('x.burn'), why: t('x.burnWhy'), mark: html`<${Mark} kind="status" tone="fine">OK<//>`, value: '0.4' }]} />
  *        <//>`
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Reading `beside`: one short action stays at the right edge on a phone too;
+ *     additive, the admin Applications page's app errors (wish-appivirheiden-kuittaus-yll-pit-j-n-listalta).
  *   v1.1.0 — 2026-09-27 — Verdict `label`: the row label over the word (the admin Boards and Memory
  *     pages' coral label over their headline); additive, page group G5.
  *   v1.0.0 — 2026-09-27 — Initial: the operator pages' metric row (shared.js Row and ~15 hand-written
@@ -48,13 +52,13 @@ const VERDICT_TONES = new Set(['danger', 'watch', 'quiet']);
 
 /**
  * One reading.
- * @param {{ name?: any, why?: any, mark?: any, value?: any, end?: any, last?: boolean, children?: any }} props
+ * @param {{ name?: any, why?: any, mark?: any, value?: any, end?: any, beside?: boolean, last?: boolean, children?: any }} props
  */
 export function Reading(props) {
-  const { name, why, mark, value, end, last, children } = props;
+  const { name, why, mark, value, end, beside, last, children } = props;
   const three = 'mark' in props;
   return html`
-    <div class=${cx('reading', !three && 'reading--two', last && 'reading--last')}>
+    <div class=${cx('reading', !three && 'reading--two', beside && 'reading--beside', last && 'reading--last')}>
       <span class="reading-lead">
         ${has(name) ? html`<b class="reading-name">${name}</b>` : null}
         ${has(why) ? html`<span class="reading-why">${why}</span>` : null}

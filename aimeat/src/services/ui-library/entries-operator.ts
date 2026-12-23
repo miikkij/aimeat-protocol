@@ -30,7 +30,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
         summary: 'The rows of a status page and the verdict that opens it. A reading is one row between hairlines: what is measured in bold with a grey line on why it matters under it, its state mark in the middle, and its value on the right in grey typewriter letters. The verdict is a column with the status word large in the poster face (coral when it is bad, the warning colour when it needs watching, grey when it is quiet), one line on what needs a look and a machine stamp under it, with the readings beside it.',
         module: '/components/Readings.js', sheet: '/css/components/readings.css',
         data: {
-            shape: 'Reading({ name, why, mark, value, end, last, children }) · Readings({ rows }) · Verdict({ label, word, tone, line, stamp, doors, children })',
+            shape: 'Reading({ name, why, mark, value, end, beside, last, children }) · Readings({ rows }) · Verdict({ label, word, tone, line, stamp, doors, children })',
             fields: {
                 name: 'the measured thing, in bold',
                 why: 'the grey line under the name: why the reading matters',
@@ -39,7 +39,8 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
                 end: 'controls or words on the right in place of the value (an action, a switch), not typewriter',
                 last: 'the last row of its section: no hairline under it',
                 children: 'Reading: more content in the left cell after the name and the line. Verdict: the column beside it (the readings)',
-                rows: 'Readings: the rows as data, [{ key, name, why, mark, value, end, last }]; a falsy row is left out',
+                beside: 'Reading: the end is one short action that stays at the right edge at every width, a phone\'s too',
+                rows: 'Readings: the rows as data, [{ key, name, why, mark, value, end, beside, last }]; a falsy row is left out',
                 label: 'Verdict: the row label over the word',
                 word: 'Verdict: the status word',
                 tone: 'Verdict: danger | watch | quiet, the colour of the word',
