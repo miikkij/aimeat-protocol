@@ -31,12 +31,14 @@
  *
  *   A LIST WITH NO KEY IS AN EMPTY LIST. A provider record stays when the owner removes only its key.
  *   When every provider of the owner's list lacks a key (the owner's and the calling agent's), the
- *   node's default follows it, as for an owner with no provider (nodeDefaultsAfterKeyless). A call that
+ *   node's default follows it, as for an owner with no provider (RawOrder.whenKeyless). A call that
  *   names the provider or a role is still told that the key is missing, and a list with a provider on
  *   this machine stays on it unless the owner's rules allow leaving it.
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   2026-12-24 — One rule for a list with no key: when the node's own provider refuses too, its refusal is the
+ *     answer (security review portion 38).
  *   2026-12-23 — The refusal of a held key carries that key's own words (key-binding.ts; security review
  *     portion 31, D7).
  *   v1.15.2 — 2026-12-23 — The same model for a fallback is asked with its date and `:free`
@@ -716,6 +718,10 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     if (skip) { deferred.push({ candidate, message: `${p.title}'s ${capability} is skipped: ${skip}.` }); continue; }
     candidates.push(candidate);
   }
+  // The node's providers were tried after a list with no key, and the first of them gave a refusal of its
+  // own (a spent balance, a policy): that is the answer, as for an owner with no provider, and the missing
+  // keys come after it. One that is only passed over (outside this machine) leaves the missing key first.
+  if (standIns.size && rejected[withoutKey]?.error) rejected.push(...rejected.splice(0, withoutKey));
   // SKIPPING IS FOR GOING ROUND, never for refusing. The health state exists so that a call moves past
   // a failing provider to one that works; with nothing to move to, skipping would only turn a passing
   // fault into a refusal for five minutes, so the failing one is tried: it is the probe the wait was

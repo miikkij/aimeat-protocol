@@ -12,6 +12,7 @@
  *   this machine is never replaced by one outside it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-route-removed-key.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-24 — Follows deleteOwnerProviderKey, which takes no configuration.
  *   v1.1.0 — 2026-12-23 — The node's key never goes to the address of the provider that has no key.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
@@ -72,7 +73,7 @@ describe('an owner removes only the key of their own provider', () => {
   it('pays with the node\'s key once the key is removed, for the owner and for an agent', async () => {
     const { storage, gaii } = await owner();
     await withOwnKey(storage, gaii);
-    expect(await deleteOwnerProviderKey(storage, base, gaii, 'openrouter')).toBe(true);
+    expect(await deleteOwnerProviderKey(storage, gaii, 'openrouter')).toBe(true);
     expect((await prepareAiCall(storage, base, gaii, chat)).keyScope).toBe('node');
     expect((await prepareAiCall(storage, base, gaii, { ...chat, agent: 'concierge' })).keyScope).toBe('node');
   });
@@ -80,7 +81,7 @@ describe('an owner removes only the key of their own provider', () => {
   it('pays with the node\'s key for a call that names its model too', async () => {
     const { storage, gaii } = await owner();
     await withOwnKey(storage, gaii);
-    await deleteOwnerProviderKey(storage, base, gaii, 'openrouter');
+    await deleteOwnerProviderKey(storage, gaii, 'openrouter');
     const plan = await prepareAiCall(storage, base, gaii, { ...chat, model: MODEL });
     expect(plan.keyScope).toBe('node');
     expect(plan.model).toBe(MODEL);
@@ -89,7 +90,7 @@ describe('an owner removes only the key of their own provider', () => {
   it('pays with the owner\'s key again as soon as one is stored', async () => {
     const { storage, gaii } = await owner();
     await withOwnKey(storage, gaii);
-    await deleteOwnerProviderKey(storage, base, gaii, 'openrouter');
+    await deleteOwnerProviderKey(storage, gaii, 'openrouter');
     await setOwnerProviderKey(storage, base, gaii, 'openrouter', 'sk-second-key-of-alice');
     expect((await prepareAiCall(storage, base, gaii, chat)).keyScope).toBe('own');
   });
@@ -98,7 +99,7 @@ describe('an owner removes only the key of their own provider', () => {
     const { storage, gaii } = await owner();
     await withOwnKey(storage, gaii);
     await setAgentProviderKey(storage, base, gaii, 'concierge', 'openrouter', 'sk-key-of-concierge');
-    await deleteOwnerProviderKey(storage, base, gaii, 'openrouter');
+    await deleteOwnerProviderKey(storage, gaii, 'openrouter');
     expect((await prepareAiCall(storage, base, gaii, { ...chat, agent: 'concierge' })).keyScope).toBe('agent');
     expect((await prepareAiCall(storage, base, gaii, { ...chat, agent: 'other' })).keyScope).toBe('node');
   });
@@ -107,7 +108,7 @@ describe('an owner removes only the key of their own provider', () => {
     const bare = { ...base, openrouterInstanceKey: '' } as AimeatConfig;
     const { storage, gaii } = await owner(bare);
     await withOwnKey(storage, gaii);
-    await deleteOwnerProviderKey(storage, base, gaii, 'openrouter');
+    await deleteOwnerProviderKey(storage, gaii, 'openrouter');
     await expect(prepareAiCall(storage, bare, gaii, chat)).rejects.toMatchObject({ code: 'NO_API_KEY' });
   });
 
@@ -116,7 +117,7 @@ describe('an owner removes only the key of their own provider', () => {
     const { storage, gaii } = await owner(spent);
     const none = await prepareAiCall(storage, spent, gaii, chat).catch((e: { code?: string }) => e);
     await withOwnKey(storage, gaii);
-    await deleteOwnerProviderKey(storage, base, gaii, 'openrouter');
+    await deleteOwnerProviderKey(storage, gaii, 'openrouter');
     const keyless = await prepareAiCall(storage, spent, gaii, chat).catch((e: { code?: string }) => e);
     expect((none as { code?: string }).code).toBe('QUOTA_EXHAUSTED');
     expect((keyless as { code?: string }).code).toBe('QUOTA_EXHAUSTED');
