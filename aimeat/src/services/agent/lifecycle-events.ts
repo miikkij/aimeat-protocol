@@ -11,8 +11,8 @@
  *   authorization, proposals, the basic agents, the chat agent, the scope editor, narrowing, the
  *   place default, stop and start, removal, account erasure, restore). They all end in six storage
  *   methods, so the events are read there: watchAgentLifecycle() wraps createAgent, updateAgent,
- *   setAgentScopesIf, updateAgentProfileIf, deleteAgent and deleteOwner on the storage the node serves with, compares the
- *   record before and after, and emits what changed. A code path added later is covered without a
+ *   setAgentScopesIf, updateAgentProfileIf, startAgentStoppedBy, deleteAgent and deleteOwner on the storage the node
+ *   serves with, compares the record before and after, and emits what changed. A code path added later is covered without a
  *   line of its own. `approved` is the one event the record cannot show, because an approval is a
  *   decision and not a field: the two code paths that take that decision call agentApproved().
  *
@@ -29,6 +29,8 @@
  *   watchAgentLifecycle(storage);                       // once, at boot (server-bootstrap/process-buffers.ts)
  *   agentApproved(gaii, approvedBy, grantedScopes);     // where an approval is decided
  * @version-history
+ *   v1.0.5 — 2026-12-23 — An agent that works again when the stop step on it ends gives `started`
+ *     (change-prover, security review portion 49).
  *   2026-12-22 — The watched deleteAgent passes `madeAt` on (security review portion 31, round 10).
  *   2026-12-22 — updateAgentProfileIf is watched too: a confirmed proposal writes the scopes with it.
  *   v1.0.4 — 2026-12-17 — The last line and the sample are in the export's chosen format (security.siem_format).
@@ -179,6 +181,14 @@ export function watchAgentLifecycle(storage: Storage): void {
         const written = await setAgentScopesIf(gaii, expected, next);
         if (written) emitScopeChange(gaii, expected, next);
         return written;
+    };
+
+    // Clears a stop only while the record names its stopper, so a true answer is a start.
+    const startAgentStoppedBy = original('startAgentStoppedBy');
+    if (startAgentStoppedBy) target.startAgentStoppedBy = async (gaii: string, stoppedBy: string): Promise<boolean> => {
+        const started = await startAgentStoppedBy(gaii, stoppedBy);
+        if (started) emit('started', gaii);
+        return started;
     };
 
     const updateAgentProfileIf = original('updateAgentProfileIf');

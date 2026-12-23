@@ -60,7 +60,7 @@ import { rateBuckets } from '../rate-buckets.js';
 import { UNCHANGED } from '../record-cas.js';
 import { updateFinding } from './findings-store.js';
 import { autoStepsOf, isLoopbackNetwork, stepPolicyOf, stepsFor } from './steps-policy.js';
-import { holds, MAX_STEPS, readSteps, startStepsSync, stopperOf, stopStepOn, writeSteps } from './steps-store.js';
+import { holds, MAX_STEPS, personOf, readSteps, startStepsSync, stopperOf, stopStepOn, writeSteps } from './steps-store.js';
 import { normalTarget } from './steps-target.js';
 import { NEVER_AUTOMATIC, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding, type WatchStep } from './types.js';
 
@@ -482,8 +482,7 @@ async function tellOperators(d: Deps, s: WatchStep, what: 'proposed' | 'review')
 
 /** Tell the person whose account a step holds: at once, or when the operator's hold-back ends. */
 async function tellPerson(d: Deps, s: WatchStep, what: 'started' | 'ended' | 'past' | 'answered'): Promise<void> {
-  if (s.kind === 'mark' || s.kind === 'block_source' && !s.target.account) return;
-  const ghii = s.target.account || (s.target.actor ? ownerGhiiOf(s.target.actor) : '');
+  const ghii = personOf(s);
   if (!ghii) return;
   const now = Date.now();
   if (what === 'started' && s.notify_after && Date.parse(s.notify_after) > now) return;

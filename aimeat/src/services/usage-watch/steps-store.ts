@@ -12,8 +12,10 @@
  *   room first, then proposals, then steps that ended, and never a step that holds or one whose person
  *   still waits for a held-back notice. The step being written goes only when none of those can.
  * @structure STEPS_KEY · MAX_STEPS · startStepsSync · stopStepsSync · readSteps · writeSteps · cachedSteps ·
- *   holds · holdingSteps · noticeHeldBack · stopperOf · stopStepOn
+ *   holds · personOf · holdingSteps · noticeHeldBack · stopperOf · stopStepOn
  * @version-history
+ *   v1.1.2 — 2026-12-23 — An ended step on a network, which has no person to tell, makes room too
+ *     (change-prover, security review portion 49).
  *   v1.1.1 — 2026-12-23 — A step written into a record full of ended steps takes the place of the oldest
  *     (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — A full record drops no step that holds (F-b2fa4dd853); stopStepOn answers which stop
@@ -78,12 +80,20 @@ export function stopStepsSync(): void {
 /** Whether a step holds someone now. A mark holds nobody. */
 export const holds = (s: WatchStep, now = Date.now()): boolean => s.status === 'active' && s.kind !== 'mark' && (!s.until || Date.parse(s.until) > now);
 
+/** The person a step is told to: the one whose account it holds. Empty for a mark and for a network. */
+export function personOf(s: WatchStep): string {
+  if (s.kind === 'mark' || s.kind === 'block_source' && !s.target.account) return '';
+  return s.target.account || (s.target.actor ? ownerGhiiOf(s.target.actor) : '');
+}
+
 /** What goes first when the list is full: a mark, then a step that never held, then one that ended. Null: never. */
 function dropOrder(s: WatchStep): number | null {
   if (s.kind === 'mark') return 0;
   if (!s.activated_at || s.status === 'proposed') return 1;
   // An ended step whose person has not been told yet is still needed for the notice (steps.ts sweepSteps).
-  return s.status === 'active' || (s.notify_after && !s.notified_at) ? null : 2;
+  // Nothing marks the notice of a step without a person as sent.
+  const waits = !!personOf(s) && !!s.notify_after && !s.notified_at;
+  return s.status === 'active' || waits ? null : 2;
 }
 /** The order of a step this write adds: after every other step that can go. */
 const NEW_STEP = 3;
