@@ -91,10 +91,11 @@ describe('a hook binding on a node of several processes', () => {
     const reload = createStoredConfigReload(there, slow);
     const reading = reload.reload();
     await new Promise(r => setImmediate(r));
-    await setHookActions(there, storage, HOOK, then);
+    const saving = setHookActions(there, storage, HOOK, then);
+    await new Promise(r => setImmediate(r));
     gate = null;
     open();
-    await reading;
+    await Promise.all([reading, saving]);
     expect(there.extensionHooks[HOOK]).toEqual(then);
     await reload.reload();
     expect(there.extensionHooks[HOOK]).toEqual(then);

@@ -20,7 +20,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { randomUUID, webcrypto } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { loadConfig } from '../../src/config.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
@@ -37,10 +37,14 @@ const refused = vi.hoisted(() => new Set<string>());
 vi.mock('node:fs/promises', async importOriginal => {
   const fs = await importOriginal<typeof import('node:fs/promises')>();
   const readdir = async (path: string, ...rest: unknown[]): Promise<unknown> => {
-    if ([...refused].some(r => String(path).startsWith(r))) throw Object.assign(new Error(`EACCES: permission denied, scandir '${path}'`), { code: 'EACCES' });
+    if ([...refused].some(r => path === r || String(path).startsWith(r + sep))) throw Object.assign(new Error(`EACCES: permission denied, scandir '${path}'`), { code: 'EACCES' });
     return (fs.readdir as (...a: unknown[]) => Promise<unknown>)(path, ...rest);
   };
-  return { ...fs, readdir };
+  const readFile = async (path: string, ...rest: unknown[]): Promise<unknown> => {
+    if ([...refused].some(r => String(path).startsWith(r + sep))) throw Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: 'EACCES' });
+    return (fs.readFile as (...a: unknown[]) => Promise<unknown>)(path, ...rest);
+  };
+  return { ...fs, readdir, readFile };
 });
 
 const NODE = 'folders-node';
@@ -204,6 +208,40 @@ describe('a folder used before that cannot be read any more', () => {
     }
     await sweepExports({ storage, config });
     expect(existsSync(old.dir)).toBe(false);
+  });
+});
+
+describe('an export folder that cannot be read', () => {
+  it('of one account leaves the expired and the erased exports of the others to be swept', async () => {
+    // Listed in the order of the names, so alice's is read first.
+    const bad = await ready(`alice${hex()}`, asNow);
+    const over = await ready(`bob${hex()}`, asNow, -1000);
+    const gone = await ready(`carol${hex()}`, asNow);
+    refused.add(bad.dir);
+    refused.add(gone.dir);
+    try {
+      emitAccountErased(NODE, gone.job.owner);
+      await new Promise(r => setTimeout(r, 300));
+      expect(existsSync(gone.dir)).toBe(true);
+      refused.delete(gone.dir);
+      await storage.deleteGHII(gone.job.ghii);
+      await sweepExports({ storage, config });
+      expect([existsSync(over.dir), existsSync(gone.dir), existsSync(bad.dir)]).toEqual([false, false, true]);
+      expect((await readExportJob(storage, over.job.ghii))?.state).toBe('expired');
+    } finally {
+      refused.clear();
+    }
+  });
+
+  it('does not make a download say that the file is gone', async () => {
+    const kept = await ready(`dave${hex()}`, asNow);
+    refused.add(disk);
+    try {
+      await expect(download(kept.job)).rejects.toThrow('EACCES');
+    } finally {
+      refused.clear();
+    }
+    expect(await download(kept.job)).toMatchObject({ ok: true });
   });
 });
 

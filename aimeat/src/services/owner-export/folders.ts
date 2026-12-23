@@ -25,7 +25,8 @@
  *     sweep and the erasure removed every second-level folder under the chosen one, and missed the
  *     exports of a folder used before (security review portion 50, F-9f64360749 and F-34e806e9c1). A
  *     plain file among the folders no longer stops the listing, and a folder used before that cannot be
- *     read any more no longer stops the exports of the folder in use.
+ *     read any more no longer stops the exports of the folder in use, nor one job folder the sweep of the
+ *     others. A download from a folder that cannot be read is not answered as a file that is gone.
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import { mkdir, readdir, readFile, rm, rmdir, stat, statfs, writeFile } from 'node:fs/promises';
@@ -106,30 +107,35 @@ async function isJobFolder(config: FolderConfig, path: string, folder: string): 
 /**
  * Where job `<owner>/<id>` has a folder of this node's, in any export folder. One that cannot be read is
  * passed over: the sweep lists the folders on the disk, so it removes what is there once it can read it.
+ * `unread` is the first such failure, for a caller whose answer depends on every folder.
  */
-async function placesOf(config: FolderConfig, folder: string, roots: readonly ExportRoot[]): Promise<string[]> {
+async function placesOf(config: FolderConfig, folder: string, roots: readonly ExportRoot[]): Promise<{ paths: string[]; unread: unknown }> {
   const [owner, id] = folder.split('/');
-  const out: string[] = [];
+  const paths: string[] = [];
+  let unread: unknown = null;
   for (const parent of accountParents(roots)) {
     const path = under(parent, folder);
     try {
       const there = (await entriesOf(join(parent, owner))).some(e => e.name === id && e.isDirectory());
-      if (there && await isJobFolder(config, path, folder)) out.push(path);
+      if (there && await isJobFolder(config, path, folder)) paths.push(path);
     } catch (err) {
+      unread ??= err;
       logger.warn('owner export: an export folder could not be read', { folder: parent, error: String(err) });
     }
   }
-  return out;
+  return { paths, unread };
 }
 
-/** The path and size of one volume of a job, or null when no export folder has it. */
+/** The path and size of one volume of a job, or null when no export folder has it. Throws when one that could not be read may have it. */
 export async function findVolume(config: FolderConfig, folder: string, file: string, roots: readonly ExportRoot[] = inUse(config)): Promise<{ path: string; size: number } | null> {
   if (!VOLUME.test(file)) return null;
-  for (const dir of await placesOf(config, folder, roots)) {
+  const { paths, unread } = await placesOf(config, folder, roots);
+  for (const dir of paths) {
     const path = join(dir, file);
     const s = await stat(path).catch(notThere);
     if (s?.isFile()) return { path, size: s.size };
   }
+  if (unread) throw unread;
   return null;
 }
 
@@ -167,7 +173,7 @@ async function removeAll(paths: readonly string[]): Promise<void> {
 
 /** Remove a job's folder with its files, wherever it was written; an absent folder is not an error. */
 export async function removeExportFolder(config: FolderConfig, folder: string, roots: readonly ExportRoot[] = inUse(config)): Promise<void> {
-  await removeAll(await placesOf(config, folder, roots));
+  await removeAll((await placesOf(config, folder, roots)).paths);
 }
 
 /** The folder name an account's exports are written under. */
@@ -190,7 +196,12 @@ async function jobFolders(config: FolderConfig, roots: readonly ExportRoot[], ac
         for (const e of jobs) {
           const folder = `${owner}/${e.name}`;
           if (!e.isDirectory() || !JOB_ID.test(e.name)) continue;
-          if (await isJobFolder(config, join(parent, owner, e.name), folder)) out.push({ folder, path: join(parent, owner, e.name) });
+          const mine = await isJobFolder(config, join(parent, owner, e.name), folder).catch((err: unknown) => {
+            // One job folder that cannot be read leaves the others to be swept.
+            logger.warn('owner export: an export could not be read', { folder: join(parent, owner, e.name), error: String(err) });
+            return false;
+          });
+          if (mine) out.push({ folder, path: join(parent, owner, e.name) });
         }
       }
     } catch (err) {
