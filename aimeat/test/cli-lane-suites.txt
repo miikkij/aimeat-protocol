@@ -125,6 +125,7 @@ e2e-file-store-named
 e2e-finance-mcp
 e2e-finance-net-income
 e2e-finance-send-approval
+e2e-finance-voucher-mcp
 e2e-goals
 e2e-hook-when-missing
 e2e-iam-parties

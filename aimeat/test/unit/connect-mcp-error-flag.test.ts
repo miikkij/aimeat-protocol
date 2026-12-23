@@ -22,6 +22,7 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-23 — PROBE_SETUP for aimeat_finance_voucher (a voucher id).
  *   2026-12-22 — PROBE_SETUP for aimeat_admin_federation_join (an address).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_organism (an action and an app).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_transfer (an action and an app).
@@ -93,6 +94,7 @@ const PROBE_SETUP: Record<string, Record<string, unknown>> = {
   // A key or a path of the app space, one of the two: the handler builds no address without one.
   aimeat_app_space_read: { key: 'probe' },
   aimeat_app_space_delete: { key: 'probe' },
+  aimeat_finance_voucher: { id: 'probe' },
   // The action picks the route; without one the handler builds no address.
   aimeat_app_transfer: { action: 'preview', app_id: 'app_probe' },
   // A decision on a finding names the finding; demo_profile and import_rule name none.

@@ -12,9 +12,9 @@
  *   read the feature list knew the feature existed and had nothing to act on.
  *
  *   WHAT IS TRUE TODAY, AND SAID SO. Invoices and the reports are MCP tools since 2026-12-05
- *   (aimeat_finance_invoice, aimeat_finance_report; tool-catalog/definitions/finance.ts). Booking a
- *   receipt, reversing a voucher, fiscal years, the exports and the accountant grant are still REST
- *   only, and the skill says which is which. Currency is euro only and the VAT codes are Finland's,
+ *   (aimeat_finance_invoice, aimeat_finance_report, aimeat_finance_voucher; tool-catalog/definitions/finance.ts).
+ *   Fiscal years, the exports and the accountant grant are still REST only, and the skill says which
+ *   is which. Currency is euro only and the VAT codes are Finland's,
  *   both from the code. The Maventa adapter has not been tried against the real service, and the skill
  *   does not promise an operator: the node's operator sets one.
  *
@@ -29,6 +29,8 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-23 — A receipt is booked, attached and reversed with aimeat_finance_voucher: the opening
+ *     section and section 3 (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-22 — Section 2: attaching an invoice to a mail needs finance:read beside outbound:send
  *     (security review portion 37, F-b866d463c9).
  *   2026-12-06 — The finance settings also hold the payment reminder choices (one record, GET and PUT
@@ -67,7 +69,7 @@ export const BOOKKEEPING_SKILL_ENTRY: BuiltinSkillEntry = {
   visibility: 'public',
   skillMd: `---
 name: aimeat-bookkeeping
-description: How to help a person keep the books of a small business on their AIMEAT node. Invoices from draft to sent to paid with aimeat_finance_invoice (finding the buyer by name, numbering, the payment reference, e-invoice and Peppol, PDF, email, credit notes), the VAT report, profit and loss and the voucher journal with aimeat_finance_report, receipts and corrections by reversal, fiscal years and locking, exports for an accountant and giving an accountant read access, the company an invoice is sent as, Stripe payments marking an invoice paid, and publishing open data as a data package with an OData feed. Says which parts are tools and which are REST only. Use when a person says "invoice Virtanen for 12 hours", "send an invoice", "has Virtanen paid", "book this receipt", "what is my VAT for the quarter", "give my accountant access", "export the books", or "publish this data so Excel can read it".
+description: How to help a person keep the books of a small business on their AIMEAT node. Invoices from draft to sent to paid with aimeat_finance_invoice (finding the buyer by name, numbering, the payment reference, e-invoice and Peppol, PDF, email, credit notes), the VAT report, profit and loss and the voucher journal with aimeat_finance_report, booking a receipt and correcting it by reversal with aimeat_finance_voucher, fiscal years and locking, exports for an accountant and giving an accountant read access, the company an invoice is sent as, Stripe payments marking an invoice paid, and publishing open data as a data package with an OData feed. Says which parts are tools and which are REST only. Use when a person says "invoice Virtanen for 12 hours", "send an invoice", "has Virtanen paid", "book this receipt", "what is my VAT for the quarter", "give my accountant access", "export the books", or "publish this data so Excel can read it".
 license: MIT
 metadata:
   audience: agent
@@ -90,7 +92,9 @@ exports are files any bookkeeping program reads.
   \`aimeat-quote-to-payment\` takes a sale through those steps.
 - **The reports are a tool: \`aimeat_finance_report\`** (\`finance:read\`): \`vat\`, \`pnl\`, \`vouchers\`,
   \`voucher\` and \`vat_codes\`.
-- **Still REST only**, under \`/v1/finance/\`: booking a receipt voucher, reversing a voucher, fiscal
+- **Receipts are a tool: \`aimeat_finance_voucher\`** (\`finance:write\`): \`book\`, \`attach\` and
+  \`reverse\` (section 3).
+- **Still REST only**, under \`/v1/finance/\`: fiscal
   years and locking, the file exports and the accountant grant. An agent that holds a token and can
   make HTTP calls uses them as below. An AI connected only over MCP cannot: say so plainly, and tell
   the person where they do it (the P&L page, \`/v1/profile?tab=pnl\`).
@@ -182,21 +186,38 @@ An agent with an HTTP client reaches the same operations under \`/v1/finance/inv
 
 Every booking is a voucher: one gross amount, \`income\` or \`expense\`, with its VAT broken down by
 code. Paid invoices and Stripe payments book their own vouchers. Read the journal with
-\`aimeat_finance_report\` report \`vouchers\` (and \`voucher\` for one). Booking is REST only: the
-person's receipts are booked with
-\`POST /v1/finance/vouchers\` (\`source: "receipt"\` or \`"manual"\`, \`date\`, \`description\`,
-\`direction\`, \`amount_minor\`, \`vat_breakdown\`, \`counterparty\`, and \`payment_method\`: \`cash\`,
-\`card\`, \`transfer\` or \`other\`); attach the receipt file with \`POST .../attachments\` and the stored
-file's key.
+\`aimeat_finance_report\` report \`vouchers\` (and \`voucher\` for one).
+
+**"Book this receipt"**, with \`aimeat_finance_voucher\`:
+
+1. Store the receipt's picture or PDF with \`aimeat_storage_upload\` and keep its key.
+2. Read the receipt: the date, the seller, the total, how it was paid, and the gross amount per VAT
+   rate. Take the VAT code ids from \`aimeat_finance_report\` report \`vat_codes\` with the receipt's
+   date. Ask for what the receipt does not show; never guess an amount or a rate.
+3. Call \`book\` with \`dry_run: true\`: \`date\`, \`description\`, \`direction\` (\`expense\` for a
+   purchase), \`amount_minor\`, \`vat\` (one \`{ vatCodeId, grossMinor, vatMinor }\` per rate, with
+   \`vatMinor\` when the receipt prints it), \`counterparty\`, \`payment_method\` (\`cash\`, \`card\`,
+   \`transfer\` or \`other\`), \`attachments\` with the key, and \`company_id\` when the entry belongs to
+   a company of theirs. Nothing is stored. \`VAT_TOTAL_MISMATCH\` and \`VAT_AMOUNT_MISMATCH\` mean the
+   receipt was read wrong: read it again.
+4. Show the person the entry in their words, with whose books it goes into (\`books\`). When the answer
+   has \`companies_to_choose\`, ask which company paid and send its \`company_id\`: a receipt seldom names
+   the buyer, and an entry with no company is in no company's reports. \`own_books: false\` with a company
+   means that company keeps no books of its own here and the entry goes into the person's own. When the answer has \`possible_duplicates\`, ask whether
+   this receipt is already in the books. \`files_not_found\` means the picture was not stored.
+5. After their yes, call \`book\` again without \`dry_run\` and give them the voucher number.
+
+A file that arrives later goes on the voucher with \`attach\` (\`id\`, \`files\`). Over REST the same is
+\`POST /v1/finance/vouchers\` (with \`source\`: \`receipt\` or \`manual\`) and \`POST .../attachments\`.
 
 - **Say when a payment was cash.** The EU anti-money-laundering regulation (2024/1624, art. 80) forbids
   a business to take or make a cash payment of more than 10 000 euros, also in linked payments to one
   party. A cash voucher over that is listed for the operator on the Compliance page (section 13); tell
   the person before booking one.
 
-- **A voucher is never edited or deleted.** A mistake is corrected with
-  \`POST /v1/finance/vouchers/{id}/reverse\` and a \`reason\`, which books the counter-voucher, and then
-  the right voucher is booked.
+- **A voucher is never edited or deleted.** A mistake is corrected with action \`reverse\` (\`id\` and a
+  \`reason\`), which books the counter-voucher, and then the right voucher is booked. A voucher is
+  reversed once (409 \`ALREADY_REVERSED\`).
 - **Fiscal years.** One for the calendar year is created when the first invoice needs it; others with
   \`POST /v1/finance/fiscal-years\`. A year belongs to one company: two companies may have years for
   the same days, and one company's years may not overlap (409 \`FISCAL_YEAR_OVERLAP\`). When the accounts for a year are closed, the person locks it

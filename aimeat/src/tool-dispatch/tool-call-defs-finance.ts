@@ -3,19 +3,20 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The bookkeeping tools on the CLI dispatch (`aimeat connect call`, POST /local/call/<tool>)
- *   and the connector MCP: aimeat_finance_invoice and aimeat_finance_report. A thin proxy over
+ *   and the connector MCP: aimeat_finance_invoice, aimeat_finance_report and aimeat_finance_voucher. A thin proxy over
  *   /v1/finance/* (routes/finance.ts, routes/finance-ledger.ts): each action is one route, and the
  *   route runs the scope check, the body check, the buyer lookup and the lifecycle rules.
- * @structure financeCliTools — the two definitions
+ * @structure financeCliTools — the three definitions
  * @usage import { financeCliTools } from './tool-call-defs-finance.js';   // tool-dispatch/index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher over /v1/finance/vouchers.
  *   v1.1.0 — 2026-12-05 — Quotes (kind "quote", action to_invoice) over /v1/finance/quotes, and payment
  *     reminders (reminders, remind, send_reminder) over /v1/finance/reminders (NextGen 2026-12 #10).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
 import { requiredString, optionalString, optionalNumber, optionalBoolean, query } from './tool-call-helpers.js';
-import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES } from '../tool-catalog/definitions/finance.js';
+import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES, FINANCE_VOUCHER_ACTION_NAMES } from '../tool-catalog/definitions/finance.js';
 
 /** The draft body POST and PATCH /v1/finance/invoices take: only the fields the caller sent. */
 function draftBody(input: JsonObject): JsonObject {
@@ -30,6 +31,15 @@ function draftBody(input: JsonObject): JsonObject {
 function quoteBody(input: JsonObject): JsonObject {
     const body: JsonObject = {};
     for (const key of ['company_id', 'seller', 'buyer', 'buyer_name', 'title', 'lines', 'valid_days', 'payment_terms_days', 'notes']) {
+        if (input[key] !== undefined) body[key] = input[key];
+    }
+    return body;
+}
+
+/** The body POST /v1/finance/vouchers takes: only the fields the caller sent. A receipt unless the caller says manual. */
+function voucherBody(input: JsonObject): JsonObject {
+    const body: JsonObject = { source: optionalString(input, 'source') ?? 'receipt' };
+    for (const key of ['date', 'description', 'direction', 'amount_minor', 'vat', 'counterparty', 'payment_method', 'company_id', 'attachments', 'dry_run']) {
         if (input[key] !== undefined) body[key] = input[key];
     }
     return body;
@@ -125,6 +135,19 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                 case 'voucher': return client.get(`/v1/finance/vouchers/${encodeURIComponent(requiredString(input, 'id'))}${query({ owner })}`);
                 case 'vat_codes': return client.get(`/v1/finance/vat-codes${query({ date: optionalString(input, 'date') })}`);
                 default: throw new Error(`report is one of ${FINANCE_REPORT_NAMES.join(', ')}.`);
+            }
+        },
+    },
+    {
+        // → POST /v1/finance/vouchers, /:id/attachments or /:id/reverse (routes/finance-ledger.ts)
+        name: 'aimeat_finance_voucher',
+        handler: ({ client }, input) => {
+            const action = requiredString(input, 'action');
+            switch (action) {
+                case 'book': return client.post('/v1/finance/vouchers', voucherBody(input));
+                case 'attach': return client.post(`/v1/finance/vouchers/${encodeURIComponent(requiredString(input, 'id'))}/attachments`, { keys: input.files });
+                case 'reverse': return client.post(`/v1/finance/vouchers/${encodeURIComponent(requiredString(input, 'id'))}/reverse`, { reason: requiredString(input, 'reason') });
+                default: throw new Error(`action is one of ${FINANCE_VOUCHER_ACTION_NAMES.join(', ')}.`);
             }
         },
     },

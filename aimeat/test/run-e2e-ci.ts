@@ -260,6 +260,7 @@
  *     data routes, the e-invoice send approval and payment reminders, net income in bookkeeping, the
  *     answer test, the sales feeds, quote to payment, place package sets, the calendar writing
  *     connection and the company register checks.
+ *   2026-12-23 -- e2e-finance-voucher-mcp.ts joins the list (not the guard tier): a receipt booked from chat.
  *   2026-12-05 -- e2e-finance-mcp.ts and e2e-einvoice-operator.ts join the list (not the guard tier):
  *     bookkeeping from chat, and the e-invoice operator adapters (NextGen 2026-12 #5).
  *   2026-12-03 -- e2e-package-dry-run.ts joins the list (not the guard tier): the content checks on the
@@ -2077,6 +2078,8 @@ const ALL_SUITES = [
     // Bookkeeping from chat (aimeat_finance_invoice, aimeat_finance_report), and the e-invoice operator
     // adapters on a node of the suite's own: no operator, and Maventa against a fake server.
     'test/e2e-finance-mcp.ts',
+    // A receipt booked from chat (aimeat_finance_voucher): dry run, booking, picture, reversal, reports.
+    'test/e2e-finance-voucher-mcp.ts',
     'test/e2e-einvoice-operator.ts',
     // NextGen 2026-12: the send approval, a company's own e-invoice account, Peppol from chat and the
     // payment reminders job; income booked net of VAT; quotes to payment with the acceptance link.

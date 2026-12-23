@@ -10,6 +10,8 @@
  *   vat-report · exports)
  * @usage app.use(financeLedgerRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-23 — A voucher is booked and its files attached through services/finance/voucher-requests.ts, which
+ *     the MCP tool aimeat_finance_voucher calls too; the body takes company_id, vat and dry_run as well.
  *   2026-12-05 — The voucher list, one voucher and the VAT codes read through services/finance/ledger-reads.ts,
  *     which the MCP tool aimeat_finance_report calls too (NextGen 2026-12 #5). No behaviour change.
  *   2026-11-19 — POST /v1/finance/vouchers takes payment_method (cash, card, transfer, other), so a cash
@@ -30,7 +32,9 @@ import { requireAuth, requireScope, requireRole } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { FinanceError } from '../services/finance/errors.js';
-import { bookVoucher, reverseVoucher, attachEvidence } from '../services/finance/vouchers.js';
+import { reverseVoucher } from '../services/finance/vouchers.js';
+import { VoucherSchema, bookVoucherRequest, attachFiles } from '../services/finance/voucher-requests.js';
+import { CompanyError } from '../services/company/company-service.js';
 import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
 import { ensureVatCodesSeeded } from '../services/finance/vat-codes.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';
@@ -41,32 +45,10 @@ import {
   resolveFinanceOwner, grantAccountant, revokeAccountant, listAccountants, listClients,
 } from '../services/finance/accountant-access.js';
 import { resolveCompanyScope } from '../services/finance/company-scope.js';
-import { VOUCHER_PAYMENT_METHODS } from '../models/finance-schemas.js';
+import { resolveIdentity } from '../utils/gaii.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
-
-const VatEntrySchema = z.object({
-  vatCodeId: z.string().min(1).max(60),
-  vatRateBp: z.number().int().min(0).max(10000),
-  netMinor: z.number().int(),
-  vatMinor: z.number().int(),
-}).strict();
-
-const VoucherSchema = z.object({
-  organism_id: z.string().max(80).nullish(),
-  date: z.string().regex(DATE_RE).max(INPUT_LIMITS.id),
-  description: z.string().min(1).max(500),
-  direction: z.enum(['income', 'expense']),
-  source: z.enum(['receipt', 'manual']),
-  amount_minor: z.number().int().positive(),
-  currency: z.string().length(3).optional(),
-  vat_breakdown: z.array(VatEntrySchema).max(10).optional(),
-  counterparty: z.string().max(200).nullish(),
-  invoice_id: z.string().max(80).nullish(),
-  attachments: z.array(z.string().min(1).max(300)).max(20).optional(),
-  payment_method: z.enum(VOUCHER_PAYMENT_METHODS).nullish(),
-}).strict();
 
 const FiscalYearSchema = z.object({
   label: z.string().min(1).max(40),
@@ -76,7 +58,7 @@ const FiscalYearSchema = z.object({
 }).strict();
 
 function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
-  if (e instanceof FinanceError) {
+  if (e instanceof FinanceError || e instanceof CompanyError) {
     res.status(e.statusCode).json(error(config.nodeId, e.code, e.message));
     return true;
   }
@@ -97,17 +79,9 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
         res.status(400).json(error(config.nodeId, 'INVALID_VOUCHER', parsed.error.message));
         return;
       }
-      const b = parsed.data;
-      const voucher = await bookVoucher(storage, resolve(req), {
-        organismId: b.organism_id ?? null,
-        date: b.date, description: b.description, direction: b.direction, source: b.source,
-        amountMinor: b.amount_minor, currency: b.currency,
-        vatBreakdown: b.vat_breakdown, counterparty: b.counterparty ?? null,
-        invoiceId: b.invoice_id ?? null, attachments: b.attachments,
-        paymentMethod: b.payment_method ?? null,
-      });
-      emitChange('finance', resolve(req));
-      res.status(201).json(success(config.nodeId, { voucher }));
+      const answer = await bookVoucherRequest(storage, resolve(req), parsed.data, resolveIdentity(req.auth!, config.nodeId));
+      if (answer.booked) emitChange('finance', resolve(req));
+      res.status(answer.booked ? 201 : 200).json(success(config.nodeId, answer));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -151,14 +125,9 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
   // Adds evidence (storage keys, e.g. receipt images) to a booked voucher.
   router.post('/v1/finance/vouchers/:id/attachments', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const keys = req.body?.keys;
-      if (!Array.isArray(keys) || keys.length === 0) {
-        res.status(400).json(error(config.nodeId, 'INVALID_ATTACHMENTS', 'keys must be a non-empty array of storage keys'));
-        return;
-      }
-      const voucher = await attachEvidence(storage, resolve(req), req.params.id as string, keys as string[]);
+      const answer = await attachFiles(storage, resolve(req), req.params.id as string, req.body?.keys, resolveIdentity(req.auth!, config.nodeId));
       emitChange('finance', resolve(req));
-      res.json(success(config.nodeId, { voucher }));
+      res.json(success(config.nodeId, answer));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

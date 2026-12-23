@@ -3,22 +3,24 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Catalog metadata for bookkeeping from chat: aimeat_finance_invoice (an invoice from
- *   draft to paid, and finding the buyer by name) and aimeat_finance_report (the voucher journal, the
- *   VAT report, profit and loss, the VAT codes). The REST contract is routes/finance.ts and
+ *   draft to paid, and finding the buyer by name), aimeat_finance_report (the voucher journal, the
+ *   VAT report, profit and loss, the VAT codes) and aimeat_finance_voucher (book a receipt, attach its
+ *   file, reverse a wrong booking). The REST contract is routes/finance.ts and
  *   routes/finance-ledger.ts; the rules are in services/finance/.
  *
- *   WHY TWO TOOLS. The reports only read, so aimeat_finance_report is offered on finance:read alone
+ *   WHY THREE TOOLS. The reports only read, so aimeat_finance_report is offered on finance:read alone
  *   and is marked read-only. aimeat_finance_invoice reads and writes under one name, as its routes
  *   split GET (finance:read) from the writes (finance:write): its catalog scope is the read word,
  *   FINANCE_INVOICE_ACTIONS names the word of each action (read by tool-catalog/action-scopes.ts), and
  *   the node MCP handler asks it per call. The CLI dispatch needs no copy: its routes run requireScope.
+ *   aimeat_finance_voucher only writes, so it is offered on finance:write.
  *
- *   WHAT IS NOT HERE. Booking a receipt voucher, reversing a voucher, fiscal years and their locking,
- *   the accountant grant and the file exports stay on REST (/v1/finance/...): locking a year and
+ *   WHAT IS NOT HERE. Fiscal years and their locking, the accountant grant and the file exports stay on REST (/v1/finance/...): locking a year and
  *   granting an accountant are the person's own acts, and the exports are files.
- * @structure FINANCE_INVOICE_ACTION_NAMES · FINANCE_INVOICE_ACTIONS · FINANCE_REPORT_NAMES · financeTools
+ * @structure FINANCE_INVOICE_ACTION_NAMES · FINANCE_INVOICE_ACTIONS · FINANCE_REPORT_NAMES · FINANCE_VOUCHER_ACTION_NAMES · financeTools
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: book, attach and reverse (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   v1.1.0 — 2026-12-05 — aimeat_finance_invoice also carries quotes (`kind: "quote"` on draft, list, get,
  *     update, delete, send and deliver; action to_invoice) and payment reminders (actions reminders, remind,
  *     send_reminder), with the inputs kind, title, valid_days, subject and message (NextGen 2026-12 #10).
@@ -26,6 +28,7 @@
  *     wish-bookkeeping-has-no-mcp-tool-a-person-s-ai-over-mcp-cannot-cr and wish-kirjanpito-chat-tyokalut).
  */
 import { z } from 'zod';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
 const READ = 'finance:read';
@@ -52,6 +55,10 @@ export const FINANCE_INVOICE_ACTIONS: Record<FinanceInvoiceAction, string> = {
 /** The reports of aimeat_finance_report. `vouchers` stays last: it carries the most filters (see above). */
 export const FINANCE_REPORT_NAMES = ['vat_codes', 'voucher', 'vat', 'pnl', 'vouchers'] as const;
 export type FinanceReport = typeof FINANCE_REPORT_NAMES[number];
+
+/** The actions of aimeat_finance_voucher, every one a write. `book` stays last: it carries the most parameters (see above). */
+export const FINANCE_VOUCHER_ACTION_NAMES = ['attach', 'reverse', 'book'] as const;
+export type FinanceVoucherAction = typeof FINANCE_VOUCHER_ACTION_NAMES[number];
 
 /** The invoice statuses, as models/finance-schemas.ts InvoiceStatus (the catalog imports nothing above utils/). */
 const INVOICE_STATUSES = ['draft', 'sent', 'paid', 'overdue', 'credited', 'cancelled'] as const;
@@ -101,7 +108,7 @@ export const financeTools = [
     },
     {
         name: 'aimeat_finance_report',
-        description: 'Read the books of the person\'s business. report "vat" answers the VAT for a period by VAT code: sales VAT, deductible purchase VAT and the VAT payable (from and to are months, YYYY-MM; to defaults to from). "pnl" answers profit and loss for a period of months: income and expenses by source, the result before taxes, and the VAT payable. "vouchers" lists the voucher journal, one booking each: date, description, income or expense, gross amount in cents, the VAT breakdown (filters from and to as dates YYYY-MM-DD, direction, source, company_id; pages). "voucher" answers one voucher (id). "vat_codes" answers the VAT codes valid on a date (default today): an invoice line names one with vatCodeId. All amounts are euro cents. A voucher is never edited: a correction is a counter-booking, made over REST. Needs "finance:read".',
+        description: 'Read the books of the person\'s business. report "vat" answers the VAT for a period by VAT code: sales VAT, deductible purchase VAT and the VAT payable (from and to are months, YYYY-MM; to defaults to from). "pnl" answers profit and loss for a period of months: income and expenses by source, the result before taxes, and the VAT payable. "vouchers" lists the voucher journal, one booking each: date, description, income or expense, gross amount in cents, the VAT breakdown (filters from and to as dates YYYY-MM-DD, direction, source, company_id; pages). "voucher" answers one voucher (id). "vat_codes" answers the VAT codes valid on a date (default today): an invoice line names one with vatCodeId. All amounts are euro cents. A voucher is never edited: a wrong one is reversed with aimeat_finance_voucher. Needs "finance:read".',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Bookkeeping Reports', readOnlyHint: true },
@@ -119,6 +126,32 @@ export const financeTools = [
             owner: OWNER,
             page: PAGE,
             per_page: PER_PAGE,
+        },
+    },
+    {
+        name: 'aimeat_finance_voucher',
+        description: 'Book a receipt into the books of the person\'s business, attach its file, or reverse a wrong booking. Amounts are euro cents: for a receipt in another currency, book the euros that left the account. "book" takes date (of the receipt), description, direction (expense for a purchase, income for a sale), amount_minor (the total paid, VAT included), vat (the receipt\'s VAT per rate) and, when known, counterparty (the shop), payment_method, company_id and attachments. In vat, give each rate one entry { vatCodeId, grossMinor, vatMinor }: grossMinor is that rate\'s share of the total with VAT in it, vatMinor the VAT the receipt prints (leave it out and the server computes it), and the grossMinor amounts add up to amount_minor. The codes valid on the date come from aimeat_finance_report report "vat_codes". Leave vat out only when the receipt shows no VAT: nothing is then deducted. A VOUCHER IS NEVER EDITED OR DELETED, so first call "book" with dry_run true: nothing is stored, and the answer is the entry with its VAT, books (whose books it goes into: company null is the person\'s own), companies_to_choose (their companies, when you named none: ASK WHICH ONE PAID, because an entry with no company is in no company\'s reports), possible_duplicates (vouchers of the same day, direction and amount) and files_not_found. SHOW IT TO THE PERSON AND WAIT FOR THEIR YES, then send the same call without dry_run. If a call ended without an answer, read aimeat_finance_report report "vouchers" before you repeat it. The receipt\'s picture or PDF: store it with aimeat_storage_upload and give its key in attachments, or later with "attach" (id, files). "reverse" (id, reason) books the counter-entry that cancels a voucher, dated today; then book the right one. A voucher is reversed once: the second try answers ALREADY_REVERSED. A date in a locked fiscal year answers FISCAL_YEAR_LOCKED: the person opens the year themselves. A paid invoice and a Stripe payment book their own vouchers: never book those here. Needs "finance:write".',
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Book Receipts', readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+        scope: WRITE,
+        surfaces: ['agent', 'commerce'],
+        input: {
+            action: { type: 'string', required: true, enum: FINANCE_VOUCHER_ACTION_NAMES, description: 'What to do: book, attach or reverse.' },
+            id: { type: 'string', description: 'For "attach" and "reverse": the voucher id.', zod: z.string().min(1).max(80) },
+            reason: { type: 'string', description: 'For "reverse": why, in a few words. It is kept in the counter-entry.', zod: z.string().min(1).max(300) },
+            files: { type: 'array', description: 'For "attach": the storage keys of the files.', zod: z.array(z.string().min(1).max(1024)).min(1).max(20) },
+            date: { type: 'string', description: 'For "book": the date on the receipt (YYYY-MM-DD).', zod: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).max(INPUT_LIMITS.id) },
+            description: { type: 'string', description: 'For "book": what was bought or sold, in the person\'s language.', zod: z.string().min(1).max(500) },
+            direction: { type: 'string', enum: ['income', 'expense'], description: 'For "book": expense (a purchase) or income (a sale).' },
+            amount_minor: { type: 'number', description: 'For "book": the total of the receipt in cents, VAT included, always positive.', zod: z.number().int().positive() },
+            vat: { type: 'array', description: 'For "book": the VAT per rate [{ vatCodeId, grossMinor, vatMinor (optional) }], in cents. The grossMinor amounts add up to amount_minor.', zod: z.array(z.record(z.string(), z.unknown())).min(1).max(10) },
+            counterparty: { type: 'string', description: 'For "book": the shop, supplier or customer.', zod: z.string().max(200) },
+            payment_method: { type: 'string', enum: ['cash', 'card', 'transfer', 'other'], description: 'For "book": how it was paid. Say cash when it was cash.' },
+            company_id: { type: 'string', description: 'For "book": the company whose books the entry belongs to (aimeat_company_list). Leave it out only for the person\'s own books.', zod: z.string().max(80) },
+            source: { type: 'string', enum: ['receipt', 'manual'], description: 'For "book": receipt (the default), or manual for an entry with no receipt.' },
+            attachments: { type: 'array', description: 'For "book": the storage keys of the receipt\'s files.', zod: z.array(z.string().min(1).max(300)).max(20) },
+            dry_run: { type: 'boolean', description: 'For "book": true shows the entry and stores nothing. Do this first.' },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

@@ -53,6 +53,7 @@
  *     beside `export` / `approvals_export`; measured in test/unit/approvals-export-dispatch.test.ts.
  *   2026-12-05 — aimeat_admin_agents is probed on view 'inventory'; csv, program and owners ride on its two
  *     actions and are measured in ai-tools-inventory-dispatch.test.ts.
+ *   2026-12-23 — aimeat_finance_voucher: the same, per action in finance-dispatch.test.ts.
  *   2026-12-05 — aimeat_finance_invoice and aimeat_finance_report: the parameters of the actions the probe does not hold
  *     are measured per action in finance-dispatch.test.ts.
  *   2026-12-01 — aimeat_admin_domain_decide is probed with decision 'decline', the branch that carries `note`.
@@ -533,6 +534,9 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
             + "q to 'buyers', paid_at to 'mark_paid', delivery_method and reference_style to 'send' and to 'draft' with send_now, title and "
             + "valid_days to a draft or update with kind 'quote', message and subject to 'remind'), and the probe holds "
             + "`action` at its enum sentinel 'draft'. Every action forwards its parameters, measured per action in test/unit/finance-dispatch.test.ts."])),
+    aimeat_finance_voucher: Object.fromEntries(['id', 'reason', 'files'].map(p => [p,
+        'Conditional, not dropped: it belongs to attach or reverse, and the probe holds `action` at book. '
+        + 'Every action forwards its parameters, measured per action in test/unit/finance-dispatch.test.ts.'])),
     aimeat_finance_report: {
         id: "Conditional, not dropped: it names the voucher of report='voucher', and the probe holds `report` at its enum sentinel 'vouchers'. Measured in test/unit/finance-dispatch.test.ts.",
         date: "Conditional, not dropped: it rides only on report='vat_codes'. The same test.",

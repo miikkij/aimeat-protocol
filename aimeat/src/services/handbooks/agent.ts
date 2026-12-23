@@ -63,6 +63,7 @@
  *   v1.96.0 -- 2026-12-05 -- The approvals export: aimeat_trail_list with export, for the account or an organism.
  *   v1.96.0 -- 2026-12-05 -- Teams: the onboarding asks which AI tools the person uses at work (ai_tools),
  *     and says what is kept of the answer (ai_onboarding.tool_names_kept).
+ *   v1.95.1 -- 2026-12-23 -- Booking a receipt from chat: aimeat_finance_voucher.
  *   v1.95.0 -- 2026-12-05 -- Bookkeeping from chat: aimeat_finance_invoice and aimeat_finance_report.
  *   v1.94.0 -- 2026-12-05 -- The time AI saved: time_saved in the value report, the defaults record
  *     value.baseline.kinds an AI proposes once, contents `time` and the preset monthly-benefit.
@@ -454,7 +455,9 @@ among earlier invoices and contacts, \`draft\` makes an invoice the server total
 has seen it \`send\` delivers it as an e-invoice (\`finvoice\`, when this server has an e-invoice
 operator and the buyer an address), by email or by hand; \`mark_paid\` books the payment, and a sent
 invoice is corrected only with \`credit_note\`. \`aimeat_finance_report\` reads the VAT for a period,
-profit and loss and the voucher journal. Load the skill \`aimeat-bookkeeping\` before the first invoice. A quote
+profit and loss and the voucher journal. \`aimeat_finance_voucher\` books a receipt (\`book\`, first with
+\`dry_run: true\` so that your owner sees the entry), attaches its picture and reverses a wrong entry.
+Load the skill \`aimeat-bookkeeping\` before the first invoice or receipt. A quote
 is the same tool with \`kind: "quote"\`: \`draft\` (\`title\`, \`valid_days\`, the lines), \`send\` mails the
 customer a link they accept through with no account, and \`to_invoice\` turns an accepted quote into an
 invoice draft. \`reminders\` lists the overdue invoices, \`remind\` writes a reminder in your owner's tone

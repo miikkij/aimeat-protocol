@@ -109313,7 +109313,10 @@ paths:
       operationId: createFinanceVoucher
       tags: [Finance]
       summary: Book a manual/receipt voucher
-      description: 'Books an append-only voucher (tosite): the fiscal year is resolved from the date (409 when locked) and the sequential number is claimed atomically. Corrections use the reverse endpoint, never edits.'
+      description: |-
+        Books an append-only voucher (tosite): the fiscal year is resolved from the date (409 when locked) and the sequential number is claimed atomically. Corrections use the reverse endpoint, never edits.
+
+        With `dry_run: true` nothing is stored and the answer is 200 with `booked: false` and the voucher as it would be stored. The answer names in `books` whose books the entry goes into (`company`, null for your own books, and `own_books`, false when the company named keeps none of its own), and lists your companies in `companies_to_choose` when the request names none. It also has `possible_duplicates` (vouchers of the same date, direction and amount that still count) and `files_not_found` (attachments that name no file of the account), each only when there is something to name. Neither stops the booking.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -109324,12 +109327,26 @@ paths:
               required: [date, description, direction, source, amount_minor]
               properties:
                 organism_id: { type: string, nullable: true }
+                company_id: { type: string, nullable: true, description: 'The company whose books the entry goes into, one of your own (404 otherwise). organism_id wins when both are given.' }
+                dry_run: { type: boolean, description: 'true answers what would be booked and stores nothing.' }
                 date: { type: string, format: date }
                 description: { type: string }
                 direction: { type: string, enum: [income, expense] }
                 source: { type: string, enum: [receipt, manual] }
                 amount_minor: { type: integer, description: 'Gross amount in cents, always positive' }
                 currency: { type: string, default: EUR }
+                vat:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  description: 'The gross amount per VAT code, as a receipt prints it; the node computes the net and the VAT. The amounts must add up to amount_minor (400 VAT_TOTAL_MISMATCH). A printed vatMinor that differs from the rate by more than 10 cents is refused (422 VAT_AMOUNT_MISMATCH). Give vat or vat_breakdown, not both.'
+                  items:
+                    type: object
+                    required: [vatCodeId, grossMinor]
+                    properties:
+                      vatCodeId: { type: string }
+                      grossMinor: { type: integer, minimum: 1 }
+                      vatMinor: { type: integer, minimum: 0, description: 'The VAT the receipt prints. Omit to let the node compute it.' }
                 vat_breakdown:
                   type: array
                   items:
@@ -109342,17 +109359,20 @@ paths:
                       vatMinor: { type: integer }
                 counterparty: { type: string, nullable: true }
                 invoice_id: { type: string, nullable: true }
-                attachments: { type: array, items: { type: string } }
+                attachments: { type: array, items: { type: string }, description: 'Storage keys, or owner@node/key references. A key that is your own file and not the owner''s is stored with your identity in front.' }
                 payment_method:
                   type: string
                   nullable: true
                   enum: [cash, card, transfer, other, null]
                   description: 'How the money moved. Optional; omitted or null when not recorded. A cash voucher of more than EUR 10 000, alone or linked to the same counterparty within 30 days, is a finding in the compliance report section 13 (AMLR 2024/1624 art. 80). A reversal has the original voucher''s value.'
       responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
         '201': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
   /v1/finance/vouchers/{id}:
     get:
       operationId: getFinanceVoucher
@@ -109369,7 +109389,7 @@ paths:
       operationId: reverseFinanceVoucher
       tags: [Finance]
       summary: Reverse a voucher (the correction mechanism)
-      description: Books a new opposite-direction voucher with reversesVoucherId pointing back. The original row is never touched.
+      description: Books a new opposite-direction voucher with reversesVoucherId pointing back. The original row is never touched. A voucher is reversed once; a second request answers 409 ALREADY_REVERSED.
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:
@@ -109385,13 +109405,14 @@ paths:
         '201': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/AimeatError' }
   /v1/finance/vouchers/{id}/attachments:
     post:
       operationId: addFinanceVoucherAttachments
       tags: [Finance]
       summary: Attach evidence (storage keys) to a voucher
-      description: Appends receipt images/documents to the voucher's evidence list. Augments the record; the booking itself never changes.
+      description: Appends receipt images/documents to the voucher's evidence list. Augments the record; the booking itself never changes. The answer names in files_not_found the keys that are no file of the account; they are attached as named.
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:

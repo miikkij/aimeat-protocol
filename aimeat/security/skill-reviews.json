@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:5fd11ec59078dfd27c70d69d"
+      "digest": "sha256:f67c353577539379d7a878d1"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-12-23",
@@ -597,7 +597,7 @@
       "digest": "sha256:b92845fc49b44b53e8d0bd05"
     },
     "node:aimeat-bookkeeping": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/routes/finance.ts",
         "aimeat/src/routes/finance-ledger.ts",
@@ -605,8 +605,8 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:9626b354c82bc6e1faca60c1",
-      "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
+      "digest": "sha256:8387b5905cb4db56d5e7519d",
+      "note": "The skill says which parts of bookkeeping are MCP tools (invoices, reports, receipts) and which are REST only (fiscal years, exports, the accountant grant); a tool for one of those makes it false."
     },
     "node:aimeat-ai-capabilities": {
       "reviewedOn": "2026-12-21",
@@ -783,7 +783,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:8a5d083e422c660036448e23",
+      "digest": "sha256:b89805ba38cd83b35d3fa67e",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -811,7 +811,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:9fbbb32ec29868b8755a4ca6",
+      "digest": "sha256:01093c8faf5b852dfd8d15a6",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1137,8 +1137,8 @@
     },
     "node:aimeat-bookkeeping": {
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
-      "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
-      "aimeat/src/services/finance/invoice-service.ts": "e368ed1b7f878f1f",
+      "aimeat/src/routes/finance-ledger.ts": "3085d4ddc56466ef",
+      "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
@@ -1221,7 +1221,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "fbc54c1139d38cfd"
+      "aimeat/test/run-e2e-ci.ts": "3e0085bbc483c412"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
@@ -1230,7 +1230,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "ce466ba86a1d53eb",
-      "aimeat/test/run-e2e-ci.ts": "fbc54c1139d38cfd"
+      "aimeat/test/run-e2e-ci.ts": "3e0085bbc483c412"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1299,10 +1299,10 @@
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
     "node:aimeat-quote-to-payment": {
-      "aimeat/src/tool-catalog/definitions/finance.ts": "f7465d2a447631c7",
-      "aimeat/src/services/quotes/quote-requests.ts": "c1899a5cfbc0676d",
-      "aimeat/src/services/quotes/quote-service.ts": "2ea4f8f5d7510786",
-      "aimeat/src/services/payment-reminders/reminders.ts": "6a5937bb4ffc5e25",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "34e7090f160e6f07",
+      "aimeat/src/services/quotes/quote-requests.ts": "9a6d1aaf467ac12a",
+      "aimeat/src/services/quotes/quote-service.ts": "53582a5b6682a8b9",
+      "aimeat/src/services/payment-reminders/reminders.ts": "4657f1d0ff974bbc",
       "aimeat/src/services/docsign/email-link.ts": "73bfd3974d774022",
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
     },

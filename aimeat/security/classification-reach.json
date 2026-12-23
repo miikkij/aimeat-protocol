@@ -1188,6 +1188,12 @@
       },
       "why": "Reviewed 2026-12-20 (app error reports), the node's own read: the owner's error record for one of their own apps (signals.errors.app.*), read for that owner alone after ownAppErrors checked the app is theirs. It holds error messages, page addresses and counts the node itself wrote, redacted of e-mail addresses, long numbers and tokens. No workspace or file content."
     },
+    "src/services/app/error-review.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-23, the node's own read: the app error records (signals.errors.app.*) the node itself wrote, read once a day to take out the errors older than 30 days. Nothing is shown or sent."
+    },
     "src/services/app/frozen-interfaces.ts": {
       "reads": {
         "listAllMemoryPages": 1
@@ -2721,6 +2727,12 @@
         "getMemory": 1
       },
       "why": "Written 2026-12-06 (one store of waiting sends), the node's own read: the owner's list of sends that wait for them (kind, id and who asked). No content."
+    },
+    "src/services/finance/voucher-requests.ts": {
+      "reads": {
+        "getStorageFile": 2
+      },
+      "why": "Reviewed 2026-12-23, the node's own read: whether a file the caller attaches to a voucher exists in the same account. No byte and no name of the file leaves; a missing one is answered with the key the caller sent."
     },
     "src/services/genesis/sync.ts": {
       "reads": {

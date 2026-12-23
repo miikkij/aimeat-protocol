@@ -385,6 +385,7 @@
     "aimeat_files_write": ["connections:use"],
     "aimeat_finance_invoice": ["finance:read"],
     "aimeat_finance_report": ["finance:read"],
+    "aimeat_finance_voucher": ["finance:write"],
     "aimeat_flag_appeal": ["social:write"],
     "aimeat_flag_report": ["social:write"],
     "aimeat_goal_answer": ["task:write"],

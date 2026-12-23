@@ -2,7 +2,8 @@
  * @file src/mcp/finance.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The node MCP surface for bookkeeping: aimeat_finance_invoice and aimeat_finance_report.
+ * @description The node MCP surface for bookkeeping: aimeat_finance_invoice, aimeat_finance_report and
+ *   aimeat_finance_voucher.
  *   Each action calls the same service function its REST route calls (routes/finance.ts,
  *   routes/finance-ledger.ts), so the body check, the seller and buyer resolution, the lifecycle
  *   rules and the accountant grant exist once. Nothing is decided here except the permission word,
@@ -15,6 +16,7 @@
  * @structure registerFinanceTools(mcp, storage, config, caller)
  * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: book, attach and reverse (services/finance/voucher-requests.ts, vouchers.ts).
  *   v1.1.2 — 2026-12-06 — Comments name the quote routes at their new path (routes/finance/finance-quotes.ts).
  *   v1.1.1 — 2026-12-06 — A deleted draft's waiting send is cleared through the one service of invoices
  *     and quotes (kind "invoice").
@@ -31,7 +33,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
-import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES } from '../tool-catalog/definitions/finance.js';
+import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES, FINANCE_VOUCHER_ACTION_NAMES } from '../tool-catalog/definitions/finance.js';
 import { toolError } from './tool-error.js';
 import { withCaughtError } from './tool-fault.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
@@ -55,6 +57,8 @@ import { resolveCompanyScope } from '../services/finance/company-scope.js';
 import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';
 import { pnlReport } from '../services/finance/pnl.js';
+import { reverseVoucher } from '../services/finance/vouchers.js';
+import { VoucherSchema, bookVoucherRequest, attachFiles } from '../services/finance/voucher-requests.js';
 
 const ok = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -72,6 +76,15 @@ function draftBody(a: Record<string, unknown>): Record<string, unknown> {
 function quoteBody(a: Record<string, unknown>): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   for (const key of ['company_id', 'seller', 'buyer', 'buyer_name', 'title', 'lines', 'valid_days', 'payment_terms_days', 'notes'] as const) {
+    if (a[key] !== undefined) body[key] = a[key];
+  }
+  return body;
+}
+
+/** The body POST /v1/finance/vouchers takes, from the tool's input: only the fields sent. */
+function voucherBody(a: Record<string, unknown>): Record<string, unknown> {
+  const body: Record<string, unknown> = { source: a.source ?? 'receipt' };
+  for (const key of ['date', 'description', 'direction', 'amount_minor', 'vat', 'counterparty', 'payment_method', 'company_id', 'attachments', 'dry_run'] as const) {
     if (a[key] !== undefined) body[key] = a[key];
   }
   return body;
@@ -268,6 +281,45 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
       const to = str(a.to) || from;
       const scope = await resolveCompanyScope(storage, books, a.company_id);
       return ok({ report: report === 'vat' ? await vatPeriodReport(storage, books, from, to, scope) : await pnlReport(storage, books, from, to, scope) });
+    } catch (err) {
+      return failed(err);
+    }
+  });
+
+  mcp.registerTool('aimeat_finance_voucher', {
+    description: descriptionFor('aimeat_finance_voucher'),
+    inputSchema: zodShapeFor('aimeat_finance_voucher'),
+    annotations: annotationsFor('aimeat_finance_voucher'),
+  }, async (args) => {
+    const a = args as Record<string, unknown>;
+    const action = str(a.action);
+    if (!(FINANCE_VOUCHER_ACTION_NAMES as readonly string[]).includes(action)) {
+      return toolError('INVALID_INPUT', `action is one of ${FINANCE_VOUCHER_ACTION_NAMES.join(', ')}.`);
+    }
+    const c = caller();
+    // Asked again here for a node in warn-only scope mode, as aimeat_finance_report does.
+    const refusal = denied('aimeat_finance_voucher', c, 'finance:write');
+    if (refusal) return refusal;
+    const owner = c.ownerGhii;
+    const id = str(a.id);
+    try {
+      if (action === 'book') {
+        // POST /v1/finance/vouchers. A receipt unless the caller says manual.
+        const answer = await bookVoucherRequest(storage, owner, parseBody(VoucherSchema, voucherBody(a), 'INVALID_VOUCHER'), c.principal);
+        if (answer.booked) emitChange('finance', owner);
+        return ok(answer);
+      }
+      if (!id) return toolError('INVALID_INPUT', `action "${action}" names the voucher with id.`);
+      if (action === 'attach') {
+        const answer = await attachFiles(storage, owner, id, a.files, c.principal);
+        emitChange('finance', owner);
+        return ok(answer);
+      }
+      const reason = str(a.reason).trim();
+      if (!reason || reason.length > 300) return toolError('INVALID_REASON', 'reason is required (max 300 chars)');
+      const voucher = await reverseVoucher(storage, owner, id, reason);
+      emitChange('finance', owner);
+      return ok({ voucher });
     } catch (err) {
       return failed(err);
     }

@@ -10,6 +10,9 @@
  *   currencies into one total would fabricate a number).
  * @usage const report = await pnlReport(storage, ownerGhii, '2026-01', '2026-08');
  * @version-history
+ *   2026-12-23 — A correction counts on the side it corrects (vouchers.ts reportSide): a reversed purchase
+ *     lowers the expenses and was income before. The VAT payable of one company is that company's; it was
+ *     the whole account's.
  *   v1.1.0 — 2026-12-06 — Income and expenses are counted without VAT. They were the vouchers' gross
  *     amounts, so a paid invoice showed its VAT as income. The stored vouchers do not change: each
  *     already holds its VAT apart in its breakdown, which the VAT report reads.
@@ -19,6 +22,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { VoucherRecord, VoucherSource } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
 import { vatPeriodReport } from './vat-report.js';
+import { reportSide } from './vouchers.js';
 
 export interface PnlLine {
   source: VoucherSource;
@@ -77,10 +81,11 @@ export async function pnlReport(storage: Storage, ownerGhii: string, fromMonth: 
   let transferCount = 0;
   let transferMinor = 0;
   for (const v of vouchers) {
-    if (v.direction === 'transfer') { transferCount++; transferMinor += v.amountMinor; continue; }
-    const bucket = v.direction === 'income' ? income : expenses;
+    const counts = await reportSide(storage, v);
+    if (!counts) { transferCount++; transferMinor += v.amountMinor; continue; }
+    const bucket = counts.side === 'income' ? income : expenses;
     const line = bucket.get(v.source) ?? { source: v.source, amountMinor: 0, count: 0 };
-    line.amountMinor += netOf(v);
+    line.amountMinor += counts.sign * netOf(v);
     line.count += 1;
     bucket.set(v.source, line);
   }
@@ -89,7 +94,7 @@ export async function pnlReport(storage: Storage, ownerGhii: string, fromMonth: 
   const totalIncomeMinor = incomeLines.reduce((s, l) => s + l.amountMinor, 0);
   const totalExpenseMinor = expenseLines.reduce((s, l) => s + l.amountMinor, 0);
 
-  const vat = await vatPeriodReport(storage, ownerGhii, fromMonth, toMonth);
+  const vat = await vatPeriodReport(storage, ownerGhii, fromMonth, toMonth, organismId);
 
   const usage = await storage.queryUsageDaily({ ownerGhii, from, to });
   const aiCostUsd = usage.reduce((s, u) => s + (u.costUsd || 0), 0);

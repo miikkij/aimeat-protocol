@@ -2,7 +2,7 @@
  * @file test/unit/finance-dispatch.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What `aimeat_finance_invoice` and `aimeat_finance_report` put on the wire from the CLI
+ * @description What `aimeat_finance_invoice`, `aimeat_finance_report` and `aimeat_finance_voucher` put on the wire from the CLI
  *   dispatch, the interface a fleet daemon and the connector MCP call.
  *
  *   WHY IT IS ITS OWN FILE. cli-tool-param-forwarding.test.ts probes one parameter at a time with
@@ -11,6 +11,7 @@
  *   there as conditional and measured here, per action.
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-dispatch.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: what book, attach and reverse send.
  *   v1.1.0 — 2026-12-06 — The quote's title and valid_days, and the reminder's message and subject, per
  *     action; the action table's run gives remind its required message.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5).
@@ -18,7 +19,7 @@
 import { describe, it, expect } from 'vitest';
 import { CONNECT_CLI_TOOLS } from '../../src/cli/connect/tool-call.js';
 import type { JsonObject } from '../../src/tool-dispatch/tool-call-helpers.js';
-import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_INVOICE_ACTIONS, FINANCE_REPORT_NAMES } from '../../src/tool-catalog/definitions/finance.js';
+import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_INVOICE_ACTIONS, FINANCE_REPORT_NAMES, FINANCE_VOUCHER_ACTION_NAMES } from '../../src/tool-catalog/definitions/finance.js';
 import { requiredScopeForAction } from '../../src/tool-catalog/action-scopes.js';
 
 interface Sent { method: string; path: string; body?: unknown }
@@ -44,6 +45,8 @@ function run(name: string, input: JsonObject): Promise<Sent[]> {
 }
 const invoice = (input: JsonObject) => run('aimeat_finance_invoice', input);
 const report = (input: JsonObject) => run('aimeat_finance_report', input);
+
+const voucher = (input: JsonObject) => run('aimeat_finance_voucher', input);
 
 const LINES = [{ description: 'Work', quantityMilli: 12000, unit: 'h', unitPriceMinor: 8500, vatCodeId: 'fi-std-2550' }];
 
@@ -106,6 +109,26 @@ describe('aimeat_finance_invoice reaches the node from /local/call', () => {
             // A read is a GET, except the delivery status, whose route is a POST that asks finance:read.
             if (FINANCE_INVOICE_ACTIONS[action] === 'finance:read' && action !== 'delivery_status') expect(sent[0]!.method, action).toBe('GET');
         }
+    });
+});
+
+describe('aimeat_finance_voucher reaches the node from /local/call', () => {
+    const receipt = {
+        date: '2026-12-23', description: 'Paper', direction: 'expense', amount_minor: 1255, vat: [{ vatCodeId: 'fi-std-2550', grossMinor: 1255, vatMinor: 255 }],
+        counterparty: 'Kauppa Oy', payment_method: 'card', company_id: 'c1', attachments: ['receipts/1.jpg'], dry_run: true,
+    };
+    it('book sends every field, and calls it a receipt unless told otherwise', async () => {
+        expect(await voucher({ action: 'book', ...receipt })).toEqual([{ method: 'POST', path: '/v1/finance/vouchers', body: { source: 'receipt', ...receipt } }]);
+        expect((await voucher({ action: 'book', ...receipt, source: 'manual' }))[0]!.body).toMatchObject({ source: 'manual' });
+    });
+    it('attach and reverse name the voucher in the path', async () => {
+        expect(await voucher({ action: 'attach', id: 'v 1', files: ['a.pdf'] })).toEqual([{ method: 'POST', path: '/v1/finance/vouchers/v%201/attachments', body: { keys: ['a.pdf'] } }]);
+        expect(await voucher({ action: 'reverse', id: 'v1', reason: 'wrong sum' })).toEqual([{ method: 'POST', path: '/v1/finance/vouchers/v1/reverse', body: { reason: 'wrong sum' } }]);
+        await expect(voucher({ action: 'reverse', id: 'v1' })).rejects.toThrow(/reason/);
+        await expect(voucher({ action: 'attach', files: ['a.pdf'] })).rejects.toThrow(/id/);
+    });
+    it('every action asks for finance:write', () => {
+        for (const action of FINANCE_VOUCHER_ACTION_NAMES) expect(requiredScopeForAction('aimeat_finance_voucher', action) ?? 'finance:write', action).toBe('finance:write');
     });
 });
 
