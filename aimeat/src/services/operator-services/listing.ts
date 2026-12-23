@@ -11,7 +11,7 @@
  *     - the accounts of one entry: the operator in person, an operator's agent holding operator:admin,
  *       or that entry's own credential agent holding operator:service-provision (never another
  *       entry's). Names only what the service needs to enrol: the account name and GHII, the state
- *       and its time.
+ *       and its time. Who switched the service off for an account, and why, only the operators read.
  *   A visitor from another node is refused every one of them. askOperator() asks the account as well
  *   as the word, so a non-operator's agent holding either word string is no operator here.
  *
@@ -26,6 +26,8 @@
  *   stateOf · policyView · operatorServicesView · operatorServiceAccounts
  * @usage const out = await operatorServicesView({ storage, config }, caller);
  * @version-history
+ *   v1.6.1 — 2026-12-23 — `by` and `reason` of the operator's switch are the operators' to read, not the
+ *     service's own agent's (security review portion 49, F-4630ab8f2a).
  *   v1.6.0 — 2026-11-27 — The operator's switch is read back: `by` and `reason` per account in state
  *     operator_off (with `at`), and the person's `operator_off_reason` (B2).
  *   v1.5.0 — 2026-11-26 — Phase 2: the audience, `operator_off`, required, the private read and how to
@@ -185,8 +187,9 @@ export async function operatorServiceAccounts(
   const accounts = slice.map((p) => {
     const line = ledger[p.account];
     const s = stateOf(line, entry);
-    // The operator's switch: who turned it off, when (`at`) and why, as they wrote it (at most 300 characters).
-    const off = s.state === 'operator_off' && line?.operator_off ? { by: line.operator_off.by, reason: line.operator_off.reason ?? null } : {};
+    // The operator's switch: who turned it off, when (`at`) and why, as they wrote it (at most 300
+    // characters). For the operators only: the service learns that and when (F-4630ab8f2a).
+    const off = reader && s.state === 'operator_off' && line?.operator_off ? { by: line.operator_off.by, reason: line.operator_off.reason ?? null } : {};
     return { account: p.account, ghii: p.ghii, state: s.state, at: s.at, ...off };
   });
   const more = after.length > slice.length;

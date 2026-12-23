@@ -27,7 +27,7 @@ vi.mock('/js/i18n.js', () => ({
   },
 }));
 
-const KEYS = ['operator_service_on', 'operator_service_on_fenced', 'operator_service_required'];
+const KEYS = ['operator_service_on', 'operator_service_on_fenced', 'operator_service_required', 'operator_service_terms'];
 
 describe('a notice that lacks every optional variable', () => {
   for (const l of ['en', 'fi']) {

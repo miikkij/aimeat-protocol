@@ -34,11 +34,20 @@
  *
  *   IDEMPOTENT. Stopping a stopped agent and starting a running one answer ok and change nothing,
  *   so a person or an AI that presses twice is not told it failed.
+ *
+ *   TWO HOLDERS. A stop step of the usage watch (services/usage-watch/steps.ts) and the agent's owner can
+ *   stop the same agent. `stoppedBy` names who holds it: an owner's stop during a step takes the record
+ *   over, so the step's end starts nothing the owner stopped, and the end of the owner's stop-all leaves
+ *   the agent to a step that holds it still (leaveToStopStep).
  * @structure setAgentStopped(deps, callerOwner, callerPrincipal, identifier, stop) · releaseWaitingTasks() ·
- *   sendHeldDirectMessages() · sendHeldWebhookEvents() · agentIsStopped()
+ *   leaveToStopStep() · sendHeldDirectMessages() · sendHeldWebhookEvents() · agentIsStopped()
  * @usage
  *   const out = await setAgentStopped({ storage, config }, req.auth!.owner, principal, name, true);
  * @version-history
+ *   2026-12-23 — An operators' stop step stops a required operator service's agent too; the owner is refused
+ *     as before (security review portion 49, F-ea911e54c5).
+ *   2026-12-23 — The owner's own stop of an agent a usage watch step holds is remembered, and stays after
+ *     the step ends (security review portion 49, C2).
  *   2026-12-16 — The held direct messages are sent through services/message/dm-inbound.ts, the one
  *     dm.inbound builder (security review portion 21, remark 3). Same payload.
  *   2026-12-16 — releaseWaitingTasks starts a task only while it is still queued and unchanged since the
@@ -67,7 +76,8 @@ import { emitDmInbound } from '../message/dm-inbound.js';
 import { recordTaskStarted } from '../activity-recorder.js';
 import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
-import { isStopped, ownStopped, stopStateNow } from './stop-rules.js';
+import { isStopped, ownStopped, stopIsOwners, stopStateNow } from './stop-rules.js';
+import { stopperOf, stopStepOn } from '../usage-watch/steps-store.js';
 import { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { logger } from '../../utils/logger.js';
 
@@ -82,7 +92,8 @@ export async function agentIsStopped(storage: AgentWriteDeps['storage'], gaii: s
 }
 
 export type AgentStopOutcome =
-  | { ok: true; agent: AgentRecord; changed: boolean; released: number }
+  /** `tookOver`: a usage watch step held the agent stopped, and the stop is its owner's own now. */
+  | { ok: true; agent: AgentRecord; changed: boolean; released: number; tookOver?: true }
   | AgentWriteRefusal;
 
 /**
@@ -209,6 +220,19 @@ export async function wakeStartedAgent(deps: AgentWriteDeps, agent: AgentRecord,
   return started.length;
 }
 
+/**
+ * The owner's stop-all or drill ends for one agent: when a stop step of the usage watch holds it still,
+ * the record names the step's stopper again and the agent stays stopped until the step ends. Answers
+ * whether a step holds it; the caller starts it when none does.
+ */
+export async function leaveToStopStep(deps: AgentWriteDeps, gaii: string): Promise<boolean> {
+  const step = await stopStepOn(deps.storage, deps.config.nodeId, gaii);
+  if (!step) return false;
+  await deps.storage.updateAgent(gaii, { stoppedBy: stopperOf(deps.config.nodeId, step.activated_by ?? 'watch') });
+  // The step ended while the record was written: its end saw the owner's stop and started nothing.
+  return !!await stopStepOn(deps.storage, deps.config.nodeId, gaii);
+}
+
 export async function setAgentStopped(
   deps: AgentWriteDeps, callerOwner: string, callerPrincipal: string, identifier: string, stop: boolean,
   /**
@@ -230,8 +254,10 @@ export async function setAgentStopped(
       message: 'An agent cannot stop or start itself. Ask the owner, or another of their agents with agent:write.' };
   }
 
-  // A required operator service's agent is stopped only by the operator; starting it stays open.
-  if (stop) {
+  // A required operator service's agent is stopped only by the operator; starting it stays open. A caller
+  // of another account is the operators' stop step (services/usage-watch/steps.ts): every other caller of
+  // this function passes a principal of the agent's own owner.
+  if (stop && stopIsOwners({ owner: agent.owner, stoppedBy: callerPrincipal })) {
     const fenced = await requiredAgentFence(deps, gaii, callerPrincipal, 'stopping it');
     if (fenced) return fenced;
   }
@@ -250,7 +276,17 @@ export async function setAgentStopped(
 
   // The agent's own record decides here. Under the node's stop a start still clears the agent's own
   // stop, and the answer's stopped_reach says the node's stop holds it.
-  if (ownStopped(agent) === stop) return { ok: true, agent, changed: false, released: 0 };
+  if (ownStopped(agent) === stop) {
+    // A stop step of the usage watch holds the agent and its owner stops it too: the record names the
+    // owner from here on, so the end of the step does not start what the owner stopped.
+    if (stop && !stopIsOwners(agent) && stopIsOwners({ owner: agent.owner, stoppedBy: callerPrincipal })) {
+      const taken = await deps.storage.updateAgent(gaii, { stoppedBy: callerPrincipal });
+      if (!taken) return { ok: false, code: 'UPDATE_FAILED', message: 'The agent could not be stopped.' };
+      emitChange('agents');
+      return { ok: true, agent: taken, changed: false, released: 0, tookOver: true };
+    }
+    return { ok: true, agent, changed: false, released: 0 };
+  }
 
   const updated = await deps.storage.updateAgent(gaii, stop
     ? { stoppedAt: new Date().toISOString(), stoppedBy: callerPrincipal }

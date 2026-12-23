@@ -16,6 +16,8 @@
  * @structure noteAgentRemoved
  * @usage await noteAgentRemoved(storage, config, agentRecord);
  * @version-history
+ *   v1.1.1 — 2026-12-23 — Also for an agent a failed switch-off left on an `ended` line: removing it is the
+ *     person's choice the same way (security review portion 49, F-364f27f9dd).
  *   v1.1.0 — 2026-11-26 — The proof decides, every ledger is asked, it runs before the delete and a
  *     ledger failure fails the removal (security review of the operator services, D2).
  *   v1.0.0 — 2026-11-26 — Initial (wish-situatedai-koko-henkil-st-lle-ilman-henkil-kohtaisia-hyv-ksy).
@@ -23,7 +25,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { ledgerIds, markRemovedIfServices } from './ledger.js';
-import { isServicesAgent } from './proof.js';
+import { matchesProof } from './proof.js';
 import { announceOperatorServices } from './events.js';
 
 /** Mark `removed` when the agent about to be removed is an operator service's. Throws when the ledger cannot be written. */
@@ -31,6 +33,6 @@ export async function noteAgentRemoved(
   storage: Storage, config: AimeatConfig, agent: Pick<AgentRecord, 'name' | 'owner' | 'gaii' | 'createdAt' | 'publicKey' | 'registeredBy'>,
 ): Promise<void> {
   if (!(await ledgerIds(storage, config.nodeId)).includes(agent.name)) return;
-  const c = await markRemovedIfServices(storage, config.nodeId, agent.name, agent.owner, (line) => isServicesAgent(line, agent));
+  const c = await markRemovedIfServices(storage, config.nodeId, agent.name, agent.owner, (line) => matchesProof(line, agent));
   if (c.changed) await announceOperatorServices(storage, config);
 }

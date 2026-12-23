@@ -7,8 +7,8 @@
  *
  *   THE ORDER. The line becomes `removed` first, in one compare-and-set that answers the line it
  *   replaced, and the decision is taken from that replaced line, never from an earlier read: when it
- *   was `active` or `pending` (an approval that landed between a read and this write, or one still in
- *   progress), the agent the service made is removed through removeAgent(). An approval that completes
+ *   names a live agent (made, being made in an approval still in progress, or left by a removal that
+ *   failed), that agent is removed through removeAgent(). An approval that completes
  *   after this write finds its reservation gone and rolls itself back
  *   (routes/agents/device-auth-operator-service.ts), so either order ends with no service agent.
  *
@@ -22,6 +22,8 @@
  * @structure SwitchDeps · serviceOffForMe · serviceOnForMe
  * @usage const out = await serviceOffForMe(deps, 'alice', 'desk-helper');
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A second press ends the agent a failed removal left (security review portion 49,
+ *     F-98ae2a5f11).
  *   v1.2.0 — 2026-11-26 — A required service refuses the off switch (operator services phase 2).
  *   v1.1.0 — 2026-11-26 — The decision from the replaced line, the proof, and removal for a pending
  *     line too (security review of the operator services, D2, D3).
@@ -35,7 +37,7 @@ import { removeAgent } from '../agents/remove-agent.js';
 import { entryById, isRequired } from './entries.js';
 import { requiredRefusalFor } from './required.js';
 import { markRemoved, clearRemoved } from './ledger.js';
-import { isServicesAgent } from './proof.js';
+import { matchesProof } from './proof.js';
 import { announceOperatorServices } from './events.js';
 
 export interface SwitchDeps {
@@ -58,14 +60,14 @@ export async function serviceOffForMe(deps: SwitchDeps, account: string, id: str
   // The mark first: from this moment the service is refused this person's agent.
   const { before } = await markRemoved(storage, config.nodeId, entry.id, account, gaii);
   let agentRemoved = false;
-  if (before && (before.state === 'active' || before.state === 'pending')) {
-    const agent = await storage.getAgent(gaii);
-    if (agent && isServicesAgent(before, agent)) {
-      const out = await removeAgent({ storage, config, closeMcpSessions: deps.closeMcpSessions },
-        { owner: account, principal: account, ownerInPerson: true }, entry.id, { operatorServiceLine: 'leave' });
-      if (!out.ok) return { ok: false as const, status: out.status, code: out.code, message: out.message };
-      agentRemoved = true;
-    }
+  // Whatever the replaced line's state: a press after a removal that failed finds `removed` with the
+  // agent still there, and `ok` says that no agent of the service is left (F-98ae2a5f11).
+  const agent = before ? await storage.getAgent(gaii) : null;
+  if (matchesProof(before, agent)) {
+    const out = await removeAgent({ storage, config, closeMcpSessions: deps.closeMcpSessions },
+      { owner: account, principal: account, ownerInPerson: true }, entry.id, { operatorServiceLine: 'leave' });
+    if (!out.ok) return { ok: false as const, status: out.status, code: out.code, message: out.message };
+    agentRemoved = true;
   }
   emitChange('agents', `${account}@${config.nodeId}`);
   await announceOperatorServices(storage, config);

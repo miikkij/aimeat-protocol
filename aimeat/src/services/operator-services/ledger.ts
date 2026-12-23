@@ -15,7 +15,11 @@
  *   ended   — the operator switched the service off and the sweep removed the agent, a reservation was
  *             cleared, a line was found pointing at an agent that is not the service's, or the person
  *             turned the service back on after `removed`; the next provisioning is allowed.
- *   told_at — when the person got the one notice, written only after it was stored.
+ *   told_at — when the person got the last notice, written only after it was stored; `told` says what it
+ *             told them of: the private read, that the service is required. A term that begins later is
+ *             told again (./notice.ts).
+ *   by      — the credential agent, kept on the active line: the clearance the sweep puts back on a
+ *             required agent is bounded by it (./required-restore.ts).
  *   operator_off — the operator turned the service off for this account ({ at, by, reason? }): no agent
  *             for it until the operator turns it on. A flag beside `state`, so it and the person's own
  *             `removed` never clear each other. The ledger holds states, never policy: `required` and
@@ -39,9 +43,13 @@
  * @structure LedgerLine · LedgerState · AgentProof · Ledger · LineChange · SHARDS · shardOf · ledgerKey ·
  *   ledgerIds · readLine · readLedger · RESERVATION_TTL_MS · reserve · complete · clearReservation ·
  *   markRemoved · markRemovedIfServices · clearRemoved · markEnded · setGiven · setOperatorOff ·
- *   clearOperatorOff · markTold · forgetPerson
+ *   clearOperatorOff · markTold · endTold · nameLiveAgent · forgetPerson
  * @usage const { before } = await markRemoved(storage, nodeId, 'desk-helper', 'alice', gaii);
  * @version-history
+ *   v2.3.0 — 2026-12-23 — Security review portion 49: every line that closes keeps the proof and `given`
+ *     (closed(), F-364f27f9dd, F-6c52a7a26f); `told` beside `told_at` (F-b2100d2fd3); the active line keeps
+ *     `by` (F-9fe0d07aae); nameLiveAgent, for an approval that could not be undone; an erasure takes the
+ *     account out of the lines of others too (F-25962f194e).
  *   v2.2.1 — 2026-11-27 — shardOf says why its sha256 is a partition function (code scanning 1844).
  *   v2.2.0 — 2026-11-26 — `person_off`: the person's off kept beside the state while a required entry goes
  *     on (S9); markRemoved and markRemovedIfServices keep the proof, so the fences know a live agent (S4).
@@ -54,6 +62,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 
 export type LedgerState = 'pending' | 'active' | 'removed' | 'ended';
@@ -61,12 +70,17 @@ export type LedgerState = 'pending' | 'active' | 'removed' | 'ended';
 /** What only the agent the service made has: its record's createdAt and its public key's fingerprint. */
 export interface AgentProof { created_at: string; key_fp: string }
 
+/** The terms of a service a person is told of by name: it reads their private records, it is required. */
+export interface ToldTerms { private_read: boolean; required: boolean }
+
 export interface LedgerLine {
   gaii: string;
   at: string;
   state: LedgerState;
   removed_at?: string;
   told_at?: string;
+  /** What the notice of `told_at` said. Absent on a line told before 2026-12-23: not known. */
+  told?: ToldTerms;
   given?: string[];
   proof?: AgentProof;
   nonce?: string;
@@ -182,8 +196,16 @@ async function change(
  * which only their own functions change.
  */
 const keepTold = (line: LedgerLine | null) => ({
-  ...(line?.told_at ? { told_at: line.told_at } : {}), ...(line?.operator_off ? { operator_off: line.operator_off } : {}),
-  ...(line?.person_off ? { person_off: line.person_off } : {}),
+  ...(line?.told_at ? { told_at: line.told_at } : {}), ...(line?.told ? { told: line.told } : {}),
+  ...(line?.operator_off ? { operator_off: line.operator_off } : {}), ...(line?.person_off ? { person_off: line.person_off } : {}),
+});
+/**
+ * What a line keeps when it closes (`removed`, `ended`): besides keepTold, the proof and what the entry
+ * gave. The agent can outlive the write, when its removal fails, and until it is gone the fences, the
+ * private read and the sweep know it only from these two (./agent-check.ts, ./private-read.ts).
+ */
+const closed = (line: LedgerLine | null) => ({
+  ...keepTold(line), ...(line?.given ? { given: line.given } : {}), ...(line?.proof ? { proof: line.proof } : {}),
 });
 const now = () => new Date().toISOString();
 const fresh = (line: LedgerLine | null, at = Date.now()) =>
@@ -200,6 +222,8 @@ export async function reserve(
   storage: Storage, nodeId: string, id: string, account: string, gaii: string, nonce: string, by: string,
   /** The entry is required now: a person's earlier `removed` does not stop it (the operator's switch still does). */
   required = false,
+  /** The line's agent lives and is connected again: the reservation keeps its proof, whatever the line said. */
+  agentLives = false,
 ): Promise<{ outcome: ReserveOutcome } & LineChange> {
   let outcome: ReserveOutcome = 'reserved';
   const c = await change(storage, nodeId, id, account, (line) => {
@@ -210,8 +234,10 @@ export async function reserve(
     outcome = 'reserved';
     return {
       gaii, at: line?.at ?? now(), state: 'pending', nonce, reserved_at: now(), by, ...keepTold(line),
-      // A `removed` line's proof names an agent the person's off ended; the approval makes a new one.
-      ...(line?.given ? { given: line.given } : {}), ...(line?.proof && line.state !== 'removed' ? { proof: line.proof } : {}),
+      // A closed line's proof names an agent that is gone, unless it lives: the approval makes a new one,
+      // and until it is completed the reservation itself says that agent is the service's (./proof.ts).
+      ...(line?.given ? { given: line.given } : {}),
+      ...(line?.proof && (agentLives || (line.state !== 'removed' && line.state !== 'ended')) ? { proof: line.proof } : {}),
     };
   });
   return { outcome, ...c };
@@ -223,7 +249,7 @@ export async function complete(
 ): Promise<{ ok: boolean } & LineChange> {
   const c = await change(storage, nodeId, id, account, (line) => {
     if (line?.state !== 'pending' || line.nonce !== nonce) return UNCHANGED;
-    return { gaii: line.gaii, at: now(), state: 'active', ...keepTold(line), given: [...given], proof };
+    return { gaii: line.gaii, at: now(), state: 'active', ...keepTold(line), ...(line.by ? { by: line.by } : {}), given: [...given], proof };
   });
   return { ok: c.changed, ...c };
 }
@@ -243,17 +269,14 @@ export async function clearReservation(
 
 /**
  * The person turned the service off: remembered until they turn it on, as the state and as the
- * `person_off` flag (kept while a required entry goes on). The proof stays, so the fences and the sweep
- * still know the agent while it lives (./agent-check.ts). Answers the replaced line.
+ * `person_off` flag (kept while a required entry goes on). Answers the replaced line, which is the
+ * present one when it said `removed` already.
  */
 export async function markRemoved(storage: Storage, nodeId: string, id: string, account: string, gaii: string): Promise<LineChange> {
   return change(storage, nodeId, id, account, (line) => {
     if (line?.state === 'removed') return UNCHANGED;
     const at = now();
-    return {
-      gaii, at: line?.at ?? at, state: 'removed', removed_at: at, ...keepTold(line), person_off: line?.person_off ?? { at },
-      ...(line?.proof ? { proof: line.proof } : {}),
-    };
+    return { gaii, at: line?.at ?? at, state: 'removed', removed_at: at, ...closed(line), person_off: line?.person_off ?? { at } };
   });
 }
 
@@ -265,12 +288,9 @@ export async function markRemovedIfServices(
   storage: Storage, nodeId: string, id: string, account: string, isServices: (line: LedgerLine) => boolean,
 ): Promise<LineChange> {
   return change(storage, nodeId, id, account, (line) => {
-    if (!line || (line.state !== 'active' && line.state !== 'pending') || !isServices(line)) return UNCHANGED;
+    if (!line || line.state === 'removed' || !isServices(line)) return UNCHANGED;
     const at = now();
-    return {
-      gaii: line.gaii, at: line.at, state: 'removed', removed_at: at, ...keepTold(line), person_off: line.person_off ?? { at },
-      ...(line.proof ? { proof: line.proof } : {}),
-    };
+    return { gaii: line.gaii, at: line.at, state: 'removed', removed_at: at, ...closed(line), person_off: line.person_off ?? { at } };
   });
 }
 
@@ -282,7 +302,7 @@ export async function clearRemoved(storage: Storage, nodeId: string, id: string,
   return change(storage, nodeId, id, account, (line) => {
     if (!line || (line.state !== 'removed' && !line.person_off)) return UNCHANGED;
     const kept = omit(line, ['person_off']);
-    return line.state === 'removed' ? { gaii: line.gaii, at: line.at, state: 'ended', ...keepTold(kept) } : kept;
+    return line.state === 'removed' ? { gaii: line.gaii, at: line.at, state: 'ended', ...closed(kept) } : kept;
   });
 }
 
@@ -295,8 +315,20 @@ export async function markEnded(
 ): Promise<LineChange> {
   return change(storage, nodeId, id, account, (line) => {
     if (!line || line.state === 'removed' || line.state === 'ended' || !expect(line)) return UNCHANGED;
-    // The proof stays, so a sweep that finds the agent still alive after an `ended` can tell it is the service's.
-    return { gaii: line.gaii, at: now(), state: 'ended', ...keepTold(line), ...(line.proof ? { proof: line.proof } : {}) };
+    return { gaii: line.gaii, at: now(), state: 'ended', ...closed(line) };
+  });
+}
+
+/**
+ * An approval that could not be completed could not be undone either: its agent lives. The line names
+ * it, so the fences hold and the sweep ends it. A line another approval holds or completed is left alone.
+ */
+export async function nameLiveAgent(
+  storage: Storage, nodeId: string, id: string, account: string, nonce: string, gaii: string, proof: AgentProof, given: readonly string[],
+): Promise<LineChange> {
+  return change(storage, nodeId, id, account, (line) => {
+    if (line?.state === 'active' || (line?.state === 'pending' && line.nonce !== nonce)) return UNCHANGED;
+    return { ...(line ? omit(line, ['nonce', 'reserved_at']) : { gaii, at: now() }), state: line?.state === 'removed' ? 'removed' : 'ended', given: [...given], proof };
   });
 }
 
@@ -338,17 +370,40 @@ export async function clearOperatorOff(storage: Storage, nodeId: string, id: str
   });
 }
 
-/** The person's notice was stored. Answers true only for the first call. */
-export async function markTold(storage: Storage, nodeId: string, id: string, account: string): Promise<boolean> {
-  const c = await change(storage, nodeId, id, account, (line) => (!line || line.told_at ? UNCHANGED : { ...line, told_at: now() }));
-  return c.changed;
+/** A notice that said `terms` was stored for the person. */
+export async function markTold(storage: Storage, nodeId: string, id: string, account: string, terms: ToldTerms): Promise<void> {
+  await change(storage, nodeId, id, account, (line) => (line ? { ...line, told_at: now(), told: terms } : UNCHANGED));
 }
 
-/** The account was erased: its line goes from every ledger this node keeps. Answers how many it left. */
-export async function forgetPerson(storage: Storage, nodeId: string, account: string): Promise<number> {
+/** A term the person was told of no longer holds: when it begins again, they are told again. */
+export async function endTold(storage: Storage, nodeId: string, id: string, account: string, present: ToldTerms): Promise<void> {
+  await change(storage, nodeId, id, account, (line) => {
+    const told = line?.told;
+    if (!told || !((told.private_read && !present.private_read) || (told.required && !present.required))) return UNCHANGED;
+    return { ...line, told: { private_read: told.private_read && present.private_read, required: told.required && present.required } };
+  });
+}
+
+/**
+ * The account was erased: its line goes from every ledger this node keeps, and in the lines of other
+ * people its identity, or an agent of it, that switched the service off or asked for the agent takes
+ * the erasure's `pseudonym`: those lines stay, and the next holder of the name is not that person.
+ * Answers how many lines changed.
+ */
+export async function forgetPerson(storage: Storage, nodeId: string, account: string, pseudonym: string): Promise<number> {
   let n = 0;
+  const ghii = `${account}@${nodeId}`;
+  const theirs = (by: string | undefined) => !!by && ownerGhiiOf(by) === ghii;
   for (const id of await ledgerIds(storage, nodeId)) {
     if ((await change(storage, nodeId, id, account, (line) => (line ? null : UNCHANGED))).changed) n++;
+    for (const [other, seen] of Object.entries(await readLedger(storage, nodeId, id))) {
+      if (!theirs(seen.by) && !theirs(seen.operator_off?.by)) continue;
+      const c = await change(storage, nodeId, id, other, (line) => (!line ? UNCHANGED : {
+        ...line, ...(theirs(line.by) ? { by: pseudonym } : {}),
+        ...(line.operator_off && theirs(line.operator_off.by) ? { operator_off: { ...line.operator_off, by: pseudonym } } : {}),
+      }));
+      if (c.changed) n++;
+    }
   }
   return n;
 }

@@ -15,7 +15,8 @@
  *   named the service's agent (the proof matches the live agent, ./proof.ts), that agent is ended as
  *   the sweep ends one (./sweep.ts endAgent): credentials first, then removeAgent. The state becomes
  *   `ended`, or stays `removed` when the person had turned it off: neither clears the other. A failure
- *   after the flag leaves a line the sweep ends at the next run (an `ended` line with a live agent).
+ *   after the flag leaves a line that still names the agent: the same call again ends it, and so does the
+ *   sweep at the next run.
  *
  *   ON. Only the flag goes: the state stays `ended` (the service may ask again) or `removed` (the
  *   person's off is not overridden).
@@ -24,6 +25,8 @@
  * @structure SwitchCaller · setServiceForAccount
  * @usage const out = await setServiceForAccount(deps, caller, 'desk-helper', 'alice', { on: false, reason });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A repeated account_off ends the agent a failed end left (security review portion
+ *     49, F-98ae2a5f11).
  *   v1.0.0 — 2026-11-26 — Initial (operator services phase 2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -36,7 +39,7 @@ import { buildGAII, isForeignPrincipal, parseGaiiLoose, ownerGhiiOf } from '../.
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 import { entriesNow, entryById } from './entries.js';
 import { setOperatorOff, clearOperatorOff } from './ledger.js';
-import { isServicesAgent } from './proof.js';
+import { matchesProof } from './proof.js';
 import { endAgent } from './sweep.js';
 import { announceOperatorServices } from './events.js';
 import type { ServiceCaller } from './listing.js';
@@ -88,13 +91,11 @@ export async function setServiceForAccount(
     // The flag first: from this moment no approval reserves the line.
     const c = await setOperatorOff(storage, config.nodeId, entry.id, account, gaii, caller.principal, reason);
     changed = c.changed;
-    const before = c.before;
-    if (before && (before.state === 'active' || before.state === 'pending')) {
-      const agent = await storage.getAgent(before.gaii);
-      if (agent && isServicesAgent(before, agent)) {
-        await endAgent({ storage, config, closeMcpSessions: deps.closeMcpSessions, actor: caller.principal }, account, before.gaii, entry.id);
-        agentEnded = true;
-      }
+    // Whatever the replaced line's state, as the person's switch asks it: a repeated call ends an agent
+    // that an end which failed left (F-98ae2a5f11).
+    if (c.before && matchesProof(c.before, await storage.getAgent(c.before.gaii))) {
+      await endAgent({ storage, config, closeMcpSessions: deps.closeMcpSessions, actor: caller.principal }, account, c.before.gaii, entry.id);
+      agentEnded = true;
     }
   } else {
     changed = (await clearOperatorOff(storage, config.nodeId, entry.id, account)).changed;

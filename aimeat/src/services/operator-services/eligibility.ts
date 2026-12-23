@@ -31,6 +31,8 @@
  *   decideProvision · provisionFacts · operatorServiceDecision
  * @usage const d = await operatorServiceDecision(deps, { auth, agentName, ownerName, requested });
  * @version-history
+ *   v1.3.2 — 2026-12-23 — An agent a failed removal left is still the service's after the person turned the
+ *     service back on, so the request connects it again (security review portion 49, F-364f27f9dd).
  *   v1.3.1 — 2026-11-27 — ACCOUNT_NOTE says nothing was stored and where the answer is decided; it no
  *     longer points to an approval, since no request is kept.
  *   v1.3.0 — 2026-11-27 — A refusal of an entry's own credential asking for its own name carries `own`, so
@@ -50,7 +52,7 @@ import { buildGAII, parseGaiiLoose } from '../../utils/gaii.js';
 import { OPERATOR_SERVICE_PROVISION_SCOPE } from '../../utils/scope-coverage.js';
 import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from './entries.js';
 import { readLine, markEnded, RESERVATION_TTL_MS, type LedgerLine } from './ledger.js';
-import { isServicesAgent } from './proof.js';
+import { matchesProof } from './proof.js';
 import { isOperatorServiceAgent } from './agent-check.js';
 
 /** What decideProvision() needs to know. */
@@ -210,7 +212,9 @@ export async function provisionFacts(
     storage.getAgent(gaii),
   ]);
   const busy = line?.state === 'pending' && !!line.reserved_at && Date.now() - Date.parse(line.reserved_at) < RESERVATION_TTL_MS;
-  const madeByService = !!existing && isServicesAgent(line, existing);
+  // Whatever the line's state: an agent a failed removal left is the service's, and is connected again
+  // once the person's or the operator's switch lets the request through (decideProvision).
+  const madeByService = matchesProof(line, existing);
   // A line that says the service's agent exists (active, or a reservation of an agent made before)
   // while that agent is gone or is a different agent: the service gets nothing, and the line is
   // repaired to `ended`. A stale reservation of an agent never made is cleared the same way and the

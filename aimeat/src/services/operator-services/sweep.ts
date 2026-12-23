@@ -30,6 +30,8 @@
  * @structure SWEEP_PATHS · SweepDeps · SweepCounts · endAgent · sweepOperatorServices · operatorServicesAfterSettings
  * @usage await operatorServicesAfterSettings({ storage, config, closeMcpSessions }, appliedPaths);
  * @version-history
+ *   2026-12-23 — The person is told when a change of the setting makes the service required, or its private
+ *     read holds and no notice said so (./notice.ts; security review portion 49, F-b2100d2fd3).
  *   2026-12-16 — endAgent ends the agent's credentials through the shared cut
  *     (services/agent/credential-cut.ts endAgentCredentials) in place of the same four steps by hand; its
  *     open MCP sessions and delivery targets now end before the removal too (security review portion 18,
@@ -58,6 +60,7 @@ import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from './entr
 import { ledgerIds, readLedger, markEnded, markRemoved, setGiven, RESERVATION_TTL_MS, type LedgerLine } from './ledger.js';
 import { matchesProof } from './proof.js';
 import { restoreRequiredControls } from './required-restore.js';
+import { tellTermsNow } from './notice.js';
 import { announceOperatorServices } from './events.js';
 
 /** The settings whose change runs the sweep. */
@@ -150,6 +153,8 @@ async function sweepLine(
   // Narrowing: only what the service gave and no longer gives goes.
   const given = line.given ?? entry.allowedScopes;
   const takeBack = given.filter((w) => !entry.allowedScopes.includes(w));
+  // A term that this change of the setting began (the service is required now) is told (./notice.ts).
+  await tellTermsNow(storage, config, entry, account, line, (agent!.defaultScopes ?? []).filter((w) => !takeBack.includes(w)));
   const written = takeBack.length === 0 ? null
     : await changeScopeList(storage, { kind: 'agent', id: agent!.gaii }, agent!.defaultScopes ?? [],
       (held) => (held.some((w) => takeBack.includes(w)) ? held.filter((w) => !takeBack.includes(w)) : null));
