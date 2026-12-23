@@ -21,6 +21,8 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-23 — The installed app has the page's name, App Catalog, in the page's language: one
+ *     manifest per language (manifest-apps[.fi|.es].json).
  *   2026-12-22 — A longer failure stays in the notice until it can be read (components/Toast.js toastMs), an
  *     error is drawn for its whole six seconds (it faded at three), and the next notice starts its own time.
  *   2026-12-21 — Your apps opens with the apps that had page errors (errors-box.js ErrorsBox).
@@ -77,7 +79,7 @@ import { onAuthChange, authLoaded, getSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { onLocaleChange } from '/js/i18n.js';
-import { x } from '/views/appcat/i18n.js';
+import { x, lang } from '/views/appcat/i18n.js';
 import { useCatalog, reloadCatalog, reloadCompliance, complianceOf, closeDetail, clearNotice, appRef, findApp, isOwn, openDetail, notice, openedOn } from '/views/appcat/store.js';
 import { ComplianceBox } from '/views/appcat/compliance-box.js';
 import { ErrorsBox } from '/views/appcat/errors-box.js';
@@ -192,9 +194,11 @@ export default function AppCat() {
   // What the law asks of the own apps changes with an app, a legal page or a compliance document.
   useEffect(() => (session ? onLiveUpdate(['apps', 'compliance'], () => reloadCompliance()) : undefined), [session]);
 
-  // Installed from this page, the app is My Apps itself (src/static/manifest-apps.json): its icon on
-  // a phone's home screen opens straight to the apps, not to the site's home.
-  useEffect(() => installAs({ manifest: '/manifest-apps.json', title: x('header.title') }), []);
+  // Installed from this page, the app is the App Catalog itself: its icon on a phone's home screen
+  // opens straight to the apps, not to the site's home. One manifest per language, all with the same
+  // `id`, so an app that is already installed stays the same app.
+  const pageLang = lang();
+  useEffect(() => installAs({ manifest: pageLang === 'en' ? '/manifest-apps.json' : `/manifest-apps.${pageLang}.json`, title: x('header.title') }), [pageLang]);
 
   // The listing: on load, on a sign-in or sign-out, and on a language change (F120, F86, F342).
   useEffect(() => {

@@ -79,7 +79,7 @@ have another person as its responsible person: \`aimeat_app_organism\` with \`li
 
 ## Where it shows on a screen
 
-My Apps (\`/v1/appcat\`) shows the same thing: the apps opened most recently at the
+The App Catalog (\`/v1/appcat\`) shows the same thing: the apps opened most recently at the
 top, and the person's own apps not opened nor changed in six months in a collapsed
 section under the list. A search there looks through all of them. The apps of their
 organisations have a view of their own there (\`/v1/appcat?view=orgapps\`).

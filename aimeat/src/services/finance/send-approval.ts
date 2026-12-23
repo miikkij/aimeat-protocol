@@ -103,7 +103,7 @@ export const SEND_NOTICES: Record<SendKind, NoticeText> = {
   quote: {
     en: { title: 'A quote waits for your approval: {buyer}, {sum}', body: '{who} asks to send the quote "{title}" to {buyer}. Open Profit & loss, Quotes, to send it or to decline.' },
     fi: { title: 'Tarjous odottaa hyväksyntääsi: {buyer}, {sum}', body: '{who} pyytää lupaa lähettää tarjouksen "{title}". Vastaanottaja on {buyer}. Avaa Tuloslaskelma-sivun kohta Tarjoukset, ja lähetä tarjous tai hylkää pyyntö.' },
-    es: { title: 'Un presupuesto espera tu aprobación: {buyer}, {sum}', body: '{who} pide permiso para enviar el presupuesto "{title}" a {buyer}. Abre Pérdidas y ganancias, Presupuestos, para enviarlo o rechazar la solicitud.' },
+    es: { title: 'Una cotización espera tu aprobación: {buyer}, {sum}', body: '{who} pide permiso para enviar la cotización "{title}" a {buyer}. Abre Pérdidas y ganancias, Cotizaciones, para enviarla o rechazar la solicitud.' },
   },
 };
 

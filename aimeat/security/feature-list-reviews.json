@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:6d940d864161b14bb56b3a80"
+      "digest": "sha256:afa14ada4be51847f68650fd"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-22",
@@ -1293,7 +1293,7 @@
       "aimeat/src/services/finance/pnl.ts": "2baced9a97cb13ee",
       "aimeat/src/services/finance/reference-number.ts": "81ee7d7149f1f52a",
       "aimeat/src/services/finance/seller-language.ts": "d3c40dfbf2fa787f",
-      "aimeat/src/services/finance/send-approval.ts": "c91e0e79239a4652",
+      "aimeat/src/services/finance/send-approval.ts": "339c2eace525f9d9",
       "aimeat/src/services/finance/vat-codes.ts": "388ce7ad98e2a48e",
       "aimeat/src/services/finance/vat-report.ts": "0a3cab7655e85bed",
       "aimeat/src/services/finance/vouchers.ts": "cd65fb24d7c2a658",

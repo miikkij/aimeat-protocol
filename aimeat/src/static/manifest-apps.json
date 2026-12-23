@@ -1,7 +1,7 @@
 {
   "id": "/v1/appcat",
-  "name": "My Apps · AIMEAT",
-  "short_name": "My Apps",
+  "name": "App Catalog · AIMEAT",
+  "short_name": "App Catalog",
   "description": "Your apps on AIMEAT: open, find and build them",
   "start_url": "/v1/appcat",
   "scope": "/",

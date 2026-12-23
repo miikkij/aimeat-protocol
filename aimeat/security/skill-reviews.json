@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:641db0a911143c601afa6575"
+      "digest": "sha256:5fd11ec59078dfd27c70d69d"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-12-23",
@@ -135,14 +135,14 @@
       "digest": "sha256:3436dbb4051489d32a3c2939"
     },
     "node:aimeat-find-my-app": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/mcp/apps.ts",
         "aimeat/src/tool-catalog/definitions/apps-publish.ts",
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:f36d434842cb4f41a5bbe79f"
+      "digest": "sha256:68954076f49a700eb0bffd77"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -1210,7 +1210,7 @@
       "aimeat/src/mcp/apps.ts": "4b058eeddd2ff0f2",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
-      "aimeat/public/views/appcat.js": "678a62390411a7f0"
+      "aimeat/public/views/appcat.js": "8337eec431cdebcc"
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "1d98a92eb9b51a47",
@@ -1300,7 +1300,7 @@
     },
     "node:aimeat-quote-to-payment": {
       "aimeat/src/tool-catalog/definitions/finance.ts": "f7465d2a447631c7",
-      "aimeat/src/services/quotes/quote-requests.ts": "c30d639a3a3947ec",
+      "aimeat/src/services/quotes/quote-requests.ts": "c1899a5cfbc0676d",
       "aimeat/src/services/quotes/quote-service.ts": "2ea4f8f5d7510786",
       "aimeat/src/services/payment-reminders/reminders.ts": "6a5937bb4ffc5e25",
       "aimeat/src/services/docsign/email-link.ts": "73bfd3974d774022",

@@ -250,7 +250,7 @@ function AppCard({ a }) {
   const facts = [];
   if (a.version_number) facts.push(html`<span>v${a.version_number}</span>`);
   if (a.downloads > 0) facts.push(html`<span class="ld-app-opens" title=${opensLabel} aria-label=${opensLabel}>${EyeMark}${a.downloads}</span>`);
-  if (a.forks > 0) facts.push(html`<span>${a.forks} ${a.forks === 1 ? tr('landing.wallFork1', 'fork') : tr('landing.wallForks', 'forks')}</span>`);
+  if (a.forks > 0) facts.push(html`<span>${a.forks} ${a.forks === 1 ? tr('landing.wallFork1', 'copy') : tr('landing.wallForks', 'copies')}</span>`);
   return html`
     <div class="ld-app-card" role="button" tabindex="0"
       onClick=${open} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }}>

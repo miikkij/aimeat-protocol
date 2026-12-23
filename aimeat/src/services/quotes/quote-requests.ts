@@ -380,12 +380,12 @@ export const ACCEPTED_NOTICES: Record<'invoice_made' | 'no_invoice', NoticeText>
   invoice_made: {
     en: { title: '{buyer} accepted quote {number}: {title}', body: 'Accepted through the email link ({email}). An invoice draft of {sum} is ready: open Profit & loss, Invoices, to send it.' },
     fi: { title: '{buyer} hyväksyi tarjouksen {number}: {title}', body: 'Asiakas hyväksyi tarjouksen sähköpostin linkistä ({email}). Laskuluonnos on valmis, summa {sum}. Lähetä se Tuloslaskelma-sivun kohdassa Laskut.' },
-    es: { title: '{buyer} aceptó el presupuesto {number}: {title}', body: 'Lo aceptó con el enlace del correo ({email}). El borrador de la factura por {sum} está listo: abre Pérdidas y ganancias, Facturas, para enviarlo.' },
+    es: { title: '{buyer} aceptó la cotización {number}: {title}', body: 'La aceptó con el enlace del correo ({email}). El borrador de la factura por {sum} está listo: abre Pérdidas y ganancias, Facturas, para enviarlo.' },
   },
   no_invoice: {
     en: { title: '{buyer} accepted quote {number}: {title}', body: 'Accepted through the email link ({email}). Open Profit & loss, Quotes, to make the invoice.' },
     fi: { title: '{buyer} hyväksyi tarjouksen {number}: {title}', body: 'Asiakas hyväksyi tarjouksen sähköpostin linkistä ({email}). Tee lasku Tuloslaskelma-sivun kohdassa Tarjoukset.' },
-    es: { title: '{buyer} aceptó el presupuesto {number}: {title}', body: 'Lo aceptó con el enlace del correo ({email}). Abre Pérdidas y ganancias, Presupuestos, para hacer la factura.' },
+    es: { title: '{buyer} aceptó la cotización {number}: {title}', body: 'La aceptó con el enlace del correo ({email}). Abre Pérdidas y ganancias, Cotizaciones, para hacer la factura.' },
   },
 };
 
