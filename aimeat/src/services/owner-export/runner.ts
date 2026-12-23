@@ -60,6 +60,9 @@
  * @structure kickExports · cancelRunning · sweepExports · scheduleOwnerExports · approvalsExportLink
  * @usage kickExports(deps);  // after a job is queued
  * @version-history
+ *   2026-12-23 — Every removal and the sweep go through all export folders that were in use
+ *     (export-roots.ts), and a folder that cannot be removed no longer stops the sweep of the others
+ *     (security review portion 50, F-9f64360749 and F-34e806e9c1).
  *   v1.5.0 — 2026-12-23 — A finished backup of an approved computer goes to the account's events, with no
  *     notification and no data subject request.
  *   v1.4.0 — 2026-12-14 — A time limit per job: past `exportTurnMinutes` with another job waiting, the
@@ -86,6 +89,7 @@ import { buildExport, ExportStopped } from './build.js';
 import { buildApprovalsExport } from '../approvals-export/build.js';
 import { changeExportJob, dequeue, earlierWith, nextInTurn, readExportJob, readQueue, slotOfJobId, toBack, type ApprovalsExportResult, type ExportJob } from './job-store.js';
 import { ensureExportFolder, listJobFolders, removeAccountFolder, removeExportFolder } from './folders.js';
+import { exportRoots } from './export-roots.js';
 
 export interface RunnerDeps { storage: Storage; config: AimeatConfig }
 
@@ -340,15 +344,16 @@ async function writeJob(deps: RunnerDeps, job: ExportJob, run: JobRun): Promise<
   const turn = (): Promise<void> => atTurn(deps, run);
 
   try {
-    await ensureExportFolder(config, job.folder);
+    // The build writes where the folder was made, also when the setting changes meanwhile.
+    const dir = await ensureExportFolder(config, job.folder, await exportRoots(storage, config));
     let approvals: ApprovalsExportResult | undefined;
     let built: Awaited<ReturnType<typeof buildExport>>;
     if (job.kind === 'approvals') {
-      const made = await buildApprovalsExport(deps, job, abort.signal, onProgress, turn);
+      const made = await buildApprovalsExport(deps, job, abort.signal, onProgress, turn, dir);
       built = { volumes: made.volumes, written: {} };
       approvals = made.result;
     } else {
-      built = await buildExport(deps, job, abort.signal, onProgress, turn);
+      built = await buildExport(deps, job, abort.signal, onProgress, turn, dir);
     }
     const { volumes, written } = built;
     const finished = new Date();
@@ -362,7 +367,7 @@ async function writeJob(deps: RunnerDeps, job: ExportJob, run: JobRun): Promise<
       : UNCHANGED));
     if (done?.state !== 'ready') {
       // Cancelled while the last volume was closed: nothing of it stays.
-      await removeExportFolder(config, job.folder);
+      await removeFiles(deps, job);
       return;
     }
     changed(job.ghii);
@@ -408,7 +413,7 @@ async function writeJob(deps: RunnerDeps, job: ExportJob, run: JobRun): Promise<
       logger.info('owner export: a yielded export was given back to the queue', { id: job.id });
       return;
     }
-    await removeExportFolder(config, job.folder).catch(e => logger.warn('owner export: the stopped export\'s folder was not removed', { id: job.id, error: String(e) }));
+    await removeFiles(deps, job).catch(e => logger.warn('owner export: the stopped export\'s folder was not removed', { id: job.id, error: String(e) }));
     if (err instanceof ExportStopped && err.reason === 'cancelled') {
       const me = thisProcess(config);
       await changeExportJob(storage, job.ghii, job.id, j => (j.state === 'running' || j.state === 'cancelled' || (j.state === 'queued' && sameProcess(j.by, me))
@@ -421,9 +426,14 @@ async function writeJob(deps: RunnerDeps, job: ExportJob, run: JobRun): Promise<
   }
 }
 
+/** Remove what the job wrote, in whichever export folder it was written. */
+async function removeFiles({ storage, config }: RunnerDeps, job: ExportJob): Promise<void> {
+  await removeExportFolder(config, job.folder, await exportRoots(storage, config));
+}
+
 async function finishFailed(deps: RunnerDeps, job: ExportJob, message: string): Promise<void> {
-  const { storage, config } = deps;
-  await removeExportFolder(config, job.folder).catch(e => logger.warn('owner export: the failed export\'s folder was not removed', { id: job.id, error: String(e) }));
+  const { storage } = deps;
+  await removeFiles(deps, job).catch(e => logger.warn('owner export: the failed export\'s folder was not removed', { id: job.id, error: String(e) }));
   await changeExportJob(storage, job.ghii, job.id, j => ({ ...j, state: 'failed', error: message, finished_at: new Date().toISOString(), progress: undefined }));
   changed(job.ghii);
   if (job.kind === 'approvals') {
@@ -449,7 +459,8 @@ export async function sweepExports(deps: RunnerDeps): Promise<number> {
   const { storage, config } = deps;
   let removed = 0;
   const now = Date.now();
-  for (const folder of await listJobFolders(config)) {
+  const roots = await exportRoots(storage, config);
+  for (const folder of await listJobFolders(config, roots)) {
     const [owner, id] = folder.split('/');
     const ghii = (await storage.getGHIIByOwner(owner))?.ghii;
     const job = ghii ? await readExportJob(storage, ghii, slotOfJobId(id)) : null;
@@ -457,7 +468,12 @@ export async function sweepExports(deps: RunnerDeps): Promise<number> {
     const live = !!job && job.id === id && (job.state === 'queued' || job.state === 'running' || job.state === 'ready');
     const expired = !!job && live && job.state === 'ready' && !!job.expires_at && Date.parse(job.expires_at) <= now;
     if (live && !expired) continue;
-    await removeExportFolder(config, folder);
+    try {
+      await removeExportFolder(config, folder, roots);
+    } catch (err) {
+      logger.warn('owner export: an export was not removed; the next sweep tries again', { folder, error: String(err) });
+      continue;
+    }
     removed += 1;
     if (expired && ghii) {
       await changeExportJob(storage, ghii, id, j => (j.state === 'ready' ? { ...j, state: 'expired', volumes: [] } : UNCHANGED));
@@ -480,11 +496,13 @@ async function onErased(deps: RunnerDeps, owner: string): Promise<void> {
   for (const e of await readQueue(deps.storage, deps.config.nodeId)) {
     if (e.ghii === ghii) await dequeue(deps.storage, deps.config.nodeId, e.id);
   }
-  await removeAccountFolder(deps.config, owner);
+  await removeAccountFolder(deps.config, owner, await exportRoots(deps.storage, deps.config));
 }
 
 /** At boot: the hourly sweep (claimed by one process), and the queue once, so a job a stop left waits no longer. */
 export function scheduleOwnerExports(deps: RunnerDeps): void {
+  // The folder in use is recorded at each start, before the setting can change.
+  exportRoots(deps.storage, deps.config).catch(err => logger.warn('owner export: the export folder was not recorded', { error: String(err) }));
   onAccountErasedEvent(evt => {
     if (evt.nodeId !== deps.config.nodeId) return;
     onErased(deps, evt.owner).catch(err => logger.warn('owner export: the erased account\'s export was not removed', { owner: evt.owner, error: String(err) }));

@@ -16,9 +16,11 @@
  *   reach, the time, the row count and each file's checksum, and never the account or the organism.
  *   Between the files it calls the runner's checkpoint (`turn`), where a job past its time limit
  *   yields the node's export slot to a waiting job and continues on its next turn (runner.ts).
- * @structure buildApprovalsExport(deps, job, signal, onProgress, turn?) → { volumes, result }
+ * @structure buildApprovalsExport(deps, job, signal, onProgress, turn?, dir?) → { volumes, result }
  * @usage const { volumes, result } = await buildApprovalsExport(deps, job, controller.signal, p => ...);
  * @version-history
+ *   2026-12-23 — `dir`: the folder the runner made for the job, so a change of the export folder while
+ *     the rows are read does not move the write (security review portion 50, F-34e806e9c1).
  *   v1.2.0 — 2026-12-23 — workflow_answers_from: from which time the workflow answers are complete (coherence review of
  *     portion 39, C6).
  *   v1.1.0 — 2026-12-14 — `turn`: the runner's checkpoint between the files (decision of 2026-12-14).
@@ -45,6 +47,7 @@ export async function buildApprovalsExport(
   deps: BuildDeps, job: ExportJob, signal: AbortSignal,
   onProgress: (part: string, bytes: number) => void,
   turn: () => Promise<void> = async () => {},
+  dir: string = exportFolderPath(deps.config, job.folder),
 ): Promise<{ volumes: ExportVolume[]; result: ApprovalsExportResult }> {
   const { storage, config } = deps;
   const ask = job.approvals;
@@ -89,7 +92,6 @@ export async function buildApprovalsExport(
     },
   });
 
-  const dir = exportFolderPath(config, job.folder);
   const writer = new VolumeWriter(dir, `aimeat-export-approvals-${ask.reach}-${madeAt.slice(0, 10)}`, config.exportVolumeMb * 1024 * 1024);
   try {
     for (const f of built.files) {

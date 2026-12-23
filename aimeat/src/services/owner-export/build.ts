@@ -16,9 +16,11 @@
  *
  *   IT PAUSES at the runner's checkpoint (`turn`) when its job yields the node's one export slot to a
  *   waiting job (runner.ts), and continues from there on the job's next turn.
- * @structure buildExport(deps, job, signal, onProgress, turn?) → ExportVolume[]
+ * @structure buildExport(deps, job, signal, onProgress, turn?, dir?) → ExportVolume[]
  * @usage const volumes = await buildExport(deps, job, controller.signal, p => ..., () => atTurn(...));
  * @version-history
+ *   2026-12-23 — `dir`: the folder the runner made for the job, so a change of the export folder
+ *     meanwhile does not move the write (security review portion 50, F-34e806e9c1).
  *   v1.2.0 — 2026-12-14 — `turn`: the runner's checkpoint, after a written NDJSON file and before an
  *     app version or a stored file, where a job past its time limit yields (decision of 2026-12-14).
  *   v1.1.0 — 2026-12-09 — The app spaces the person owns: `app-spaces/<appId>/keys-*.ndjson` and
@@ -87,8 +89,8 @@ export async function buildExport(
   deps: BuildDeps, job: ExportJob, signal: AbortSignal,
   onProgress: (part: string, bytes: number) => void,
   turn: () => Promise<void> = async () => {},
+  dir: string = exportFolderPath(deps.config, job.folder),
 ): Promise<{ volumes: ExportVolume[]; written: Written }> {
-  const dir = exportFolderPath(deps.config, job.folder);
   const writer = new VolumeWriter(dir, `aimeat-export-${job.owner}-${job.requested_at.slice(0, 10)}`, deps.config.exportVolumeMb * 1024 * 1024);
   try {
     return await writeParts(deps, job, signal, onProgress, dir, writer, turn);

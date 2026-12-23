@@ -39,6 +39,8 @@
  * @structure ApprovalsTarget · ApprovalsExportDeps · approvalsExportOverview · startApprovalsExport · approvalsExportStatus · cancelApprovalsExport
  * @usage const out = await startApprovalsExport(deps, caller, { reach: 'own', owner: caller.owner }, {});
  * @version-history
+ *   2026-12-23 — A removal looks in every export folder that was in use (security review portion 50,
+ *     F-34e806e9c1).
  *   2026-12-23 — The state answers workflow_answers_from with a note (coherence review of portion 39, C6).
  *   2026-12-13 — place_in_queue counts the order the runner takes the queue, round-robin by account.
  *   v1.1.0 — 2026-12-05 — approvalsExportOverview for the pages; the whole node's export can be
@@ -63,6 +65,7 @@ import {
   type ApprovalsExportAsk, type ExportJob, type ExportSlot,
 } from '../owner-export/job-store.js';
 import { accountFolderName, freeDiskBytes, removeExportFolder } from '../owner-export/folders.js';
+import { exportRoots } from '../owner-export/export-roots.js';
 import { cancelRunning, kickExports, EXPORT_DOMAIN } from '../owner-export/runner.js';
 
 export interface ApprovalsExportDeps { storage: Storage; config: AimeatConfig }
@@ -256,7 +259,7 @@ export async function startApprovalsExport(deps: ApprovalsExportDeps, c: CallerC
   };
   if (!await claimExportJob(storage, job)) return running();
   // A finished export is replaced: its file goes now, not with the sweep.
-  if (prior?.state === 'ready') await removeExportFolder(config, prior.folder);
+  if (prior?.state === 'ready') await removeExportFolder(config, prior.folder, await exportRoots(storage, config));
   await enqueue(storage, config.nodeId, { ghii, id, at: job.requested_at });
   if (t.reach === 'node') siemEmit('operator', { operator: ghii, actor: c.principal, act: 'approvals.export', ...(from ? { from } : {}), ...(to ? { to } : {}), ...(narrowed ? { organism: narrowed } : {}) });
   emitChange(EXPORT_DOMAIN, ghii);
@@ -291,7 +294,7 @@ export async function cancelApprovalsExport(deps: ApprovalsExportDeps, c: Caller
   if (!done) return none();
   await dequeue(storage, config.nodeId, job.id);
   cancelRunning(config, job.id);
-  if (was !== 'running') await removeExportFolder(config, job.folder);
+  if (was !== 'running') await removeExportFolder(config, job.folder, await exportRoots(storage, config));
   emitChange(EXPORT_DOMAIN, ghii);
   return { ok: true, data: { export: { id: job.id, state: 'cancelled', was } } };
 }

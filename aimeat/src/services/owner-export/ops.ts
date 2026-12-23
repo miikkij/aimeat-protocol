@@ -27,6 +27,8 @@
  *   less a reserve, and the operator's limit on all waiting exports together.
  * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · cancelExportAskedBy · resolveDownload
  * @version-history
+ *   2026-12-23 — The download, the disk limit and the removal look in every export folder that was in
+ *     use, not only the one the setting names now (security review portion 50, F-34e806e9c1).
  *   2026-12-23 — ExportComputer: a computer the person approved plans, starts, reads and removes its own
  *     export, and holds the links of that one.
  *   2026-12-13 — place_in_queue counts the order the runner takes the queue, round-robin by account
@@ -40,7 +42,6 @@
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import { randomBytes } from 'node:crypto';
-import { stat } from 'node:fs/promises';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
@@ -49,7 +50,8 @@ import { generateDownloadToken, verifyDownloadToken } from '../download-token.js
 import { UNCHANGED } from '../record-cas.js';
 import { EXPORT_PARTS, DEFAULT_PARTS, PART_WHAT, exportPrincipals, measureExport, partsOf, type ExportPartId } from './parts.js';
 import { changeExportJob, claimExportJob, dequeue, enqueue, placeInTurn, readExportJob, readQueue, slotOfJobId, JOB_ID_PATTERN, type ExportJob } from './job-store.js';
-import { accountFolderName, exportDiskUse, freeDiskBytes, notThere, removeExportFolder, volumePath } from './folders.js';
+import { accountFolderName, exportDiskUse, findVolume, freeDiskBytes, removeExportFolder } from './folders.js';
+import { exportRoots } from './export-roots.js';
 import { cancelRunning, kickExports, EXPORT_DOMAIN } from './runner.js';
 import { emitChange } from '../event-bus.js';
 import { countPlaceContent, departingIdentities } from '../workspace/place-held.js';
@@ -186,7 +188,7 @@ export async function startExportFor(deps: ExportDeps, c: ExportCaller, name: st
     return refuse(507, 'EXPORT_TOO_LARGE', `This export would take about ${gb(bytes)} GB and the node has ${gb(free)} GB free for it. Choose fewer parts, or ask the operator.`);
   }
   if (config.exportMaxDiskGb > 0) {
-    const used = (await exportDiskUse(config)) - priorBytes;
+    const used = (await exportDiskUse(config, await exportRoots(storage, config))) - priorBytes;
     const cap = config.exportMaxDiskGb * 1e9;
     if (used + bytes + ACCOUNT_ESTIMATE > cap) {
       return refuse(507, 'EXPORT_TOO_LARGE', `This export would take about ${gb(bytes)} GB, and the exports waiting for their download on this node may take ${gb(cap)} GB together (${gb(used)} GB now). Choose fewer parts, try again later, or ask the operator.`);
@@ -204,7 +206,7 @@ export async function startExportFor(deps: ExportDeps, c: ExportCaller, name: st
     return refuse(409, 'EXPORT_RUNNING', 'An export of this account is already waiting or being written. Wait for it, or cancel it first.');
   }
   // A finished export is replaced: its files go now, not with the sweep.
-  if (prior?.state === 'ready') await removeExportFolder(config, prior.folder);
+  if (prior?.state === 'ready') await removeExportFolder(config, prior.folder, await exportRoots(storage, config));
   await enqueue(storage, config.nodeId, { ghii: a.ghii, id, at: job.requested_at });
   emitChange(EXPORT_DOMAIN, a.ghii);
   kickExports(deps);
@@ -243,7 +245,7 @@ async function cancelOf(deps: ExportDeps, a: Pick<Allowed, 'ghii' | 'onlyBy'>): 
   await dequeue(storage, config.nodeId, job.id);
   // A running export stops at its next check here; in another process it reads the record.
   cancelRunning(config, job.id);
-  if (was !== 'running') await removeExportFolder(config, job.folder);
+  if (was !== 'running') await removeExportFolder(config, job.folder, await exportRoots(storage, config));
   emitChange(EXPORT_DOMAIN, a.ghii);
   return { ok: true, data: { export: { id: job.id, state: 'cancelled', was } } };
 }
@@ -270,8 +272,7 @@ export async function resolveDownload(deps: ExportDeps, token: string): Promise<
   if (computer && await computerStanding(deps.storage, computer.ownerGhii, computer.id) !== 'approved') {
     return { ok: false, status: 401, code: 'UNAUTHORIZED', message: 'The computer that asked for this export is not approved any more.' };
   }
-  const path = volumePath(deps.config, job.folder, vol.file);
-  const s = path ? await stat(path).catch(notThere) : null;
-  if (!path || !s || s.size !== vol.bytes) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This export\'s file is not on the node any more.' };
-  return { ok: true, path, file: vol.file, bytes: vol.bytes, sha256: vol.sha256, finishedAt: job.finished_at ?? job.requested_at };
+  const found = await findVolume(deps.config, job.folder, vol.file, await exportRoots(deps.storage, deps.config));
+  if (!found || found.size !== vol.bytes) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This export\'s file is not on the node any more.' };
+  return { ok: true, path: found.path, file: vol.file, bytes: vol.bytes, sha256: vol.sha256, finishedAt: job.finished_at ?? job.requested_at };
 }
