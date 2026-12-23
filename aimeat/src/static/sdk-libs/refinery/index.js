@@ -26,6 +26,8 @@
  *   const run = await AIMEAT.refinery.run('mail', { onProgress: function (r) { paint(r); } });
  *   const { rows } = await AIMEAT.refinery.rows(def, { queue: 'selkea' });
  * @version-history
+ *   v1.0.1 - 2026-12-23 - teach() learns from the sender's address the node put on the row (`sender`), so a
+ *     display name that holds another address teaches nothing (security review portion 42).
  *   v1.0.0 - 2026-09-29 - Initial (wish aimeat-refinery).
  */
 import { makeSession } from '../_core/session.js';
@@ -251,8 +253,10 @@ const refinery = {
     const def = await refinery.definition(prefix);
     if (!def) throw new Error('There is no refinery definition at ' + prefix + '.config.');
     const how = scope || 'domain';
+    // The node reads the sender's address from the header's structure and puts it on the row; '' says it
+    // has no one address. A row filed before that has only `from`, where a name can hold an address too.
     const m = /<([^>]+)>/.exec(row.from || '');
-    const addr = (m ? m[1] : String(row.from || '')).trim().toLowerCase();
+    const addr = (typeof row.sender === 'string' ? row.sender : m ? m[1] : String(row.from || '')).trim().toLowerCase();
     const value = how === 'from' ? addr : how === 'domain' ? (addr.split('@')[1] || '') : row.messageId;
     if (!value) throw new Error('This message has no sender to learn from; teach it by message instead.');
     def.rules = (def.rules || []).filter(function (r) { return !(r.match === how && r.value === value); });

@@ -21,6 +21,8 @@
  *   import { parseWelcomeMat } from './mat-parse.js';
  *   const parsed = parseWelcomeMat(req.body.paste);
  * @version-history
+ *   2026-12-23 — hasVisibleContent reads the page with the one-pass helpers of utils/html-blocks.ts, and
+ *     takeProfileBlock finds the profile block in one pass: a pasted page of openers that nothing closes took quadratic time (security review portion 42, F-b495286978).
  *   2026-12-22 — fromCodeBlock reads the blocks with llm-strip.ts fencedBlocks: a fence followed by a
  *     long run of spaces took quadratic time.
  *   2026-11-16 — hasVisibleContent's script and style patterns end at `</script ...>` with any
@@ -39,6 +41,7 @@
 import { escapeHtml } from '../../utils/html-escape.js';
 import { fencedBlocks } from '../llm-strip.js';
 import { metaTags, metaContentOf, titleText, type MetaAttributes } from '../../utils/html-tag-scan.js';
+import { stripTags, withoutComments, withoutElement } from '../../utils/html-blocks.js';
 
 export const WELCOME_MAT_BEGIN = '<!-- AIMEAT WELCOME MAT BEGIN -->';
 export const WELCOME_MAT_END = '<!-- AIMEAT WELCOME MAT END -->';
@@ -177,11 +180,11 @@ function wrapFragment(fragment: string, meta: WelcomeMatMeta): string {
  * it through would give someone a home whose front page is blank.
  */
 function hasVisibleContent(html: string): boolean {
-    const stripped = html
-        .replace(/<!--[\s\S]*?-->/g, ' ')
-        .replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, ' ')
-        .replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, ' ')
-        .replace(/<[^>]*>/g, ' ')
+    // Only a comment that closes is taken out here: one that does not leaves its text to be counted.
+    const lastClose = html.lastIndexOf('-->');
+    const uncommented = lastClose < 0 ? html : withoutComments(html.slice(0, lastClose + 3)) + html.slice(lastClose + 3);
+    const stripped = stripTags(withoutElement(withoutElement(uncommented, 'script'), 'style'), ' ')
+        .replaceAll('<>', ' ')
         .replace(/&[a-z#0-9]+;/gi, ' ')
         .trim();
     if (stripped.length > 0) return true;
@@ -219,9 +222,35 @@ export function readWelcomeMatMeta(html: string): WelcomeMatMeta {
     };
 }
 
-/** Every `<script … id="aimeat-profile" …>…</script>`, whatever the attribute order and quotes. */
-const PROFILE_BLOCK_RE = new RegExp(
-    `<script\\b[^>]*\\bid\\s*=\\s*["']?${PROFILE_BLOCK_ID}["']?[^>]*>([\\s\\S]*?)<\\/script\\s*>`, 'gi');
+/** The attribute that makes a `<script>` the profile block, whatever the attribute order and quotes. */
+const PROFILE_ID_RE = new RegExp(`\\bid\\s*=\\s*["']?${PROFILE_BLOCK_ID}["']?`, 'i');
+
+/**
+ * Every `<script … id="aimeat-profile" …>…</script>` put through `take` and removed, in one pass. An
+ * opener that is not the profile's is passed by its own `>` only, so a block that stands after a
+ * script nobody closed is still found.
+ */
+function withoutProfileBlocks(html: string, take: (body: string) => void): string {
+    const opener = /<script\b/gi;
+    const closer = /<\/script\s*>/gi;
+    let out = '';
+    let at = 0;
+    while (opener.exec(html)) {
+        const gt = html.indexOf('>', opener.lastIndex);
+        if (gt < 0) break;
+        const isProfile = PROFILE_ID_RE.test(html.slice(opener.lastIndex, gt));
+        const start = opener.lastIndex - '<script'.length;
+        opener.lastIndex = gt + 1;
+        if (!isProfile) continue;
+        closer.lastIndex = gt + 1;
+        const end = closer.exec(html);
+        if (!end) break;
+        take(html.slice(gt + 1, end.index));
+        out += html.slice(at, start);
+        at = opener.lastIndex = closer.lastIndex;
+    }
+    return out + html.slice(at);
+}
 
 /**
  * Take the private profile block out of a page. Returns the first block's JSON object (an array, a
@@ -231,16 +260,14 @@ const PROFILE_BLOCK_RE = new RegExp(
 export function takeProfileBlock(html: string): { html: string; profile: Record<string, unknown> | null } {
     let profile: Record<string, unknown> | null = null;
     let seen = false;
-    const stripped = html.replace(PROFILE_BLOCK_RE, (_whole, body: string) => {
-        if (!seen) {
-            seen = true;
-            try {
-                const value: unknown = JSON.parse(body.trim());
-                if (value && typeof value === 'object' && !Array.isArray(value)) profile = value as Record<string, unknown>;
-            // eslint-disable-next-line aimeat/no-silent-catch -- a broken block is the AI's typo, not a fault: it yields no answers and the page is still a page; the caller sees profile: null
-            } catch { /* nothing to read */ }
-        }
-        return '';
+    const stripped = withoutProfileBlocks(html, (body) => {
+        if (seen) return;
+        seen = true;
+        try {
+            const value: unknown = JSON.parse(body.trim());
+            if (value && typeof value === 'object' && !Array.isArray(value)) profile = value as Record<string, unknown>;
+        // eslint-disable-next-line aimeat/no-silent-catch -- a broken block is the AI's typo, not a fault: it yields no answers and the page is still a page; the caller sees profile: null
+        } catch { /* nothing to read */ }
     });
     return { html: stripped, profile };
 }

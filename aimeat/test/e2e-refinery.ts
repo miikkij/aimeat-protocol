@@ -31,6 +31,8 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-refinery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-refinery.ts
  * @version-history
+ *   2026-12-23 — 7h: an agent holding the four run words and not connections:read-as-owner asks the owner
+ *     before it moves where the owner's mailbox is filed (security review portion 42, F-c3bf2bbeba).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 7g: an agent connects its own mailbox (it starts the round, the owner confirms), runs a
  *     definition naming it to done, and the owner reads the rows it filed (Rule 2b, stub scan round 2 B11).
@@ -621,6 +623,36 @@ async function row(owner: Owner, org: string, ws: string, id: string): Promise<a
     assert(run.status === 'done' && run.counts.seen === 6 && run.rows.length > 0, `the agent's run ${run.status} ${JSON.stringify(run.counts)} ${run.error ?? ''}`);
     const m02 = await row(A, orgG, wsG, 'm02');
     assert(m02?.klass === 'invoice' && m02.fields?.amount === 41.57, `the owner reads the row the agent's run filed: ${JSON.stringify(m02)?.slice(0, 200)}`);
+  });
+
+  await test('7h. an agent holding the four words asks the owner before the owner\'s refinery files their mailbox elsewhere, and the allowed definition files there', async () => {
+    const RUN_WORDS = ['connections:read-through', 'ai:use', 'organism:rows', 'memory:write', 'memory:read', 'memory:write-as-owner'];
+    const { org: orgH, ws: wsH } = await makeWorkspace(A);
+    await saveDefinition(A, 'mh', DEF);
+    const move = (token: string) => json('/v1/memory/mh.config', { method: 'PATCH', headers: auth(token),
+      body: JSON.stringify({ owner_scope: true, patch: { organismId: orgH, workspaceId: wsH } }) });
+    const stored = async () => (await json('/v1/memory/mh.config', { headers: auth(A.token) })).body.data?.value ?? {};
+
+    const words = await connectAgent(A, `refwords${Date.now()}`, RUN_WORDS);
+    const asked = await move(words);
+    assert(asked.status === 202 && asked.body.data.publish_request?.kind === 'refinery-definition', `move ${asked.status}: ${JSON.stringify(asked.body?.error ?? asked.body?.data).slice(0, 300)}`);
+    assert((await stored()).workspaceId === ws, 'the definition keeps the owner\'s workspace until they answer');
+
+    const id = asked.body.data.publish_request.request_id;
+    const d = await json(`/v1/publish-requests/${id}/decision`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(d.status === 200 && d.body.data.request.state === 'approved', `approve ${d.status}: ${JSON.stringify(d.body?.error)}`);
+    const s = await startBatch(A.token, { prefix: 'mh' });
+    assert(s.status === 202, `start ${s.status} ${JSON.stringify(s.body?.error)}`);
+    const run = await waitRun(A.token, s.body.data.run.id);
+    assert(run.status === 'done', `the run ${run.status} ${run.error ?? ''}`);
+    assert((await row(A, orgH, wsH, 'm02'))?.klass === 'invoice', 'the batch filed in the workspace the owner allowed');
+
+    // An agent the owner also let read their mailbox decides it, as before.
+    const reads = await connectAgent(A, `refreads${Date.now()}`, [...RUN_WORDS, 'connections:read-as-owner']);
+    await saveDefinition(A, 'mh', DEF);
+    const direct = await move(reads);
+    assert(direct.status === 200 && !direct.body.data.publish_request, `direct ${direct.status}: ${JSON.stringify(direct.body?.error ?? direct.body?.data).slice(0, 300)}`);
+    assert((await stored()).workspaceId === wsH, 'its change is stored at once');
   });
 
   await stopServer(server);

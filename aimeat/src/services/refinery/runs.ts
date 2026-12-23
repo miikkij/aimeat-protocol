@@ -10,7 +10,7 @@
  *   ONE RUN PER DEFINITION AT A TIME. A second start while one runs answers with the one running,
  *   so a page that is opened twice, or a schedule that fires during a person's batch, cannot read the
  *   same page of mail twice and race each other's cursor.
- * @structure startRun · getRun · runningFor · runViewerOf · RunViewer
+ * @structure startRun · startCountedRun · getRun · runningFor · runViewerOf · RunViewer
  * @usage const run = startRun(deps, caller, 'mail', {}); … getRun(run.id, caller.ownerGhii, runViewerOf(caller))
  *
  *   A RUN THAT DOES NOT FINISH IS STALLED, NOT RUNNING. A batch still marked running STALL_MS after
@@ -26,6 +26,8 @@
  *   for AI jobs). Any other caller gets NOT_FOUND from getRun, and from startRun a 409 BATCH_BUSY
  *   that carries no run, so the one-run-per-definition rule still holds without showing the run.
  * @version-history
+ *   2026-12-23 — startCountedRun: a batch started on REST or MCP counts one call against the account's
+ *     AI call limit (security review portion 42, F-1e7a9592ea).
  *   2026-10-20 — The run map keeps the starting principal; getRun and runningFor take a RunViewer,
  *     and a start that finds another principal's batch running is BATCH_BUSY with no run in it. Any
  *     agent of the owner read the owner's batch, with the subjects of the owner's mail (secaudit
@@ -37,6 +39,7 @@
 import { randomBytes } from 'node:crypto';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { CONNECTIONS_READ_AS_OWNER_SCOPE } from '../connections/access.js';
 import { runBatch, RefineryError, type RefineryCaller, type RefineryDeps, type RunState } from './pipeline.js';
 
@@ -151,6 +154,20 @@ export function startRun(
       return run;
     });
   return { run, done, already: false };
+}
+
+/**
+ * startRun for a start a person, an app or an agent asks for (POST /v1/refinery/runs and
+ * aimeat_refinery_run). A batch makes its decisions and extractions outside the account's AI call
+ * limit, so its start counts one call there, as a decision run does (decide/runs.ts startDecideRun).
+ * Over the limit it throws RATE_LIMITED (429) and nothing starts; meeting a batch that is already
+ * working counts nothing. The owner's schedule calls startRun: its time table is its limit.
+ */
+export async function startCountedRun(
+  deps: RefineryDeps, caller: RefineryCaller, prefix: string, opts: { messageIds?: string[] } = {},
+): Promise<ReturnType<typeof startRun>> {
+  if (!runningEntry(caller.ownerGhii, prefix)) await requireAiCallTurnOnNode(deps.config, caller.ownerGhii, undefined);
+  return startRun(deps, caller, prefix, opts);
 }
 
 /**

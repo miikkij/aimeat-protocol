@@ -12,9 +12,10 @@
  *   weighs, and each field's `describe` says what to put there. `process: false` files the message
  *   under its class without extracting anything (a newsletter, a personal letter). `type` is the
  *   schema.org type a record of this class is, so a record sent onward says what it is.
- * @structure RefineryField · RefineryClass · CLASS_PACKS · classPack(id)
+ * @structure RefineryField · RefineryClass · CLASS_PACKS · DEFAULT_CLASS_IDS · classPack(id)
  * @usage import { CLASS_PACKS, classPack } from '../data/refinery-classes.js';
  * @version-history
+ *   v1.1.0 — 2026-12-23 — DEFAULT_CLASS_IDS moved here from the pipeline, for the definition gate too.
  *   v1.0.0 — 2026-09-29 — Initial: receipt, invoice, order, booking, job, system, support,
  *     newsletter, personal (a mail intake app's five, generalised, and four more its inbox showed).
  */
@@ -111,6 +112,9 @@ export const CLASS_PACKS: readonly RefineryClass[] = [
   { id: 'personal', label: { fi: 'Henkilökohtainen', en: 'Personal', es: 'Personal' }, process: false, type: 'schema:Message',
     describe: 'A personal message written by a person to the recipient.', fields: [] },
 ];
+
+/** The kinds a refinery sorts into when its definition names none. */
+export const DEFAULT_CLASS_IDS: readonly string[] = ['receipt', 'invoice', 'system', 'newsletter', 'personal'];
 
 /** One pack by id, or undefined. */
 export function classPack(id: string): RefineryClass | undefined {

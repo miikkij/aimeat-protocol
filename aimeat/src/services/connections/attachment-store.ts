@@ -19,6 +19,8 @@
  * @structure StoreAttachmentInput · StoreAttachmentResult · decodeAttachment() · storeMailAttachment()
  * @usage const out = await storeMailAttachment(ctx, deps, ownerGhii, connectionId, { message_id, attachment_id, filename });
  * @version-history
+ *   2026-12-23 — `taken`: the keys a caller stored for the same message, so a second attachment of one name
+ *     gets a key of its own and does not replace the first (security review portion 42).
  *   v1.1.0 — 2026-11-21 — A stored attachment gets its content risk marks at the intake point.
  *   v1.0.0 — 2026-09-28 — Initial.
  */
@@ -88,6 +90,8 @@ export async function storeMailAttachment(
     ownerGhii: string,
     connectionId: string,
     input: StoreAttachmentInput,
+    /** The keys this caller stored before for the same message; the key this file gets is added. */
+    taken?: Set<string>,
 ): Promise<StoreAttachmentResult> {
     const messageId = text(input.message_id);
     const attachmentId = text(input.attachment_id);
@@ -121,7 +125,11 @@ export async function storeMailAttachment(
     const filename = safeName(text(input.filename) || decoded.name || attachmentId.slice(0, 40));
     const extension = (filename.split('.').pop() || '').toLowerCase();
     const mimeType = text(input.mime_type) || decoded.type || MIME_BY_EXTENSION[extension] || 'application/octet-stream';
-    const key = text(input.key) || `mail/${read.provider}/${safeName(messageId)}/${filename}`;
+    const folder = `mail/${read.provider}/${safeName(messageId)}`;
+    let key = text(input.key) || `${folder}/${filename}`;
+    // The name is the sender's: the second file of one name is "2-invoice.pdf", or it would replace the first.
+    for (let n = 2; !text(input.key) && taken?.has(key); n++) key = `${folder}/${n}-${filename}`;
+    taken?.add(key);
 
     const written = await writeStorageFile(deps, ownerGhii, { key, data: decoded.bytes, mimeType, visibility: 'private' });
     if (!written.ok) return { ok: false, status: written.status, code: written.code, message: written.message };

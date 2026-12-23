@@ -18,6 +18,12 @@
  * @structure RefineryDefinition · RefineryCaller · RunState · Ctx · loadDefinition · readAttachments · runBatch
  * @usage const run = await runBatch(deps, caller, 'mail', { onProgress });
  * @version-history
+ *   2026-12-23 — A message that always fails (too large, or gone from the mailbox) is filed as Unclear
+ *     also when it is the only one of its page, so it cannot hold the batch there; a row carries the
+ *     sender's own address (`sender`) and what was left out of the extraction (`extractor.redacted`); the
+ *     subject and the attachments' text are redacted before a model reads them; two attachments of one
+ *     name are two stored files (security review portion 42, F-e2a4c3f1fc, F-bcca26fa8b, F-37ba145c83,
+ *     F-14a6c72204).
  *   2026-12-23 — A filed message's row is marked at the intake point only: appendRows marks rows too since
  *     then (security review portion 41).
  *   v1.2.4 — 2026-12-22 — A message's call is held against what is really spent today, so the owner's
@@ -55,7 +61,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { CLASS_PACKS, type RefineryClass } from '../../data/refinery-classes.js';
+import { CLASS_PACKS, DEFAULT_CLASS_IDS, type RefineryClass } from '../../data/refinery-classes.js';
 import { buildOutboundProviders } from '../connections/providers.js';
 import { requireEncryptionKey } from '../connections/credential.js';
 import { readResource } from '../connections/read.js';
@@ -77,7 +83,7 @@ import { ClassificationError } from '../classification/labels.js';
 import { readAiFile } from '../ai/inputs.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import {
-  parseMessage, listPage, isGraph, redact, senderDomain, ruleFor, extractionPrompt, parseJsonAnswer, queueFor,
+  parseMessage, listPage, isGraph, redact, senderOf, ruleFor, extractionPrompt, promptRedactions, parseJsonAnswer, queueFor,
   type MailMessage, type RefineryRule, type Queue,
 } from './message.js';
 import { htmlFilenameOf } from '../app/app-ref.js';
@@ -156,7 +162,7 @@ export async function loadDefinition(storage: Storage, ownerGhii: string, prefix
   const rec = await storage.getMemory(ownerGhii, `${prefix}.config`);
   const c = (rec?.value && typeof rec.value === 'object' ? rec.value : null) as Json | null;
   if (!c) throw new RefineryError('NO_DEFINITION', 404, `No refinery definition at ${prefix}.config. Save one first (the app's setup, or aimeat_memory_write).`);
-  const rawClasses = Array.isArray(c.classes) ? c.classes : ['receipt', 'invoice', 'system', 'newsletter', 'personal'];
+  const rawClasses: unknown[] = Array.isArray(c.classes) ? c.classes : [...DEFAULT_CLASS_IDS];
   const classes = rawClasses.map((x) => (typeof x === 'string' ? CLASS_PACKS.find((p) => p.id === x) : x as RefineryClass))
     .filter((x): x is RefineryClass => !!x && typeof x.id === 'string');
   const th = (c.thresholds && typeof c.thresholds === 'object' ? c.thresholds : {}) as Json;
@@ -223,12 +229,13 @@ async function classify(ctx: Ctx, msg: MailMessage): Promise<Json> {
   const criteria: Record<string, string> = {};
   for (const c of ctx.def.classes) criteria[c.id] = c.describe;
   criteria.NONE = 'None of the above, or nothing useful can be told from it.';
-  const body = redact(msg.text.slice(0, 6000));
+  // The addresses go before the text is cut, so the cut leaves no half of one.
+  const body = redact(msg.text);
   const subj = redact(msg.subject);
   const r = await decideForOwner(ctx.deps.storage, ctx.deps.config,
     { gaii: ctx.caller.ownerGhii, principal: ctx.caller.principal, appRef: ctx.caller.appRef, appId: ctx.def.app, isOwner: ctx.caller.isOwner, limit: 'exempt' },
     {
-      state: { from_domain: senderDomain(msg.from), subject: subj.text, text: body.text, attachments: msg.attachments.map((a) => a.filename).join(', ') },
+      state: { from_domain: senderOf(msg).domain, subject: subj.text, text: body.text.slice(0, 6000), attachments: msg.attachments.map((a) => a.filename).join(', ').slice(0, 2000) },
       questions: { kind: { type: 'choice', instructions: 'Which kind of email message is this?', criteria } } as never,
       thresholds: { kind: ctx.def.thresholds.clear },
       subject: `${ctx.def.app}:${msg.id}`,
@@ -247,10 +254,12 @@ async function classify(ctx: Ctx, msg: MailMessage): Promise<Json> {
 export async function readAttachments(ctx: Ctx, msg: MailMessage): Promise<{ text: string; fileKeys: string[]; stored: Json[] }> {
   const wanted = msg.attachments.filter((a) => /pdf|image\//i.test(a.mime) || /\.pdf$/i.test(a.filename)).slice(0, 4);
   const out = { text: '', fileKeys: [] as string[], stored: [] as Json[] };
+  const taken = new Set<string>();
   for (const att of wanted) {
-    // Stored as the connection's holder, the way aimeat_mail_read and the REST read store it.
+    // Stored as the connection's holder, the way aimeat_mail_read and the REST read store it. `taken`:
+    // two files of one name in a message are two stored files.
     const s = await storeMailAttachment(ctx.conn as never, ctx.deps, ctx.caller.principal, ctx.def.connectionId,
-      { message_id: msg.id, attachment_id: att.id, filename: att.filename, mime_type: att.mime });
+      { message_id: msg.id, attachment_id: att.id, filename: att.filename, mime_type: att.mime }, taken);
     if (!s.ok) { out.stored.push({ filename: att.filename, error: s.message }); continue; }
     const stored = s;
     // Its text goes to a model, so the file is read through readAiFile: useForAi refuses a file a
@@ -319,7 +328,7 @@ async function extract(ctx: BatchCtx, cls: RefineryClass, msg: MailMessage, att:
   if (!fields) throw new RefineryError('NO_JSON', 502, 'The model did not answer with the fields as JSON.');
   // The record the extraction call minted. A workspace row has no provenance column, so the row's
   // extractor block names it, and a reader resolves it at /v1/provenance/{id} like any other.
-  return { fields, model: r.model, tries, files: att.fileKeys.length, attachmentChars: att.text.length,
+  return { fields, model: r.model, tries, files: att.fileKeys.length, attachmentChars: att.text.length, redacted: promptRedactions(msg, att.text),
     ...(r.provenance ? { provenanceId: r.provenance.id } : {}) };
 }
 
@@ -347,13 +356,13 @@ async function processOne(ctx: BatchCtx, run: RunState, id: string, tick: () => 
   const fields = ex ? ex.fields as Json : null;
   const queue = queueFor(cls, confidence, fields, ctx.def.thresholds);
   const row: Json = {
-    app: ctx.def.app, provider: ctx.def.provider, messageId: msg.id, date: msg.date, from: msg.from, subject: msg.subject,
+    app: ctx.def.app, provider: ctx.def.provider, messageId: msg.id, date: msg.date, from: msg.from, sender: senderOf(msg).address, subject: msg.subject,
     snippet: msg.text.slice(0, 280), klass: cls ? cls.id : 'NONE', confidence, decisionId: cl.decisionId ?? '',
     queue, status: queue, type: cls ? cls.type : '', fields, error, attachments: att.stored, runId: run.id,
     processedAt: new Date().toISOString(), automated: true, by: run.by,
     classifier: { by: cl.by, rule: cl.rule ?? '', model: cl.model ?? '', keySource: cl.keySource ?? '', probabilities: cl.probabilities ?? {},
       scrubbed: cl.scrubbed ?? 0, redacted: cl.redacted ?? 0, costUsd: cl.costUsd ?? null, cached: !!cl.cached },
-    extractor: ex ? { model: ex.model, tries: ex.tries, files: ex.files, attachmentChars: ex.attachmentChars,
+    extractor: ex ? { model: ex.model, tries: ex.tries, files: ex.files, attachmentChars: ex.attachmentChars, redacted: ex.redacted,
       ...(ex.provenanceId ? { provenanceId: ex.provenanceId } : {}) } : null,
     // The message's own text as the batch read it, when the owner's definition keeps it. A reader
     // tells a row with the text from an older one by `textKept`, not by the field being empty.
@@ -361,7 +370,8 @@ async function processOne(ctx: BatchCtx, run: RunState, id: string, tick: () => 
   };
   const rc = rowCaller(ctx.caller);
   const filed = await appendRows(ctx.deps, rc, { organismId: ctx.def.organismId, wsId: ctx.def.workspaceId, space: ctx.def.spaces.items,
-    rows: [{ rowId: rowIdOf(ctx.def, msg.id), occurredAt: msg.date || undefined, body: row }], marksAsIntake: true });
+    // The date is the sender's text on some providers: one that is no date leaves the row the time it was filed.
+    rows: [{ rowId: rowIdOf(ctx.def, msg.id), occurredAt: Number.isNaN(Date.parse(msg.date)) ? undefined : msg.date, body: row }], marksAsIntake: true });
   // A message from outside: the row's risk marks are written beside it, off this batch (content/risk-intake.ts).
   contentRiskAfterWrite(ctx.deps, { kind: 'row', org: ctx.def.organismId, ws: ctx.def.workspaceId, space: filed.namespace, id: rowIdOf(ctx.def, msg.id) },
     { point: 'intake', text: contentRiskTextOf(row) });
@@ -384,6 +394,16 @@ async function alreadyDone(ctx: Ctx, id: string): Promise<boolean> {
     if (err instanceof WorkspaceRowError && err.code === 'NOT_FOUND') return false;
     throw err;
   }
+}
+
+/**
+ * A failure that is this message's own and comes back at every try: it is larger than the node reads
+ * or than one row holds, or the mailbox has it no more. Anything else (no model key, the mailbox or
+ * the model refusing, a workspace that is gone) can be the batch's, and is over once it is fixed.
+ */
+function isMessagesOwnFault(err: unknown): boolean {
+  if (err instanceof RefineryError) return err.code === 'TOO_LARGE' || (err.code === 'PROVIDER_ERROR' && err.status === 404);
+  return err instanceof WorkspaceRowError && err.code === 'ROW_TOO_LARGE';
 }
 
 /**
@@ -441,6 +461,7 @@ export async function runBatch(
   };
   run.n = ids.length; tick();
   const failed: Array<{ id: string; message: string }> = [];
+  let ownFaults = 0;
   try {
     for (const id of ids) {
       run.i += 1; run.subject = ''; tick();
@@ -453,7 +474,12 @@ export async function runBatch(
         run.rows.unshift({ rowId: rowIdOf(def, String(row.messageId)), queue: row.queue as Queue, subject: String(row.subject), klass: String(row.klass) });
       } catch (err) {
         await mustBeThere();
-        failed.push({ id, message: err instanceof RefineryError ? `${err.code}: ${err.message}` : String((err as Error)?.message ?? err) });
+        const message = err instanceof RefineryError ? `${err.code}: ${err.message}` : String((err as Error)?.message ?? err);
+        // A MESSAGE THAT ALWAYS FAILS IS FILED, ALSO WHEN IT IS THE ONLY ONE: given back, its page would
+        // be read and fail again at every batch, and no later mail would be reached. One that cannot be
+        // filed either counts as the batch's failure.
+        if (cursorClaim && isMessagesOwnFault(err) && await fileFailure(ctx, run, id, message)) ownFaults += 1;
+        else failed.push({ id, message });
       }
       tick();
     }
@@ -462,8 +488,8 @@ export async function runBatch(
     throw err;
   }
   await mustBeThere();
-  // EVERY MESSAGE FAILED: the cause is the batch's (no model key, the mailbox refusing), not the
-  // mail's. Nothing is filed and the cursor goes back, so the same page is read again once it is fixed.
+  // EVERY OTHER MESSAGE FAILED: the cause is the batch's (no model key, the mailbox refusing), not the
+  // mail's. Nothing more is filed and the cursor goes back, so the same page is read again once it is fixed.
   const allFailed = failed.length > 0 && run.counts.seen === 0;
   if (!allFailed) {
     // Some failed among ones that worked: each is filed as Unclear with its error, so a person sees
@@ -472,7 +498,7 @@ export async function runBatch(
   } else {
     await giveBackPage();
   }
-  const entry = { id: run.id, at: run.startedAt, count: run.counts.seen, counts: run.counts, failed: failed.length,
+  const entry = { id: run.id, at: run.startedAt, count: run.counts.seen, counts: run.counts, failed: failed.length + ownFaults,
     ...(allFailed ? { error: failed[0].message } : {}), textModel: def.models.text || 'default', by: run.by };
   // Prepended to the runs list as stored, on its version; read again when another batch wrote first.
   for (let attempt = 0; ; attempt++) {
@@ -482,12 +508,12 @@ export async function runBatch(
     if (await writeOwn(deps, caller, `${prefix}.runs`, runs.slice(0, 50), runsRec?.version ?? 0) !== null) break;
     if (attempt >= CAS_ATTEMPTS - 1) throw new RefineryError('VERSION_CONFLICT', 409, 'The run history changed under every attempt to add this run to it.');
   }
-  if (allFailed) throw new RefineryError('BATCH_FAILED', 502, `All ${failed.length} messages failed, so nothing was filed and the next batch starts from the same place. The first error: ${failed[0].message}`);
+  if (allFailed) throw new RefineryError('BATCH_FAILED', 502, `${ownFaults ? `${ownFaults} filed as Unclear, and all the other ${failed.length} messages failed, so the` : `All ${failed.length} messages failed, so nothing was filed and the`} next batch starts from the same place. The first error: ${failed[0].message}`);
   return run;
 }
 
-/** A message that failed among ones that worked: an Unclear row saying why, so it can be run again. */
-async function fileFailure(ctx: Ctx, run: RunState, id: string, message: string): Promise<void> {
+/** A message that failed and is not read again by itself: an Unclear row saying why, so it can be run again. False when the row could not be written. */
+async function fileFailure(ctx: Ctx, run: RunState, id: string, message: string): Promise<boolean> {
   const rowId = rowIdOf(ctx.def, id);
   try {
     await appendRows(ctx.deps, rowCaller(ctx.caller), { organismId: ctx.def.organismId, wsId: ctx.def.workspaceId, space: ctx.def.spaces.items,
@@ -498,7 +524,10 @@ async function fileFailure(ctx: Ctx, run: RunState, id: string, message: string)
       } }] });
     run.counts.unclear += 1;
     run.rows.unshift({ rowId, queue: 'epaselva', subject: `(${message})`, klass: 'ERROR' });
+    return true;
   } catch (err) {
+    logger.warn('refinery: the row of a failed message was not written', { message: rowId, error: String(err) });
     run.rows.unshift({ rowId, queue: 'epaselva', subject: `(${message}; not filed: ${(err as Error).message})`, klass: 'ERROR' });
+    return false;
   }
 }

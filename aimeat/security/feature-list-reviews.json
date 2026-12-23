@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:3d2f95a9aed8989a02fce598"
+      "digest": "sha256:9bcd4c01fadd163eba4af934"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-23",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:fe4fcff35f4cdf03488067c1"
+      "digest": "sha256:c6a85936def62428d6b82ecf"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-23",
@@ -1008,6 +1008,7 @@
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "5644a92e75ef5b49",
       "aimeat/src/services/workspace-rows/row-quota.ts": "82a2c74bebc0d262",
       "aimeat/src/services/workspace-rows/row-revisions.ts": "1a4b65426b012b66",
+      "aimeat/src/services/workspace-rows/row-risk.ts": "2fb50cc84c36d2aa",
       "aimeat/src/services/workspace-rows/row-schema.ts": "c8a64f7c54e77b0d",
       "aimeat/src/services/workspace-rows/row-service.ts": "8a7081f3cdb5fbf7",
       "aimeat/src/services/workspace-rows/row-space.ts": "bbcfc29e1cc0a741",
@@ -1033,7 +1034,7 @@
       "aimeat/src/services/living/author.ts": "5b762b1d6a7c7009",
       "aimeat/src/services/living/config-publish.ts": "b4d529f25f59438c",
       "aimeat/src/services/living/pulse-spend.ts": "630c68cb4c2bddb5",
-      "aimeat/src/services/living/pulse.ts": "6bdc06257e92708d",
+      "aimeat/src/services/living/pulse.ts": "206b9c917fd9cf6b",
       "aimeat/src/services/living/source-labels.ts": "b5fa90a75dfebb17",
       "aimeat/src/services/organism/app-join.ts": "255c948804c3ad67"
     },
@@ -1193,10 +1194,10 @@
       "aimeat/src/routes/contacts.ts": "ce9d63758c21a65a",
       "aimeat/src/routes/connections.ts": "bed9376e4ed7948b",
       "aimeat/src/services/mailbox.ts": "875c3ab5d59dccba",
-      "aimeat/src/services/refinery/definition-ask.ts": "53b8b6449a3ffb4e",
-      "aimeat/src/services/refinery/message.ts": "06d362ede7aa00b4",
-      "aimeat/src/services/refinery/pipeline.ts": "1ac0ce760169b48b",
-      "aimeat/src/services/refinery/runs.ts": "061c13b0a4b75717",
+      "aimeat/src/services/refinery/definition-ask.ts": "700998056dcaa307",
+      "aimeat/src/services/refinery/message.ts": "99a17ae58797bf3d",
+      "aimeat/src/services/refinery/pipeline.ts": "35c40ed021ec8486",
+      "aimeat/src/services/refinery/runs.ts": "a6a8b56152894231",
       "aimeat/src/services/refinery/schedule-input.ts": "0bd52a64f9284078",
       "aimeat/src/services/refinery/scheduled-job.ts": "0edfa3c9bf212605",
       "aimeat/src/routes/unfurl.ts": "c44dfb0704c68d51",

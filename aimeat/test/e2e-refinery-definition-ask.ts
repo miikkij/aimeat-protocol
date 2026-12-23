@@ -11,6 +11,8 @@
  *   holding the run permissions, and every change to the other fields write at once, as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=refinery-definition-ask
  * @version-history
+ *   2026-12-23 -- A search, a start date and kinds that take in more mail wait for the owner too, and a
+ *     change that takes in less is saved at once (security review portion 42, F-c4688abc44).
  *   2026-12-15 -- Rule 2b: another account's refused decision leaves the request awaiting the owner.
  *   2026-10-27 -- Initial (secaudit2026oct26).
  */
@@ -121,6 +123,27 @@ await test('Usage: the owner allows the first request with one press, and the as
   const v = await stored();
   assert(v.organismId === 'org-b' && v.workspaceId === 'ws-b' && v.keepText === true, `the asked destination: ${JSON.stringify(v)}`);
   assert(v.thresholds?.clear === 0.7, `the other fields stay: ${JSON.stringify(v.thresholds)}`);
+});
+
+await test('An app holding memory:write only: a change that takes in more mail waits for the owner, who allows it', async () => {
+  const before = await stored();
+  const m = await json(`/v1/memory/${KEY}`, { method: 'PATCH', headers: auth(appTok), body: JSON.stringify({ patch: { query: '', since: '2020-01-01', classes: ['receipt', 'invoice', 'personal'], thresholds: { clear: 0.6 } } }) });
+  assert(m.status === 202 && m.body.data.publish_request?.kind === 'refinery-definition', `patch: ${m.status} ${JSON.stringify(m.body.error ?? m.body.data)}`);
+  const kept = await stored();
+  assert(kept.query === 'invoice' && kept.since === before.since && kept.classes.length === 2, `the selection is kept: ${JSON.stringify(kept)}`);
+  assert(kept.thresholds?.clear === 0.6, `the rest is saved: ${JSON.stringify(kept.thresholds)}`);
+  const d = await json(`/v1/publish-requests/${m.body.data.publish_request.request_id}/decision`, { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ decision: 'approve' }) });
+  assert(d.status === 200 && d.body.data.request.state === 'approved', `approve: ${d.status} ${JSON.stringify(d.body.error ?? d.body.data)}`);
+  const v = await stored();
+  assert(v.query === '' && v.since === '2020-01-01' && v.classes.includes('personal'), `the asked selection: ${JSON.stringify(v)}`);
+  assert(v.workspaceId === before.workspaceId && v.connectionId === before.connectionId, `the destination stays: ${JSON.stringify(v)}`);
+});
+
+await test('Usage: the app takes in less mail at once: a later start date and one kind fewer', async () => {
+  const m = await json(`/v1/memory/${KEY}`, { method: 'PATCH', headers: auth(appTok), body: JSON.stringify({ patch: { since: '2026-11-01', classes: ['receipt', 'invoice'] } }) });
+  assert(m.status === 200 && !m.body.data.publish_request, `patch: ${m.status} ${JSON.stringify(m.body.error ?? m.body.data?.publish_request)}`);
+  const v = await stored();
+  assert(v.since === '2026-11-01' && v.classes.length === 2, `saved: ${JSON.stringify(v)}`);
 });
 
 await test('Another account neither reads nor decides the owner\'s request', async () => {

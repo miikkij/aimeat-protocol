@@ -5,6 +5,8 @@
  * @description The refinery: the class packs, running one batch of a mail refinery definition, and
  *   following it. One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   v1.1.1 — 2026-12-23 — aimeat_refinery_run says that nothing is filed when every message fails for a
+ *     cause that is not the mail's (security review portion 42).
  *   v1.1.0 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.0.0 — 2026-09-29 — Initial (wish aimeat-refinery).
  */
@@ -27,7 +29,7 @@ export const refineryTools = [
     },
     {
         name: 'aimeat_refinery_run',
-        description: "Run one batch of a mail refinery: read the next page of mail from where the last batch stopped, classify each message, read the fields its class names from the text and the PDF attachments, and file it as a row in the definition's workspace, in one of four queues (clear, unclear, unusable, skipped). The definition is the owner's memory record `<prefix>.config`: the mailbox (a connection id from aimeat_connection_list), the organism and workspace, the start date, the classes and the thresholds. It answers at once with the run; follow it with aimeat_refinery_status. It NEVER SENDS anything: approving a record and sending it on is a person's act in the app. A batch spends the owner's decision and model allowance for every message, so run one batch and report what it filed before running more. A batch where every message fails files nothing and leaves the place in the mailbox where it was, so the same mail is read again once the cause is fixed. message_ids runs exactly those messages again. Needs connections:read-through, ai:use, organism:rows and memory:write, all four; and the mailbox must be one YOU connected, because a connection belongs to the principal that made it.",
+        description: "Run one batch of a mail refinery: read the next page of mail from where the last batch stopped, classify each message, read the fields its class names from the text and the PDF attachments, and file it as a row in the definition's workspace, in one of four queues (clear, unclear, unusable, skipped). The definition is the owner's memory record `<prefix>.config`: the mailbox (a connection id from aimeat_connection_list), the organism and workspace, the start date, the classes and the thresholds. It answers at once with the run; follow it with aimeat_refinery_status. It NEVER SENDS anything: approving a record and sending it on is a person's act in the app. A batch spends the owner's decision and model allowance for every message, so run one batch and report what it filed before running more. When every message fails for a cause that is not the mail's (no model key, the mailbox refusing), nothing is filed and the place in the mailbox stays, so the same mail is read again once the cause is fixed. message_ids runs exactly those messages again. Needs connections:read-through, ai:use, organism:rows and memory:write, all four; and the mailbox must be one YOU connected, because a connection belongs to the principal that made it.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Run a Mail Refinery Batch', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

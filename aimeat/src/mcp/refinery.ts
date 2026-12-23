@@ -15,6 +15,8 @@
  * @structure registerRefineryTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerRefineryTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-23 — aimeat_refinery_run counts one call against the account's AI call limit and answers
+ *     RATE_LIMITED over it, as the REST route does (security review portion 42, F-1e7a9592ea).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   v1.0.0 — 2026-09-29 — Initial (wish aimeat-refinery).
@@ -34,7 +36,8 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { CLASS_PACKS } from '../data/refinery-classes.js';
-import { startRun, getRun, runViewerOf } from '../services/refinery/runs.js';
+import { AiCompletionError } from '../services/ai/completion.js';
+import { startCountedRun, getRun, runViewerOf } from '../services/refinery/runs.js';
 import { RefineryError, type RefineryCaller } from '../services/refinery/pipeline.js';
 
 // The scopes a batch spends and the prefix rule: the one copy the REST route and the scheduler read.
@@ -82,11 +85,11 @@ export function registerRefineryTools(
         : undefined;
       // A batch of this definition that another principal started, and this agent may not see,
       // answers BATCH_BUSY with no part of that run in it (services/refinery/runs.ts).
-      let started: ReturnType<typeof startRun>;
+      let started: Awaited<ReturnType<typeof startCountedRun>>;
       try {
-        started = startRun({ storage, config }, who, p, { messageIds: ids });
+        started = await startCountedRun({ storage, config }, who, p, { messageIds: ids });
       } catch (e) {
-        if (e instanceof RefineryError) return toolError(e.code, e.message);
+        if (e instanceof RefineryError || e instanceof AiCompletionError) return toolError(e.code, e.message);
         throw e;
       }
       const { run, already } = started;

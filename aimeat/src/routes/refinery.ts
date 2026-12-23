@@ -12,6 +12,8 @@
  * @structure refineryRouter(config, storage) · refineryCallerOf(req, nodeId)
  * @usage app.use(refineryRouter(config, storage));
  * @version-history
+ *   2026-12-23 — A batch start counts one call against the account's AI call limit and answers 429
+ *     RATE_LIMITED with Retry-After over it (security review portion 42, F-1e7a9592ea).
  *   v1.0.0 — 2026-09-29 — Initial (wish aimeat-refinery).
  *   v1.0.1 — 2026-10-05 — The run scopes and the prefix rule are the one copy in
  *     services/refinery/schedule-input.ts (secaudit 2026-10, drift 1).
@@ -28,7 +30,9 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { resolveIdentity, isForeignPrincipal } from '../utils/gaii.js';
 import { isOwnerPrincipal } from '../auth/account-security.js';
 import { CLASS_PACKS } from '../data/refinery-classes.js';
-import { startRun, getRun, runViewerOf } from '../services/refinery/runs.js';
+import { retryAfterOf } from '../services/account/limits.js';
+import { AiCompletionError } from '../services/ai/completion.js';
+import { startCountedRun, getRun, runViewerOf } from '../services/refinery/runs.js';
 import { RefineryError, type RefineryCaller } from '../services/refinery/pipeline.js';
 
 import { REFINERY_RUN_SCOPES, REFINERY_PREFIX_RE as PREFIX_RE } from '../services/refinery/schedule-input.js';
@@ -59,7 +63,7 @@ export function refineryRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // ── POST /v1/refinery/runs ── start a batch; answers at once with the run, 202.
-  router.post('/v1/refinery/runs', requireAuth(), requireScope(...REFINERY_RUN_SCOPES), (req: Request, res: Response) => {
+  router.post('/v1/refinery/runs', requireAuth(), requireScope(...REFINERY_RUN_SCOPES), async (req: Request, res: Response) => {
     if (isForeignPrincipal(req.auth!)) {
       res.status(403).json(error(config.nodeId, 'LOCAL_ACCOUNT_REQUIRED', 'A refinery reads a local account\'s mailbox; a visitor from another node cannot run one here.'));
       return;
@@ -74,12 +78,16 @@ export function refineryRouter(config: AimeatConfig, storage: Storage): Router {
       : undefined;
     // A batch of this definition that another principal started, and this caller may not see,
     // answers 409 BATCH_BUSY with no part of that run in it (services/refinery/runs.ts).
-    let started: ReturnType<typeof startRun>;
+    // The start counts one call against the account's AI call limit: 429 RATE_LIMITED says when to come back.
+    let started: Awaited<ReturnType<typeof startCountedRun>>;
     try {
-      started = startRun({ storage, config }, refineryCallerOf(req, config.nodeId), prefix, { messageIds: ids });
+      started = await startCountedRun({ storage, config }, refineryCallerOf(req, config.nodeId), prefix, { messageIds: ids });
     } catch (e) {
-      if (e instanceof RefineryError) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
-      throw e;
+      if (!(e instanceof RefineryError || e instanceof AiCompletionError)) throw e;
+      const limited = retryAfterOf(e);
+      if (limited !== undefined) res.setHeader('Retry-After', String(limited));
+      res.status(e.status).json(error(config.nodeId, e.code, e.message));
+      return;
     }
     const { run, already } = started;
     res.status(already ? 200 : 202).json(success(config.nodeId, { run, already_running: already }, [

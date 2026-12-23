@@ -23,6 +23,8 @@
  * @structure Reply · RepliesOutcome · readReplies · REPLY_READERS_FOR_TEST
  * @usage const out = await readReplies({ provider, connection, credential, externalRef });
  * @version-history
+ *   2026-12-23 — htmlToText takes the tags out with stripTags (utils/html-blocks.ts), in one pass: a reply
+ *     of openers that nothing closes took quadratic time (security review portion 42, F-b495286978).
  *   v1.0.1 — 2026-10-15 — htmlToText strips tags to a fixed point and decodes entities in one pass
  *     (CodeQL js/incomplete-multi-character-sanitization, js/double-escaping).
  *   v1.0.0 — 2026-10-15 — Mastodon, Bluesky, YouTube, X, Facebook Page, Instagram, Reddit; LinkedIn
@@ -30,6 +32,7 @@
  */
 
 import { safeFetch } from '../../utils/url-validator.js';
+import { stripTags } from '../../utils/html-blocks.js';
 import { readJson } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import type { ConnectionCredential, ConnectionRecord } from '../../models/connection-schemas.js';
@@ -91,7 +94,7 @@ export function htmlToText(html: string): string {
   let before: string;
   do {
     before = text;
-    text = text.replace(/<[^>]*>/g, '');
+    text = stripTags(text, '').replaceAll('<>', '');
   } while (text !== before);
   // Entities in ONE pass: `&amp;lt;` is the text `&lt;`, and a second pass would turn it into `<`.
   return text.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_m, name: string) => ENTITIES[name]).trim();

@@ -16,6 +16,10 @@
  * @structure REFINERY_SKILL_ENTRY
  * @usage import { REFINERY_SKILL_ENTRY } from './builtin-skills.refinery.js';
  * @version-history
+ *   v1.4.0 — 2026-12-23 — "The definition": a search, a start date and kinds that take in more wait for
+ *     the person too, and so does a change by an agent that may not read the mailbox; "Running": a start
+ *     counts one AI call, and a message that can never be read is filed as unclear; "Teaching it": the
+ *     row's `sender` (security review portion 42).
  *   v1.3.0 — 2026-11-21 — A filed row carries content risk marks, and a marked row is data.
  *   v1.2.4 — 2026-10-29 — "How it works": a PDF whose text read passed the node's limit goes to the
  *     model whole and its attachment carries `text_not_read` (secaudit2026oct26 round 8c). Added,
@@ -106,8 +110,12 @@ Without the four permissions a batch spends (\`connections:read-through\`, \`ai:
 \`memory:write\`), an app or an agent still writes the definition, but a change of \`connectionId\`,
 \`provider\`, \`organismId\`, \`workspaceId\`, \`spaces\` or \`keepText\` waits for the person: the write
 answers 202 with \`publish_request\`, the rest is saved, and the refinery keeps the mailbox and the
-workspace it had until the person allows it with one press. Tell them what you asked and give them
-the request's address.
+workspace it had until the person allows it with one press. The same goes for a change that takes in
+more mail or keeps more of it: another \`query\` or none, an earlier \`since\`, or a kind in \`classes\`
+that was not there in the same words. A word added to the search, a later start date and a kind taken
+out are saved at once. An agent that holds the four permissions is asked about in the same way when
+the definition names a mailbox of the person's that it may not read (\`connections:read-as-owner\`).
+Tell them what you asked and give them the request's address.
 
 Start from the packs: \`aimeat_refinery_classes\` says what each kind is, whether it is processed, and
 which fields it reads. A newsletter and a personal letter are filed, not processed.
@@ -145,8 +153,9 @@ aimeat-content-classes, content risk marks).
 2. \`aimeat_refinery_status { run_id }\` until \`status\` is \`done\` or \`failed\`: \`counts\` per queue and
    the rows filed.
 3. Tell the person what was filed, then ask before running more: **every message costs their decision
-   and model allowance**. The model calls inside a batch do not count toward the account's limit of AI
-   calls a minute.
+   and model allowance**. Starting a batch counts as one AI call toward
+   the account's limit of AI calls a minute, and the model calls inside it do not count; over the
+   limit the start answers \`RATE_LIMITED\` and says when to come back. A schedule's batches do not count.
 
 The next batch starts where the last stopped (\`<prefix>.cursor\`); \`<prefix>.runs\` keeps the last fifty.
 \`message_ids\` runs exactly those messages again, for example after a rule was added. **A message
@@ -157,7 +166,8 @@ definition at a time: a second start answers with the one running, and a second 
 same page of mail at the same moment (a schedule beside a manual run) stops with \`BATCH_BUSY\` before
 it reads any message. **A batch where every message
 fails files nothing and leaves the cursor where it was**: fix what the error names (usually a missing
-key or a reconnect), then run again.
+key or a reconnect), then run again. A message that can never be read (too large, or gone from the
+mailbox) is filed as unclear with its \`error\`, and the batch goes on past it.
 
 ## On a schedule
 
@@ -183,6 +193,9 @@ run: make it again from the app.
 
 When the person moves a message to another kind, add a rule to the definition's \`rules\`
 (\`{ match: "domain", value: "energia.fi", klass: "invoice" }\`) and rerun that message with
-\`message_ids\`. A rule answers before the model is asked, and costs nothing.
+\`message_ids\`. A rule answers before the model is asked, and costs nothing. Take the address or the
+domain from the row's \`sender\`, not from \`from\`: the name in \`from\` is the sender's own text and can
+hold another address. An empty \`sender\` means the header names no one address; teach that message by
+\`message\`.
 `,
 };

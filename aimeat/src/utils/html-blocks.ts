@@ -20,6 +20,7 @@
  *   - scriptBlockById(html, id, { json? }) — the body of an app's declaration block
  *   - withoutComments(text) — HTML with its `<!-- … -->` comments blanked
  *   - replaceElements(html, names, fn) — each `<name …>body</name>` replaced, left to right
+ *   - withoutElement(html, name) — each closed element of one name replaced by a space, however its closing tag is written
  *   - stripTags(text, by) — every tag replaced by `by`
  *   - withoutBlockComments(code) — JavaScript with its `/* … *\/` comments blanked
  * @usage
@@ -27,6 +28,8 @@
  *   const css = elementBodies(html, 'style').join('\n');
  *   const js = elementBodies(html, 'script', attrs => !/\bsrc\s*=/i.test(attrs)).join('\n');
  * @version-history
+ *   v1.4.0 — 2026-12-23 — withoutElement, for the welcome mat's check of a pasted page; stripTags is now
+ *     also the refinery's and the replies reader's (security review portion 42, F-b495286978).
  *   v1.3.0 — 2026-12-17 — replaceElements and stripTags, for services/markdown-negotiation.ts
  *     htmlToMarkdown, which converts an app's whole page for an agent and whose patterns were
  *     quadratic on a page of unclosed tags (security review portion 24, check:page-scan-patterns).
@@ -210,6 +213,28 @@ export function replaceElements(
         out += html.slice(at, i) + replaced;
         at = close + name.length + 3;
         i = at - 1;
+    }
+    return out + html.slice(at);
+}
+
+/**
+ * Each `<name …>…</name …>` replaced by one space, as `/<name\b[\s\S]*?<\/name\b[^>]*>/gi` replaces it,
+ * in one pass. The closing tag may carry spaces or attributes before its `>`, as a browser accepts it;
+ * replaceElements asks for the plain `</name>`. An element with no closing tag stays as it is.
+ */
+export function withoutElement(html: string, name: 'script' | 'style'): string {
+    const opener = name === 'script' ? /<script\b/gi : /<style\b/gi;
+    const closer = name === 'script' ? /<\/script\b/gi : /<\/style\b/gi;
+    let out = '';
+    let at = 0;
+    while (opener.exec(html)) {
+        closer.lastIndex = opener.lastIndex;
+        const end = closer.exec(html) ? html.indexOf('>', closer.lastIndex) : -1;
+        // Nothing closes this element, so nothing closes a later one either.
+        if (end === -1) break;
+        out += html.slice(at, opener.lastIndex - name.length - 1) + ' ';
+        at = end + 1;
+        opener.lastIndex = at;
     }
     return out + html.slice(at);
 }
