@@ -7,6 +7,8 @@
  * @structure isJsonObject · isEmptyOrHttpUrl · oneOf · refusedFrom · relayClaimSetting · isBoolean ·
  *   REMOVAL_SWITCHES · readSwitch · numericRangeOf · withinStatedRange · acceptsWrite · rangeKindOf · listFromText · isStringList · asList · isContactList
  * @version-history
+ *   v1.8.0 — 2026-12-23 — acceptsWrite() asks the row's writeRefusalFor (security review portion 49,
+ *     F-2c8241e70d).
  *   v1.5.1 — 2026-12-23 — REMOVAL_SWITCHES has no aiLegacySettingsRoutes; its setting is gone (security review portion 31, D2).
  *   v1.7.0 — 2026-12-23 — readSwitch(): the clear spellings of an on or off setting, one reading for every
  *     source that gives it as text (security review portion 45, F-ee597c8be2).
@@ -145,9 +147,9 @@ export function withinStatedRange(field: { type: string; range?: string }, value
  * `aimeat config import` (security review portion 45, coherence C4). The start asks `validate` alone.
  */
 export function acceptsWrite(
-  field: { dotPath: string; type: string; range?: string; validate: (v: unknown) => boolean }, value: unknown,
+  field: { dotPath: string; type: string; range?: string; validate: (v: unknown) => boolean; writeRefusalFor?: (v: unknown) => string | null }, value: unknown,
 ): boolean {
-  return field.validate(value) && (!RANGE_ENFORCED.has(field.dotPath) || withinStatedRange(field, value));
+  return field.validate(value) && !field.writeRefusalFor?.(value) && (!RANGE_ENFORCED.has(field.dotPath) || withinStatedRange(field, value));
 }
 
 /**

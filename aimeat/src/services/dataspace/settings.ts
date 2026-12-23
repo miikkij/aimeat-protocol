@@ -12,11 +12,13 @@
  *   address is a loopback address AND the node is a test node (AIMEAT_TEST_MODE, AIMEAT_DEV_MODE, the
  *   sandbox's dev mode, or NODE_ENV=test). A public node that sets it is told so in the admin status and
  *   acts as if it were off.
- * @structure nodeParticipantId · nodeDidWeb · authMethods · trustedIssuers · staticParticipantFor ·
+ * @structure nodeParticipantId · nodeDidWeb · authMethods · trustedIssuers · trustsNoReadableIssuer · staticParticipantFor ·
  *   callbackOrigins · maxProcessesPerParticipant · processRoomRefusal · tckModeVerdict · tckModeOn ·
  *   PackageDspSettings · OwnerDspSettings · readOwnerSettings · writeOwnerSettings · autoAgreeFor
  * @usage if (tckModeOn(config)) …;  const did = nodeParticipantId(config);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — trustsNoReadableIssuer: a list with no readable issuer is not an empty list
+ *     (security review portion 49, F-2c8241e70d).
  *   v1.1.1 — 2026-11-03 — Both refusals say why the limit exists, and PARTICIPANT_BUSY names the Config
  *     label the operator raises (secaudit2026nov02d round 13b).
  *   v1.1.0 — 2026-11-02 — maxProcessesPerParticipant and processRoomRefusal: one participant's share of an
@@ -26,7 +28,7 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { DEFAULT_MAX_PROCESSES_PER_PARTICIPANT, parseDataspaceAuth, type DataspaceAuthMethod } from '../../config/dataspace.js';
+import { DEFAULT_MAX_PROCESSES_PER_PARTICIPANT, parseDataspaceAuth, parseTrustedIssuers, type DataspaceAuthMethod } from '../../config/dataspace.js';
 import { isLoopbackBaseUrl } from '../../utils/test-money-guard.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { MAX_LIVE_PROCESSES, SETTINGS_KEY } from './contract.js';
@@ -55,21 +57,16 @@ export function authMethods(config: Cfg): DataspaceAuthMethod[] {
 
 /**
  * The trusted issuers of each data space: `ds=did1,did2;ds2=did3`, or a bare list for one data space
- * named `default`. Empty map: no credential is asked for.
+ * named `default`. An empty map with an empty setting: no credential is asked for. An empty map with a
+ * setting that is not empty: nobody is admitted (trustsNoReadableIssuer).
  */
 export function trustedIssuers(config: Cfg): Map<string, string[]> {
-    const out = new Map<string, string[]>();
-    const raw = (config.dataspaceTrustedIssuers ?? '').trim();
-    if (!raw) return out;
-    for (const part of raw.split(';').map(s => s.trim()).filter(Boolean)) {
-        const eq = part.indexOf('=');
-        // A data space name holds no colon; a DID always does, so `did:web:x` alone is a bare list.
-        const named = eq > 0 && !part.slice(0, eq).includes(':');
-        const name = named ? part.slice(0, eq).trim() : 'default';
-        const list = (named ? part.slice(eq + 1) : part).split(',').map(s => s.trim()).filter(s => s.startsWith('did:'));
-        if (list.length) out.set(name, [...(out.get(name) ?? []), ...list]);
-    }
-    return out;
+    return parseTrustedIssuers(config.dataspaceTrustedIssuers).trusted;
+}
+
+/** The operator named issuers and none of them can be read, so no credential can be checked. */
+export function trustsNoReadableIssuer(config: Cfg): boolean {
+    return (config.dataspaceTrustedIssuers ?? '').trim() !== '' && trustedIssuers(config).size === 0;
 }
 
 const digest = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();

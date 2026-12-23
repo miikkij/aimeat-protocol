@@ -10,9 +10,11 @@
  *   critical (services/security-overview.ts). A loopback node, which is what the E2E runner and
  *   `pnpm sandbox` start, gets no warning. Before this, five of these had no warning anywhere and dev
  *   mode had one start-log line (QA audit D8-01).
- * @structure TestSwitch · testSwitchesOnPublicNode(config)
+ * @structure TestSwitch · isX402TestNetwork(network) · x402TestNetworkOnPublicNode(config) · testSwitchesOnPublicNode(config)
  * @usage for (const s of testSwitchesOnPublicNode(config)) logger.warn(s.message);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — x402TestNetworkOnPublicNode: x402 payments on a test network (security review
+ *     portion 49, F-fec50be677).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D8-01).
  *   v1.1.0 — 2026-12-01 — AIMEAT_APP_DOMAINS_DNS_FAKE (services/app-domains/dns.ts).
  *   v1.2.0 — 2026-12-05 — The AIMEAT_CONNECT_FAKE_BASE_URL sentence says the calendar connections are
@@ -37,6 +39,21 @@ export interface TestSwitchConfig {
 }
 
 const TURN_OFF = 'To turn it off, remove the variable from this node\'s environment and restart the node.';
+
+/** A network whose tokens have no value: Base Sepolia, the default of AIMEAT_X402_NETWORK, or another test network. */
+export function isX402TestNetwork(network: string | undefined): boolean {
+  return /sepolia|testnet/i.test(network ?? '');
+}
+
+/**
+ * The sentence for a public node that takes x402 payments on a test network; null otherwise. Not one of
+ * the test switches below: the test network is the default, so nobody switched anything on, and the
+ * payments keep working. A loopback node, which every test runner starts, gets no warning.
+ */
+export function x402TestNetworkOnPublicNode(config: Pick<TestSwitchConfig, 'baseUrl' | 'x402Enabled'> & { x402Network?: string }): string | null {
+  if (isLoopbackBaseUrl(config.baseUrl) || !config.x402Enabled || !isX402TestNetwork(config.x402Network)) return null;
+  return `AIMEAT_X402_NETWORK is ${config.x402Network} on a public node with x402 payments on: this is a test network, so a buyer pays a USD or EUR price with test tokens that have no value. For real payments, set AIMEAT_X402_NETWORK=base in this node's environment and restart the node, or turn commerce.x402_enabled off.`;
+}
 
 /** Every test-only setting in force on a node whose public URL is not a loopback address; empty otherwise. */
 export function testSwitchesOnPublicNode(config: TestSwitchConfig): TestSwitch[] {

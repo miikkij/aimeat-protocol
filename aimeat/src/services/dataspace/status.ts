@@ -11,10 +11,12 @@
  * @structure dataspaceStatus · TCK_RESULT_KEY · recordTckResult · TckResult
  * @usage res.json(success(nodeId, await dataspaceStatus({ storage, config })));
  * @version-history
+ *   v1.1.0 — 2026-12-23 — trusted_issuers_problem (security review portion 49, F-2c8241e70d).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { trustedIssuersProblem } from '../../config/dataspace.js';
 import { DSP_PATH, DSP_VERSION } from './contract.js';
 import { authMethods, callbackOrigins, nodeParticipantId, tckModeVerdict, trustedIssuers } from './settings.js';
 import { tckOwnerGhii } from './tck.js';
@@ -61,6 +63,8 @@ export async function dataspaceStatus(deps: { storage: Storage; config: AimeatCo
         did_document: `${base}/.well-known/did.json`,
         auth: authMethods(config),
         trusted_issuers: [...trustedIssuers(config)].map(([dataspace, issuers]) => ({ dataspace, issuers })),
+        // What is wrong with the list, and whether it keeps every participant out; null when it is read whole or empty.
+        trusted_issuers_problem: trustedIssuersProblem(config.dataspaceTrustedIssuers),
         static_participants: tokens.map(t => t.slice(0, t.indexOf('=')).trim()),
         callback_origins: callbackOrigins(config),
         tck_mode: { set: config.dataspaceTckMode === true, in_force: tck.on, ...(tck.refused ? { refused: tck.refused } : {}) },

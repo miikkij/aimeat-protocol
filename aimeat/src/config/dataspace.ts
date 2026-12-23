@@ -11,9 +11,11 @@
  *   The values are read raw here and parsed where they are used (services/dataspace/settings.ts), so a
  *   save on the Config page takes effect on the next request without a restart.
  * @structure DataspaceConfig · DATASPACE_AUTH_METHODS · DataspaceAuthMethod · DEFAULT_MAX_PROCESSES_PER_PARTICIPANT ·
- *   dataspaceDefaults · parseDataspaceAuth
+ *   dataspaceDefaults · parseTrustedIssuers · trustedIssuersProblem · parseDataspaceAuth
  * @usage import { dataspaceDefaults } from './dataspace.js';   // spread by dataAccessDefaults()
  * @version-history
+ *   v1.2.0 — 2026-12-23 — parseTrustedIssuers (from services/dataspace/settings.ts) also answers the
+ *     entries it cannot read, and trustedIssuersProblem says it (security review portion 49, F-2c8241e70d).
  *   v1.1.0 — 2026-11-02 — dataspaceMaxProcessesPerParticipant (AIMEAT_DATASPACE_MAX_PROCESSES_PER_PARTICIPANT,
  *     100, 0 no limit of its own): one participant's share of an owner's process room (secaudit2026nov02d
  *     round 13).
@@ -33,7 +35,8 @@ export interface DataspaceConfig {
     /**
      * AIMEAT_DATASPACE_TRUSTED_ISSUERS: the credential issuers each data space trusts.
      * `<dataspace>=<issuer DID>,<issuer DID>;<dataspace>=…`, or a bare DID list for one data space.
-     * Empty: a participant that proves its DID is enough, and no credential is asked for.
+     * Empty: a participant that proves its DID is enough, and no credential is asked for. Not empty and
+     * with no issuer that can be read: nobody is admitted (trustedIssuersProblem).
      */
     dataspaceTrustedIssuers: string;
     /** AIMEAT_DATASPACE_STATIC_TOKENS (secret): `<participant id>=<token>;…`, for a test lab and the TCK. */
@@ -73,6 +76,44 @@ export function dataspaceDefaults(): DataspaceConfig {
         dataspaceTckMode: process.env.AIMEAT_DATASPACE_TCK_MODE === 'true',
         dataspaceMaxProcessesPerParticipant: countOr(process.env.AIMEAT_DATASPACE_MAX_PROCESSES_PER_PARTICIPANT, DEFAULT_MAX_PROCESSES_PER_PARTICIPANT),
     };
+}
+
+/**
+ * The trusted issuers of each data space (`ds=did1,did2;ds2=did3`, or a bare list for one data space
+ * named `default`), and the entries that name no issuer: anything that does not begin with `did:`, and
+ * a data space with nothing after its `=`.
+ */
+export function parseTrustedIssuers(value: unknown): { trusted: Map<string, string[]>; unreadable: string[] } {
+    const trusted = new Map<string, string[]>();
+    const unreadable: string[] = [];
+    const raw = typeof value === 'string' ? value.trim() : '';
+    for (const part of raw.split(';').map(s => s.trim()).filter(Boolean)) {
+        const eq = part.indexOf('=');
+        // A data space name holds no colon; a DID always does, so `did:web:x` alone is a bare list.
+        const named = eq > 0 && !part.slice(0, eq).includes(':');
+        const name = named ? part.slice(0, eq).trim() : 'default';
+        const entries = (named ? part.slice(eq + 1) : part).split(',').map(s => s.trim()).filter(Boolean);
+        const list = entries.filter(s => s.startsWith('did:'));
+        if (!entries.length) unreadable.push(part);
+        unreadable.push(...entries.filter(s => !s.startsWith('did:')));
+        if (list.length) trusted.set(name, [...(trusted.get(name) ?? []), ...list]);
+    }
+    return { trusted, unreadable };
+}
+
+/**
+ * What is wrong with a trusted-issuer value, for the operator; null when every entry was read or the
+ * value is empty. An empty value asks for no credential. A value with no readable issuer admits nobody
+ * (services/dataspace/verifier.ts): the operator asked for a credential, so it is not taken as empty.
+ */
+export function trustedIssuersProblem(value: unknown): string | null {
+    const raw = typeof value === 'string' ? value.trim() : '';
+    if (!raw) return null;
+    const { trusted, unreadable } = parseTrustedIssuers(raw);
+    if (trusted.size && !unreadable.length) return null;
+    const named = unreadable.length ? `These entries are not issuers: ${unreadable.slice(0, 5).join(', ').slice(0, 300)}.` : 'It names no issuer.';
+    return `${named} An issuer is its DID, which begins with did: in small letters, as in <data space>=did:web:issuer.example.`
+        + (trusted.size ? ' The other issuers are in use.' : ' While the list holds no issuer that can be read, no participant with a signed token is admitted. To ask for no credential, leave the list empty.');
 }
 
 /** The verifiers a value names, in order; an unknown name is dropped, and none at all is `dcp`. */

@@ -9,6 +9,8 @@
  * @structure TightenOnly · ConfigFieldShape<K>
  * @usage import type { ConfigFieldDef } from './schema.js';
  * @version-history
+ *   2026-12-23 — `writeRefusalFor`: a reason only a write is refused with; a stored value still loads at
+ *     the start (security review portion 49, F-2c8241e70d).
  *   2026-12-22 — `keepValid` and `defaultMeans`: the start keeps the valid part of a list that limits
  *     something, and says what its default means (security review portion 31, F-03a779accd).
  *   2026-11-26 — `jsonList`: a list of JSON objects, which the Config tab edits as JSON.
@@ -79,6 +81,12 @@ export interface ConfigFieldShape<K extends string> {
   keepValid?: (raw: string) => string | null;
   /** What the default means in practice, said beside it when the start falls back to it. */
   defaultMeans?: string;
+  /**
+   * Why a value that passes `validate` is not WRITTEN on a running node (acceptsWrite), or null. The
+   * start does not ask it: a stored value it would refuse goes on to the code that reads the setting,
+   * which decides safely, where a value skipped at the start would leave the setting at its default.
+   */
+  writeRefusalFor?: (v: unknown) => string | null;
   /**
    * The value is a list of JSON objects (entries), not of words: the admin view marks the row
    * `json: true`, and the Config tab edits it as JSON rather than one item per line.

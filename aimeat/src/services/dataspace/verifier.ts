@@ -21,11 +21,13 @@
  * @structure Participant · ParticipantVerdict · verifyDspRequest · verifySelfIssuedToken · forgetSeenTokens
  * @usage const v = await verifyDspRequest(config, req.headers.authorization); if (!v.ok) refuse(v);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A trusted-issuer list with no readable issuer admits nobody and says why
+ *     (security review portion 49, F-2c8241e70d).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.5).
  */
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { AimeatConfig } from '../../config.js';
-import { authMethods, callbackOrigins, nodeParticipantId, staticParticipantFor, trustedIssuers } from './settings.js';
+import { authMethods, callbackOrigins, nodeParticipantId, staticParticipantFor, trustedIssuers, trustsNoReadableIssuer } from './settings.js';
 import { resolveDid, pickKey, type FetchJson } from './did-resolve.js';
 import { checkMembership } from './presentation.js';
 
@@ -88,6 +90,8 @@ export async function verifySelfIssuedToken(config: Cfg, token: string, deps: { 
     }
     if (!remember(`${sub}|${claims.jti}`, claims.exp)) return { ok: false, reason: 'This token was used before (jti).' };
 
+    // An unreadable list is not an empty one: the operator asked for a credential, and none can be checked.
+    if (trustsNoReadableIssuer(config)) return { ok: false, reason: 'This server asks for a membership credential, and its list of trusted issuers (AIMEAT_DATASPACE_TRUSTED_ISSUERS) holds no issuer it can read, so it admits no participant. Ask its operator to correct the list.' };
     const issuers = trustedIssuers(config);
     if (!issuers.size) return { ok: true, participant: { id: sub, method: 'dcp' } };
     const accessToken = typeof claims.token === 'string' ? claims.token : '';

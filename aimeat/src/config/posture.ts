@@ -14,6 +14,8 @@
  *   import { securityPostureWarnings } from './posture.js';
  *   for (const w of securityPostureWarnings(config)) logger.warn(w);
  * @version-history
+ *   2026-12-23 — Names x402 payments on a test network of a public node, and a trusted-issuer list that is
+ *     not read whole (security review portion 49, F-fec50be677 and F-2c8241e70d).
  *   2026-11-05 — No data key warning while AIMEAT_ENCRYPTION_KEY_1 holds the secrets after the first key
  *     was removed (codebase analysis 2026-11-03, decision 4a of 2026-11-05).
  *   2026-10-16 — POWERFUL_AGENT_SCOPES drops memory:delete and names memory:purge and agent:delete:
@@ -41,7 +43,8 @@
  */
 import type { AimeatConfig } from '../config-types.js';
 import { testMoneyHandlerOnPublicNode } from '../utils/test-money-guard.js';
-import { testSwitchesOnPublicNode } from '../utils/test-switches.js';
+import { testSwitchesOnPublicNode, x402TestNetworkOnPublicNode } from '../utils/test-switches.js';
+import { trustedIssuersProblem } from './dataspace.js';
 import { PROVENANCE_SWITCH_LOCAL_ONLY_IN } from './ai-label.js';
 
 /**
@@ -71,6 +74,11 @@ export function securityPostureWarnings(config: AimeatConfig): string[] {
   }
   // The other test-only settings, the same way and for the same reason (utils/test-switches.ts; QA audit D8-01).
   for (const s of testSwitchesOnPublicNode(config)) w.push(s.message);
+  const testNetwork = x402TestNetworkOnPublicNode(config);
+  if (testNetwork) w.push(testNetwork);
+  // A data space list the node cannot read in full: it admits fewer participants than the operator meant.
+  const issuers = config.dataspaceEnabled ? trustedIssuersProblem(config.dataspaceTrustedIssuers) : null;
+  if (issuers) w.push(`AIMEAT_DATASPACE_TRUSTED_ISSUERS: ${issuers}`);
   if (config.securityProfile !== 'public') return w;
   if (config.anonymousMode) w.push('AIMEAT_ANONYMOUS=true — anyone can act as the shared anonymous identity.');
   if (config.allowPrivateEgress) w.push('AIMEAT_ALLOW_PRIVATE_EGRESS=true — server-side fetches can reach loopback/internal services (SSRF).');
