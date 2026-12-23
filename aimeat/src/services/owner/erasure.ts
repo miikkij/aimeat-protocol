@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-23 — The step chat_tool_copy names in the log that goose keeps its own copy of the account's
+ *     conversations (security review portion 42).
  *   2026-12-23 — The step scheduled_jobs removes the held instruction of each schedule, which the node keeps
  *     under its own namespace (schedule/instruction-hold.ts; security review portion 40, C7).
  *   2026-12-22 — The step capabilities takes the rows the person's agents made as well, and the step
@@ -335,6 +337,7 @@ import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../work
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
 import { dropInstructionHold } from '../schedule/instruction-hold.js';
+import { accountChatToolCopy } from '../chat/threads.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
@@ -440,6 +443,8 @@ export async function eraseOwner(
       const n = await dropHeldContentOfOwner({ storage, config: { nodeId } }, ghii);
       return n > 0 ? `publish_pending_updates:${n}` : null;
     }, deletionLog, storage, failed);
+    // goose keeps its own copy of the conversations, out of the node's reach (services/chat/threads.ts).
+    await step('chat_tool_copy', () => accountChatToolCopy(storage, ghii), deletionLog, storage, failed);
     await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage, failed);
     // Shared matters, before the next step deletes the records that name them: what the person started
     // goes, and in one another person started their words and name are taken out.

@@ -12,6 +12,7 @@
  *   - GET/other routes: list and touch chat instances for the caller
  *
  * @version-history
+ *   v1.3.2 — 2026-12-23 — The change event of a deleted row names its account, so only that account's sessions are told (security review portion 42, F-dd36ce8ad1).
  *   v1.3.1 — 2026-11-14 — GET /v1/chat-instances/:id reads through chatInstanceFor (services/chat/chat-instance-read.ts), which the MCP tool and resource now ask too (structure programme 2026-11, unit 2b, B11).
  *   v1.3.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): agent:write on PUT /v1/chat-instances/:id, DELETE /v1/chat-instances/:id. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.2.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
@@ -170,7 +171,7 @@ export function chatInstancesRouter(config: AimeatConfig, storage: Storage): Rou
 
     await storage.deleteChatInstance(id);
     res.json(success(config.nodeId, { deleted: true, id }));
-    emitChange('chat');
+    emitChange('chat', record.ghii);
   });
 
   return router;

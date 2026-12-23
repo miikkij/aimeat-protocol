@@ -11,6 +11,7 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-23 — DELETE /v1/owners/:name says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-23 — The operator half of DELETE /v1/owners/:name calls eraseOwnerByOperator, the erase of
  *     the admin route and the MCP tool: the operator's request no longer counts as the person's
  *     confirmation about legal records (security review portion 45, coherence C1).
@@ -87,6 +88,7 @@ import { registrationLimit } from './owners/registration-limit.js';
 import { emitChange } from '../services/event-bus.js';
 import { eraseOwner } from '../services/owner/erasure.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
+import { erasedChatNote } from '../services/chat/threads.js';
 import { logger } from '../utils/logger.js';
 import { registerOwnerExportRoute } from './owners/export.js';
 import { registerOwnerExportJobRoutes } from './owners/exports.js';

@@ -24,6 +24,8 @@
  *   const recs = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer);
  *   const file = await readAiFile({ storage, config }, reader, ownerGhii, key, { capability: 'text' });
  * @version-history
+ *   v1.6.0 -- 2026-12-23 -- readAiFile takes `firstBytes`: a caller that quotes only the start of a text file
+ *     loads only that (security review portion 42, F-959638f7da).
  *   v1.5.0 -- 2026-12-22 -- A viewer that lacks storage:read (an app grant) is refused the file it names, unless
  *     the same app made it (security review portion 33, F-c06a8d99f2).
  *   v1.4.0 -- 2026-11-21 -- readAiRecords sends each value through the reader's protect(): a regulated
@@ -121,6 +123,14 @@ export function aiFileDeps(source: AiFileSource): { storage: Storage; config?: A
   return 'getStorageFile' in source ? { storage: source } : source;
 }
 
+/** The record of a file with its first `bytes` bytes as its data, or null when it is not there. */
+async function startOfFile(storage: Storage, ownerGaii: string, key: string, bytes: number): Promise<StorageFileRecord | null> {
+  const meta = await storage.getStorageFileMeta(ownerGaii, key);
+  if (!meta || meta.size <= bytes) return meta && storage.getStorageFile(ownerGaii, key);
+  const data = await storage.readStorageFileRange(ownerGaii, key, 0, bytes);
+  return data && { ...meta, data };
+}
+
 /**
  * A file a model will read, from `ownerGaii`'s own storage. Null when it is not there, or when this
  * reader may not see it: its own label, and for a data package version's file the labels the version
@@ -132,11 +142,14 @@ export async function readAiFile(
   reader: ContentReader,
   ownerGaii: string,
   storageKey: string,
-  use: { capability: string },
+  /** `firstBytes`: only the start of the file is loaded; `size` still says how large the file is. */
+  use: { capability: string; firstBytes?: number },
   fence?: { config: AimeatConfig; viewer?: AiReadViewer },
 ): Promise<StorageFileRecord | null> {
   const { storage, config } = aiFileDeps(source);
-  const file = await storage.getStorageFile(ownerGaii, storageKey);
+  const file = use.firstBytes === undefined
+    ? await storage.getStorageFile(ownerGaii, storageKey)
+    : await startOfFile(storage, ownerGaii, storageKey, use.firstBytes);
   // The permission the storage route asks (services/ai/use-reach.ts), whether or not the file is there.
   const missing = await fileWordError(storage, fence?.viewer, storageKey, file);
   if (missing) throw missing;

@@ -32,6 +32,12 @@
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   v1.22.0 -- 2026-12-23 -- Security review portion 42. Only a program that does not start marks the chat out
+ *     of use; a full pool answers CHAT_BUSY and another fault CHAT_NOT_STARTED, to that person alone
+ *     (F-d8f3ff89d5). The attachments are read when nothing refuses the turn (F-959638f7da), and the prompt
+ *     says that they are the person's material (F-72c0139285). A turn whose conversation is deleted, or
+ *     that is stopped before the agent is asked, ends there with its session token, and a goose that
+ *     does not obey Stop is left behind after 15 s (F-9a53dc25c2).
  *   v1.21.1 -- 2026-11-08 -- The attachments are read with { storage, config }, as every AI input file is (services/ai/inputs.ts; secaudit2026nov08b round 15b).
  *   v1.21.0 -- 2026-11-07 -- A chat agent that does not start answers CHAT_AGENT_DOWN in the person's language and marks the agent down (chat/agent-health.ts); one whose process ends mid-turn answers CHAT_AGENT_STOPPED, and the next turn starts a fresh one; "goose exited (…)" stays in the log (Jouni, 2026-11-07).
  *   v1.20.0 -- 2026-11-07 -- chatPayer() moved into services/chat/chat-status.ts chatAiStatus(), which asks the same plan once for the payer, the model and the refusal.
@@ -110,12 +116,13 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { GooseAcpClient, McpServerNotLoadedError, aimeatMcpServer, type PromptImage, type SessionUpdate } from '../goose/acp.js';
 import {
-    TURN_LIMITS, TurnWatch, stepForTool, turnNote, clockLine, wrapUpPrompt, withTicks, progressText, stoppedText, noAnswerText, appReadyText, publishedAppUrl,
+    FILES_NOTE, TURN_LIMITS, TurnWatch, stepForTool, turnNote, clockLine, wrapUpPrompt, withTicks, progressText, stoppedText, noAnswerText, appReadyText, publishedAppUrl,
     type GuardReason, type NodeUpdate, type ProgressStep,
 } from './turn-guard.js';
 import { DEFAULT_LOCALE, createT, type Locale } from '../../i18n.js';
 import { CHAT_AGENT_NAME, ensureChatAgent, mintChatAgentToken } from './agent.js';
-import { AgentPool, type AgentLease, type PoolStart } from './agent-pool.js';
+import { AgentPool, AgentPoolFullError, type AgentLease, type PoolStart } from './agent-pool.js';
+import { NameNotReadyError } from '../agents/free-name.js';
 import { chatUsesSharedKey } from '../goose/env.js';
 import { ensureChatGooseConfig } from '../goose/chat-config.js';
 import { prepareAiCall } from '../ai/completion.js';
@@ -187,6 +194,35 @@ export function chatEnabled(config: AimeatConfig): boolean {
     return !!(config.gooseBin || '').trim();
 }
 
+/** The chat agent program itself did not start: the one failure that is every person's. */
+class ChatAgentStartError extends Error {}
+
+/** Start one agent process. Only a failure here says that the program does not start on this node. */
+async function startProcess(config: AimeatConfig, personal?: { token: string }): Promise<GooseAcpClient> {
+    try {
+        return await GooseAcpClient.start(config, personal);
+    } catch (err) {
+        throw new ChatAgentStartError((err as Error).message, { cause: err });
+    }
+}
+
+/**
+ * What a person reads when their turn got no agent process. A program that does not start marks the
+ * chat out of use for everyone, which is true for everyone. A full pool and a fault of one account say
+ * nothing about the program: until 2026-12-23 they marked it too, so one account could keep every
+ * other one out of the chat (security review portion 42, F-d8f3ff89d5).
+ */
+function startRefusal(config: AimeatConfig, err: unknown, locale: Locale): ChatRefusedUpdate {
+    const words = createT(locale);
+    if (err instanceof ChatAgentStartError) {
+        noteChatAgentDown(config, err.message);
+        return { kind: 'error', code: 'CHAT_AGENT_DOWN', message: words('chatTurn.agentDown') };
+    }
+    if (err instanceof AgentPoolFullError) return { kind: 'error', code: 'CHAT_BUSY', message: words('chatTurn.busy') };
+    if (err instanceof NameNotReadyError) return { kind: 'error', code: err.code, message: err.message };
+    return { kind: 'error', code: 'CHAT_NOT_STARTED', message: words('chatTurn.notStarted') };
+}
+
 /**
  * The process that runs this person's turn, held for the length of the turn.
  *
@@ -200,7 +236,7 @@ async function agentFor(deps: ChatDeps, ownerName: string): Promise<AgentLease<G
         // The operator changed the route while per-person processes ran: they go once idle.
         pool.retireAllExcept((key) => key === SHARED_KEY);
         return pool.acquire(SHARED_KEY, async () => {
-            const client = await GooseAcpClient.start(config);
+            const client = await startProcess(config);
             return { client, onClose: () => endClientTokens(storage, client) };
         }, { evictIdle: false });
     }
@@ -226,7 +262,7 @@ async function startPersonalAgent(
         });
     };
     try {
-        const client = await GooseAcpClient.start(config, { token });
+        const client = await startProcess(config, { token });
         // The process takes its model-call token and its sessions' MCP tokens with it.
         return { client, expiresAt: Date.parse(expiresAt), onClose: () => { revoke(); endClientTokens(storage, client); } };
     } catch (err) {
@@ -342,6 +378,12 @@ export async function chatRefusal(deps: ChatDeps, gaii: string, locale: Locale):
     }
 }
 
+/** The conversation was deleted while its turn was starting. */
+class ConversationGoneError extends Error {}
+
+/** How a turn that was stopped before the agent was asked ends: as goose ends a cancelled one. */
+const CANCELLED: SessionUpdate = { kind: 'done', stopReason: 'cancelled' };
+
 /**
  * Get, or create, the goose session this conversation runs on.
  *
@@ -353,7 +395,8 @@ async function sessionFor(
 ): Promise<string> {
     const { storage, config } = deps;
     const thread = await readThread(storage, gaii, threadId);
-    const existing = unstamp(thread?.gooseSessionId, lease.generation);
+    if (!thread) throw new ConversationGoneError();
+    const existing = unstamp(thread.gooseSessionId, lease.generation);
     let openers = sessionOpeners.get(lease.client);
     if (existing && openers?.get(existing) === openerOf(gaii, threadId)) return existing;
     if (existing) logger.warn(`[chat] thread ${threadId} of ${gaii} named a session this node did not open for it; opening a new one`);
@@ -378,11 +421,20 @@ async function sessionFor(
         throw err;
     }
     if (!openers) { openers = new Map(); sessionOpeners.set(lease.client, openers); }
-    openers.set(sessionId, openerOf(gaii, threadId));
-    // This session replaces the conversation's earlier one, whose token nothing uses any more.
-    await endSessionToken(storage, openerOf(gaii, threadId));
-    sessionTokens.set(openerOf(gaii, threadId), { row, client: lease.client });
-    await setGooseSession(storage, gaii, threadId, stamp(lease.generation, sessionId));
+    const opener = openerOf(gaii, threadId);
+    openers.set(sessionId, opener);
+    // This session replaces the conversation's earlier one, whose token nothing uses any more. The new
+    // token is registered before anything is awaited, so a delete that lands now finds it and ends it.
+    const earlier = endSessionToken(storage, opener);
+    sessionTokens.set(opener, { row, client: lease.client });
+    await earlier;
+    // The conversation was deleted while the session opened: the delete read no token, so the token
+    // ends here and the turn stops (security review portion 42, F-9a53dc25c2).
+    if (!await setGooseSession(storage, gaii, threadId, stamp(lease.generation, sessionId))) {
+        openers.delete(sessionId);
+        await endSessionToken(storage, opener);
+        throw new ConversationGoneError();
+    }
     logger.info(`[chat] ${identity.gaii} -> goose session ${sessionId} for thread ${threadId}`);
     return sessionId;
 }
@@ -410,35 +462,16 @@ export async function* runChatTurn(
     const gaii = await resolveGhii(storage, ownerName, config);
     const now = new Date().toISOString();
 
-    // What the person attached, read from THEIR OWN namespace by key. The browser uploaded through
-    // the ordinary presigned path, so these are their files under their quota, and the key is all
-    // that travelled through the request — bytes never go through a JSON body.
-    //
-    // TWO KINDS, because a model takes them differently. A picture goes as an ACP image block. A
-    // text file goes as TEXT, quoted into the prompt under its own name: every model reads text,
-    // which makes a CSV, a log or a piece of code work today rather than after somebody adds a
-    // format negotiation nobody asked for. Anything else is left out of the prompt and said out
-    // loud — a file the model never saw is worse than one it was told about.
-    // The attached files go to the chat's model: the classification reader's useForAi decides (TARGET-082).
-    const { images, quoted, notes, skipped } = await readAttachments({ storage, config }, systemReader({ storage, config }, gaii), gaii, attachmentKeys, { pdfLimits: pdfReadLimits(config) });
-
-    const prompt = [
-        text,
-        ...quoted,
-        // Said IN the prompt rather than only in a log: the agent is the one who has to tell the
-        // person their file was not read, and it can only do that if it knows.
-        ...notes,
-        ...(skipped.length ? [`These files were attached but could not be read as text or as a picture, so you have not seen them: ${skipped.join(', ')}. Say so plainly if they matter.`] : []),
-    ].join('\n\n');
     // The person's local date and time for the turn note: the model's own clock is UTC (crew68).
     const clock = clockLine(await displayPrefsFor(storage, gaii), opts.timezone, locale, now);
     // The same zone for what the node writes for this person's chat, such as the home feed's local times.
     notePersonZone(ownerName, opts.timezone, locale);
 
-    await appendTurn(storage, gaii, threadId, {
+    const saved = await appendTurn(storage, gaii, threadId, {
         role: 'user', text, at: now,
         ...(attachmentKeys.length ? { attachments: attachmentKeys.slice(0, MAX_ATTACHMENTS_PER_TURN) } : {}),
-    });
+    }, { maxKb: config.memoryMaxValueSizeKb });
+    if (!saved) { yield CANCELLED; return; }
 
     // The process is held for the whole turn: the pool neither closes it as idle nor counts it free
     // until release() runs in the finally block below.
@@ -459,27 +492,64 @@ export async function* runChatTurn(
         yield agentDown();
         return;
     }
+
+    // What the person attached, read from THEIR OWN namespace by key. The browser uploaded through
+    // the ordinary presigned path, so these are their files under their quota, and the key is all
+    // that travelled through the request — bytes never go through a JSON body.
+    //
+    // TWO KINDS, because a model takes them differently. A picture goes as an ACP image block. A
+    // text file goes as TEXT, quoted into the prompt under its own name: every model reads text,
+    // which makes a CSV, a log or a piece of code work today rather than after somebody adds a
+    // format negotiation nobody asked for. Anything else is left out of the prompt and said out
+    // loud — a file the model never saw is worse than one it was told about.
+    // The attached files go to the chat's model: the classification reader's useForAi decides (TARGET-082).
+    // Read only now, when nothing refuses the turn, so a turn that runs no model loads no file
+    // (security review portion 42, F-959638f7da).
+    const { images, quoted, notes, skipped } = await readAttachments({ storage, config }, systemReader({ storage, config }, gaii), gaii, attachmentKeys, { pdfLimits: pdfReadLimits(config) });
+
+    const prompt = [
+        text,
+        ...quoted,
+        // Said IN the prompt rather than only in a log: the agent is the one who has to tell the
+        // person their file was not read, and it can only do that if it knows.
+        ...notes,
+        ...(skipped.length ? [`These files were attached but could not be read as text or as a picture, so you have not seen them: ${skipped.join(', ')}. Say so plainly if they matter.`] : []),
+        ...(quoted.length || images.length ? [FILES_NOTE] : []),
+    ].join('\n\n');
+    if (signal?.aborted) { yield CANCELLED; return; }
+
     let lease: AgentLease<GooseAcpClient>;
     let sessionId: string;
     try {
         lease = await agentFor(deps, ownerName);
         noteChatAgentUp(config);
     } catch (err) {
-        const message = (err as Error).message;
-        logger.warn(`[chat] could not start an agent for ${ownerName}: ${message}`);
-        noteChatAgentDown(config, message);
-        yield agentDown();
+        logger.warn(`[chat] could not start an agent for ${ownerName}: ${(err as Error).message}`);
+        yield startRefusal(config, err, locale);
         return;
     }
     try {
         sessionId = await sessionFor(deps, lease, ownerName, gaii, threadId);
     } catch (err) {
         lease.release();
+        if (err instanceof ConversationGoneError) {
+            logger.info(`[chat] ${gaii}'s turn ended: conversation ${threadId} was deleted`);
+            yield CANCELLED;
+            return;
+        }
         const message = (err as Error).message;
         logger.warn(`[chat] could not open a session for ${ownerName}: ${message}`);
         yield err instanceof McpServerNotLoadedError
             ? { kind: 'error', code: 'CHAT_TOOLS_NOT_CONNECTED', message: createT(locale)('chatTurn.toolsNotConnected') }
             : { kind: 'error', message };
+        return;
+    }
+
+    // Stopped while the process or the session was starting: a cancel sent now would reach a goose with
+    // no prompt to cancel, and the prompt after it would run to its end.
+    if (signal?.aborted) {
+        lease.release();
+        yield CANCELLED;
         return;
     }
 
@@ -493,10 +563,7 @@ export async function* runChatTurn(
     const onAbort = () => {
         acp.cancel(sessionId).catch((e: Error) => logger.warn(`[chat] cancel failed: ${e.message}`));
     };
-    if (signal) {
-        if (signal.aborted) onAbort();
-        else signal.addEventListener('abort', onAbort, { once: true });
-    }
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     // Keyed by the call's OWN id, not its title. A tool call arrives twice — once as it starts and
     // once as it finishes — and only the first carries a title, so matching on the title leaves
@@ -535,6 +602,8 @@ export async function* runChatTurn(
         let cancelledAt = 0;
         for await (const update of withTicks(acp.prompt(sessionId, text, imgs), 1_000)) {
             const now = Date.now();
+            // Stopped by the person: onAbort sent the cancel, and the same wait applies to it.
+            if (signal?.aborted && !cancelledAt) cancelledAt = now;
             if (update.kind === 'tick') {
                 // A goose that does not end the turn after a cancel is left behind, and the turn ends.
                 if (cancelledAt && now - cancelledAt > 15_000) return { end: null, limit, stuck: true };
@@ -680,7 +749,7 @@ export async function* runChatTurn(
             // answered, so only the shared key's model is written down.
             ...(config.gooseModel && chatUsesSharedKey(config) ? { model: config.gooseModel } : {}),
         };
-        await appendTurn(storage, gaii, threadId, turn).catch((e: Error) => {
+        await appendTurn(storage, gaii, threadId, turn, { maxKb: config.memoryMaxValueSizeKb }).catch((e: Error) => {
             logger.warn(`[chat] could not save the agent turn: ${e.message}`);
             return null;
         });

@@ -17,6 +17,8 @@
  *   import * as chat from '/js/services/chat.js';
  *   for await (const u of chat.streamTurn(threadId, 'build me pong')) { … }
  * @version-history
+ *   v1.7.1 — 2026-12-23 — createThread sends the page's language, for the refusal of a new conversation
+ *     when the person's memory is full (security review portion 42, F-5572626f9b).
  *   v1.7.2 — 2026-12-23 — The two failures of streamTurn before the stream opens are in the page's language.
  *   v1.7.1 — 2026-12-22 — A file refused for full storage is said in the reader's language (refusal-words.js).
  *   v1.7.0 — 2026-11-02 — streamTurn sends the browser's time zone, so the chat's turn note carries the
@@ -56,9 +58,9 @@ export async function listThreads() {
     return apiGet('/v1/chat/threads');
 }
 
-/** Start one. The title is a placeholder until the first message replaces it. */
+/** Start one. The title is a placeholder until the first message replaces it; a refusal is in the page's language. */
 export async function createThread(title) {
-    return api('/v1/chat/threads', { method: 'POST', body: JSON.stringify({ title }) });
+    return api('/v1/chat/threads', { method: 'POST', body: JSON.stringify({ title, lang: getLocale() }) });
 }
 
 /** One conversation with every turn it holds. */

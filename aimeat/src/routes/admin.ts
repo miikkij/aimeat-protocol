@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-23 -- DELETE /v1/admin/owners/:name says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-23 -- GET /v1/admin/setup is in the language of the request (en, fi, es; admin/setup-html-words.ts).
  *   2026-12-22 -- POST /v1/admin/owners/:name/disable takes `stop_paid_contracts`, off unless given
  *     (services/owner/operator-close.ts), and GET /v1/admin/owners answers `paid_contracts_stopped` (Jouni, 2026-12-22).
@@ -109,6 +110,7 @@ import { stoppedClosings } from '../services/account/contracts-stopped.js';
 import { validateBody } from '../models/schemas.js';
 import { resetTotpByOperator } from '../services/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
+import { erasedChatNote } from '../services/chat/threads.js';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -674,7 +676,7 @@ export function adminRouter(
         }
         emitChange('owners');
         emitChange('ghii');
-        res.json(success(config.nodeId, { deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog }));
+        res.json(success(config.nodeId, { deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, ...erasedChatNote(r.deletionLog) }));
     });
 
     // DELETE /v1/admin/owners/:name/totp — take two-step sign-in off an account, without a code.

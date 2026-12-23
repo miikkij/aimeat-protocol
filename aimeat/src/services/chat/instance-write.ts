@@ -28,13 +28,22 @@
  *   const out = await registerChatInstance({ storage, config }, { ownerName }, { platform, appName });
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Security review portion 42: a name has at most 200 characters and an account
+ *     keeps 500 rows, the one seen longest ago making room (F-9b1c5fd172); the change event names the
+ *     account (F-dd36ce8ad1).
  *   v1.0.0 — 2026-08-10 — Initial (August 2026 audit step 8): the write behind POST /v1/chat-instances,
  *     aimeat_instance_create and the MCP session upsert.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ChatInstanceRecord } from '../../storage/interface.js';
 import { buildChatInstanceId } from '../../utils/gaii.js';
+import { serialByKey } from '../../utils/serial-by-key.js';
 import { emitChange } from '../event-bus.js';
+
+/** The longest platform and app name a new row takes. A client names itself in a few words. */
+export const MAX_NAME_LENGTH = 200;
+/** How many rows one account keeps. A client that names every session anew makes a row each time. */
+export const MAX_ROWS_PER_ACCOUNT = 500;
 
 export interface ChatInstanceCaller {
     /**
@@ -76,11 +85,18 @@ export async function registerChatInstance(
     caller: ChatInstanceCaller,
     input: ChatInstanceInput,
 ): Promise<ChatInstanceResult<{ record: ChatInstanceRecord; created: boolean }>> {
-    const { storage, config } = deps;
-
     if (!input.platform || typeof input.platform !== 'string') {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'platform is required' };
     }
+    // One registration of an account at a time: two of one id both find no row and the second create
+    // fails on the primary key, and the row limit is counted from what is stored.
+    return serialByKey(`chat-instance ${caller.ownerName}`, () => registerRow(deps, caller, input));
+}
+
+async function registerRow(
+    deps: { storage: Storage; config: AimeatConfig }, caller: ChatInstanceCaller, input: ChatInstanceInput,
+): Promise<ChatInstanceResult<{ record: ChatInstanceRecord; created: boolean }>> {
+    const { storage, config } = deps;
 
     const appName = input.appName || `session-${Date.now()}`;
     const id = input.id ?? buildChatInstanceId(input.platform, appName, caller.ownerName, config.nodeId);
@@ -89,6 +105,13 @@ export async function registerChatInstance(
     if (existing) {
         const touched = await touchChatInstance({ storage }, id);
         return { ok: true, value: { record: touched ?? existing, created: false } };
+    }
+
+    // Only a new row is measured: a stored one with a longer name was answered above.
+    for (const [field, value] of [['platform', input.platform], ['app_name', appName]] as const) {
+        if (String(value).length > MAX_NAME_LENGTH) {
+            return { ok: false, status: 400, code: 'INVALID_INPUT', message: `${field} can have at most ${MAX_NAME_LENGTH} characters, and this one has ${String(value).length}. Send a shorter name.` };
+        }
     }
 
     // A session row points at a profile. Without this the row still lists and still answers, and the
@@ -113,10 +136,26 @@ export async function registerChatInstance(
         lastSeen: now,
     });
 
-    // The chat list in the browser listens on this.
-    emitChange('chat');
+    await dropOldestOver(storage, caller.ownerName, record.id);
+
+    // The chat list in the browser listens on this. The event names the account, so only its own
+    // sessions are told (security review portion 42, F-dd36ce8ad1).
+    emitChange('chat', ghii);
 
     return { ok: true, value: { record, created: true } };
+}
+
+/**
+ * Keep the account's list at MAX_ROWS_PER_ACCOUNT: the new row takes the place of the one seen longest
+ * ago. A row is a note that a session was open and holds no work, so nothing is refused, and one new
+ * row removes at most one, so an account that already has more keeps what it has.
+ */
+async function dropOldestOver(storage: Storage, ownerName: string, justMade: string): Promise<void> {
+    const rows = await storage.listChatInstances({ ownerName });
+    if (rows.length <= MAX_ROWS_PER_ACCOUNT) return;
+    const oldest = rows.filter(r => r.id !== justMade)
+        .reduce((a, b) => (Date.parse(b.lastSeen) < Date.parse(a.lastSeen) ? b : a));
+    await storage.deleteChatInstance(oldest.id);
 }
 
 /**
@@ -132,6 +171,6 @@ export async function touchChatInstance(
     opts: { notify?: boolean } = {},
 ): Promise<ChatInstanceRecord | null> {
     const updated = await deps.storage.updateChatInstance(id, { lastSeen: new Date().toISOString() });
-    if (opts.notify !== false) emitChange('chat');
+    if (updated && opts.notify !== false) emitChange('chat', updated.ghii);
     return updated;
 }

@@ -15,6 +15,10 @@
  *   - chatRouter(config, storage) — GET/POST/DELETE threads, POST .../turn (SSE), GET /v1/chat/status
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-23 — Security review portion 42. A conversation has one turn at a time (409 TURN_RUNNING), a
+ *     turn on the shared chat key counts as an AI call of the account (429), a message has a longest
+ *     size (413 MESSAGE_TOO_LARGE) and a new conversation asks the memory quota (413 QUOTA_EXCEEDED):
+ *     services/chat/limits.ts and turns.ts. DELETE stops the turn of the conversation.
  *   2026-12-22 — While a removed chat agent is not all cleared, GET /v1/chat/status and POST
  *     /v1/chat/threads answer 503 RETRY and start nothing (services/agents/free-name.ts; security review
  *     portion 31, round 11).
@@ -88,17 +92,23 @@ import { emitChange } from '../services/event-bus.js';
 import { logger } from '../utils/logger.js';
 import { validateBody } from '../models/schemas.js';
 import { EmptyBodySchema } from '../models/app-party-schemas.js';
-
-/** The conversations with a turn being answered now, as `<owner identity>:<thread id>`. One process holds a turn. */
-const running = new Set<string>();
-/** How each running turn is stopped: the person's Stop (POST …/stop), never a closed stream. */
-const stoppers = new Map<string, AbortController>();
-import { LOCALES, detectLocale, toLocale, type Locale } from '../i18n.js';
+import { beginTurn, stopTurn, turnIsRunning } from '../services/chat/turns.js';
+import { messageRefusal, newConversationRefusal, turnRateRefusal, type ChatLimitRefusal } from '../services/chat/limits.js';
+import { LOCALES, createT, detectLocale, toLocale, type Locale } from '../i18n.js';
 
 export function chatRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
     const owner = (req: Request) => req.auth!.owner;
     const identity = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
+    /** The page's own language when it sends one, which follows the platform's language switch, else the browser's. */
+    const localeOf = (req: Request, lang: unknown): Locale => LOCALES.includes(lang as Locale)
+        ? toLocale(lang as string)
+        : detectLocale(req.headers['accept-language'] as string | undefined);
+    const refuse = (res: Response, r: ChatLimitRefusal): void => {
+        if (r.retryAfterSec !== undefined) res.setHeader('Retry-After', String(r.retryAfterSec));
+        res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status,
+            r.retryAfterSec !== undefined ? { retry_after_sec: r.retryAfterSec } : undefined));
+    };
     /** The person's chat agent, made when it is not there; false when the answer is sent (services/agents/free-name.ts). */
     const chatAgentReady = async (req: Request, res: Response): Promise<boolean> => {
         try {
@@ -121,10 +131,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         // has always made it: its own key (PUT /v1/agents/chat/ai-keys) can then be set before the
         // first conversation. Idempotent, and only where a chat agent can run.
         if (enabled && !await chatAgentReady(req, res)) return;
-        const lang = typeof req.query.lang === 'string' ? req.query.lang : undefined;
-        const locale = LOCALES.includes(lang as Locale)
-            ? toLocale(lang)
-            : detectLocale(req.headers['accept-language'] as string | undefined);
+        const locale = localeOf(req, req.query.lang);
         const [allowance, ownKey, pushDevices, ai] = await Promise.all([
             readAllowance(storage, config, gaii),
             ownKeyCoverage(storage, config, gaii),
@@ -199,10 +206,12 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
 
     // POST /v1/chat/threads — start one.
     router.post('/v1/chat/threads', requireAuth(), requireRole('owner'), async (req, res) => {
-        const { title } = req.body ?? {};
+        const { title, lang } = req.body ?? {};
         // Provision the agent now rather than on the first turn, so it appears in the Agents tab
         // the moment a person opens the chat and its scopes can be seen before anything runs.
         if (!await chatAgentReady(req, res)) return;
+        const full = await newConversationRefusal({ storage, config }, identity(req), localeOf(req, lang));
+        if (full) { refuse(res, full); return; }
         const thread = await createThread(storage, config, identity(req),
             typeof title === 'string' && title.trim() ? title.trim().slice(0, 60) : undefined);
         res.status(201).json(success(config.nodeId, { thread }, [
@@ -219,7 +228,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         }
         // `running`: a turn of this conversation is still being answered, so a page opened while it
         // runs shows the work going on and reads the conversation again when the turn ends.
-        res.json(success(config.nodeId, { thread: { ...thread, running: running.has(`${identity(req)}:${thread.id}`) } }));
+        res.json(success(config.nodeId, { thread: { ...thread, running: turnIsRunning(identity(req), thread.id) } }));
     });
 
     // DELETE /v1/chat/threads/:id
@@ -235,9 +244,13 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such conversation.'));
             return;
         }
-        // Its session's MCP token ends with it (secaudit2026oct26).
-        await endChatSession({ storage, config }, gaii, id);
+        // A turn being answered ends with its conversation, and so does the session's MCP token
+        // (secaudit2026oct26). In this order: a session opened while the delete runs either finds no
+        // conversation and ends its own token (session.ts sessionFor), or has registered its token
+        // before the last line reads it (security review portion 42, F-9a53dc25c2).
+        stopTurn(gaii, id);
         await deleteThread(storage, gaii, id);
+        await endChatSession({ storage, config }, gaii, id);
         // The chat tool's own copy (goose's store) cannot be found and deleted with certainty, so the
         // answer says whether one stays (chat-threads.ts chatToolCopy; secaudit2026oct26 round 8c).
         const copy = chatToolCopy(thread);
@@ -268,9 +281,7 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such conversation.'));
             return;
         }
-        const stopper = stoppers.get(`${gaii}:${id}`);
-        stopper?.abort();
-        res.json(success(config.nodeId, { stopped: !!stopper }));
+        res.json(success(config.nodeId, { stopped: stopTurn(gaii, id) }));
     });
 
     // POST /v1/chat/threads/:id/turn — say something, and watch what happens.
@@ -281,11 +292,8 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         const threadId = req.params.id as string;
         const { text, attachments, images, starter, lang, timezone } = req.body ?? {};
         // The language of the lines the node itself writes into the turn (its progress lines and the
-        // stopped line): the page's own language when it sends one, which follows the platform's
-        // language switch, else the browser's.
-        const locale = LOCALES.includes(lang as Locale)
-            ? toLocale(lang)
-            : detectLocale(req.headers['accept-language'] as string | undefined);
+        // stopped line), and of a refusal.
+        const locale = localeOf(req, lang);
         // Storage keys, never bytes: the browser has already uploaded through the presigned path,
         // which is the one place a file size is checked against the owner's quota. `images` is the
         // name this field had for a day and is still accepted, because a client in a tab that has
@@ -300,6 +308,21 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         const thread = await readThread(storage, identity(req), threadId);
         if (!thread) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such conversation.'));
+            return;
+        }
+        const tooLong = messageRefusal(config, text, locale);
+        if (tooLong) { refuse(res, tooLong); return; }
+        // One turn per conversation, and on the shared chat key a turn counts as one AI call of the
+        // account (services/chat/turns.ts, limits.ts; security review portion 42, F-3e156d3403).
+        const turn = await beginTurn(identity(req), threadId);
+        if (!turn) {
+            refuse(res, { status: 409, code: 'TURN_RUNNING', message: createT(locale)('chatTurn.turnRunning') });
+            return;
+        }
+        const tooMany = await turnRateRefusal(config, identity(req)).catch((err: unknown) => { turn.end(); throw err; });
+        if (tooMany) {
+            turn.end();
+            refuse(res, tooMany);
             return;
         }
 
@@ -345,23 +368,20 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
         // answer. Stop is the person saying so: POST /v1/chat/threads/:id/stop aborts the turn.
         // The RESPONSE's `close` is the one that fires when the connection goes (on Express 5 the
         // request's fires as soon as its body is read).
-        const abort = new AbortController();
         let finished = false;
         res.on('close', () => {
             finished = true;
             clearInterval(keepalive);
         });
 
-        const turnKey = `${identity(req)}:${threadId}`;
-        running.add(turnKey);
-        stoppers.set(turnKey, abort);
         try {
-            for await (const update of runChatTurn({ storage, config }, owner(req), threadId, text, abort.signal, attachmentKeys, {
+            for await (const update of runChatTurn({ storage, config }, owner(req), threadId, text, turn.signal, attachmentKeys, {
                 locale,
                 // The browser's own time zone, for the person's local time in the turn note; the
                 // service checks it and the person's chosen zone wins (services/chat/turn-guard.ts).
                 ...(typeof timezone === 'string' && timezone.length <= 64 ? { timezone } : {}),
             })) {
+                if (update.kind === 'done' || update.kind === 'error') turn.finishing();
                 if (!finished) send(update);
             }
         } catch (err) {
@@ -369,9 +389,8 @@ export function chatRouter(config: AimeatConfig, storage: Storage): Router {
             if (!finished) send({ kind: 'error', message: (err as Error).message });
         } finally {
             clearInterval(keepalive);
+            turn.end();
             if (!finished) res.end();
-            running.delete(turnKey);
-            if (stoppers.get(turnKey) === abort) stoppers.delete(turnKey);
             // The turn is over and saved: a chat page opened while it ran, in another tab or after
             // the person went to another page and came back, reads the conversation again.
             emitChange('chat', identity(req));

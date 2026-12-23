@@ -27,6 +27,7 @@
  *   shardOf() · planLanesBalanced() · parseShard()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite.
  * @version-history
+ *   2026-12-23 -- e2e-chat-turn-limits joins RUNNER_NODE_FREE: it starts its own node with a stand-in for goose.
  *   2026-12-21 -- suiteSeconds() reads the `coverage` table of e2e-suite-times.json in a coverage run (coverageRun()).
  *   2026-12-13 -- e2e-ai-functions-federation joins RUNNER_NODE_FREE: it boots its own two nodes and a fake AI provider.
  *   2026-12-12 -- e2e-ai-functions-share leaves RUNNER_NODE_FREE: it imports helpers/purpose-kit.js, which READS_RUNNER counts as reading the runner's node (it passes its own BASE, so the runner's node only waits idle).
@@ -82,6 +83,7 @@ export const RUNNER_NODE_FREE: readonly string[] = [
     'e2e-boot-port-in-use',
     'e2e-catalogue-classification',
     'e2e-chat-agent',
+    'e2e-chat-turn-limits',
     'e2e-classification-defaults',
     'e2e-config-setting-fallback',
     'e2e-consent-publish-gate',

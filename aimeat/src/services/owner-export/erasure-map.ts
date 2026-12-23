@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-23 — chat_tool_copy, a step that names what stays and deletes nothing (security review portion 42).
  *   2026-12-23 — content_names stays out of the export: a place's records that name who made them (security
  *     review portion 41, F-167fe0c0a3).
  *   2026-12-23 — scheduled_jobs names the held instruction, which its section has on the schedule's row
@@ -56,6 +57,7 @@ const CREDENTIAL = 'A credential: it never leaves the node.';
 
 export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExport>> = Object.freeze({
   publish_pending_updates: { sections: ['publish_pending_content'] },
+  chat_tool_copy: { out: 'The step deletes nothing: it says that the chat tool keeps its own copy of the conversations, which are in memories.' },
   ghii_memory: { sections: ['memories'] },
   matters: { sections: ['memories'] },
   service_records: { sections: ['memories'] },

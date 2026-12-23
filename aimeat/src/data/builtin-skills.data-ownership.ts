@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-23 — Section 6: the node's chat program keeps its own copy of the conversations after an erasure
+ *     (services/chat/threads.ts accountChatToolCopy; security review portion 42).
  *   2026-12-22 — Section 6: erasure clears what other people gave the person's agents by name
  *     (services/owner/erasure-shared-records.ts; security review portion 31).
  *   2026-12-23 — Section 6: erasure takes the person out of the Security page's entries and the operator's
@@ -639,7 +641,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   payment reference, go. The terms they sold their packages on stay for the sales made on them, with
   a pseudonym as the author and without the support addresses they gave. A data processing agreement the operator made with
   them stays as the operator's record, without their account. One line stays in the node's list of data subject requests too: the
-  account name and when the erasure was done, as the proof that it was. When they signed in on
+  account name and when the erasure was done, as the proof that it was. When they used this node's own
+  chat, the program that answers in it keeps a copy of those conversations in its own store on the
+  server. The erasure cannot delete that copy: its answer says so in \`note\`, and the people who run
+  the node remove it, so tell the person to ask them (\`support@operators\`) before they erase. When they signed in on
   other AIMEAT servers through this one and got an account of their own there (a member account),
   this server tells those servers once, and each erases that account as it erases its own; a server
   that was down at that moment keeps it until its operator removes it. Their persistent identifier

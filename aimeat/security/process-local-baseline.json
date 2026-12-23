@@ -485,14 +485,6 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/routes/chat.ts :: map :: stoppers": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/routes/chat.ts :: set :: running": {
-      "count": 1,
-      "reason": "DEBT"
-    },
     "src/routes/discover.ts :: set :: VALID_TYPES": {
       "count": 1,
       "reason": "DEBT"
@@ -856,6 +848,10 @@
     "src/services/chat/session.ts :: map :: sessionTokens": {
       "count": 1,
       "reason": "DEBT"
+    },
+    "src/services/chat/turns.ts :: map :: running": {
+      "count": 1,
+      "reason": "The chat agent process that answers a turn is a child of this process, so only this process can stop the turn. With a second process, a Stop or a second message that reaches the other one does not find the turn: the stop has no effect there, and two turns of one conversation may run, each kept in the record (threads.ts writes on the version it read)."
     },
     "src/services/classification/audit.ts :: interval :: initClassificationAudit": {
       "count": 1,

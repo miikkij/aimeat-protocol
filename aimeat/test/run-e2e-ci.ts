@@ -2826,6 +2826,9 @@ const ALL_SUITES = [
     // The other half of e2e-chat: a node that HAS an agent. Runs its own nodes (from 28020)
     // with a fake ACP peer as goose, because AIMEAT_GOOSE_BIN is process-wide configuration.
     'test/e2e-chat-agent.ts',
+    // One turn per conversation, Stop, a conversation deleted while it is answered, and the limits of the
+    // chat, on a node of its own (28505) with the same stand-in and low limits (portion 42).
+    'test/e2e-chat-turn-limits.ts',
     // Which key paid, road by road (the chat, a node AI call, an agent through /v1/llm, an agent's
     // own key, the shared chat key), read from the Authorization header a stand-in provider got.
     // Runs two nodes of its own (28350 and 28351) and the stand-in on 28352.

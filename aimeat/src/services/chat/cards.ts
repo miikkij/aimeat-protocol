@@ -26,6 +26,8 @@
  *   const card = cardFromToolResult(update.raw);
  *   if (card) send({ kind: 'tool_call', …, card });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A card is made from the tool's own answer alone, and an address that a browser
+ *     reads as another host is not a path of this node (security review portion 42, F-c561fdeedb).
  *   v1.0.0 — 2026-08-16 — Initial.
  */
 
@@ -43,9 +45,14 @@ export interface ChatCard {
     ref?: string;
 }
 
-/** A string that is safe to put in an href: this node's own path, or an http(s) address. */
+/**
+ * A string that is safe to put in an href: this node's own path, or an http(s) address. A browser reads
+ * a backslash as a slash and drops a tab or a line break, so `//host`, `/\host` and `/<tab>/host` all
+ * open another host.
+ */
 function usableUrl(v: unknown): string | undefined {
     if (typeof v !== 'string' || v.length === 0 || v.length > 2000) return undefined;
+    if (/[\p{Cc}\\]/u.test(v) || v.startsWith('//')) return undefined;
     if (v.startsWith('/')) return v;
     if (/^https?:\/\//i.test(v)) return v;
     return undefined;
@@ -55,40 +62,65 @@ function looksLikeImage(url: string): boolean {
     return /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(url);
 }
 
+type Json = Record<string, unknown>;
+const asObject = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Json : null);
+
 /**
- * Every JSON object anywhere inside the update.
- *
- * A tool result arrives as ACP content blocks, each carrying text that happens to be JSON, and the
- * nesting has changed between goose versions. Walking for objects and parsing every string that
- * starts like JSON survives that; matching a fixed path does not.
+ * What the tool itself answered, out of the wrapping goose and MCP put around it: the content blocks,
+ * `structuredContent` and `rawOutput`, whose nesting has changed between goose versions. Only the first
+ * text of a result is read, because a tool of this node answers with one.
  */
-function payloads(node: unknown, depth = 0, found: Record<string, unknown>[] = []): Record<string, unknown>[] {
-    if (depth > 6 || found.length > 20) return found;
-    if (typeof node === 'string') {
-        const s = node.trim();
-        if (s.startsWith('{') && s.length < 100_000) {
-            try {
-                const parsed: unknown = JSON.parse(s);
-                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                    found.push(parsed as Record<string, unknown>);
-                    payloads(parsed, depth + 1, found);
-                }
-            } catch { /* not JSON: nothing to recognise, and not an error */ }   // eslint-disable-line aimeat/no-silent-catch -- a non-JSON string is the ordinary case
-        }
-        return found;
-    }
-    if (Array.isArray(node)) {
-        for (const item of node) payloads(item, depth + 1, found);
-        return found;
-    }
-    if (node && typeof node === 'object') {
-        found.push(node as Record<string, unknown>);
-        for (const value of Object.values(node as Record<string, unknown>)) payloads(value, depth + 1, found);
-    }
-    return found;
+function toolAnswer(update: Json): Json | null {
+    const output = update.rawOutput;
+    const result = asObject(output);
+    return firstText(update.content)
+        ?? asObject(update.structuredContent)
+        ?? firstText(result?.content)
+        ?? asObject(result?.structuredContent)
+        ?? firstText(output)
+        // The answer with nothing around it. One with content blocks was read above.
+        ?? (Array.isArray(result?.content) ? null : result);
 }
 
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+/** The JSON object in the first text of a list of content blocks, or in a bare string. */
+function firstText(blocks: unknown): Json | null {
+    if (typeof blocks === 'string') return parsed(blocks);
+    if (!Array.isArray(blocks)) return null;
+    for (const block of blocks) {
+        const outer = asObject(block);
+        // ACP puts the MCP block inside one of its own: { type: 'content', content: { type: 'text', text } }.
+        const inner = outer?.type === 'content' ? asObject(outer.content) : outer;
+        if (inner?.type === 'text') return typeof inner.text === 'string' ? parsed(inner.text) : null;
+    }
+    return null;
+}
+
+function parsed(text: string): Json | null {
+    const s = text.trim();
+    if (!s.startsWith('{') || s.length >= 100_000) return null;
+    try {
+        return asObject(JSON.parse(s));
+    } catch {
+        // eslint-disable-next-line aimeat/no-silent-catch -- a non-JSON string is the ordinary case: nothing to recognise
+        return null;
+    }
+}
+
+/**
+ * The objects a card may be made from: the tool's own answer and its `data` or `result`. Never an
+ * object or a string further inside it: that is where a message, a mail or a public record another
+ * person wrote stands, and JSON in one of them made a card with an address its writer chose
+ * (security review portion 42, F-c561fdeedb).
+ */
+function payloads(raw: unknown): Json[] {
+    const update = asObject(raw);
+    const answer = update && toolAnswer(update);
+    if (!answer) return [];
+    return [answer, asObject(answer.data), asObject(answer.result)].filter((o): o is Json => o !== null);
+}
+
+/** A string that fits a card. A longer one is no name, key or address, and the turn is stored with it. */
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v && v.length <= 2000 ? v : undefined);
 
 /**
  * The card for a finished tool call, or null when it produced nothing openable.

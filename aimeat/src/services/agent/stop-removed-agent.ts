@@ -18,6 +18,8 @@
  * @structure ScheduleTurnedOff · stopRemovedAgent(storage, agent, scope)
  * @usage const left = await stopRemovedAgent(storage, { name, gaii }, scope);   // [] when all of it stopped
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The change event of the connection rows names the account (security review
+ *     portion 42, F-dd36ce8ad1).
  *   v1.0.0 — 2026-12-22 — Initial: the steps stood in remove-agent.ts, best effort after the delete, and
  *     nothing ran again what a crash left (security review portion 31, round 11).
  */
@@ -55,7 +57,7 @@ async function turnOffSchedulesFor(storage: Storage, ownerGhii: string, gaii: st
 async function dropConnectionRows(storage: Storage, owner: string, gaii: string, before: string): Promise<void> {
   const rows = (await storage.listChatInstances({ ownerName: owner })).filter(r => r.agentGaii === gaii && r.createdAt <= before);
   for (const r of rows) await storage.deleteChatInstance(r.id);
-  if (rows.length) emitChange('chat');
+  if (rows.length) emitChange('chat', ownerGhiiOf(gaii));
 }
 
 /** Stop them, as far as `scope` reaches (clearing.ts). One that fails does not keep the others: answers the steps left open. */

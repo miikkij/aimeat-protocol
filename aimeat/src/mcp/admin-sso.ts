@@ -11,6 +11,7 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-23 — aimeat_admin_owner_delete says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-22 — aimeat_admin_owner_disable takes `stop_paid_contracts` (services/owner/operator-close.ts,
  *     the same service as POST /v1/admin/owners/:name/disable; Jouni, 2026-12-22).
  *   2026-12-15 — aimeat_admin_sso_update changes the MCP half live, as a person does; create and update
@@ -47,6 +48,7 @@ import {
 import { closeOwnerByOperator } from '../services/owner/operator-close.js';
 import { resetTotpByOperator } from '../services/totp-recovery.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
+import { erasedChatNote } from '../services/chat/threads.js';
 import { emitChange } from '../services/event-bus.js';
 import { toolError } from './tool-error.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -177,7 +179,7 @@ export function registerAdminSsoTools(
       if (!r.ok) return toolError(r.code, r.message);
       emitChange('owners');
       emitChange('ghii');
-      return text({ deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog });
+      return text({ deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, ...erasedChatNote(r.deletionLog) });
     });
 
   mcp.registerTool('aimeat_admin_totp_reset', { description: descriptionFor('aimeat_admin_totp_reset'),

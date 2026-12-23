@@ -5,9 +5,11 @@
  * @description What a turn produced, as things rather than as sentences about things: one card per
  *   result, with its kind, its title, a picture when there is one, and an Open button when it has an
  *   address. Its look is css/components/result-card.css; the catalogue entry is `result-card`.
- * @structure ResultCards({ cards })
+ * @structure ResultCards({ cards }) · outsideHost(url)
  * @usage html`<${ResultCards} cards=${turn.cards} />`
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A card whose address is on another host names that host (security review
+ *     portion 42, F-c561fdeedb).
  *   v1.0.0 — 2026-09-23 — Moved out of views/chat/parts.js with its markup unchanged (UI
  *     consolidation phase 1, a move).
  */
@@ -17,6 +19,17 @@ import { t } from '/js/i18n.js';
 
 const html = htm.bind(h);
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
+
+/**
+ * The host an address opens when it is not this page's host or a subdomain of it, else ''. The browser
+ * resolves the address, so one that only looks like a path of this page is shown for what it opens.
+ */
+export function outsideHost(url, page = window.location) {
+    if (!url || !URL.canParse(url, page.href)) return '';
+    const target = new URL(url, page.href);
+    const own = target.hostname === page.hostname || target.hostname.endsWith('.' + page.hostname);
+    return own ? '' : target.host;
+}
 
 /**
  * What a turn produced, as things rather than as sentences about things.
@@ -38,6 +51,7 @@ export function ResultCards({ cards }) {
                         <div class="poster-result-kind">${tr('chat.card.' + (card.kind || 'page'), card.kind || '')}</div>
                         <div class="poster-result-title">${card.title}</div>
                         ${card.ref && !card.url && html`<code class="poster-result-ref">${card.ref}</code>`}
+                        ${outsideHost(card.url) && html`<div class="poster-result-ref">${outsideHost(card.url)}</div>`}
                     </div>
                     ${card.url && html`
                         <a class="poster-action poster-result-open" href=${card.url} target="_blank" rel="noopener noreferrer">

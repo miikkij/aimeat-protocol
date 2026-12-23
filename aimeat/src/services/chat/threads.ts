@@ -17,12 +17,18 @@
  *   - ChatThread / ChatTurn — the record
  *   - createThread() · appendTurn() · readThread() · listThreads() · archiveOverflow()
  *   - chatToolCopy() · CHAT_TOOL_COPY_NOTE — whether goose keeps its own copy after a delete
+ *   - accountChatToolCopy() · erasedChatNote() — the same for the erasure of a whole account
  *   - showThread() · showThreads() — the same reads for a caller, through the classification check
  * @usage
  *   const thread = await createThread(storage, config, gaii, 'Pong');
- *   await appendTurn(storage, config, gaii, thread.id, { role: 'user', text: 'build me pong' });
+ *   await appendTurn(storage, gaii, thread.id, { role: 'user', text: 'build me pong' }, { maxKb: config.memoryMaxValueSizeKb });
  *   const shown = await showThreads(storage, readerFor({ storage, config }, req.auth));
  * @version-history
+ *   v1.4.0 — 2026-12-23 — Security review portion 42. A turn and a goose session are written on the
+ *     version that was read, and never into a conversation that was deleted (F-6a77494eb4). A
+ *     conversation keeps the bytes one memory value may hold, its newest turns, and a month's archive
+ *     goes on in a second record when the first is full (F-5572626f9b). The erasure of an account says
+ *     that goose keeps its copy, as the delete of one conversation does.
  *   v1.3.0 — 2026-10-29 — chatToolCopy(): a deleted conversation the chat tool has seen leaves its copy
  *     in goose's own store, which the node cannot delete with certainty, and the delete answer says so
  *     (secaudit2026oct26 round 8c, goose-chat-config.goose-root-retains-conversations-and-live-mcp-tokens).
@@ -40,7 +46,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories, presentMemory } from '../classification/present-memory.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
 
 /** One thing said, by either side, with whatever the agent did while saying it. */
 export interface ChatTurn {
@@ -78,30 +84,22 @@ const ARCHIVE_PREFIX = 'chat.archive.';
 /** How many conversations stay open before the oldest rolls into the month's archive. */
 const MAX_LIVE_THREADS = 50;
 /**
- * How much of one conversation is kept. A memory value tops out at 1024 kB, and a thread that grew
- * past it would fail to save — losing the newest turn, which is the one that mattered. Trimming the
- * oldest turns keeps the record writable and the recent context intact; goose does its own
- * compaction for what the model sees.
+ * How much of one conversation is kept: this many turns, and the bytes one memory value may hold
+ * (`quota.memory_max_value_size_kb`). The storage itself refuses no size, so both are kept here.
+ * The oldest turns go first and the newest one always stays; goose does its own compaction for what
+ * the model sees.
  */
 const MAX_TURNS_PER_THREAD = 400;
+/** The size of one memory value on a node that sets none (config.ts memoryMaxValueSizeKb). */
+const DEFAULT_VALUE_KB = 1024;
 
 const liveKey = (id: string) => `${LIVE_PREFIX}${id}`;
-const archiveKey = (month: string) => `${ARCHIVE_PREFIX}${month}`;
+/** The month's archive record. A month past the value size goes on in `<month>.2`, `<month>.3` and so on. */
+const archiveKey = (month: string, part: number) => `${ARCHIVE_PREFIX}${month}${part > 1 ? `.${part}` : ''}`;
 const monthOf = (iso: string) => iso.slice(0, 7);
-
-async function writeRecord(
-    storage: Storage, gaii: string, key: string, value: unknown, tags: string[],
-): Promise<void> {
-    const now = new Date().toISOString();
-    const existing = await storage.getMemory(gaii, key);
-    await storage.setMemory({
-        key, ownerGaii: gaii, value: value as Record<string, unknown>,
-        visibility: 'private', tags, ttlHours: null,
-        version: existing ? existing.version + 1 : 1,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-    });
-}
+const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
+/** What the record of a live conversation is written with, beside its value. */
+const LIVE_RECORD = { visibility: 'private' as const, tags: ['chat', 'thread'], ttlHours: null };
 
 /** Start a conversation. The title is a placeholder until the first turn gives it a better one. */
 export async function createThread(
@@ -112,9 +110,24 @@ export async function createThread(
         id: randomBytes(9).toString('base64url'),
         title, createdAt: now, updatedAt: now, turns: [],
     };
-    await writeRecord(storage, gaii, liveKey(thread.id), thread, ['chat', 'thread']);
+    await updateMemoryRecord(storage, gaii, liveKey(thread.id), () => ({ ...LIVE_RECORD, value: thread }));
     await archiveOverflow(storage, config, gaii);
     return thread;
+}
+
+/**
+ * Change one live conversation on the version that was read, and only while it is there: a turn that
+ * lands beside another keeps both, and a conversation the person deleted is never written again
+ * (security review portion 42, F-6a77494eb4). `change` may run more than once. Null when it is gone.
+ */
+async function changeThread(
+    storage: Storage, gaii: string, id: string, change: (thread: ChatThread) => ChatThread,
+): Promise<ChatThread | null> {
+    const written = await updateMemoryRecord(storage, gaii, liveKey(id), (rec) => {
+        const thread = (rec?.value as ChatThread | undefined) ?? null;
+        return thread ? { ...LIVE_RECORD, value: change(thread) } : UNCHANGED;
+    });
+    return (written?.value as ChatThread | undefined) ?? null;
 }
 
 /**
@@ -155,42 +168,59 @@ export async function showThreads(storage: Storage, reader: ContentReader): Prom
     return threadsOf(await presentMemories(reader, await threadRecords(storage, reader.identity)));
 }
 
-/** Attach (or forget) the goose session a conversation is currently running on. */
+/**
+ * Attach (or forget) the goose session a conversation is currently running on. False when the
+ * conversation is gone, so the caller ends the session it just opened (services/chat/session.ts).
+ */
 export async function setGooseSession(
     storage: Storage, gaii: string, id: string, gooseSessionId: string | undefined,
-): Promise<void> {
-    const thread = await readThread(storage, gaii, id);
-    if (!thread) return;
-    thread.gooseSessionId = gooseSessionId;
-    thread.updatedAt = new Date().toISOString();
-    await writeRecord(storage, gaii, liveKey(id), thread, ['chat', 'thread']);
+): Promise<boolean> {
+    return !!await changeThread(storage, gaii, id,
+        (thread) => ({ ...thread, gooseSessionId, updatedAt: new Date().toISOString() }));
 }
 
 /**
- * Add one turn. Returns the thread as stored.
+ * The turns that fit `room` bytes beside the rest of the record, newest first to be kept: the oldest
+ * go, and the newest one always stays.
+ */
+function turnsThatFit(thread: ChatThread, room: number): ChatTurn[] {
+    let left = room - bytesOf({ ...thread, turns: [] });
+    let from = thread.turns.length;
+    while (from > 0) {
+        left -= bytesOf(thread.turns[from - 1]) + 1;
+        if (left < 0 && from < thread.turns.length) break;
+        from--;
+    }
+    return from ? thread.turns.slice(from) : thread.turns;
+}
+
+/**
+ * Add one turn. Returns the thread as stored, or null when the conversation is gone.
  *
  * The first thing a person says becomes the title, because a list of conversations all called "New
  * chat" is a list nobody can use.
+ *
+ * The oldest turns go when the conversation is past MAX_TURNS_PER_THREAD or past `maxKb`, the size of
+ * one memory value. A conversation stored before it was measured may be larger than that: it keeps
+ * the size it has and does not grow, so no stored conversation is cut down by a new message
+ * (security review portion 42, F-5572626f9b).
  */
 export async function appendTurn(
-    storage: Storage, gaii: string, id: string, turn: ChatTurn,
+    storage: Storage, gaii: string, id: string, turn: ChatTurn, opts: { maxKb?: number } = {},
 ): Promise<ChatThread | null> {
-    const thread = await readThread(storage, gaii, id);
-    if (!thread) return null;
-
-    thread.turns.push(turn);
-    if (thread.turns.length > MAX_TURNS_PER_THREAD) {
-        const dropped = thread.turns.length - MAX_TURNS_PER_THREAD;
-        thread.turns = thread.turns.slice(dropped);
-        logger.info(`[chat] thread ${id}: dropped ${dropped} oldest turn(s) to stay under the value ceiling`);
-    }
-    if (thread.title === 'New chat' && turn.role === 'user' && turn.text.trim()) {
-        thread.title = turn.text.trim().slice(0, 60);
-    }
-    thread.updatedAt = turn.at;
-
-    await writeRecord(storage, gaii, liveKey(id), thread, ['chat', 'thread']);
-    return thread;
+    const maxBytes = (opts.maxKb || DEFAULT_VALUE_KB) * 1024;
+    let dropped = 0;
+    const written = await changeThread(storage, gaii, id, (stored) => {
+        const thread: ChatThread = { ...stored, turns: [...stored.turns, turn].slice(-MAX_TURNS_PER_THREAD), updatedAt: turn.at };
+        if (thread.title === 'New chat' && turn.role === 'user' && turn.text.trim()) {
+            thread.title = turn.text.trim().slice(0, 60);
+        }
+        thread.turns = turnsThatFit(thread, Math.max(maxBytes, bytesOf(stored)));
+        dropped = stored.turns.length + 1 - thread.turns.length;
+        return thread;
+    });
+    if (dropped > 0) logger.info(`[chat] thread ${id}: dropped ${dropped} oldest turn(s) to stay under the value ceiling`);
+    return written;
 }
 
 /** Throw a conversation away entirely. */
@@ -214,12 +244,51 @@ export function chatToolCopy(thread: Pick<ChatThread, 'turns' | 'gooseSessionId'
 /** What the delete answer says when the chat tool keeps its copy. */
 export const CHAT_TOOL_COPY_NOTE = 'The conversation is deleted from your AIMEAT. The chat tool that answered in it keeps its own copy of the conversation text in its own store on this server, which AIMEAT cannot delete; the operator of this server can remove it there.';
 
+/** The deletion log line of an account erasure (services/owner/erasure.ts) whose conversations left such a copy. */
+const COPY_LOG_LINE = 'chat_tool_copy:kept';
+
+/** That line, when the account has a conversation the chat tool has seen; read before the erasure deletes them. */
+export async function accountChatToolCopy(storage: Storage, gaii: string): Promise<string | null> {
+    if ((await storage.listMemory(gaii, { prefix: ARCHIVE_PREFIX })).length) return COPY_LOG_LINE;
+    return (await listThreads(storage, gaii)).some((t) => chatToolCopy({ ...t, turns: t.turns ?? [] }) === 'kept') ? COPY_LOG_LINE : null;
+}
+
+/** The `note` of an erasure's answer when the chat tool keeps its copy, else nothing. */
+export function erasedChatNote(deletionLog: readonly string[]): { note?: string } {
+    return deletionLog.includes(COPY_LOG_LINE)
+        ? { note: 'The account is erased from this AIMEAT. The chat tool that answered in its conversations keeps its own copy of their text in its own store on this server, which AIMEAT cannot delete; the operator of this server can remove it there.' }
+        : {};
+}
+
+/** Put one conversation into the first record of its month that has room for it, unless one holds it already. */
+async function archiveThread(storage: Storage, gaii: string, thread: ChatThread, maxBytes: number): Promise<void> {
+    const month = monthOf(thread.updatedAt ?? thread.createdAt ?? new Date().toISOString());
+    const size = bytesOf(thread);
+    for (let part = 1; ; part++) {
+        let full = false;
+        // On the month record's version: a conversation another roll-over archived into the same
+        // month meanwhile stays, and one it already archived is not added twice.
+        await updateRecord(storage, gaii, archiveKey(month, part),
+            (v) => ({ threads: (v as { threads?: ChatThread[] } | undefined)?.threads ?? [] }),
+            (bundle) => {
+                full = false;
+                if (bundle.threads.some((t) => t?.id === thread.id)) return UNCHANGED;
+                // A record that holds nothing yet takes the conversation whatever its size.
+                full = bundle.threads.length > 0 && bytesOf(bundle) + size + 1 > maxBytes;
+                return full ? UNCHANGED : { threads: [...bundle.threads, thread] };
+            },
+            { tag: 'chat', tags: ['chat', 'archive'], visibility: 'private' });
+        if (!full) return;
+    }
+}
+
 /**
  * Roll the oldest conversations into the month they belong to, once there are more open than the
  * ceiling allows.
  *
  * Archived conversations stay readable — they are one record per month rather than one each — and
- * the key count stops growing with use, which is the whole point.
+ * the key count stops growing with use, which is the whole point. A month's record holds what one
+ * memory value may hold; the next conversation of that month then starts the month's next record.
  */
 export async function archiveOverflow(
     storage: Storage, config: AimeatConfig, gaii: string,
@@ -231,14 +300,7 @@ export async function archiveOverflow(
     const overflow = threads.slice(max);
     let archived = 0;
     for (const thread of overflow) {
-        const month = monthOf(thread.updatedAt ?? thread.createdAt ?? new Date().toISOString());
-        const key = archiveKey(month);
-        // On the month record's version: a conversation another roll-over archived into the same
-        // month meanwhile stays, and one it already archived is not added twice.
-        await updateRecord(storage, gaii, key,
-            (v) => ({ threads: (v as { threads?: ChatThread[] } | undefined)?.threads ?? [] }),
-            (bundle) => bundle.threads.some((t) => t?.id === thread.id) ? UNCHANGED : { threads: [...bundle.threads, thread] },
-            { tag: 'chat', tags: ['chat', 'archive'], visibility: 'private' });
+        await archiveThread(storage, gaii, thread, (config.memoryMaxValueSizeKb || DEFAULT_VALUE_KB) * 1024);
         await storage.deleteMemory(gaii, liveKey(thread.id));
         archived++;
     }

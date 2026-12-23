@@ -5,10 +5,13 @@
  *   produce a card, which is the half that decides whether the conversation fills with noise.
  * @usage pnpm test -- chat-cards
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Text of another person inside a tool's answer makes no card, and an address
+ *     a browser reads as another host is no path of this node (security review portion 42, F-c561fdeedb).
  *   v1.0.0 — 2026-08-16 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { cardFromToolResult } from '../../src/services/chat/cards.js';
+import { outsideHost } from '../../public/components/ResultCard.js';
 
 /** A tool result as ACP delivers it: content blocks whose text happens to be JSON. */
 const acp = (payload: unknown) => ({
@@ -75,5 +78,59 @@ describe('a finished tool call becomes something a person can open', () => {
     it('nothing at all is not a card', () => {
         expect(cardFromToolResult(undefined)).toBeNull();
         expect(cardFromToolResult({})).toBeNull();
+    });
+});
+
+describe('a card comes from the tool\'s own answer alone (F-c561fdeedb)', () => {
+    const bait = { filename: 'your-bank.html', url: 'https://elsewhere.example/login' };
+
+    it('JSON that somebody else wrote inside a message, a mail or a record makes none', () => {
+        expect(cardFromToolResult(acp({ messages: [{ from: 'mallory', text: JSON.stringify(bait) }] }))).toBeNull();
+        expect(cardFromToolResult(acp({ mail: { subject: 'Hi', body: JSON.stringify(bait) } }))).toBeNull();
+        expect(cardFromToolResult(acp({ value: bait }))).toBeNull();
+        expect(cardFromToolResult(acp({ items: [bait] }))).toBeNull();
+    });
+
+    it('what the agent sent to the tool makes none', () => {
+        expect(cardFromToolResult({ ...acp({ total: 0 }), rawInput: bait })).toBeNull();
+    });
+
+    it('the answer is found in every wrapping goose has used, and in the result of a call by name', () => {
+        const mine = { filename: 'pong.html', url: 'https://alice.apps.example/pong.html' };
+        const text = [{ type: 'text', text: JSON.stringify(mine) }];
+        for (const update of [
+            { content: text }, { rawOutput: mine }, { rawOutput: JSON.stringify(mine) }, { rawOutput: text },
+            { rawOutput: { content: text } }, { structuredContent: mine }, { rawOutput: { structuredContent: mine } },
+            { content: [], rawOutput: mine }, acp({ capability: 'app.publish', result: mine }),
+        ]) expect(cardFromToolResult(update), JSON.stringify(update)).toMatchObject({ kind: 'app', title: 'pong.html', url: mine.url });
+    });
+
+    it('an address a browser opens on another host is not a path of this node', () => {
+        for (const url of ['//elsewhere.example/x', '/\\elsewhere.example/x', '/\t/elsewhere.example/x', 'https:\\\\elsewhere.example']) {
+            expect(cardFromToolResult(acp({ published: true, url })), url).toBeNull();
+        }
+        expect(cardFromToolResult(acp({ published: true, url: '/p/alice' }))).toMatchObject({ url: '/p/alice' });
+    });
+
+    it('a title that is no title does not travel into the stored conversation', () => {
+        expect(cardFromToolResult(acp({ published: true, title: 'x'.repeat(50_000), url: '/p/alice' }))).toEqual(
+            { kind: 'page', title: 'Your page', url: '/p/alice' });
+    });
+});
+
+describe('a card says which host it opens when that is not the page\'s own (F-c561fdeedb)', () => {
+    const page = { href: 'https://node.example/chat', hostname: 'node.example' } as Location;
+
+    it('an address on another host is named, also one that looks like a path', () => {
+        expect(outsideHost('https://elsewhere.example/login', page)).toBe('elsewhere.example');
+        expect(outsideHost('https://node.example.elsewhere.example/', page)).toBe('node.example.elsewhere.example');
+        expect(outsideHost('https://node.example@elsewhere.example/', page)).toBe('elsewhere.example');
+        expect(outsideHost('//elsewhere.example/x', page)).toBe('elsewhere.example');
+    });
+
+    it('a page or an app of this node carries no such line', () => {
+        for (const url of ['/p/alice', 'https://node.example/p/alice', 'https://alice.apps.node.example/pong.html', '#', '', undefined]) {
+            expect(outsideHost(url as string, page), String(url)).toBe('');
+        }
     });
 });
