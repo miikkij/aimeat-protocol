@@ -13,6 +13,8 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.44.1 — 2026-12-23 — name-kind-runs-access-last-doors: every column has a least width, and
+ *     a state word beside a name breaks only between words: at 1280px it broke letter by letter.
  *   v1.44.0 — 2026-12-22 — A row's actions wrap in a narrow list that keeps its columns, as they do in one
  *     that stacks: the third action of a closed account ran past a 390px window.
  *   v1.42.1 — 2026-12-08 — The row's rule across the gap is also off while components/List.js
@@ -162,6 +164,9 @@
 .listing-row--head > div { padding: 0 0 .35rem; border-bottom: 0; }
 .listing-row.is-open > div:not(.listing-open) { border-bottom: 0; }
 .listing-row > .listing-name { display: block; align-content: center; font-size: .95rem; font-weight: 800; color: var(--text); overflow-wrap: anywhere; }
+/* A state word or a tag beside the name breaks between its words, never inside one: a name may break
+   anywhere, and the mark inherited that. A word too long for the cell makes the list narrow (List.js). */
+.listing-name > .poster-status, .listing-name > .poster-chip { overflow-wrap: normal; }
 /* The line under a name: small grey typewriter letters. .listing-meta draws the same line under a name
    outside a Listing row (Jouni's decision "Meta line"). */
 .listing-name small, .listing-meta { display: block; margin-top: .15rem; font-family: var(--font-mono); font-size: .7rem; font-weight: 400; color: var(--text-dim); }
@@ -374,8 +379,11 @@
 .listing--name-tags-doors { grid-template-columns: minmax(0, 1fr) auto auto; }
 /* cuts: group 6 */
 /* The Agents list: the name, its kind (the mode, the platform: tags in their own column), how it
-   runs, its access, when last seen, the door. */
-.listing--name-kind-runs-access-last-doors { grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem) minmax(0, 6.5rem) minmax(0, 6.5rem) minmax(0, 7.5rem) minmax(3rem, max-content); }
+   runs, its access, when last seen, the door. Every column has a least width its words fit in, so a
+   list too narrow for all six takes the narrow layout below, its head row with it. */
+.listing--name-kind-runs-access-last-doors { grid-template-columns: minmax(11rem, 1fr) minmax(5rem, 7.5rem) minmax(5rem, 6.5rem) minmax(5rem, 6.5rem) minmax(5rem, 7.5rem) max-content; }
+/* The head is a list of its own with no door: its last cell keeps the door's width, so the names stand over their columns. */
+.listing--name-kind-runs-access-last-doors > .listing-row--head > :last-child { min-width: 3.75rem; }
 .listing--n-name-desc-state { grid-template-columns: 2rem minmax(9rem, 12rem) minmax(0, 1fr) auto; }
 .listing--name-count-when-state { grid-template-columns: minmax(0, 1fr) 4rem minmax(0, 9rem) 5rem; }
 /* Narrow (the list's own measure, List.js; it was the window's 1100px): the name, when last seen and
