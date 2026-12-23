@@ -33,6 +33,8 @@
  *   const { calls, next } = await ownProxiedCalls(storage, ownerGhii, { limit: 30 });
  *   const { view, rows } = await nodeGatewayView(storage, config, { days: 7, limit: 40 });
  * @version-history
+ *   2026-12-23 — The total holds a call that is being written from the buffer (usage-buffer.ts
+ *     readWithWaitingCalls, security review portion 49).
  *   v1.2.0 — 2026-12-06 — No route of its own for the operator: GET /v1/mcp-servers/node/calls is gone,
  *     and the view comes from one read of the raw drill's rows. The account's list reads its rows and
  *     the stopped rule from the trail (place-trail.ts). The audit row moved to the caller.
@@ -42,7 +44,7 @@
  */
 import type { Storage, UsageCallRecord, UsageCallFilter } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { pendingUsageCalls } from '../usage/usage-buffer.js';
+import { readWithWaitingCalls } from '../usage/usage-buffer.js';
 import { readUsageCalls } from '../usage/calls-read.js';
 import { readTrailRows, stoppedByNode } from '../place-trail.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -195,7 +197,10 @@ export async function nodeProxiedCalls(storage: Storage, q: GatewayRead = {}): P
     surface: SURFACE, from: since, ...(q.to ? { to: q.to } : {}),
     ...(q.ownerGhii ? { ownerGhii: q.ownerGhii } : {}), ...(q.actorGaii ? { actorGaii: q.actorGaii } : {}),
   };
-  const [rows, storedTotal] = await Promise.all([readUsageCalls(storage, { ...window, limit: LIST_MAX }), storage.countUsageCalls(window)]);
+  const [rows, count] = await Promise.all([
+    readUsageCalls(storage, { ...window, limit: LIST_MAX }),
+    readWithWaitingCalls(window, () => storage.countUsageCalls(window)),
+  ]);
   const proxied = rows.map(proxiedCallOf);
   const stoppedRows = proxied.filter((c) => c.outcome === 'stopped');
   const tally = new Map<string, { reason: string; because?: string; count: number }>();
@@ -208,7 +213,7 @@ export async function nodeProxiedCalls(storage: Storage, q: GatewayRead = {}): P
   const view: NodeProxiedCalls = {
     since, days,
     // The rows still in the write buffer are not in the database's count yet.
-    total: storedTotal + pendingUsageCalls(window).length,
+    total: count.stored + count.waiting.length,
     stopped: stoppedRows.length,
     // The read is cut at LIST_MAX rows; past that the stopped count and the reasons are a floor.
     stoppedAtLeast: rows.length >= LIST_MAX,

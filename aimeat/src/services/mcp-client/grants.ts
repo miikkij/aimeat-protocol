@@ -29,6 +29,8 @@
  *   removeMcpGrantsOfGrantee · removeMcpGrantsForAccount · resolveMcpAccess
  * @usage const verdict = await resolveMcpAccess({ storage, owner, server, grantee, tool, scopes });
  * @version-history
+ *   2026-12-23 — The call cap counts a call that is being written from the buffer (usage-buffer.ts
+ *     readWithWaitingCalls, security review portion 49).
  *   2026-12-22 — removeMcpGrantsForAccount(): the grants other owners wrote for an erased person, their
  *     agents and their apps go with the account (security review portion 31, round 11).
  *   2026-12-22 — removeMcpGrantsOfGrantee() takes `before`, for a retry (security review portion 31, round 10).
@@ -66,7 +68,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { McpServerRecord } from '../../models/mcp-server-schemas.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';
-import { pendingUsageCalls } from '../usage/usage-buffer.js';
+import { readWithWaitingCalls } from '../usage/usage-buffer.js';
 import { appGranteeAsGeai, ownerGhiiOf } from '../../utils/gaii.js';
 
 /**
@@ -371,7 +373,7 @@ export interface AccessInput {
  * before it, so of calls sent at once exactly the cap's number pass. A hold older than HOLD_MAX_MS is
  * not counted, so a call that never released its hold costs the cap nothing for long.
  */
-// process-local: a second process does not see this process's calls in flight, so calls sent at once to two processes pass the cap by at most one batch per process; the unflushed usage tail counted here (pendingUsageCalls) has the same reach.
+// process-local: a second process does not see this process's calls in flight, so calls sent at once to two processes pass the cap by at most one batch per process; the unflushed usage tail counted here (readWithWaitingCalls) has the same reach.
 const heldCalls = new Map<string, Map<number, number>>();
 const heldSeq = { next: 0 };
 /** Past the longest a proxied call may take (invoke.ts CALL_TIMEOUT_MS, 60 s) and its connect. */
@@ -545,9 +547,8 @@ async function countRecentCalls(
     // Counted by the database, plus the calls still in the usage buffer (flushed every 15 s). This
     // counted a list capped at 200 rows and missed the unflushed tail, so a cap over 200 was never
     // reached and the last seconds of calls were free (feature-list audit 13).
-    const stored = await storage.countUsageCalls(filter, `${slug}/`);
-    const pending = pendingUsageCalls(filter).filter((r) => r.coordinate.startsWith(`${slug}/`)).length;
-    return stored + pending;
+    const { stored, waiting } = await readWithWaitingCalls(filter, () => storage.countUsageCalls(filter, `${slug}/`));
+    return stored + waiting.filter((r) => r.coordinate.startsWith(`${slug}/`)).length;
   } catch (err) {
     logger.warn('mcp-client: a call cap could not be counted, so it was not enforced this time', {
       grantee, server: slug, error: String(err),

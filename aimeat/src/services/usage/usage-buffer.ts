@@ -19,6 +19,7 @@
  *   - initUsageBuffer(storage, ms) -- wire storage + start the flush interval
  *   - recordUsageCall(input)       -- buffer one call (fire and forget, never throws)
  *   - pendingUsageCalls(filter)    -- the unflushed tail, so a just-made call is not invisible
+ *   - readWithWaitingCalls(f, read) -- a read of the stored calls with the waiting ones beside it
  *   - flushUsageBuffer()           -- write the buffer out
  *   - storeWaitingCalls()          -- the same, and a write in progress ends first
  *   - shutdownUsageBuffer()        -- stop the interval + final flush
@@ -27,6 +28,8 @@
  *   import { recordUsageCall } from '../services/usage/usage-buffer.js';
  *   recordUsageCall({ ownerGhii, surface: 'mcp', coordinate: toolName, outcome: 'ok', durationMs });
  * @version-history
+ *   2026-12-23 — readWithWaitingCalls(): a read beside a write in progress missed the calls being
+ *     written, which were in neither the buffer nor the database (security review portion 49).
  *   2026-12-23 — The final flush waits for a write in progress; an erasure stores the waiting calls of
  *     others first, so the ones that name the account get its pseudonym, and a call of another recorded
  *     while the erasure runs names a pseudonym at once (security review portion 49).
@@ -156,6 +159,24 @@ export function pendingUsageCalls(filter: UsageCallFilter): UsageCallRecord[] {
     && (!filter.to || r.ts <= filter.to)
     // The storage's own rule (types/usage.ts mcpServerId): this server's rows, and rows that name none.
     && (!filter.mcpServerId || r.meta?.serverId === undefined || r.meta?.serverId === null || r.meta.serverId === filter.mcpServerId));
+}
+
+/**
+ * The answer of `read` (a read of the stored calls) with the calls that still wait here, each call in
+ * one of the two. While the buffer is written out its calls are in neither, so the read waits for that
+ * write; when another write began during the read, the calls may be in both, so it reads again. After
+ * three times it answers with what it has: writes start seconds apart, so that is a store far behind.
+ */
+export async function readWithWaitingCalls<T>(
+  filter: UsageCallFilter, read: (waiting: UsageCallRecord[]) => Promise<T>,
+): Promise<{ stored: T; waiting: UsageCallRecord[] }> {
+  for (let left = 2; ; left--) {
+    await lastWrite;
+    const write = lastWrite;
+    const waiting = pendingUsageCalls(filter);
+    const stored = await read(waiting);
+    if (write === lastWrite || left === 0) return { stored, waiting };
+  }
 }
 
 /**

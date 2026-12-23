@@ -13,19 +13,21 @@
  * @structure readUsageCalls · recordOperatorCallsRead · recordOperatorSummaryRead
  * @usage const rows = await readUsageCalls(storage, { ownerGhii, surface: 'mcp-remote', limit: 31 });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A call being written from the buffer to the store is in the read
+ *     (usage-buffer.ts readWithWaitingCalls, security review portion 49).
  *   v1.1.0 — 2026-12-23 — recordOperatorSummaryRead(): the same row for one person's usage report
  *     (security review portion 45, F-1639105c76).
  *   v1.0.0 — 2026-12-06 — Initial: the merge of stored and buffered rows that four readers each kept.
  */
 import type { Storage, UsageCallFilter, UsageCallRecord } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { pendingUsageCalls, recordUsageCall } from './usage-buffer.js';
+import { readWithWaitingCalls, recordUsageCall } from './usage-buffer.js';
 
 /** The rows the filter names, stored and buffered, each once, newest first, at most `filter.limit`. */
 export async function readUsageCalls(storage: Storage, filter: UsageCallFilter): Promise<UsageCallRecord[]> {
-  const stored = await storage.listUsageCalls(filter);
+  const { stored, waiting } = await readWithWaitingCalls(filter, () => storage.listUsageCalls(filter));
   const seen = new Set(stored.map((r) => r.id));
-  const rows = [...pendingUsageCalls(filter).filter((r) => !seen.has(r.id)), ...stored]
+  const rows = [...waiting.filter((r) => !seen.has(r.id)), ...stored]
     .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
   return typeof filter.limit === 'number' && filter.limit > 0 ? rows.slice(0, filter.limit) : rows;
 }

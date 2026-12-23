@@ -23,6 +23,8 @@
  * @usage
  *   const report = await readUsageReport(storage, { report: 'model', ownerGhii, from, to });
  * @version-history
+ *   2026-12-23 — A call being written from the buffer to the store is in the report
+ *     (usage-buffer.ts readWithWaitingCalls, security review portion 49).
  *   2026-11-24 — Every group and the totals carry answer_chars_avg, answer_chars_max and
  *     answers_over_budget: the report on tools names the tool whose answers pass the budget.
  *   2026-11-14 — NODE_REPORTS moved unchanged to models/tool-input-vocabulary.ts and is re-exported:
@@ -35,11 +37,11 @@
  *   v1.0.0 — 2026-08-14 — Initial: one read service over the precomputed rollups.
  */
 import type {
-  Storage, UsageRollupRow, UsageRollupDelta, UsageRollupFilter,
+  Storage, UsageCallRecord, UsageRollupRow, UsageRollupDelta, UsageRollupFilter,
 } from '../../storage/interface.js';
 import { findCut, type UsageDim } from './rollup-cuts.js';
 import { pendingRollupDeltas } from './rollup-engine.js';
-import { pendingUsageCalls } from './usage-buffer.js';
+import { readWithWaitingCalls } from './usage-buffer.js';
 import { usageSettings } from './usage-settings.js';
 
 // OWNER_REPORTS: reports an owner may ask about their OWN usage; every cut there carries ownerGhii.
@@ -211,10 +213,12 @@ export async function queryUsageRollupLive(
   stream: 'llm' | 'call',
 ): Promise<UsageRollupRow[]> {
   const grain = filter.grain ?? 'day';
-  const [stored, pending] = await Promise.all([
+  const read = (waiting: UsageCallRecord[]) => Promise.all([
     storage.queryUsageRollup({ ...filter, grain }),
-    pendingRollupDeltas(storage, stream, stream === 'call' ? pendingUsageCalls({}) : []),
+    pendingRollupDeltas(storage, stream, waiting),
   ]);
+  // The buffer holds calls only; an AI event is stored at once.
+  const [stored, pending] = stream === 'call' ? (await readWithWaitingCalls({}, read)).stored : await read([]);
   const extra = pending.filter(d => deltaMatches(d, filter, grain)).map(deltaAsRow);
   return extra.length ? [...stored, ...extra] : stored;
 }
