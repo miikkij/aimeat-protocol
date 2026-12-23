@@ -36,6 +36,7 @@
  *   judge.prime();
  *   judge.after(graph.set('message', text));
  * @version-history
+ *   v0.8.1 — 2026-12-23 — A review the node refuses is said in the console (security review portion 42).
  *   v0.8.0 — 2026-09-19 — Initial (living 0.8.0).
  */
 import { inputsOf, questionsOf, eventsOf, eventsAccepted, WAIT_DEFAULT, WAIT_FLOOR } from './nodes/decide.js';
@@ -310,7 +311,11 @@ export function createDecisions(spec) {
     if (decision && lib && typeof lib.review === 'function') {
       const confirmed = pick === pending;
       Promise.resolve(lib.review(decision, confirmed ? 'confirmed' : 'overridden', confirmed ? {} : { override: pick || 'NONE' }))
-        .catch(function () { /* the move stands; the review is the record's, and the node logs a failed write itself */ });
+        .catch(function (/** @type {any} */ e) {
+          // The move stands, and the document's own log below names the person. Whoever asked for a decision
+          // does not review it (OWN_DECISION): the owner reviews it on the node's page, at settingsUrl().
+          console.warn('[aimeat-living] the review was not recorded on the decision:', decision, (e && (e.code || e.message)) || e);
+        });
     }
     remember({
       node: id, at: new Date(now()).toISOString(), outcome: sendable ? 'moved' : 'stayed', by: 'person',

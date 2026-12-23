@@ -24,6 +24,8 @@
  * @structure DECIDE_SKILL_ENTRY
  * @usage import { DECIDE_SKILL_ENTRY } from './builtin-skills.decide.js';
  * @version-history
+ *   v1.4.5 -- 2026-12-23 -- An app does not record the review of a decision it asked for itself
+ *     (security review portion 42).
  *   v1.4.4 — 2026-12-23 — Who sees which decisions, which review stands, and what a run keeps and for how
  *     long (security review portion 42).
  *   v1.4.3 — 2026-12-22 — When the model is unavailable: the key of the owner's own provider counts, and
@@ -264,8 +266,11 @@ pass that on to the owner as it is, and do not retry.
 
 Every decision is recorded (model version, questions, answers with probabilities, thresholds, what it
 gated, whether a person reviewed it): pass \`subject\` and \`gates\`, and record a person's verdict with
-\`AIMEAT.decide.review(id, "confirmed" | "overridden")\`. A verdict the owner recorded in person stays
-the one in force; a later one from an agent or an app is kept beside it in the review's \`history\`.
+\`AIMEAT.decide.review(id, "confirmed" | "overridden")\`. The app or agent that asked for a decision
+cannot record its review (403 \`OWN_DECISION\`): the owner reviews it on the page
+\`AIMEAT.decide.settingsUrl()\` opens, so give them that link; the Atelier \`decision()\` block does. A
+verdict the owner recorded in person stays the one in force; a later one from an agent or an app is
+kept beside it in the review's \`history\`.
 An agent without the permission to read as the owner lists, and gets the numbers of, the decisions it
 asked for itself; \`omitted\` in the answer says how many others there are.
 

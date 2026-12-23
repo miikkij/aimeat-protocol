@@ -9,6 +9,8 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-23 -- configure-routing: the node's provider also answers an owner whose providers have no key
+ *     saved (security review portion 31).
  *   2026-12-23 — configure-routing: aimeat_operator_ai_config also sets which apps may use the owner's AI
  *     (app_allowlist; security review portion 31, decision D3).
  *   2026-12-23 — ai-transparency: an app asks for provenance:write to declare, and what an id attaches
@@ -279,7 +281,8 @@ Three separate "routing" layers — identify which one the owner means:
    \`GET /v1/ai/usage/history\`, where each failed attempt before a fallback is a line of its own.
    The operator's side: \`AIMEAT_AI_PROVIDERS\`, \`AIMEAT_AI_BUILTIN_PROVIDERS\`,
    \`AIMEAT_AI_PROVIDER_EGRESS\` and \`AIMEAT_AI_PROVIDER_TYPES\` on the Config tab; the node's own
-   key is the provider \`node-openrouter\` and answers only an owner whose list is empty. A service the
+   key is the provider \`node-openrouter\` and answers only an owner whose list is empty, or whose
+   providers in it all need a key and have none saved. A service the
    node has no type for is a provider of type \`extension\`: an extension of the owner's own whose
    manifest declares \`provides.ai_provider\` and \`ai.<op>\` actions; the node adds the key to its
    requests, only for the hosts the manifest lists. A saved key goes only to the address it was saved

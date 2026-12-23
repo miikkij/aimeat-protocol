@@ -279,7 +279,7 @@
     },
     "src/routes/ai-provenance.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Existence and visibility check before a provenance id is attached (read-to-update)."
     },
@@ -671,12 +671,6 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The public tool manifest for the WebMCP listing."
     },
-    "src/routes/workflows.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Written 2026-12-05, checked: the record a waiting question is about (GET /v1/workflows/pending-inputs) passes presentMemory with the caller's reader before it is answered, and is left out when the reader withholds it."
-    },
     "src/services/a2a/foreign-handler.ts": {
       "reads": {
         "getMemory": 1
@@ -750,12 +744,6 @@
       },
       "why": "Written 2026-12-22 (portion 31), the node's own read: the records that give something to an agent or name the one who asked or ran (proposals, publish requests, the connector list among them), read once at the start of the node only to find the GAIIs of agents that no longer exist. No value is shown or sent; the log names the GAII."
     },
-    "src/services/agent/removal-entries.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Written 2026-12-22 (portion 31), the node's own read: its own list of removed agents that are not all cleared, which holds GAIIs, times and step names and nothing a person wrote. Nothing of it is shown; the log names the GAII and the step."
-    },
     "src/services/agent/clearing.ts": {
       "reads": {
         "getMemory": 1
@@ -799,6 +787,12 @@
         "listMemory": 1
       },
       "why": "Reviewed 2026-09-30, the node's own read: the node's refusal notes and approval records for an owner's agents (audit.agents.*, a reserved prefix only this service writes), read to update them and to show them to that owner and the agent itself; no content anybody authored."
+    },
+    "src/services/agent/removal-entries.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-22 (portion 31), the node's own read: its own list of removed agents that are not all cleared, which holds GAIIs, times and step names and nothing a person wrote. Nothing of it is shown; the log names the GAII and the step."
     },
     "src/services/agent/statistics.ts": {
       "reads": {
@@ -856,6 +850,12 @@
       },
       "why": "Reviewed 2026-12-12 (AI functions phase 1), the node's own read: the version numbers of the paying account's AI settings records (roles, routing, model policy, model settings), so a cached function result is not answered after the model choice changed. Only `version` is used; the values are never read out or returned."
     },
+    "src/services/ai-functions/schedule-job.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the record at the schedule's answer key, read to learn whether the schedule may replace it before the function runs. Its content goes nowhere."
+    },
     "src/services/ai-jobs/result-precheck.ts": {
       "reads": {
         "getMemory": 1
@@ -893,6 +893,12 @@
       },
       "why": "Written 2026-12-06 (NextGen 2026-12, AI onboarding), the node's own read: the AI onboarding records the node keeps in the accounts' service namespaces, read for the operator's per-account count. No person's content."
     },
+    "src/services/ai-standing/node-switch.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: every account's \"Allow always\" setting, read to bring its agents in line with what the node lets stand. A setting, not content."
+    },
     "src/services/ai-tools-inventory/record.ts": {
       "reads": {
         "getMemory": 1
@@ -907,9 +913,9 @@
     },
     "src/services/ai/bind-stored-keys-once.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemory": 2
       },
-      "why": "Reviewed 2026-12-22 (portion 31), the node's own read: the encrypted AI and decision provider keys that have no hosts yet and the provider records they are for, read once at the start of the node to write on each key where it goes. No key and no record is shown or sent."
+      "why": "Reviewed 2026-12-22 (portion 31), the node's own read: the encrypted AI and decision provider keys that have no hosts yet and the provider records they are for, read once at the start of the node to write on each key where it goes. No key and no record is shown or sent. Reviewed 2026-12-23 (security review portions 31 to 42): the second list read is the same for the encrypted keys of the node's configured decision model."
     },
     "src/services/ai/call-files.ts": {
       "reads": {
@@ -951,9 +957,11 @@
       "reads": {
         "getMemory": 2,
         "getOwnerScopeMemory": 1,
-        "getStorageFile": 1
+        "getStorageFileMeta": 1,
+        "getStorageFile": 2,
+        "readStorageFileRange": 1
       },
-      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Since 2026-10-22 (secaudit 2026-10, r49) a record hidden from the viewer is replaced by the viewer's own record at the same key, which goes on through the same reader. 2026-11-08 (secaudit2026nov08b round 15b): readAiFile asks through storedFileShownTo, which adds the labels a data package version keeps for a package file, when its caller passes the config (every caller in src/ does)."
+      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Since 2026-10-22 (secaudit 2026-10, r49) a record hidden from the viewer is replaced by the viewer's own record at the same key, which goes on through the same reader. 2026-11-08 (secaudit2026nov08b round 15b): readAiFile asks through storedFileShownTo, which adds the labels a data package version keeps for a package file, when its caller passes the config (every caller in src/ does). Reviewed 2026-12-23 (security review portions 31 to 42): the start of a file is read by range when a caller needs only that; the whole and the start go through the same checks and the same reader."
     },
     "src/services/ai/key-binding.ts": {
       "reads": {
@@ -973,6 +981,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner's AI policy record."
+    },
+    "src/services/ai/provenance-attach.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the caller's own record, read to add a provenance record's id to the version that was read. The answer says only whether the statement fits the content."
     },
     "src/services/ai/provider-store.ts": {
       "reads": {
@@ -1017,6 +1031,12 @@
         "getMemory": 3
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: AI usage counters."
+    },
+    "src/services/ai/use-reach.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the metadata of the file a picture would replace, read to learn who made it before the write. Nothing of it is answered."
     },
     "src/services/aml/findings.ts": {
       "reads": {
@@ -1154,6 +1174,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Public offer declarations and the deploy state record."
     },
+    "src/services/app/ai-settings-names.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the owners' AI settings that name an app, read to change the app's name in them when it moves or is deleted. Settings, not content."
+    },
     "src/services/app/ai-use.ts": {
       "reads": {
         "getMemory": 1
@@ -1189,8 +1215,7 @@
     "src/services/app/delete-sweep.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 2,
-        "listStorageFiles": 1,
-        "listAllMemoryByKeyShape": 1
+        "listStorageFiles": 1
       },
       "why": "Written 2026-11-19, the node's own read: the app delete finds the keys of the records only the deleted app used, and reads a legacy record's appId to decide whether it is this app's, in order to delete them. Since 2026-11-28 it also lists the app owner's files to delete the pictures the removed playtest left under playtest/<app file>/. Since 2026-12-16 (security review portion 23, F-824f202dd5) the AI settings step lists only the AI settings records (the role bindings and the model provider settings) whose value names the app's filename, to drop their entries for the deleted app. No value is shown to anyone or sent to a model."
     },
@@ -1372,7 +1397,7 @@
     },
     "src/services/app/transfer/steps.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 6,
+        "listMemoryKeysByPrefix": 4,
         "getMemory": 5
       },
       "why": "Written 2026-12-08 (app space phase 3). An accepted move reads the app's own records (platform records, checkpoints, the data map, compliance documents) only to write them again under the new owner; nothing is shown to a reader, and the content keeps its labels. Since 2026-12-17 (security review portion 25) it also reads the roster records stored under the older key format, to move them too."
@@ -1418,6 +1443,13 @@
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-12-05 (approvals export), the node's own read: an organism's decision-log rows (who, when, a sentence read as a verdict and a kind, the ids it names), and the keys of the workflow definitions of the node, from which only the owner and the workflow id are taken to read each one's answered questions. No record's content goes into the export: a row is the event and its ground, the text of a suggestion in a log sentence is cut, and in the whole node's reach the subject and the note are left empty."
+    },
+    "src/services/approvals-export/workflow-answers.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: saved workflow definitions and run summaries, read to say from when the answers of a workflow are complete. Definitions and run states; the answers come from the run log."
     },
     "src/services/archive.ts": {
       "reads": {
@@ -1491,12 +1523,18 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tool manifests and public offer declarations for the capability index."
     },
+    "src/services/chat/attachments.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the size and the type of a file the person attached, read to decide whether it is loaded. The bytes come through readAiFile (services/ai/inputs.ts), which asks the classification reader."
+    },
     "src/services/chat/threads.ts": {
       "reads": {
-        "getMemory": 2,
-        "listMemory": 1
+        "getMemory": 1,
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Threads reach callers through showThread/showThreads; the other reads are append, archive roll-over and version reads."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Threads reach callers through showThread/showThreads; the other reads are append, archive roll-over and version reads. Reviewed 2026-12-23 (security review portions 31 to 42): the second list read asks whether an archived conversation exists, for the erasure's log line. Its content goes nowhere."
     },
     "src/services/classification-queue-job.ts": {
       "reads": {
@@ -1751,10 +1789,10 @@
     "src/services/content/facts-store.ts": {
       "reads": {
         "getMemory": 2,
-        "getMemoryByKeys": 1,
-        "getStorageFile": 2,
         "getStorageFileMeta": 1,
-        "listStorageFilesForOwners": 1
+        "listStorageFilesForOwners": 1,
+        "getMemoryByKeys": 1,
+        "getStorageFile": 2
       },
       "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: the owner's own contentclass.facts.<nn> shards and the text file the pipeline itself stored for an item. The item was shown to its reader by the pipeline (pipeline.ts loadItem, reader.show) before any fact or text was kept, and service.ts answers facts only to the item's own namespace or its account holder. 2026-11-02 (wish-aineiston-sormenj-lki-millaista-aineisto-on-yhdell-silm-ykse): the second getStorageFile reads the profile sections file the pipeline itself stored (contentclass-profile/<hash>.json, getProfileDetail, keys under that prefix only), on the same terms as the text file: written after reader.show and useForAi passed, answered by service.ts factsViewFor only to the item's own namespace or its account holder. 2026-12-23 (security review portion 41): the second getMemory, getStorageFileMeta and listStorageFilesForOwners ask only whether an item is still stored (sourceStored, pruneFacts), so facts of a gone item are not kept; and service.ts now asks the item's own classification reader at each read of its facts (item-access.ts)."
     },
@@ -1814,9 +1852,9 @@
     },
     "src/services/content/risk-entry.ts": {
       "reads": {
+        "getWorkspaceRow": 1,
         "getMemory": 1,
-        "getMemoryByKeysAnyOwner": 1,
-        "getWorkspaceRow": 1
+        "getMemoryByKeysAnyOwner": 1
       },
       "why": "Written 2026-12-23 (security review portion 41), moved from risk-excerpts.ts: the value of a marked item (itemValueOf). entryFor hashes it to tell whether a marks entry is about the item's present words and answers only the entry, which holds no words; risk-excerpts.ts wordsOf gives the words to the list of the person who decides the item, which passes them through the caller's classification reader before it shows any."
     },
@@ -1829,9 +1867,9 @@
     },
     "src/services/content/risk-excerpts.ts": {
       "reads": {
-        "getMemoryByKeysAnyOwner": 1,
         "getStorageFileMeta": 1,
-        "getStorageFile": 1
+        "getStorageFile": 1,
+        "getMemoryByKeysAnyOwner": 1
       },
       "why": "Written 2026-11-22 (content risk acceptance), a read that is classified in its caller: the words of a marked item, read for the list of the person who decides it (risk-hold.ts listRiskItemsFor: the caller's own items and those of the workspaces they run) to show the phrase each mark found. Each read answers the item's label address (`target`), and the list passes the words through the caller's classification reader (readerFor(caller.auth).show) before it shows any; an item the reader may not see, or a row whose space cannot be named, shows no words."
     },
@@ -1849,11 +1887,11 @@
     },
     "src/services/content/risk-holder.ts": {
       "reads": {
-        "getMemory": 1,
-        "getMemoryByKeysAnyOwner": 2,
-        "listAllDeletedMemory": 1
+        "listAllDeletedMemory": 1,
+        "getMemoryByKeysAnyOwner": 1,
+        "getMemory": 1
       },
-      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the records at one workspace key, stored and in the deleted-memory bin, hashed to tell which holder's record a marks entry with no holder is about (bindOld), the holders of the records stored at the keys of a delete (binGoneRiskEntries), and the workspace's meta.contentrisk record held by system@<node>, which holds no words. The answers decide only under which id an entry is kept and whether it stays; no value or word is answered."
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the records at one workspace key, stored and in the deleted-memory bin, hashed to tell which holders' records a marks entry with no holder is about (bindOld) and whether a record that got another holder still has the words its entry was decided on (carryRiskEntries), the holders of the records stored at the keys of a delete (binGoneRiskEntries), and the workspace's meta.contentrisk record held by system@<node>, which holds no words. The answers decide only under which id an entry is kept and whether it stays; no value or word is answered."
     },
     "src/services/content/risk-intake.ts": {
       "reads": {
@@ -1861,18 +1899,18 @@
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: whether the file that was just stored at the intake or shared-write point still exists, its record without bytes, before the content pipeline reads its words. The words of any other item are read by risk-excerpts.ts wordsOf. Nothing is shown to anyone here: the marks keep no words of the item (risk-store.ts), the model part asks the classification's useForAi first (risk-core.ts modelMayRead), and a reader later gets the marks beside content its own read path passed through its classification reader."
     },
-    "src/services/content/risk-label.ts": {
-      "reads": {
-        "getMemoryByKeysAnyOwner": 1
-      },
-      "why": "Written 2026-12-23 (security review portion 41), the node's own read: who holds one workspace document or comment, to name the address of its classification label for risk-core.ts modelMayRead and risk-excerpts.ts wordsOf. Only the holder is taken from the record; nothing of it is answered. An address that cannot be found answers unknown, and the words are then not sent to a model."
-    },
     "src/services/content/risk-keys.ts": {
       "reads": {
         "getMemory": 4,
         "listAllDeletedMemory": 1
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: whether a person's contentclass.risk or a workspace's meta.contentrisk record exists before an entry of it is changed or removed. The entries hold no words of any content. 2026-12-23 (security review portion 41): isInMemoryBin asks whether one key is in the deleted-memory bin and answers yes or no; no value of the record is used."
+    },
+    "src/services/content/risk-label.ts": {
+      "reads": {
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: who holds one workspace document or comment, to name the address of its classification label for risk-core.ts modelMayRead and risk-excerpts.ts wordsOf. Only the holder is taken from the record; nothing of it is answered. An address that cannot be found answers unknown, and the words are then not sent to a model."
     },
     "src/services/content/risk-store.ts": {
       "reads": {
@@ -2308,10 +2346,18 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner's decision rules and rule proposals."
     },
+    "src/services/decide/run-store.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemoryMeta": 2,
+        "listAllMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the decide runs of an account, read to save, count, prune and empty them. A run reaches a caller only through services/decide/runs.ts."
+    },
     "src/services/decide/runs.ts": {
       "reads": {
-        "listMemoryMeta": 2,
         "getMemory": 2,
+        "listMemoryMeta": 1,
         "listMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. Reviewed 2026-10-22 (secaudit 2026-10, v83), the node's own read: a run item's record is read only to learn whether the caller may see it; the content a model reads still comes through services/ai/inputs.ts."
@@ -2324,9 +2370,9 @@
     },
     "src/services/decide/settings.ts": {
       "reads": {
-        "getMemory": 4
+        "getMemory": 5
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The decide policy record and the encrypted own-key record."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The decide policy record and the encrypted own-key record. Reviewed 2026-12-23 (security review portions 31 to 42): the fifth read is the encrypted key of one agent, read to say whether it is there."
     },
     "src/services/design-book/bench.ts": {
       "reads": {
@@ -4055,11 +4101,17 @@
       },
       "why": "Reviewed 2026-10-13, the node's own reads: the two run-once markers under the node's system identity that say each half of the 4.0.x keep-working scope grant (principals, published apps) has run, and the earlier steps' run records, read for the agent ids they name. No content is shown to anyone. 2026-10-18: the two markers are read by services/once-only-step.ts; the run records stay here."
     },
-    "src/services/schedule/ai-read.ts": {
+    "src/services/schedule/ai-job.ts": {
       "reads": {
         "getMemory": 2
       },
-      "why": "Reviewed 2026-10-22 (secaudit 2026-10, r49), the node's own read: the once-only step's own record under system@<node>, and a record a scheduled AI job names, read only to learn whether the saver may see it before the schedule is saved; the content the job's model reads comes through services/ai/inputs.ts when it runs."
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the record at the schedule's answer key, read to learn whether the schedule may replace it, and for its version. Its content goes nowhere."
+    },
+    "src/services/schedule/ai-read.ts": {
+      "reads": {
+        "getMemory": 4
+      },
+      "why": "Reviewed 2026-10-22 (secaudit 2026-10, r49), the node's own read: the once-only step's own record under system@<node>, and a record a scheduled AI job names, read only to learn whether the saver may see it before the schedule is saved; the content the job's model reads comes through services/ai/inputs.ts when it runs. Reviewed 2026-12-23 (security review portions 31 to 42): the added reads are a second own record of a once-only step, and the record at a schedule's answer key, read to learn whether the schedule may replace it."
     },
     "src/services/schedule/extension-keep.ts": {
       "reads": {
@@ -4419,6 +4471,12 @@
       },
       "why": "Reviewed 2026-10-11 (AI visibility, layer B), the node's own read: the owner's visibility settings record (signals.visibility.settings, reserved prefix): the counting switch and the analytics tag ids; and the key listing of that one record across owners, to say on the privacy page whether any account holder uses an analytics service (a yes or no per service, no owner named). No content."
     },
+    "src/services/workflow/about-read.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), checked: the record a waiting question is about, loaded for a caller who may read it. The one caller (routes/workflows.ts, pending-inputs) shows it through presentMemory with the request's own classification reader."
+    },
     "src/services/workflow/cost-estimate.ts": {
       "reads": {
         "getMemory": 1
@@ -4434,30 +4492,31 @@
     },
     "src/services/workflow/engine-coalesce.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-10-13, the node's own read: the system index of events that wait for a workflow's live run to end (workflows.waitingevents). It holds ids, a count and row ids, never record content, and no caller is handed it."
     },
-    "src/services/workflow/engine-human.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update of the answer key, and the reviewed record read only to stamp provenance."
-    },
     "src/services/workflow/engine-steps.ts": {
       "reads": {
-        "getMemory": 3,
-        "listOwnerScopeMemory": 1,
-        "getOwnerScopeMemory": 1
+        "getMemory": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Export-out and the data package step pass leave; the other reads are read-to-update and the fresh clear. 2026-10-08: the extension step's input_from read passes the system reader's show() before the value enters the owner's own extension, and the saver needs memory:read for it (step-authority.ts)."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Export-out and the data package step pass leave; the other reads are read-to-update (the fresh clear is in fresh-clear.ts). 2026-10-08: the extension step's input_from read passes the system reader's show() before the value enters the owner's own extension, and the saver needs memory:read for it (step-authority.ts)."
     },
     "src/services/workflow/eval-context.ts": {
       "reads": {
-        "getOwnerScopeMemory": 1,
+        "getOwnerScopeMemory": 2,
         "listOwnerScopeMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. Reviewed 2026-12-23 (security review portions 31 to 42): the added read is the list that becomes a step's branches; it passes the reader of the principal the run acts for (run-reader.ts)."
+    },
+    "src/services/workflow/fresh-clear.ts": {
+      "reads": {
+        "listOwnerScopeMemory": 1,
+        "getOwnerScopeMemory": 1,
+        "listMemory": 1,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the records a fresh start of a run clears, read for their keys and versions. Moved here from engine-steps.ts."
     },
     "src/services/workflow/integrity-graph.ts": {
       "reads": {
@@ -4467,9 +4526,15 @@
     },
     "src/services/workflow/lifecycle.ts": {
       "reads": {
-        "getMemory": 5
+        "getMemory": 3
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: System active-run and event-trigger indexes."
+    },
+    "src/services/workflow/review-ask.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the record a review question is about, read to make a fingerprint of its content and compare it at the answer. The content goes nowhere."
     },
     "src/services/workflow/run-log.ts": {
       "reads": {
@@ -4486,9 +4551,9 @@
     "src/services/workflow/run-store.ts": {
       "reads": {
         "getMemory": 3,
-        "listMemory": 2
+        "listMemory": 3
       },
-      "why": "Written 2026-12-08 (workflow pipelines plan, L1), the node's own read: the memory key of a workflow run the start step has not moved to the run table yet, read as the engine's own run state, to save it back where it is and to list or remove it. Run observations are served only through store.ts getRun/listRuns, which pass reader.show (withheldFor)."
+      "why": "Written 2026-12-08 (workflow pipelines plan, L1), the node's own read: the memory key of a workflow run the start step has not moved to the run table yet, read as the engine's own run state, to save it back where it is and to list or remove it. Run observations are served only through store.ts getRun/listRuns, which pass reader.show (withheldFor). Reviewed 2026-12-23 (security review portions 31 to 42): the added list read goes over the runs still in memory for the approvals export, which takes who answered what and when."
     },
     "src/services/workflow/run-table-move.ts": {
       "reads": {
@@ -4539,9 +4604,10 @@
     },
     "src/services/workflow/team-store.ts": {
       "reads": {
-        "listAllMemory": 3
+        "listAllMemory": 3,
+        "getMemory": 1
       },
-      "why": "Written 2026-12-05, the node's own read: workspace workflow definitions (shared.workflows records, every member's copy) and the workspace manifest, read to list, draft, publish and delete a workspace workflow for a member the workspace's own access check admitted. A definition is configuration, not content."
+      "why": "Written 2026-12-05, the node's own read: workspace workflow definitions (shared.workflows records, every member's copy) and the workspace manifest, read to list, draft, publish and delete a workspace workflow for a member the workspace's own access check admitted. A definition is configuration, not content. Reviewed 2026-12-23 (security review portions 31 to 42): the added read is the caller's own installed copy of a definition, read again for its version when a publish met another one."
     },
     "src/services/workflow/trigger-authority.ts": {
       "reads": {

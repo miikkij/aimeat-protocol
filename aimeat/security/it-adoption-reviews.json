@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:7282d0a9c1516df18990a687"
+      "digest": "sha256:73a3a76353f43faa685967c0"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-22",
@@ -186,7 +186,7 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:5ac0935903130deec658cb85"
+      "digest": "sha256:779e8cb1b2a3210e7b2b94b4"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-23",
@@ -256,7 +256,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:82875884cdea73ccf8888ada"
+      "digest": "sha256:0e2ba4326ca999f91b6effe8"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-23",
@@ -518,7 +518,7 @@
       "aimeat/src/services/content/risk-store.ts": "c7ef24f52e9422f6",
       "aimeat/src/services/content/risk-keys.ts": "75558b02a0600126",
       "aimeat/src/services/content/risk-erasure.ts": "136f06b89b752c35",
-      "aimeat/src/services/workspace/place-held.ts": "e1a5da3d764b5237",
+      "aimeat/src/services/workspace/place-held.ts": "e14ffab99e43cd8d",
       "aimeat/src/storage/erased-account-records.ts": "a28d409d0f70b424",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "2813c185ed70fcc4",
@@ -559,8 +559,8 @@
     "08-threat-model.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
-      "aimeat/src/services/content/risk-core.ts": "8a102e4541ebb169",
-      "aimeat/src/services/content/risk-read.ts": "ff0b36ffd5d23dfd",
+      "aimeat/src/services/content/risk-core.ts": "304dee1868887ea0",
+      "aimeat/src/services/content/risk-read.ts": "040f2e695cbaf967",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",
@@ -619,7 +619,7 @@
       "aimeat/src/services/mcp-client/call-digest.ts": "a4c87cfa6e15a6a5",
       "aimeat/src/services/mcp-client/registry-only.ts": "8be6e12949be3e43",
       "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",
-      "aimeat/src/services/receivers/receive.ts": "c01f1b3dcc47dae8",
+      "aimeat/src/services/receivers/receive.ts": "273f09a82682d6db",
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
       "aimeat/src/services/organism-join-requests/requests.ts": "48d5eb3c18fdf2f9",
       "aimeat/src/static/app-sw-offline.js": "a2d64d1dd7bfa006",

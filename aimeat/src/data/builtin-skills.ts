@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-23 -- diagnose-a-workflow: a \`function\` schedule waits for the owner as an \`ai\` one does, and a trigger's
+ *     start refused by the definition itself (security review portions 39 and 40).
  *   2026-12-23 -- diagnose-a-workflow: the waiting reasons not-reader and holder-left (security review portion 40).
  *   2026-12-23 -- diagnose-a-workflow: the failure code KEY_NOT_BUILT, and a run log whose end is gone (security review portion 39).
  *   2026-12-22 -- diagnose-a-workflow: `key-held` among the reasons a provider was left out of an ai step;
@@ -835,9 +837,9 @@ metadata:
    their next time after the account is reactivated. A workflow run already going dispatches no
    further step while the account is deactivated, and its goals start no round; both go on after
    reactivation.
-   An \`ai\` schedule logged as skipped with outcome \`stopped\` and a message starting \`Waiting for the
-   owner:\` has a new instruction from another agent that waits for the owner's answer in the
-   notifications. If the owner allows it, the next run uses it; if not, the next run uses the
+   An \`ai\` or \`function\` schedule logged as skipped with outcome \`stopped\` and a message starting
+   \`Waiting for the owner:\` has a new instruction from another agent that waits for the owner's
+   answer in the notifications. If the owner allows it, the next run uses it; if not, the next run uses the
    instruction the schedule had before.
    **A schedule acts as whoever made it**, asked again at every fire, so a run can fail for the
    maker rather than for the work. The message says which: the agent or app that made it is gone
@@ -900,6 +902,9 @@ metadata:
    (\`savedBy\`) is disconnected or lost a permission its steps need, and \`refusal.missing\` names
    it. The owner either runs it once as themselves from the notification, approves the
    permission again, or saves the workflow in person so the trigger runs on their authority.
+   Without \`refusal\`, the run's \`reason\` names what the definition is missing: \`COST_CAP_REQUIRED\`
+   (a loop or fan-out that spends has no \`maxCostUsd\`) or \`KEY_NOT_BUILT\` (a check names a key the
+   start's variables cannot complete). Correct the definition and save it.
    A run that had already started can end \`refused\` too. A run answers to the agent or app that
    started it (for a trigger's run, the saver), and the node asks that principal again before it
    starts each step. When it is gone, or no longer holds a permission that step needs, the step is

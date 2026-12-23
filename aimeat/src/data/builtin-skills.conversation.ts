@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-23 -- aimeat-paying-for-the-ai: a provider of the person's with no key saved does not keep the node's key from answering (security review portion 31).
  *   2026-12-22 -- aimeat-paying-for-the-ai: calls still running count against the daily budget, a call cancelled after it was sent is counted at an estimate, and an unpriced model's estimate never refuses by itself (security review portion 31).
  *   2026-12-23 -- aimeat-first-conversation: one offer more after the profile, what they left unfinished in earlier AI conversations.
  *   2026-12-14 -- aimeat-welcome-pages: the answer's stored, served and published, and never "public" while published is false.
@@ -531,8 +532,8 @@ not you:
    \`GET /v1/chat/status\` says \`chat\` while it pays. When the operator chooses the model for
    everybody (\`ai.models_locked\`), the person's own model choice is set aside whoever pays.
 2. **The node's key**, while their allowance has something left, and only when the person has no
-   provider of their own for what the call asks for. A person whose own provider cannot answer is
-   told why; the node's key does not quietly step in.
+   provider of their own for what the call asks for (one that needs a key and has none saved does
+   not count). A person whose own provider cannot answer is told why; the node's key does not quietly step in.
 3. **A free model** once the allowance is spent — \`openrouter/free\` by default — for a text call
    that names no model. The answer still comes; it comes from a weaker model. It is the last resort:
    it answers only when no other provider of the person's can answer with the normal model, and only
