@@ -20,6 +20,7 @@
  *   · repeated(def, stepId) · maxPaidCalls(paid) · needsConfirmation(paid) · structureOf(def, paid) · maxAgentTasks(def)
  * @usage const paid = paidSteps(def, resolved); if (paidRepetitions(def, paid).length) { ... }
  * @version-history
+ *   2026-12-23 -- Comment: which model structureOf names for a step with a role or a provider (security review portion 39).
  *   v1.2.0 -- 2026-12-12 -- A function step is a paid step, priced from past runs (AI functions phase 2).
  *   v1.1.0 -- 2026-12-08 -- structureOf: what a cost confirmation holds for, so a moving price does not ask again; it
  *     names the model as it resolves and the judge model (security review of L4b, F3).
@@ -141,7 +142,9 @@ export function structureOf(def: DefLite, paid: PaidStep[], chatModel?: string):
     const a = def.steps.find(s => s.id === p.id)?.action;
     const ai = a?.kind === 'ai' ? a : undefined;
     // The model as a run would ask for it (the owner's chat model when the step names none), and the judge's
-    // model when the step's checks have an llm leaf (security review of L4b, F3).
+    // model when the step's checks have an llm leaf (security review of L4b, F3). A step that names a role or a
+    // provider and no model keeps the chat model here, though its price is of its own model (cost-estimate.ts): the
+    // hash of a workflow confirmed before stays the same, so its owner is not asked again.
     return { id: p.id, ai: p.ai, llm: p.llmLeaves, rounds: p.rounds, branches: p.branches, attempts: p.attempts,
       model: p.ai ? ai?.model ?? chatModel ?? null : null, provider: ai?.provider ?? null, judge: p.llmLeaves > 0 ? chatModel ?? null : null };
   });

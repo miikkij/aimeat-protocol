@@ -23,6 +23,8 @@
  * @structure CostSaveResult · costGuardAtSave(deps, holderGhii, workflowId, input, resolved)
  * @usage const guard = await costGuardAtSave({ storage, config }, ownerGhii, id, input, v.resolved);
  * @version-history
+ *   v1.1.1 -- 2026-12-23 -- The price is of the model each step's call goes to (call-model.ts workflowCostView; security
+ *     review portion 39).
  *   v1.1.0 -- 2026-12-08 -- The confirmation holds for a structure, not a price; the stored definition's holds when none
  *     is sent; the save keeps what was confirmed (`confirmed`).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L4b).
@@ -33,7 +35,8 @@ import type { ResolvedStepSignals, WorkflowDefInput, WorkflowRun } from '../../m
 import { COST_CONFIRM_ABOVE, COST_CONFIRM_TOLERANCE_USD, type WorkflowCostConfirmation } from '../../models/workflow-cost.js';
 import { capUsd, usd } from './run-cost.js';
 import { paidSteps, paidRepetitions, needsConfirmation } from './cost-paid.js';
-import { costViewOf, tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
+import { tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
+import { workflowCostView } from './call-model.js';
 import { listStoredRuns } from './run-store.js';
 import { logger } from '../../utils/logger.js';
 
@@ -71,7 +74,7 @@ export async function costGuardAtSave(
   const tasks = tasksViewOf(input);
   const paid = paidSteps(input, resolved ?? []);
   if (!paidRepetitions(input, paid).length) return { ok: true, cost: null, tasks };
-  const cost = (await costViewOf(deps, holderGhii, { id: workflowId, ...input }, resolved, await pastRuns(deps.storage, holderGhii, workflowId)))!;
+  const cost = (await workflowCostView(deps, holderGhii, { id: workflowId, ...input }, resolved, await pastRuns(deps.storage, holderGhii, workflowId)))!;
   const names = [...new Set(cost.repetitions.flatMap(r => r.paid_steps))].map(s => `"${s}"`).join(', ');
   if (capUsd(input) === null) {
     return { ok: false, code: 'COST_CAP_REQUIRED', cost, message: `maxCostUsd is required: step ${names} spends AI inside a loop or a fan-out, `
