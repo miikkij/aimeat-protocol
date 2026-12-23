@@ -112971,7 +112971,10 @@ paths:
         The rows of the company's booking row space between `from` and `to` (ISO 8601; by default
         from one day ago to the furthest bookable day), earliest first, at most `limit` (100 by
         default, 200 at most). Each booking carries `booker` (`name`, `email`) while the contact is
-        kept, and null after its retention time. The one read of a booker's email: it is never in
+        kept, and null after its retention time. While the content risk rules hold a visitor's note,
+        the owner in person gets the whole booking; an agent or an app gets its status, service and
+        times with `note` and `booker.name` null, and `content_risk` says why. The one read of a
+        booker's email: it is never in
         the workspace row or in a public answer. Needs company:read; another account's company
         answers 404, and a company with no booking workspace 409 BOOKING_NOT_SET_UP.
       security: [{ BearerAuth: [] }]

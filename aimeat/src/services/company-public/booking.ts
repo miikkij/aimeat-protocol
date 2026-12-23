@@ -37,6 +37,11 @@
  *   confirmBooking · listBookings · decideBooking · bookingCaller
  * @usage const out = await requestBooking(deps, slug, body, { locale });
  * @version-history
+ *   2026-12-23 — A held booking is listed with its status, service and times and can be decided: the list said
+ *     "unknown" and a decision answered 409. The visitor's words go to the owner in person only, and an AI
+ *     gets the content risk marks with each booking (security review portion 41).
+ *   2026-12-23 — A decision changes the booking's status and not the visitor's words, so what was decided on
+ *     their content risk marks stays (content/risk-node-write.ts; security review portion 41).
  *   2026-12-13 — Only the visitor's confirmation passes a place stop (bookingCaller's `passes`, 'visitor'):
  *     decideBooking takes who decides, the owner in person passes, and an agent's decision answers 409
  *     PLACE_AGENTS_STOPPED with the stop's details. bookingCaller had exempted every booking write, so an
@@ -55,6 +60,8 @@ import { logger } from '../../utils/logger.js';
 import { calendarLib } from '../calendar-lib.js';
 import { readerForCaller } from '../classification/reader.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
+import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
+import type { ContentRisk } from '../content/risk-types.js';
 import { receiverPrincipalOf } from '../receivers/contract.js';
 import { appendRows, readRows, readRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import {
@@ -363,9 +370,11 @@ export interface BookingView {
   local_start: string | null;
   time_zone: string | null;
   note: string | null;
-  /** The booker's name and email: for the owner only, and gone after the retention time. */
-  booker: { name: string; email: string } | null;
+  /** The booker's name and email: for the owner only, and gone after the retention time. The name is null while a hold keeps it from an AI. */
+  booker: { name: string | null; email: string } | null;
   created_at: string | null;
+  /** The content risk marks of the visitor's words, for an AI (services/content/risk-read.ts). */
+  content_risk?: ContentRisk;
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -380,7 +389,9 @@ async function ownTarget(deps: CompanyPublicDeps, company: CompanyRecord): Promi
 }
 
 /** The owner's list: the rows of the booking space between two instants, each with its booker's contact. */
-export async function listBookings(deps: CompanyPublicDeps, company: CompanyRecord, query: { from?: unknown; to?: unknown; limit?: unknown }): Promise<{ bookings: BookingView[]; from: string; to: string }> {
+export async function listBookings(
+  deps: CompanyPublicDeps, company: CompanyRecord, query: { from?: unknown; to?: unknown; limit?: unknown }, by: BookingDecider,
+): Promise<{ bookings: BookingView[]; from: string; to: string }> {
   const { settings, target } = await ownTarget(deps, company);
   const now = Date.now();
   const from = instantOr(query.from) ?? new Date(now - DAY).toISOString();
@@ -391,20 +402,32 @@ export async function listBookings(deps: CompanyPublicDeps, company: CompanyReco
     organismId: target.organism_id, wsId: target.ws, space: target.space, reader: readerOf(deps, caller), since: from, until: to, limit, order: 'asc',
   }).catch(err => { if (err instanceof WorkspaceRowError) throw new CompanyPublicError(err.code, err.statusCode, err.message); throw err; });
   const contacts = await contactsOf(deps.storage, company.ownerGhii, company.id, from, to);
-  const bookings = page.rows.map((row): BookingView => {
-    const body = (row.body ?? {}) as Record<string, unknown>;
+  const bookings = await Promise.all(page.rows.map(async (row): Promise<BookingView> => {
+    const body = await wholeBody(deps, target, row);
     const contact = contacts.get(row.rowId);
+    // The visitor's own words of a held booking go to the owner in person, and not to an AI.
+    const hidden = !!row.content_risk?.held && !by.inPerson;
     return {
-      // A row whose body the reader's page left out (a content risk hold) says so, never a made-up state.
       booking_id: row.rowId, status: str(body.status) ?? 'unknown',
       service_id: str(body.service_id), service_name: str(body.service_name),
       start: str(body.start_at), end: str(body.end_at), local_start: str(body.start), time_zone: str(body.timeZone),
-      note: str(body.description),
-      booker: contact ? { name: contact.name, email: contact.email } : null,
+      note: hidden ? null : str(body.description),
+      booker: contact ? { name: hidden ? null : contact.name, email: contact.email } : null,
       created_at: str(body.created_at),
+      ...(row.content_risk && !by.inPerson ? { content_risk: row.content_risk } : {}),
     };
-  });
+  }));
   return { bookings, from, to };
+}
+
+/**
+ * The whole body of a row the row service answered. A content risk hold leaves the body out of a read as
+ * the receiver, and the booking's status, service and times are the node's own words: the owner's list
+ * and decision need them while the visitor's words wait for a release.
+ */
+async function wholeBody(deps: CompanyPublicDeps, target: BookingRowRef, row: Awaited<ReturnType<typeof readRow>>): Promise<Record<string, unknown>> {
+  const stored = row.content_risk?.held ? await deps.storage.getWorkspaceRow(target.organism_id, target.ws, row.namespace, row.rowId) : row;
+  return { ...((stored?.body ?? {}) as Record<string, unknown>) };
 }
 
 const DECISIONS = { accept: { from: ['requested'], to: 'confirmed', mail: 'accepted' }, decline: { from: ['requested'], to: 'declined', mail: 'declined' }, cancel: { from: ['requested', 'confirmed'], to: 'cancelled', mail: 'cancelled' } } as const;
@@ -425,16 +448,20 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
 
   const done = await withCompanyLock(company.id, async () => {
     const row = await readRow(rowDepsOf(deps), caller, target.organism_id, target.ws, target.space, bookingId, readerOf(deps, caller)).catch(asCompanyError);
-    const body = { ...((row.body ?? {}) as Record<string, unknown>) };
+    const body = await wholeBody(deps, target, row);
     const status = str(body.status) ?? '';
     if (!(rule.from as readonly string[]).includes(status)) {
       throw new CompanyPublicError('INVALID_STATE', 409, `This booking is ${status || 'not a booking'}, so it cannot be ${decision === 'accept' ? 'accepted' : decision === 'decline' ? 'declined' : 'cancelled'}.`, { status });
     }
     const at = new Date().toISOString();
     const next: Record<string, unknown> = { ...body, status: rule.to, decided_at: at, ...(rule.to === 'confirmed' ? {} : { cancelled: true }) };
-    await appendRows(rowDepsOf(deps), caller, {
+    const out = await appendRows(rowDepsOf(deps), caller, {
       organismId: target.organism_id, wsId: target.ws, space: target.space, rows: [{ rowId: bookingId, occurredAt: row.occurredAt, body: next }],
     }).catch(asCompanyError);
+    await keepDecisionOverNodeWrite(rowDepsOf(deps), [{
+      subject: { kind: 'row', org: target.organism_id, ws: target.ws, space: out.namespace, id: bookingId },
+      before: body, after: next, own: ['status', 'decided_at', 'cancelled'],
+    }]);
     const start = str(body.start_at) ?? row.occurredAt;
     const contact = (await contactsOf(deps.storage, company.ownerGhii, company.id, start, start)).get(bookingId) ?? null;
     // A booking that will not take place keeps its contact a week, for a question about the decision.

@@ -223,7 +223,8 @@ export function companyPublicRouter(config: AimeatConfig, storage: Storage): Rou
     try {
       const limit = typeof req.query.limit === 'string' && /^\d{1,3}$/.test(req.query.limit) ? Number(req.query.limit) : undefined;
       res.setHeader('Cache-Control', 'private, no-store');
-      res.json(success(config.nodeId, await listBookings(deps, await ownCompany(req), { from: req.query.from, to: req.query.to, limit })));
+      res.json(success(config.nodeId, await listBookings(deps, await ownCompany(req), { from: req.query.from, to: req.query.to, limit },
+        { inPerson: callerOf(req, config.nodeId, storage).inPerson })));
     } catch (err) { refuse(res, err); }
   });
 

@@ -162,7 +162,7 @@ export function registerCompanyTools(
                     const company = await ownPublicCompany(public_for);
                     const view = await getCompanyPublic({ storage, config }, company);
                     // A company with no booking workspace yet has no bookings to list: the reason stands in their place.
-                    const bookings = await listBookings({ storage, config }, company, { limit: per_page })
+                    const bookings = await listBookings({ storage, config }, company, { limit: per_page }, { inPerson: caller().inPerson })
                         .catch((e: unknown) => { if (e instanceof CompanyPublicError) return { not_listed: `${e.code}: ${e.message}` }; throw e; });
                     return ok({ company_public: view, ...bookings });
                 } catch (e) { return fail(e); }
