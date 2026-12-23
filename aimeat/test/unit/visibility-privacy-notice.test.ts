@@ -6,11 +6,15 @@
  *   (services/visibility/visibility-settings.ts tagsInUseOnNode).
  * @usage pnpm test -- visibility-privacy-notice
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The section an app's own privacy notice gets (appAnalyticsNoticeFor): only
+ *     while the app carries a tag its notice does not name, and only on the privacy page.
  *   v1.0.0 — 2026-10-11 — Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import type { AimeatConfig } from '../../src/config.js';
+import type { AppRecord } from '../../src/storage/types/apps.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
-import { ownerAnalyticsNotice } from '../../src/services/visibility/privacy-notice.js';
+import { ownerAnalyticsNotice, appAnalyticsNoticeFor } from '../../src/services/visibility/privacy-notice.js';
 import {
   setVisibilitySettings, refreshTagsInUse, tagsInUseOnNode, resetVisibilitySettingsCache,
 } from '../../src/services/visibility/visibility-settings.js';
@@ -42,6 +46,62 @@ describe('ownerAnalyticsNotice', () => {
     expect(p).toContain('Microsoft Clarity ja Google Analytics');
     expect(p).toContain('Tiedot menevät Microsoftille ja Googlelle');
     expect(p).toContain('a&lt;b&gt;.io');
+  });
+});
+
+describe('appAnalyticsNoticeFor', () => {
+  let storage: SqliteStorage;
+  const config = (over: Partial<AimeatConfig> = {}): AimeatConfig =>
+    ({ analyticsTagsEnabled: true, cookieConsentEnabled: true, ...over }) as unknown as AimeatConfig;
+  const app = (marks?: Record<string, unknown>): AppRecord =>
+    ({ ownerName: 'alice', ownerGaii: 'alice@node-1', filename: 'shop.html', manifest: { name: 'Shop', ...(marks ? { marks } : {}) } }) as unknown as AppRecord;
+  const doc = (content: string) => ({ format: 'markdown', content, updatedAt: '2026-12-23T00:00:00Z', updatedBy: 'alice@node-1' }) as never;
+  const notice = (over: { cfg?: Partial<AimeatConfig>; marks?: Record<string, unknown>; text?: string; kind?: 'privacy' | 'terms'; locale?: string } = {}) =>
+    appAnalyticsNoticeFor(storage, config(over.cfg), app(over.marks), over.kind ?? 'privacy', doc(over.text ?? 'We keep your orders.'), over.locale ?? 'en');
+
+  beforeEach(async () => {
+    resetVisibilitySettingsCache();
+    storage = new SqliteStorage(':memory:');
+    await storage.init?.();
+  });
+
+  it('is empty while the owner has no tag, and tells what the tag does once there is one', async () => {
+    expect(await notice()).toBe('');
+    await setVisibilitySettings(storage, 'alice@node-1', { clarityProjectId: 'k7x2m9qp1a' });
+    const s = await notice();
+    expect(s).toContain('<h2>Measuring visits</h2>');
+    expect(s).toContain('Microsoft Clarity records how you use the app');
+    expect(s).toContain('only after you accept analytics');
+    expect(s).not.toContain('Google');
+  });
+
+  it('is empty on another page, with the app\'s switch off, and with tags switched off on the node', async () => {
+    await setVisibilitySettings(storage, 'alice@node-1', { clarityProjectId: 'k7x2m9qp1a' });
+    expect(await notice({ kind: 'terms' })).toBe('');
+    expect(await notice({ marks: { analytics: false } })).toBe('');
+    expect(await notice({ marks: { analytics: true } })).not.toBe('');
+    expect(await notice({ cfg: { analyticsTagsEnabled: false } })).toBe('');
+  });
+
+  it('leaves out a service the notice itself names, and tells the other', async () => {
+    await setVisibilitySettings(storage, 'alice@node-1', { clarityProjectId: 'k7x2m9qp1a', ga4MeasurementId: 'G-ABC123XYZ9' });
+    const ga = await notice({ text: 'Visits are measured with Microsoft Clarity.' });
+    expect(ga).toContain('Google Analytics');
+    expect(ga).not.toContain('Clarity');
+    expect(await notice({ text: 'Käyntejä mitataan Clarityllä ja Google Analyticsilla.' })).toBe('');
+    // The ordinary English word is not the service.
+    expect(await notice({ text: 'For clarity, we list every field.' })).toContain('Microsoft Clarity');
+  });
+
+  it('without the cookie banner says that the service loads at once, and is in the reader\'s language', async () => {
+    await setVisibilitySettings(storage, 'alice@node-1', { clarityProjectId: 'k7x2m9qp1a' });
+    const en = await notice({ cfg: { cookieConsentEnabled: false } });
+    expect(en).toContain('loads when you open the app');
+    expect(en).not.toMatch(/cookie notice|only after you accept/);
+    const fi = await notice({ locale: 'fi' });
+    expect(fi).toContain('lang="fi"');
+    expect(fi).toContain('<h2>Käyntien mittaus</h2>');
+    expect(await notice({ locale: 'es' })).toContain('lang="es"');
   });
 });
 

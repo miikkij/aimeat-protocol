@@ -38,6 +38,7 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-23 — The action marks.analytics: the owner's analytics tags taken off this app, or back on.
  *   2026-12-20 — The actions msc.service_linked, msc.service_unlinked, msc.role_granted and
  *     msc.role_revoked (services/app/msc-roles/).
  *   2026-12-16 — The action 'app.moved': an app moved to another of its owner's apps (services/app/move-ops.ts).
@@ -117,7 +118,7 @@ export const APP_AUDIT_MAX = 500;
 /** What can happen to a published app's settings. Kept flat so a reader can grep it. */
 export type AppAuditAction =
   | 'legal.set' | 'legal.cleared'
-  | 'marks.badge' | 'marks.install' | 'marks.aiUse' | 'marks.info' | 'marks.tucked' | 'marks.feedback' | 'marks.errorReports'
+  | 'marks.badge' | 'marks.install' | 'marks.aiUse' | 'marks.info' | 'marks.tucked' | 'marks.feedback' | 'marks.errorReports' | 'marks.analytics'
   | 'authorship.declared' | 'authorship.cleared'
   | 'seo'
   | 'parked' | 'unparked' | 'community'

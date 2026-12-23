@@ -50070,6 +50070,7 @@ paths:
                     info: { type: boolean, description: 'The app-info mark: the version, when it was last updated and what changed. An open page reloads itself on a new version either way.' }
                     tucked: { type: boolean, description: 'Off unless switched on: the optional marks start tucked away and come into view near the corner. The AI label and the cookie mark are never tucked; a visitor''s own choice wins.' }
                     errorReports: { type: boolean, description: 'The error reporter, on unless switched off: false serves the app without it and records no report for it (GET /v1/apps/errors). The node''s AIMEAT_APP_ERRORS switches it off for every app.' }
+                    analytics: { type: boolean, description: 'The owner''s own Clarity and Google Analytics tags on this app (PUT /v1/visibility/settings), on unless switched off: false serves the app without them. While an app carries a tag its privacy notice does not name, the notice as served gets a section that tells about it.' }
                     feedback: { type: string, enum: [off, on, hidden], description: 'The feedback channel, off unless set: `on` shows the feedback mark and takes feedback from signed-in people and their AIs, `hidden` takes it without the mark (GET/POST /v1/apps/{owner}/{filename}/feedback).' }
                 author:
                   type: string
@@ -103265,7 +103266,9 @@ paths:
         isolated frame, `sandbox` directive included, so it runs in an opaque origin and never as
         the node's; its script runs, and it reads no cookie or stored data of the node. Served without the app's access code — a
         legal page is pre-contract information — and for an unlisted app; an operator-hidden app is
-        404 to anyone but its owner. The same page is at /{kind} on the app's own origin.
+        404 to anyone but its owner. The same page is at /{kind} on the app's own origin. A privacy page
+        is served with one section of the node's own after the owner's text while the app carries its
+        owner's Clarity or Google Analytics tag and the text does not name that service.
       tags: [Apps]
       security:
         - BearerAuth: []

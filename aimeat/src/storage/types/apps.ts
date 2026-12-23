@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — AppMarks gains `analytics`: the owner takes their Clarity or Google Analytics off one
+ *     app. In the manifest JSON, so no column on either backend.
  *   2026-12-21 — AppLegalDoc.statement and AccessibilityStatementFacts: the facts an accessibility
  *     statement the node wrote is made of. In the manifest JSON, so no column on either backend.
  *   2026-12-16 — AppListOptions.audience and appListedTo(): a public listing shows an app opened to
@@ -116,6 +118,12 @@ export interface AppMarks {
    * the node records no report for it. Absent = on, while the node's AIMEAT_APP_ERRORS is on.
    */
   errorReports?: boolean;
+  /**
+   * The owner's own analytics tags on this app (services/visibility/analytics-tags.ts): false serves the
+   * app without Clarity and Google Analytics. Absent = on, while the owner has set a tag and the node's
+   * AIMEAT_ANALYTICS_TAGS is on.
+   */
+  analytics?: boolean;
 }
 
 /**

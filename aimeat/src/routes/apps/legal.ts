@@ -22,6 +22,7 @@
  *   the MCP tool, both through services/app/legal.ts.
  * @structure registerLegalRoutes(router, config, storage, canonicalOwner)
  * @version-history
+ *   2026-12-23 — A privacy notice tells about the owner's analytics tag the app carries (appAnalyticsNoticeFor).
  *   2026-12-17 — GET /v1/apps/:owner/:filename/legal/:kind answers a url-format page as its link
  *     ({ kind, format: 'url', url }) instead of a 302: the node's own address was an open redirect to
  *     any https address an app owner set. The app's own origin keeps the redirect (security review
@@ -87,6 +88,7 @@ import { sendAppOp } from '../app-op-answer.js';
 import { applyServeMarks } from '../../services/app/serve-marks.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { appReviewedBy } from '../../services/app/marks.js';
+import { appAnalyticsNoticeFor } from '../../services/visibility/privacy-notice.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { ownerAppSeoStatus } from '../../services/app/seo.js';
 import { isSameAccount } from '../../utils/same-account.js';
@@ -208,7 +210,8 @@ export function registerLegalRoutes(
     }
     const locale = detectLocale(req.headers['accept-language']);
     const organism = await legalOrganismOf(storage, app);
-    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale, ...(organism ? { organism } : {}) });
+    const analyticsNotice = await appAnalyticsNoticeFor(storage, config, app, kind, doc, locale);
+    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale, analyticsNotice, ...(organism ? { organism } : {}) });
     // A page the owner keeps elsewhere is answered as its link, never as a 302: the node's own
     // address would otherwise send a reader to any https address an app owner names. The app's own
     // origin keeps the redirect (subdomain-origin-docs.ts), and legalLinksFor already gives the

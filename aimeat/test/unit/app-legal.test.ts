@@ -7,6 +7,7 @@
  *   the rendered page (whose page it is, the platform disclaimer), the head links and the
  *   listing strip. The route, the audit entries and the origin are in test/e2e-app-legal.ts.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Where the node's section on visit measuring lands on the page.
  *   v1.1.0 — 2026-11-28 — legalReadiness by who the app is offered to.
  *   v1.0.0 — 2026-08-29 — Initial.
  */
@@ -141,5 +142,19 @@ describe('readiness, state, links, strip', () => {
     expect(html).toContain('href="https://aimeat.io/v1/terms"');
     expect(renderLegalPage(app(), 'terms', { ...doc, format: 'html', content: '<html><body>mine</body></html>' }, { baseUrl: 'https://aimeat.io' })).toEqual({ html: '<html><body>mine</body></html>' });
     expect(renderLegalPage(app(), 'terms', { ...doc, format: 'url', content: 'https://x.y/t' }, { baseUrl: 'https://aimeat.io' })).toEqual({ redirect: 'https://x.y/t' });
+  });
+
+  it('the node\'s section on visit measuring follows the owner\'s text, in markdown and in the owner\'s own HTML', () => {
+    const ctx = { baseUrl: 'https://aimeat.io', analyticsNotice: '<section>measured</section>' };
+    const md = renderLegalPage(app(), 'privacy', doc, ctx);
+    const html = 'html' in md ? md.html : '';
+    expect(html.indexOf('<p>Hello.</p>')).toBeGreaterThan(0);
+    expect(html.indexOf('<section>measured</section>')).toBeGreaterThan(html.indexOf('<p>Hello.</p>'));
+    expect(html.indexOf('<section>measured</section>')).toBeLessThan(html.indexOf('<footer>'));
+    expect(renderLegalPage(app(), 'privacy', { ...doc, format: 'html', content: '<html><body>mine</body></html>' }, ctx))
+      .toEqual({ html: '<html><body>mine<section>measured</section></body></html>' });
+    // A document with no closing body tag gets it at the end; a page kept elsewhere is untouched.
+    expect(renderLegalPage(app(), 'privacy', { ...doc, format: 'html', content: '<p>mine</p>' }, ctx)).toEqual({ html: '<p>mine</p><section>measured</section>' });
+    expect(renderLegalPage(app(), 'privacy', { ...doc, format: 'url', content: 'https://x.y/p' }, ctx)).toEqual({ redirect: 'https://x.y/p' });
   });
 });

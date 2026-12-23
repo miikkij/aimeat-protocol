@@ -4,6 +4,28 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-turn-off-visit-measuring-per-app",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "Turn off visit measuring per app",
+        "fi": "Käyntien mittaus pois sovelluskohtaisesti"
+      },
+      "body": {
+        "en": "You can turn visit measuring off for a single app. When it is on, the app's privacy notice says so.",
+        "fi": "Voit ottaa kävijämittauksen pois yksittäisestä sovelluksesta. Kun mittaus on päällä, sovelluksen tietosuojaseloste kertoo siitä."
+      },
+      "summary": {
+        "en": "Turn visit measuring off for a single app. When it is on, the privacy notice says so.",
+        "fi": "Ota kävijämittaus pois yksittäisestä sovelluksesta. Kun se on päällä, tietosuojaseloste kertoo siitä."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-copy-your-online-aimeat-to-your-own-computer",
       "highlight": true,
       "audience": [

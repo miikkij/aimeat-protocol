@@ -21,9 +21,11 @@
  *   the banner middleware does not touch, so a page with tags and the banner on gets the banner here,
  *   with the `analytics` category added when the operator's list lacks it: a tag that waits for a
  *   category nobody can accept would never load.
- * @structure visibilitySettingsView · nodeAllowsTags · tagsActive · ownerTagsSnippet · withOwnerTags · ownerTagsFor
+ * @structure visibilitySettingsView · nodeAllowsTags · appAnalyticsOn · tagsActive · ownerTagsSnippet · withOwnerTags · ownerTagsFor
  * @usage buf = withOwnerTags(buf, ownerTagsSnippet(config, settings));
  * @version-history
+ *   v1.6.0 — 2026-12-23 — appAnalyticsOn: the owner takes the tags off one app (marks.analytics) and
+ *     keeps them on the others (Jouni, 2026-12-23).
  *   v1.5.0 — 2026-12-20 — ownerTagsFor takes the app's manifest: the error reporter goes only where the
  *     node (AIMEAT_APP_ERRORS) and the owner's per-app switch (marks.errorReports) leave it on.
  *   v1.4.0 — 2026-12-20 — ownerTagsFor with an app also carries the error reporter every app has
@@ -80,6 +82,14 @@ export function visibilitySettingsView(config: AimeatConfig, s: VisibilitySettin
 
 /** Whether the operator left this layer on for the node. On unless set to false. */
 export const nodeAllowsTags = (config: AimeatConfig): boolean => config.analyticsTagsEnabled !== false;
+
+/**
+ * The owner's switch for one app (marks.analytics). Absent = on: a tag the owner added goes on every
+ * app of theirs until they take it off one, for example an app children or patients use.
+ */
+export function appAnalyticsOn(m: AppManifest | undefined | null): boolean {
+  return m?.marks?.analytics !== false;
+}
 
 /** Whether this owner's pages carry a tag now. */
 export function tagsActive(config: AimeatConfig, settings: VisibilitySettings): boolean {
@@ -176,7 +186,7 @@ export async function ownerTagsFor(storage: Storage, config: AimeatConfig, owner
       logger.warn('visibility: the behaviour switch could not be read', { error: String(e) });
     }
   }
-  if (!nodeAllowsTags(config)) return behaviour;
+  if (!nodeAllowsTags(config) || (app && !appAnalyticsOn(manifest))) return behaviour;
   try {
     return behaviour + ownerTagsSnippet(config, await cachedVisibilitySettings(storage, ownerGhii));
   } catch (e) {

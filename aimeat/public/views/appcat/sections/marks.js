@@ -19,6 +19,8 @@
  * @structure meta · MarksSection({ d })
  * @usage const mod = await import('./sections/marks.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The owner's own Clarity and Google Analytics tags on this app (marks.analytics),
+ *     drawn as the other switches.
  *   v1.3.0 — 2026-10-18 — Two more switches drawn the same way: the app-info mark (marks.info) and
  *     whether the marks start tucked away for a visitor (marks.tucked).
  *   v1.2.0 — 2026-10-09 — A third switch, the "Use with your AI" mark (marks.aiUse), drawn as the other two.
@@ -67,7 +69,7 @@ function fromRow(app) {
     marks: {
       badge: !(m.marks && m.marks.badge === false), install: !(m.marks && m.marks.install === false),
       aiUse: !(m.marks && m.marks.aiUse === false), info: !(m.marks && m.marks.info === false),
-      tucked: !!(m.marks && m.marks.tucked === true),
+      tucked: !!(m.marks && m.marks.tucked === true), analytics: !(m.marks && m.marks.analytics === false),
     },
     authorship: m.authorship || null,
     log: m.authorshipLog || [],
@@ -99,7 +101,7 @@ export default function MarksSection({ d }) {
         ...cur,
         marks: a.marks ? {
           badge: a.marks.badge !== false, install: a.marks.install !== false, aiUse: a.marks.aiUse !== false,
-          info: a.marks.info !== false, tucked: a.marks.tucked === true,
+          info: a.marks.info !== false, tucked: a.marks.tucked === true, analytics: a.marks.analytics !== false,
         } : cur.marks,
         authorship: 'authorship' in a ? (a.authorship || null) : cur.authorship,
         log: a.authorshipLog || cur.log,
@@ -136,7 +138,7 @@ export default function MarksSection({ d }) {
   // readout (.mk-sees) and the log (.mk-log). Enter in the name field sends nothing, as there.
   return html`
     <${Note} kind="hint" chapter>${x('marks.intro')}<//>
-    <${List} tone="switches" cols="name-meaning-doors">${sw('badge')}${sw('install')}${sw('aiUse')}${sw('info')}${sw('tucked')}<//>
+    <${List} tone="switches" cols="name-meaning-doors">${sw('badge')}${sw('install')}${sw('aiUse')}${sw('info')}${sw('tucked')}${sw('analytics')}<//>
 
     <${SubHeading} level=${4} part="apart">${x('marks.authorTitle')}<//>
     ${data.authorship

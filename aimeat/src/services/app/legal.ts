@@ -37,6 +37,8 @@
  * @usage
  *   const out = await applyOwnerLegalUpdate(storage, { ownerGaii, filename }, { legal: body.legal, actor });
  * @version-history
+ *   v1.6.0 — 2026-12-23 — renderLegalPage takes `analyticsNotice`: the section on visit measuring a
+ *     privacy notice gets while the app carries its owner's Clarity or Google Analytics tag.
  *   v1.5.0 — 2026-12-21 — The accessibility statement from facts: kind accessibility takes format
  *     `statement` with conformance, checked, method, limitations, language and contact, and the node
  *     writes the page (services/app/accessibility-statement.ts) in the statement's language, keeps the
@@ -496,14 +498,21 @@ export async function legalOrganismOf(storage: Storage, app: Pick<AppRecord, 'ow
 
 /**
  * What a reader gets. HTML is the owner's document verbatim; markdown becomes a plain page that
- * says whose page it is and that the app, not the platform, answers for it; a URL redirects. An
+ * says whose page it is and that the app, not the platform, answers for it; a URL redirects. A privacy
+ * notice may carry one section of the node's own, on visit measuring (ctx.analyticsNotice). An
  * organism's app names the organism as the one who answers, with its responsible person as contact.
  */
 export function renderLegalPage(
-  app: AppRecord, kind: AppLegalKind, doc: AppLegalDoc, ctx: { baseUrl: string; locale?: string; organism?: string },
+  app: AppRecord, kind: AppLegalKind, doc: AppLegalDoc, ctx: { baseUrl: string; locale?: string; organism?: string; analyticsNotice?: string },
 ): RenderedLegalPage {
   if (doc.format === 'url') return { redirect: doc.content };
-  if (doc.format === 'html') return { html: doc.content };
+  // The section on visit measuring the node adds to a privacy notice (services/visibility/privacy-notice.ts
+  // appAnalyticsNoticeFor), after the owner's own text; '' or absent on every other page.
+  const measured = ctx.analyticsNotice ?? '';
+  if (doc.format === 'html') {
+    const at = measured ? doc.content.toLowerCase().lastIndexOf('</body') : -1;
+    return { html: at < 0 ? doc.content + measured : doc.content.slice(0, at) + measured + doc.content.slice(at) };
+  }
   const info = LEGAL_KIND_INFO[kind];
   const appName = appDisplayName(app);
   const person = app.manifest?.authorship?.name ?? app.ownerName;
@@ -523,7 +532,7 @@ export function renderLegalPage(
   return { html: legalPageHtml({
     lang: ctx.locale ?? 'en', title: info.title, appName,
     meta: `Published by ${esc(who)} for the app "${esc(appName)}". Updated ${esc(updated)}.`,
-    body: renderMarkdownLite(doc.content),
+    body: renderMarkdownLite(doc.content) + measured,
     footer: `${answers} The AIMEAT server it runs on, <a href="${esc(base)}/">${esc(base.replace(/^https?:\/\//, ''))}</a>, has its own <a href="${esc(base)}/v1/terms">terms</a> and <a href="${esc(base)}/v1/privacy">privacy notice</a>, which cover that server and not this app.`,
   }) };
 }

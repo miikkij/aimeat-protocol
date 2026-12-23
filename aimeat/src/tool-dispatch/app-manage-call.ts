@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-23 -- marks forwards `analytics`.
  *   2026-12-21 -- errors without a filename reads GET /v1/apps/errors with no query: every app with errors.
  *   2026-12-21 -- legal passes the statement's facts (format statement) to PATCH /v1/apps/:filename.
  *   2026-12-20 -- errors and errors_clear: GET and DELETE /v1/apps/errors.
@@ -117,7 +118,7 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.patch(`/v1/apps/${file}`, { seo });
         }
         case 'marks':
-            return client.patch(`/v1/apps/${file}`, { marks: pick(input, ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports', 'feedback']) });
+            return client.patch(`/v1/apps/${file}`, { marks: pick(input, ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports', 'analytics', 'feedback']) });
         case 'legal': {
             // No kind is a question: `me` in the owner slot, the node resolves the account.
             if (!input.kind) return client.get(`/v1/apps/me/${file}/legal`);

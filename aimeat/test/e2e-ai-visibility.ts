@@ -14,6 +14,9 @@
  *   The refusals are measured: a second owner sees none of the first owner's counts, an agent
  *   holding the wrong scope is refused on REST and has no such tool on MCP, and no token is 401.
  * @version-history
+ *   2026-12-23 — The owner's switch for one app (marks.analytics): the tag and the notice's section go
+ *     from that app and stay on the owner's other app; another owner cannot; an agent switches it on
+ *     over MCP (18f), and the notice says what the tag does unless it names the service itself (18g).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.4.1 — 2026-10-12 — Test 8 publishes the proofread offer's morsel amount as tollMorsels instead
  *     of price.morsels, which node 4.0.0 refuses with MORSEL_PRICE_REMOVED; tests 9 to 11, 20 and 21
@@ -622,6 +625,62 @@ await test('18e. the banner links to a privacy policy: the service\'s own unless
   }
   // Saving is enough: the policy is served again with no restart.
   assert((await fetch(`${BASE}/v1/privacy`, { headers: { Accept: 'text/html' } })).status === 200, 'the policy is served again');
+});
+
+const patchApp = (token: string, name: string, body: Record<string, unknown>) =>
+  json(`/v1/apps/${name}`, { method: 'PATCH', headers: authed(token), body: JSON.stringify(body) });
+const privacyPage = async (name: string): Promise<string> => {
+  const res = await fetch(`${BASE}/v1/apps/${S.owner}/${name}/legal/privacy`, { headers: { Accept: 'text/html', 'Accept-Language': 'en' } });
+  assert(res.status === 200, `the privacy page of ${name}: ${res.status}`);
+  return await res.text();
+};
+const other = `second-${filename}`;
+
+await test('18f. the owner takes the tag off one app: that app loses it, the other keeps it, and only its owner decides', async () => {
+  const pub = await json('/v1/apps', {
+    method: 'POST', headers: authed(S.token),
+    body: JSON.stringify({
+      filename: other, content: Buffer.from('<!doctype html><html><body><h1>Second</h1></body></html>', 'utf-8').toString('base64'),
+      name: 'Second demo', description: 'visibility fixture', category: 'utility', tags: ['demo'],
+    }),
+  });
+  assert(pub.status === 201, `second app: ${pub.status} ${JSON.stringify(pub.body)}`);
+  await setTags(S.token, { clarity_project_id: 'k7x2m9qp1a' });
+  assert((await page(appPath)).includes('data-aimeat-tags'), 'the app carries the tag before the switch');
+  const off = await patchApp(S.token, filename, { marks: { analytics: false } });
+  assert(off.status === 200 && off.body.data.marks?.analytics === false, `switch off: ${off.status} ${JSON.stringify(off.body).slice(0, 300)}`);
+  assert(!(await page(appPath)).includes('data-aimeat-tags'), 'the app is served without the tag');
+  assert((await page(`/v1/apps/${S.owner}/${other}`)).includes('"k7x2m9qp1a"'), 'the owner\'s other app keeps it');
+  const stranger = await patchApp(B.token, filename, { marks: { analytics: true } });
+  assert(stranger.status === 404, `another owner is refused: ${stranger.status}`);
+  assert(!(await page(appPath)).includes('data-aimeat-tags'), 'and nothing changed');
+  const session = await openSession(await makeAgent(S, ['app:write']));
+  const read = await callTool(session, 'aimeat_app_manage', { action: 'marks', filename });
+  assert(!read.isError && read.data?.marks?.analytics === false, `the agent reads the switch: ${read.text.slice(0, 300)}`);
+  const on = await callTool(session, 'aimeat_app_manage', { action: 'marks', filename, analytics: true });
+  assert(!on.isError && on.data?.marks?.analytics === true, `the agent switches it on: ${on.text.slice(0, 300)}`);
+  assert((await page(appPath)).includes('"k7x2m9qp1a"'), 'the tag is back');
+});
+
+await test('18g. the app\'s privacy notice tells about the tag it carries, unless it names the service itself', async () => {
+  const notice = (content: string) => patchApp(S.token, filename, { legal: { privacy: { format: 'markdown', content } } });
+  assert((await notice('# Privacy\n\nWe keep your orders.')).status === 200, 'the notice is written');
+  const HEAD = '<h2>Measuring visits</h2>';
+  const told = await privacyPage(filename);
+  assert(told.includes('We keep your orders.') && told.includes(HEAD) && told.includes('Microsoft Clarity records how you use the app'), 'the page tells about the tag after the owner\'s text');
+  assert(told.includes('loads when you open the app'), 'with the banner off it does not promise a question');
+  await setBanner(true);
+  try {
+    assert((await privacyPage(filename)).includes('only after you accept analytics'), 'with the banner on it says the service waits for consent');
+  } finally {
+    await setBanner(false);
+  }
+  await patchApp(S.token, filename, { marks: { analytics: false } });
+  assert(!(await privacyPage(filename)).includes(HEAD), 'with the app\'s switch off there is nothing to tell');
+  await patchApp(S.token, filename, { marks: { analytics: true } });
+  assert((await privacyPage(filename)).includes(HEAD), 'and with it on the section is back');
+  await notice('# Privacy\n\nVisits are measured with Microsoft Clarity.');
+  assert(!(await privacyPage(filename)).includes(HEAD), 'a notice that names the service is left as the owner wrote it');
 });
 
 await test('19. null removes a tag, and with both removed the page carries none', async () => {

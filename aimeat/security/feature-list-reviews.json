@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:45abb3a47a287eaacc3c12e2"
+      "digest": "sha256:9aeb491e670f1c7bdc9c1bf7"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-23",
@@ -1125,7 +1125,7 @@
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
       "aimeat/src/routes/apps/read.ts": "a46fe1bb90fb262e",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "7a1d381f664d635d",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "653d7eb7c7feaf18",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",

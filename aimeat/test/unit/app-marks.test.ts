@@ -8,6 +8,7 @@
  *   switches. The E2E suite (test/e2e-app-marks.ts) proves the route and the log; this file proves
  *   the bytes, because no provenance record is minted there.
  * @version-history
+ *   v1.1.1 — 2026-12-23 — marks.analytics is a boolean mark.
  *   v1.1.0 — 2026-09-26 — The reviewer under the strict node policy: the chip names the reviewer,
  *     a private app gets none, and a label beyond the law says "reviewed" when a person reviewed.
  *   v1.0.0 — 2026-08-29 — Initial.
@@ -31,6 +32,8 @@ describe('request shapes', () => {
   it('marks: booleans by name, anything else refused by name', () => {
     expect(parseMarksInput({ badge: false })).toEqual({ marks: { badge: false } });
     expect(parseMarksInput({ badge: true, install: false })).toEqual({ marks: { badge: true, install: false } });
+    expect(parseMarksInput({ analytics: false })).toEqual({ marks: { analytics: false } });
+    expect(parseMarksInput({ analytics: 'off' })).toEqual({ error: 'marks.analytics must be a boolean' });
     expect(parseMarksInput({})).toEqual({ marks: {} });
     expect(parseMarksInput({ sticker: true })).toMatchObject({ error: expect.stringContaining('marks.sticker') });
     expect(parseMarksInput({ badge: 'no' })).toMatchObject({ error: expect.stringContaining('badge') });

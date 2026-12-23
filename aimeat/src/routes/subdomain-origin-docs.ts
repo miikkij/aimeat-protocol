@@ -24,6 +24,7 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   2026-12-23 — /privacy tells about the owner's analytics tag the app carries (appAnalyticsNoticeFor).
  *   2026-12-22 — A legal page clears a former holder's browser storage, as the app's page does
  *     (F-9fb880f1e2), and an own domain answers for its own app only (security review portion 30).
  *   2026-12-16 — The app grant is checked against the app as served (access-token.ts code mark;
@@ -79,6 +80,7 @@ import { loadServedProvenance, setProvenanceHeaders } from '../services/ai/prove
 import { appReviewedBy } from '../services/app/marks.js';
 import { escapeHtml } from '../utils/html-escape.js';
 import { countVisit } from '../services/visibility/visibility-counter.js';
+import { appAnalyticsNoticeFor } from '../services/visibility/privacy-notice.js';
 import { visitSignals } from '../utils/visit-signals.js';
 import type { VisibilityDoc } from '../models/visibility-schemas.js';
 import { originGrant, APP_ACCESS_COOKIE } from './origin-grant-cookie.js';
@@ -217,7 +219,8 @@ export function registerAppOriginDocs(
     if (!kind || !doc) return next();
     const locale = detectLocale(req.headers['accept-language']);
     const organism = await legalOrganismOf(storage, app);
-    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale, ...(organism ? { organism } : {}) });
+    const analyticsNotice = await appAnalyticsNoticeFor(storage, config, app, kind, doc, locale);
+    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale, analyticsNotice, ...(organism ? { organism } : {}) });
     if ('redirect' in page) { res.redirect(302, page.redirect); return; }
     // The record minted for this text rides out with it: headers, machine marks, and the visible
     // label where the law asks, lifted by the app's named reviewer as on the app itself. Decided

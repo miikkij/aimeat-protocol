@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-23 — The marks action passes `analytics`.
  *   2026-12-22 — subdomain_delete passes the config, so an app's own domains follow at once.
  *   2026-12-21 — errors without a filename: every app of the caller's that has errors (error-overview.ts).
  *   2026-12-21 — legal with format statement passes the statement's facts to ownerAppLegal.
@@ -237,7 +238,7 @@ export function registerAppManageTool(
                     own_words: out.own_words, own_words_min: out.own_words_min });
             }
             case 'marks': {
-                const out = await ownerAppMarks(storage, config, { callerGaii, filename, marks: pick(args, ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports', 'feedback']) });
+                const out = await ownerAppMarks(storage, config, { callerGaii, filename, marks: pick(args, ['badge', 'install', 'aiUse', 'info', 'tucked', 'errorReports', 'analytics', 'feedback']) });
                 if ('error' in out) return plainRefusal(out.error);
                 return answer({ filename, ...(out.note ? { note: out.note } : {}), marks: out.state.marks, reviewer: out.state.authorship?.name ?? null, install: out.install });
             }

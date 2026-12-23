@@ -4,6 +4,7 @@
  *   what the snippet loads with the cookie banner off and on, the ids it accepts, where it lands in a
  *   document, and the warning an owner gets without a banner.
  * @version-history
+ *   v1.3.0 - 2026-12-23 - The owner's switch for one app (marks.analytics) takes the tag off that app only.
  *   v1.2.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.2.0 - 2026-10-19 - Nonblocking consent loader retains owner tags and deduplicates current markup.
  *   v1.1.0 — 2026-10-11 — The banner a page with tags gets names the service and clears its cookies
@@ -11,7 +12,10 @@
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer B).
  */
 import { describe, it, expect } from 'vitest';
-import { ownerTagsSnippet, ownerTagsIntoHtml, visibilitySettingsView, tagsActive } from '../../src/services/visibility/analytics-tags.js';
+import { ownerTagsSnippet, ownerTagsIntoHtml, visibilitySettingsView, tagsActive, ownerTagsFor, appAnalyticsOn } from '../../src/services/visibility/analytics-tags.js';
+import { setVisibilitySettings, resetVisibilitySettingsCache } from '../../src/services/visibility/visibility-settings.js';
+import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import type { AppManifest } from '../../src/storage/types/apps.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { VisibilitySettings } from '../../src/models/visibility-schemas.js';
 import { cookieConsentSnippet } from '../../src/middleware/cookie-consent.js';
@@ -24,6 +28,29 @@ const config = (over: Partial<AimeatConfig> = {}): AimeatConfig => ({
 
 const settings = (over: Partial<VisibilitySettings> = {}): VisibilitySettings => ({
   enabled: true, clarityProjectId: null, ga4MeasurementId: null, answerTest: false, answerTestCompany: null, updatedAt: '', ...over,
+});
+
+describe('the owner\'s switch for one app', () => {
+  it('takes the tag off that app and leaves the owner\'s other pages as they are', async () => {
+    resetVisibilitySettingsCache();
+    const storage = new SqliteStorage(':memory:');
+    await storage.init?.();
+    await setVisibilitySettings(storage, 'alice@node-1', { clarityProjectId: 'k7x2m9qp1a' });
+    const cfg = config({ appErrorsEnabled: true } as Partial<AimeatConfig>);
+    const off = { marks: { analytics: false } } as unknown as AppManifest;
+    const served = await ownerTagsFor(storage, cfg, 'alice@node-1', 'shop.html', off);
+    expect(served).not.toContain('data-aimeat-tags');
+    // The error reporter has its own switch and stays.
+    expect(served).toContain('data-aimeat-errors');
+    expect(await ownerTagsFor(storage, cfg, 'alice@node-1', 'other.html', {} as AppManifest)).toContain('data-aimeat-tags');
+    expect(await ownerTagsFor(storage, cfg, 'alice@node-1')).toContain('data-aimeat-tags');
+  });
+
+  it('is on until the owner switches it off', () => {
+    expect(appAnalyticsOn(undefined)).toBe(true);
+    expect(appAnalyticsOn({} as AppManifest)).toBe(true);
+    expect(appAnalyticsOn({ marks: { analytics: false } } as unknown as AppManifest)).toBe(false);
+  });
 });
 
 describe('ownerTagsSnippet', () => {
