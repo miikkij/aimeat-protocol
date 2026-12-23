@@ -4,6 +4,27 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-copy-your-online-aimeat-to-your-own-computer",
+      "highlight": true,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Copy your online AIMEAT to your own computer",
+        "fi": "Kopioi verkossa oleva AIMEATisi omalle koneellesi"
+      },
+      "body": {
+        "en": "In versions of AIMEAT Desktop after 0.9.1, you allow your computer once in the browser, and after that one press makes a copy of your account. The permission only lets the computer make and download copies, and you can remove it on the Data Wallet page. You can open the files yourself, protect them with a password, or bring your memory, files and apps into the AIMEAT on your computer. What is already there stays as it is. Automatic copies are off until you turn them on.",
+        "fi": "AIMEAT Desktopin versiota 0.9.1 uudemmissa versioissa annat koneellesi luvan kerran selaimessa, ja sen jälkeen yksi painallus tekee kopion tilistäsi. Luvalla kone voi vain tehdä ja ladata kopioita, ja voit poistaa luvan Tietolompakko-sivulla. Voit avata tiedostot itse, suojata ne salasanalla tai tuoda muistisi, tiedostosi ja sovelluksesi oman koneesi AIMEATiin. Se, mitä siellä jo on, säilyy ennallaan. Automaattiset kopiot ovat pois päältä, kunnes otat ne käyttöön."
+      },
+      "summary": {
+        "en": "AIMEAT Desktop copies your online AIMEAT with one press and brings it to your own computer.",
+        "fi": "AIMEAT Desktop tekee kopion verkossa olevasta AIMEATistasi yhdellä painalluksella ja tuo sen omalle koneellesi."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-see-what-a-package-can-do",
       "highlight": false,
       "audience": [

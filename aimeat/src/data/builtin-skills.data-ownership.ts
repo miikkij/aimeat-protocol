@@ -122,6 +122,8 @@
  *   2026-11-27 — Section 6: the person's packages stay with a pseudonym as the author, a purchase stays
  *     in the seller's sales under a pseudonym, and their seller list and package subscriptions go
  *     (services/packages/sale/package-erasure.ts, secaudit2026nov26).
+ *   2026-12-23 — Section 1: AIMEAT Desktop keeps the export on the person's own computer, allowed once in
+ *     the browser (services/backup-computers/ops.ts).
  *   2026-11-26 — Section 1: the account export is a background job of the parts the person chooses, with
  *     the file contents in ZIP files; an AI starts it with aimeat_account_export and never gets the
  *     links (services/owner-export/, routes/owners/exports.ts).
@@ -263,6 +265,7 @@ it for them.
 | What | How | Who |
 |---|---|---|
 | Everything they own: profile, memory of their own and of every agent, work, consents and their history, files (as a list, not the bytes), memberships, disputes, published apps (as a list with their versions), AI provenance records, outside-account connections (never their credentials), messages with their agents, apps they took, their message threads and contacts, companies (never a mail password), invoices, receipts, fiscal years, outbound contacts and mail, their agents' tasks with events, schedules, capabilities, installed packages, help questions, sharing groups, decision results and account events, and every other record that deleting the account removes as theirs: their apps' design specs, roadmaps, plans, products and what people bought of them, the feedback on their apps and the feedback they gave, their place on app rosters, their apps' compliance documents and addresses, their own file stores, their requests to join organisms, their MCP server entries, the extensions they installed and their instances, their exchange contracts, package sales and purchases, knowledge links and reviews, agent messaging turns and tasks, usage history, the rows they wrote in other people's apps, the flags on their content and agents with their appeals, and what the node keeps about their records and agents (earlier versions of records, who wrote to them, data and AI use counts, classification labels and who read them, boards, actions, agent instructions and activity, publish history, ecosystem apps, cortexes, OAuth consents) | the Data Wallet page, \`/v1/profile?tab=dataWallet\`, or \`aimeat_account_export\`: the parts the person chooses, with their sizes shown first, as ZIP files written in the background (\`POST /v1/owners/{name}/exports\`); one JSON answer without the file contents is \`GET /v1/owners/{name}/export\` | the person; their AI may start it and read its state, and the download links go to the person only |
+| The same export, kept on their own computer with one press | AIMEAT Desktop, its page Online copy. The person allows the computer once in the browser; it can then only make and download this account's export. The Data Wallet page lists the allowed computers and removes them; you read the list with \`aimeat_account_export\`, action "computers" | the person, signed in, allows and removes a computer; an AI cannot |
 | Memory as one JSON file, optionally one key prefix or one agent | the Memory page, \`/v1/profile?tab=memory\`, backup section (\`GET /v1/memory/export\`) | the person; an agent exports its own records |
 | Chosen records and files as one ZIP | the Memory page, select and download (\`POST /v1/memory/bundle\`) | the person |
 | An organism, or one workspace in it, as a ZIP | \`aimeat_organism_export\`, \`aimeat_workspace_transfer\` with \`direction: "export"\` | a member; a workspace needs its creator or an organism admin |
@@ -374,7 +377,10 @@ What an export leaves out, and why:
   its record already has, and with none it is stored private with its data kept. Share it afterwards
   with \`PUT /v1/memory/{key}\` and \`group_id\`. A knowledge package manifest that the package schema
   refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record already there fails it too, and
-  one that newly shares an entry with an organism the writer is not a member of fails as well.
+  one that newly shares an entry with an organism the writer is not a member of fails as well. For the
+  export of an account on another server, send \`content_only: true\`: old settings, waiting AI jobs,
+  publish requests, notifications and sealed secrets are left out and counted in \`left_out\`, so
+  nothing starts again on the new server.
 - **An organism or a workspace:** \`aimeat_organism_import\` or \`aimeat_workspace_transfer\` with
   \`direction: "import"\`. Both create a NEW organism or workspace; members and the board are not
   restored. A ZIP that fails the safety checks is refused and kept aside for the operator.

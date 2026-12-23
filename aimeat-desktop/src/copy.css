@@ -1,0 +1,29 @@
+/**
+ * @file copy.css
+ * @description Layout of the page that copies the person's online AIMEAT. Tokens and shapes stay in
+ *   house.css; the dialog and the notice are in server.css.
+ * @version-history 2026-12-23: first version.
+ */
+.copy-parts { border: 0; min-width: 0; margin-top: 1.2rem; }
+.copy-parts #total { font-weight: 700; margin-top: 1rem; }
+.copy-choice label { display: flex; align-items: flex-start; gap: .65rem; cursor: pointer; min-height: 40px; padding-top: .5rem; }
+.copy-choice input { margin-top: .2rem; }
+.copy-choice .hint, .copy-parts > .hint { color: var(--text-dim); font-size: .875rem; max-width: 62ch; }
+.copy-choice .hint { margin-left: 1.8rem; }
+.copy-size { color: var(--text-dim); font-size: .9rem; }
+.copy-work { margin-top: 1.2rem; padding: 1rem 1.25rem; border: 1.5px solid var(--text); border-left: 6px solid var(--sun); border-radius: var(--corner); background: var(--bg-surface); }
+.copy-work progress {
+  appearance: none; display: block; width: 100%; height: 12px; margin-top: .7rem;
+  border: 1.5px solid var(--text); border-radius: var(--corner-control); background: var(--card-bg); overflow: hidden;
+}
+.copy-work progress::-webkit-progress-bar { background: var(--card-bg); }
+.copy-work progress::-webkit-progress-value { background: var(--accent); }
+.copy-work progress::-moz-progress-bar { background: var(--accent); }
+.copy-work progress:indeterminate { display: none; }
+.copy-work .hint { color: var(--text-dim); font-size: .875rem; margin-top: .5rem; }
+.copy-row-head { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.copy-row p { overflow-wrap: anywhere; }
+#folder { color: var(--text-dim); font-size: .875rem; overflow-wrap: anywhere; }
+#report ul { padding-left: 1.2rem; margin-top: .6rem; overflow-wrap: anywhere; }
+#report li { margin-top: .3rem; }
+#problem { margin-top: 1rem; }

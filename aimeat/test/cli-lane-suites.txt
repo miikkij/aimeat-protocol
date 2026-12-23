@@ -55,6 +55,7 @@ e2e-approvals-export
 e2e-archived-count
 e2e-archived-count-scale
 e2e-audience-memory-files
+e2e-backup-computers
 e2e-board-bounds
 e2e-board-readers
 e2e-booking

@@ -34,7 +34,9 @@
  *   expired) | failed | cancelled. When a job is ready the person is told in their notifications and
  *   the page hears an `owner-export` change on the event stream, also at each yield and resume. The
  *   node logs the export as an answered data subject request (GDPR art. 15 and 20), as the JSON export
- *   does, once, when it is ready. A yield is never a failure and sends no notification.
+ *   does, once, when it is ready. A yield is never a failure and sends no notification. An export that
+ *   an approved computer asked for (services/backup-computers/) is written in the account's own events
+ *   instead of both: a scheduled backup would otherwise ring the bell and add a request every week.
  *
  *   A STOP OF THE NODE. A job left `running` by a process that is gone runs once more from the start
  *   (its folder is emptied first); a job interrupted twice fails, so a job that brings the process down
@@ -58,6 +60,8 @@
  * @structure kickExports · cancelRunning · sweepExports · scheduleOwnerExports · approvalsExportLink
  * @usage kickExports(deps);  // after a job is queued
  * @version-history
+ *   v1.5.0 — 2026-12-23 — A finished backup of an approved computer goes to the account's events, with no
+ *     notification and no data subject request.
  *   v1.4.0 — 2026-12-14 — A time limit per job: past `exportTurnMinutes` with another job waiting, the
  *     job's build pauses, the job goes to the back of the queue and continues on its next turn
  *     (decision of 2026-12-14 on the M4 security review's fair queue).
@@ -75,6 +79,7 @@ import { logger } from '../../utils/logger.js';
 import { emitChange, onAccountErasedEvent } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { appendRequest } from '../compliance/docs.js';
+import { recordComputerBackup } from '../backup-computers/standing.js';
 import { UNCHANGED } from '../record-cas.js';
 import { claimedSweep, holderAlive, releaseHeldLease, sameProcess, takeHeldLease, thisProcess } from '../process-lease.js';
 import { buildExport, ExportStopped } from './build.js';
@@ -380,6 +385,7 @@ async function writeJob(deps: RunnerDeps, job: ExportJob, run: JobRun): Promise<
       });
       return;
     }
+    if (await recordComputerBackup(storage, config, job.requested_by)) return;
     await appendRequest(storage, config.nodeId, { kind: 'node' }, {
       kind: 'portability', subject: job.owner, receivedAt: job.requested_at, status: 'done', closedAt: finished.toISOString(),
       channel: 'node', auto: true, ...(job.by_operator ? { notes: 'Exported by the operator.' } : {}),

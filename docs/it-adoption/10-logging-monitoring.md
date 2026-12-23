@@ -120,6 +120,7 @@ Other sources to collect from:
 | Internal faults | `[mcp-fault]` and `[500]` in the process log | any rise |
 | Operator access to a person's data | operator usage rows, `memory_accessed_by_operator` account events | every occurrence, reviewed |
 | Two-step sign-in reset by an operator | `two_factor_reset_by_operator` account event | every occurrence |
+| Backup of an account made for an approved computer | `account_backed_up` account event, with the computer's name | a computer the person does not know |
 | Reused refresh token | `session_token_reused` account event | every occurrence: possible stolen session |
 | Security incident opened | the operator alert `security_incident` (a notification and an email at once by default); SIEM kind `incident`; admin Security page open count | any |
 | Agents stopped, or a drill | SIEM kind `stop`; an open incident of type `agent_misuse` | every occurrence outside an agreed drill |

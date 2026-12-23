@@ -115,7 +115,7 @@ fn local_host(host: &str) -> bool {
 
 /// A person may paste either the base address or /v1/mcp. The scheme and host are normalized by
 /// the URL parser; a path remains case sensitive. Credentials, queries and fragments are refused.
-fn parse_address(raw: &str) -> Result<ConnectorAddress, String> {
+pub(crate) fn parse_address(raw: &str) -> Result<ConnectorAddress, String> {
     let raw = raw.trim();
     if raw.is_empty() || raw.len() > 2048 || raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("ADDRESS_INVALID".into());

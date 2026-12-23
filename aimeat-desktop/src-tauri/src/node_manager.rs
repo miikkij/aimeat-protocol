@@ -276,6 +276,25 @@ fn gen_hex_key() -> String {
     out
 }
 
+/// The room one person has on their own computer. The server's own defaults (10 MB of notes, 1,000
+/// notes, 100 MB of files, 50 apps) share a public server between many people, and a copy of an
+/// online account does not fit in them. The disk is the person's own, so these are only a ceiling.
+const OWN_COMPUTER_LIMITS: [(&str, &str); 5] = [
+    ("AIMEAT_MEMORY_QUOTA_MB", "10240"),
+    ("AIMEAT_MEMORY_MAX_KEYS", "1000000"),
+    ("AIMEAT_STORAGE_QUOTA_MB", "102400"),
+    ("AIMEAT_STORAGE_MAX_FILE_SIZE_MB", "512"),
+    ("AIMEAT_MAX_APPS_PER_AGENT", "2000"),
+];
+
+/// The limits the `.env` does not name yet, as lines to add. A value the person set stays.
+fn missing_limits(vars: &HashMap<String, String>) -> String {
+    let lines: String = OWN_COMPUTER_LIMITS.iter().filter(|(name, _)| !vars.contains_key(*name))
+        .map(|(name, value)| format!("{name}={value}\n")).collect();
+    if lines.is_empty() { return lines; }
+    format!("\n# How much one account may keep on this computer. Change them as you like.\n{lines}")
+}
+
 /// Default `.env` contents for a fresh personal node (persistent SQLite).
 /// The SQLite path is relative to the working dir (the data dir) so the DB file
 /// lands in `<data_dir>/data/aimeat.db` with no platform-specific path escaping.
@@ -303,11 +322,13 @@ fn default_env(node_id: &str) -> String {
          # Security keys — auto-generated once. Keep secret; do not share or regenerate.\n\
          # Enables encrypted storage of your OpenRouter API key and TOTP secrets.\n\
          AIMEAT_ENCRYPTION_KEY=\"{enc}\"\n\
-         AIMEAT_TOTP_ENCRYPTION_KEY=\"{totp}\"\n",
+         AIMEAT_TOTP_ENCRYPTION_KEY=\"{totp}\"\n\
+         {limits}",
         port = DEFAULT_PORT,
         node_id = node_id,
         enc = gen_hex_key(),
         totp = gen_hex_key(),
+        limits = missing_limits(&HashMap::new()),
     )
 }
 
@@ -412,6 +433,15 @@ fn ensure_env_file(rt: &Runtime) -> Result<(), String> {
              AIMEAT_APP_ORIGIN_ENABLED=true\n",
         );
         env_file::replace(&rt.env_file, &updated)?;
+    }
+
+    // Older installs have the limits of a shared server: give them this computer's, where absent.
+    let mut content = read_env(&rt.env_file)?;
+    let limits = missing_limits(&parse_env(&content));
+    if !limits.is_empty() {
+        if !content.ends_with('\n') { content.push('\n'); }
+        content.push_str(&limits);
+        env_file::replace(&rt.env_file, &content)?;
     }
     Ok(())
 }
@@ -788,7 +818,26 @@ mod tests {
         let before = "AIMEAT_PORT=41050\nAIMEAT_ENCRYPTION_KEY=\"aaaa\"\nAIMEAT_TOTP_ENCRYPTION_KEY=\"bbbb\"\nAIMEAT_APP_HOST=\"apps.localhost\"\n";
         std::fs::write(&rt.env_file, before).unwrap();
         ensure_env_file(&rt).unwrap();
-        assert_eq!(std::fs::read_to_string(&rt.env_file).unwrap(), before);
+        // Every line stays as it was. The limits it did not name come after them.
+        let after = std::fs::read_to_string(&rt.env_file).unwrap();
+        assert!(after.starts_with(before), "{}", after);
+        assert_eq!(parse_env(&after).len(), 4 + OWN_COMPUTER_LIMITS.len(), "{}", after);
+        ensure_env_file(&rt).unwrap();
+        assert_eq!(std::fs::read_to_string(&rt.env_file).unwrap(), after, "a second start adds nothing");
+        let _ = std::fs::remove_dir_all(&rt.data_dir);
+    }
+
+    #[test]
+    fn an_account_gets_the_room_of_its_own_computer_and_a_limit_the_person_set_stays() {
+        let new_install = parse_env(&default_env(DEFAULT_NODE_ID));
+        for (name, value) in OWN_COMPUTER_LIMITS { assert_eq!(new_install.get(name).map(String::as_str), Some(value), "{}", name); }
+
+        let rt = temp_runtime("limits");
+        std::fs::create_dir_all(&rt.data_dir).unwrap();
+        std::fs::write(&rt.env_file, "AIMEAT_APP_HOST=\"apps.localhost\"\nAIMEAT_MEMORY_QUOTA_MB=5").unwrap();
+        ensure_env_file(&rt).unwrap();
+        assert_eq!(env_value(&rt, "AIMEAT_MEMORY_QUOTA_MB").as_deref(), Some("5"));
+        assert_eq!(env_value(&rt, "AIMEAT_STORAGE_QUOTA_MB").as_deref(), Some("102400"));
         let _ = std::fs::remove_dir_all(&rt.data_dir);
     }
 
@@ -905,7 +954,7 @@ mod tests {
         ensure_env_file(&rt).unwrap();
         assert_eq!(mode(&rt.data_dir), 0o700);
         assert_eq!(mode(&rt.env_file), 0o600);
-        assert_eq!(std::fs::read_to_string(&rt.env_file).unwrap(), before);
+        assert!(std::fs::read_to_string(&rt.env_file).unwrap().starts_with(before));
         let _ = std::fs::remove_dir_all(&rt.data_dir);
     }
 }

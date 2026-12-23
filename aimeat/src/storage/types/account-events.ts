@@ -15,6 +15,7 @@
  * @usage
  *   import type { AccountEventInput } from '../storage/interface.js';
  * @version-history
+ *   v1.14.0 — 2026-12-23 — account_backed_up: a backup made for an approved computer.
  *   v1.13.0 — 2026-11-20 — ai_acted_without_asking and ai_standing_changed (services/ai-standing/).
  *   v1.12.0 — 2026-10-29 —agent_permissions_added: one of your agents added permissions to another
  *     (wish-omistajan-ai-voi-lis-t-agenttien-oikeuksia-kun-omistaja-niin).
@@ -157,6 +158,9 @@ export type AccountEventKind =
   // A sign-in token that had already been used was presented again, so the node ended that sign-in:
   // either the person's own second device raced, or somebody else holds a copy (QA audit S1-02).
   | 'session_token_reused'
+  // A backup of the account was made for a computer the person approved (services/backup-computers/).
+  // `data.name` is the computer's name.
+  | 'account_backed_up'
   // Who reached into what you keep
   //
   // The operator opened, searched, deleted or restored one of your entries from the admin pages.

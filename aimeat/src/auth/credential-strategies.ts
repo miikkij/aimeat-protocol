@@ -31,6 +31,7 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-23 — 'backup-computer': a computer the person approved to back up their account.
  *   2026-12-16 — 'publication-holder' and 'publication-notice' (credential-strategies-node.ts, federation phase E).
  *   2026-12-14 — A UCP platform's signed request must name this node as its host (./own-host.ts), be
  *     signed within five minutes, and a request that changes state is taken once unless it carries an
@@ -85,6 +86,7 @@ import { DocsignError } from '../services/docsign/records.js';
 import { openSigningLink, type OpenedLink } from '../services/docsign/email-link.js';
 import { taskTokenOk } from '../services/app-domains/cert-task.js';
 import { verifyReceiverRequest, type ReceiverContext } from '../services/receivers/verify.js';
+import { verifyCode, verifyComputer, type ApprovalRef, type ComputerContext } from '../services/backup-computers/ops.js';
 import { verifyShareCode } from '../services/secret-shares/pickup.js';
 import { verifyDepositToken } from '../services/secret-shares/service.js';
 import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
@@ -121,6 +123,8 @@ export interface CredentialPrincipals {
     'package-seller': PackageSeller;
     'package-claimant': PackageClaimant;
     receiver: ReceiverContext;
+    'backup-computer': ComputerContext;
+    'backup-computer-code': ApprovalRef;
     'secret-share-code': { shareId: string };
     'secret-share-deposit': { shareId: string };
     'app-domains-task': { task: true };
@@ -180,6 +184,8 @@ export interface StrategyOptions {
     'package-claimant': { config: AimeatConfig; purpose: string; anyNode?: boolean };
     /** The receiver is the route's :owner and :name; the key is the Authorization header's. */
     receiver: { storage: Storage; config: AimeatConfig };
+    'backup-computer': { storage: Storage; config: AimeatConfig };
+    'backup-computer-code': { storage: Storage; config: AimeatConfig };
     /** The share is the route's :id; the code is the body's `code` or `code_verifier`. */
     'secret-share-code': { storage: Storage; config: AimeatConfig };
     /** The request is the route's :id; the token is the body's `token`. */
@@ -382,6 +388,17 @@ const receiverKey: Strategy<'receiver'> = deps => async (req, res) => {
     return null;
 };
 
+/** An approved computer's key for the backup of one account (services/backup-computers/ops.ts, the one verifier). */
+const backupComputer: Strategy<'backup-computer'> = deps => async (req, res) => {
+    const v = await verifyComputer(deps, {
+        authorization: req.headers.authorization, owner: String(req.params.owner ?? ''), id: String(req.params.id ?? ''),
+    });
+    if (v.ok) return v.ctx;
+    if (v.status === 401) res.set('WWW-Authenticate', 'Bearer realm="backup-computer"');
+    res.status(v.status).json(error(deps.config.nodeId, v.code, v.message));
+    return null;
+};
+
 /** A secret share's pickup code (services/secret-shares/pickup.ts verifyShareCode, the one verifier). */
 const secretShareCode: Strategy<'secret-share-code'> = deps => async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -438,9 +455,23 @@ const bookingLink: Strategy<'booking-link'> = ({ config }) => async (req, res) =
     return null;
 };
 
+/** The one-time code of a computer's approval, with the verifier only its maker has (the same file). */
+const backupComputerCode: Strategy<'backup-computer-code'> = deps => async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const v = await verifyCode(deps, { owner: String(req.params.owner ?? ''), id: String(req.params.id ?? '') }, {
+        code: typeof body.code === 'string' ? body.code : '',
+        code_verifier: typeof body.code_verifier === 'string' ? body.code_verifier : '',
+    });
+    if (v.ok) return v.ctx;
+    res.status(v.status).json(error(deps.config.nodeId, v.code, v.message));
+    return null;
+};
+
 const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'docsign-link': docsignLink,
     receiver: receiverKey,
+    'backup-computer': backupComputer,
+    'backup-computer-code': backupComputerCode,
     'booking-link': bookingLink,
     'home-attestation': homeAttestation,
     'network-member': networkMember,

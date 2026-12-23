@@ -11,6 +11,8 @@
  *   - cache / TTL_MS / MAX_CACHE_SIZE: in-memory store with periodic expiry sweep
  *
  * @version-history
+ *   2026-12-23 — The endpoints of an approved backup computer are left out, for the reason of
+ *     /v1/receive/: their caller holds no session, so this store answered before the key was checked.
  *   2026-12-14 — A full store frees the oldest finished entry of the caller that holds the most
  *     entries, counted per principal and, for a caller without an account, per address (/64 for
  *     IPv6). It freed the oldest finished entry of anyone, so a caller with no account could push out
@@ -44,6 +46,7 @@ import { carriesCredentialField } from '../utils/redact-credentials.js';
 import { error } from './envelope.js';
 import { ipRateKey } from './rate-limit.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
+import { takesBackupKey } from '../services/backup-computers/contract.js';
 
 interface CachedResponse {
     state: 'pending' | 'complete' | 'unavailable';
@@ -187,6 +190,14 @@ export function idempotency(nodeId: string) {
         // memory write replaces the record with the same value, and the key names the row a retry
         // replaces, so a retry never writes twice and every answer comes from the key check.
         if (req.path.startsWith('/v1/receive/')) {
+            next();
+            return;
+        }
+
+        // A BACKUP COMPUTER's endpoints (/v1/backup-computers/:owner/:id/...) take the computer's key and
+        // no session, so here every computer would be 'anon' and a kept answer would go to a caller whose
+        // key was never checked, or was removed. A repeated start is refused while one is under way.
+        if (takesBackupKey(req.path)) {
             next();
             return;
         }

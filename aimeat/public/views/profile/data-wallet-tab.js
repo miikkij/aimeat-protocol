@@ -16,6 +16,8 @@
  * @structure DataWalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'dataWallet'
  * @version-history
+ *   v2.11.0 — 2026-12-23 — The computers allowed to back up the account: their state is
+ *     useBackupComputers (data-wallet/backup-computers.js), ctx.computers.
  *   v2.10.0 — 2026-12-15 — The applications you allowed: their state is useEmbedApps
  *     (data-wallet/embed-apps.js), ctx.embedApps, read again on the `memory` change domain; an address
  *     naming dw-embed scrolls to it.
@@ -78,6 +80,7 @@ import { useContentClasses } from './data-wallet/content-classes.js';
 import { useContentRisk } from './data-wallet/content-risk.js';
 import { useParties } from './data-wallet/parties.js';
 import { useEmbedApps } from './data-wallet/embed-apps.js';
+import { useBackupComputers } from './data-wallet/backup-computers.js';
 import { usePrivacyFacts } from './data-wallet/where.js';
 import { usePrivacyProof } from './data-wallet/proof.js';
 import { useApprovalsExport } from './data-wallet/approvals-export.js';
@@ -101,7 +104,7 @@ const flashFor = (setter) => (text, error = false) => { setter({ text, error });
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 /** The parts of the page an address can name, each with the closed row that holds it. */
 // dw-embed is an open part of 01 (the App Catalog's Microservices Central section links to it); its entry only scrolls.
-const PART_ROW = { 'dw-approvals': 'dw-trail', 'dw-trail': 'dw-trail', 'dw-class': 'dw-class', 'dw-content': 'dw-content', 'dw-risk': 'dw-risk', 'dw-export': 'dw-export', 'dw-embed': 'dw-embed' };
+const PART_ROW = { 'dw-approvals': 'dw-trail', 'dw-trail': 'dw-trail', 'dw-class': 'dw-class', 'dw-content': 'dw-content', 'dw-risk': 'dw-risk', 'dw-export': 'dw-export', 'dw-embed': 'dw-embed', 'dw-computers': 'dw-computers' };
 
 export default function DataWalletTab({ session, showToast }) {
   const { confirm, ConfirmUI } = useConfirm();
@@ -139,6 +142,7 @@ export default function DataWalletTab({ session, showToast }) {
   const risk = useContentRisk({ federated, confirm, toast });
   const parties = useParties({ federated, confirm, toast });
   const embedApps = useEmbedApps({ federated, confirm, toast });
+  const computers = useBackupComputers({ federated, confirm, toast });
   const where = usePrivacyFacts({ federated });
   const proof = usePrivacyProof({ federated, toast });
   const apx = useApprovalsExport({
@@ -427,7 +431,7 @@ export default function DataWalletTab({ session, showToast }) {
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
     session, federated, ov, failed, names, consents, active, revokedList, targets, people, folded, kinds, events, trail, shownTrail,
     days, reloading, deniedCount, deniedGroups, manifestDenied, manifestShare: deniedCount ? manifestDenied / deniedCount : 0,
-    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, embedApps, where, proof, apx,
+    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, embedApps, computers, where, proof, apx,
     setDays, setFilter, setTrailFilter, toggleTarget, toggleGroup, toggleBucket, loadBucketGroups, showMoreTrail, showPerson, loadGroupRows, setForm, toggleForm, prefillGrant, submitGrant, revoke,
     toggleExportPart, startExport, cancelExport, goToExport, goToPart,
     openOrganisms: () => openTab('organisms'),

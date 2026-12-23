@@ -140,6 +140,16 @@ pub fn open_url(raw: &str) -> Result<(), String> {
     }
 }
 
+/// Show a folder of the app's own in the file manager. The path is the app's, never a page's.
+pub fn open_folder(path: &std::path::Path) -> Result<(), String> {
+    let program = match Platform::current() {
+        Platform::Windows => "explorer.exe",
+        Platform::MacOs => "open",
+        Platform::Other => "xdg-open",
+    };
+    Command::new(program).arg(path).spawn().map(|_| ()).map_err(|e| format!("Failed to open the folder: {}", e))
+}
+
 /// Hand the address to the Windows shell, which opens it with the browser registered for http and
 /// https. Both commands that reach this are synchronous, so it runs on the thread that owns the
 /// window, where the window has already initialised OLE, as ShellExecuteW asks.

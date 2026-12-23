@@ -20,6 +20,8 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.37.0 — 2026-12-23 — 04.1 the computers allowed to back up the account (backup-computers.js), an
+ *     open part of 04 with its count in the rail.
  *   v1.36.0 — 2026-12-15 — 01.3 the applications you allowed (embed-apps.js): the applications on another
  *     address an app here shows, what each may do, what it stored, and the two ways to end it. An open
  *     part of 01, after the grant form, with its count in the rail.
@@ -140,6 +142,7 @@ import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
 import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
 import { staysAfterErasure } from './stays.js';
+import { secBackupComputers, backupComputersCount } from './backup-computers.js';
 
 const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text}<//>` : null);
 
@@ -159,6 +162,7 @@ export function renderPage(ctx) {
     { id: 'dw-content', num: '03.1', label: x('cc.title'), count: contentCount(ctx.content) },
     { id: 'dw-risk', num: '03.2', label: x('cr.title'), count: riskCount(ctx.risk) },
     { id: 'dw-export', num: '04', label: x('secExport'), count: ctx.exportJob ? x('exportJob.state.' + ctx.exportJob.state) : '' },
+    { id: 'dw-computers', num: '04.1', label: x('computers.title'), count: backupComputersCount(ctx.computers) },
     { id: 'dw-where', num: '05', label: x('where.title'), count: whereCount(ctx.where) },
     { id: 'dw-proof', num: '06', label: x('proof.title'), count: proofCount(ctx.proof) },
   ].map((s) => (['dw-trail', 'dw-class', 'dw-content', 'dw-risk', 'dw-export', 'dw-where', 'dw-proof'].includes(s.id) ? { ...s, open: () => ctx.openFold(s.id) } : s));
@@ -178,6 +182,7 @@ export function renderPage(ctx) {
         ${secContentClasses(ctx, '03.1')}
         ${secContentRisk(ctx, '03.2')}
         ${secExport(ctx)}
+        ${secBackupComputers(ctx, '04.1')}
         ${secWhere(ctx, '05')}
         ${secProof(ctx, '06')}`}
     <//>`;

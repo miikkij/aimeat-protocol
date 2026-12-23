@@ -15,6 +15,7 @@ mod updater;
 mod tray;
 mod backup_archive;
 mod backup;
+mod online_copy;
 mod diagnostics;
 mod desktop_policy;
 mod desktop_settings;
@@ -75,6 +76,16 @@ fn main() {
             backup::create_backup,
             backup::inspect_backup,
             backup::restore_backup,
+            online_copy::commands::online_status,
+            online_copy::commands::online_connect,
+            online_copy::commands::online_disconnect,
+            online_copy::commands::online_plan,
+            online_copy::commands::online_make_copy,
+            online_copy::commands::online_cancel,
+            online_copy::commands::online_delete_copy,
+            online_copy::commands::online_open_folder,
+            online_copy::commands::online_set_schedule,
+            online_copy::commands::online_import,
             diagnostics::run_diagnostics,
             desktop_settings::get_desktop_preferences,
             desktop_settings::save_desktop_preferences,
@@ -87,6 +98,7 @@ fn main() {
             }
             tray::setup_tray(app)?;
             desktop_lifecycle::on_launch(app.handle());
+            online_copy::commands::start_schedule(app.handle());
             Ok(())
         })
         .build(context)

@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-23 — The page that approves a backup computer and a data export's signed link join the open
+ *     list, with a case that takes a computer from the approval to its downloaded file.
  *   2026-12-18 — The protected-resource documents of /mcp and of each /v2/mcp/<role> join the open list: RFC 9728
  *     discovery, public like the /v1/mcp one.
  *   2026-12-16 — The holder routes of a publication and the publisher's notice (federation phase E) join the open list:
@@ -104,6 +106,7 @@
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -144,6 +147,8 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /index.html',
     'GET /v1/portfolio/{}', 'GET /v1/use-with-ai/{}/{}', 'GET /v1/dataset/{}/{}', 'GET /v1/connect', 'GET /v1/connect/{}', 'GET /v1/connect/install', 'GET /v1/connect/mcp.json',
     'GET /v1/privacy', 'GET /v1/privacy/{}', 'GET /v1/terms', 'GET /v1/terms/{}', 'GET /v1/admin/ui', 'GET /v1/admin/setup', 'GET /v1/agents/verify', 'GET /v1/oauth/consent',
+    // The page that approves a backup computer: the approval itself needs a session.
+    'GET /v1/backup-computers/approve',
     'GET /v1/site/header-nav', 'GET /v1/portal/cookie-consent.js', 'GET /v1/portal/platforms', 'GET /v1/portal/prompt/{}', 'GET /v1/portal/prompts', 'GET /v1/portal/prompts/{}',
     'GET /favicon.ico', 'GET /favicon.svg', 'GET /sw.js', 'GET /app-frame.js', 'GET /app-frame-core.js', 'GET /robots.txt', 'GET /{}.txt', 'GET /docs/specs/{}',
     // Sign-in, registration, recovery, invitations, setup.
@@ -173,6 +178,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/app-grants/authorize', 'GET /v1/app-grants/request/{}', 'GET /v1/app-grants/scopes', 'POST /v1/app-grants/authorize-consent', 'POST /v1/app-grants/token',
     'GET /v1/oauth-rounds/{}', 'POST /v1/oauth-rounds/{}/approve',
     // Routes that carry their own credential.
+    'GET /v1/exports/download/{}',
     'GET /v1/download/{}', 'PUT /v1/upload/{}', 'GET /v1/connections/media/{}/{}', 'GET /v1/outbound/unsubscribe', 'POST /v1/outbound/unsubscribe',
     'GET /v1/docsign/wallet', 'GET /v1/docsign/wallet/{}/document/{}', 'GET /v1/docsign/wallet/{}/request', 'POST /v1/docsign/wallet/response', 'POST /v1/docsign/wallet/{}/response', 'POST /',
     'POST /v1/commerce/webhooks/stripe/{}',
@@ -320,6 +326,43 @@ async function main() {
             assert(mine.status === 200, `account read ${mine.status}`);
             const anon = await json('/v1/apps');
             assert(anon.status === 401 && anon.body.error?.code === 'SIGN_IN_REQUIRED', `anon read ${anon.status} ${JSON.stringify(anon.body.error)}`);
+        });
+
+        await test('a backup computer is approved, makes its copy and downloads it; without its key every endpoint of it is refused', async () => {
+            const page = await fetch(`${BASE}/v1/backup-computers/approve`, { headers: { Accept: 'text/html' } });
+            assert(page.status === 200 && (await page.text()).includes('backupComputer.'), `the approval page: ${page.status}`);
+            const verifier = randomBytes(32).toString('base64url');
+            const challenge = createHash('sha256').update(verifier).digest('base64url');
+            const stranger = await json('/v1/backup-computers', { method: 'POST', body: JSON.stringify({ name: 'PC', challenge }) });
+            assert(stranger.status === 401 && stranger.body.error?.code === 'SIGN_IN_REQUIRED', `a stranger approves: ${stranger.status}`);
+            const allowed = await json('/v1/backup-computers', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ name: 'PC', challenge }) });
+            assert(allowed.status === 201, `approve ${allowed.status}: ${JSON.stringify(allowed.body.error)}`);
+            const at = `/v1/backup-computers/${owner}/${allowed.body.data.computer.id}`;
+            const wrong = await json(`${at}/key`, { method: 'POST', body: JSON.stringify({ code: 'x'.repeat(43), code_verifier: verifier }) });
+            assert(wrong.status === 404 && wrong.body.error?.code === 'APPROVAL_NOT_VALID', `a wrong code: ${wrong.status} ${wrong.body.error?.code}`);
+            const taken = await json(`${at}/key`, { method: 'POST', body: JSON.stringify({ code: allowed.body.data.code, code_verifier: verifier }) });
+            assert(taken.status === 201, `key ${taken.status}: ${JSON.stringify(taken.body.error)}`);
+            const key = { Authorization: `Bearer ${taken.body.data.key}` };
+            for (const [method, path] of [['GET', `${at}/plan`], ['GET', `${at}/export`], ['POST', `${at}/export`], ['DELETE', `${at}/export`], ['DELETE', at]] as const) {
+                const none = await json(path, { method, body: method === 'POST' ? '{}' : undefined });
+                assert(none.status === 401 && none.body.error?.code === 'UNAUTHORIZED', `${method} ${path} with no key: ${none.status} ${none.body.error?.code}`);
+            }
+            const plan = await json(`${at}/plan`, { headers: key });
+            assert(plan.status === 200, `plan ${plan.status}: ${JSON.stringify(plan.body.error)}`);
+            const start = await json(`${at}/export`, { method: 'POST', headers: key, body: JSON.stringify({ parts: ['memories'] }) });
+            assert(start.status === 202, `start ${start.status}: ${JSON.stringify(start.body.error)}`);
+            let file: { url: string; bytes: number } | undefined;
+            for (let i = 0; i < 150 && !file; i++) {
+                file = (await json(`${at}/export`, { headers: key })).body.data?.export?.files?.[0];
+                if (!file) await new Promise(r => setTimeout(r, 200));
+            }
+            assert(!!file, 'the export was not ready in 30 s');
+            const zip = await fetch(BASE + new URL(file!.url).pathname);
+            assert(zip.status === 200 && (await zip.arrayBuffer()).byteLength === file!.bytes, `the download: ${zip.status}`);
+            const forged = await json('/v1/exports/download/not-a-link');
+            assert(forged.status === 401 && forged.body.error?.code === 'TOKEN_INVALID', `a forged link: ${forged.status} ${forged.body.error?.code}`);
+            const gone = await json(at, { method: 'DELETE', headers: key });
+            assert(gone.status === 200, `the computer gives up its key: ${gone.status}`);
         });
 
         await test('a closed route spelled in other letters is closed: Express routes paths whatever their case', async () => {

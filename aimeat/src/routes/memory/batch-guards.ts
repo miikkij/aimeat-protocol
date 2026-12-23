@@ -28,7 +28,7 @@
 import type { Request } from 'express';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { appMayWriteKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isReservedServerKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { checkOrganismNamespaceAccess } from '../../services/organism/namespace-access.js';
 import type { ManifestWrite } from '../../services/fenced-space.js';
 import type { BatchPublishRequest } from '../../services/memory/batch-write.js';
@@ -53,6 +53,13 @@ export function batchKeyRefusal(roles: string[], gaii: string, key: string): str
   if (isAnonymousGaii(gaii) && !key.startsWith('anonymous.')) return 'anonymous agents can only write anonymous.* keys';
   return null;
 }
+
+/**
+ * A record the server acts on or makes itself: a setting, a waiting job, a publish request, a
+ * notification, a sealed secret. An import with `content_only` leaves it out: a copy of an account
+ * brought to another server must not start old work or put another server's settings in force there.
+ */
+export const isServerActsOnKey = (key: string): boolean => isReservedServerKey(key) || isSecretRecordKey(key);
 
 export async function storageReferenceRefusal(storage: Storage, gaii: string, value: unknown): Promise<string | null> {
   if (!value || typeof value !== 'object' || !('_type' in value) || value._type !== 'storage_ref') return null;

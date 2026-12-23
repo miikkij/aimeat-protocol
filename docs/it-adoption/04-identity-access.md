@@ -137,6 +137,7 @@ Incoming webhook API keys and outside party keys are not revoked: they are refus
 
 | Item | On deactivation | Source |
 |---|---|---|
+| Computers approved to back up the account (AIMEAT Desktop) | Refused at once, with the download links they hold; the approval is kept and works again on reactivation. A password change, a password reset and "sign out everywhere" delete it | `aimeat/src/services/backup-computers/ops.ts`, `aimeat/src/services/owner-export/ops.ts` |
 | Browser sessions, agents' device tokens, ecosystem app tokens | Revoked | `aimeat/src/services/owner/lifecycle.ts` |
 | Personal access tokens | Revoked | `aimeat/src/services/owner/lifecycle.ts` |
 | App grants | Revoked | `aimeat/src/services/owner/lifecycle.ts` |

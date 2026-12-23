@@ -13667,7 +13667,9 @@ paths:
         `{ export: { id, state, parts, place_in_queue?, progress?, estimate_bytes, expires_at?, files? } }`.
         `state` is queued, running, ready, failed, cancelled or expired. When ready, `files` lists each
         ZIP file with its bytes and SHA-256, and with a signed `url` that works for an hour, given to
-        the account holder and the operator in person only; an agent is told the export is ready.
+        the account holder and the operator in person only; an agent is told the export is ready. A
+        computer the account holder approved gets the links of the export it asked for itself, at
+        GET /v1/backup-computers/{owner}/{id}/export.
         MCP: aimeat_account_export { action: status }.
       security:
         - BearerAuth: []
@@ -13721,6 +13723,196 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '410': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/backup-computers:
+    get:
+      operationId: backupComputersList
+      summary: The computers allowed to back up the account
+      tags: [Identity]
+      description: >
+        `{ computers: [{ id, name, approved_at, connected, last_backup_at? }] }`, newest first. The account
+        holder and their agents (memory:read) read it. MCP: aimeat_account_export { action: computers }.
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: backupComputerApprove
+      summary: Allow a computer to back up the account
+      tags: [Identity]
+      description: >
+        The account holder, in a session of their own; an agent, an app and an access token are refused.
+        The page GET /v1/backup-computers/approve calls it for AIMEAT Desktop. `challenge` is the
+        base64url SHA-256 of a verifier the program made. The answer `{ computer: { id, name }, owner,
+        code, expires_in }` holds a one-time code the program exchanges for its key. An account has at most
+        10 computers (409 TOO_MANY_COMPUTERS).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, challenge]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                challenge: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+      responses:
+        '201': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/backup-computers/{id}:
+    delete:
+      operationId: backupComputerRemove
+      summary: End a computer's permission
+      tags: [Identity]
+      description: >
+        The account holder, in a session of their own. The computer's key and the download links it holds
+        stop at once, and the export it asked for is removed. A password change, a password reset and
+        DELETE /v1/auth/sessions end every computer of the account in the same way.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/backup-computers/{owner}/{id}/key:
+    post:
+      operationId: backupComputerKey
+      summary: Exchange the one-time code for the computer's key
+      tags: [Identity]
+      description: >
+        No session: the code and the verifier are the credential. The code works once and for a few minutes.
+        `{ key, owner, computer: { id, name } }`; the key is shown this once, and the server keeps its hash.
+      security: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, code_verifier]
+              properties:
+                code: { type: string, minLength: 20, maxLength: 100 }
+                code_verifier: { type: string, pattern: '^[A-Za-z0-9_-]{43,128}$' }
+      responses:
+        '201': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/backup-computers/{owner}/{id}:
+    delete:
+      operationId: backupComputerGiveUp
+      summary: The computer gives up its own key
+      tags: [Identity]
+      description: >
+        The computer's own key is the credential (`Authorization: Bearer`), and no session opens it.
+        The export it asked for is removed with it.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/backup-computers/{owner}/{id}/plan:
+    get:
+      operationId: backupComputerPlan
+      summary: The parts of the account with their sizes
+      tags: [Identity]
+      description: >
+        The computer's own key is the credential (`Authorization: Bearer`), and no session opens it.
+        The answer is that of GET /v1/owners/{name}/exports/plan.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/backup-computers/{owner}/{id}/export:
+    post:
+      operationId: backupComputerExportStart
+      summary: Queue an export of the account for this computer
+      tags: [Identity]
+      description: >
+        The computer's own key is the credential (`Authorization: Bearer`), and no session opens it.
+        The rules and refusals are those of POST /v1/owners/{name}/exports, with one more: 409 OTHER_EXPORT
+        when the account has a finished export somebody else asked for, which a computer never replaces.
+        When the export is ready, the account's own events get `account_backed_up` with the computer's name; no
+        notification is sent and no data subject request is logged.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parts:
+                  type: array
+                  maxItems: 5
+                  items: { type: string, enum: [memories, ai_provenance, app_code, files, files_own_store] }
+      responses:
+        '202': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '507': { $ref: '#/components/responses/AimeatError' }
+    get:
+      operationId: backupComputerExportStatus
+      summary: The account's export and its state, for this computer
+      tags: [Identity]
+      description: >
+        The computer's own key is the credential (`Authorization: Bearer`), and no session opens it.
+        The answer is that of GET /v1/owners/{name}/exports/current with `mine`, whether this computer asked
+        for the export. When it is ready and `mine`, each file has its download `url`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      operationId: backupComputerExportCancel
+      summary: Stop the export this computer asked for, or remove its files
+      tags: [Identity]
+      description: >
+        The computer's own key is the credential (`Authorization: Bearer`), and no session opens it.
+        An export somebody else asked for is refused.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/owners/{name}/approvals-export:
     get:
@@ -26135,10 +26327,17 @@ paths:
                 agent:
                   type: string
                   description: Import under a specific agent GAII (owner sessions only)
+                content_only:
+                  type: boolean
+                  default: false
+                  description: >-
+                    Leave out the records the server acts on or makes itself (settings, waiting AI jobs,
+                    publish requests, notifications, sealed secrets), for a copy of an account from another
+                    server. They are counted in `left_out` and are not listed under failed[].
       responses:
         '200':
           description: >-
-            Import summary: { created, updated, skipped, failed[{ key, reason }], quota? }. `quota` is there
+            Import summary: { created, updated, skipped, failed[{ key, reason }], left_out?, quota? }. `quota` is there
             when entries did not fit in the memory, with the fields POST /v1/memory/bulk gives. A workspace record
             whose space the workspace manifest does not declare is not written and is listed under
             failed[] with a reason starting "UNDECLARED_SPACE:" (see components/responses/UndeclaredSpace).

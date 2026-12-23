@@ -10,6 +10,7 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-23 — DELETE /v1/auth/sessions also ends every computer approved to back up the account.
  *   2026-12-15 — DELETE /v1/auth/sessions and /others end the person's sessions through endPersonSessions
  *     (services/owner/session.ts) instead of their own copies, and the owner key sign-in asks twoStepArmed
  *     (services/passkeys.ts); a move with no change in what they do (coherence R15, R13).
@@ -125,6 +126,7 @@ import { loginTarpit } from '../middleware/login-tarpit.js';
 import { readRefreshCookie, refreshOwnerSession, hashToken, clearRefreshCookie, endPersonSessions } from '../services/owner/session.js';
 import { twoStepArmed } from '../services/passkeys.js';
 import { tellOwnerTokensKept } from '../services/owner/tokens-kept-notice.js';
+import { forgetAllComputers } from '../services/backup-computers/ops.js';
 import { resolvePat, PAT_PREFIX } from '../services/access-token.js';
 import { parseGAII, isExternalPrincipal, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
 import { createSecurityTabService } from '../services/db/security-tab-db-service.js';
@@ -802,6 +804,8 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/auth/sessions', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     const owner = req.auth!.owner;
     const count = await endPersonSessions(storage, owner);
+    // A computer approved to back up the account is one of the person's own devices too.
+    await forgetAllComputers({ storage, config }, `${owner}@${config.nodeId}`);
     clearRefreshCookie(req, res); // the caller's own device is included in "all"
     // The person's own Full and operator access tokens keep working (programs run on them); the
     // person is told which ones still act as them (secaudit2026oct26).

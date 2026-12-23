@@ -7,6 +7,7 @@
  *   page and waited for a mail that never came (Jouni, 2026-11-04). The return address comes from a
  *   URL anyone can write, so its refusals are tested as a browser reads the address.
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The backup approval page is a return address.
  *   v1.0.0 — 2026-11-04 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -22,6 +23,11 @@ describe('the return address on the front page', () => {
   it('takes the two connect pages, with their requests', () => {
     expect(target('/v1/oauth/consent?client_id=c&state=s%20t')).toBe('/v1/oauth/consent?client_id=c&state=s%20t');
     expect(target('/v1/agents/verify?code=ABCD-1234')).toBe('/v1/agents/verify?code=ABCD-1234');
+  });
+
+  it('takes the page that allows a computer to back up the account, with its request', () => {
+    expect(target('/v1/backup-computers/approve?name=Desk&port=50123&state=s')).toBe('/v1/backup-computers/approve?name=Desk&port=50123&state=s');
+    expect(target('/v1/backup-computers')).toBeNull();
   });
 
   it('takes the Apps page with its view and entry, so an app\'s page opens again after the sign-in', () => {

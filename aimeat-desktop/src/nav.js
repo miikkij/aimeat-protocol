@@ -3,9 +3,10 @@
  * @description The menu that stays at the top of every page (#menu): the app's places, the state of
  *   the local AIMEAT beside its name, the sections of a long page, and the Experience Center. It also
  *   opens every link with data-external in the person's own browser, because a web page must not
- *   replace the app in its window.
+ *   replace the app in its window. The first Tab stop of every page is a link past the menu.
  *   Words come from help-strings.js; help.js sets the language on the pages that do not do it.
  * @version-history 2026-12-23: first version.
+ *   2026-12-23: the page for the copy of the online AIMEAT, and the link past the menu.
  */
 (() => {
   'use strict';
@@ -14,6 +15,10 @@
   const words = () => (DESKTOP_HELP[document.documentElement.lang] || DESKTOP_HELP.en).nav;
   const here = document.body.dataset.page;
   let state = null;
+  const main = document.querySelector('main'), skip = document.createElement('a');
+  main.id ||= 'content'; main.tabIndex = -1;
+  skip.className = 'skip-link'; skip.href = '#' + main.id;
+  document.body.prepend(skip);
 
   function item(href, text, current) {
     const a = document.createElement('a'); a.href = href; a.textContent = text;
@@ -26,7 +31,8 @@
     return list;
   }
   function draw() {
-    const w = words(), places = [['index', w.tools], ['server', w.own], ['status', w.status], ['guide', w.guide]].map(([page, text]) => item(page + '.html', text, page === here));
+    const w = words(); skip.textContent = w.skip;
+    const places = [['index', w.tools], ['server', w.own], ['copy', w.copy], ['status', w.status], ['guide', w.guide]].map(([page, text]) => item(page + '.html', text, page === here));
     if (state) {
       const chip = document.createElement('span'); chip.className = 'menu-state' + (state === 'ready' ? ' menu-state--on' : state === 'failed' ? ' menu-state--bad' : '');
       chip.textContent = w.states[state] || w.states.stopped; places[1].append(' ', chip);

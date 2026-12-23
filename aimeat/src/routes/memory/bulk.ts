@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — POST /v1/memory/import takes `content_only`: settings, waiting jobs and notifications of
+ *     another server's copy are left out and counted in `left_out`.
  *   2026-12-22 — POST /v1/memory/bulk and /import answer `quota` with the figures when entries did not fit
  *     in the memory, so a page can say the cause (fullMemory).
  *   2026-12-22 — A batch hands its session's roles and scopes on: they say whether it may push deleted
@@ -169,7 +171,7 @@ import type { BulkWriteItem } from '../../services/db/memory-db-service.js';
 import { type MemoryRouteCtx } from './shared.js';
 import { logger } from '../../utils/logger.js';
 import {
-  batchKeyRefusal, storageReferenceRefusal, visibilityRefusal, organismWriteRefusalFor, routePublishAsk, batchPublishAnswer,
+  batchKeyRefusal, isServerActsOnKey, storageReferenceRefusal, visibilityRefusal, organismWriteRefusalFor, routePublishAsk, batchPublishAnswer,
   batchCapRefusalFor, batchWriteAsks, fileBatchWriteAsks, type BatchWriteAsks,
 } from './batch-guards.js';
 import { registerCopyRoute } from './copy.js';
@@ -459,6 +461,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // POST /v1/memory/import — restore/merge a JSON backup produced by /v1/memory/export.
   // body: { entries: [{ key, value, visibility?, tags?, ttl_hours? }], mode?, agent? }
   //   mode = 'skip' (default) | 'overwrite' | 'rename' — how to resolve a key that already exists.
+  //   content_only: true leaves out the records the server acts on (batch-guards.ts isServerActsOnKey).
   // Per-entry validation/quota/schema mirror POST /v1/memory; one bad entry doesn't abort the run.
   // Phase 1: the write itself runs through MemoryDbService.writeMany — batched existing-lookup + one
   // byte-sum + one key-count + one bulk upsert, replacing the old per-entry (getMemory + setMemory) loop
@@ -497,6 +500,8 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // organism key at all is the organism rule, asked per entry below, because this door writes
     // through writeMany rather than the shared writer that asks it for every other write door.
     const failed: { key: string; reason: string }[] = [];
+    const contentOnly = body.content_only === true;
+    let leftOut = 0;
     const items: BulkWriteItem[] = [];
     const renameOf = new Map<string, string>();   // targetKey -> original key (for the summary/events)
     const survivors: { key: string; entry: Record<string, unknown> }[] = [];
@@ -508,6 +513,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     for (const entry of entries) {
       const key = entry?.key;
       if (typeof key !== 'string' || !key) { failed.push({ key: String(key), reason: 'missing key' }); continue; }
+      if (contentOnly && isServerActsOnKey(key)) { leftOut++; continue; }
       const keyRefusal = batchKeyRefusal(req.auth!.roles, gaii, key);
       if (keyRefusal) { failed.push({ key, reason: keyRefusal }); continue; }
       if (key.startsWith('organism.')) {
@@ -635,6 +641,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       updated: result.updated,
       skipped: result.skipped,
       failed,
+      ...(contentOnly ? { left_out: leftOut } : {}),
       ...(quota ? { quota } : {}),
     }));
   });

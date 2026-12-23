@@ -8,7 +8,8 @@
 use serde_json::Value;
 
 const CONF: &str = include_str!("../tauri.conf.json");
-const PAGES: [(&str, &str); 4] = [
+const PAGES: [(&str, &str); 5] = [
+    ("copy.html", include_str!("../../src/copy.html")),
     ("guide.html", include_str!("../../src/guide.html")),
     ("index.html", include_str!("../../src/index.html")),
     ("server.html", include_str!("../../src/server.html")),

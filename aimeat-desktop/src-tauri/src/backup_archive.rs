@@ -10,7 +10,7 @@ use zip::write::SimpleFileOptions;
 
 #[path = "backup_encryption.rs"]
 mod encryption;
-pub use encryption::SecretString;
+pub use encryption::{ArchiveReader, SecretString};
 
 const FORMAT: &str = "aimeat.desktop-backup";
 const MANIFEST: &str = "aimeat-backup.json";
@@ -599,6 +599,32 @@ pub fn write_state(path: &Path, bytes: &[u8]) -> Result<(), String> {
     file.write_all(bytes).map_err(|e| e.to_string())?;
     file.set_len(bytes.len() as u64).map_err(|e| e.to_string())?;
     file.sync_all().map_err(|e| e.to_string())
+}
+
+/// Encrypt one file into a new file beside it, in the format of an encrypted backup. A failed
+/// write leaves no half of the new file.
+pub fn encrypt_file(source: &Path, target: &Path, password: &SecretString) -> Result<(), String> {
+    let mut input = File::open(source).map_err(|e| io_error("Cannot open the file to encrypt", e))?;
+    let written = encryption::writer(new_file(target, true)?, password).and_then(|mut output| {
+        std::io::copy(&mut input, &mut output).map_err(|e| io_error("Cannot write the encrypted file", e))?;
+        encryption::ArchiveOutput::Encrypted(Box::new(output)).finish()
+            .map_err(|e| io_error("Cannot finish the encrypted file", e))
+    });
+    if written.is_err() { let _ = fs::remove_file(target); }
+    written
+}
+
+/// A ZIP file of a copy, opened with its password when it has one.
+pub fn open_zip(path: &Path, password: Option<&SecretString>) -> Result<zip::ZipArchive<ArchiveReader>, String> {
+    zip::ZipArchive::new(encryption::reader(path, password)?).map_err(|e| io_error("Cannot open the ZIP file", e))
+}
+
+/// A folder only this account can read, made when it is not there.
+pub fn private_folder(path: &Path) -> Result<(), String> {
+    if path.exists() {
+        return if regular_metadata(path)?.is_dir() { Ok(()) } else { Err("The folder for copies is a file.".into()) };
+    }
+    new_directory(path, true)
 }
 
 #[cfg(test)]

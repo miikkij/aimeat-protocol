@@ -6,6 +6,8 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A password reset and a password change also end every computer approved to back up the
+ *     account (services/backup-computers/).
  *   2026-12-23 — The username reminder is written in Spanish for an account in Spanish.
  *   2026-12-15 — Each new reset code starts at zero failed tries; it took over the failed tries of the
  *     code it replaced, so anyone who knew the account name could keep the person's reset refused
@@ -107,6 +109,7 @@ import { endPersonSessionsAfterPasswordChange } from '../../services/owner/sessi
 import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, resetAccountName, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { emailHashOf } from '../../services/owner/provisioning.js';
 import { tellOwnerTokensKept } from '../../services/owner/tokens-kept-notice.js';
+import { forgetAllComputers } from '../../services/backup-computers/ops.js';
 import { passwordSignInRefusal, newPasswordRefusal, hasIdentityProviderLink } from '../../services/sign-in-policy.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { checkEmailCode } from '../../services/email/code-check.js';
@@ -561,6 +564,8 @@ export function registerRecoveryRoutes(
         // ...and every sign-in session the person had ends, or whoever held one keeps the account
         // through the reset. Agents keep theirs (secaudit2026oct22).
         await endPersonSessionsAfterPasswordChange(storage, username);
+        // So does every computer approved to back up the account: its key gives out the whole account.
+        await forgetAllComputers({ storage, config }, ghii);
         // The person's own Full and operator access tokens keep working (programs run on them); the
         // person is told which ones still act as them (secaudit2026oct26).
         void tellOwnerTokensKept(storage, config, username);
@@ -654,6 +659,7 @@ export function registerRecoveryRoutes(
         // The person's other sign-in sessions end; the one the change was made from stays, and
         // agents keep theirs (secaudit2026oct22).
         await endPersonSessionsAfterPasswordChange(storage, ownerName, req.auth!.sessionId);
+        await forgetAllComputers({ storage, config }, ghii);
         void tellOwnerTokensKept(storage, config, ownerName);
         // `set` is the first password on an account made through Google or Entra sign-in: a new way in,
         // which the person must be able to see even though no current password was asked for.

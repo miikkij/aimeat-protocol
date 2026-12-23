@@ -286,7 +286,8 @@ account feed), and AI provenance are recorded. Dispute records are hash-chained.
 **Data subject rights, as product features.** A person exports their own data: on the Data Wallet
 page, or through their AI (`aimeat_account_export`), as ZIP files that carry the files' contents,
 written in the background and kept on the node for `AIMEAT_EXPORT_KEEP_DAYS` days (7 by default),
-with the download links given to the person or an operator in person, never to an agent; or as one
+with the download links given to the person or an operator in person, never to an agent, and to a
+computer the person approved for it (AIMEAT Desktop) for the export it asked for; or as one
 JSON document (`GET /v1/owners/{name}/export`) that lists files without their contents. A person
 erases their own account through the API (`DELETE /v1/owners/{name}`), signed in as themselves,
 not through an agent or an application; there is no erasure button on a screen and no AI tool that

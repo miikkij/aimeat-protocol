@@ -26,6 +26,7 @@
  *   signed checksum. The list moves to the next job of the slot, so it outlives the file, and the
  *   signed record it names still verifies after the file is gone.
  * @version-history
+ *   2026-12-23 — claimExportJob takes the id of the job it may replace.
  *   2026-12-14 — ExportJob.turns and toBack: a job that yields the node's export slot at its time limit
  *     goes to the end of the queue (runner.ts; decision of 2026-12-14).
  *   2026-12-13 — nextInTurn and placeInTurn: the queue is taken round-robin by account, and a waiting
@@ -195,12 +196,13 @@ export async function readExportJob(storage: Storage, ghii: string, slot: Export
 /**
  * Write a new job unless the account has one waiting or running in the job's slot: true when written.
  * Two starts at the same moment both read "none", and the version of the record lets exactly one of
- * them write.
+ * them write. With `over`, the new job also replaces only the job of that id (null: only an empty
+ * slot), so an export that became ready since the caller read the slot is not written over.
  */
-export async function claimExportJob(storage: Storage, job: ExportJob): Promise<boolean> {
+export async function claimExportJob(storage: Storage, job: ExportJob, over?: string | null): Promise<boolean> {
   let wrote = false;
   await updateRecord<ExportJob | null>(storage, serviceNamespaceOf(job.ghii), keyOfSlot(slotOfJobId(job.id)), asJob, cur => {
-    wrote = !(cur && (cur.state === 'queued' || cur.state === 'running'));
+    wrote = !(cur && (cur.state === 'queued' || cur.state === 'running')) && (over === undefined || (cur?.id ?? null) === over);
     // The slot's earlier exports move to its next job.
     return wrote ? { ...job, ...(cur?.earlier?.length ? { earlier: cur.earlier } : {}) } : UNCHANGED;
   }, { tag: 'export' });

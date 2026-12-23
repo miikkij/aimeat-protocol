@@ -13,7 +13,7 @@ const shape = (value, key = '') => {
   return key === 'type' || key === 'id' || typeof value !== 'string' ? value : 'text';
 };
 const texts = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : []);
-const PAGES = ['index.html', 'server.html', 'status.html', 'guide.html'];
+const PAGES = ['index.html', 'server.html', 'copy.html', 'status.html', 'guide.html'];
 const FIGURES = ['flow', 'hub', 'rings', 'table'];
 
 test('the guide has the same parts in English, Finnish and Spanish', () => {

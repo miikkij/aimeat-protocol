@@ -8,6 +8,7 @@
  *   stood, so what matches first is unchanged.
  * @structure mountDataRouters(app, config, storage)
  * @version-history
+ *   v1.5.0 — 2026-12-23 — backupComputersRouter: a computer that backs up its person's account.
  *   v1.4.0 — 2026-11-07 — receiveRouter and receiversRouter: receivers (services/receivers/).
  *   v1.3.0 — 2026-11-01 — dspRouter and dataspaceRouter: the Dataspace Protocol provider (plan D8).
  *   v1.2.0 — 2026-11-01 — exchangePartyBuyRouter: a buyer with no account buys a data package (plan D5.4).
@@ -22,6 +23,7 @@ import { dataPackagesRouter } from '../routes/datapackages.js';
 import { dataProductsRouter } from '../routes/dataproducts.js';
 import { odataRouter } from '../routes/odata.js';
 import { partiesRouter } from '../routes/parties.js';
+import { backupComputersRouter } from '../routes/owners/backup-computers.js';
 import { receiveRouter } from '../routes/receivers-receive.js';
 import { receiversRouter } from '../routes/receivers.js';
 import { exchangePartyBuyRouter } from '../routes/exchange-party-buy.js';
@@ -53,4 +55,6 @@ export function mountDataRouters(app: express.Express, config: AimeatConfig, sto
   // (/v1/receive), and the owner's and the operator's management (/v1/receivers, /v1/admin/receivers).
   app.use(receiveRouter(config, storage));
   app.use(receiversRouter(config, storage));
+  // The computers a person approved to back up their account (services/backup-computers/).
+  app.use(backupComputersRouter(config, storage));
 }

@@ -15,6 +15,7 @@
  *   the app may fetch a font, the content security policy refuses one, and it has to look right
  *   offline.
  * @version-history
+ *   v2.1.0 — 2026-12-23 — The link past the menu, seen when the keyboard reaches it.
  *   v2.0.0 — 2026-12-23 — The Selkeä theme instead of the poster face: an underlined word was not
  *     read as a button (Jouni, 2026-12-23).
  *   v1.1.0 — 2026-12-23 — The header stays in view and holds the menu (nav.js).
@@ -152,6 +153,9 @@ html:has(.menu-sections) { scroll-padding-top: 10.5rem; }
   position: sticky; top: 0; z-index: 5; background: var(--card-bg); border-bottom: 2px solid var(--border);
   padding: .7rem max(1.5rem, calc(50% - 440px + 1.5rem)) .5rem;
 }
+.skip-link { position: fixed; left: 12px; top: -200px; z-index: 100; padding: 10px 16px; background: var(--text); color: var(--bg); font-weight: 600; text-decoration: none; border: 2px solid var(--accent); }
+.skip-link:focus { top: 12px; }
+main:focus { outline: none; }
 .head-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .4rem; }
 /* The rows scroll sideways in a narrow window; the padding keeps the focus ring inside them. */
 #menu ul { display: flex; gap: 4px; list-style: none; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding: 3px; }
@@ -208,6 +212,10 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--text); fle
 /* A sentence after a notice or a row of buttons stands clear of it. */
 .poster-aside + p, .acts + p { margin-top: .8rem; }
 .dim { color: var(--text-dim); }
+/* A link inside a sentence. */
+p a:not([class]) { color: var(--text); font-weight: 700; text-underline-offset: 3px; }
+p a:not([class]):hover { color: var(--accent); }
+p a:not([class]):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 @media (max-width: 700px) {
   .poster-page-title { font-size: 1.9rem; }

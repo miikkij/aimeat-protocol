@@ -16,12 +16,19 @@
  *   hold the whole account. A link is signed by the node, names one file of one job, and works for an
  *   hour; the page asks for new ones each time it shows them.
  *
+ *   A COMPUTER THE PERSON APPROVED (services/backup-computers/; Jouni, 2026-12-23) reaches its own
+ *   account only, never as the operator. It gets the links of an export it asked for itself and of no
+ *   other, it cancels no other, and it never replaces a finished one somebody else asked for. A link
+ *   of its export works only while the computer is approved.
+ *
  *   BEFORE A START. One export per account at a time: a second is refused while one waits or runs,
  *   and a new one replaces a finished one (its files are removed). The sizes are measured, and the
  *   export is refused before it starts when it does not fit: the free disk under the export folder
  *   less a reserve, and the operator's limit on all waiting exports together.
- * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · resolveDownload
+ * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · cancelExportAskedBy · resolveDownload
  * @version-history
+ *   2026-12-23 — ExportComputer: a computer the person approved plans, starts, reads and removes its own
+ *     export, and holds the links of that one.
  *   2026-12-13 — place_in_queue counts the order the runner takes the queue, round-robin by account
  *     (decision 6 of the M4 security review).
  *   v1.2.0 — 2026-12-05 — The plan answers `stays_after_erasure`: per shared place, how many
@@ -46,8 +53,12 @@ import { accountFolderName, exportDiskUse, freeDiskBytes, notThere, removeExport
 import { cancelRunning, kickExports, EXPORT_DOMAIN } from './runner.js';
 import { emitChange } from '../event-bus.js';
 import { countPlaceContent, departingIdentities } from '../workspace/place-held.js';
+import { computerOfPrincipal, computerStanding } from '../backup-computers/standing.js';
 
 export interface ExportDeps { storage: Storage; config: AimeatConfig }
+/** An approved computer, as its verified key names it (auth/credential-strategies.ts 'backup-computer'). */
+export interface ExportComputer { kind: 'backup-computer'; owner: string; principal: string }
+export type ExportCaller = CallerContext | ExportComputer;
 type Outcome = { ok: true; status?: number; data: Record<string, unknown> } | { ok: false; status: number; code: string; message: string };
 
 const refuse = (status: number, code: string, message: string): Outcome => ({ ok: false, status, code, message });
@@ -59,10 +70,23 @@ const ACCOUNT_ESTIMATE = 64 * 1024 * 1024;
 const LINK_SECONDS = 3600;
 const KEY_PREFIX = 'export:';
 
-interface Allowed { name: string; ghii: string; byOperator: boolean; links: boolean }
+interface Allowed {
+  name: string; ghii: string; byOperator: boolean;
+  /** May the caller hold the download links of this job? */
+  links: (job: ExportJob) => boolean;
+  /** Set for a computer: the only exports it may cancel or replace are its own. */
+  onlyBy?: string;
+}
 
 /** May this caller act on `name`'s export, and may it hold the download links? */
-async function allowed(deps: ExportDeps, c: CallerContext, name: string, act: 'read' | 'start' | 'cancel'): Promise<Allowed | Outcome> {
+async function allowed(deps: ExportDeps, c: ExportCaller, name: string, act: 'read' | 'start' | 'cancel'): Promise<Allowed | Outcome> {
+  if (c.kind === 'backup-computer') {
+    // Its own account and nothing past it: the operator's reach is a person's, also when the account
+    // that approved the computer is an operator's.
+    const ghii = c.owner === name ? (await deps.storage.getGHIIByOwner(name))?.ghii : undefined;
+    if (!ghii) return refuse(403, 'ACCESS_DENIED', 'This computer is approved for its own account only.');
+    return { name, ghii, byOperator: false, links: job => job.requested_by === c.principal, onlyBy: c.principal };
+  }
   if (c.visitor || c.kind === 'app' || c.kind === 'ecosystem' || c.anonymous) {
     return refuse(403, 'ACCESS_DENIED', 'A data export belongs to an account: its holder, their agents or the operator asks for it.');
   }
@@ -77,12 +101,13 @@ async function allowed(deps: ExportDeps, c: CallerContext, name: string, act: 'r
     return refuse(403, 'ACCESS_DENIED', 'You can only export your own data');
   }
   // A person in person holds the links: the account holder, or the operator for another's account.
-  return { name, ghii, byOperator: !own, links: c.isPerson };
+  return { name, ghii, byOperator: !own, links: () => c.isPerson };
 }
 
 /** The job as every surface shows it; the links only to a caller that may hold them. */
-async function jobView(deps: ExportDeps, job: ExportJob | null, links: boolean): Promise<Record<string, unknown> | null> {
+async function jobView(deps: ExportDeps, job: ExportJob | null, a: Allowed): Promise<Record<string, unknown> | null> {
   if (!job) return null;
+  const links = a.links(job);
   // The place in the order the runner takes the queue: round-robin by account (job-store.ts).
   const place = job.state === 'queued' ? placeInTurn(await readQueue(deps.storage, deps.config.nodeId), job.id) : undefined;
   const files = job.state === 'ready' ? await Promise.all((job.volumes ?? []).map(async v => ({
@@ -94,6 +119,7 @@ async function jobView(deps: ExportDeps, job: ExportJob | null, links: boolean):
   return {
     id: job.id, state: job.state, parts: job.parts, requested_at: job.requested_at,
     ...(job.by_operator ? { by_operator: true } : {}),
+    ...(a.onlyBy ? { mine: job.requested_by === a.onlyBy } : {}),
     ...(place ? { place_in_queue: place } : {}),
     ...(job.started_at ? { started_at: job.started_at } : {}),
     ...(job.progress && job.state === 'running' ? { progress: job.progress } : {}),
@@ -107,7 +133,7 @@ async function jobView(deps: ExportDeps, job: ExportJob | null, links: boolean):
 }
 
 /** GET …/exports/plan: the parts with their sizes on this account, and the current export. */
-export async function exportPlanFor(deps: ExportDeps, c: CallerContext, name: string): Promise<Outcome> {
+export async function exportPlanFor(deps: ExportDeps, c: ExportCaller, name: string): Promise<Outcome> {
   const a = await allowed(deps, c, name, 'read');
   if ('ok' in a) return a;
   const p = await exportPrincipals(deps.storage, a.name);
@@ -118,7 +144,7 @@ export async function exportPlanFor(deps: ExportDeps, c: CallerContext, name: st
     data: {
       account: { what: PART_WHAT.account, always: true },
       parts: EXPORT_PARTS.map(id => ({ id, what: PART_WHAT[id], count: sizes[id].count, bytes: sizes[id].bytes, default: DEFAULT_PARTS.includes(id) })),
-      current: await jobView(deps, await readExportJob(deps.storage, a.ghii), a.links),
+      current: await jobView(deps, await readExportJob(deps.storage, a.ghii), a),
       file_mb: deps.config.exportVolumeMb, keep_days: deps.config.exportKeepDays,
       one_at_a_time: 'The node writes one export at a time; another waits in the queue.',
       // What an erasure of this account would leave where: the person reads it here, where they
@@ -132,7 +158,7 @@ export async function exportPlanFor(deps: ExportDeps, c: CallerContext, name: st
 }
 
 /** POST …/exports { parts? }: queue an export of the chosen parts. */
-export async function startExportFor(deps: ExportDeps, c: CallerContext, name: string, body: unknown): Promise<Outcome> {
+export async function startExportFor(deps: ExportDeps, c: ExportCaller, name: string, body: unknown): Promise<Outcome> {
   const a = await allowed(deps, c, name, 'start');
   if ('ok' in a) return a;
   const parts = partsOf((body as { parts?: unknown } | null)?.parts);
@@ -141,6 +167,9 @@ export async function startExportFor(deps: ExportDeps, c: CallerContext, name: s
   const prior = await readExportJob(storage, a.ghii);
   if (prior && (prior.state === 'queued' || prior.state === 'running')) {
     return refuse(409, 'EXPORT_RUNNING', 'An export of this account is already waiting or being written. Wait for it, or cancel it first.');
+  }
+  if (prior?.state === 'ready' && a.onlyBy && prior.requested_by !== a.onlyBy) {
+    return refuse(409, 'OTHER_EXPORT', 'This account has a finished export this computer did not ask for. Download or remove it on the Data Wallet page first.');
   }
   const p = await exportPrincipals(storage, a.name);
   if (!p) return refuse(404, 'NOT_FOUND', `Owner not found: ${name}`);
@@ -171,7 +200,7 @@ export async function startExportFor(deps: ExportDeps, c: CallerContext, name: s
     ...(a.byOperator ? { by_operator: true } : {}),
     requested_at: new Date().toISOString(), estimate, estimate_bytes: bytes, folder: `${folderOwner}/${id}`, attempts: 0,
   };
-  if (!await claimExportJob(storage, job)) {
+  if (!await claimExportJob(storage, job, prior?.id ?? null)) {
     return refuse(409, 'EXPORT_RUNNING', 'An export of this account is already waiting or being written. Wait for it, or cancel it first.');
   }
   // A finished export is replaced: its files go now, not with the sweep.
@@ -179,24 +208,33 @@ export async function startExportFor(deps: ExportDeps, c: CallerContext, name: s
   await enqueue(storage, config.nodeId, { ghii: a.ghii, id, at: job.requested_at });
   emitChange(EXPORT_DOMAIN, a.ghii);
   kickExports(deps);
-  return { ok: true, status: 202, data: { export: await jobView(deps, job, a.links), next: 'Read the state with GET /v1/owners/:name/exports/current; the account holder is told when it is ready.' } };
+  return { ok: true, status: 202, data: { export: await jobView(deps, job, a), next: 'Read the state with GET /v1/owners/:name/exports/current; the account holder is told when it is ready.' } };
 }
 
 /** GET …/exports/current: the account's export, with the download links for a caller that may hold them. */
-export async function exportStatusFor(deps: ExportDeps, c: CallerContext, name: string): Promise<Outcome> {
+export async function exportStatusFor(deps: ExportDeps, c: ExportCaller, name: string): Promise<Outcome> {
   const a = await allowed(deps, c, name, 'read');
   if ('ok' in a) return a;
   const job = await readExportJob(deps.storage, a.ghii);
   if (!job) return refuse(404, 'NO_EXPORT', 'This account has no data export. Start one with POST /v1/owners/:name/exports.');
-  return { ok: true, data: { export: await jobView(deps, job, a.links) } };
+  return { ok: true, data: { export: await jobView(deps, job, a) } };
 }
 
 /** DELETE …/exports/current: stop a waiting or running export, or remove a finished one's files. */
-export async function cancelExportFor(deps: ExportDeps, c: CallerContext, name: string): Promise<Outcome> {
+export async function cancelExportFor(deps: ExportDeps, c: ExportCaller, name: string): Promise<Outcome> {
   const a = await allowed(deps, c, name, 'cancel');
-  if ('ok' in a) return a;
+  return 'ok' in a ? a : cancelOf(deps, a);
+}
+
+/** Cancel the account's export when `principal` asked for it: a computer that is no longer approved. */
+export async function cancelExportAskedBy(deps: ExportDeps, ghii: string, principal: string): Promise<void> {
+  await cancelOf(deps, { ghii, onlyBy: principal });
+}
+
+async function cancelOf(deps: ExportDeps, a: Pick<Allowed, 'ghii' | 'onlyBy'>): Promise<Outcome> {
   const { storage, config } = deps;
   const job = await readExportJob(storage, a.ghii);
+  if (job && a.onlyBy && job.requested_by !== a.onlyBy) return refuse(404, 'NO_EXPORT', 'This computer has no export waiting, running or ready.');
   if (!job || !['queued', 'running', 'ready'].includes(job.state)) return refuse(404, 'NO_EXPORT', 'This account has no export waiting, running or ready.');
   const was = job.state;
   const done = await changeExportJob(storage, a.ghii, job.id, j => (['queued', 'running', 'ready'].includes(j.state)
@@ -226,6 +264,11 @@ export async function resolveDownload(deps: ExportDeps, token: string): Promise<
   const vol = job?.id === m[1] && job.state === 'ready' ? (job.volumes ?? []).find(x => x.n === Number(m[2])) : undefined;
   if (!job || !vol || vol.sha256 !== v.version || vol.bytes !== v.size) {
     return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This export is gone: it expired, was cancelled or was replaced by a newer one.' };
+  }
+  // A computer's link ends with its approval, and while its account is deactivated.
+  const computer = computerOfPrincipal(job.requested_by);
+  if (computer && await computerStanding(deps.storage, computer.ownerGhii, computer.id) !== 'approved') {
+    return { ok: false, status: 401, code: 'UNAUTHORIZED', message: 'The computer that asked for this export is not approved any more.' };
   }
   const path = volumePath(deps.config, job.folder, vol.file);
   const s = path ? await stat(path).catch(notThere) : null;

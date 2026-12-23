@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<!--
+  AIMEAT Desktop: a copy of the person's online AIMEAT on this computer.
+  online-copy.js runs it. The work itself is in the app (src-tauri/src/online_copy/), so it goes on
+  when the person opens another page. No inline handler and no style attribute (webview_policy.rs).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AIMEAT</title>
+  <link rel="stylesheet" href="house.css" />
+  <link rel="stylesheet" href="server.css" />
+  <link rel="stylesheet" href="help.css" />
+  <link rel="stylesheet" href="copy.css" />
+</head>
+<body data-page="copy">
+  <header class="head">
+    <div class="head-row">
+      <a class="wordmark" href="index.html">AIME<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 16 2 12.5 2 8.8 2 6.1 4.1 4 6.8 4c1.7 0 3.3.8 4.2 2.1L12 7.2l1-1.1C13.9 4.8 15.5 4 17.2 4 19.9 4 22 6.1 22 8.8c0 3.7-3 7.2-10 12.2z"/></svg><span class="at">AT</span></a>
+      <span class="spacer"></span>
+      <select class="lang" id="lang" data-help-language aria-label="Language"><option value="en">EN</option><option value="fi">FI</option><option value="es">ES</option></select>
+    </div>
+    <nav id="menu" data-sections="connectSection makeSection copiesSection scheduleSection"></nav>
+  </header>
+  <div class="wrap">
+    <main>
+      <h1 class="poster-page-title" data-copy-text="title"></h1>
+      <p class="lead" data-copy-text="lead"></p>
+      <p class="poster-aside danger" id="problem" role="alert" hidden></p>
+
+      <!-- The work that is going on. The script moves it into the section it belongs to. -->
+      <div class="copy-work" id="work" hidden>
+        <p id="workText" role="status"></p>
+        <progress id="workBar" aria-labelledby="workText" max="100"></progress>
+        <p class="hint" id="workHint"></p>
+        <p class="below"><button class="poster-action" id="cancel" type="button" data-copy-text="cancel"></button></p>
+      </div>
+
+      <section class="poster-section" id="connectSection">
+        <h2 class="poster-section-title" data-copy-text="connectTitle" data-help="copy"></h2>
+        <form id="connectForm" hidden>
+          <p class="lead" data-copy-text="connectLead"></p>
+          <div class="field">
+            <label class="poster-label" for="address" data-copy-text="address"></label>
+            <input id="address" type="text" value="https://aimeat.io" spellcheck="false" autocomplete="off" aria-describedby="addressHint" />
+            <p class="hint" id="addressHint" data-copy-text="addressHint"></p>
+          </div>
+          <p class="below"><button class="poster-slab" id="connect" type="submit" data-copy-text="connect"></button></p>
+        </form>
+        <div id="connected" hidden>
+          <dl class="info">
+            <dt data-copy-text="account"></dt><dd id="account"></dd>
+            <dt data-copy-text="computer"></dt><dd id="computer"></dd>
+            <dt data-copy-text="since"></dt><dd id="since"></dd>
+          </dl>
+          <p class="hint below" data-copy-text="connectedHint"></p>
+          <p class="below"><button class="poster-action" id="disconnect" type="button" data-copy-text="disconnect"></button></p>
+        </div>
+      </section>
+
+      <section class="poster-section" id="makeSection">
+        <h2 class="poster-section-title" data-copy-text="makeTitle"></h2>
+        <p id="makeFirst" data-copy-text="makeFirst"></p>
+        <form id="makeForm" hidden>
+          <p class="lead" data-copy-text="makeLead"></p>
+          <div id="planLine" class="acts below" hidden><span id="planText" role="status"></span><button class="poster-action" id="planRetry" type="button" data-copy-text="retry"></button></div>
+          <fieldset class="copy-parts" id="partsBox" hidden>
+            <legend class="poster-label" data-copy-text="parts"></legend>
+            <p class="hint" data-copy-text="partsAlways"></p>
+            <div id="parts"></div>
+            <p id="total" aria-live="polite"></p>
+          </fieldset>
+          <div class="copy-choice below">
+            <label><input type="checkbox" id="protect" aria-describedby="protectHint" /><span data-copy-text="protect"></span></label>
+            <p class="hint" id="protectHint" data-copy-text="protectHint"></p>
+          </div>
+          <div id="passwords" hidden>
+            <div class="field"><label class="poster-label" for="password" data-copy-text="password"></label><input id="password" type="password" autocomplete="new-password" aria-describedby="passwordHint" /><p class="hint" id="passwordHint" data-copy-text="passwordHint"></p></div>
+            <div class="field"><label class="poster-label" for="passwordAgain" data-copy-text="passwordAgain"></label><input id="passwordAgain" type="password" autocomplete="new-password" /></div>
+          </div>
+          <p class="below"><button class="poster-slab" id="make" type="submit" data-copy-text="make"></button></p>
+        </form>
+      </section>
+
+      <section class="poster-section" id="copiesSection">
+        <h2 class="poster-section-title" data-copy-text="copiesTitle"></h2>
+        <p id="copiesNone" data-copy-text="copiesNone"></p>
+        <div id="copies"></div>
+        <div class="acts below"><button class="poster-action" id="openFolder" type="button" data-copy-text="openFolder"></button></div>
+        <p class="hint" id="folder"></p>
+        <div class="poster-box" id="report" tabindex="-1" hidden></div>
+      </section>
+
+      <section class="poster-section" id="scheduleSection">
+        <h2 class="poster-section-title" data-copy-text="scheduleTitle"></h2>
+        <div class="copy-choice">
+          <label><input type="checkbox" id="schedule" aria-describedby="scheduleHint" /><span data-copy-text="schedule"></span></label>
+          <p class="hint" id="scheduleHint" data-copy-text="scheduleHint"></p>
+        </div>
+        <div class="field">
+          <label class="poster-label" for="days" data-copy-text="days"></label>
+          <select id="days"><option value="1" data-copy-text="days1"></option><option value="7" data-copy-text="days7"></option><option value="30" data-copy-text="days30"></option></select>
+        </div>
+        <p class="below" id="scheduleState" role="status"></p>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="ask" aria-labelledby="askTitle">
+    <h2 class="help-title" id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="acts below"><button class="poster-slab" id="askYes" type="button"></button><button class="poster-action" id="askNo" type="button" data-copy-text="back"></button></div>
+  </dialog>
+
+  <dialog id="bring" aria-labelledby="bringTitle">
+    <form id="bringForm">
+      <h2 class="help-title" id="bringTitle" data-copy-text="bringTitle"></h2>
+      <p data-copy-text="bringWhat"></p>
+      <p class="below" data-copy-text="bringStays"></p>
+      <div id="bringReady">
+        <div class="field" id="copyPasswordField"><label class="poster-label" for="copyPassword" data-copy-text="copyPassword"></label><input id="copyPassword" type="password" autocomplete="off" /></div>
+        <p class="below" data-copy-text="bringSignIn"></p>
+        <div class="field"><label class="poster-label" for="localUser" data-copy-text="localUser"></label><input id="localUser" type="text" spellcheck="false" autocomplete="off" /></div>
+        <div class="field"><label class="poster-label" for="localPassword" data-copy-text="localPassword"></label><input id="localPassword" type="password" autocomplete="off" /></div>
+        <div class="field"><label class="poster-label" for="localCode" data-copy-text="localCode"></label><input id="localCode" type="text" autocomplete="one-time-code" spellcheck="false" aria-describedby="localCodeHint" /><p class="hint" id="localCodeHint" data-copy-text="localCodeHint"></p></div>
+      </div>
+      <p class="poster-aside" id="bringStopped" hidden><span data-copy-text="bringStopped"></span> <a href="server.html" data-copy-text="openOwn"></a></p>
+      <p class="poster-aside danger" id="bringProblem" role="alert" hidden></p>
+      <div class="acts below"><button class="poster-slab" id="bringStart" type="submit" data-copy-text="bringStart"></button><button class="poster-action" id="bringBack" type="button" data-copy-text="back"></button></div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="desktop-tools.js"></script>
+  <script src="help-strings.js"></script><script src="nav.js"></script>
+  <script src="online-copy-strings.js"></script><script src="online-copy.js"></script>
+  <script src="help.js"></script>
+</body>
+</html>

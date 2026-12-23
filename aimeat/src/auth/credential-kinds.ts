@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-23 — 'backup-computer': a computer the person approved to back up their account.
  *   2026-12-16 — 'publication-holder' and 'publication-notice': a use-right credential's holder asking a publisher, and the
  *     publisher's change notice to a following node (federation phase E).
  *   2026-12-15 — 'network-member-grant': a member of a shared network asking for a message attachment's download (phase 5.1).
@@ -121,6 +122,19 @@ export const CREDENTIAL_KINDS = {
             + 'webhook\'s stored SHA-256 in constant time (services/receivers/verify.ts). No API key, a wrong API key and '
             + 'no such webhook are the same 401; an API key in the address is 400; a paused, stopped, expired or '
             + 'unapproved webhook 403; incoming webhooks switched off 503.',
+        admitsNoCredential: false,
+    },
+    'backup-computer': {
+        credential: 'A computer the account holder approved to back up their account: its key as Authorization: Bearer '
+            + 'aimeat_bkp_… for the route\'s :owner and :id, compared by its SHA-256 in constant time '
+            + '(services/backup-computers/ops.ts verifyComputer). It opens the backup endpoints of that account and no '
+            + 'other. No key, a wrong key and a removed computer are the same 401; a deactivated account 403.',
+        admitsNoCredential: false,
+    },
+    'backup-computer-code': {
+        credential: 'The one-time code of an approval to back up an account, with the code_verifier only the program that '
+            + 'asked for it has (services/backup-computers/ops.ts verifyCode). It is spent by the write that makes the '
+            + 'computer\'s key and works for five minutes. A wrong, spent or expired code is one 404.',
         admitsNoCredential: false,
     },
     'package-claimant': {

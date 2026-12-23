@@ -37,6 +37,8 @@
  *     requireAuth() calls it; its answers are unchanged.
  *   2026-11-08 — The refusal of a receiver key off its address says incoming webhook and API key
  *     (secaudit2026nov08b round 15b).
+ *   2026-12-23 — optionalAuth recognises a computer's backup key by its prefix (aimeat_bkp_) and never
+ *     turns it into a session.
  *   2026-11-07 — optionalAuth recognises a receiver key by its prefix (aimeat_rcv_) and never turns it
  *     into req.auth: on /v1/receive/<owner>/<name> it is left to acceptCredential('receiver'), and on
  *     any other route it is refused 401. The receiver address skips the session check altogether.
@@ -186,6 +188,7 @@ import { noteStandingUse } from '../services/ai-standing/use.js';
 import { getAnonymousCredentials, isAnonymousMode, registerSessionAuth, sessionConfig, sessionStorage } from './node-auth.js';
 import { PARTY_TOKEN_PREFIX, takesPartyToken } from '../services/parties/contract.js';
 import { RECEIVER_KEY_PREFIX, takesReceiverKey } from '../services/receivers/contract.js';
+import { BACKUP_KEY_PREFIX, takesBackupKey } from '../services/backup-computers/contract.js';
 import { takesDataspaceCredential } from '../services/dataspace/contract.js';
 import { routePathKey } from '../middleware/route-path-key.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
@@ -374,6 +377,14 @@ export function optionalAuth(opts: OptionalAuthOptions = {}) {
     // The receiver address takes nothing but a receiver key, so a request there with a session or
     // none at all goes to the route's verifier untouched, which answers it 401.
     if (takesReceiverKey(req.method, req.path)) { next(); return; }
+    // A COMPUTER'S BACKUP KEY IS NEVER A SESSION either (services/backup-computers/contract.ts). The
+    // endpoints of one computer take its key and nothing else, so they verify it themselves
+    // (acceptCredential('backup-computer')); on every other route the key is refused, 401.
+    if (takesBackupKey(req.path)) { next(); return; }
+    if (token && token.startsWith(BACKUP_KEY_PREFIX)) {
+      refuse(req, res, 'A computer\'s backup key only makes and downloads backups of its own account. It is not a sign-in to this server.');
+      return;
+    }
     if (token) {
       // A CREDENTIAL THAT WAS PRESENTED AND REFUSED IS ANSWERED 401 ON EVERY ROUTE (QA audit F1-01).
       // It used to leave req.auth unset and let the request go on, so a route without requireAuth()

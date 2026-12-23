@@ -222,7 +222,8 @@ the node serve nothing to anyone who is not signed in to one of its own accounts
 
 - Every route outside a short list answers 401 `SIGN_IN_REQUIRED`. The list is what signing in,
   registering, invitations, MCP and OAuth, device authorization and the app-grant steps need, plus
-  routes that use a credential of their own (download tokens, unsubscribe links, signed
+  routes that use a credential of their own (download tokens, a computer approved to back up
+  its owner's account, unsubscribe links, signed
   federation messages) and the node's own description for machines. It is `OPEN_ROUTES` in
   `aimeat/src/middleware/content-access-gate.ts`, each entry with its reason, and
   `test/e2e-content-access-gate.ts` calls every route the code declares to prove the rest refuse.

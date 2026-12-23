@@ -47,6 +47,9 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-23 — The approval page and the endpoints of an approved backup computer, and a data
+ *     export's signed download link, are open: each carries its own credential. They answered 401
+ *     SIGN_IN_REQUIRED, so on such a node no computer could be approved and no export link opened.
  *   2026-12-22 — An own domain answers for its own app only (services/subdomain/origin-site.ts). An app
  *     origin passes the two scripts of the page that holds an app in a frame.
  *   2026-12-14 — isOpenRoute folds the path with the shared routePathKey (middleware/route-path-key.ts,
@@ -165,6 +168,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: 'GET', path: /^\/v1\/admin\/(ui|setup)$/, why: 'admin shell and first-run setup page' },
   { method: 'GET', path: /^\/v1\/agents\/verify$/, why: 'device authorization consent page' },
   { method: 'GET', path: /^\/v1\/oauth\/consent$/, why: 'OAuth consent page' },
+  { method: 'GET', path: /^\/v1\/backup-computers\/approve$/, why: 'the page that approves a backup computer; the approval itself needs a session' },
   { method: 'GET', path: /^\/v1\/site\/header-nav$/, why: 'the operator\'s navigation' },
   { method: 'GET', path: /^\/v1\/portal\/(cookie-consent\.js|platforms|prompts|prompts\/[^/]+|prompt\/[^/]+)$/, why: 'the node\'s connect prompts and consent script' },
   { method: 'GET', path: /^\/(favicon\.(ico|svg)|sw\.js|app-frame(-core)?\.js|robots\.txt)$/, why: 'static files' },
@@ -197,6 +201,16 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   // ── Routes that carry their own credential ──
   { method: 'GET', path: /^\/v1\/download\/[^/]+$/, why: 'presigned download token' },
   { method: 'PUT', path: /^\/v1\/upload\/[^/]+$/, why: 'presigned upload token' },
+  // A data export's link names one file of one ready export for an hour (services/owner-export/ops.ts
+  // resolveDownload), and the browser that opens it sends no session header.
+  { method: 'GET', path: /^\/v1\/exports\/download\/[^/]+$/, why: 'a data export\'s signed download link' },
+  // A computer a person of this node approved: each endpoint verifies the computer's key, or the
+  // one-time code of its approval, before it answers (credential kinds backup-computer and
+  // backup-computer-code).
+  { method: 'POST', path: /^\/v1\/backup-computers\/[^/]+\/bc_[0-9a-f]{16}\/key$/, why: 'an approved backup computer takes its key (its one-time code)' },
+  { method: 'DELETE', path: /^\/v1\/backup-computers\/[^/]+\/bc_[0-9a-f]{16}$/, why: 'an approved backup computer gives up its key (that key)' },
+  { method: 'GET', path: /^\/v1\/backup-computers\/[^/]+\/bc_[0-9a-f]{16}\/plan$/, why: 'an approved backup computer reads the sizes (its key)' },
+  { method: null, path: /^\/v1\/backup-computers\/[^/]+\/bc_[0-9a-f]{16}\/export$/, why: 'an approved backup computer\'s export (its key)' },
   { method: 'GET', path: /^\/v1\/connections\/media\/[^/]+\/[^/]+$/, why: 'connection media token' },
   { method: null, path: /^\/v1\/outbound\/unsubscribe$/, why: 'unsubscribe token' },
   { method: null, path: /^\/v1\/docsign\/wallet(\/.*)?$/, why: 'document-signing wallet session' },

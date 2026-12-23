@@ -19,6 +19,8 @@ serde_json = { version = "1.0", features = ["preserve_order"] }
 reqwest = { version = "0.12", features = ["json"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 getrandom = "0.2"
+# Free disk space, asked before a copy of an online account is downloaded.
+fs4 = "1.1.1"
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-autostart = "2.7.0"

@@ -11,6 +11,7 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-23: account_backed_up, filed under access: a backup was made for an approved computer.
  *   2026-12-23: operator_acted for an operator's reading of the calls you sent to a capability
  *     (security review portion 45, F-ce81faa3cd).
  *   2026-12-23: operator_acted for a restore also counts the services, boards and wallet transactions
@@ -177,6 +178,8 @@ export function line(item) {
       return tr('home.feed.passwordChanged', 'You changed your password.');
     case 'session_token_reused':
       return tr('home.feed.sessionTokenReused', 'One of your sign-ins was ended because it was renewed twice. If you were not using another device at that moment, change your password.');
+    case 'account_backed_up':
+      return tr('home.feed.accountBackedUp', 'A backup of your account was made for the computer "{name}".').replace('{name}', d.name || '');
     case 'two_factor_reset_by_operator':
       return tr('home.feed.twoFactorResetByOperator', 'An operator removed two-step sign-in from your account. Turn it back on if this was not arranged with you.');
     case 'memory_accessed_by_operator':
@@ -438,7 +441,7 @@ export function kindCategory(kind) {
     'contract_started', 'contract_ended', 'contracts_stopped'].includes(k)) return 'money';
   if (['consent_granted', 'consent_revoked', 'dataspace_request', 'app_granted', 'app_revoked', 'organism_joined',
     'organism_left', 'organism_member_joined', 'two_factor_armed', 'two_factor_removed',
-    'passkey_added', 'passkey_removed', 'password_changed', 'memory_accessed_by_operator', 'operator_acted', 'operator_admin_granted', 'scope_words_kept', 'app_scope_words_kept', 'agent_permissions_added', 'ai_acted_without_asking', 'ai_standing_changed'].includes(k)) return 'access';
+    'passkey_added', 'passkey_removed', 'password_changed', 'account_backed_up', 'memory_accessed_by_operator', 'operator_acted', 'operator_admin_granted', 'scope_words_kept', 'app_scope_words_kept', 'agent_permissions_added', 'ai_acted_without_asking', 'ai_standing_changed'].includes(k)) return 'access';
   return 'system';
 }
 
