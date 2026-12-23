@@ -10,6 +10,9 @@
  *   vat-report · exports)
  * @usage app.use(financeLedgerRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-23 — ?company= names a company's own books also when it has no organism, and "own" the person's
+ *     own; a fiscal year takes company_id; the invoice exports find such a company's invoices, which
+ *     came out empty (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-23 — A voucher is booked and its files attached through services/finance/voucher-requests.ts, which
  *     the MCP tool aimeat_finance_voucher calls too; the body takes company_id, vat and dry_run as well.
  *   2026-12-05 — The voucher list, one voucher and the VAT codes read through services/finance/ledger-reads.ts,
@@ -44,7 +47,8 @@ import { buildFinvoiceXml } from '../services/finance/finvoice.js';
 import {
   resolveFinanceOwner, grantAccountant, revokeAccountant, listAccountants, listClients,
 } from '../services/finance/accountant-access.js';
-import { resolveCompanyScope } from '../services/finance/company-scope.js';
+import { booksOfCompany, booksOfOrganism, inBooks, resolveBooks, resolveInvoiceCompanyScope } from '../services/finance/company-scope.js';
+import { requireOwnCompany } from '../services/company/company-service.js';
 import { resolveIdentity } from '../utils/gaii.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -55,6 +59,7 @@ const FiscalYearSchema = z.object({
   start_date: z.string().regex(DATE_RE).max(INPUT_LIMITS.id),
   end_date: z.string().regex(DATE_RE).max(INPUT_LIMITS.id),
   organism_id: z.string().max(80).nullish(),
+  company_id: z.string().max(80).nullish(),
 }).strict();
 
 function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
@@ -100,7 +105,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
   router.get('/v1/finance/vouchers/:id', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
-      res.json(success(config.nodeId, { voucher: await readVoucher(storage, owner, req.params.id as string) }));
+      res.json(success(config.nodeId, await readVoucher(storage, owner, req.params.id as string)));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -153,10 +158,10 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
   router.get('/v1/finance/fiscal-years', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const fyOwner = await resolveFinanceOwner(config, storage, req);
-      const scope = await resolveCompanyScope(storage, fyOwner, req.query.company);
+      const scope = await resolveBooks(storage, fyOwner, req.query.company);
       const years = await storage.listFiscalYears(fyOwner);
       res.json(success(config.nodeId, {
-        fiscal_years: scope ? years.filter((y) => (y.organismId ?? null) === scope) : years,
+        fiscal_years: scope ? years.filter((y) => inBooks(y, scope)) : years,
       }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
@@ -177,11 +182,13 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
       }
       const owner = resolve(req);
       const existing = await storage.listFiscalYears(owner);
-      // A fiscal year belongs to one company (organism_id; null is the owner's own books), so only
+      // A fiscal year belongs to one company (company_id or organism_id; neither is the owner's own books), so only
       // that company's years can overlap it. Comparing against every company of the owner refused a
       // second company its year for the same dates (feature-list audit #148).
-      const company = b.organism_id ?? null;
-      const overlap = existing.find((y) => (y.organismId ?? null) === company
+      const books = b.organism_id ? await booksOfOrganism(storage, owner, b.organism_id)
+        : b.company_id ? booksOfCompany(await requireOwnCompany(storage, owner, b.company_id))
+          : { companyId: null, organismId: null };
+      const overlap = existing.find((y) => inBooks(y, books)
         && y.startDate <= b.end_date && b.start_date <= y.endDate);
       if (overlap) {
         res.status(409).json(error(config.nodeId, 'FISCAL_YEAR_OVERLAP', `These dates overlap ${overlap.label}, which already runs from ${overlap.startDate} to ${overlap.endDate}. Choose dates outside it.`));
@@ -189,7 +196,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
       }
       const now = new Date().toISOString();
       const record = {
-        id: randomUUID(), ownerGhii: owner, organismId: b.organism_id ?? null,
+        id: randomUUID(), ownerGhii: owner, ...books,
         label: b.label, startDate: b.start_date, endDate: b.end_date,
         locked: false, lockedAt: null, createdAt: now, updatedAt: now,
       };
@@ -234,7 +241,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
         return;
       }
       const vatOwner = await resolveFinanceOwner(config, storage, req);
-      const report = await vatPeriodReport(storage, vatOwner, from, to, await resolveCompanyScope(storage, vatOwner, req.query.company));
+      const report = await vatPeriodReport(storage, vatOwner, from, to, await resolveBooks(storage, vatOwner, req.query.company));
       res.json(success(config.nodeId, { report }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
@@ -252,7 +259,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
         return;
       }
       const pnlOwner = await resolveFinanceOwner(config, storage, req);
-      const report = await pnlReport(storage, pnlOwner, from, to, await resolveCompanyScope(storage, pnlOwner, req.query.company));
+      const report = await pnlReport(storage, pnlOwner, from, to, await resolveBooks(storage, pnlOwner, req.query.company));
       res.json(success(config.nodeId, { report }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
@@ -267,7 +274,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
       const from = typeof req.query.from === 'string' ? req.query.from : undefined;
       const to = typeof req.query.to === 'string' ? req.query.to : undefined;
       const vouchers = await storage.listVouchers({
-        ownerGhii: owner, organismId: await resolveCompanyScope(storage, owner, req.query.company), from, to, limit: 10000,
+        ownerGhii: owner, books: await resolveBooks(storage, owner, req.query.company), from, to, limit: 10000,
       });
       vouchers.sort((a, b) => a.voucherNumber - b.voucherNumber);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -284,7 +291,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
       const from = typeof req.query.from === 'string' ? req.query.from : undefined;
       const to = typeof req.query.to === 'string' ? req.query.to : undefined;
       const invoices = await storage.listInvoices({
-        ownerGhii: owner, organismId: await resolveCompanyScope(storage, owner, req.query.company), from, to, limit: 10000,
+        ownerGhii: owner, ...await resolveInvoiceCompanyScope(storage, owner, req.query.company), from, to, limit: 10000,
       });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="laskut.csv"');
@@ -301,7 +308,7 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
       const from = typeof req.query.from === 'string' ? req.query.from : undefined;
       const to = typeof req.query.to === 'string' ? req.query.to : undefined;
       const invoices = await storage.listInvoices({
-        ownerGhii: owner, organismId: await resolveCompanyScope(storage, owner, req.query.company),
+        ownerGhii: owner, ...await resolveInvoiceCompanyScope(storage, owner, req.query.company),
         from, to, status: ['sent', 'paid', 'overdue', 'credited'], limit: 10000,
       });
       const entries = [];

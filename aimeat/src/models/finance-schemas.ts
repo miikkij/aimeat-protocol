@@ -29,6 +29,8 @@
  * @usage import type { InvoiceRecord, ... } from '../models/finance-schemas.js';
  *
  * @version-history
+ *   2026-12-23 — Books, and companyId on a voucher and a fiscal year: every company of an account
+ *     keeps its own books, with or without an organism (migration 0176, wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-06 — InvoiceQuery.sellerBusinessId and sellerName: the invoices a company with no organism
  *     sent as itself.
  *   2026-12-05 — InvoiceParty.peppolId: the party's Peppol participant id (NextGen 2026-12 #5).
@@ -105,6 +107,18 @@ export interface InvoiceLine {
   vatMinor: number;
   /** netMinor + vatMinor, cents. */
   grossMinor: number;
+}
+
+/**
+ * One set of books. A company's own when `companyId` is set, an organism's shared books when only
+ * `organismId` is, and the person's own when neither is. Resolved by services/finance/company-scope.ts.
+ *
+ * A row booked before migration 0176 has no companyId, so the books of a company with an organism also
+ * hold the rows of that organism that name no company.
+ */
+export interface Books {
+  companyId: string | null;
+  organismId: string | null;
 }
 
 /** Per-VAT-code totals, used on both invoices and vouchers. */
@@ -198,6 +212,8 @@ export interface VoucherRecord {
   id: string;
   ownerGhii: string;
   organismId: string | null;
+  /** The company whose books it is in; null in an organism's shared books and in the person's own. */
+  companyId?: string | null;
   fiscalYearId: string;
   /** Sequential per owner + fiscal year, claimed atomically at create. */
   voucherNumber: number;
@@ -257,6 +273,8 @@ export interface FiscalYearRecord {
   id: string;
   ownerGhii: string;
   organismId: string | null;
+  /** The company whose year it is; null in an organism's shared books and in the person's own. */
+  companyId?: string | null;
   /** Display label, e.g. "2026". */
   label: string;
   /** ISO date, inclusive. */
@@ -291,7 +309,8 @@ export interface InvoiceQuery {
 /** Repository query narrowing for vouchers. */
 export interface VoucherQuery {
   ownerGhii: string;
-  organismId?: string;
+  /** One set of books; absent means every book of the owner. */
+  books?: Books;
   fiscalYearId?: string;
   source?: VoucherSource;
   direction?: VoucherDirection;

@@ -10,6 +10,7 @@
  *   currencies into one total would fabricate a number).
  * @usage const report = await pnlReport(storage, ownerGhii, '2026-01', '2026-08');
  * @version-history
+ *   2026-12-23 — One company's report is found by its books, so a company with no organism has one too.
  *   2026-12-23 — A correction counts on the side it corrects (vouchers.ts reportSide): a reversed purchase
  *     lowers the expenses and was income before. The VAT payable of one company is that company's; it was
  *     the whole account's.
@@ -19,7 +20,7 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 7.
  */
 import type { Storage } from '../../storage/interface.js';
-import type { VoucherRecord, VoucherSource } from '../../models/finance-schemas.js';
+import type { Books, VoucherRecord, VoucherSource } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
 import { vatPeriodReport } from './vat-report.js';
 import { reportSide } from './vouchers.js';
@@ -65,7 +66,7 @@ function monthEnd(month: string): string {
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 }
 
-export async function pnlReport(storage: Storage, ownerGhii: string, fromMonth: string, toMonth: string, organismId?: string): Promise<PnlReport> {
+export async function pnlReport(storage: Storage, ownerGhii: string, fromMonth: string, toMonth: string, books?: Books): Promise<PnlReport> {
   if (!MONTH_RE.test(fromMonth) || !MONTH_RE.test(toMonth)) {
     throw new FinanceError('INVALID_PERIOD', 400, 'from and to must be months (yyyy-mm)');
   }
@@ -73,9 +74,9 @@ export async function pnlReport(storage: Storage, ownerGhii: string, fromMonth: 
   const from = `${fromMonth}-01`;
   const to = monthEnd(toMonth);
 
-  // organismId narrows this to ONE company's books. Absent means every book this owner has, which
+  // books narrows this to ONE company's books. Absent means every book this owner has, which
   // is what a whole-account P&L was and still is.
-  const vouchers = await storage.listVouchers({ ownerGhii, organismId, from, to, limit: 10000 });
+  const vouchers = await storage.listVouchers({ ownerGhii, books, from, to, limit: 10000 });
   const income = new Map<VoucherSource, PnlLine>();
   const expenses = new Map<VoucherSource, PnlLine>();
   let transferCount = 0;
@@ -94,7 +95,7 @@ export async function pnlReport(storage: Storage, ownerGhii: string, fromMonth: 
   const totalIncomeMinor = incomeLines.reduce((s, l) => s + l.amountMinor, 0);
   const totalExpenseMinor = expenseLines.reduce((s, l) => s + l.amountMinor, 0);
 
-  const vat = await vatPeriodReport(storage, ownerGhii, fromMonth, toMonth, organismId);
+  const vat = await vatPeriodReport(storage, ownerGhii, fromMonth, toMonth, books);
 
   const usage = await storage.queryUsageDaily({ ownerGhii, from, to });
   const aiCostUsd = usage.reduce((s, u) => s + (u.costUsd || 0), 0);

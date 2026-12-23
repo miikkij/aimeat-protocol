@@ -81,6 +81,6 @@ describe('a correction counts on the side it corrects', () => {
   it('the profit and loss of one company names that company\'s VAT, not the account\'s', async () => {
     await book({ organismId: 'org-a', direction: 'income', source: 'manual' });
     await book({ organismId: 'org-b', direction: 'income', source: 'manual' });
-    expect((await pnlReport(storage, ALICE, MONTH, MONTH, 'org-a')).vatPayableMinor).toBe(255);
+    expect((await pnlReport(storage, ALICE, MONTH, MONTH, { companyId: null, organismId: 'org-a' })).vatPayableMinor).toBe(255);
   });
 });

@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:3d3b8a712667d82ba310d415"
+      "digest": "sha256:74f64f8c224ea1f1a9287d6f"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-22",
@@ -1262,7 +1262,7 @@
       "aimeat/src/commerce/session-record.ts": "6467bf634bb33c34"
     },
     "15. Bookkeeping and business": {
-      "aimeat/src/routes/finance-ledger.ts": "3085d4ddc56466ef",
+      "aimeat/src/routes/finance-ledger.ts": "1c751a8ac10718cb",
       "aimeat/src/tool-catalog/definitions/companies.ts": "434a32b07ad73651",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
@@ -1274,7 +1274,7 @@
       "aimeat/src/services/finance/accountant-access.ts": "1a14860bb292378c",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "9ca5dbd61e50aac5",
       "aimeat/src/services/finance/buyer-lookup.ts": "f745a419c29bd607",
-      "aimeat/src/services/finance/company-scope.ts": "94fd2f2ebfbc7be6",
+      "aimeat/src/services/finance/company-scope.ts": "85be4ee19fe8e568",
       "aimeat/src/services/finance/document-pdf.ts": "581b7cbb1db74c1f",
       "aimeat/src/services/finance/errors.ts": "99ea458d2671352a",
       "aimeat/src/services/finance/export.ts": "ff4579ff5966f51b",
@@ -1283,23 +1283,23 @@
       "aimeat/src/services/finance/finvoice-operator-types.ts": "50a582f1e14527ce",
       "aimeat/src/services/finance/finvoice-operator.ts": "8381eb2200952d9f",
       "aimeat/src/services/finance/finvoice.ts": "399f7f31dbf190b8",
-      "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
+      "aimeat/src/services/finance/fiscal-years.ts": "6ce87814f183c07b",
       "aimeat/src/services/finance/invoice-mail-words.ts": "da4dee18431293a2",
       "aimeat/src/services/finance/invoice-mail.ts": "fc0d8165474434d7",
       "aimeat/src/services/finance/invoice-pdf.ts": "a45c96054dab1d75",
       "aimeat/src/services/finance/invoice-requests.ts": "3846bbaba59f9cec",
-      "aimeat/src/services/finance/invoice-service.ts": "e368ed1b7f878f1f",
-      "aimeat/src/services/finance/ledger-reads.ts": "3e8fb40c0a29539b",
-      "aimeat/src/services/finance/pnl.ts": "46ba3a942bfc4c5d",
+      "aimeat/src/services/finance/invoice-service.ts": "d0e3cb35e0f96eb3",
+      "aimeat/src/services/finance/ledger-reads.ts": "7cb85a063087354c",
+      "aimeat/src/services/finance/pnl.ts": "46b6ce80dfb42439",
       "aimeat/src/services/finance/reference-number.ts": "81ee7d7149f1f52a",
       "aimeat/src/services/finance/seller-language.ts": "d3c40dfbf2fa787f",
       "aimeat/src/services/finance/send-approval.ts": "339c2eace525f9d9",
       "aimeat/src/services/finance/vat-codes.ts": "388ce7ad98e2a48e",
-      "aimeat/src/services/finance/vat-report.ts": "44942a10f36d0372",
-      "aimeat/src/services/finance/voucher-requests.ts": "d3a2217a7c09beee",
-      "aimeat/src/services/finance/vouchers.ts": "f1383d107b6930c8",
-      "aimeat/src/tool-catalog/definitions/finance.ts": "34e7090f160e6f07",
-      "aimeat/src/mcp/finance.ts": "db84cf96455bc47e"
+      "aimeat/src/services/finance/vat-report.ts": "827d164d508936f6",
+      "aimeat/src/services/finance/voucher-requests.ts": "a0e72cebc0cd07c8",
+      "aimeat/src/services/finance/vouchers.ts": "c60e6558361377eb",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "8a61418bc728636f",
+      "aimeat/src/mcp/finance.ts": "bb3dabf71459aecd"
     },
     "16. Public presence and discovery": {
       "aimeat/src/routes/sitemaps.ts": "de1f64880faaab28",

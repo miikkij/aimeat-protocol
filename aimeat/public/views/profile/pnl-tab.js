@@ -11,6 +11,8 @@
  *   designed way (.claude/rules/page-guidance.md): the page's start (PageStart "pnl") and the
  *   title's question mark (concept.pnl).
  * @version-history
+ *   v1.23.0 — 2026-12-23 — Whose books: a person with companies chooses one, and the result and the new
+ *     Receipts and entries section (pnl/receipts.js) show that company's own books.
  *   v1.22.0 — 2026-12-06 — On paper the months the report covers print as a line (PrintOnly): the month
  *     fields are controls and do not print.
  *   v1.21.0 — 2026-12-05 — The Quotes and Payment reminders sections (pnl-quotes/quotes.js,
@@ -76,10 +78,13 @@ import { Card, CardGrid } from '/components/Card.js';
 import { Note } from '/components/Note.js';
 import { Action, Loud } from '/components/Action.js';
 import { TextField } from '/components/TextField.js';
+import { Select } from '/components/Select.js';
 import { Row as Line, Space } from '/components/Layout.js';
 import { PageStart } from '/components/PageStart.js';
 import { PrintOnly } from '/components/PrintPage.js';
 import { date as fmtDate } from '/js/format.js';
+import { swallowed } from '/js/swallowed.js';
+import { ReceiptsSection } from './pnl/receipts.js';
 import { InvoicesSection } from './pnl/invoices.js';
 import { QuotesSection } from './pnl-quotes/quotes.js';
 import { RemindersSection } from './pnl-quotes/reminders.js';
@@ -216,12 +221,18 @@ export function PnlTab({ showToast }) {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Whose books: '' is every book, 'own' the person's own, otherwise a company's id.
+  const [company, setCompany] = useState('');
+  const [companies, setCompanies] = useState([]);
+  useEffect(() => {
+    apiGet('/v1/companies').then((r) => setCompanies(r?.data?.companies ?? [])).catch((err) => swallowed('pnl: companies', err));
+  }, []);
 
-  const load = useCallback(async (fromMonth, toMonth) => {
+  const load = useCallback(async (fromMonth, toMonth, books) => {
     setLoading(true);
     setError('');
     try {
-      const res = await apiGet(`/v1/finance/pnl?from=${fromMonth}&to=${toMonth}`);
+      const res = await apiGet(`/v1/finance/pnl?from=${fromMonth}&to=${toMonth}${books ? `&company=${encodeURIComponent(books)}` : ''}`);
       setReport(res?.data?.report ?? null);
     } catch (e) {
       setError(e?.message || String(e));
@@ -230,17 +241,17 @@ export function PnlTab({ showToast }) {
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(from, to); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- initial load only; refreshes go through the button + live handler
+  useEffect(() => { load(from, to, company); }, [company]);   // eslint-disable-line react-hooks/exhaustive-deps -- the first load and another company; new months go through the button, refreshes through the live handler
 
   // Live: a finance-domain tick (new voucher, paid invoice) refreshes the numbers.
   useEffect(() => {
     const handler = (e) => {
       const domains = e.detail?.domains;
-      if (!domains || domains.has('finance')) load(from, to);
+      if (!domains || domains.has('finance')) load(from, to, company);
     };
     window.addEventListener('aimeat-live-update', handler);
     return () => window.removeEventListener('aimeat-live-update', handler);
-  }, [from, to, load]);
+  }, [from, to, company, load]);
 
   // What a person comes for is the result of the months they chose; it is the first figure, in the
   // fine tone for a profit and the danger tone for a loss. The figures come from the report the page
@@ -264,6 +275,7 @@ export function PnlTab({ showToast }) {
   const shown = [
     { id: 'pnl-period', label: t('profile.pnl.secPeriod') },
     outside ? { id: 'pnl-outside', label: t('profile.pnl.secOutside') } : null,
+    { id: 'pnl-receipts', label: t('profile.pnl.rec.title') },
     { id: 'pnl-accountants', label: t('profile.pnl.accountantTitle') },
     { id: 'pnl-invoices', label: t('profile.pnl.inv.title') },
     { id: 'pnl-quotes', label: t('profile.pnl.quo.title') },
@@ -283,10 +295,14 @@ export function PnlTab({ showToast }) {
       sections=${shown.length > 1 ? shown : undefined}>
 
       <${PageSection} id="pnl-period" num=${numOf['pnl-period']} first title=${t('profile.pnl.secPeriod')}>
+        ${companies.length > 0 && html`<${Space} below="medium">
+          <${Select} label=${t('profile.pnl.books')} hint=${t('profile.pnl.booksHint')} value=${company} onChange=${setCompany}
+            options=${[['', t('profile.pnl.booksAll')], ...companies.map((c) => [c.id, c.name]), ['own', t('profile.pnl.rec.own')]]} />
+        <//>`}
         <${Line} gap="medium" align="end" wrap below="large">
           <${TextField} type="month" label=${t('profile.pnl.from')} value=${from} onChange=${setFrom} />
           <${TextField} type="month" label=${t('profile.pnl.to')} value=${to} onChange=${setTo} />
-          <${Loud} onClick=${() => load(from, to)}>${t('profile.pnl.show')}<//>
+          <${Loud} onClick=${() => load(from, to, company)}>${t('profile.pnl.show')}<//>
         <//>
 
         ${report && html`<${PrintOnly}>${t('profile.pnl.printPeriod', {
@@ -322,6 +338,8 @@ export function PnlTab({ showToast }) {
         <//>
       `}
 
+      <${ReceiptsSection} showToast=${showToast} num=${numOf['pnl-receipts']} company=${company} companies=${companies}
+        from=${report?.from} to=${report?.to} />
       <${AccountantAccess} showToast=${showToast} num=${numOf['pnl-accountants']} />
       <${InvoicesSection} showToast=${showToast} num=${numOf['pnl-invoices']} />
       <${QuotesSection} showToast=${showToast} num=${numOf['pnl-quotes']} />

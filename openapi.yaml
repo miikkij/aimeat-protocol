@@ -109296,8 +109296,10 @@ paths:
       operationId: listFinanceVouchers
       tags: [Finance]
       summary: List accounting vouchers
+      description: Newest booking date first. Each voucher carries `companyId`, the company whose books it is in, or null.
       security: [{ BearerAuth: [] }]
       parameters:
+        - { name: company, in: query, schema: { type: string }, description: 'A company id of the owner: only that company''s own books. "own": only the person''s own books, the entries of no company. Absent: every book.' }
         - { name: fiscal_year_id, in: query, schema: { type: string } }
         - { name: source, in: query, schema: { type: string, enum: [stripe, checkout, invoice, receipt, manual] } }
         - { name: direction, in: query, schema: { type: string, enum: [income, expense, transfer] } }
@@ -109316,7 +109318,7 @@ paths:
       description: |-
         Books an append-only voucher (tosite): the fiscal year is resolved from the date (409 when locked) and the sequential number is claimed atomically. Corrections use the reverse endpoint, never edits.
 
-        With `dry_run: true` nothing is stored and the answer is 200 with `booked: false` and the voucher as it would be stored. The answer names in `books` whose books the entry goes into (`company`, null for your own books, and `own_books`, false when the company named keeps none of its own), and lists your companies in `companies_to_choose` when the request names none. It also has `possible_duplicates` (vouchers of the same date, direction and amount that still count) and `files_not_found` (attachments that name no file of the account), each only when there is something to name. Neither stops the booking.
+        With `dry_run: true` nothing is stored and the answer is 200 with `booked: false` and the voucher as it would be stored. The answer names in `books` whose books the entry goes into (`company`, null for your own books; every company keeps its own, with its own fiscal years and voucher numbers), and lists your companies in `companies_to_choose` when the request names none. It also has `possible_duplicates` (vouchers of the same date, direction and amount that still count) and `files_not_found` (attachments that name no file of the account), each only when there is something to name. Neither stops the booking.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -109378,6 +109380,7 @@ paths:
       operationId: getFinanceVoucher
       tags: [Finance]
       summary: Read one voucher
+      description: The voucher, and in `reversed_by` the voucher that reversed it (id, voucherNumber, date), when one did.
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -109447,6 +109450,8 @@ paths:
       tags: [Finance]
       summary: List fiscal years
       security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: company, in: query, schema: { type: string }, description: 'A company id of the owner: only that company''s own books. "own": only the person''s own books, the entries of no company. Absent: every book.' }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -109454,7 +109459,7 @@ paths:
       operationId: createFinanceFiscalYear
       tags: [Finance]
       summary: Create a fiscal year
-      description: Calendar years are auto-created on first booking; this endpoint exists for non-calendar fiscal years. A year belongs to one company (`organism_id`, or none for the owner's own books), and a year that overlaps another year of the same company is rejected (409 FISCAL_YEAR_OVERLAP). Two companies may have years for the same days.
+      description: Calendar years are auto-created on first booking; this endpoint exists for non-calendar fiscal years. A year belongs to one company (`company_id`, one of your own, 404 otherwise; or `organism_id`, which wins; neither for the owner's own books), and a year that overlaps another year of the same company is rejected (409 FISCAL_YEAR_OVERLAP). Two companies may have years for the same days.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -109468,9 +109473,11 @@ paths:
                 start_date: { type: string, format: date }
                 end_date: { type: string, format: date }
                 organism_id: { type: string, nullable: true }
+                company_id: { type: string, nullable: true }
       responses:
         '201': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /v1/finance/fiscal-years/{id}/lock:
     post:
@@ -109502,6 +109509,7 @@ paths:
       description: Sales and deductible purchase VAT grouped by code over a month range, plus the payable total — the basis for the OmaVero self-assessment. Nothing is filed anywhere; this is the truth of the bookings. Transfers are excluded.
       security: [{ BearerAuth: [] }]
       parameters:
+        - { name: company, in: query, schema: { type: string }, description: 'A company id of the owner: only that company''s own books. "own": only the person''s own books, the entries of no company. Absent: every book.' }
         - { name: from, in: query, required: true, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' } }
         - { name: to, in: query, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' } }
       responses:
@@ -109515,6 +109523,7 @@ paths:
       summary: Voucher journal CSV (semicolon, comma decimals, BOM)
       security: [{ BearerAuth: [] }]
       parameters:
+        - { name: company, in: query, schema: { type: string }, description: 'A company id of the owner: only that company''s own books. "own": only the person''s own books, the entries of no company. Absent: every book.' }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
       responses:
@@ -109527,6 +109536,7 @@ paths:
       summary: Invoice ledger CSV
       security: [{ BearerAuth: [] }]
       parameters:
+        - { name: company, in: query, schema: { type: string }, description: 'A company id of the owner: only that company''s invoices.' }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
       responses:
@@ -109539,6 +109549,7 @@ paths:
       summary: Finvoice XML bundle (ZIP) of sent invoices in a date range
       security: [{ BearerAuth: [] }]
       parameters:
+        - { name: company, in: query, schema: { type: string }, description: 'A company id of the owner: only that company''s invoices.' }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
       responses:
@@ -110950,6 +110961,7 @@ paths:
       description: Income and expenses from booked vouchers grouped by source over a month range, counted without VAT (a voucher's gross amount less the VAT of its breakdown), the result before taxes, the period's VAT payable, internal transfers as an info line, and the owner's LEDGER AI spend as its own USD line (never mixed into the EUR result). Accepts ?owner= under an accountant grant.
       security: [{ BearerAuth: [] }]
       parameters:
+        - { name: company, in: query, schema: { type: string }, description: 'A company id of the owner: only that company''s own books. "own": only the person''s own books, the entries of no company. Absent: every book.' }
         - { name: from, in: query, required: true, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' } }
         - { name: to, in: query, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' } }
         - { name: owner, in: query, schema: { type: string, description: Client owner name (accountant grant required) } }

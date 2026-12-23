@@ -12,6 +12,7 @@
  * @structure financeMethods — invoices · vouchers · vat codes · fiscal years · counters
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-23 — companyId on vouchers and fiscal years; the voucher query narrows to one set of books (migration 0176).
  *   2026-12-22 — setInvoiceDelivery and markInvoiceOverdue (security review portion 37, F-cb5c614375).
  *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
@@ -72,6 +73,7 @@ function toVoucher(r: Row): VoucherRecord {
     id: r.id as string,
     ownerGhii: r.ownerGhii as string,
     organismId: (r.organismId as string | null) ?? null,
+    companyId: (r.companyId as string | null) ?? null,
     fiscalYearId: r.fiscalYearId as string,
     voucherNumber: Number(r.voucherNumber),
     date: r.date as string,
@@ -112,6 +114,7 @@ function toFiscalYear(r: Row): FiscalYearRecord {
     id: r.id as string,
     ownerGhii: r.ownerGhii as string,
     organismId: (r.organismId as string | null) ?? null,
+    companyId: (r.companyId as string | null) ?? null,
     label: r.label as string,
     startDate: r.startDate as string,
     endDate: r.endDate as string,
@@ -147,7 +150,14 @@ function invoiceWhere(query: InvoiceQuery): { sql: string; params: unknown[] } {
 function voucherWhere(query: VoucherQuery): { sql: string; params: unknown[] } {
   const clauses = ['ownerGhii = ?'];
   const params: unknown[] = [query.ownerGhii];
-  if (query.organismId) { clauses.push('organismId = ?'); params.push(query.organismId); }
+  if (query.books) {
+    // The same rule as inBooks() in services/finance/company-scope.ts.
+    const { companyId, organismId } = query.books;
+    const shared = organismId ? '(companyId IS NULL AND organismId = ?)' : '(companyId IS NULL AND organismId IS NULL)';
+    if (companyId && organismId) { clauses.push(`(companyId = ? OR ${shared})`); params.push(companyId, organismId); }
+    else if (companyId) { clauses.push('companyId = ?'); params.push(companyId); }
+    else { clauses.push(shared); if (organismId) params.push(organismId); }
+  }
   if (query.fiscalYearId) { clauses.push('fiscalYearId = ?'); params.push(query.fiscalYearId); }
   if (query.source) { clauses.push('source = ?'); params.push(query.source); }
   if (query.direction) { clauses.push('direction = ?'); params.push(query.direction); }
@@ -269,12 +279,12 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
   async createVoucher(this: SqliteStorage, row: VoucherRecord): Promise<void> {
     this.db.prepare(`
       INSERT INTO finance_vouchers (
-        id, ownerGhii, organismId, fiscalYearId, voucherNumber, date, description, direction,
+        id, ownerGhii, organismId, companyId, fiscalYearId, voucherNumber, date, description, direction,
         source, amountMinor, currency, vatBreakdown, counterparty, invoiceId, trackingCode,
         externalRef, attachments, reversesVoucherId, paymentMethod, createdAt, updatedAt
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     `).run(
-      row.id, row.ownerGhii, row.organismId, row.fiscalYearId, row.voucherNumber, row.date,
+      row.id, row.ownerGhii, row.organismId, row.companyId ?? null, row.fiscalYearId, row.voucherNumber, row.date,
       row.description, row.direction, row.source, row.amountMinor, row.currency,
       JSON.stringify(row.vatBreakdown), row.counterparty, row.invoiceId, row.trackingCode,
       row.externalRef, JSON.stringify(row.attachments), row.reversesVoucherId,
@@ -289,7 +299,7 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
 
   async listVouchers(this: SqliteStorage, query: VoucherQuery): Promise<VoucherRecord[]> {
     const { sql, params } = voucherWhere(query);
-    let stmt = `SELECT * FROM finance_vouchers WHERE ${sql} ORDER BY voucherNumber DESC`;
+    let stmt = `SELECT * FROM finance_vouchers WHERE ${sql} ORDER BY date DESC, createdAt DESC, id DESC`;
     if (query.limit !== undefined) { stmt += ' LIMIT ?'; params.push(query.limit); }
     if (query.offset !== undefined) { stmt += ' OFFSET ?'; params.push(query.offset); }
     const rows = this.db.prepare(stmt).all(...params) as Row[];
@@ -352,10 +362,10 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
   // ── Fiscal years ──────────────────────────────────────────────────────────
   async createFiscalYear(this: SqliteStorage, row: FiscalYearRecord): Promise<void> {
     this.db.prepare(`
-      INSERT INTO finance_fiscal_years (id, ownerGhii, organismId, label, startDate, endDate, locked, lockedAt, createdAt, updatedAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?)
+      INSERT INTO finance_fiscal_years (id, ownerGhii, organismId, companyId, label, startDate, endDate, locked, lockedAt, createdAt, updatedAt)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)
     `).run(
-      row.id, row.ownerGhii, row.organismId, row.label, row.startDate, row.endDate,
+      row.id, row.ownerGhii, row.organismId, row.companyId ?? null, row.label, row.startDate, row.endDate,
       row.locked ? 1 : 0, row.lockedAt, row.createdAt, row.updatedAt,
     );
   },

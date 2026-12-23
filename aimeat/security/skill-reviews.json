@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:f67c353577539379d7a878d1"
+      "digest": "sha256:a9a03746c0a518c4f5bbe199"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-12-23",
@@ -605,7 +605,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:8387b5905cb4db56d5e7519d",
+      "digest": "sha256:78be1a734066e42348734007",
       "note": "The skill says which parts of bookkeeping are MCP tools (invoices, reports, receipts) and which are REST only (fiscal years, exports, the accountant grant); a tool for one of those makes it false."
     },
     "node:aimeat-ai-capabilities": {
@@ -783,7 +783,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b89805ba38cd83b35d3fa67e",
+      "digest": "sha256:c70a1d8e292dc1cd0daaf410",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -811,7 +811,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:01093c8faf5b852dfd8d15a6",
+      "digest": "sha256:7607cc83de8c0dff71c3ea44",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1137,9 +1137,9 @@
     },
     "node:aimeat-bookkeeping": {
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
-      "aimeat/src/routes/finance-ledger.ts": "3085d4ddc56466ef",
-      "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
-      "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
+      "aimeat/src/routes/finance-ledger.ts": "1c751a8ac10718cb",
+      "aimeat/src/services/finance/invoice-service.ts": "d0e3cb35e0f96eb3",
+      "aimeat/src/services/finance/fiscal-years.ts": "6ce87814f183c07b",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
     "node:aimeat-agent-capability": {
@@ -1221,7 +1221,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "3e0085bbc483c412"
+      "aimeat/test/run-e2e-ci.ts": "5f597a7eb8161a87"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
@@ -1230,7 +1230,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "ce466ba86a1d53eb",
-      "aimeat/test/run-e2e-ci.ts": "3e0085bbc483c412"
+      "aimeat/test/run-e2e-ci.ts": "5f597a7eb8161a87"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1299,10 +1299,10 @@
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
     "node:aimeat-quote-to-payment": {
-      "aimeat/src/tool-catalog/definitions/finance.ts": "34e7090f160e6f07",
-      "aimeat/src/services/quotes/quote-requests.ts": "9a6d1aaf467ac12a",
-      "aimeat/src/services/quotes/quote-service.ts": "53582a5b6682a8b9",
-      "aimeat/src/services/payment-reminders/reminders.ts": "4657f1d0ff974bbc",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "8a61418bc728636f",
+      "aimeat/src/services/quotes/quote-requests.ts": "c1899a5cfbc0676d",
+      "aimeat/src/services/quotes/quote-service.ts": "2ea4f8f5d7510786",
+      "aimeat/src/services/payment-reminders/reminders.ts": "6a5937bb4ffc5e25",
       "aimeat/src/services/docsign/email-link.ts": "73bfd3974d774022",
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
     },

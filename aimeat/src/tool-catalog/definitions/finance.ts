@@ -118,7 +118,7 @@ export const financeTools = [
             report: { type: 'string', required: true, enum: FINANCE_REPORT_NAMES, description: 'Which report: vat, pnl, vouchers, voucher or vat_codes.' },
             from: { type: 'string', description: 'For "vat" and "pnl": the first month (YYYY-MM). For "vouchers": booking date from (YYYY-MM-DD).', zod: z.string().max(10) },
             to: { type: 'string', description: 'For "vat" and "pnl": the last month (YYYY-MM), default the first. For "vouchers": booking date to (YYYY-MM-DD).', zod: z.string().max(10) },
-            company_id: { type: 'string', description: 'Only that company\'s books (aimeat_company_list). Absent: every book of the person.', zod: z.string().max(80) },
+            company_id: { type: 'string', description: 'Only that company\'s books (aimeat_company_list), or "own" for the person\'s own books, the entries of no company. Absent: every book of the person.', zod: z.string().max(80) },
             id: { type: 'string', description: 'For "voucher": the voucher id.', zod: z.string().min(1).max(80) },
             date: { type: 'string', description: 'For "vat_codes": the date the codes are valid on (YYYY-MM-DD). Absent: today.', zod: z.string().max(10) },
             direction: { type: 'string', enum: ['income', 'expense', 'transfer'], description: 'For "vouchers": only this direction.' },

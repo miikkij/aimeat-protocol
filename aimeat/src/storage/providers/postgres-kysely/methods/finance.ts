@@ -16,6 +16,7 @@
  * @structure financeMethods — invoices · vouchers · vat codes · fiscal years · counters
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-23 — companyId on vouchers and fiscal years; the voucher query narrows to one set of books (migration 0176).
  *   2026-12-22 — setInvoiceDelivery and markInvoiceOverdue (security review portion 37, F-cb5c614375).
  *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
@@ -23,12 +24,12 @@
  *     countVouchersWithPaymentMethod (node-wide, for the AML cash finding; migration 0133).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
-import { sql, type Selectable } from 'kysely';
+import { sql, type RawBuilder, type Selectable } from 'kysely';
 import type { FinanceRepository, InvoiceDeliveryPatch, InvoiceStatusPatch } from '../../../repositories/finance.repository.js';
 import type {
   InvoiceRecord, InvoiceQuery, InvoiceStatus, InvoiceType, InvoiceParty, InvoiceLine,
   InvoiceDeliveryMethod, InvoiceDeliveryStatus, VatBreakdownEntry,
-  VoucherRecord, VoucherQuery, VoucherSource, VoucherDirection, VoucherPaymentMethod,
+  Books, VoucherRecord, VoucherQuery, VoucherSource, VoucherDirection, VoucherPaymentMethod,
   VatCodeRecord, VatCategory, FiscalYearRecord,
 } from '../../../../models/finance-schemas.js';
 import type {
@@ -83,6 +84,7 @@ function toVoucher(r: Selectable<VoucherRow>): VoucherRecord {
     id: r.id,
     ownerGhii: r.ownerGhii,
     organismId: r.organismId ?? null,
+    companyId: r.companyId ?? null,
     fiscalYearId: r.fiscalYearId,
     voucherNumber: r.voucherNumber,
     date: r.date,
@@ -104,6 +106,15 @@ function toVoucher(r: Selectable<VoucherRow>): VoucherRecord {
   };
 }
 
+/** The vouchers of one set of books: the same rule as inBooks() in services/finance/company-scope.ts. */
+function inBooksSql({ companyId, organismId }: Books): RawBuilder<boolean> {
+  const shared = organismId
+    ? sql<boolean>`("companyId" IS NULL AND "organismId" = ${organismId})`
+    : sql<boolean>`("companyId" IS NULL AND "organismId" IS NULL)`;
+  if (!companyId) return shared;
+  return organismId ? sql<boolean>`("companyId" = ${companyId} OR ${shared})` : sql<boolean>`"companyId" = ${companyId}`;
+}
+
 function toVatCode(r: Selectable<VatCodeRow>): VatCodeRecord {
   return {
     id: r.id,
@@ -123,6 +134,7 @@ function toFiscalYear(r: Selectable<FiscalYearRow>): FiscalYearRecord {
     id: r.id,
     ownerGhii: r.ownerGhii,
     organismId: r.organismId ?? null,
+    companyId: r.companyId ?? null,
     label: r.label,
     startDate: r.startDate,
     endDate: r.endDate,
@@ -301,6 +313,7 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
       id: row.id,
       ownerGhii: row.ownerGhii,
       organismId: row.organismId,
+      companyId: row.companyId ?? null,
       fiscalYearId: row.fiscalYearId,
       voucherNumber: row.voucherNumber,
       date: row.date,
@@ -329,13 +342,14 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
 
   async listVouchers(this: PostgresKyselyStorage, query: VoucherQuery): Promise<VoucherRecord[]> {
     let q = this.db.selectFrom('FinanceVoucher').selectAll().where('ownerGhii', '=', query.ownerGhii);
-    if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    if (query.books) q = q.where(inBooksSql(query.books));
     if (query.fiscalYearId) q = q.where('fiscalYearId', '=', query.fiscalYearId);
     if (query.source) q = q.where('source', '=', query.source);
     if (query.direction) q = q.where('direction', '=', query.direction);
     if (query.from) q = q.where('date', '>=', query.from);
     if (query.to) q = q.where('date', '<=', query.to);
-    q = q.orderBy('voucherNumber', 'desc');
+    // Every company and every year numbers from 1, so the number alone orders nothing across them.
+    q = q.orderBy('date', 'desc').orderBy('createdAt', 'desc').orderBy('id', 'desc');
     if (query.limit !== undefined) q = q.limit(query.limit);
     if (query.offset !== undefined) q = q.offset(query.offset);
     const rows = await q.execute();
@@ -346,7 +360,7 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     let q = this.db.selectFrom('FinanceVoucher')
       .select(sql<number>`count(*)`.as('n'))
       .where('ownerGhii', '=', query.ownerGhii);
-    if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    if (query.books) q = q.where(inBooksSql(query.books));
     if (query.fiscalYearId) q = q.where('fiscalYearId', '=', query.fiscalYearId);
     if (query.source) q = q.where('source', '=', query.source);
     if (query.direction) q = q.where('direction', '=', query.direction);
@@ -428,6 +442,7 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
       id: row.id,
       ownerGhii: row.ownerGhii,
       organismId: row.organismId,
+      companyId: row.companyId ?? null,
       label: row.label,
       startDate: row.startDate,
       endDate: row.endDate,

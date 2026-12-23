@@ -817,6 +817,11 @@ export function initializeSchema(db: Database.Database): void {
   // How a voucher's money moved ('cash', 'card', 'transfer', 'other'); NULL when nobody recorded it. Mirrors Postgres 0133.
   safeAddColumn('finance_vouchers', 'paymentMethod', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_finance_vouchers_payment_method ON finance_vouchers(paymentMethod, date) WHERE paymentMethod IS NOT NULL;');
+  // Whose books a voucher and a fiscal year are in, when the account has several companies; NULL in an
+  // organism's shared books and in the person's own. Mirrors Postgres 0176.
+  safeAddColumn('finance_vouchers', 'companyId', 'TEXT');
+  safeAddColumn('finance_fiscal_years', 'companyId', 'TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_finance_vouchers_company_date ON finance_vouchers(ownerGhii, companyId, date) WHERE companyId IS NOT NULL;');
   db.exec('CREATE INDEX IF NOT EXISTS idx_ai_decisions_provider ON ai_decisions(ownerGhii, provider, createdAt);');
 
   // ── Memory full-text search (Tier-1 librarian retrieval) ──

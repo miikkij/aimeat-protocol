@@ -25,10 +25,12 @@
  */
 import { z } from 'zod';
 import type { Storage } from '../../storage/interface.js';
-import { VOUCHER_PAYMENT_METHODS, type VatBreakdownEntry, type VoucherRecord } from '../../models/finance-schemas.js';
+import { VOUCHER_PAYMENT_METHODS, type Books, type VatBreakdownEntry, type VoucherRecord } from '../../models/finance-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { listOwnCompanies, requireOwnCompany } from '../company/company-service.js';
+import { booksOfCompany, booksOfOrganism } from './company-scope.js';
+import { yearIn } from './fiscal-years.js';
 import { fileRefFor, parseFileRef } from '../file-refs.js';
 import { FinanceError } from './errors.js';
 import { requireVatCode } from './vat-codes.js';
@@ -119,15 +121,18 @@ async function resolveFiles(storage: Storage, ownerGhii: string, principal: stri
 }
 
 /** A voucher that may be this one already booked: what a person needs to recognise it. */
-export type LookAlike = Pick<VoucherRecord, 'id' | 'voucherNumber' | 'date' | 'description' | 'counterparty' | 'amountMinor' | 'source'>;
+export type LookAlike = Pick<VoucherRecord, 'id' | 'voucherNumber' | 'date' | 'description' | 'counterparty' | 'amountMinor' | 'source' | 'companyId'>;
 
-/** The vouchers of the same date, direction and amount that still count (no reversal, and not reversed). */
+/**
+ * The vouchers of the same date, direction and amount that still count (no reversal, and not reversed),
+ * in every book of the person: a receipt already booked to another company is one to notice too.
+ */
 async function lookAlikes(storage: Storage, ownerGhii: string, b: VoucherBody): Promise<LookAlike[]> {
   const sameDay = await storage.listVouchers({ ownerGhii, direction: b.direction, from: b.date, to: b.date, limit: 1000 });
   const out: LookAlike[] = [];
   for (const v of sameDay) {
     if (v.amountMinor !== b.amount_minor || v.reversesVoucherId || await reversalOf(storage, ownerGhii, v)) continue;
-    out.push({ id: v.id, voucherNumber: v.voucherNumber, date: v.date, description: v.description, counterparty: v.counterparty, amountMinor: v.amountMinor, source: v.source });
+    out.push({ id: v.id, voucherNumber: v.voucherNumber, date: v.date, description: v.description, counterparty: v.counterparty, amountMinor: v.amountMinor, source: v.source, companyId: v.companyId ?? null });
     if (out.length === 10) break;
   }
   return out;
@@ -135,24 +140,25 @@ async function lookAlikes(storage: Storage, ownerGhii: string, b: VoucherBody): 
 
 /** Whose books an entry goes into. */
 export interface VoucherBooks {
-  /** Null: the person's own books, or the shared books of an organism no company of theirs has. */
+  /** Null: the person's own books, or the shared books of an organism that no one company of theirs has. */
   company: { id: string; name: string } | null;
-  /** False when the named company keeps no books of its own: the entry is then in the person's own books. */
-  own_books: boolean;
 }
 
 /** The books the request names, and the companies to choose from when it names none. */
-async function booksFor(storage: Storage, ownerGhii: string, b: VoucherBody): Promise<{ organismId: string | null; books: VoucherBooks; companies_to_choose?: Array<{ id: string; name: string }> }> {
-  if (b.company_id && !b.organism_id) {
+async function booksFor(storage: Storage, ownerGhii: string, b: VoucherBody): Promise<{ target: Books; books: VoucherBooks; companies_to_choose?: Array<{ id: string; name: string }> }> {
+  if (b.organism_id) {
+    const target = await booksOfOrganism(storage, ownerGhii, b.organism_id);
+    const named = target.companyId ? await storage.getCompany(target.companyId) : undefined;
+    return { target, books: { company: named ? { id: named.id, name: named.name } : null } };
+  }
+  if (b.company_id) {
     const c = await requireOwnCompany(storage, ownerGhii, b.company_id);
-    return { organismId: c.organismId ?? null, books: { company: { id: c.id, name: c.name }, own_books: !!c.organismId } };
+    return { target: booksOfCompany(c), books: { company: { id: c.id, name: c.name } } };
   }
   const { rows } = await listOwnCompanies(storage, ownerGhii, 1, 50);
-  const named = b.organism_id ? rows.find((c) => c.organismId === b.organism_id) : undefined;
   return {
-    organismId: b.organism_id ?? null,
-    books: { company: named ? { id: named.id, name: named.name } : null, own_books: !!b.organism_id },
-    ...(!b.organism_id && rows.length ? { companies_to_choose: rows.map((c) => ({ id: c.id, name: c.name })) } : {}),
+    target: { companyId: null, organismId: null }, books: { company: null },
+    ...(rows.length ? { companies_to_choose: rows.map((c) => ({ id: c.id, name: c.name })) } : {}),
   };
 }
 
@@ -171,13 +177,13 @@ export interface VoucherAnswer {
 /** Book a receipt or a manual entry into the books of `ownerGhii`. `principal` is the caller, whose own files may be named. */
 export async function bookVoucherRequest(storage: Storage, ownerGhii: string, b: VoucherBody, principal: string): Promise<VoucherAnswer> {
   if (b.vat && b.vat_breakdown) throw new FinanceError('INVALID_VOUCHER', 400, 'Give vat or vat_breakdown, not both');
-  const { organismId, ...where } = await booksFor(storage, ownerGhii, b);
+  const { target, ...where } = await booksFor(storage, ownerGhii, b);
   const vatBreakdown = b.vat ? await vatFromGross(storage, b.date, b.amount_minor, b.vat) : b.vat_breakdown;
   const files = await resolveFiles(storage, ownerGhii, principal, b.attachments ?? []);
   // Read before the write, so that the voucher itself is not among them.
   const duplicates = await lookAlikes(storage, ownerGhii, b);
   const input = {
-    organismId, date: b.date, description: b.description, direction: b.direction, source: b.source,
+    ...target, date: b.date, description: b.description, direction: b.direction, source: b.source,
     amountMinor: b.amount_minor, currency: b.currency, vatBreakdown,
     counterparty: b.counterparty ?? null, invoiceId: b.invoice_id ?? null,
     attachments: files.keys, paymentMethod: b.payment_method ?? null,
@@ -189,8 +195,7 @@ export async function bookVoucherRequest(storage: Storage, ownerGhii: string, b:
   };
   if (b.dry_run) {
     // The year is only read: fiscalYearForDate makes one that is missing, and a dry run stores nothing.
-    const year = (await storage.listFiscalYears(ownerGhii))
-      .find((y) => (y.organismId ?? null) === organismId && y.startDate <= b.date && b.date <= y.endDate);
+    const year = yearIn(await storage.listFiscalYears(ownerGhii), target, b.date);
     if (year?.locked) throw new FinanceError('FISCAL_YEAR_LOCKED', 409, `Fiscal year ${year.label} is locked; new vouchers are rejected`);
     return { booked: false, voucher: { ...input, currency: b.currency ?? 'EUR', vatBreakdown: vatBreakdown ?? [] }, ...notes };
   }

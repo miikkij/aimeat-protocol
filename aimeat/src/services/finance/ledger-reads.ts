@@ -11,13 +11,15 @@
  * @structure listVoucherPage · readVoucher · vatCodesFor
  * @usage const { vouchers, total } = await listVoucherPage(storage, ownerGhii, req.query);
  * @version-history
+ *   2026-12-23 — The voucher list of one company is found by its books, and one voucher says what reversed it.
  *   v1.0.0 — 2026-12-05 — Moved unchanged in behaviour from routes/finance-ledger.ts (NextGen 2026-12 #5).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { VatCodeRecord, VoucherRecord, VoucherSource } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
-import { resolveCompanyScope } from './company-scope.js';
+import { resolveBooks } from './company-scope.js';
 import { vatCodesValidOn } from './vat-codes.js';
+import { reversalOf } from './vouchers.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Money sources only: a morsel is pacing, never a booking, so 'morsel' is not a source. */
@@ -40,7 +42,7 @@ export async function listVoucherPage(storage: Storage, ownerGhii: string, query
   const perPage = Math.min(200, Math.max(1, whole(query.per_page, 50)));
   const q = {
     ownerGhii,
-    organismId: await resolveCompanyScope(storage, ownerGhii, query.company),
+    books: await resolveBooks(storage, ownerGhii, query.company),
     fiscalYearId: text(query.fiscal_year_id),
     source: SOURCES.includes(query.source as string) ? query.source as VoucherSource : undefined,
     direction: (['income', 'expense', 'transfer'] as const).find((d) => d === query.direction),
@@ -54,11 +56,12 @@ export async function listVoucherPage(storage: Storage, ownerGhii: string, query
   return { vouchers, total, page, per_page: perPage };
 }
 
-/** One voucher of `ownerGhii`; absent and not-yours answer the same (404). */
-export async function readVoucher(storage: Storage, ownerGhii: string, id: string): Promise<VoucherRecord> {
+/** One voucher of `ownerGhii` and what reversed it, when something did; absent and not-yours answer the same (404). */
+export async function readVoucher(storage: Storage, ownerGhii: string, id: string): Promise<{ voucher: VoucherRecord; reversed_by?: Pick<VoucherRecord, 'id' | 'voucherNumber' | 'date'> }> {
   const voucher = await storage.getVoucher(id);
   if (!voucher || voucher.ownerGhii !== ownerGhii) throw new FinanceError('NOT_FOUND', 404, 'Voucher not found');
-  return voucher;
+  const by = await reversalOf(storage, ownerGhii, voucher);
+  return { voucher, ...(by ? { reversed_by: { id: by.id, voucherNumber: by.voucherNumber, date: by.date } } : {}) };
 }
 
 /** The VAT codes valid on `date` (today when absent or malformed). The whole registry (`?all=true`) is read by the route alone. */

@@ -1176,6 +1176,8 @@ export interface FinanceInvoice {
 export interface FinanceVoucher {
   amountMinor: string | number;
   attachments: Generated<Json>;
+  /** The company whose books it is in, or null (migration 0176). */
+  companyId: string | null;
   counterparty: string | null;
   createdAt: string;
   currency: Generated<string>;
@@ -1212,6 +1214,8 @@ export interface FinanceVatCode {
 }
 
 export interface FinanceFiscalYear {
+  /** The company whose year it is, or null (migration 0176). */
+  companyId: string | null;
   createdAt: string;
   endDate: string;
   id: string;

@@ -9,6 +9,8 @@
  * @structure bookVoucher · reversalOf · reverseVoucher · attachEvidence · reportSide
  * @usage await bookVoucher(storage, ownerGhii, { date, description, direction, ... });
  * @version-history
+ *   2026-12-23 — VoucherInput.companyId: the entry goes into the books of that company, and a
+ *     reversal into the books of what it reverses (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-23 — A voucher is reversed once: the second reversal answers ALREADY_REVERSED. It booked a
  *     second counter-voucher, so a repeated request left the books wrong. reportSide() says on which side of
  *     the reports a correction counts (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
@@ -27,6 +29,8 @@ import { isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
 
 export interface VoucherInput {
   organismId?: string | null;
+  /** The company whose books the entry goes into; the callers take both ids from company-scope.ts. */
+  companyId?: string | null;
   /** Booking date, ISO yyyy-mm-dd. */
   date: string;
   description: string;
@@ -73,7 +77,7 @@ export async function bookVoucher(storage: Storage, ownerGhii: string, input: Vo
     if (existing) return existing;
   }
 
-  const fiscalYear = await fiscalYearForDate(storage, ownerGhii, input.date, input.organismId ?? null);
+  const fiscalYear = await fiscalYearForDate(storage, ownerGhii, input.date, { companyId: input.companyId ?? null, organismId: input.organismId ?? null });
   if (fiscalYear.locked) throw new FinanceError('FISCAL_YEAR_LOCKED', 409, `Fiscal year ${fiscalYear.label} is locked; new vouchers are rejected`);
 
   const voucherNumber = await storage.nextFinanceCounter(ownerGhii, `voucher:${fiscalYear.id}`);
@@ -81,6 +85,7 @@ export async function bookVoucher(storage: Storage, ownerGhii: string, input: Vo
   const record: VoucherRecord = {
     id: randomUUID(), ownerGhii,
     organismId: input.organismId ?? null,
+    companyId: input.companyId ?? null,
     fiscalYearId: fiscalYear.id, voucherNumber,
     date: input.date, description: input.description.trim(),
     direction: input.direction, source: input.source,
@@ -144,6 +149,7 @@ export async function reverseVoucher(storage: Storage, ownerGhii: string, vouche
   if (earlier) refuse(earlier);
   const input: VoucherInput = {
     organismId: original.organismId,
+    companyId: original.companyId ?? null,
     date: new Date().toISOString().slice(0, 10),
     description: `Reversal of voucher #${original.voucherNumber}: ${reason}`,
     direction: original.direction === 'transfer' ? 'transfer' : (original.direction === 'income' ? 'expense' : 'income'),

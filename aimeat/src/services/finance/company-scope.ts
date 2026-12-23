@@ -25,17 +25,77 @@
  *   MCP tool, and the door that cannot call it calls nothing instead — which is how a correct
  *   ownership check ends up enforced on one surface and absent on the other. Each door pulls its
  *   own parameter and hands the string over.
- * @structure resolveCompanyScope(storage, ownerGhii, companyId) -> string | undefined ·
+ *
+ *   SINCE 2026-12-23 A VOUCHER AND A FISCAL YEAR CARRY THE COMPANY TOO (`companyId`, migration 0176).
+ *   Keyed on the organism alone, every company with no organism booked into the person's own books, so
+ *   two companies of one person shared one ledger and one VAT report. resolveBooks and booksOf* below are
+ *   what vouchers, years, reports and exports use. An invoice needs no column: its seller block says which
+ *   company it was made as. resolveCompanyScope stays for the outbound send log, which holds organisms.
+ * @structure inBooks · booksOfCompany · booksOfOrganism · booksOfInvoice · resolveBooks ·
+ *   resolveCompanyScope(storage, ownerGhii, companyId) -> string | undefined ·
  *   resolveInvoiceCompanyScope(storage, ownerGhii, companyId) -> InvoiceCompanyScope
- * @usage const organismId = await resolveCompanyScope(storage, owner, req.query.company);
- *        const rows = await storage.listInvoices({ ownerGhii: owner, organismId, ... });
+ * @usage const books = await resolveBooks(storage, owner, req.query.company);
+ *        const rows = await storage.listVouchers({ ownerGhii: owner, books, ... });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Books: every company keeps its own, with or without an organism
+ *     (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   v1.1.0 — 2026-12-06 — resolveInvoiceCompanyScope: an invoice read of a company with no organism
  *     gives the invoices that company sent as itself, not none (the Companies page counted 0).
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-072).
  */
 import type { Storage } from '../../storage/interface.js';
+import type { Books, InvoiceRecord } from '../../models/finance-schemas.js';
+import type { CompanyRecord } from '../../models/company-schemas.js';
 import { FinanceError } from './errors.js';
+import { sellerCompanyOf } from './finvoice-operator.js';
+
+/** The value of `?company=` that names the person's own books: entries of no company and no organism. */
+export const OWN_BOOKS = 'own';
+
+/**
+ * Whether a voucher or a fiscal year is in these books. A row that names a company is in that company's
+ * books alone. A row that names none is in the books of its organism, which a company with that organism
+ * reads as its own: every row booked before the company was recorded is one of those. The voucher
+ * queries of both storage providers hold the same rule in SQL.
+ */
+export function inBooks(row: { companyId?: string | null; organismId?: string | null }, books: Books): boolean {
+  if (row.companyId) return row.companyId === books.companyId;
+  if (books.companyId && !books.organismId) return false;
+  return (row.organismId ?? null) === books.organismId;
+}
+
+/** A company's own books. The organism stays in them, so that what was booked to it before is found. */
+export function booksOfCompany(company: Pick<CompanyRecord, 'id' | 'organismId'>): Books {
+  return { companyId: company.id, organismId: company.organismId ?? null };
+}
+
+/** The books an organism names: those of the person's one company with that organism, or its shared books. */
+export async function booksOfOrganism(storage: Storage, ownerGhii: string, organismId: string): Promise<Books> {
+  const own = await storage.listCompanies({ ownerGhii, organismId, limit: 2, offset: 0 });
+  return { companyId: own.length === 1 ? own[0].id : null, organismId };
+}
+
+/** The books an invoice belongs to: those of the company it was made as, which its seller block names. */
+export async function booksOfInvoice(storage: Storage, ownerGhii: string, invoice: Pick<InvoiceRecord, 'seller' | 'organismId'>): Promise<Books> {
+  const seller = await sellerCompanyOf(storage, ownerGhii, invoice);
+  const company = seller ? await storage.getCompany(seller.id) : undefined;
+  // An organism on the invoice was chosen when it was made, and wins over a seller that keeps other books.
+  if (invoice.organismId && company?.organismId !== invoice.organismId) return booksOfOrganism(storage, ownerGhii, invoice.organismId);
+  return company ? booksOfCompany(company) : { companyId: null, organismId: null };
+}
+
+/**
+ * The books a read is about: `?company=<id>` is that company's, `?company=own` the person's own, and
+ * absent is every book (undefined). Refuses as resolveCompanyScope does.
+ */
+export async function resolveBooks(storage: Storage, ownerGhii: string, companyId: unknown): Promise<Books | undefined> {
+  const raw = typeof companyId === 'string' ? companyId.trim() : '';
+  if (!raw) return undefined;
+  if (raw === OWN_BOOKS) return { companyId: null, organismId: null };
+  const company = await storage.getCompany(raw);
+  if (!company || company.ownerGhii !== ownerGhii) throw new FinanceError('COMPANY_NOT_FOUND', 404, 'No such company');
+  return booksOfCompany(company);
+}
 
 /**
  * The organism whose books this read is about, or undefined for all of them.

@@ -29,6 +29,7 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-23 — Every company keeps its own books, with or without an organism; the page that shows them.
  *   2026-12-23 — A receipt is booked, attached and reversed with aimeat_finance_voucher: the opening
  *     section and section 3 (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-22 — Section 2: attaching an invoice to a mail needs finance:read beside outbound:send
@@ -167,7 +168,7 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
    \`GET /v1/finance/settings\` says whether a send waits (\`send_waits_for_owner\`) and holds the
    payment reminder choices (\`reminders_propose\`, \`reminders_after_days\`, \`reminders_auto_send\`);
    only the person, signed in themselves, changes them.
-5. **Paid:** action \`mark_paid\` (optionally \`paid_at\`). It books the income voucher, and a second
+5. **Paid:** action \`mark_paid\` (optionally \`paid_at\`). It books the income voucher into the books of the company the invoice was sent as, and a second
    call changes nothing. When the person takes payment with their own Stripe account and the payment
    includes the invoice's reference, the node marks it paid by itself.
 6. **Correct a sent invoice** with a credit note: action \`credit_note\`, then \`send\` the credit note
@@ -202,8 +203,8 @@ code. Paid invoices and Stripe payments book their own vouchers. Read the journa
    receipt was read wrong: read it again.
 4. Show the person the entry in their words, with whose books it goes into (\`books\`). When the answer
    has \`companies_to_choose\`, ask which company paid and send its \`company_id\`: a receipt seldom names
-   the buyer, and an entry with no company is in no company's reports. \`own_books: false\` with a company
-   means that company keeps no books of its own here and the entry goes into the person's own. When the answer has \`possible_duplicates\`, ask whether
+   the buyer, and an entry with no company is in no company's reports. Every company keeps its own
+   books, with its own voucher numbers and fiscal years. When the answer has \`possible_duplicates\`, ask whether
    this receipt is already in the books. \`files_not_found\` means the picture was not stored.
 5. After their yes, call \`book\` again without \`dry_run\` and give them the voucher number.
 
@@ -219,7 +220,7 @@ A file that arrives later goes on the voucher with \`attach\` (\`id\`, \`files\`
   \`reason\`), which books the counter-voucher, and then the right voucher is booked. A voucher is
   reversed once (409 \`ALREADY_REVERSED\`).
 - **Fiscal years.** One for the calendar year is created when the first invoice needs it; others with
-  \`POST /v1/finance/fiscal-years\`. A year belongs to one company: two companies may have years for
+  \`POST /v1/finance/fiscal-years\` (\`company_id\` names the company). A year belongs to one company: two companies may have years for
   the same days, and one company's years may not overlap (409 \`FISCAL_YEAR_OVERLAP\`). When the accounts for a year are closed, the person locks it
   (\`POST /v1/finance/fiscal-years/{id}/lock\`, the person in their own session): after that nothing
   is booked or sent into it (409 \`FISCAL_YEAR_LOCKED\`). This is how the books stop changing.
@@ -233,7 +234,9 @@ A file that arrives later goes on the voucher with \`attach\` (\`id\`, \`files\`
 - \`aimeat_finance_report\` report \`pnl\`: profit and loss for the period, with income and expenses counted
   without VAT (the VAT is in the VAT report). The person sees it on the
   profile's P&L tab (\`/v1/profile?tab=pnl\`).
-- Both take \`company_id\` for one company's books. Amounts are euro cents: say them in euros.
+- Both take \`company_id\` for one company's books, and \`company_id: "own"\` for the entries of no
+  company. The person sees the same on the Profit & loss page (\`/v1/profile?tab=pnl\`), where they
+  choose the company and open an entry to see the picture of its receipt. Amounts are euro cents: say them in euros.
 - Exports (REST only): \`GET /v1/finance/export/vouchers.csv\`, \`/export/invoices.csv\` and \`/export/finvoice.zip\`.
 - **An accountant reads the books with their own account** on the same node:
   \`POST /v1/finance/accountants\` (the person in their own session) gives read access, and

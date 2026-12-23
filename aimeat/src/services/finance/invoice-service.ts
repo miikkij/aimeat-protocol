@@ -22,6 +22,8 @@
  *   year a date falls in is resolved in fiscal-years.ts)
  * @usage const svc = financeInvoiceService(storage); await svc.send(ownerGhii, id, ...);
  * @version-history
+ *   2026-12-23 — The fiscal year and the payment's voucher go into the books of the company the
+ *     invoice was made as (company-scope.ts booksOfInvoice), also when it has no organism.
  *   2026-12-22 — applyOverdue changes a sent invoice only (security review portion 37, F-cb5c614375).
  *   2026-12-05 — assertParty, assertLines, computeLines, todayIso and addDays are exported: a quote
  *     (services/quotes/quote-service.ts) checks and computes its lines as an invoice does.
@@ -48,6 +50,7 @@ import { FinanceError } from './errors.js';
 import { requireVatCode } from './vat-codes.js';
 import { finnishReference, rfReference } from './reference-number.js';
 import { bookVoucher } from './vouchers.js';
+import { booksOfInvoice } from './company-scope.js';
 import { fiscalYearForDate } from './fiscal-years.js';
 
 /** Line input from the API: amounts are computed here, never trusted from the caller. */
@@ -206,7 +209,7 @@ export async function send(storage: Storage, ownerGhii: string, id: string, deli
     throw new FinanceError('INVALID_CREDIT_NOTE', 422, 'A credit note must reference the invoice it credits');
   }
   const invoiceDate = todayIso();
-  const fiscalYear = await fiscalYearForDate(storage, ownerGhii, invoiceDate, inv.organismId);
+  const fiscalYear = await fiscalYearForDate(storage, ownerGhii, invoiceDate, await booksOfInvoice(storage, ownerGhii, inv));
   if (fiscalYear.locked) throw new FinanceError('FISCAL_YEAR_LOCKED', 409, `Fiscal year ${fiscalYear.label} is locked`);
 
   // Re-snapshot rates on the legally operative date.
@@ -281,7 +284,7 @@ export async function markPaid(storage: Storage, ownerGhii: string, id: string, 
   }
   const paidAt = opts?.paidAt ?? new Date().toISOString();
   await bookVoucher(storage, ownerGhii, {
-    organismId: inv.organismId,
+    ...await booksOfInvoice(storage, ownerGhii, inv),
     date: paidAt.slice(0, 10),
     description: `${inv.type === 'credit_note' ? 'Credit note' : 'Invoice'} ${inv.invoiceNumber} — ${inv.buyer.name}`,
     direction: inv.type === 'credit_note' ? 'expense' : 'income',

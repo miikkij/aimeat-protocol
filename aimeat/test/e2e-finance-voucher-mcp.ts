@@ -158,14 +158,10 @@ await test('7. the entry goes into the books of the company named, and never int
 
   const r = await callTool(full, 'aimeat_finance_voucher', { action: 'book', date: TODAY, description: 'Yhtiön kulu', direction: 'expense', amount_minor: 1255, vat: [{ vatCodeId: 'fi-std-2550', grossMinor: 1255 }], company_id: companyId });
   assert(!r.isError && r.data.voucher.organismId === orgId, r.text.slice(0, 300));
-  assert(r.data.books.company?.id === companyId && r.data.books.own_books === true && r.data.companies_to_choose === undefined, `whose books: ${JSON.stringify(r.data.books)}`);
+  assert(r.data.books.company?.id === companyId && r.data.voucher.companyId === companyId && r.data.companies_to_choose === undefined, `whose books: ${JSON.stringify(r.data.books)}`);
   // No company named: the answer asks which one, and says the entry would go into alice's own books.
   const unnamed = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, dry_run: true });
   assert(unnamed.data.books.company === null && unnamed.data.companies_to_choose?.length === 1 && unnamed.data.companies_to_choose[0].id === companyId, `which company: ${unnamed.text.slice(0, 600)}`);
-  // A company with no organism keeps no books of its own, and the answer says so.
-  const small = await rest('/v1/companies', alice.token, { name: `Pieni ${stamp} Oy`, business_id: '1234567-1' });
-  const noBooks = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, company_id: small.body.data.company.id, dry_run: true });
-  assert(noBooks.data.books.company?.id === small.body.data.company.id && noBooks.data.books.own_books === false, `a company with no books: ${noBooks.text.slice(0, 600)}`);
   const own = await callTool(readOnly, 'aimeat_finance_report', { report: 'vouchers', company_id: companyId });
   assert(own.data.total === 1 && own.data.vouchers[0].id === r.data.voucher.id, `the company's journal: ${own.text.slice(0, 300)}`);
   const report = await callTool(readOnly, 'aimeat_finance_report', { report: 'pnl', from: MONTH, company_id: companyId });

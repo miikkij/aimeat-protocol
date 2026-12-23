@@ -64,7 +64,7 @@ export function cashOverLimit(vouchers: VoucherRecord[]): CashOverLimitItem[] {
 
   const groups = new Map<string, VoucherRecord[]>();
   for (const v of counted) {
-    const who = v.organismId ? `o:${v.organismId}` : `a:${v.ownerGhii}`;
+    const who = v.companyId ? `c:${v.companyId}` : v.organismId ? `o:${v.organismId}` : `a:${v.ownerGhii}`;
     const party = (v.counterparty ?? '').trim().toLowerCase();
     // No counterparty: every voucher is its own group, so nothing links through a blank name.
     const key = `${who}|${v.direction}|${party ? `p:${party}` : `v:${v.id}`}`;

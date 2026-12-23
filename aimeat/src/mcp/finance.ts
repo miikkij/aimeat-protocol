@@ -16,6 +16,7 @@
  * @structure registerFinanceTools(mcp, storage, config, caller)
  * @usage registerFinanceTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   2026-12-23 — A report of one company reads that company's own books, also with no organism.
  *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: book, attach and reverse (services/finance/voucher-requests.ts, vouchers.ts).
  *   v1.1.2 — 2026-12-06 — Comments name the quote routes at their new path (routes/finance/finance-quotes.ts).
  *   v1.1.1 — 2026-12-06 — A deleted draft's waiting send is cleared through the one service of invoices
@@ -53,7 +54,7 @@ import {
 } from '../services/quotes/quote-requests.js';
 import { listReminders, writeReminderText, sendReminder } from '../services/payment-reminders/reminders.js';
 import { financeReadOwner } from '../services/finance/accountant-access.js';
-import { resolveCompanyScope } from '../services/finance/company-scope.js';
+import { resolveBooks } from '../services/finance/company-scope.js';
 import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/ledger-reads.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';
 import { pnlReport } from '../services/finance/pnl.js';
@@ -268,7 +269,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
       const books = await financeReadOwner(config, storage, c.ownerGhii, a.owner);
       if (report === 'voucher') {
         if (!str(a.id)) return toolError('INVALID_INPUT', 'report "voucher" names the voucher with id.');
-        return ok({ voucher: await readVoucher(storage, books, str(a.id)) });
+        return ok(await readVoucher(storage, books, str(a.id)));
       }
       if (report === 'vouchers') {
         return ok(await listVoucherPage(storage, books, {
@@ -279,7 +280,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
       const from = str(a.from);
       if (!from) return toolError('INVALID_PERIOD', 'from (yyyy-mm) is required');
       const to = str(a.to) || from;
-      const scope = await resolveCompanyScope(storage, books, a.company_id);
+      const scope = await resolveBooks(storage, books, a.company_id);
       return ok({ report: report === 'vat' ? await vatPeriodReport(storage, books, from, to, scope) : await pnlReport(storage, books, from, to, scope) });
     } catch (err) {
       return failed(err);

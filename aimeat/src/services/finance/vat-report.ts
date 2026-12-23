@@ -8,11 +8,13 @@
  *   A credit note lowers the sales and a reversal lowers what it reverses (vouchers.ts reportSide).
  * @usage const report = await vatPeriodReport(storage, ownerGhii, '2026-01', '2026-03');
  * @version-history
+ *   2026-12-23 — One company's report is found by its books, so a company with no organism has one too.
  *   2026-12-23 — A correction counts on the side it corrects. A reversed purchase was added to the sales VAT
  *     and a credit note to the purchase VAT: the VAT payable was right, and both sides were too large.
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import type { Storage } from '../../storage/interface.js';
+import type { Books } from '../../models/finance-schemas.js';
 import { FinanceError } from './errors.js';
 import { ensureVatCodesSeeded } from './vat-codes.js';
 import { reportSide } from './vouchers.js';
@@ -51,7 +53,7 @@ function monthEnd(month: string): string {
 }
 
 /** Period summary; from/to are months (yyyy-mm), inclusive. */
-export async function vatPeriodReport(storage: Storage, ownerGhii: string, fromMonth: string, toMonth: string, organismId?: string): Promise<VatPeriodReport> {
+export async function vatPeriodReport(storage: Storage, ownerGhii: string, fromMonth: string, toMonth: string, books?: Books): Promise<VatPeriodReport> {
   if (!MONTH_RE.test(fromMonth) || !MONTH_RE.test(toMonth)) {
     throw new FinanceError('INVALID_PERIOD', 400, 'from and to must be months (yyyy-mm)');
   }
@@ -59,7 +61,7 @@ export async function vatPeriodReport(storage: Storage, ownerGhii: string, fromM
   await ensureVatCodesSeeded(storage);
   const from = `${fromMonth}-01`;
   const to = monthEnd(toMonth);
-  const vouchers = await storage.listVouchers({ ownerGhii, organismId, from, to, limit: 10000 });
+  const vouchers = await storage.listVouchers({ ownerGhii, books, from, to, limit: 10000 });
   const codes = new Map((await storage.listVatCodes()).map((c) => [c.id, c]));
 
   const rows = new Map<string, VatReportRow>();

@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:7b470b5959c9bcc29bbcbd1c"
+      "digest": "sha256:7144e92bf5f982c1b8063f59"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
