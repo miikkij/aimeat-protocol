@@ -119,7 +119,7 @@ describe('the wordmark link', () => {
   // (label-content-name-mismatch), with or without aria-hidden on the parts: 144 pages of the nightly
   // sweep of 2026-12-22. The name belongs on an image inside the link.
   it.each([
-    'public/spa.html', 'public/privacy.html', 'public/privacy.fi.html', 'public/terms.html', 'public/terms.fi.html',
+    'public/spa.html', 'public/privacy.html', 'public/privacy.fi.html', 'public/privacy.es.html', 'public/terms.html', 'public/terms.fi.html', 'public/terms.es.html',
     'public/front-start.html', 'public/front-start.fi.html', 'public/front-start.es.html', 'src/static/sdk-libs/header/index.js',
   ])('takes its name from one image inside it in %s', (file) => {
     const source = readFileSync(resolve(__dirname, '../..', file), 'utf8');

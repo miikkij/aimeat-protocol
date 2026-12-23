@@ -9,6 +9,7 @@
  * @structure EMAIL_RE · OWNER_NAME_RE · passwordRefusalText(i, fallback) · foreignAddressText(i, address, e) · operatorsOnlyNoteHtml(i, passkeyShown) · usageWatchNoteHtml(i, lang)
  * @usage import { EMAIL_RE, OWNER_NAME_RE } from './modal-constants.js';
  * @version-history
+ *   v1.3.1 — 2026-12-23 — The usage watch line's link opens the Spanish privacy notice for a Spanish reader.
  *   v1.3.0 — 2026-12-17 — usageWatchNoteHtml: the line where an account is made while the node runs the
  *     usage watch, with the link to the privacy notice's section 10.1.
  *   v1.2.0 — 2026-11-10 — foreignAddressText: another node's full address gets a sentence that says
@@ -71,7 +72,7 @@ export function foreignAddressText(i, address, e) {
  */
 export function usageWatchNoteHtml(i, lang) {
   if (!USAGE_WATCH) return '';
-  const page = NODE_URL + '/v1/privacy' + (lang === 'fi' ? '/fi' : '') + '#usage-watch';
+  const page = NODE_URL + '/v1/privacy' + (lang === 'fi' || lang === 'es' ? '/' + lang : '') + '#usage-watch';
   return '<p class="aimeat-hint">' + escHtml(i.usageWatchNote || 'This server watches how it is used, to find attacks and harmful use.') + ' '
     + '<a href="' + escHtml(page) + '" target="_blank" rel="noopener">' + escHtml(i.usageWatchLink || 'What it records and why') + '</a></p>';
 }

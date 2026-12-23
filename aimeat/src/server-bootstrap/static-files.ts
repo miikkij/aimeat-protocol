@@ -11,6 +11,8 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   v1.23.2 -- 2026-12-23 -- The Spanish privacy and terms templates answer 301 to /v1/privacy/es and
+ *     /v1/terms/es like their siblings.
  *   v1.23.1 -- 2026-12-23 -- /connect.es.html, the Spanish connect page's template, answers 301 to
  *     /v1/connect/es like its siblings.
  *   v1.23.0 -- 2026-12-11 -- /locales/<lang>.json?part=first|rest (locale-parts.ts): the SPA draws a
@@ -280,8 +282,10 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
       '/wizard.html':               '/v1/setup/wizard',
       '/privacy.html':              '/v1/privacy',
       '/privacy.fi.html':           '/v1/privacy/fi',
+      '/privacy.es.html':           '/v1/privacy/es',
       '/terms.html':                '/v1/terms',
       '/terms.fi.html':             '/v1/terms/fi',
+      '/terms.es.html':             '/v1/terms/es',
       '/connect.html':              '/v1/connect',
       '/connect.fi.html':           '/v1/connect/fi',
       '/connect.es.html':           '/v1/connect/es',

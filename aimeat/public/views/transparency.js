@@ -31,6 +31,7 @@
  *   - Facts({ stmt })            — operator + supervisory authority, straight off the statement
  * @usage routed at /v1/transparency by spa.html + src/routes/portal.ts
  * @version-history
+ *   v1.2.3 — 2026-12-23 — The privacy link opens the policy in the page's language.
  *   v1.2.2 — 2026-12-20 — The code samples take the keyboard focus (tabindex 0), so a keyboard can
  *     scroll a sample wider than the column (WCAG 2.1.1).
  *   v1.2.1 — 2026-12-13 — Headings are nouns and name the server, not a node: Marking of
@@ -47,7 +48,7 @@
 import { h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
-import { t } from '/js/i18n.js';
+import { t, getLocale } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
 import { openAppSandboxed } from '/js/app-sandbox.js';
 
@@ -269,7 +270,7 @@ export default function Transparency({ navigate }) {
       <div class="ld-ctarow">
         <a class="btn-outline" href="/v1/business"
           onClick=${(e) => { e.preventDefault(); navigate('/v1/business'); }}>${tr('transparency.ctaBusiness', 'For your business →')}</a>
-        <a class="btn-outline" href="/v1/privacy">${tr('transparency.ctaPrivacy', 'Privacy →')}</a>
+        <a class="btn-outline" href=${getLocale() === 'en' ? '/v1/privacy' : '/v1/privacy/' + getLocale()}>${tr('transparency.ctaPrivacy', 'Privacy →')}</a>
       </div>
     </div>
   `;

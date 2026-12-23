@@ -16,7 +16,8 @@
  * @structure CONSENT_LANGS · ConsentServices · consentSettingsLabels() · consentTexts(lang, categories, opts)
  * @usage translations[lang] = consentTexts(lang, ['necessary', 'analytics'], { services: { clarity: true, ga4: false } })
  * @version-history
- *   v1.1.1 — 2026-12-23 — One text of the banner is corrected.
+ *   v1.1.1 — 2026-12-23 — One text of the banner is corrected; the note on the policy link says what a
+ *     language without a page gets.
  *   v1.1.0 — 2026-10-11 — The banner always links to a privacy policy: the service's own, in the
  *     reader's language, when the operator set no address (it had no link then).
  *   v1.0.0 — 2026-10-11 — Initial: the banner in en, fi and es, with the analytics services named.
@@ -148,7 +149,7 @@ export function consentTexts(
   // THE BANNER ALWAYS LINKS TO A PRIVACY POLICY. With no address set (or one that is not a web
   // address) it had no link at all, so it asked for consent without saying where the terms are.
   // The link is then the service's own policy in this language: GET /v1/privacy, and
-  // /v1/privacy/<lang> for the others, which answers in English until that language is written and
+  // /v1/privacy/<lang> for the others (a language without a page of its own gets the English one), and
   // tells the operator what to fill in while the policy cannot be shown (routes/portal-policy-not-set.ts).
   const own = `${(opts.base ?? '').replace(/\/+$/, '')}/v1/privacy${lang === 'en' ? '' : `/${lang}`}`;
   const href = opts.policyUrl && /^https?:\/\//i.test(opts.policyUrl) ? opts.policyUrl : own;

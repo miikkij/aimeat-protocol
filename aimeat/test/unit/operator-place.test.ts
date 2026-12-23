@@ -48,11 +48,11 @@ describe('countryName', () => {
 describe('a private person', () => {
   const person = operator('natural_person');
 
-  it('is given with the email only: no postal address line and no country line, on every page in fi and en', () => {
-    for (const [file, locale] of [['privacy.fi.html', 'fi'], ['terms.fi.html', 'fi'], ['privacy.html', 'en'], ['terms.html', 'en']] as const) {
+  it('is given with the email only: no postal address line and no country line, on every page', () => {
+    for (const [file, locale] of [['privacy.fi.html', 'fi'], ['terms.fi.html', 'fi'], ['privacy.es.html', 'es'], ['terms.es.html', 'es'], ['privacy.html', 'en'], ['terms.html', 'en']] as const) {
       const page = render(file, person, locale);
       expect(page, file).not.toContain('Kotikatu');
-      expect(page, file).not.toMatch(/Postiosoite|Postal address|Maa:|Country:/);
+      expect(page, file).not.toMatch(/Postiosoite|Postal address|Dirección postal|Maa:|Country:|País:/);
       expect(page, file).toContain('{{operatorEmail}}</a></p>');
     }
     // The terms name the operator with no "osoitteessa …" / ", located at …" after the type.
@@ -96,7 +96,7 @@ describe('the Finnish pages inflect the country', () => {
 
 describe('the templates', () => {
   it('no longer read {{operatorAddress}}', () => {
-    for (const file of ['privacy.html', 'privacy.fi.html', 'terms.html', 'terms.fi.html']) {
+    for (const file of ['privacy.html', 'privacy.fi.html', 'privacy.es.html', 'terms.html', 'terms.fi.html', 'terms.es.html']) {
       expect(readFileSync(join(__dirname, '../../public', file), 'utf-8'), file).not.toContain('{{operatorAddress}}');
     }
   });

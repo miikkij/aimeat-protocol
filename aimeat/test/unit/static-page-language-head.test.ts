@@ -46,6 +46,8 @@ describe('a language copy of a static page', () => {
         ['/v1/connect/es', /^Conecta AIMEAT/, 'es'],
         ['/v1/privacy/fi', /^Tietosuojaseloste/, 'fi'],
         ['/v1/terms/fi', /^Käyttöehdot/, 'fi'],
+        ['/v1/privacy/es', /^Política de privacidad/, 'es'],
+        ['/v1/terms/es', /^Términos de servicio/, 'es'],
     ])('%s has its own title, description and address', async (path, title, lang) => {
         const res = await fetch(`${url}${path}`, { headers: { Accept: 'text/html' } });
         const html = await res.text();

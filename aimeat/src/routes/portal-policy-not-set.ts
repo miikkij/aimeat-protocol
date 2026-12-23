@@ -17,6 +17,7 @@
  * @structure renderPolicyNotSetPage(missing, locale, page)
  * @usage res.status(503).type('text/html').send(renderPolicyNotSetPage(missing, locale, 'privacy'))
  * @version-history
+ *   v1.0.3 — 2026-12-23 — The Spanish title names the terms as the page itself does.
  *   v1.0.2 — 2026-12-23 — The approved wording of why the page cannot be shown.
  *   v1.0.1 — 2026-12-21 — The content is the page's main region, as on every other page; the nightly
  *     accessibility sweep found none (scripts/a11y-sweep.ts).
@@ -49,7 +50,7 @@ const WORDS: Record<Locale, Words> = {
     env: 'Samat kentät voi antaa myös ympäristömuuttujina. Muuttujan nimi on kentän vieressä.',
   },
   es: {
-    title: { privacy: 'Este servicio aún no tiene política de privacidad', terms: 'Este servicio aún no tiene condiciones de uso' },
+    title: { privacy: 'Este servicio aún no tiene política de privacidad', terms: 'Este servicio aún no tiene términos de servicio' },
     why: 'Quien gestiona este servicio aún no ha indicado quién responde de él, así que esta página no se puede mostrar. No guardes datos personales en el servicio hasta que la página esté publicada.',
     how: '<strong>Si gestionas este servicio:</strong> inicia sesión en las páginas de administración, abre {config} y rellena los campos de abajo en la sección «{group}». La página se muestra en cuanto guardas, sin reiniciar.',
     env: 'Los mismos campos se pueden dar como variables de entorno. El nombre de cada una está junto al campo.',

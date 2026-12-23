@@ -55,7 +55,7 @@ describe('robotsTagFor: HTML pages on the apex', () => {
   it.each([
     '/', '/v1/business', '/v1/how-it-works', '/v1/docs', '/v1/help', '/v1/connect', '/v1/glossary',
     '/v1/changelog', '/v1/how-an-app-builds', '/v1/everything', '/v1/app-store', '/v1/members',
-    '/v1/transparency', '/v1/privacy', '/v1/terms', '/v1/portal', '/v1/privacy/fi', '/v1/connect/fi', '/v1/connect/es',
+    '/v1/transparency', '/v1/privacy', '/v1/terms', '/v1/portal', '/v1/privacy/fi', '/v1/privacy/es', '/v1/terms/es', '/v1/connect/fi', '/v1/connect/es',
   ])('the public page %s stays indexable', (path) => {
     expect(on({ path })).toBeNull();
   });

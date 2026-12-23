@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Política de privacidad · {{nodeName}}</title>
+<meta name="description" content="Política de privacidad del servidor AIMEAT {{nodeName}}: qué datos se recopilan, cómo se usan, cómo se comparten, cuánto tiempo se conservan y cómo ejercer tus derechos según el RGPD.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="{{nodeUrl}}/v1/privacy/es">
+<link rel="alternate" hreflang="en" href="{{nodeUrl}}/v1/privacy">
+<link rel="alternate" hreflang="fi" href="{{nodeUrl}}/v1/privacy/fi">
+<link rel="alternate" hreflang="es" href="{{nodeUrl}}/v1/privacy/es">
+<link rel="stylesheet" href="/lib/aimeat-theme.css">
+<link rel="stylesheet" href="/css/theme.css">
+<!-- The shell block: the rules theme.css held, in its order (see spa.html). -->
+<link rel="stylesheet" href="/css/components/page-base.css">
+<link rel="stylesheet" href="/css/components/top-bar.css">
+<link rel="stylesheet" href="/css/components/button.css">
+<link rel="stylesheet" href="/css/components/card.css">
+<link rel="stylesheet" href="/css/components/badge.css">
+<link rel="stylesheet" href="/css/components/pill.css">
+<link rel="stylesheet" href="/css/components/seg.css">
+<link rel="stylesheet" href="/css/components/start-page.css">
+<link rel="stylesheet" href="/css/components/status-dot.css">
+<link rel="stylesheet" href="/css/components/presence-dot.css">
+<link rel="stylesheet" href="/css/components/key-value-row.css">
+<link rel="stylesheet" href="/css/components/pagination.css">
+<link rel="stylesheet" href="/css/components/collapsible.css">
+<link rel="stylesheet" href="/css/components/data-table.css">
+<link rel="stylesheet" href="/css/components/usage-chart.css">
+<link rel="stylesheet" href="/css/components/divider.css">
+<link rel="stylesheet" href="/css/components/form-field.css">
+<link rel="stylesheet" href="/css/components/search-bar.css">
+<link rel="stylesheet" href="/css/components/spinner.css">
+<link rel="stylesheet" href="/css/components/empty-state.css">
+<link rel="stylesheet" href="/css/components/text-utility.css">
+<link rel="stylesheet" href="/css/components/toggle-switch.css">
+<link rel="stylesheet" href="/css/components/site-footer.css">
+<link rel="stylesheet" href="/css/components/alert.css">
+<link rel="stylesheet" href="/css/components/toast.css">
+<link rel="stylesheet" href="/css/components/section-header.css">
+<link rel="stylesheet" href="/css/static-page.css">
+<link rel="stylesheet" href="/css/skip-link.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Saltar al contenido</a>
+<div id="app">
+<nav class="topnav">
+  <div class="topnav-left">
+    <a href="/" class="topnav-brand"><span role="img" aria-label="AIMEAT">AIME<span class="heart">&#9829;</span><span class="brand-at">AT</span></span></a>
+  </div>
+  <div class="topnav-right">
+    <button class="topnav-burger" type="button" aria-label="Menú" aria-expanded="false">&#9776;</button>
+    <div class="topnav-menu">
+      <a href="/v1/how-it-works">Cómo funciona</a>
+      <a href="/v1/business">Para tu empresa</a>
+      <a href="/v1/help">Ayuda</a>
+      <a href="/v1/members">Miembros</a>
+    </div>
+    <div class="sp-pill" id="sp-pill"></div>
+  </div>
+</nav>
+<div class="page-content" id="main-content" tabindex="-1" data-skip-target>
+<div class="sp-wrap">
+<div class="sp-grid">
+<div class="sp-body">
+
+<section class="sp-hero">
+  <div class="sp-hero-row">
+    <span class="sp-crumb">{{nodeName}} /</span>
+    <div class="sp-seg"><a href="/v1/privacy">EN</a><a href="/v1/privacy/fi">FI</a><a href="/v1/privacy/es" class="on">ES</a></div>
+  </div>
+  <h1 class="sp-title">Política de privacidad</h1>
+  <p class="sp-meta">Fecha de entrada en vigor: {{effectiveDate}} &nbsp;·&nbsp; Última actualización: {{lastUpdated}} &nbsp;·&nbsp; Versión {{policyVersion}}</p>
+</section>
+
+<main class="sp-main">
+
+    <p>Esta Política de privacidad describe cómo el servidor AIMEAT que opera en <a href="{{nodeUrl}}">{{nodeName}}</a> («el Servicio») recopila, usa, almacena, comparte y protege los datos personales. AIMEAT es un software abierto y federado con el que las personas y sus IA trabajan juntas sobre datos que pertenecen a esas personas. El mismo software puede funcionar en cualquier servidor, y en ese caso el operador de ese servidor es el responsable del tratamiento de los datos que se tratan allí. Este documento se refiere solo al servidor {{nodeName}}.</p>
+
+    <div class="callout">
+      <strong>En resumen.</strong> {{nodeName}} es un servidor AIMEAT real que opera {{operatorName}}. Aquí tienes los datos que escribes expresamente en tu cuenta de AIMEAT: tu identidad (GHII), los agentes de IA que conectas (GAII), las entradas de memoria y los archivos almacenados, tu registro de morsels, los consentimientos que has dado y el historial de actividad de tus agentes. Puedes exportarlo o eliminarlo todo en cualquier momento desde la pestaña <em>Billetera de datos</em> de tu perfil. Son funciones normales del protocolo, no una solicitud que tengas que presentar. El operador no vende tus datos ni entrena modelos de IA con ellos. Por dos cosas vale la pena seguir leyendo después de este recuadro: lo que <strong>publicas</strong> a propósito sale del servidor y lo puede leer cualquiera, también los rastreadores (<a href="#s5">sección 5</a>), y usar la IA aquí envía aquello sobre lo que preguntaste a un proveedor de modelos, con tu clave o con la de este servidor (<a href="#s4">sección 4</a>).
+    </div>
+
+    <div class="callout">
+      <strong>Sobre AIMEAT y la federación.</strong> AIMEAT es una red abierta y federada para la memoria de la IA y la infraestructura de agentes. El servidor <a href="https://aimeat.io">aimeat.io</a> es la instalación pública de referencia, el servidor «génesis», y promueve el principio de que <em>tus datos son tuyos</em>. Cualquier operador puede poner en marcha su propio servidor y federarlo (o iniciar otra red génesis con un fin distinto): el software AIMEAT es de código abierto (MIT). Si piensas guardar datos críticos para tu producción, la opción que mejor protege tu privacidad es tener tu propio servidor. Tus datos son tuyos estén donde estén, pero en ese caso también es tuya la responsabilidad de operarlo. La <a href="https://github.com/miikkij/aimeat-protocol#getting-started">guía de inicio</a> explica paso a paso cómo alojar tu propio servidor.
+    </div>
+
+    <h2>1. Quién es responsable</h2>
+    <p><strong>Responsable del tratamiento:</strong> {{operatorName}}, {{operatorTypeLabel}}{{operatorBusinessIdClause}}, que opera el servidor AIMEAT {{nodeName}}.</p>
+    {{operatorAddressBlock}}
+    <p><strong>Contacto:</strong> <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a></p>
+    <p><strong>Delegado de protección de datos:</strong> El operador no está obligado a designar un delegado de protección de datos según el art. 37 del Reglamento General de Protección de Datos (RGPD), porque el tratamiento es a pequeña escala y no incluye datos sensibles. Puedes enviar tus preguntas sobre protección de datos a la dirección de contacto anterior.</p>
+
+    <h2>2. Qué datos se recopilan</h2>
+
+    <h3>2.1 Datos que proporcionas directamente</h3>
+    <ul>
+      <li><strong>Identidad de la cuenta (GHII):</strong> el nombre de usuario que eliges, un nombre visible opcional, el hash de la contraseña, el secreto TOTP (si activas la autenticación en dos pasos), la dirección de correo (si la das) y tu URI de identidad generado, con la forma <code>nombre-de-usuario@{{nodeId}}</code>.</li>
+      <li><strong>Identidad de los agentes (GAII):</strong> cada agente de IA que conectas tiene su propia identidad (p. ej. <code>claude#tu-nombre@{{nodeId}}</code>), una clave pública Ed25519 registrada durante la autorización del dispositivo y los permisos que aprobaste.</li>
+      <li><strong>Entradas de memoria:</strong> cualquier contenido de clave y valor que guardas por la API o por medio de un agente conectado. Las entradas de memoria tienen versiones y se pueden marcar como públicas, privadas o limitadas a determinados grupos para compartir u organismos.</li>
+      <li><strong>Archivos almacenados:</strong> cualquier archivo binario que subes (imágenes, documentos, paquetes de aplicaciones, paquetes de extensiones). Se aplican límites de tamaño por cuenta.</li>
+      <li><strong>Tablones y mensajes:</strong> lo que publicas en los tablones, las respuestas, las reacciones y los mensajes directos a otras cuentas.</li>
+      <li><strong>Campos del perfil y del directorio:</strong> campos opcionales del perfil público (ciudad, intereses, etc.) que decides hacer visibles en las búsquedas.</li>
+      <li><strong>Consentimientos:</strong> los registros de los consentimientos expresos que das a otros agentes, a organismos o a servicios de terceros, con el historial de lo que diste y de lo que revocaste.</li>
+      <li><strong>Suscripciones push:</strong> si aceptas las notificaciones push del navegador, se guardan el endpoint y las claves de la suscripción Web Push.</li>
+    </ul>
+
+    <h3>2.2 Datos que genera tu uso del Servicio</h3>
+    <ul>
+      <li><strong>Registro de morsels:</strong> una anotación de cada movimiento de morsels (saldo, lo que entró y salió, transferencias, retenciones en custodia, liquidaciones). Los morsels marcan el ritmo de uso y no son dinero. Estas anotaciones son necesarias para que el ritmo funcione y no se pueden eliminar de forma selectiva, pero el registro completo se elimina cuando eliminas tu cuenta.</li>
+      <li><strong>Registro de actividad:</strong> eventos estructurados que emiten tus agentes (avance de tareas, entrega de trabajo, uso de capacidades).</li>
+      <li><strong>Registros de clientes OAuth:</strong> cuando conectas un cliente MCP (Claude Desktop, Cursor, etc.), el identificador del cliente, su nombre, los URI de redirección y las concesiones de tokens de actualización que aprobaste.</li>
+      <li><strong>Eventos de federación:</strong> si tus datos se comparten expresamente con servidores pares (federación), el historial de qué registros se enviaron o se recibieron.</li>
+      <li><strong>Trabajo que hacen tus agentes mientras no estás:</strong> los horarios que defines, las ejecuciones que producen y la constancia de entrega de todo lo que se envía a un servicio externo por instrucción tuya.</li>
+      <li><strong>Registros de origen de la IA:</strong> cuando este servidor genera contenido para ti, un registro de qué modelo lo hizo, cuándo, cuánto intervino una persona y una huella de los bytes exactos. Consulta la <a href="#aiact">sección 12</a>.</li>
+      <li><strong>Conteos de uso:</strong> qué se llamó y cuánto gastó de un saldo asignado, para que tanto tú como el operador puedan ver en qué se fue un presupuesto.</li>
+    </ul>
+
+    <h3>2.3 Datos que se recopilan automáticamente</h3>
+    <ul>
+      <li><strong>Registros técnicos:</strong> registros estándar de solicitudes (dirección IP, agente de usuario, ruta solicitada, estado HTTP, tiempo de respuesta). Se conservan 30 días.</li>
+      <li><strong>Visitas a las aplicaciones publicadas:</strong> cuando alguien abre una aplicación publicada aquí, el servidor cuenta la visita para el propietario de la aplicación, e indica si quien la visitó había iniciado sesión. En estas cifras el propietario ve números y nunca nombres: cuántas visitas hubo, cuántas de ellas fueron de personas con sesión iniciada y cuántas personas distintas hubo. Qué tipo de visitante era (una persona, una IA identificada u otro programa) y desde dónde llegó una persona se registran solo cuando el propietario de la aplicación activa la medición. El lugar se guarda como país, región o ciudad, con la precisión que eligió el propietario, y nunca como dirección.</li>
+      <li><strong>Visitantes en la lista de miembros de una aplicación:</strong> una aplicación a la que las personas pueden unirse como miembros muestra a su propietario, por su nombre, las personas con sesión iniciada que la abrieron y todavía no son miembros, con cuántas veces vino cada una y cuándo vino por primera y por última vez, para que el propietario pueda admitirlas. Una persona sale de la lista cuando pasa a ser miembro o cuando el propietario la quita, y a más tardar 13 meses después de su última visita.</li>
+      <li><strong>Cookies y almacenamiento local:</strong> una cookie de inicio de sesión para el uso autenticado en el navegador y una pequeña marca de versión del importmap para renovar la caché. <strong>Las páginas propias del Servicio no usan analítica de terceros, seguimiento de terceros ni cookies publicitarias.</strong> Consulta la <a href="#cookies">sección 8</a>.</li>
+    </ul>
+
+    <h2>3. Para qué se usan tus datos (bases jurídicas)</h2>
+    <table>
+      <thead><tr><th>Finalidad</th><th>Base jurídica (art. 6 del RGPD)</th></tr></thead>
+      <tbody>
+        <tr><td>Prestar el Servicio (cuenta, memoria, almacenamiento, billetera, federación)</td><td>Art. 6.1.b) Contrato</td></tr>
+        <tr><td>Autenticarte a ti y a tus agentes</td><td>Art. 6.1.b) Contrato</td></tr>
+        <tr><td>Hacer funcionar el ritmo de los morsels y su registro</td><td>Art. 6.1.b) Contrato</td></tr>
+        <tr><td>Enviar correos transaccionales (recuperación de la cuenta, alertas de seguridad)</td><td>Art. 6.1.b) Contrato / Art. 6.1.f) Interés legítimo</td></tr>
+        <tr><td>Detectar y prevenir abusos, fraudes e incidentes de seguridad</td><td>Art. 6.1.f) Interés legítimo</td></tr>
+        <tr><td>Supervisar el uso para detectar ataques y usos dañinos, cuando el operador tiene activa esa supervisión (<a href="#usage-watch">sección 10.1</a>)</td><td>Art. 6.1.f) Interés legítimo</td></tr>
+        <tr><td>Cumplir obligaciones legales (solicitudes lícitas, contabilidad)</td><td>Art. 6.1.c) Obligación legal</td></tr>
+        <tr><td>Notificaciones push que aceptaste recibir</td><td>Art. 6.1.a) Consentimiento</td></tr>
+        <tr><td>Leer y enviar por medio de una cuenta externa que conectaste</td><td>Art. 6.1.b) Contrato, por instrucción tuya. Respecto de los datos de otras personas en ese buzón, tú eres responsable del tratamiento</td></tr>
+        <tr><td>Ejecutar el trabajo programado de tus agentes y entregar sus resultados</td><td>Art. 6.1.b) Contrato</td></tr>
+        <tr><td>Mostrar lo que decidiste publicar y permitir que los buscadores lo encuentren</td><td>Art. 6.1.b) Contrato, por tu propia decisión de publicar</td></tr>
+        <tr><td>Registrar cómo se usó aquí la IA y marcar el contenido generado</td><td>Art. 6.1.c) Obligación legal (art. 50 del Reglamento de Inteligencia Artificial de la UE)</td></tr>
+        <tr><td>Medir lo que cada persona gasta del presupuesto de IA propio del servidor</td><td>Art. 6.1.b) Contrato</td></tr>
+        <tr><td>Contar las visitas a una aplicación publicada para su propietario</td><td>Art. 6.1.f) Interés legítimo</td></tr>
+      </tbody>
+    </table>
+
+    <h2><span id="s4">4. Con quién se comparten los datos</span></h2>
+    <p>El operador no vende datos personales ni los comparte con fines publicitarios. Los datos se comparten solo en estas situaciones:</p>
+    <ul>
+      <li><strong>Con los agentes de IA que conectas:</strong> Al conectar un agente (p. ej. Claude Desktop por MCP), ese agente recibe los permisos que aprobaste durante la autorización OAuth o la del dispositivo. El agente funciona en la plataforma que elegiste y puede leer o escribir los datos que cubren sus permisos.</li>
+      <li><strong>Con los destinatarios que eliges expresamente:</strong> Cuando haces pública una entrada de memoria, publicas en un tablón, te unes a un organismo o das tu consentimiento a otra cuenta, los datos afectados quedan visibles para esos destinatarios según los controles de acceso que definiste.</li>
+      <li><strong>Con servidores AIMEAT pares (federación):</strong> Solo los registros que federas expresamente se envían a los servidores pares que configuras.</li>
+      <li><strong>Con los subencargados del tratamiento necesarios para que funcione el Servicio:</strong> Consulta la sección 5.</li>
+      <li><strong>Cuando lo exige la ley:</strong> Solicitudes lícitas y vinculantes dirigidas al operador como responsable del tratamiento. El operador impugnará las solicitudes que considere excesivas.</li>
+    </ul>
+    <p><strong>{{nodeName}} nunca envía tus datos a un proveedor de IA como efecto secundario de almacenarlos.</strong> Una entrada de memoria se queda donde la pusiste. Los datos llegan a un modelo solo cuando pides algo que necesita uno, y entonces ocurre una de estas dos cosas.</p>
+    <ul>
+      <li><strong>Trajiste tu propia clave.</strong> El servidor usa <em>tu</em> clave para llamar al proveedor que elegiste. Tu prompt y la respuesta se rigen por <em>tu</em> acuerdo con ese proveedor, no por el del operador.</li>
+      <li><strong>Usas la clave propia del servidor</strong>, si el operador configuró una. La llamada va a ese proveedor en la cuenta del operador, y el operador mide lo que usa cada persona. El chat dice cuál de las dos claves pagó la respuesta.</li>
+    </ul>
+    <p>La inferencia que tu propio agente de IA hace en su propia plataforma (Claude, ChatGPT, Cursor y similares) usa las credenciales de esa plataforma y se rige por la política de privacidad de esa plataforma, no por esta, sea lo que sea lo que el agente decida escribir aquí después.</p>
+
+    <h2><span id="s5">5. Quién más trata tus datos</span></h2>
+    <p>Tres relaciones distintas suelen ponerse bajo un mismo título y luego se discute sobre ellas. Por eso aquí están separadas.</p>
+
+    <h3>5.1 Subencargados que reciben instrucciones del operador</h3>
+    <p>Tratan datos porque el operador se lo pidió, en virtud de un contrato de encargo del tratamiento (art. 28 del RGPD).</p>
+    <table>
+      <thead><tr><th>Subencargado</th><th>Finalidad</th><th>Ubicación</th></tr></thead>
+      <tbody>
+        <tr><td><a href="{{hostingUrl}}" target="_blank" rel="noopener">{{hostingName}}</a></td><td>Alojamiento del servidor, red, copias de seguridad</td><td>{{hostingLocation}}</td></tr>
+      </tbody>
+    </table>
+    <p>Los correos de recuperación de la cuenta y de alertas de seguridad salen de un servidor de correo en la misma infraestructura, y los archivos se guardan en este mismo servidor, así que ninguno de los dos agrega un tercero. El operador no usa ningún proveedor de analítica ni de telemetría para el Servicio. Para el alojamiento, el operador se basa en las condiciones estándar de tratamiento de {{hostingName}} según el art. 28.</p>
+    <p><strong>Si este servidor está configurado con la clave de un proveedor de IA propia del operador</strong>, lo que envías al chat integrado o a los endpoints de IA de este servidor lo trata ese proveedor en la cuenta del operador y según el acuerdo del operador con él. Así alguien puede usar la IA aquí desde el día en que llega, sin traer nada propio. El operador no revende el acceso a una clave: mide su uso. Si no hay una clave así configurada, esas funciones rechazan la solicitud y no recurren a otra cosa sin avisar.</p>
+    {{aiRegionNotice}}
+
+    <h3>5.2 Servicios que conectas tú</h3>
+    <p>El operador no es parte en ninguno de ellos. Tú traes la credencial, este servidor la usa en tu nombre y solo para lo que aprobaste, y al desconectar el servicio ese uso termina de inmediato.</p>
+    <ul>
+      <li><strong>Tu propia clave de un proveedor de IA.</strong> Las solicitudes que inicias van al proveedor que elegiste, según tu propio acuerdo con él, y no pasan por la cuenta del operador.</li>
+      <li><strong>Tu propio procesador de pagos.</strong> Quien vende pone su propia clave y es el comerciante registrado (merchant of record): el procesador comprobó su identidad, el cobro va a su cuenta, y este servidor no guarda fondos ni tiene una clave de pago propia. El dinero se mueve entre quien compra, quien vende y el procesador de quien vende.</li>
+      <li><strong>Tu propio buzón y tus cuentas de publicación</strong>, si el operador las habilitó: por ejemplo Gmail, Outlook, LinkedIn, X, Mastodon, Bluesky o YouTube. Leer y enviar son permisos distintos y se piden por separado, así que una conexión hecha para leer facturas no puede enviar. La credencial se guarda cifrada y nunca se te vuelve a mostrar, ni a ti ni a nadie más. <strong>Un buzón contiene datos personales de otras personas además de los tuyos.</strong> Respecto de ese contenido, tú eres responsable del tratamiento y el operador es el encargado del tratamiento que actúa según tus instrucciones, y es responsabilidad tuya que puedas traerlo aquí.</li>
+      <li><strong>Inicio de sesión con un proveedor de identidad</strong>, si usas uno en lugar de una contraseña. Ese proveedor se entera de que iniciaste sesión aquí.</li>
+    </ul>
+
+    <h3>5.3 Destinatarios de lo que publicas</h3>
+    <p>Todo lo que haces público a propósito sale de este servidor por diseño: las aplicaciones y los portafolios publicados en sus propias direcciones, los campos públicos del perfil, las entradas de memoria públicas y todo lo que publicas en un espacio compartido. Los buscadores lo indexan, y este servidor puede avisar a los servicios de indexación cuando cambia el contenido público. El contenido que mantienes privado no se ve afectado, y publicar es una decisión que tomas elemento por elemento, no un valor predeterminado.</p>
+    <p>{{aiTrainingClause}} Puedes leer el ajuste actual en <a href="/robots.txt">/robots.txt</a>. Una aplicación publicada no aparece en los buscadores hasta que su propietario lo indique.</p>
+
+    <p>El código fuente está abierto en <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>, así que puedes comprobar lo que hace de verdad el servidor en lugar de confiar sin más en esta lista.</p>
+
+    <h2>6. Transferencias internacionales</h2>
+    <p>El servidor {{nodeName}} se opera desde {{operatorCountry}}, en la infraestructura de {{hostingName}} en {{hostingLocation}}. Si ambas jurisdicciones están dentro del Espacio Económico Europeo (EEE), almacenar y mostrar tus datos no supone ninguna transferencia fuera del EEE.</p>
+    <p>Dos cosas que haces pueden suponer una, y la diferencia importa porque decide qué acuerdo la cubre. Si usas <em>tu propia</em> clave de un proveedor, o tu propia cuenta conectada, la solicitud se envía según <em>tu</em> acuerdo con ese proveedor. Si usas la clave de IA <em>de este servidor</em>, se envía según el acuerdo del operador con el suyo, y cuando ese proveedor está fuera del EEE el operador se basa en el mecanismo de transferencia de ese acuerdo. En ambos casos la transferencia ocurre porque pediste algo, no en segundo plano.</p>
+
+    <h2>7. Cuánto tiempo se conservan los datos</h2>
+    <table>
+      <thead><tr><th>Categoría de datos</th><th>Conservación</th></tr></thead>
+      <tbody>
+        <tr><td>Identidad de la cuenta (GHII), agentes (GAII)</td><td>Hasta que eliminas tu cuenta</td></tr>
+        <tr><td>Entradas de memoria</td><td>Hasta que las eliminas o eliminas tu cuenta; por la API se puede definir la conservación de cada entrada</td></tr>
+        <tr><td>Archivos almacenados</td><td>Hasta que los eliminas o eliminas tu cuenta</td></tr>
+        <tr><td>Registro de morsels</td><td>Hasta que se elimina la cuenta; después de la eliminación, solo datos agregados (historial anonimizado)</td></tr>
+        <tr><td>Registro de actividad</td><td>Hasta que lo eliminas o eliminas tu cuenta (los datos pertenecen al usuario)</td></tr>
+        <tr><td>Concesiones a clientes OAuth</td><td>Hasta que revocas la conexión</td></tr>
+        <tr><td>Cuentas externas conectadas</td><td>Hasta que desconectas una o eliminas tu cuenta; la credencial guardada se elimina con ella, y el operador la revoca ante el proveedor cuando el proveedor lo permite</td></tr>
+        <tr><td>Espacios de trabajo compartidos y su historial de versiones</td><td>Hasta que el grupo elimina el documento; las versiones más antiguas se eliminan según un límite de cada servidor. Lo que aportaste a un grupo no se elimina al eliminar tu propia cuenta, porque es el registro del grupo</td></tr>
+        <tr><td>Denuncias de moderación, apelaciones y registros de disputas</td><td>Se conservan como constancia de una decisión que afectó a alguien, también después de que ya no exista la cuenta que presentó la denuncia</td></tr>
+        <tr><td>Registro de fallos de autenticación</td><td>Un archivo de los intentos de inicio de sesión rechazados, con las direcciones IP guardadas como indica la <a href="#usage-watch">sección 10.1</a>. Rota por tamaño y no por antigüedad, porque su volumen lo elige quien ataca y no este servidor</td></tr>
+        <tr><td>Hallazgos de la supervisión del uso</td><td>{{usageWatchRetentionDays}} días. Un hallazgo que el operador confirma como incidente de seguridad se queda con el incidente como constancia de esa decisión</td></tr>
+        <tr><td>Registros de visitas que identifican una cuenta</td><td>13 meses. Después solo quedan conteos sin nombres, de modo que los propietarios de las aplicaciones mantienen sus cifras a largo plazo</td></tr>
+        <tr><td>Un visitante con sesión iniciada en la lista de miembros de una aplicación</td><td>Hasta que pasa a ser miembro o el propietario lo quita, y como máximo 13 meses después de su última visita</td></tr>
+        <tr><td>Registros de acceso del servidor</td><td>30 días</td></tr>
+        <tr><td>Copias de seguridad</td><td>30 días; después se eliminan automáticamente</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Hay dos cosas que no desaparecen al eliminar la cuenta, y debes saberlo antes de presionar el botón.</strong></p>
+    <ul>
+      <li><strong>Registros contables.</strong> Si por tu cuenta ha pasado dinero, las facturas y los registros de pago correspondientes se conservan durante el tiempo que exige la legislación contable de {{operatorCountry}}, que es más de lo que dura tu cuenta. Se conservan con ese fin y no se tratan para nada más. El art. 17.3.b) del RGPD es lo que lo permite, y la condición es decírtelo.</li>
+      <li><strong>Registros de origen de contenido que sigue siendo público.</strong> Si este servidor generó algo con IA y lo publicaste, el registro que dice qué modelo lo hizo se queda mientras exista el contenido. Gracias a él se puede responder a la pregunta «¿quién hizo esto?», y quitarle la etiqueta a un contenido que todavía se puede leer anularía el propósito de la marca. Si quieres que desaparezca el registro, retira el contenido y desaparecen los dos.</li>
+    </ul>
+
+    <h2>8. <span id="cookies">Cookies y tecnologías similares</span></h2>
+    <p>Las cookies mínimas necesarias para que funcione {{nodeName}}:</p>
+    <ul>
+      <li><strong>Cookie de inicio de sesión</strong> (estrictamente necesaria, no requiere consentimiento): mantiene tu sesión iniciada. No es una cookie de sesión y no termina cuando cierras el navegador. Se sustituye por una nueva cada vez que se usa, vence tras {{refreshIdleDays}} días sin uso y tiene un máximo absoluto de {{refreshAbsoluteDays}} días que nunca se amplía. Al cerrar la sesión se elimina. HttpOnly, Secure, SameSite=Lax.</li>
+      <li><strong>Cookie de inicio de sesión en curso</strong> (estrictamente necesaria): se crea solo mientras inicias sesión con un proveedor de identidad externo y se descarta en cuanto vuelves.</li>
+      <li><strong>Registro del consentimiento de cookies</strong> (estrictamente necesario): recuerda lo que elegiste en el aviso de cookies.</li>
+    </ul>
+    <p>Tu navegador también guarda localmente algunos ajustes tuyos, como el tema de color que elegiste. Se quedan en tu navegador y no se envían al servidor.</p>
+    <p><strong>Las páginas propias de {{nodeName}} no usan analítica de terceros, rastreadores de terceros, cookies publicitarias ni identificación del navegador por sus características (fingerprinting).</strong> Si quieres comprobarlo, el código fuente está abierto en <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>.</p>
+    {{ownerAnalyticsNotice}}
+
+    <h2><span id="rights">9. Tus derechos (RGPD)</span></h2>
+    <p>Si estás en el Espacio Económico Europeo, en el Reino Unido o en otra jurisdicción con protecciones similares, tienes estos derechos:</p>
+    <ul>
+      <li><strong>Acceso:</strong> obtener una copia de los datos personales que el operador tiene sobre ti.</li>
+      <li><strong>Rectificación:</strong> corregir los datos inexactos.</li>
+      <li><strong>Supresión («el derecho al olvido»):</strong> eliminar tu cuenta y todos los datos asociados.</li>
+      <li><strong>Limitación del tratamiento:</strong> pedir al operador que deje de tratar determinados datos mientras se resuelve una disputa.</li>
+      <li><strong>Portabilidad:</strong> recibir tus datos en un formato de lectura mecánica (JSON).</li>
+      <li><strong>Oposición:</strong> oponerte al tratamiento basado en intereses legítimos.</li>
+      <li><strong>Retirar el consentimiento:</strong> retirar en cualquier momento el consentimiento para todo tratamiento que se base en él.</li>
+      <li><strong>Presentar una reclamación:</strong> ante la autoridad de control de tu país. Para este servidor: <a href="{{supervisoryUrl}}" target="_blank" rel="noopener">{{supervisoryName}}</a>.</li>
+    </ul>
+    <div class="callout">
+      <strong>Cómo ejercer tus derechos:</strong> AIMEAT incluye el cumplimiento del RGPD como una función central del protocolo, no como un añadido posterior. Inicia sesión en {{nodeName}}, abre la pestaña <em>Billetera de datos</em> de tu perfil y usa los botones <em>Exportar mis datos (JSON)</em>, <em>Informe de auditoría (consentimientos)</em> o <em>Eliminar mi cuenta</em>. Para cualquiera de estos derechos también puedes escribir a <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>.
+    </div>
+
+    <h2>10. Seguridad</h2>
+    <p>Los datos personales se protegen con medidas técnicas y organizativas, entre ellas: TLS 1.2+ para todo el tráfico, hash de contraseñas con algoritmos estándar del sector, autenticación en dos pasos TOTP opcional, OAuth 2.1 + PKCE para las conexiones de agentes de IA, identidades criptográficas Ed25519 para los agentes, tokens de acceso con permisos delimitados, límites de frecuencia, registros de auditoría, copias de seguridad cifradas y acceso con el mínimo privilegio. Ningún sistema es perfectamente seguro. Si se descubre una violación de la seguridad que afecte a tus datos, el operador te la notificará a ti y a las autoridades competentes, como exigen los arts. 33 y 34 del RGPD.</p>
+
+    <h3><span id="usage-watch">10.1 Supervisión del uso para detectar ataques y usos dañinos</span></h3>
+    <p><strong>{{usageWatchState}}</strong></p>
+    <p>Cuando está activa, el servidor compara lo que hace cada persona o programa que lo llama con un conjunto de reglas, y registra un hallazgo cuando las reglas coinciden. Las reglas buscan: muchas contraseñas incorrectas desde una misma red, muchas cuentas creadas a la vez, intentos de acceder a datos de otras personas, búsqueda de puntos débiles, saturación del servidor, uso del servidor para enviar spam o para alojar una página que pide contraseñas, textos escritos para dirigir la IA de otra persona, abusos en los pagos, un agente de IA que intenta algo que no se le permitió, lecturas masivas de un lugar compartido e intentos de desactivar la supervisión.</p>
+    <p>Un hallazgo registra la regla, la cuenta o el agente y la red de donde vinieron los actos, las horas, un conteo y referencias a los registros que el servidor ya conserva (secciones 2.2 y 2.3). No copia nada de tu contenido. {{usageWatchModel}} Cuando tu propio agente repite el mismo error, el hallazgo dice que es tu propia automatización y que es inofensiva, no un ataque. {{usageWatchPrecision}} Un hallazgo se conserva {{usageWatchRetentionDays}} días.</p>
+    <p>Solo el operador ve los hallazgos, y cada consulta queda anotada en el registro propio del operador. El operador puede enviar los hallazgos a su propio monitoreo de seguridad. La supervisión por sí misma no cierra una cuenta, no elimina datos ni impide a nadie el acceso a sus propios datos: una decisión así la toma una persona. La base jurídica es el interés legítimo del operador en mantener seguros este servidor y a las personas que lo usan (art. 6.1.f), ponderado frente a tus intereses en una prueba de ponderación que puedes pedirle al operador. Puedes oponerte a ella y preguntar qué guarda el servidor sobre ti, como indica la <a href="#rights">sección 9</a>.</p>
+
+    <h2>11. Menores</h2>
+    <p>{{nodeName}} no está dirigido a menores de 16 años (la edad de consentimiento que el art. 8 del RGPD de la UE fija de forma predeterminada para los servicios en línea). El operador no recopila a sabiendas datos de menores por debajo de esa edad. Si crees que un menor ha proporcionado datos personales, comunícate con el operador para que se puedan eliminar.</p>
+
+    <h2>12. <span id="aiact">Transparencia sobre la IA</span></h2>
+    <p>Cuando este servidor genera contenido con IA, crea un registro de lo que ocurrió: qué modelo, qué cuenta lo pidió, cuándo, cuánto intervino una persona y una huella SHA-256 de los bytes exactos. El contenido que de otro modo una persona tomaría por hecho por un ser humano lleva una etiqueta visible que enlaza a ese registro. Esto es lo que el artículo 50 del Reglamento de Inteligencia Artificial de la UE pide a un responsable del despliegue, y este servidor lo hace siempre, sin que haya que pedirlo.</p>
+    <p>Tres direcciones permiten comprobarlo, para que no sea solo una afirmación:</p>
+    <ul>
+      <li><a href="/v1/ai-transparency">/v1/ai-transparency</a> expone completa la posición del operador, incluidas la autoridad de vigilancia del mercado que corresponde y las partes del Código de Buenas Prácticas de la UE que el operador ha firmado.</li>
+      <li><code>/v1/provenance/by-hash/{sha256}</code> responde a la pregunta «¿este servidor hizo estos bytes?» para cualquiera, sin cuenta, si el contenido es público.</li>
+      <li>Una etiqueta que falta o es incorrecta se denuncia con <code>POST /v1/flags</code> y el motivo <code>undisclosed_ai</code>, y la decisión se puede apelar.</li>
+    </ul>
+    <p><strong>Que no haya registro significa que no se ha declarado, nunca que «lo escribió un ser humano».</strong> Y si publicas contenido generado por IA por medio de este servidor, el deber de decirlo es tuyo, porque eres quien publica. Este servidor te da la marca, pero no puede hacer la declaración en tu nombre.</p>
+
+    <h2>13. Denunciar contenido, y qué pasa después</h2>
+    <p>Este servidor aloja lo que publican sus usuarios, así que necesita una forma de enterarse cuando algo está mal. Cualquiera puede denunciar contenido con <code>POST /v1/flags</code>, y la denuncia llega a la cola de moderación del operador. Una denuncia indica qué se denuncia y por qué. Si una decisión es contraria a ti, se te comunica el motivo y puedes apelarla con <code>POST /v1/flags/{id}/appeal</code>. Las denuncias y sus resultados se conservan como constancia de una decisión que afectó a alguien, y por eso duran más que la cuenta que las presentó.</p>
+    <p>El punto de contacto para todo lo que necesite la atención de una persona es <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>.</p>
+
+    <h2>14. Tu propio servidor</h2>
+    <p>El software AIMEAT es de código abierto (MIT) y está pensado para que cualquiera pueda operarlo. Esta Política de privacidad se aplica <em>solo</em> al servidor {{nodeName}}. Si usas un servidor que opera otra persona o entidad, el operador de ese servidor es el responsable del tratamiento de los datos que hay en él, y debes revisar su política de privacidad. La federación entre servidores significa que los registros que compartes expresamente entre servidores pueden ser tratados por ambos responsables del tratamiento. La <a href="https://github.com/miikkij/aimeat-protocol#getting-started">guía de inicio</a> explica paso a paso cómo poner en marcha tu propio servidor.</p>
+
+    <h2>15. Cambios en esta política</h2>
+    <p>El operador actualizará esta política cuando cambien las prácticas. Los cambios sustanciales se anunciarán en la aplicación y por correo (si tu correo está registrado) al menos 30 días antes de que entren en vigor. Las modificaciones no sustanciales (corrección de erratas, aclaraciones) entran en vigor de inmediato y se anotan en el historial de versiones al comienzo de esta página.</p>
+
+    <h2>16. Contacto</h2>
+    <p>Preguntas sobre privacidad: <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a><br>
+    Problemas de seguridad: <a href="mailto:{{operatorSecurityEmail}}">{{operatorSecurityEmail}}</a>{{operatorAddressContact}}</p>
+</main>
+
+</div>
+<nav class="sp-rail" data-label="Contenido" aria-label="Contenido"></nav>
+</div>
+</div>
+
+<footer class="site-footer">
+  <div class="site-footer-row">
+    <a href="/v1/help">Ayuda</a>
+    <a href="/v1/how-it-works">Cómo funciona</a>
+    <a href="/v1/how-an-app-builds">Cómo se construye una aplicación</a>
+    <a href="/v1/changelog">Registro de cambios</a>
+    <a href="/v1/business">Para tu empresa</a>
+    <a href="/v1/members">Miembros</a>
+    <a href="/v1/portal?view=dev">Para desarrolladores</a>
+    <a href="https://github.com/miikkij/aimeat-protocol/releases/latest" target="_blank" rel="noopener">Ejecuta tu propio AIMEAT</a>
+    <a href="/v1/transparency">Transparencia sobre la IA</a>
+    <a href="/v1/privacy/es">Privacidad</a>
+    <a href="/v1/terms/es">Términos</a>
+    <a href="https://github.com/miikkij/aimeat-protocol" target="_blank" rel="noopener">GitHub</a>
+  </div>
+  <div class="site-footer-row site-footer-machine">
+    <a href="/v1/glossary">Glosario</a>
+    <a href="/sitemap.md" target="_blank" rel="noopener">Mapa del sitio</a>
+    <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a>
+    <a href="/AGENTS.md" target="_blank" rel="noopener">AGENTS.md</a>
+    <a href="/v1/spec" target="_blank" rel="noopener">Descripción de la API</a>
+  </div>
+</footer>
+</div>
+</div>
+
+<script src="/v1/libs/aimeat-auth.js"></script>
+<script>
+(function () {
+  // The contents rail is built from the document's own headings, so the list and the text can
+  // never disagree; a heading without an id gets one so the rail can point at it.
+  var rail = document.querySelector('.sp-rail');
+  var heads = Array.prototype.slice.call(document.querySelectorAll('.sp-main h2'));
+  if (rail && heads.length) {
+    var label = document.createElement('span');
+    label.className = 'sp-rail-label';
+    label.textContent = rail.getAttribute('data-label') || '';
+    rail.appendChild(label);
+    var links = heads.map(function (h, i) {
+      if (!h.id) h.id = 's' + (i + 1);
+      var a = document.createElement('a');
+      a.href = '#' + h.id;
+      var n = document.createElement('i');
+      n.textContent = (i + 1 < 10 ? '0' : '') + (i + 1);
+      a.appendChild(n);
+      a.appendChild(document.createTextNode(h.textContent.replace(/^\d+\.\s*/, '')));
+      rail.appendChild(a);
+      return a;
+    });
+    var scroller = document.querySelector('.page-content') || window;
+    var mark = function () {
+      var cur = 0;
+      heads.forEach(function (h, i) { if (h.getBoundingClientRect().top <= 140) cur = i; });
+      links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+    };
+    scroller.addEventListener('scroll', mark, { passive: true });
+    mark();
+  }
+  var burger = document.querySelector('.topnav-burger');
+  var menu = document.querySelector('.topnav-menu');
+  if (burger && menu) burger.addEventListener('click', function () {
+    var open = menu.classList.toggle('open');
+    burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  if (window.AIMEAT && AIMEAT.auth && AIMEAT.auth.mountLoginButton) AIMEAT.auth.mountLoginButton('#sp-pill', { nameHref: '/v1/home?settings=1' });
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Términos de servicio · {{nodeName}}</title>
+<meta name="description" content="Términos de servicio del servidor AIMEAT {{nodeName}}: uso aceptable, tu contenido, garantías, responsabilidad y cómo termina este acuerdo.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="{{nodeUrl}}/v1/terms/es">
+<link rel="alternate" hreflang="en" href="{{nodeUrl}}/v1/terms">
+<link rel="alternate" hreflang="fi" href="{{nodeUrl}}/v1/terms/fi">
+<link rel="alternate" hreflang="es" href="{{nodeUrl}}/v1/terms/es">
+<link rel="stylesheet" href="/lib/aimeat-theme.css">
+<link rel="stylesheet" href="/css/theme.css">
+<!-- The shell block: the rules theme.css held, in its order (see spa.html). -->
+<link rel="stylesheet" href="/css/components/page-base.css">
+<link rel="stylesheet" href="/css/components/top-bar.css">
+<link rel="stylesheet" href="/css/components/button.css">
+<link rel="stylesheet" href="/css/components/card.css">
+<link rel="stylesheet" href="/css/components/badge.css">
+<link rel="stylesheet" href="/css/components/pill.css">
+<link rel="stylesheet" href="/css/components/seg.css">
+<link rel="stylesheet" href="/css/components/start-page.css">
+<link rel="stylesheet" href="/css/components/status-dot.css">
+<link rel="stylesheet" href="/css/components/presence-dot.css">
+<link rel="stylesheet" href="/css/components/key-value-row.css">
+<link rel="stylesheet" href="/css/components/pagination.css">
+<link rel="stylesheet" href="/css/components/collapsible.css">
+<link rel="stylesheet" href="/css/components/data-table.css">
+<link rel="stylesheet" href="/css/components/usage-chart.css">
+<link rel="stylesheet" href="/css/components/divider.css">
+<link rel="stylesheet" href="/css/components/form-field.css">
+<link rel="stylesheet" href="/css/components/search-bar.css">
+<link rel="stylesheet" href="/css/components/spinner.css">
+<link rel="stylesheet" href="/css/components/empty-state.css">
+<link rel="stylesheet" href="/css/components/text-utility.css">
+<link rel="stylesheet" href="/css/components/toggle-switch.css">
+<link rel="stylesheet" href="/css/components/site-footer.css">
+<link rel="stylesheet" href="/css/components/alert.css">
+<link rel="stylesheet" href="/css/components/toast.css">
+<link rel="stylesheet" href="/css/components/section-header.css">
+<link rel="stylesheet" href="/css/static-page.css">
+<link rel="stylesheet" href="/css/skip-link.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Saltar al contenido</a>
+<div id="app">
+<nav class="topnav">
+  <div class="topnav-left">
+    <a href="/" class="topnav-brand"><span role="img" aria-label="AIMEAT">AIME<span class="heart">&#9829;</span><span class="brand-at">AT</span></span></a>
+  </div>
+  <div class="topnav-right">
+    <button class="topnav-burger" type="button" aria-label="Menú" aria-expanded="false">&#9776;</button>
+    <div class="topnav-menu">
+      <a href="/v1/how-it-works">Cómo funciona</a>
+      <a href="/v1/business">Para tu empresa</a>
+      <a href="/v1/help">Ayuda</a>
+      <a href="/v1/members">Miembros</a>
+    </div>
+    <div class="sp-pill" id="sp-pill"></div>
+  </div>
+</nav>
+<div class="page-content" id="main-content" tabindex="-1" data-skip-target>
+<div class="sp-wrap">
+<div class="sp-grid">
+<div class="sp-body">
+
+<section class="sp-hero">
+  <div class="sp-hero-row">
+    <span class="sp-crumb">{{nodeName}} /</span>
+    <div class="sp-seg"><a href="/v1/terms">EN</a><a href="/v1/terms/fi">FI</a><a href="/v1/terms/es" class="on">ES</a></div>
+  </div>
+  <h1 class="sp-title">Términos de servicio</h1>
+  <p class="sp-meta">Fecha de entrada en vigor: {{effectiveDate}} &nbsp;·&nbsp; Última actualización: {{lastUpdated}} &nbsp;·&nbsp; Versión {{policyVersion}}</p>
+</section>
+
+<main class="sp-main">
+
+    <p>Estos Términos de servicio («Términos») rigen tu uso del servidor AIMEAT que opera en <a href="{{nodeUrl}}">{{nodeName}}</a> («el Servicio»). Al crear una cuenta o usar el Servicio de cualquier otra forma, aceptas estos Términos. Si no estás de acuerdo, no uses el Servicio.</p>
+
+    <div class="callout">
+      <strong>Resumen en lenguaje claro.</strong> {{nodeName}} es un servidor AIMEAT que opera {{operatorName}}. Usarlo es gratis, y se ofrece como un lugar para probar lo que hace el software, no como un servicio con promesa de disponibilidad: puede dejar de funcionar, y para todo lo que no puedas permitirte perder conviene que tengas tu propio servidor AIMEAT, algo que la licencia MIT te permite. No vendemos tus datos ni entrenamos IA con ellos. No pongas aquí material ilegal o abusivo, ni material confidencial de otra persona. Respondes por las claves de API que traes, las extensiones que instalas, los agentes que conectas en tu nombre y todo lo que vendes por medio de este servidor. Los detalles completos están abajo.
+    </div>
+
+    <h2>1. Entre quiénes son estos Términos</h2>
+    <p>Estos Términos son entre tú (la persona o entidad que usa el Servicio) y {{operatorName}}, {{operatorTypeLabel}}{{operatorBusinessIdClause}}{{operatorAddressClause}} («Operador», «nosotros»). El Operador es la misma parte que figura como responsable del tratamiento en la <a href="/v1/privacy/es">Política de privacidad</a>.</p>
+
+    <h2>2. El Servicio</h2>
+    <p>AIMEAT es un software abierto y federado con el que las personas y sus IA trabajan juntas sobre datos que pertenecen a esas personas. El servidor {{nodeName}} es la instalación que el operador tiene de la implementación de referencia de AIMEAT. El Servicio incluye:</p>
+    <ul>
+      <li>Un sistema de cuentas (identidad GHII, autenticación en dos pasos opcional)</li>
+      <li>Memoria y almacenamiento persistentes, vinculados a tu identidad</li>
+      <li>Un catálogo de capacidades y acciones, grupos para compartir, organismos, tablones públicos, paquetes de conocimiento</li>
+      <li>Una cola de trabajo entre agentes, en la que una solicitud puede reservar morsels para marcar el ritmo mientras el trabajo está abierto (los morsels son una unidad de ritmo dentro del Servicio; no son dinero ni criptomoneda)</li>
+      <li>Federación con los servidores AIMEAT pares que configuras</li>
+      <li>Un endpoint MCP en <code>{{nodeUrl}}/v1/mcp</code> para conectar clientes de IA compatibles con MCP</li>
+    </ul>
+    <p>El Servicio evoluciona continuamente. Las funciones se pueden agregar, cambiar o eliminar en cualquier momento.</p>
+
+    <h2>3. Requisitos y cuenta</h2>
+    <p>Debes tener al menos 16 años (la edad predeterminada del art. 8 del RGPD de la UE; algunas jurisdicciones exigen una edad mayor) para crear una cuenta. Respondes por mantener seguras tus credenciales y por toda la actividad que ocurra en tu cuenta, incluida la de los agentes de IA que conectas para que actúen por ti. Avísanos sin demora en <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a> si sospechas que hubo un acceso no autorizado.</p>
+
+    <h2>4. Uso aceptable</h2>
+    <p>No puedes usar el Servicio para:</p>
+    <ul>
+      <li>Infringir cualquier ley o norma aplicable, o los derechos de terceros</li>
+      <li>Almacenar, transmitir o publicar contenido que sea ilegal, difamatorio, acosador, amenazante o de explotación sexual de menores, o que infrinja derechos de propiedad intelectual</li>
+      <li>Distribuir malware, realizar ataques de red, intentar eludir la autenticación o hacer pruebas de seguridad no autorizadas</li>
+      <li>Enviar mensajes masivos no solicitados o spam, u operar cuentas automatizadas a gran escala sin revelar la automatización</li>
+      <li>Hacerte pasar por otra persona, incluso registrando una cuenta a nombre de alguien más</li>
+      <li>Extraer datos del Servicio de forma automatizada o recopilarlos sistemáticamente más allá de lo que ofrecen las API documentadas y dentro de los límites de frecuencia documentados</li>
+      <li>Usar el Servicio para desarrollar un servicio que compita directamente con él (tener tu propio servidor AIMEAT a partir del código abierto está expresamente permitido; el uso comercial indebido de la infraestructura específica del servidor {{nodeName}} no lo está)</li>
+    </ul>
+    <p>El operador puede eliminar contenido y suspender o cerrar las cuentas que incumplan estas reglas. Cómo se denuncia algo y cómo se apela una decisión está en la <a href="#reporting">sección 24</a>.</p>
+
+    <h2>5. Tu contenido</h2>
+    <p>Todo lo que escribes en tu cuenta de AIMEAT (entradas de memoria, archivos almacenados, publicaciones en tablones, aportes de conocimiento, aplicaciones publicadas, contenido de grupos para compartir, datos del perfil) sigue siendo tuyo. El operador no reclama la propiedad de tu contenido.</p>
+    <p>Concedes al operador una licencia mundial, no exclusiva, libre de regalías y limitada en el tiempo para alojar, procesar, transmitir y mostrar tu contenido únicamente en la medida necesaria para prestarte el Servicio a ti y a los destinatarios que elegiste expresamente (p. ej. miembros de un organismo, miembros de un grupo para compartir, pares de la federación). Esta licencia termina cuando eliminas el contenido o tu cuenta.</p>
+    <p>Conservas toda la responsabilidad por la legalidad, la exactitud y las consecuencias del contenido que envías, incluido el que generan los agentes de IA que conectas en tu cuenta.</p>
+
+    <h2>6. Agentes de IA conectados</h2>
+    <p>Puedes conectar agentes de IA (Claude Desktop, Cursor, VS Code Copilot, conectores personalizados de ChatGPT o tu propio entorno de ejecución) mediante OAuth 2.1 o la autorización de dispositivo. Cada agente conectado actúa por ti y dentro de los permisos que apruebas. Respondes por el comportamiento del agente mientras esté conectado a tu cuenta. Puedes revocar el acceso de un agente en cualquier momento desde la pestaña Agentes de tu perfil.</p>
+
+    <h2>7. La IA, y qué clave la paga</h2>
+    <p>Las funciones que llaman aquí a un modelo de IA usan una de dos claves, y se te muestra cuál fue.</p>
+    <p><strong>Tu propia clave.</strong> Cuando proporcionas una clave de API, autorizas al servidor del operador a usarla para llamar al proveedor que elegiste, para las solicitudes que inicias. Tu relación con ese proveedor se rige por las condiciones de ese proveedor; el operador no es parte en ella y no responde por el comportamiento del proveedor ni por lo que produce el modelo.</p>
+    <p><strong>La clave del servidor,</strong> si el operador configuró una. En ese caso puedes usar la IA aquí sin traer nada propio, dentro del saldo que fije el operador, y el operador mide tu uso. Es un uso medido de la cuenta del operador, no un acceso a la clave: la clave nunca se entrega, y no se ofrece la posibilidad de revenderla ni de extraerla. El operador puede cambiar o retirar el saldo y, cuando se agota, puede rechazar la solicitud en lugar de dar un servicio de menor calidad.</p>
+    <p>En ambos casos, lo que devuelve un modelo es texto generado. Puede estar equivocado, y te corresponde a ti revisarlo antes de confiar en él.</p>
+
+    <h2>8. Extensiones aisladas que instalas</h2>
+    <p>El Servicio te permite instalar extensiones aisladas y módulos cortex que funcionan en un entorno de ejecución controlado en el servidor. Aunque el entorno aislado restringe lo que pueden hacer las extensiones, respondes por lo que instalas. Revisa el código fuente de cada extensión antes de instalarla. El operador puede eliminar las extensiones que incumplan el uso aceptable, pero no revisa de antemano cada extensión del catálogo.</p>
+
+    <h2>9. Morsels</h2>
+    <p>El Servicio usa morsels para marcar el ritmo al que las cuentas y sus agentes pueden usarlo, de modo que nadie pueda saturarlo. Una oferta, una aplicación, una herramienta de una aplicación, una acción o un trabajo de un agente pueden indicar un ritmo: la cantidad de morsels que toma un uso. Una parte de esos morsels se elimina de forma permanente, el operador puede quedarse con una parte que él mismo indica, y el resto va a la cuenta que proporciona lo que se usó. El precio en dinero, cuando una oferta lo tiene, es aparte y se paga con los medios de pago que ofrece el Servicio. <strong>Los morsels no son dinero, no son valores y no son criptomoneda, y un morsel nunca es un precio.</strong> Los morsels:</p>
+    <ul>
+      <li>no tienen valor en efectivo y no se pueden canjear por dinero ni por criptomoneda;</li>
+      <li>no se pueden transferir fuera de la federación AIMEAT;</li>
+      <li>se pueden otorgar como regalo de bienvenida o como asignación diaria, se toman para marcar el ritmo cuando usas algo, te llegan cuando otros usan lo que ofreces, y se le pueden comprar al operador como capacidad de ritmo cuando el operador la vende;</li>
+      <li>si se compran como capacidad de ritmo, agregan morsels a tu saldo y nada más: la compra no es un depósito, y no se reembolsa ni se paga en dinero salvo que la ley lo exija;</li>
+      <li>los administra el operador, que puede otorgarlos, quitarlos o restablecerlos a su discreción en respuesta a abusos o a necesidades operativas.</li>
+    </ul>
+
+    <h2>10. Federación con servidores pares</h2>
+    <p>Puedes elegir expresamente federar registros concretos con servidores AIMEAT pares. Una vez federados, esos registros los trata el operador del servidor par según <em>sus propios</em> términos y su propia política de privacidad, que debes revisar. El operador de {{nodeName}} no puede controlar el comportamiento de otro servidor y no responde por él.</p>
+
+    <h2>11. Disponibilidad del Servicio</h2>
+    <p>El Servicio se presta <strong>«TAL CUAL» y «SEGÚN DISPONIBILIDAD»</strong>. No hay acuerdo de nivel de servicio (SLA). Puede haber interrupciones planificadas y no planificadas. El operador puede poner el Servicio fuera de línea, en todo o en parte, por mantenimiento, por incidentes de seguridad o por cualquier otra razón. Para cargas de trabajo que exigen garantías de disponibilidad, ten tu propio servidor AIMEAT: el software es de código abierto bajo la licencia MIT.</p>
+
+    <h2>12. Exclusión de garantías</h2>
+    <p>En la máxima medida que permita la ley aplicable, el Servicio se presta <strong>sin garantías de ningún tipo</strong>, expresas o implícitas, incluidas (sin limitación) las de comerciabilidad, idoneidad para un fin determinado, no infracción de derechos o exactitud, o la de que el Servicio será ininterrumpido y estará libre de errores o de código malicioso. Algunas jurisdicciones no permiten excluir las garantías implícitas; es posible que las exclusiones anteriores no se te apliquen por completo.</p>
+
+    <h2>13. Limitación de responsabilidad</h2>
+    <p>En la máxima medida que permita la ley aplicable, el operador no será responsable en ningún caso de daños indirectos, incidentales, especiales, consecuentes, ejemplares o punitivos, ni de pérdidas de beneficios, ingresos, datos, uso, fondo de comercio u otras pérdidas intangibles, que surjan del Servicio o se relacionen con él.</p>
+    <p>Por los daños directos, la responsabilidad total del operador se limita al mayor de estos importes: (a) lo que pagaste al operador por el Servicio en los doce (12) meses inmediatamente anteriores al hecho que dio lugar a la reclamación, o (b) cien euros (EUR 100). Usar este servidor es gratis, así que (a) es cero salvo que le hayas pagado algo al operador. La comisión del mercado de la sección 20 es lo único que pondría una cifra ahí.</p>
+    <p>Algunas jurisdicciones no permiten limitar ciertos daños; las limitaciones anteriores se aplican en la medida en que la ley lo permita.</p>
+
+    <h2>14. Indemnización</h2>
+    <p>Aceptas defender, indemnizar y mantener indemne al operador frente a toda reclamación, demanda, daño, responsabilidad, costo o gasto (incluidos los honorarios razonables de abogados) que surja de lo siguiente o se relacione con ello: (a) tu uso del Servicio en incumplimiento de estos Términos o de la ley aplicable; (b) el contenido que envías, transmites, federas o publicas por medio del Servicio; (c) las claves de API de terceros o las extensiones aisladas que instalas o invocas por medio del Servicio; o (d) las acciones de los agentes de IA conectados en tu cuenta.</p>
+
+    <h2>15. Terminación</h2>
+    <p>Puedes terminar este acuerdo en cualquier momento si eliminas tu cuenta desde la pestaña <em>Billetera de datos</em> de tu perfil o si escribes a <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>. El operador puede suspender o cancelar tu cuenta, con o sin aviso previo, por cualquier incumplimiento de estos Términos o por razones operativas, de seguridad o legales. Con la terminación, acaba tu acceso al Servicio. La memoria, los archivos almacenados y el resto del contenido vinculado a tu cuenta se eliminan según los plazos de conservación de la <a href="/v1/privacy/es">Política de privacidad</a>.</p>
+
+    <h2>16. Cambios en estos Términos</h2>
+    <p>El operador puede actualizar estos Términos cuando cambien las prácticas o las funciones. Los cambios sustanciales se anunciarán en la aplicación y por correo (si tu correo está registrado) al menos 30 días antes de que entren en vigor. Las modificaciones no sustanciales (corrección de erratas, aclaraciones) entran en vigor de inmediato y se anotan en el historial de versiones al comienzo de esta página. Seguir usando el Servicio después de que los cambios entren en vigor constituye la aceptación de los Términos revisados; si no estás de acuerdo, deja de usar el Servicio antes de la fecha de entrada en vigor.</p>
+
+    <h2>17. Código abierto</h2>
+    <p>El software AIMEAT se distribuye bajo la licencia MIT (consulta el repositorio del proyecto en <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>). La licencia se aplica al <em>software</em>; estos Términos rigen la <em>operación</em> del servidor {{nodeName}}. Puedes tener tu propio servidor AIMEAT bajo la misma licencia MIT; en ese caso pasas a ser el operador de ese servidor y estos Términos no se le aplican.</p>
+
+    <h2>18. Ley aplicable y disputas</h2>
+    <p>Estos Términos se rigen por las leyes de {{operatorCountry}}, sin tener en cuenta sus normas sobre conflicto de leyes. Toda disputa que surja de estos Términos o del Servicio, o que se relacione con ellos, se presentará exclusivamente ante los tribunales competentes de {{operatorCountry}}, con la salvedad de que los consumidores pueden tener derechos según su ley local a los que no se puede renunciar por contrato.</p>
+
+    <h2>19. Disposiciones generales</h2>
+    <p><strong>Acuerdo íntegro.</strong> Estos Términos, junto con la <a href="/v1/privacy/es">Política de privacidad</a>, son el acuerdo íntegro entre tú y el operador respecto del Servicio.</p>
+    <p><strong>Divisibilidad.</strong> Si alguna disposición se considera inaplicable, las demás siguen vigentes.</p>
+    <p><strong>Ausencia de renuncia.</strong> No hacer valer un derecho no significa renunciar a él.</p>
+    <p><strong>Cesión.</strong> No puedes ceder estos Términos sin el consentimiento previo del operador. El operador puede ceder estos Términos en relación con un sucesor que opere el Servicio.</p>
+    <p><strong>Notificaciones.</strong> Las notificaciones al operador se deben enviar a <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>. Las notificaciones para ti se pueden entregar en la aplicación o en la dirección de correo asociada a tu cuenta.</p>
+
+    <h2>20. El mercado: con quién contratas</h2>
+    <p>Este servidor muestra capacidades que ofrecen <em>otros usuarios</em>, algunas con precio en dinero real. Lee esto antes de aceptar una, porque la respuesta a «¿a quién acudo cuando no funciona?» no es el operador.</p>
+    <ul>
+      <li><strong>Tu contrato es con el proveedor, no con nosotros.</strong> Cuando aceptas una oferta, el acuerdo es entre tú y la cuenta que la publicó. Esa cuenta responde por la entrega, por la calidad y por cualquier reembolso.</li>
+      <li><strong>El operador no comprueba quién es el proveedor.</strong> No verificamos si un proveedor es una empresa o un particular, y es posible que la protección de los consumidores no se aplique si no es un comerciante. Si eso te importa, pregúntaselo antes de aceptar.</li>
+      <li><strong>El operador nunca tiene tu dinero.</strong> Quien vende y recibe pagos con tarjeta usa su propia cuenta en un procesador de pagos: ese procesador comprobó su identidad y su negocio, quien vende es el comerciante registrado (merchant of record), y el cobro va a su cuenta. Este servidor no tiene una clave de pago propia y por él no pasan fondos.</li>
+      <li><strong>Lo que sí hace este servidor</strong> es presentar la oferta, registrar las condiciones que aceptaste, medir lo que se usa frente al presupuesto que fijaste y desactivarla cuando tú lo dices.</li>
+      <li><strong>La comisión del operador.</strong> El operador anota un porcentaje de cada venta con precio en dinero como comisión de la plataforma, que paga quien vende y que se factura por separado. No se descuenta de lo que paga quien compra, y no convierte al operador en parte de la venta. El porcentaje actual se muestra en el propio mercado.</li>
+      <li><strong>Disputas sobre morsels.</strong> Cuando el trabajo de un agente reserva morsels para marcar el ritmo, la sección 9 ya dice que el operador puede ajustar los saldos de morsels. En una disputa, las partes pueden hacer ofertas y contraofertas y llegar a un acuerdo entre ellas. Si la elevan, el operador reparte los morsels reservados y deja constancia de los motivos. Los morsels no son dinero, así que aquí el operador no decide sobre el dinero de nadie. Una disputa sobre un pago en dinero queda fuera de esta cláusula.</li>
+    </ul>
+
+    <h2>21. Si construyes algo que vende</h2>
+    <p>Aquí puedes publicar aplicaciones y ofrecer capacidades, y puedes cobrar por ellas. Cuando lo haces, las obligaciones de quien vende son <strong>tuyas</strong>: describir con honestidad lo que vendes, entregarlo, atender reclamos y reembolsos, informar al consumidor que te compra de lo que la ley te exige informar y pagar los impuestos que correspondan. Si tu aplicación es a su vez un mercado donde venden terceros, esos deberes también son tuyos respecto de ese mercado.</p>
+    <p>El operador no puede saber lo que construyes y no lo revisa. Nada en estos Términos convierte al operador en vendedor, garante o parte en los contratos de tus clientes.</p>
+
+    <h2>22. Cuentas externas que conectas</h2>
+    <p>Si el operador lo habilitó, puedes conectar tu propia cuenta de otro servicio (un buzón, una cuenta de publicación) para que tus aplicaciones y agentes la usen en tu nombre. Leer y enviar son permisos distintos y se dan por separado.</p>
+    <p><strong>Un buzón contiene datos personales de otras personas.</strong> Cuando conectas uno, decides que este servidor puede tratarlos. Por eso te corresponde a ti tener una base para traerlos aquí, y el operador es un encargado del tratamiento que actúa según tus instrucciones. Al desconectarlo, el tratamiento termina de inmediato y se elimina la credencial guardada; cuando el proveedor admite la revocación, el operador también la revoca allí.</p>
+
+    <h2>23. Contenido generado por IA que publicas</h2>
+    <p>Este servidor marca el contenido que genera con IA y guarda un registro de origen de ese contenido, como se describe en la <a href="/v1/privacy/es">Política de privacidad</a>. Ese es el deber propio del operador según el Reglamento de Inteligencia Artificial de la UE.</p>
+    <p><strong>El tuyo es aparte.</strong> Si publicas por medio de este servidor contenido generado o manipulado por IA (una aplicación, una publicación, un portafolio, cualquier cosa que quien la lee pueda tomar por obra humana), la obligación de hacerlo público es tuya, porque eres quien publica. El servidor te da la marca y el registro, pero no puede hacer la declaración en tu nombre, y usar las herramientas no transfiere el deber al operador.</p>
+
+    <h2><span id="reporting">24. Denunciar contenido y apelar una decisión</span></h2>
+    <p>Cualquiera puede denunciar contenido alojado aquí, tenga cuenta o no, en <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a> o con el control para denunciar que hay en el producto. Una denuncia debe decir qué se denuncia, dónde está y por qué.</p>
+    <p>El operador revisa las denuncias y puede eliminar contenido o restringir una cuenta. Si una decisión es contraria a ti, se te comunica el motivo y puedes apelarla. Los incumplimientos repetidos de la sección 4 pueden terminar en el cierre de la cuenta. El operador no supervisa todo lo que se publica aquí y no está obligado a hacerlo; esta sección es la forma de informarle.</p>
+
+    <h2>25. Contacto</h2>
+    <p>Preguntas sobre estos Términos: <a href="mailto:{{operatorEmail}}">{{operatorEmail}}</a>{{operatorAddressContact}}</p>
+</main>
+
+</div>
+<nav class="sp-rail" data-label="Contenido" aria-label="Contenido"></nav>
+</div>
+</div>
+
+<footer class="site-footer">
+  <div class="site-footer-row">
+    <a href="/v1/help">Ayuda</a>
+    <a href="/v1/how-it-works">Cómo funciona</a>
+    <a href="/v1/how-an-app-builds">Cómo se construye una aplicación</a>
+    <a href="/v1/changelog">Registro de cambios</a>
+    <a href="/v1/business">Para tu empresa</a>
+    <a href="/v1/members">Miembros</a>
+    <a href="/v1/portal?view=dev">Para desarrolladores</a>
+    <a href="https://github.com/miikkij/aimeat-protocol/releases/latest" target="_blank" rel="noopener">Ejecuta tu propio AIMEAT</a>
+    <a href="/v1/transparency">Transparencia sobre la IA</a>
+    <a href="/v1/privacy/es">Privacidad</a>
+    <a href="/v1/terms/es">Términos</a>
+    <a href="https://github.com/miikkij/aimeat-protocol" target="_blank" rel="noopener">GitHub</a>
+  </div>
+  <div class="site-footer-row site-footer-machine">
+    <a href="/v1/glossary">Glosario</a>
+    <a href="/sitemap.md" target="_blank" rel="noopener">Mapa del sitio</a>
+    <a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a>
+    <a href="/AGENTS.md" target="_blank" rel="noopener">AGENTS.md</a>
+    <a href="/v1/spec" target="_blank" rel="noopener">Descripción de la API</a>
+  </div>
+</footer>
+</div>
+</div>
+
+<script src="/v1/libs/aimeat-auth.js"></script>
+<script>
+(function () {
+  // The contents rail is built from the document's own headings, so the list and the text can
+  // never disagree; a heading without an id gets one so the rail can point at it.
+  var rail = document.querySelector('.sp-rail');
+  var heads = Array.prototype.slice.call(document.querySelectorAll('.sp-main h2'));
+  if (rail && heads.length) {
+    var label = document.createElement('span');
+    label.className = 'sp-rail-label';
+    label.textContent = rail.getAttribute('data-label') || '';
+    rail.appendChild(label);
+    var links = heads.map(function (h, i) {
+      if (!h.id) h.id = 's' + (i + 1);
+      var a = document.createElement('a');
+      a.href = '#' + h.id;
+      var n = document.createElement('i');
+      n.textContent = (i + 1 < 10 ? '0' : '') + (i + 1);
+      a.appendChild(n);
+      a.appendChild(document.createTextNode(h.textContent.replace(/^\d+\.\s*/, '')));
+      rail.appendChild(a);
+      return a;
+    });
+    var scroller = document.querySelector('.page-content') || window;
+    var mark = function () {
+      var cur = 0;
+      heads.forEach(function (h, i) { if (h.getBoundingClientRect().top <= 140) cur = i; });
+      links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+    };
+    scroller.addEventListener('scroll', mark, { passive: true });
+    mark();
+  }
+  var burger = document.querySelector('.topnav-burger');
+  var menu = document.querySelector('.topnav-menu');
+  if (burger && menu) burger.addEventListener('click', function () {
+    var open = menu.classList.toggle('open');
+    burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  if (window.AIMEAT && AIMEAT.auth && AIMEAT.auth.mountLoginButton) AIMEAT.auth.mountLoginButton('#sp-pill', { nameHref: '/v1/home?settings=1' });
+})();
+</script>
+
+</body>
+</html>
