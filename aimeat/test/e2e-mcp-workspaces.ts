@@ -5,6 +5,8 @@
  *   schema) via REST, then drives the tools as the owner's agent over MCP, and checks the
  *   membership gate with a second owner's organism.
  * @version-history
+ *   2026-12-24 — 8d2: a publish over a record from before versions is what the tool, the index route and
+ *     the browser's read answer. Fails on the tree before the fix: the tool answered the old text.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 14, 15c, 39 and 40 read the workspace back after the write or the refusal.
  *   2026-12-06 — 24b reads the manifest through the workspace read and writes the creator's copy: the
@@ -528,6 +530,40 @@ await test('8d. delete also removes a BARE record key (no .latest) — regressio
     assert(JSON.parse(del.result.content[0].text).keys >= 1, 'deleted the bare key');
     const rd2 = await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS }, 1086);
     assert(!(JSON.parse(rd2.result.content[0].text).index?.note || []).some((o: any) => o.id === 'bare1'), 'bare record gone after delete');
+});
+
+await test('8d2. a publish over a BARE record is what every read answers, whatever the bare record\'s version', async () => {
+    // The bare record counts three writes, so its version is above the first .latest's: the tool and
+    // the index route answered the old text after every publish.
+    const key = `${root()}.shared.notes.bare2`;
+    for (const body of ['one', 'two', 'three']) {
+        const w = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` }, body: JSON.stringify({ key, value: { id: 'bare2', title: 'Before versions', body }, visibility: 'private' }) });
+        assert(w.status === 201 || w.status === 200, `bare write ${w.status}: ${JSON.stringify(w.body.error)}`);
+    }
+    const old = JSON.parse((await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['bare2'], space: 'note' }, 1087)).result.content[0].text);
+    assert(old.items?.[0]?.value?.body === 'three' && old.items[0].published === true && old.items[0]._version >= 3, `the bare record before the publish: ${JSON.stringify(old).slice(0, 300)}`);
+
+    const wrote = await A.client.call('aimeat_workspace_write', { organism_id: orgId, ws: WS, space: 'note', id: 'bare2', value: { title: 'Published', body: 'new' } }, 1088);
+    assert(wrote.result.isError !== true, `write: ${wrote.result.content?.[0]?.text}`);
+    const pub = await A.client.call('aimeat_workspace_publish', { organism_id: orgId, ws: WS, namespace: 'note', id: 'bare2' }, 1089);
+    assert(pub.result.isError !== true, `publish: ${pub.result.content?.[0]?.text}`);
+    const version = JSON.parse(pub.result.content[0].text).version;
+
+    const now = JSON.parse((await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['bare2'], space: 'note' }, 1090)).result.content[0].text);
+    assert(now.items?.[0]?.value?.body === 'new', `the tool answers the old text: ${JSON.stringify(now).slice(0, 300)}`);
+    assert(now.items[0]._version === version, `the version is the published copy's: ${now.items[0]._version}, published ${version}`);
+    const row = (JSON.parse((await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS, space: 'note', q: 'bare2' }, 1091)).result.content[0].text).index?.note ?? []).find((o: any) => o.id === 'bare2');
+    assert(row?.title === 'Published' && row.version === version, `the tool's index row: ${JSON.stringify(row)}`);
+    const rest = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}&ids=bare2&space=note`, { headers: { Authorization: `Bearer ${A.agentToken}` } });
+    assert(rest.status === 200 && rest.body.data?.items?.[0]?.value?.body === 'new', `the index route: ${rest.status} ${JSON.stringify(rest.body).slice(0, 300)}`);
+    const page = await json(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { headers: { Authorization: `Bearer ${A.ownerToken}` } });
+    const shown = (page.body.data?.objects?.note ?? []).find((o: any) => o.id === 'bare2');
+    assert(page.status === 200 && shown?.title === 'Published', `the browser's read: ${page.status} ${JSON.stringify(shown)}`);
+
+    const del = await A.client.call('aimeat_workspace_object_delete', { organism_id: orgId, ws: WS, namespace: 'shared.notes', id: 'bare2' }, 1092);
+    assert(del.result.isError !== true, `delete: ${del.result.content?.[0]?.text}`);
+    const gone = JSON.parse((await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['bare2'], space: 'note' }, 1093)).result.content[0].text);
+    assert((gone.missing ?? []).includes('bare2'), 'the delete removed the bare record with the published copy');
 });
 
 await test('9. membership gate: owner 1 agent cannot read owner 2 organism', async () => {

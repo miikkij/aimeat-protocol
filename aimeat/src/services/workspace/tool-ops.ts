@@ -30,6 +30,9 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-24 — readWorkspaceOp answers with a record's `.latest` before its copy from before versions
+ *     (the key without a suffix), whatever their version numbers. The two were compared by version, so a
+ *     record with 45 old writes hid every publish made after versions began.
  *   2026-12-22 — A draft write takes its room before it lands (services/quota/room.ts).
  *   2026-12-14 — publishWorkspaceOp takes `onGate: 'ask'` (the node MCP tool only): with the publish
  *     review gate on it files the approval POST /v1/organisms/:id/publish files
@@ -203,7 +206,7 @@ import { writeProvenanceEcho, readProvenanceMany } from '../ai/provenance-result
 import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes, documentContentBytes } from '../../utils/memory-content.js';
-import { instanceFromKey, recordAt, isNodeReservedWorkspaceKey } from './record-key.js';
+import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from './record-key.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
 import { riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
@@ -312,7 +315,10 @@ export async function readWorkspaceOp(
     if (!manRec) return refuse(404, 'NOT_FOUND', `No manifest at ${root}.meta.manifest — empty workspace, wrong ws id, or no access (request access with aimeat_workspace_access).`);
     const manifest = manRec.value as Manifest;
 
-    type Slot = { latest?: MemoryRecord; draft?: MemoryRecord };
+    // `latest` is the published copy a reader gets. `bare` is the copy from before versions, whose
+    // version counts every write it had, so it is never compared with a `.latest` by version: it is the
+    // published copy only when there is no `.latest` (the browser read's rule, routes/organisms/workspace-read.ts).
+    type Slot = { latest?: MemoryRecord; bare?: MemoryRecord; draft?: MemoryRecord };
     const spaces = new Map<string, { ot: ObjType; inst: Map<string, Slot> }>();
     const nsPrefixes = (manifest.objectTypes ?? []).filter(ot => ot.namespace).map(ot => `${root}.${ot.namespace}.`);
     for (const ot of manifest.objectTypes ?? []) {
@@ -329,13 +335,13 @@ export async function readWorkspaceOp(
             // dot in it is one record under its whole id. Split from the front, `v1.2.draft` was record
             // `v1` with a role nothing set, an empty slot that made the whole index answer 500 for
             // every member (secaudit2026oct31w2 round 10, f-2026-10-23-dotted-id-breaks-index).
-            const at = recordAt(r.key.slice(nsPrefix.length));
-            if (!at) continue;
+            const at = recordRowAt(r.key.slice(nsPrefix.length));
+            if (!at || at.copy === 'version') continue;
             const slot = inst.get(at.id) ?? {};
-            if (at.role === 'latest') slot.latest = fresherRec(slot.latest, r);
-            else slot.draft = fresherRec(slot.draft, r);
+            slot[at.copy] = fresherRec(slot[at.copy], r);
             inst.set(at.id, slot);
         }
+        for (const slot of inst.values()) slot.latest ??= slot.bare;
         spaces.set(ot.name, { ot, inst });
     }
     const byteLen = (v: unknown): number => (typeof v === 'string' ? v.length : JSON.stringify(v ?? null).length);
