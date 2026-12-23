@@ -13,7 +13,8 @@
  *     (F-4f0ef45c8c). A cron fire runs the row as it is stored now, and not one that is gone or off
  *     (fireRow; F-c379ac8462). A job counts as running from before it waits for an extension slot, and
  *     that line takes turns between accounts (F-9f564fd609). A cron that names years is armed with the
- *     near ones only (F-bfb4acaaf2).
+ *     near ones only (F-bfb4acaaf2). A marked job is read again, so a fire that read its row while the
+ *     run before it was in progress does not run it past max_runs (change prover, portion 40).
  *   2026-12-22 — A kind's executor gets the run beside the job (KindRun): what started it and a signal
  *     aborted when the run is over, its time limit included, so a model call that still waits for
  *     budget is not sent afterwards (schedule/fire-work.ts; security review portion 31, round 5).
@@ -480,7 +481,7 @@ export class Scheduler {
       const cron = new Cron(pattern, cronOpts, async (self: Cron) => {
         if (!await claimCronFire(this.storage, { id }, self)) return;
         const row = await this.fireRow(id, core);
-        if (row) await this.executeJob(row, 'cron');
+        if (row) await this.executeJob(row, 'cron').catch(err => logger.error(`Scheduler could not run job: ${id}`, { error: String(err) }));
       });
 
       this.cronJobs.set(job.id, cron);
@@ -558,10 +559,19 @@ export class Scheduler {
     // Marked before anything is waited for: a job that waited for an extension slot was not marked, so
     // every fire of it joined the line again (security review portion 40, F-9f564fd609).
     this.executing.set(job.id, job);
+    let run = job;
     try {
-      return await this.executeMarked(job, trigger);
+      // Read again now that no other run of the job can start: the run that ended a moment ago may have
+      // counted the last one max_runs allows. A core job has no such limit and keeps its row.
+      if (job.type !== 'core') {
+        const row = await this.storage.getScheduledJob(job.id);
+        if (!row || (trigger === 'cron' && !row.enabled)) return { code: 'stopped', detail: 'The schedule was deleted or turned off before this run started.' };
+        run = row;
+        this.executing.set(job.id, run);
+      }
+      return await this.executeMarked(run, trigger);
     } finally {
-      this.free(job);
+      this.free(run);
     }
   }
 

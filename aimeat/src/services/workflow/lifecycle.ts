@@ -17,7 +17,9 @@
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
  *   v1.8.0 -- 2026-12-23 -- syncWorkflowTriggers keeps a paused timer paused while its time is the same, counts a new timer
- *     among the owner's schedules, and answers both as warnings (security review portion 40, C2).
+ *     among the owner's schedules, and answers both as warnings (security review portion 40, C2). A timer
+ *     found under the id used before 2026-10-13 is not a new one (change prover). The changes of one index
+ *     wait for each other in this process, so many runs started together all get their entry.
  *   v1.7.0 -- 2026-12-23 -- pendingHumanInputs lists a workspace workflow's question to a member who reads the
  *     workspace only (security review portion 40, F-c0afb3d73c).
  *   v1.6.0 -- 2026-12-23 -- forgetHolderInIndexes; the trigger indexes are changed on their version, as the
@@ -53,6 +55,7 @@ import { dropWaitingEvents } from './engine-coalesce.js';
 import { memberReadsWorkspace } from './team-groups.js';
 import { inScheduleCountOrder, scheduleCountRefusal } from '../schedule/load-limits.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { serialByKey } from '../../utils/serial-by-key.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 const EVENT_INDEX_KEY = 'workflows.eventindex';
@@ -110,12 +113,18 @@ export async function readActiveRuns(storage: Storage, nodeId: string): Promise<
 }
 
 /**
+ * One change of a node-wide index at a time in this process. updateRecord keeps two processes apart and
+ * gives up after a number of attempts, which many runs started together used up among themselves.
+ */
+const indexTurn = <T>(nodeId: string, key: string, work: () => Promise<T>): Promise<T> => serialByKey(`${nodeId} ${key}`, work);
+
+/**
  * Add/remove a run from the active-run index based on its status (in-flight ⇒ present). Changed on
  * the index's version, so two runs saved at once (in one process or two) keep each other's entries.
  */
 export async function reconcileActiveRun(storage: Storage, nodeId: string, ownerGhii: string, run: WorkflowRun): Promise<void> {
   const inFlight = run.status === 'running' || run.status === 'waiting-step';
-  await updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
+  await indexTurn(nodeId, ACTIVE_KEY, () => updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
     const cur = entries.find(e => e.runId === run.runId);
     const asks = asksOf(run);
     const entry: ActiveRun = { ownerGhii, workflowId: run.workflowId, runId: run.runId, ...(asks ? { asks } : {}) };
@@ -123,7 +132,7 @@ export async function reconcileActiveRun(storage: Storage, nodeId: string, owner
     if (!inFlight && cur) return entries.filter(e => e.runId !== run.runId);
     if (inFlight && cur && asks && (cur.asks ?? []).join('\n') !== asks.join('\n')) return entries.map(e => (e.runId === run.runId ? entry : e));
     return UNCHANGED;
-  }, { tag: 'workflow-index' });
+  }, { tag: 'workflow-index' }));
 }
 
 /**
@@ -155,11 +164,11 @@ export async function readEventTriggers(storage: Storage, nodeId: string): Promi
  */
 async function editList<T>(storage: Storage, nodeId: string, key: string, change: (entries: T[]) => T[] | typeof UNCHANGED): Promise<boolean> {
   let changed = false;
-  await updateRecord<T[]>(storage, systemGhiiFor(nodeId), key, v => (Array.isArray(v) ? v as T[] : []), entries => {
+  await indexTurn(nodeId, key, () => updateRecord<T[]>(storage, systemGhiiFor(nodeId), key, v => (Array.isArray(v) ? v as T[] : []), entries => {
     const next = change(entries);
     changed = next !== UNCHANGED;
     return next;
-  }, { tag: 'workflow-index' });
+  }, { tag: 'workflow-index' }));
   return changed;
 }
 
@@ -239,8 +248,9 @@ export async function syncWorkflowTriggers(
     if (existingSched) await storage.updateScheduledJob(schedId, record);
     else {
       // Counted again where the timer is stored: two saves at once each pass the count the save asks.
+      // A timer the workflow already has, under the older id dropped above, is not counted as a new one.
       const tooMany = await inScheduleCountOrder(storage, config, ownerGhii, async () => {
-        const refusal = await scheduleCountRefusal(storage, ownerGhii, config);
+        const refusal = legacy ? null : await scheduleCountRefusal(storage, ownerGhii, config);
         if (!refusal) await storage.createScheduledJob(record);
         return refusal;
       });
