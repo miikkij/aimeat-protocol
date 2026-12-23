@@ -14,6 +14,8 @@
  *   broadcastSummary(storage, senderGhii, id)
  * @usage import { resolveAudience, sendBroadcast } from './broadcast.js';
  * @version-history
+ *   v1.9.2 — 2026-12-23 — broadcastSummary: an agent reads the broadcasts it sent itself, not those of a
+ *     removed agent of its name (services/agent/dm-since.ts; security review portion 31, D6).
  *   v1.9.1 — 2026-12-22 — broadcastSummary reads the recipients' threads 20 at a time, not all at once
  *     (security review portion 32).
  *   v1.9.0 — 2026-11-19 — broadcastSummary(): the results of one broadcast, moved out of GET
@@ -57,6 +59,7 @@ import { audienceProof } from '../signed-node-request.js';
 import { logger } from '../../utils/logger.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { teamAgentGate } from '../team/action-gate.js';
+import { agentSince, reachedSince } from '../agent/dm-since.js';
 
 export interface AudienceSelector {
   /** Explicit recipient identities (owner@node, agent#owner@node, eco:app#owner@node). */
@@ -369,7 +372,8 @@ const SUMMARY_READS_AT_ONCE = 20;
  * that sent: the owner reads the owner's broadcasts, an agent its own.
  */
 export async function broadcastSummary(storage: Storage, senderGhii: string, broadcastId: string) {
-  const copies = (await storage.listDmsByBroadcast(broadcastId, senderGhii)).filter(m => m.direction === 'outbound');
+  const since = await agentSince(storage, senderGhii);
+  const copies = (await storage.listDmsByBroadcast(broadcastId, senderGhii)).filter(m => m.direction === 'outbound' && reachedSince(m, since));
   if (copies.length === 0) return null;
   // For each outbound copy, find the recipient's reply (used by the poll results in Phase 2).
   // One thread read per recipient, a few at a time: a broadcast to everyone has one per account.

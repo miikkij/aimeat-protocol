@@ -8,6 +8,8 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-23 -- listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
+ *     portion 31, D6).
  *   2026-12-22 -- listIdentitiesNamedInConversations (security review portion 31, round 11).
  *   2026-12-22 -- settleContactState: a block is never written over (security review portion 37, F-244f9e874c).
  *   2026-12-22 -- conversationIdInUse, listConversationRecords, listAcceptedContacts and
@@ -241,7 +243,7 @@ export function listConversation(
 export function listDmsAddressedTo(
   db: Database.Database,
   recipientGhii: string,
-  opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] }; before?: string },
+  opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] }; before?: string; since?: string },
 ): { messages: DirectMessageRecord[]; total: number } {
   const page = opts?.page ?? 1;
   const perPage = opts?.perPage ?? 20;
@@ -252,6 +254,11 @@ export function listDmsAddressedTo(
   const ids = opts?.groupScope?.conversationIds ?? [];
   const params: unknown[] = [recipientGhii];
   let where = "(recipientGhii = ? AND direction = 'inbound')";
+  // `since`: when the agent came to be (services/agent/dm-since.ts). The group part below is not cut by it.
+  if (opts?.since) {
+    where = `(${where} AND (CASE WHEN origin = 'federation' THEN COALESCE(deliveredAt, createdAt) ELSE createdAt END) >= ?)`;
+    params.push(opts.since);
+  }
   if (ids.length) {
     where += ` OR (ownerGhii = ? AND conversationId IN (${ids.map(() => '?').join(',')}) AND senderGhii <> ?)`;
     params.push(opts!.groupScope!.mailboxGhii, ...ids, recipientGhii);

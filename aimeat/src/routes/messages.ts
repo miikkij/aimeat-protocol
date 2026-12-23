@@ -21,6 +21,8 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-23 — An agent answers only a question newer than itself (services/agent/dm-since.ts; security
+ *     review portion 31, D6).
  *   2026-12-22 — A voice message's transcription checks the recording's stored size and counts the AI call
  *     before it reads the bytes (security review portion 31, F-6e0370d5a2).
  *   2026-12-22 — Security review portion 32: a received attachment that is not copied here yet is not
@@ -162,6 +164,7 @@ import { registerSendAsOwnerRoute } from './messages-as-owner.js';
 import { registerGroupRoutes } from './message-groups.js';
 import { registerMessageReactionRoutes } from './message-reactions.js';
 import { readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
+import { agentHolds } from '../services/agent/dm-since.js';
 import { readAgentDmInboxForReader, dmRiskFor, DM_CONTENT_FIELDS } from '../services/agent/dm-risk.js';
 import { provenanceDeclarationRefusal } from '../services/ai/provenance.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';
@@ -363,7 +366,9 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     if (input.interactive?.role === 'answers') {
       const mailbox = deliveryTargetFor(senderGhii);
       const question = await storage.getDirectMessage(input.interactive.answersFor, mailbox);
-      const visible = !!question && (question.recipientGhii === senderGhii || question.ownerGhii === senderGhii);
+      const visible = !!question && (question.recipientGhii === senderGhii || question.ownerGhii === senderGhii)
+        // A question a removed agent of the same name received is not this agent's (services/agent/dm-since.ts).
+        && await agentHolds(storage, senderGhii, question);
       if (!question || !visible || question.interactive?.role !== 'questions') {
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'interactive.answersFor does not reference a question you received'));
         return;

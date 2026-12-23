@@ -39,6 +39,9 @@
  * @usage const actor = reactionActor(caller, asOwner); if ('refused' in actor) → 403
  *   const out = await reactToMessage(ctx, actor, { messageId, reaction, remove });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — An agent reacts through a 1:1 message newer than itself, and a mark on a message
+ *     a removed agent of its name wrote does not wake it (services/agent/dm-since.ts; security review
+ *     portion 31, D6).
  *   v1.2.0 — 2026-12-15 — A mark for a node with no direct link goes through the hub of a network both
  *     are in (services/federation/network/relay-send.ts; federation phase 5.1).
  *   v1.1.0 — 2026-12-12 — A person's different marks on one message and an account's new marks a
@@ -60,6 +63,7 @@ import { peerFetch } from '../../utils/peer-fetch.js';
 import { relaySend } from '../federation/network/relay-send.js';
 import { logger } from '../../utils/logger.js';
 import { accountLimiter } from '../account/limits.js';
+import { agentHolds } from '../agent/dm-since.js';
 
 /** The longest symbol, as board reactions (BOARD_LIMITS.reactionMax). */
 export const REACTION_MAX = 32;
@@ -217,6 +221,8 @@ async function copyFor(ctx: DeliveryCtx, actor: ReactActor, messageId: string): 
     const copy = await storage.getDirectMessage(messageId, mailbox);
     if (!copy) continue;
     const convo = await storage.getConversation(copy.conversationId);
+    // A 1:1 message from before this agent came to be was a removed agent's of the same name.
+    if (!convo && !await agentHolds(storage, actor.gaii, copy)) continue;
     if (isParty(copy, convo, actor.gaii)) return { copy, convo };
   }
   return null;
@@ -249,7 +255,7 @@ async function announce(
   // own permissions (or its own instructions say), never handed over by the node on the reactor's behalf.
   const author = copy.sentByAgent ?? (parseGaiiLoose(copy.senderGhii).agent ? copy.senderGhii : undefined);
   if (!mark.removed && author && parseGaiiLoose(author).node === config.nodeId
-      && author !== mark.reactorGhii && author !== mark.byAgent) {
+      && author !== mark.reactorGhii && author !== mark.byAgent && await agentHolds(ctx.storage, author, copy)) {
     emitDelivery({
       target: author, kind: 'dm.reaction', id: `${copy.id}:${mark.reaction}:${mark.reactorGhii}`,
       payload: {

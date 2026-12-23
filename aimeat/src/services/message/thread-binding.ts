@@ -22,6 +22,8 @@
  * @usage
  *   const conversationId = await boundConversationId(storage, { requested, senderGhii, recipientGhii, recipientMailbox, senderReadsOwnerMailbox });
  * @version-history
+ *   v1.1.2 — 2026-12-23 — The rows an agent holds are the ones newer than itself: a thread of a removed
+ *     agent of its name is not its thread (services/agent/dm-since.ts; security review portion 31, D6).
  *   v1.1.1 — 2026-12-12 — The recipient's mailbox is asked before the sender's own rows. A sender who
  *     first sent the computed id of two others' thread to a third person held a row under it, and the
  *     next send with that id landed inside the two others' thread (unit review 2026-12-10, F-ee85392514).
@@ -38,6 +40,7 @@ import type { Storage } from '../../storage/interface.js';
 import { conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { SUPPORT_LOCAL_PART } from './alias.js';
+import { agentSince, reachedSince } from '../agent/dm-since.js';
 
 type ThreadStorage = Pick<Storage, 'listConversation' | 'listAgentDmThread'>;
 
@@ -65,7 +68,7 @@ async function holdsAny(storage: ThreadStorage, mailbox: string, id: string): Pr
  * agent that may read its owner's mailbox (messages:read-as-owner); a sender that is not an agent
  * reads its own mailbox anyway.
  */
-export async function boundConversationId(storage: ThreadStorage, input: {
+export async function boundConversationId(storage: ThreadStorage & Pick<Storage, 'getAgent'>, input: {
   requested: string; senderGhii: string; recipientGhii: string; recipientMailbox: string | null;
   senderReadsOwnerMailbox?: boolean;
 }): Promise<string> {
@@ -77,9 +80,10 @@ export async function boundConversationId(storage: ThreadStorage, input: {
   // The rows the sender holds under this id: its own; for an agent its own sends and the messages
   // addressed to it, and its owner's mailbox when it may read that mailbox.
   const page = { page: 1, perPage: 200 };
+  const since = isAgent ? await agentSince(storage, senderGhii) : null;
   const held = isAgent
     ? [
-      ...(await storage.listAgentDmThread(senderGhii, requested, page)).messages,
+      ...(await storage.listAgentDmThread(senderGhii, requested, page)).messages.filter(m => reachedSince(m, since)),
       ...(input.senderReadsOwnerMailbox ? (await storage.listConversation(senderMailbox, requested, page)).messages : []),
     ]
     : (await storage.listConversation(senderGhii, requested, page)).messages;

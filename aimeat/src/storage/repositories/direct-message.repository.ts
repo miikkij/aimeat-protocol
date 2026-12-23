@@ -7,6 +7,8 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-23 -- listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
+ *     portion 31, D6).
  *   2026-12-22 -- listIdentitiesNamedInConversations, for the start step that clears what removed agents had
  *     by name (security review portion 31).
  *   2026-12-22 -- settleContactState (security review portion 37, F-244f9e874c).
@@ -146,12 +148,17 @@ export interface DirectMessageRepository {
    *  read the answer. The caller resolves membership (exact participant match) and passes the ids.
    *
    *  `before` keeps only the messages created before that instant: a stopped agent's own inbox ends at
-   *  its stop (services/agent/dm-reads.ts, stop rule point 9). */
+   *  its stop (services/agent/dm-reads.ts, stop rule point 9).
+   *
+   *  `since` keeps, of the messages addressed to this identity itself, the ones that reached this node at
+   *  or after that instant: the arrival for one another node delivered, the creation for the rest. The
+   *  group threads are not cut by it (services/agent/dm-since.ts). */
   listDmsAddressedTo(recipientGhii: string, opts?: {
     page?: number;
     perPage?: number;
     groupScope?: { mailboxGhii: string; conversationIds: string[] };
     before?: string;
+    since?: string;
   }): Promise<{ messages: DirectMessageRecord[]; total: number }>;
   /** One conversation as an AGENT sees it: its own sent copies (ownerGhii=agent, outbound) + the
    *  inbound copies addressed to it (recipientGhii=agent, inbound). De-duplicated, newest first. */

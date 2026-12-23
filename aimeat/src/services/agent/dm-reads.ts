@@ -29,6 +29,9 @@
  *   - readAgentDmInbox()  — messages addressed to the agent, group threads folded in
  * @usage const { messages, total } = await readAgentDmThread(storage, agentGaii, conversationId, { page, perPage });
  * @version-history
+ *   2026-12-23 — An agent that has the name of a removed one reads only the 1:1 messages newer than
+ *     itself, in its thread and its inbox (./dm-since.ts; security review portion 31, D6). The owner's
+ *     read is whole.
  *   2026-12-23 — An agent's own read of a group it reaches only through its owner writes the owner's
  *     feed line (security review portion 38, F-910faa33af).
  *   2026-12-22 — A stopped agent's own read of one thread ends at its stop, as its inbox does, and says
@@ -56,6 +59,7 @@ import { deliveryTargetFor } from '../../utils/messaging.js';
 import { withReactions } from '../message/reactions.js';
 import { permissionAskText } from '../permission-ask.js';
 import { stoppedSince } from './stopped-since.js';
+import { agentSince, reachedSince } from './dm-since.js';
 import { noteStandingUse } from '../ai-standing/use.js';
 
 /** The owner's mailbox permission (services/owner/mailbox-reads.ts), spelled here: that module imports this one. */
@@ -94,7 +98,8 @@ export async function readAgentDmThread(
   storage: Storage,
   agentGaii: string,
   conversationId: string,
-  /** `ownRead`: the agent itself reads. A STOPPED agent's thread then ends at its stop, as its inbox does. */
+  /** `ownRead`: the agent itself reads. A STOPPED agent's thread then ends at its stop, as its inbox does,
+   *  and a 1:1 thread starts when the agent came to be (./dm-since.ts). */
   given?: DmPageOpts & { ownRead?: boolean },
   /** The agent holds messages:read-as-owner: every message its owner keeps in the thread is merged. */
   readsOwnerMailbox = false,
@@ -104,7 +109,7 @@ export async function readAgentDmThread(
   const opts: DmPageOpts | undefined = before ? { page: 1, perPage: MERGE_CAP } : given;
   const convo = await storage.getConversation(conversationId);
   let page: AgentThreadPage = !convo || !isParticipant(convo, agentGaii)
-    ? await readOneToOneWithOwner(storage, agentGaii, conversationId, opts, readsOwnerMailbox)
+    ? await readOneToOneWithOwner(storage, agentGaii, conversationId, opts, readsOwnerMailbox, given?.ownRead ? await agentSince(storage, agentGaii) : null)
     : readsGroupThread(convo, agentGaii, readsOwnerMailbox)
       ? await storage.listConversation(deliveryTargetFor(agentGaii), conversationId, opts)
       : await readOwnGroupCopies(storage, agentGaii, conversationId, opts);
@@ -159,6 +164,11 @@ const MERGE_CAP = 500;
  * siblings' messages to the same person. Any other owner row is left out and counted in
  * `ownerMessagesWithheld`, so the door can hand over the address where the owner gives the permission.
  * An agent holding the word reads the merge as before.
+ *
+ * `since`: when the agent came to be, for its own read. Its own rows from before that are a removed
+ * agent's of the same name (./dm-since.ts): they are left out, and a thread with no other row of its own is
+ * not its thread. The owner's older rows are left out too, without a count, except for an agent that reads
+ * the owner's mailbox.
  */
 export async function readOneToOneWithOwner(
   storage: Storage,
@@ -166,23 +176,25 @@ export async function readOneToOneWithOwner(
   conversationId: string,
   opts?: DmPageOpts,
   readsOwnerMailbox = false,
+  since: string | null = null,
 ): Promise<AgentThreadPage> {
   const page = Math.max(1, opts?.page ?? 1);
   const perPage = Math.max(1, opts?.perPage ?? 50);
-  const own = await storage.listAgentDmThread(agentGaii, conversationId, { page: 1, perPage: MERGE_CAP });
-  if (own.messages.length === 0) return storage.listAgentDmThread(agentGaii, conversationId, opts);
+  const own = (await storage.listAgentDmThread(agentGaii, conversationId, { page: 1, perPage: MERGE_CAP })).messages.filter(m => reachedSince(m, since));
+  if (own.length === 0) return { messages: [], total: 0 };
   const ownerMailbox = deliveryTargetFor(agentGaii);
-  const owners = await storage.listConversation(ownerMailbox, conversationId, { page: 1, perPage: MERGE_CAP });
+  const owners = (await storage.listConversation(ownerMailbox, conversationId, { page: 1, perPage: MERGE_CAP })).messages
+    .filter(m => readsOwnerMailbox || reachedSince(m, since));
   // The parties the agent itself wrote to or heard from here, other than itself and its owner.
   const parties = new Set<string>();
-  for (const m of own.messages) for (const p of [m.senderGhii, m.recipientGhii]) if (p !== agentGaii && p !== ownerMailbox) parties.add(p);
-  const merged = readsOwnerMailbox ? owners.messages : owners.messages.filter(m =>
+  for (const m of own) for (const p of [m.senderGhii, m.recipientGhii]) if (p !== agentGaii && p !== ownerMailbox) parties.add(p);
+  const merged = readsOwnerMailbox ? owners : owners.filter(m =>
     m.senderGhii === agentGaii || m.recipientGhii === agentGaii || parties.has(m.senderGhii) || parties.has(m.recipientGhii));
-  const withheld = owners.messages.length - merged.length;
+  const withheld = owners.length - merged.length;
   const byId = new Map<string, DirectMessageRecord>();
   // The owner's copy first: it carries the owner's read state. The agent's sent copies exist only under the agent.
   for (const m of merged) byId.set(m.id, m);
-  for (const m of own.messages) if (!byId.has(m.id)) byId.set(m.id, m);
+  for (const m of own) if (!byId.has(m.id)) byId.set(m.id, m);
   const all = [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return { messages: all.slice((page - 1) * perPage, page * perPage), total: all.length, ...(withheld > 0 ? { ownerMessagesWithheld: withheld } : {}) };
 }
@@ -204,8 +216,11 @@ export async function readAgentDmInbox(
   // as its other own reads of new work do (stop rule point 9, services/agent/own-work-reads.ts, by the
   // cut of services/agent/stopped-since.ts).
   const before = await stoppedSince(storage, agentGaii);
+  // The 1:1 part starts when the agent came to be: older ones are a removed agent's of the same name.
+  const since = await agentSince(storage, agentGaii);
   const page = await storage.listDmsAddressedTo(agentGaii, {
     ...opts,
+    ...(since ? { since } : {}),
     ...(conversationIds.length ? { groupScope: { mailboxGhii: deliveryTargetFor(agentGaii), conversationIds } } : {}),
     ...(before ? { before } : {}),
   });

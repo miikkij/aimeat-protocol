@@ -9,6 +9,8 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-23 — listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
+ *     portion 31, D6).
  *   2026-12-22 — listIdentitiesNamedInConversations (security review portion 31, round 11).
  *   2026-12-22 — settleContactState (security review portion 37, F-244f9e874c).
  *   2026-12-22 — changeConversation (the row is locked for the change), conversationIdInUse,
@@ -230,7 +232,7 @@ export const directMessageMethods = {
     return { messages: rows.map(toDirectMessageRecord), total: Number(totalRow?.n ?? 0) };
   },
 
-  async listDmsAddressedTo(this: PostgresKyselyStorage, recipientGhii: string, opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] }; before?: string }): Promise<{ messages: DirectMessageRecord[]; total: number }> {
+  async listDmsAddressedTo(this: PostgresKyselyStorage, recipientGhii: string, opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] }; before?: string; since?: string }): Promise<{ messages: DirectMessageRecord[]; total: number }> {
     const page = opts?.page ?? 1;
     const perPage = opts?.perPage ?? 20;
     const group = opts?.groupScope;
@@ -238,7 +240,11 @@ export const directMessageMethods = {
     // caller has established membership, the thread's rows in this identity's mailbox count as addressed
     // to it — minus what it sent itself, which belongs in a sent view and not in an inbox.
     const addressed = this.db.selectFrom('DirectMessage').where(eb => {
-      const direct = eb.and([eb('recipientGhii', '=', recipientGhii), eb('direction', '=', 'inbound')]);
+      const direct = eb.and([
+        eb('recipientGhii', '=', recipientGhii), eb('direction', '=', 'inbound'),
+        // `since`: when the agent came to be (services/agent/dm-since.ts). The group part below is not cut by it.
+        ...(opts?.since ? [sql<boolean>`(CASE WHEN "origin" = 'federation' THEN COALESCE("deliveredAt", "createdAt") ELSE "createdAt" END) >= ${new Date(opts.since)}`] : []),
+      ]);
       if (!group?.conversationIds.length) return direct;
       return eb.or([direct, eb.and([
         eb('ownerGhii', '=', group.mailboxGhii),
