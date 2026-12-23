@@ -7,7 +7,7 @@
  *   WHAT A SUBJECT IS. Anything the three points mark: a person's memory record or stored file, a
  *   workspace document (a memory key `organism.<org>.w.<ws>.<space>.<id>.latest`, its `.draft`, or the
  *   bare `organism.<org>.w.<ws>.<space>.<id>` written before roles: shared-profile-key.ts
- *   workspaceDocCopyOfKey), a workspace comment,
+ *   workspaceItemOfKey) or its readme, a workspace comment,
  *   a row of a workspace's row space, a direct message in a person's inbox, a board post, and a message
  *   to an agent. Its HOME is the person or the workspace whose rules apply (risk-settings.ts).
  *
@@ -35,6 +35,8 @@
  *   fitRiskItems · isPartial · isDecidable · listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
  * @usage await putRiskMarks(deps, subject, marks, { mimeType: 'text/plain', size: 120 });
  * @version-history
+ *   2026-12-23 — A workspace's readme is an item of the workspace, not of the account that holds the record
+ *     (security review portion 41).
  *   v1.2.0 — 2026-12-23 — Held entries keep to half of a record, sizes are counted once per write, and an
  *     entry whose check is not complete is one a person decides (security review portion 41).
  *   2026-12-16 — homeOf and subjectIdOf read a workspace document's draft and bare key as the workspace's,
@@ -50,7 +52,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { updateOwnRecord } from './classes.js';
 import { shardKeyOf, sourceIdOf } from './facts-store.js';
-import { workspaceDocCopyOfKey, systemOwnerOf } from './shared-profile-key.js';
+import { workspaceItemOfKey, systemOwnerOf } from './shared-profile-key.js';
 import { aiMarksOf } from './provenance-read.js';
 import { personRiskKey, workspaceRiskKey } from './risk-keys.js';
 import type { ContentFacts, ContentKind } from './types.js';
@@ -85,8 +87,8 @@ function bare(m: RiskMarks): RiskMarks {
 export function homeOf(subject: RiskSubject): RiskHome {
   if (subject.kind === 'comment' || subject.kind === 'row') return { kind: 'workspace', org: subject.org, ws: subject.ws };
   if (subject.kind === 'memory') {
-    // Every current copy of a workspace document (published, draft, bare): the workspace's rules.
-    const at = workspaceDocCopyOfKey(subject.key);
+    // Every current copy of a workspace document (published, draft, bare) and its readme: the workspace's rules.
+    const at = workspaceItemOfKey(subject.key);
     if (at) return { kind: 'workspace', org: at.organismId, ws: at.ws };
   }
   return { kind: 'person', owner: ownerGhiiOf(subject.owner) };
@@ -96,7 +98,7 @@ export function homeOf(subject: RiskSubject): RiskHome {
 export function subjectIdOf(subject: RiskSubject): string {
   switch (subject.kind) {
     // The copy's own key: a draft's words are not the published copy's, so each keeps its own entry.
-    case 'memory': return workspaceDocCopyOfKey(subject.key) ? `memory:${subject.key}` : sourceIdOf(subject);
+    case 'memory': return workspaceItemOfKey(subject.key) ? `memory:${subject.key}` : sourceIdOf(subject);
     case 'file': return sourceIdOf(subject);
     case 'comment': return `comment:${subject.key}`;
     // `space` is the space's namespace (row-service.ts appendRows answers it), so a bulk removal of a

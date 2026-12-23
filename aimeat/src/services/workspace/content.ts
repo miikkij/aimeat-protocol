@@ -21,6 +21,8 @@
  *   const got = await loadWorkspaceContent({ storage, config }, reader, { sub, ownerName, accessorGaii }, { organismId, ws });
  *   if (!got.ok) return refuse(got.status, got.code, got.message);
  * @version-history
+ *   2026-12-23 — The descriptor leaves out a readme held from an AI for its content risk marks (security
+ *     review portion 41): an overview gave its first line.
  *   2026-12-17 — A read the decision allows is signalled to the usage watch as which place was read
  *     (kind 11; services/usage-watch/watch.ts).
  *   2026-12-16 — archived:'only' asks storage for archived rows alone and reads the active manifest
@@ -59,6 +61,7 @@ import { agentBarred, agentBarredMessage } from '../organism/agent-access.js';
 import { workspaceMetaReader, type WorkspaceMetaReader } from './meta.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
+import { heldFromReaderMany, recordRiskItem, riskReaderOfContent } from '../content/risk-read.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { readOrganismMetaCopy } from '../organism/record-helpers.js';
 import { watchSignal } from '../usage-watch/watch.js';
@@ -185,6 +188,10 @@ export async function loadWorkspaceContent(
   // the reader like every other record (TARGET-082 review): a label that hides the manifest or the
   // readme from this reader hides it here too.
   const shownOne = async (r: MemoryRecord | null): Promise<MemoryRecord | null> => (r ? (await reader.show([r], target))[0] ?? null : null);
+  // A readme held from an AI for its content risk marks is left out of what an overview takes from here;
+  // the workspace read asks the same of the copy it gives, and says that it is held (risk-read.ts).
+  const notHeld = async (r: MemoryRecord | null): Promise<MemoryRecord | null> =>
+    (r && ws && (await heldFromReaderMany({ storage, config }, riskReaderOfContent(reader), [recordRiskItem(r)]))[0] ? null : r);
   const shownManifest = await shownOne(manifest);
   const manRec = !decision.canRead ? null : decision.manRec === manifest ? shownManifest : await shownOne(decision.manRec);
   // A shared place's content read: the usage watch counts the places one caller reads in a short time
@@ -197,7 +204,7 @@ export async function loadWorkspaceContent(
   return {
     ok: true, organism, root, manager: decision.manager, canRead: decision.canRead,
     manRec, items, meta,
-    descriptor: { manifest: shownManifest, readme: await shownOne(readme) },
+    descriptor: { manifest: shownManifest, readme: await notHeld(await shownOne(readme)) },
     truncated, hydrate,
   };
 }

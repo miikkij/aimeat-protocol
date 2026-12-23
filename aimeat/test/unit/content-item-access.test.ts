@@ -155,6 +155,15 @@ describe('what is known of an item is read under the item\'s own rule', () => {
       expect(JSON.stringify(items)).not.toContain(PHRASE);
     });
 
+    it('the hidden view gives the hash of the words, and an accept with it applies to those words only', async () => {
+      const who = agent('storage:read', 'memory:write-reserved');
+      const [item] = await riskItemsFor(deps(), who);
+      expect(item.hidden).toBeDefined();
+      expect(item.content_hash).toBe((await riskItemsFor(deps(), alice()))[0].content_hash);
+      await expect(acceptFor(deps(), who, item.ref, `sha256:${'0'.repeat(64)}`)).rejects.toMatchObject({ code: 'CONTENT_CHANGED' });
+      expect(await acceptFor(deps(), who, item.ref, item.content_hash)).toMatchObject({ accepted: true });
+    });
+
     it('memory:read without the owner-scope word still does not show the owner\'s private record', async () => {
       const [item] = await riskItemsFor(deps(), agent('storage:read', 'memory:read'));
       expect(item.hidden?.needs).toBe('memory:read-as-owner');

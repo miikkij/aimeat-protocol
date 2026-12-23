@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — An organism key refuses a held item written back without its words (409 CONTENT_HELD), and
+ *     the read's `_contentRisk` is not stored (content/risk-echo.ts; security review portion 41).
  *   2026-12-23 — A crew's model choice (crews.llm.*) passes the crew route's check of its key variable
  *     and addresses (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — provenanceOfCopy: a copy carries what its source says about AI, and nothing when the
@@ -254,6 +256,7 @@ import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
 import { decisionToolRefusal } from '../app-tools/decision-binding.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
 import { stableIdOfAppRef } from '../app-space/identity.js';
+import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
 import type {
     MemoryWriteFanout, MemoryWriteCaller, MemoryWriteInput, MemoryWriteWarning, AfterMemoryWriteReport, MemoryWriteResult,
     ExchangeReconcileReport,
@@ -381,6 +384,13 @@ export async function writeMemoryRecord(
             principal: caller.principal, owner: ownerName, roles: caller.roles, scopes: caller.scopes,
         }, input.key, 'write', { after: input.value }, { act: 'auto' });
         if (refusal) return { ok: false, ...refusal };
+        // An item held from this writer, written back as the read gave it: without its words
+        // (services/content/risk-echo.ts). A visibility or tag edit sends no value.
+        if (!input.valueUnchanged) {
+            const echo = await heldEchoRefusal({ storage, config }, { principal: caller.principal, roles: caller.app ? [...caller.roles, 'app'] : caller.roles }, [input]);
+            if (echo) return { ok: false, status: echo.status, code: echo.code, message: echo.message, details: echo.details };
+        }
+        input = { ...input, value: withoutRiskMark(input.value) };
     }
     // 1d. A crew definition (crews.registry.<agent>, crews.runtime.<agent>) belongs in the namespace
     //     of the agent it names. Any door can be asked to write it somewhere else — a chat session

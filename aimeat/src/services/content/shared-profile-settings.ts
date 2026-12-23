@@ -24,6 +24,8 @@
  *   risk-settings.ts), changed by the same people with the same word; `locked` makes its values a floor
  *   for the layers under it.
  * @version-history
+ *   2026-12-23 — risk_in_force names the person who pays for the model now, or says why nobody does
+ *     (`model_skipped`), by the rule the check itself uses (security review portion 41).
  *   v1.1.1 — 2026-12-23 — A change asks the read gate before it writes, and a workspace creator who was
  *     removed from the organism changes nothing (F-dd7130aed4, security review portion 41).
  *   v1.1.0 — 2026-11-21 — The record carries `risk`; a patch may set autoProfile, risk or both, and the
@@ -38,7 +40,7 @@ import { checkRiskLayer, lenientRiskLayer, resolveRisk, RiskSettingsError } from
 import type { RiskLayer, ResolvedRisk } from './risk-types.js';
 import { decideWorkspaceRead, isOrgManager } from '../workspace/access.js';
 import { ContentError } from './pipeline.js';
-import { isApprover } from './risk-core.js';
+import { isApprover, payerNow } from './risk-core.js';
 import { systemOwnerOf } from './shared-profile-key.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -63,7 +65,10 @@ export interface SharedProfileSettings {
   /** This level's own content risk choice; null when it has none. */
   risk: RiskLayer | null;
   /** The content risk rules in force for an item of this workspace (or of a workspace of this organism with no choice of its own). */
-  risk_in_force: ResolvedRisk;
+  risk_in_force: ResolvedRisk & {
+    /** Why only the rules look although the rules in force say rules+ai: nobody pays for the model now. */
+    model_skipped?: string;
+  };
 }
 
 const keyOf = (org: string, ws: string | null): string => (ws ? `organism.${org}.w.${ws}.meta.contentclass` : `organism.${org}.meta.contentclass`);
@@ -116,12 +121,16 @@ export async function sharedSettingsFor(deps: Deps, caller: CallerContext, targe
   const layers = ws
     ? [{ level: 'organism' as const, layer: above?.risk ?? null }, { level: 'workspace' as const, layer: own?.risk ?? null }]
     : [{ level: 'organism' as const, layer: own?.risk ?? null }];
+  const inForce = resolveRisk(deps.config, layers, { homeOwner: null });
+  // Who pays for the model now, by the check's own rule (risk-core.ts payerNow): a person who lost the
+  // role they chose rules+ai with pays for nothing, so they are not named as the payer.
+  const pays = inForce.detect === 'rules+ai' ? await payerNow(deps, { kind: 'workspace', org, ws: ws ?? '' }, inForce) : null;
   return {
     organism_id: org, ws, auto_profile: ownProfile, effective: ownProfile ?? aboveProfile ?? false,
     from: ownProfile !== null ? (ws ? 'workspace' : 'organism') : aboveProfile !== null ? 'organism' : 'default',
     ...(own ? { changed_by: own.by, changed_at: own.at } : {}),
     risk: own?.risk ?? null,
-    risk_in_force: resolveRisk(deps.config, layers, { homeOwner: null }),
+    risk_in_force: pays && 'skipped' in pays ? { ...inForce, aiPayer: null, model_skipped: pays.skipped } : inForce,
   };
 }
 

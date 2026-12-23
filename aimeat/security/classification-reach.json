@@ -1799,6 +1799,12 @@
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: an organism's and a workspace's content risk settings layer (organism.<org>[.w.<ws>].meta.contentclass, held by system@<node>). No content of an item."
     },
+    "src/services/content/risk-echo.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the current copies of the one organism item a write is about, only when the value written is null or has nothing but an id, to decide whether the item is held from the writer. The answer is a refusal or none; no word, holder or version of the item is answered."
+    },
     "src/services/content/risk-erasure.ts": {
       "reads": {
         "listAllMemoryMeta": 1,

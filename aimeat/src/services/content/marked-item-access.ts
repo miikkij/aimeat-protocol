@@ -24,6 +24,8 @@
  * @structure RiskItemView · riskItemsAsSeen · openRef
  * @usage const items = await riskItemsAsSeen(deps, caller, await listRiskItemsFor(deps, caller));
  * @version-history
+ *   2026-12-23 — A hidden item keeps its `content_hash` and `partly_checked`, so a decision with its ref can
+ *     name the words it is about (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41, F-9240ab0ad0).
  */
 import { createHash } from 'node:crypto';
@@ -127,6 +129,8 @@ export async function riskItemsAsSeen(deps: Deps, caller: CallerContext, items: 
     out.push({
       ref: closedRef(it.ref), where: it.where, status: it.status, kinds: it.kinds, marks: it.marks, accepted_marks: it.accepted_marks,
       since: it.since, point: it.point, ...(it.accepted ? { accepted: it.accepted } : {}),
+      // A decision names the words it is about by their hash, which says nothing of them.
+      ...(it.content_hash ? { content_hash: it.content_hash } : {}), ...(it.partly_checked ? { partly_checked: true as const } : {}),
       hidden: { ...(s.needs ? { needs: s.needs } : {}), ...(ask ?? {}) },
     });
   }

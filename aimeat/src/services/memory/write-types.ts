@@ -10,6 +10,7 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-23 — The refusal code CONTENT_HELD: a held item given back without its words (services/content/risk-echo.ts).
  *   2026-12-23 — The refusal codes SECRET_IN_CHOICE and UNSAFE_CHOICE of a crew's model choice (security review portion 31, D5).
  *   2026-12-23 — MemoryWriteInput.declaredProvenanceIdFromNode and provenanceOfCopy (security review portion 38).
  *   2026-12-17 — The refusal code SCHEMA_PATTERN_UNSAFE: an app tool manifest whose inputSchema holds a
@@ -196,6 +197,8 @@ export type MemoryWriteResult =
             | 'AUTH_REQUIRED' | 'NOT_FOUND' | 'CONSENT_REQUIRED'
             // A workspace record whose space the workspace manifest does not declare.
             | 'UNDECLARED_SPACE'
+            // An item held from the writer, written back without its words (services/content/risk-echo.ts).
+            | 'CONTENT_HELD'
             // A record that holds a credential, written through a door that does not own it.
             | 'SECRET_RECORD'
             // A key only the node itself writes (utils/reserved-keys.ts SERVER_WRITTEN_KEYS).

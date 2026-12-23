@@ -30,6 +30,9 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-23 — writeWorkspaceDraftsOp refuses a held item written back without its words (409
+ *     CONTENT_HELD, the whole batch), and never stores the read's `_contentRisk` (content/risk-echo.ts;
+ *     security review portion 41).
  *   2026-12-23 — A draft opened beside its published copy carries its own content risk marks
  *     (`draft_content_risk`), and a held draft is left out: only the published copy was asked, so another
  *     member's draft reached an AI with no mark and no hold (security review portion 41).
@@ -219,6 +222,7 @@ import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from './reco
 import { logger } from '../../utils/logger.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
 import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
+import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
 import { isPageStale } from './opened.js';
 import { directiveFields } from '../organism/directives.js';
 import { pageIndex, pageLimitOf, decodeCursor, type BoundedRead } from './read-page.js';
@@ -630,10 +634,13 @@ export async function writeWorkspaceDraftsOp(
             { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension }, key, 'write', undefined, { act: 'auto' });
         if (itemRefusal) return refuse(itemRefusal.status, itemRefusal.code, `${batch ? `items[${i}]: ` : ''}${itemRefusal.message}`, itemRefusal.details);
     }
+    // An item held from this caller, written back as the read gave it: without its words (content/risk-echo.ts).
+    const emptied = await heldEchoRefusal({ storage, config }, caller, resolved.map(item => ({ key: `${root}.${item.namespace}.${item.instanceId}.draft`, value: item.value })));
+    if (emptied) return refuse(emptied.status, emptied.code, `${batch ? `items[${emptied.at}]: ` : ''}${emptied.message}`, emptied.details);
     const planned: { key: string; v: unknown; item: ResolvedWriteItem }[] = [];
     for (const [i, item] of resolved.entries()) {
         const key = `${root}.${item.namespace}.${item.instanceId}.draft`;
-        let v = coerceValue(item.value, item.instanceId);
+        let v = withoutRiskMark(coerceValue(item.value, item.instanceId));
         // An HTML page is checked and given its text before the schema reads it, so a space whose
         // schema requires `markdown` takes a page, and every Markdown reader reads it as its text.
         if (item.isDoc) {

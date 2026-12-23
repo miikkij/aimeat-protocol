@@ -7098,7 +7098,8 @@ components:
         on_shared_write: { type: string }
         on_read: { type: string }
         kinds: { type: array, items: { type: string } }
-        aiPayer: { type: string, nullable: true }
+        aiPayer: { type: string, nullable: true, description: "Whose AI allowance pays the model's part now; null when nobody pays now." }
+        model_skipped: { type: string, description: "In a settings answer: why the model's part does not run now, when `detect` is rules+ai and nobody pays now." }
         from: { type: object, additionalProperties: { type: string } }
     ContentSharedFingerprint:
       type: object
@@ -11335,6 +11336,9 @@ components:
         agent that does not hold the four run permissions, keeps the mailbox, the workspace, the spaces
         and `keepText` it had when the write changes them, and files a request of kind
         `refinery-definition` that the owner answers with one press; the rest of the write is stored.
+        The same goes for `query`, `since` and `classes` when the change can take in more mail or keep
+        more of it, and for an agent that holds the four run permissions when the definition names a
+        mailbox of the owner's that this agent may not read (`connections:read-as-owner`).
 
         New content for a memory record or a stored file that is PUBLIC ALREADY, by a caller the gate
         asks the owner about, is not written: the public version stays as it is, and the new content
@@ -24758,6 +24762,15 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '409':
+          description: >
+            Nothing was written. CONTENT_HELD: the value is an organism item as a read gave it without its
+            words (it has `_contentRisk` with `held`, or only its `id`), and writing it back would replace
+            the words the node holds. The writer's own whole new content without `_contentRisk` is written
+            as before; `_contentRisk` is a field of the read and is never stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '413':
           description: 'QUOTA_EXCEEDED: the value would grow what is stored past the memory quota. Nothing is stored; the message says how full it is and what to do. A value that adds nothing and a delete pass, also over the quota.'
         '422':
@@ -26069,7 +26082,8 @@ paths:
         '409':
           description: |
             VERSION_CONFLICT (optimistic lock failure; `details.current_version`, `details.your_version`),
-            or ARCHIVED: the record, its workspace or its organism is archived (read-only).
+            ARCHIVED: the record, its workspace or its organism is archived (read-only), or CONTENT_HELD:
+            the value is an organism item as a read gave it without its words (see POST /v1/memory).
         '413':
           description: QUOTA_EXCEEDED, the value or the account's memory budget is over its limit.
         '422':
@@ -26499,7 +26513,8 @@ paths:
         it is listed under `failed` with a reason that names the setting. An
         `organism.*` entry gets the organism rule POST /v1/memory applies (membership, the meta and
         member namespaces, the consent layer); a refused entry is listed under `failed` with its code
-        (ACCESS_DENIED, CONSENT_REQUIRED, NOT_FOUND) and is not written.
+        (ACCESS_DENIED, CONSENT_REQUIRED, NOT_FOUND) and is not written. So is an entry that would write
+        a held item back without its words (CONTENT_HELD, see POST /v1/memory).
         A storage_ref must name an existing file in the target namespace. An archived organism or
         workspace refuses new records as well as overwrites. Import records who restored
         the key in its write tally; it does not infer that the importer generated the content.
@@ -64993,7 +65008,9 @@ paths:
         `_contentRisk` (ContentRisk) on a record or draft that somebody else wrote, and
         `content_risk_warning` over the answer when one is marked and its setting warns. A record held
         from this reader stays in the list with its `id`, `_contentRisk` (with `held`) and the
-        underscore-prefixed fields, and without its content.
+        underscore-prefixed fields, and without its content. The readme follows the same rule: `readme` is
+        null while it is held from this reader, and `readme_content_risk` says so. A held record is not
+        written back as it was given: the write answers 409 CONTENT_HELD.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -65043,7 +65060,10 @@ paths:
                             description: The manifest at organism.{id}.meta.manifest (null if unreadable/absent)
                           readme:
                             nullable: true
-                            description: Markdown readme at organism.{id}.meta.readme
+                            description: Markdown readme at organism.{id}.meta.readme; null while it is held from this reader.
+                          readme_content_risk:
+                            allOf: [{ $ref: '#/components/schemas/ContentRisk' }]
+                            description: For an AI reader, the content risk marks of a readme somebody else wrote.
                           apps:
                             type: array
                             items:
@@ -65842,7 +65862,10 @@ paths:
         '403':
           description: Not a member who may write this workspace, a session from another node, or no memory:write. SCOPE_DENIED when ai_provenance is declared and the grant or the session lacks provenance:write; nothing is written. ACCESS_DENIED with `details.reason` WRITE_ROLE when the space's writeRole refuses the caller's person (`owner` is the workspace's creator or an organism admin, `admin` an organism admin); the message names the space and its writeRole.
         '409':
-          description: ARCHIVED, or VERSION_CONFLICT.
+          description: >-
+            ARCHIVED, VERSION_CONFLICT, or CONTENT_HELD: the value (or one of `items`) is an item as a read
+            gave it without its words, because it is held from this writer. Nothing is written, no item of
+            the batch either. The writer's own whole new content without `_contentRisk` is written.
         '422':
           description: UNDECLARED_SPACE or a schema violation.
 
@@ -66764,7 +66787,8 @@ paths:
         refuses an id that already has a published version (code EXISTS). An entry in
         `expected_versions` is a compare-and-swap in any space: 0 means the record must not exist yet,
         N means it must be at version N (code VERSION_CONFLICT); null names no expectation. An id given
-        twice is refused the second time (code DUPLICATE_ID).
+        twice is refused the second time (code DUPLICATE_ID). A record given back as a read gave it
+        without its words, because it is held from this writer, fails alone (code CONTENT_HELD).
 
         A record's `visibility` meets the rules every memory write applies. On a node that shows its
         content to signed-in accounts only, public is stored as `members` (the item's
@@ -93868,7 +93892,10 @@ paths:
         owner's memory record `<prefix>.config`. Answers at once with the run; follow it with GET
         /v1/refinery/runs/{id}. One run per definition at a time: a second start answers 200 with the
         run already working. It never sends anything anywhere. A batch where every message fails
-        files nothing and leaves the cursor where it was.
+        files nothing and leaves the cursor where it was; a message that can never be read (too large,
+        or gone from the mailbox) is filed as unclear with its error, and the batch goes on past it.
+        A start counts one call against the account's limit of AI calls a minute; the calls inside
+        the batch do not count.
       tags: [Refinery]
       security:
         - BearerAuth: []
@@ -93918,6 +93945,10 @@ paths:
             owner started, and this caller may not see it: a caller sees a run it started, or any run
             of the owner when it is the owner, an app grant of the owner, or an agent holding
             connections:read-as-owner. The answer contains no part of that run.
+        '429':
+          description: >
+            RATE_LIMITED. The account has started as many AI calls in the last minute as one account
+            may. No batch started; `Retry-After` says in how many seconds to try again.
   /v1/refinery/runs/{id}:
     get:
       operationId: getRefineryRun
@@ -94431,7 +94462,8 @@ paths:
         `accepted` (every mark accepted). Nothing is changed or deleted. 404 when content risk marks are
         off on the node. An item the caller may not read by the item's own rule has no key, place,
         writer or words: its `hidden` names the permission that would show them, and its `ref`
-        (`o:<id>`) is accepted by the accept, unaccept and release calls like any other.
+        (`o:<id>`) is accepted by the accept, unaccept and release calls like any other. It keeps its
+        `content_hash` and `partly_checked`, so a decision on it names the version it is about.
       tags: [ContentClasses]
       security:
         - BearerAuth: []

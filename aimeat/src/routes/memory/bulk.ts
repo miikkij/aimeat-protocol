@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — An import refuses, by entry, a held workspace item sent back without its words
+ *     (CONTENT_HELD), and stores no `_contentRisk` of a read (security review portion 41).
  *   2026-12-23 — A bulk delete tells the removal hooks per record (services/memory/removal-hooks.ts;
  *     security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — A bulk write and an import refuse a crew's model choice (crews.llm.*) the crew route
@@ -198,6 +200,7 @@ import { isOperatorCaller } from '../../services/operator/override.js';
 import { teamDeleteGate } from '../../services/team/action-gate.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import { sizeWords, type QuotaFigures } from '../../services/quota/full-words.js';
+import { heldEchoRefusal, withoutRiskMark } from '../../services/content/risk-echo.js';
 import type { AimeatConfig } from '../../config.js';
 
 /**
@@ -538,6 +541,10 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         if (archive.archived) { failed.push({ key, reason: `ARCHIVED: This ${archive.level} is archived (read-only). Unarchive it before writing.` }); continue; }
         const undeclared = await undeclaredSpaceForKey(storage, key);
         if (undeclared) { failed.push({ key, reason: `UNDECLARED_SPACE: ${undeclared.message}` }); continue; }
+        // An item held from this caller, restored as a read gave it: without its words (content/risk-echo.ts).
+        const echo = await heldEchoRefusal({ storage, config }, callerOf(req, config.nodeId, storage), [{ key, value: (entry as { value?: unknown }).value }]);
+        if (echo) { failed.push({ key, reason: `${echo.code}: ${echo.message}` }); continue; }
+        (entry as { value?: unknown }).value = withoutRiskMark((entry as { value?: unknown }).value);
       }
       if (odpsWriteRefusal(key, (entry as { value?: unknown }).value, undefined)) {
         const odps = odpsWriteRefusal(key, (entry as { value?: unknown }).value, (await storage.getMemory(gaii, key))?.value);

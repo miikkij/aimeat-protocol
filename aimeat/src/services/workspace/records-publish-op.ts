@@ -11,6 +11,8 @@
  * @usage
  *   const r = await publishRecordsBatchOp(deps, caller, { organismId, ws, namespace, instances });
  * @version-history
+ *   2026-12-23 — A direct value that is a held item sent back without its words fails alone with
+ *     CONTENT_HELD, and the read's `_contentRisk` is not stored (security review portion 41).
  *   2026-12-22 — The room of direct values is held while they are written (services/quota/room.ts).
  *   2026-12-13 — A direct value's level meets the rules every other memory write applies: a node that
  *     shows content to signed-in accounts only stores public as members, a content label's audience cap
@@ -44,6 +46,7 @@ import type { PublishAsk } from '../publish-requests/ask.js';
 import { memoryCeilings, type PlannedWrite } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { memoryTarget } from '../classification/label-rows.js';
+import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { type AiProvenanceLevel, type AiProvenanceMethod } from '../../models/ai-provenance-schemas.js';
 import { directValueProvenance, type DeclarationParser } from './direct-provenance.js';
@@ -92,7 +95,7 @@ export interface PublishRecordsBatchArgs {
 
 /** One record's verdict: the store's, and what the level rules decided for a direct value. */
 export type PublishRecordResult = Omit<BatchPublishItemResult, 'code'> & {
-    code?: BatchPublishItemResult['code'] | 'LABEL_CAPS_AUDIENCE' | 'PUBLISH_NOT_ALLOWED';
+    code?: BatchPublishItemResult['code'] | 'LABEL_CAPS_AUDIENCE' | 'PUBLISH_NOT_ALLOWED' | 'CONTENT_HELD';
     /** The level the record is stored at, when the rules stored it narrower than the level sent. */
     stored_visibility?: string;
     /** The owner's one-press request to make the record public (services/publish-requests/). */
@@ -224,6 +227,9 @@ export async function publishRecordsBatchOp(
                 continue;
             }
             const asked = r.visibility as MemoryRecord['visibility'] | undefined;
+            // An item held from this caller, sent back without its words, fails alone (content/risk-echo.ts).
+            const echo = await heldEchoRefusal(deps, caller, [{ key: `${rootOf(organismId, ws)}.${namespace}.${r.id}.latest`, value: r.value }]);
+            if (echo) { early.push({ instance: r.id, ok: false, code: echo.code, violations: [{ message: echo.message, path: `/records/${i}/value` }] }); continue; }
             const own = provenance.declarationOf(r, i);
             if (!own.ok) { early.push({ instance: r.id, ok: false, code: 'INVALID', violations: own.violations }); continue; }
             // A later duplicate keeps the first value; publishDraftsBatch refuses the repeat.
@@ -243,11 +249,12 @@ export async function publishRecordsBatchOp(
             // node stamp, or the caller's declaration, id or default stamp. Held, never stored here, so
             // a dry run decides the refusal too and stores nothing.
             const held: AiProvenanceRecordRow[] = [];
-            const stamped = await provenance.stamp(r.value, visibility, own.own, held);
+            const value = withoutRiskMark(r.value);
+            const stamped = await provenance.stamp(value, visibility, own.own, held);
             if (!stamped.ok) return refuse(403, 'SCOPE_DENIED', stamped.message);
             const aiProvenanceId = stamped.id;
             heldById.set(r.id, held);
-            directValues[r.id] = { value: r.value, visibility, ...(aiProvenanceId ? { aiProvenanceId } : {}) };
+            directValues[r.id] = { value, visibility, ...(aiProvenanceId ? { aiProvenanceId } : {}) };
         }
     } else {
         // Only the ids the agent policy was asked about are published; any other answers NO_DRAFT.

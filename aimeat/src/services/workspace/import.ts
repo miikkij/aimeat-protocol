@@ -17,6 +17,8 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-23 -- The restored readme is checked for content risk as the restored documents are (security
+ *     review portion 41).
  *   2026-12-22 — The room of the records is held while they are written (services/quota/room.ts).
  *   2026-12-13 -- The rows are written first of the writes, in one step with the row quota count
  *     (transfer-rows.ts writeRestoredRows), so a parallel append cannot take the restore past the quota
@@ -325,6 +327,8 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
 
   // 3b) The meta records, as planned.
   for (const m of metaPlan) await writeMeta(m.key, m.value);
+  // The readme is content from outside as the documents below are, so its risk marks are written too.
+  if (data.readme != null) contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: holder, key: `${newRoot}.meta.readme` }, { point: 'intake' });
 
   // 4b) The objects, as planned, each at the level this caller may set here.
   for (const { o, key, value } of objectPlan) {

@@ -11,12 +11,16 @@
  *     Export: C's agent's export has neither the published copy nor its version copy, and names both;
  *       after the release it has both.
  *     Rows: B's row is held from C's agent, and B in person and A read it.
+ *     Round trip: C's agent writes the held document back without its words; every write path refuses it
+ *       with CONTENT_HELD and B's words stay. The agent's own whole text and C in person write as before.
+ *     Readme: the readme of a restored workspace follows the workspace's rule, as its documents do.
  *     Decision: a release that names other words than the ones that stand is refused with
  *       CONTENT_CHANGED and the item stays held; the one that names them releases it.
  *     By key: a record that B holds for others, read by C's agent by its key; a public record of B with
  *       such words, read over REST, MCP and the CLI handler with its marks; a list with values.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk-reads
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The round trip of a held document, and the readme (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -184,6 +188,88 @@ await test('Rows: a row B appended is held from C\'s agent and is read whole by 
     const ai = await rows(agentC.token);
     assert(ai.rows.length === 1 && ai.rows[0]!.body === null && !!ai.rows[0]!.content_risk?.held && hasNoWords(ai.text), `C's agent: ${ai.text.slice(0, 400)}`);
     for (const p of [A, B, C]) assert((await rows(p.token)).rows[0]!.body?.text === WORDS, `${p.name} in person lost the row`);
+});
+
+/** The published words, read by B, their writer. */
+const publishedWords = async (): Promise<string> => {
+    const r = await call(`/v1/memory/${encodeURIComponent(wsKey('report.latest'))}`, { token: B.token });
+    assert(r.status === 200, `B's read: ${show(r)}`);
+    return String(r.body.data.value.markdown);
+};
+let writerC: typeof agentC;
+
+await test('Round trip: C\'s agent reads the held document, changes its title and writes it back over REST, MCP and the CLI handler: CONTENT_HELD each time, no draft, and B\'s words stay', async () => {
+    writerC = await makeAgent(BASE, C, ['memory:read', 'memory:write', 'organism:read', 'organism:write'], 'writer');
+    const { doc } = await docOf(writerC.token);
+    assert(!!doc?._contentRisk?.held && doc.markdown === undefined, `the held shape: ${JSON.stringify(doc)}`);
+    const changed = { ...doc, title: 'New title' };
+    const drafts = `/v1/organisms/${orgId}/workspace/drafts`;
+    const rest = await call(drafts, { token: writerC.token, body: { ws: WS, space: 'notes', id: 'report', value: changed } });
+    expectRefusal(rest, 409, 'CONTENT_HELD');
+    assert(/nothing was written/i.test(rest.text) && rest.text.includes('release'), `the refusal says what to do: ${show(rest)}`);
+    expectRefusal(await call(drafts, { token: writerC.token, body: { ws: WS, space: 'notes', id: 'report', value: { id: 'report' } } }), 409, 'CONTENT_HELD');
+    const args = { organism_id: orgId, ws: WS, space: 'notes', id: 'report', value: changed };
+    const mcp = await callTool(await openSession(BASE, writerC.token), 'aimeat_workspace_write', args);
+    assert(mcp.isError && /without its words/.test(mcp.text), `MCP write: ${mcp.text.slice(0, 300)}`);
+    let cli: string;
+    try { cli = JSON.stringify(await onCli(writerC.token, 'aimeat_workspace_write', args)); } catch (e) { cli = String(e); }
+    assert(cli.includes('without its words'), `CLI write: ${cli.slice(0, 300)}`);
+    const memory = await call('/v1/memory', { token: writerC.token, body: { key: wsKey('report.latest'), value: null } });
+    expectRefusal(memory, 409, 'CONTENT_HELD');
+    const direct = await call(`/v1/organisms/${orgId}/workspace/records/publish`, { token: writerC.token, body: { ws: WS, namespace: 'shared.notes', records: [{ id: 'report', value: changed }] } });
+    assert(direct.status === 200 && direct.body.data.published === 0 && direct.body.data.results[0].code === 'CONTENT_HELD', `direct publish: ${show(direct)}`);
+    const restore = await call('/v1/memory/import', { token: writerC.token, body: { mode: 'overwrite', entries: [{ key: wsKey('report.latest'), value: changed }] } });
+    assert(restore.status === 200 && JSON.stringify(restore.body.data.failed).includes('CONTENT_HELD'), `import: ${show(restore)}`);
+    const now = await call(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { token: A.token });
+    assert(!Object.values((now.body.data.drafts ?? {}) as Record<string, Body[]>).flat().some(d => d?.id === 'report'), 'a draft was stored');
+    assert(await publishedWords() === WORDS, 'the published words changed');
+});
+
+await test('Round trip, use kept: C\'s agent writes its own whole text as a draft of the held document, and C in person changes the title of what C read', async () => {
+    const drafts = `/v1/organisms/${orgId}/workspace/drafts`;
+    const draftOf = async (token: string) => {
+        const r = await call(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { token });
+        return Object.values((r.body.data.drafts ?? {}) as Record<string, Body[]>).flat().find(d => d?.id === 'report');
+    };
+    const own = await call(drafts, { token: writerC.token, body: { ws: WS, space: 'notes', id: 'report', value: { title: 'Own', markdown: 'A text the agent wrote whole.' } } });
+    assert(own.status === 200 && (await draftOf(A.token))?.markdown === 'A text the agent wrote whole.', `own text: ${show(own)}`);
+    const { doc } = await docOf(C.token);
+    const mine = await call(drafts, { token: C.token, body: { ws: WS, space: 'notes', id: 'report', value: { ...doc, title: 'New title' } } });
+    const draft = await draftOf(A.token);
+    assert(mine.status === 200 && draft?.title === 'New title' && draft.markdown === WORDS, `C in person: ${show(mine)} ${JSON.stringify(draft)}`);
+    const gone = await call(`/v1/memory/${encodeURIComponent(wsKey('report.draft'))}`, { token: C.token, method: 'DELETE' });
+    assert(gone.status === 200 && await publishedWords() === WORDS, `cleanup: ${show(gone)}`);
+});
+
+await test('Readme: a restored workspace\'s readme that tries to steer an AI is held from C\'s agent, in the workspace read and the overview; C in person reads it, and a release gives it', async () => {
+    const org = `?organism_id=${orgId}`;
+    const held = await settings(A.token, { on_intake: 'hold' }, org);
+    assert(held.status === 200, `hold arrivals: ${show(held)}`);
+    const src = await call(`/v1/organisms/${orgId}/workspaces`, { token: A.token, body: { name: 'Source', readme: WORDS, manifest: { objectTypes: [
+        { name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', kind: 'document', writeRole: 'member' } ] } } });
+    assert(src.status === 201, `source: ${show(src)}`);
+    const zip = await call(`/v1/organisms/${orgId}/workspace/export?ws=${src.body.data.ws}&format=base64`, { token: A.token });
+    const made = await call(`/v1/organisms/${orgId}/workspace/import`, { token: A.token, body: { zip_base64: zip.body.data.zip_base64 } });
+    assert(made.status === 201, `import: ${show(made)}`);
+    const ws = made.body.data.ws as string;
+    const g = await call(`/v1/organisms/${orgId}/workspace-access/grant`, { token: A.token, body: { ws, grantee: C.name, role: 'viewer' } });
+    assert(g.status === 200, `grant: ${show(g)}`);
+    const ref = `w:${orgId}:${ws}:memory:organism.${orgId}.w.${ws}.meta.readme`;
+    const item = await until(async () => ((await call('/v1/content/risk/items?status=held', { token: A.token })).body.data?.items as Body[] | undefined)?.find(x => x.ref === ref) ?? null);
+    assert(item?.status === 'held', 'the readme is not on A\'s list of held items');
+    const read = (token: string) => call(`/v1/organisms/${orgId}/workspace?ws=${ws}`, { token });
+    const overview = (token: string) => call(`/v1/organisms/${orgId}/workspace/overview?ws=${ws}`, { token });
+    const ai = await read(agentC.token);
+    assert(ai.status === 200 && ai.body.data.readme === null && !!ai.body.data.readme_content_risk?.held && hasNoWords(ai.text), `C's agent: ${show(ai)}`);
+    const seen = await overview(agentC.token);
+    assert(seen.status === 200 && hasNoWords(seen.text), `the overview: ${show(seen)}`);
+    const own = await read(C.token);
+    assert(own.body.data.readme === WORDS && own.body.data.readme_content_risk === undefined, `C in person: ${show(own)}`);
+    const ok = await call('/v1/content/risk/release', { token: A.token, body: { ref, content_hash: item!.content_hash } });
+    assert(ok.status === 200, `release: ${show(ok)}`);
+    const after = await read(agentC.token);
+    assert(after.body.data.readme === WORDS && after.body.data.readme_content_risk?.marked === true, `after the release: ${show(after)}`);
+    assert((await settings(A.token, { on_intake: null }, org)).status === 200, 'restore the organism\'s rule');
 });
 
 await test('Decision: a release of words that changed is refused with CONTENT_CHANGED and the document stays held; one that names the words that stand releases it', async () => {

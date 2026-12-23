@@ -110,7 +110,7 @@
         "aimeat/src/services/content/shared-profile.ts",
         "aimeat/src/services/content/shared-profile-settings.ts"
       ],
-      "digest": "sha256:323c6bd8f39a0f214c52cff5"
+      "digest": "sha256:3c59af8a51c96bc9a403821f"
     },
     "node:aimeat-context": {
       "reviewedOn": "2026-12-23",
@@ -1202,7 +1202,7 @@
       "aimeat/src/services/content/settings.ts": "88f590eac833c17c",
       "aimeat/src/data/content-classes.ts": "9c81bbcf83c62949",
       "aimeat/src/services/content/shared-profile.ts": "c17158835c6d651a",
-      "aimeat/src/services/content/shared-profile-settings.ts": "80cec911f8d8d6da"
+      "aimeat/src/services/content/shared-profile-settings.ts": "2de88dcf04d81e27"
     },
     "node:aimeat-gen-rules": {
       "aimeat/src/services/ai/gen-rules.ts": "c82374fa9bd8b6ec",

@@ -39,6 +39,8 @@
  *   agentMessageRiskItems · boardRiskItems · heldFromReader · heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
+ *   2026-12-23 — Hands the hold question to the write paths (risk-echo.ts setHeldFromWriter), which refuse
+ *     a held item written back without its words (security review portion 41).
  *   v1.2.0 — 2026-12-23 — Security review portion 41: the hold is asked with on_read off too, and an item
  *     that the marking has not reached is held by its home's rule (risk-held.ts); a held item's marks
  *     carry no words; `unchecked`; recordsForReader for the reads that answer whole memory records.
@@ -59,6 +61,7 @@ import { cleanWhy, excerptOf } from './risk-rules.js';
 import { hashText, resolveForHome, openMarks } from './risk-core.js';
 import { contentRiskAfterRead } from './risk-intake.js';
 import { wordsOf } from './risk-excerpts.js';
+import { setHeldFromWriter } from './risk-echo.js';
 import { HoldRead, placeOfItem, rulesFor, type HoldAnswer, type ItemPlace, type ReadItem, type RiskReader } from './risk-held.js';
 import { homeOf, isPartial, subjectIdOf, getRiskMarks, getRiskMarksMany, type RiskHome, type RiskSubject } from './risk-store.js';
 import { isTextFile, riskTextOf } from './risk-text.js';
@@ -273,6 +276,13 @@ export async function recordsForReader<R extends Pick<MemoryRecord, 'ownerGaii' 
     warning: rr.warning,
   };
 }
+
+// The write paths ask whether an emptied value would replace a held item (risk-echo.ts says why this
+// function is handed over and not imported there).
+setHeldFromWriter(async (deps, writer, records) => {
+  const reader = riskReaderOf({ ...writer, ownerGhii: ownerGhiiOf(writer.principal) });
+  return (await heldFromReaderMany(deps, reader, records.map(recordRiskItem))).some(Boolean);
+});
 
 /**
  * The read items of a page of direct messages: each copy is kept in its mailbox (`ownerGhii`), and its

@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:197280f5cb68a6411b3e2f4a"
+      "digest": "sha256:a554110a44aeef57e32d2503"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-22",
@@ -186,7 +186,7 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:cb4b4566b8ffeaa9f553d5a9"
+      "digest": "sha256:48963e12212be8285cc3492d"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-23",
@@ -515,7 +515,7 @@
       "aimeat/src/services/connections/drive-files.ts": "2b1c734af0fe2717",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/owner-export/export-records.ts": "5b0bd43b54de5bfe",
-      "aimeat/src/services/content/risk-store.ts": "3f4d06f5fc9ae69d",
+      "aimeat/src/services/content/risk-store.ts": "ef35c9e83a713263",
       "aimeat/src/services/content/risk-keys.ts": "2358391410b3f177",
       "aimeat/src/services/content/risk-erasure.ts": "038c850833fcbb4c",
       "aimeat/src/services/workspace/place-held.ts": "a3bbb2c1a0f9c6b9",
@@ -560,7 +560,7 @@
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
       "aimeat/src/services/content/risk-core.ts": "6a16a6b3d6a8bdc6",
-      "aimeat/src/services/content/risk-read.ts": "f87ce63c1d94e26a",
+      "aimeat/src/services/content/risk-read.ts": "b4a391ea5dfbfd6c",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",

@@ -24,6 +24,7 @@ vi.mock('../../src/services/ai/completion.js', async (orig) => ({
 }));
 
 const { markText } = await import('../../src/services/content/risk-core.js');
+const { sharedSettingsFor } = await import('../../src/services/content/shared-profile-settings.js');
 const { flushContentRisk } = await import('../../src/services/content/risk-intake.js');
 const { getRiskMarks, putRiskMarks } = await import('../../src/services/content/risk-store.js');
 const { commentRiskItems, riskForRead } = await import('../../src/services/content/risk-read.js');
@@ -107,6 +108,16 @@ describe('who pays for the model of a shared place', () => {
     expect(await w.notices('alice', 'content_risk_payer')).toHaveLength(0);
     await markText(w.deps, { subject: ROW, text: INJECTION, point: 'shared-write', writer: ghii('bob') });
     expect(await w.notices('dave', 'content_risk_payer')).toHaveLength(1);
+  });
+
+  it('the settings name the payer while they pay, and say why nobody does after they left', async () => {
+    const inForce = async () => (await sharedSettingsFor(w.deps, w.decider('dave'), { organismId: ORG, ws: WS })).risk_in_force;
+    expect(await inForce()).toMatchObject({ detect: 'rules+ai', aiPayer: ghii('alice') });
+    expect(await inForce()).not.toHaveProperty('model_skipped');
+    await w.storage.deleteMembership('m-alice');
+    const after = await inForce();
+    expect(after).toMatchObject({ detect: 'rules+ai', aiPayer: null });
+    expect(after.model_skipped).toMatch(/no longer runs this place/u);
   });
 
   it('a person who chose it for their own content pays for it, with nobody to ask', async () => {

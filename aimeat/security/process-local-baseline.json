@@ -2209,6 +2209,10 @@
       "count": 1,
       "reason": "How many items this process left unmarked, for its own log line."
     },
+    "src/services/content/risk-echo.ts :: let :: heldFromWriter": {
+      "count": 1,
+      "reason": "A function, not data: risk-read.ts sets it when it is loaded, in every process, so a second process has the same one."
+    },
     "src/services/content/risk-held.ts :: map :: cache": {
       "count": 1,
       "reason": "The rules' marks for a hash are the same in every process; a second process computes its own once."

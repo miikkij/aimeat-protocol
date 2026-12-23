@@ -6,6 +6,9 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — GET /:id/workspace gives the readme's content risk marks to an AI reader
+ *     (`readme_content_risk`) and no readme that is held from it, and never a `_contentRisk` that a writer
+ *     stored in a value (security review portion 41).
  *   2026-12-13 — The instruction block, the workspace overview, the organism graph, the workspace graph,
  *     the dangling-refs scan and the structure timeline ask organismMemberGate for the organism and the
  *     membership instead of a copy of its rule each; every answer, code and message is the same
@@ -122,6 +125,7 @@ import { searchOrganismContent } from '../../services/organism/search.js';
 import { scanOrganismDanglingRefs } from '../../services/dangling-refs.js';
 import { canAccessWorkspaceComments, addComment, listComments, commentPrefix, type WorkspaceComment } from '../../services/organism/comments.js';
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
+import { withoutRiskMark } from '../../services/content/risk-echo.js';
 import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/comments.js';
 import { buildOrganismOverview, buildWorkspaceOverview, listWorkspaces, collectWorkspaceSummary } from '../../services/structure/overview.js';
 import { buildInstructionBlocks } from '../../services/hello-mcp.js';
@@ -205,7 +209,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       : undefined;
     const provenanceById = await loadServedProvenanceMany(
       storage, config, readable.map(r => r.aiProvenanceId), { alsoPublic });
-    const readme = (reader ? await metaOf('meta.readme', readable) : byKey.get(`${nsRoot}meta.readme`))?.value ?? null;
+    const readmeRec = reader ? await metaOf('meta.readme', readable) : byKey.get(`${nsRoot}meta.readme`);
     // Apps pinned to this workspace (meta.apps binding record) — presentation/launch-context only.
     const appsRec = reader ? await metaOf('meta.apps', readable) : byKey.get(`${nsRoot}meta.apps`);
     const apps = ((appsRec?.value as { apps?: unknown[] } | undefined)?.apps) ?? [];
@@ -265,8 +269,12 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // read (services/content/risk-read.ts). A person in the browser gets no field and every word.
     const copies = spaces.flatMap(s => [...s.instances.values()].flatMap(slot =>
       [slot.latest ?? slot.bare, slot.draft].filter((r): r is MemoryRecord => r !== undefined)));
-    const asked = await recordsForReader({ storage, config }, callerOf(req, config.nodeId, storage), copies);
+    // The readme is asked with them: its answer has a field of its own, because its value is a text.
+    const readmeAsked = ws && readmeRec ? readmeRec : undefined;
+    const asked = await recordsForReader({ storage, config }, callerOf(req, config.nodeId, storage), readmeAsked ? [...copies, readmeAsked] : copies);
     const riskOf = new Map(asked.records.map(r => [r.record, r.risk]));
+    const readmeRisk = readmeAsked ? riskOf.get(readmeAsked) : null;
+    const readme = readmeRisk?.held ? null : readmeRec?.value ?? null;
     for (const { name, instances } of spaces) {
       // Surface the record's timestamps on the returned value (when it's an object) as `_createdAt`/
       // `_updatedAt`/`_version` — so a client can show "created / last saved / published" without an
@@ -284,7 +292,8 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       // stays in the list with its id, that field and the timestamps, and without its words.
       const withMeta = (rec: MemoryRecord, id: string): unknown => {
         const risk = riskOf.get(rec);
-        const v = risk?.held ? { id } : rec.value;
+        // A `_contentRisk` stored in the value is not this read's answer, so it is not given.
+        const v = risk?.held ? { id } : withoutRiskMark(rec.value);
         if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
         const prov = rec.aiProvenanceId ? provenanceById.get(rec.aiProvenanceId) : undefined;
         const warned = classificationWarningOf(rec);
@@ -349,7 +358,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
 
     res.json(success(config.nodeId, {
       ...(asked.warning ? { content_risk_warning: asked.warning } : {}),
-      manifest, readme, apps, objects, drafts, decisions, resources, todos,
+      manifest, readme, ...(readmeRisk ? { readme_content_risk: readmeRisk } : {}), apps, objects, drafts, decisions, resources, todos,
       ...(Object.keys(opened).length ? { opened } : {}),
       // Every warning-classified record this read showed an AI, the manifest and readme included.
       ...(contentReader.warnings.length ? { classificationWarnings: contentReader.warnings } : {}),

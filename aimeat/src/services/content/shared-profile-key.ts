@@ -20,10 +20,12 @@
  *   workspace's own keys go. Readers reach it only through the content service, which asks the
  *   workspace read gate first (shared-profile.ts). Decision
  *   decision-sormenj-lki-yksi-yhteinen-per-ty-tilan-asiakirja-sama-lukulu (Jouni, 2026-11-03).
- * @structure SHARED_PROFILE_PART · workspaceDocOfKey · WorkspaceDocCopy · workspaceDocCopyOfKey · sharedProfileKeyOf ·
- *   sharedProfilePrefixOf · systemOwnerOf
+ * @structure SHARED_PROFILE_PART · workspaceDocOfKey · WorkspaceDocCopy · workspaceDocCopyOfKey · workspaceItemOfKey ·
+ *   sharedProfileKeyOf · sharedProfilePrefixOf · systemOwnerOf
  * @usage const key = sharedProfileKeyOf('org1', 'ws-a', 'shared.notes', 'doc-1');
  * @version-history
+ *   2026-12-23 — workspaceItemOfKey: the workspace's readme follows the workspace's content risk rules, as
+ *     its documents do (security review portion 41).
  *   2026-12-23 — A `~` inside a namespace or an id is escaped, so two documents never share one record
  *     (security review portion 41, u007's open condition). The key of every other document is the same.
  *   2026-12-16 — workspaceDocCopyOfKey: a document's draft and bare key name the same workspace document
@@ -68,6 +70,18 @@ export function workspaceDocCopyOfKey(key: string): { organismId: string; ws: st
   const rest = draft ? m[3].slice(0, -'.draft'.length) : m[3];
   if (!rest.includes('.')) return null;
   return { organismId: m[1], ws: m[2], rest, copy: draft ? 'draft' : 'bare' };
+}
+
+/**
+ * The workspace whose rules an item of this key follows: a workspace document's current copy
+ * (workspaceDocCopyOfKey), or the workspace's readme, which every member reads as they read its
+ * documents. Null for every other key, the node's own `meta.*` records included.
+ */
+export function workspaceItemOfKey(key: string): { organismId: string; ws: string } | null {
+  const doc = workspaceDocCopyOfKey(key);
+  if (doc) return { organismId: doc.organismId, ws: doc.ws };
+  const m = /^organism\.([^.]+)\.w\.([^.]+)\.meta\.readme$/.exec(key);
+  return m ? { organismId: m[1], ws: m[2] } : null;
 }
 
 /** A namespace and an id may hold a `~` of their own, which is the separator here; every other name stays as it is. */
