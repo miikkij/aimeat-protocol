@@ -101,11 +101,11 @@ test('the names the guide gives for the online page and for Node.js are the curr
   const front = source('frontdoor.js');
   assert.equal(front.split('cloudCommand: ').slice(1).filter((text) => text.split('\n')[0].includes(engine)).length, 3, engine);
   for (const lang of ['en', 'fi', 'es']) {
-    const locale = fs.readFileSync(path.join(root, 'locales', lang + '.json'), 'utf8');
+    const locale = JSON.parse(fs.readFileSync(path.join(root, 'locales', lang + '.json'), 'utf8'));
     const copy = texts(help[lang].sections.find((s) => s.id === 'copy')).join('\n');
     for (const key of ['dwpage.exportDoor', 'dwpage.exportJob.start']) {
-      const name = JSON.parse('{' + locale.match(new RegExp('"' + key.replace(/\./g, '\\.') + '": "[^"]+"'))[0] + '}')[key];
-      assert.ok(copy.includes(name), lang + ': ' + name);
+      const name = locale[key];
+      assert.ok(name && copy.includes(name), lang + ': ' + key + ': ' + name);
     }
   }
 });
