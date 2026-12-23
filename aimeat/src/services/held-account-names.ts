@@ -44,6 +44,8 @@
  *   await settleCredentialsAtStart(storage);
  *   await openHeldNamesIncident(config, storage);
  * @version-history
+ *   2026-12-23 — A name decided when no account holds it leaves the incident with the decision
+ *     (incident/erasure.ts forgetDecidedName; change-prover, security review portion 45).
  *   2026-12-23 — A decision marks its name first and is written on the incident as it is then, and a start
  *     step adds to the incident on the version it read (services/incident/cases.ts; security review
  *     portion 45, F-e19c5d2fbd).
@@ -73,6 +75,7 @@ import {
   type IncidentBinding, type IncidentHeldName, type SecurityIncidentValue,
 } from './security-incident.js';
 import { claimCase, finishCase, releaseCase } from './incident/cases.js';
+import { forgetDecidedName } from './incident/erasure.js';
 import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 import { parseRecordedTime } from '../utils/recorded-time.js';
@@ -338,6 +341,7 @@ export async function resolveHeldName(
   if (!entry) return { ok: false, code: 'NOT_FOUND', message: `This incident names no account "${name}" to decide.` };
   if (entry.status !== 'open') {
     if (entry.status === resolution && entry.done) {
+      await forgetDecidedName(storage, config, input.incidentId, name);
       return { ok: true, name, resolution, done: entry.done, bindings_moved: [], incident_status: value.status === 'open' ? 'open' : 'resolved' };
     }
     return { ok: false, code: 'CONFLICT', message: `"${name}" was decided as "${entry.status}" on ${entry.resolvedAt ?? 'an earlier day'}.` };
@@ -383,7 +387,8 @@ export async function resolveHeldName(
   }
 
   const status = await finishCase(storage, rec, 'names', claim.token, { status: resolution, resolvedAt: new Date().toISOString(), done });
+  await forgetDecidedName(storage, config, input.incidentId, name);
   emitChange('work');
-  logger.info(`held-account-names: "${name}" decided as ${resolution}: ${JSON.stringify(done)}`);
+  logger.info(`held-account-names: a name decided as ${resolution}: ${JSON.stringify(done)}`);
   return { ok: true, name, resolution, done, bindings_moved: bindingsMoved, incident_status: status === 'open' ? 'open' : 'resolved' };
 }

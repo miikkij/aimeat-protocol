@@ -25,6 +25,8 @@
  *   QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-23 -- An incident whose account was erased while its file was being stored keeps neither the
+ *     file nor the name (change-prover, security review portion 45).
  *   2026-12-23 -- Security review portion 45. The reads ask the store for the node's own records only
  *     (F-8f1793a9b7). The refused upload is kept within bounds (incident/files.ts, F-be8aec3479), goes
  *     when its incident could not be written, keeps its incident when it cannot be deleted, and is
@@ -93,6 +95,9 @@ import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { recordOperatorNodeAct } from './operator/access-audit.js';
 import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
 import { keepIncidentFile, SECURITY_QUARANTINE_PREFIX, type NotKept } from './incident/files.js';
+import { renamer } from './incident/person-names.js';
+import { erasedPartyPseudonym } from '../storage/erased-party.js';
+import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 
 export { SECURITY_QUARANTINE_PREFIX } from './incident/files.js';
 
@@ -295,13 +300,18 @@ export async function recordSecurityIncident(
   // Only a Buffer is evidence to keep; anything else is recorded without a quarantined copy.
   const blob = Buffer.isBuffer(input.blob) && !Array.isArray(input.blob) ? input.blob : undefined;
 
+  // Read before the file is stored, which can take long enough for the account to be erased meanwhile.
+  const person = localPersonOf(input.actorGhii, config.nodeId);
+  const heldSince = person ? await accountSince(storage, person) : null;
   const file = blob && blob.length > 0 ? await keepIncidentFile(storage, owner, id, input.actorGhii, blob) : null;
   let quarantineKey = file?.key ?? null;
 
   let recorded = false;
+  let actor = input.actorGhii;
+  const key = `${SECURITY_INCIDENT_PREFIX}${now}.${id.slice(0, 8)}`;
   try {
     await storage.setMemory({
-      key: `${SECURITY_INCIDENT_PREFIX}${now}.${id.slice(0, 8)}`,
+      key,
       ownerGaii: owner,
       value: {
         id, type: input.type, code: input.code,
@@ -332,17 +342,47 @@ export async function recordSecurityIncident(
       .catch((err: unknown) => logger.warn('recordSecurityIncident: the file of an incident that was not written stays until the daily clean-up', { error: String(err) }));
     quarantineKey = null;
   }
+  // An account that could not be read (undefined) is not one that is gone.
+  const since = recorded && person && heldSince ? await accountSince(storage, person) : undefined;
+  if (person && since !== undefined && since !== heldSince) {
+    // The account went while the file was being stored, after the erasure's last look at the incidents.
+    const pseudonym = erasedPartyPseudonym();
+    const rename = renamer({ name: person, ghii: `${person}@${config.nodeId}` }, pseudonym);
+    try {
+      if (quarantineKey) await storage.deleteStorageFile(owner, quarantineKey);
+      await changeSecurityIncident(storage, { ownerGaii: owner, key }, cur =>
+        rename.incident(quarantineKey ? { ...cur, quarantine_key: null, file_not_kept: 'erased' } : cur));
+      quarantineKey = null;
+    } catch (err) { logger.warn('recordSecurityIncident: an incident still names an account erased meanwhile', { id, error: String(err) }); }
+    actor = pseudonym;
+  }
   // To the organisation's monitoring as it opens (services/node-admin/siem-export.ts, T10): the category, the
   // code, who and where, and whether evidence was kept. The detail stays on the Security page.
-  siemEmit('incident', { id, type: input.type, code: input.code, actor: input.actorGhii, source: input.source ?? '', quarantined: quarantineKey !== null });
+  siemEmit('incident', { id, type: input.type, code: input.code, actor, source: input.source ?? '', quarantined: quarantineKey !== null });
   if (recorded) {
-    const opened: IncidentOpened = { id, type: input.type, code: input.code, actor: input.actorGhii, source: input.source ?? '', status: input.status ?? 'open' };
+    const opened: IncidentOpened = { id, type: input.type, code: input.code, actor, source: input.source ?? '', status: input.status ?? 'open' };
     for (const l of openedListeners) {
       try { l(opened); } catch (err) { logger.warn('recordSecurityIncident: a listener threw', { error: String(err) }); }
     }
   }
 
   return { id, quarantined: quarantineKey !== null, recorded };
+}
+
+/** The account name of this node an identity belongs to, or null: a person's own, their agent's or their app's. */
+function localPersonOf(identity: string, nodeId: string): string | null {
+  const ghii = ownerGhiiOf(identity);
+  return ghii.endsWith(`@${nodeId}`) ? localAccountName(ghii) : null;
+}
+
+/** When the account that holds `name` was registered, null when nobody holds it, undefined when it could not be read. */
+async function accountSince(storage: Storage, name: string): Promise<string | null | undefined> {
+  try {
+    return (await storage.getOwner(name))?.createdAt ?? null;
+  } catch (err) {
+    logger.debug('recordSecurityIncident: the account of an incident was not read', { error: String(err) });
+    return undefined;
+  }
 }
 
 /** How many incident records one window read takes, newest first. */
@@ -375,7 +415,7 @@ export async function listSecurityIncidents(storage: Storage, config: AimeatConf
   return { items: all.slice(0, LIST_CAP), open: all.filter(i => i.status === 'open').length, total: all.length };
 }
 
-export async function findSecurityIncident(storage: Storage, config: AimeatConfig, id: string): Promise<IncidentRecord | null> {
+export async function findSecurityIncident(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, id: string): Promise<IncidentRecord | null> {
   const byId = (r: IncidentRecord) => (r.value as SecurityIncidentValue).id === id;
   // The newest window first, where nearly every lookup lands; every record when it is older.
   return (await incidentRecords(storage, config)).find(byId) ?? (await incidentRecords(storage, config, true)).find(byId) ?? null;

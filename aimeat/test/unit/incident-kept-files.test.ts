@@ -105,9 +105,15 @@ describe('what is kept of a refused upload', () => {
 
 describe('no file without its incident, no incident gone before its file', () => {
     it('a file whose incident could not be written is removed again', async () => {
-        const write = vi.spyOn(storage, 'setMemory').mockRejectedValueOnce(new Error('disk full'));
+        // The incident's own write fails; the claim of the file's bytes is another record.
+        const real = storage.setMemory;
+        let failed = 0;
+        storage.setMemory = async function (this: Storage, ...args: Parameters<Storage['setMemory']>) {
+            if (args[0].key.startsWith('security.incident.')) { failed++; throw new Error('disk full'); }
+            return real.apply(this, args);
+        };
         expect(await refused(archive())).toMatchObject({ quarantined: false, recorded: false });
-        expect(write).toHaveBeenCalled();
+        expect(failed).toBe(1);
         expect(await kept()).toHaveLength(0);
     });
 
