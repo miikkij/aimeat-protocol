@@ -11,6 +11,8 @@
  * @structure TaskWake · runAgentTaskJob(storage, wake, job, trigger) · materialiseAgentTask(storage, wake, args)
  * @usage import { runAgentTaskJob, materialiseAgentTask } from './agent-task.js';
  * @version-history
+ *   v1.5.1 — 2026-12-23 — A row an earlier edit stored with the names of the create call reads as its editor
+ *     wrote it (stored-names.ts; security review portion 40, C1).
  *   v1.5.0 — 2026-11-12 — runAgentTaskJob fails with its reason when the agent it gives work to no
  *     longer exists; it queued a task under the removed agent's identity before.
  *   v1.4.0 — 2026-11-02 — A template with deliver: "owner" gives the task the delivery scope entry, and
@@ -37,6 +39,7 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { decideTaskStart, taskWakeId, AUTO_START_MARK } from '../agent/task-rules.js';
 import { isStopped } from '../agent/stop-rules.js';
 import { scheduleFireRefusal } from './fire-refusal.js';
+import { inStoredSpelling } from './stored-names.js';
 import { deliveryScopeEntry } from '../task/result-delivery.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
@@ -69,7 +72,7 @@ export async function runAgentTaskJob(
   if (!owner || !agentGaii || !agentName) {
     throw new Error(`agent_task job "${job.id}" missing ownerScope/agentGaii/agentName`);
   }
-  const cfg = (job.input ?? {}) as {
+  const cfg = inStoredSpelling(job.type, job.input) as {
     taskTemplate?: {
       title?: string; description?: string; scope?: AgentTaskScope[]; rules?: string[];
       verification?: { userExpects?: string; technicalChecks?: string[] };

@@ -17,9 +17,11 @@
  * @structure SchedulePrompt · schedulePromptOf · withSchedulePrompt
  * @usage const { prompt } = schedulePromptOf(job);
  * @version-history
+ *   2026-12-23 — Reads a stored input by both spellings (stored-names.ts; security review portion 40, C1).
  *   v1.0.0 — 2026-09-27 — Initial.
  */
 import type { ScheduledJobRecord } from '../../storage/interface.js';
+import { inStoredSpelling } from './stored-names.js';
 
 /** What a schedule tells the model or the agent on every fire. null where the kind has none. */
 export interface SchedulePrompt {
@@ -31,7 +33,7 @@ export interface SchedulePrompt {
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 export function schedulePromptOf(job: Pick<ScheduledJobRecord, 'type' | 'input'>): SchedulePrompt {
-    const input = (job.input ?? {}) as Record<string, unknown>;
+    const input = inStoredSpelling(job.type, job.input);
     if (job.type === 'ai') {
         return { prompt: str(input.prompt), system_prompt: str(input.systemPrompt), task_title: null };
     }
@@ -54,7 +56,7 @@ export function withSchedulePrompt(
     if (typeof prompt !== 'string' || !prompt.trim()) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'prompt must be a non-empty string.' };
     }
-    const input = { ...((job.input ?? {}) as Record<string, unknown>) };
+    const input = inStoredSpelling(job.type, job.input);
     if (job.type === 'ai') return { ok: true, input: { ...input, prompt } };
     if (job.type === 'agent_task') {
         const t = (input.taskTemplate ?? {}) as Record<string, unknown>;

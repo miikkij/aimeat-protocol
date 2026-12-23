@@ -14,6 +14,8 @@
  *   - GET execution-log: scheduled-job execution history
  *
  * @version-history
+ *   v1.3.0 — 2026-12-23 — PATCH refuses a cron the scheduler cannot read and an `enabled` that is no boolean, and
+ *     a pause clears the next run (security review portion 40, C5). DELETE takes the job's held instruction along (C7).
  *   v1.3.0 — 2026-12-23 — PATCH refuses a cron the scheduler cannot read and an `enabled` that is not
  *     a boolean before the write; the job keeps its time (security review portion 45, F-469ef9da83).
  *   v1.2.0 — 2026-10-25 — secaudit2026oct22: trigger, PATCH and DELETE of another person's job write
@@ -29,6 +31,8 @@ import { recordOperatorAction } from '../../services/operator/access-audit.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import type { Scheduler } from '../../services/scheduler.js';
 import { isValidCron } from '../../services/schedule/gate.js';
+import { cronProblem } from '../../services/schedule/cron-check.js';
+import { forgetSchedule } from '../../services/schedule/forget.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -129,20 +133,27 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
       }
 
       const { enabled, cron: cronExpr } = (req.body ?? {}) as { enabled?: unknown; cron?: unknown };
-      // Refused before the write: the scheduler stops the old time first, and a job with a time it
-      // cannot read never runs again (security review portion 45, F-469ef9da83).
-      if (enabled !== undefined && typeof enabled !== 'boolean') {
-        res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'enabled must be true or false. The job was not changed.'));
-        return;
-      }
-      if (cronExpr !== undefined && (typeof cronExpr !== 'string' || !isValidCron(cronExpr, job.timezone))) {
-        res.status(400).json(error(config.nodeId, 'INVALID_CRON', 'cron must be a cron expression with a next run, for example "0 3 * * *". The job keeps its earlier time.'));
-        return;
-      }
-      const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+      const updates: Partial<ScheduledJobRecord> = { updatedAt: new Date().toISOString() };
 
-      if (enabled !== undefined) updates.enabled = enabled;
-      if (cronExpr !== undefined) updates.cron = cronExpr;
+      if (enabled !== undefined) {
+        if (typeof enabled !== 'boolean') {
+          res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'enabled must be true (the job runs at its time) or false (it is paused). The job was not changed.'));
+          return;
+        }
+        updates.enabled = enabled;
+        // A paused job has no next run (services/schedule/write.ts updateScheduleRecord).
+        if (!enabled) updates.nextRunAt = null as unknown as string | undefined;
+      }
+      // The clock's own check, as the schedule endpoints ask it: a time the scheduler cannot read left the job
+      // on and never running (security review portion 40, C5). The time the job already has is asked nothing.
+      if (cronExpr !== undefined && cronExpr !== job.cron) {
+        const why = typeof cronExpr === 'string' ? cronProblem(cronExpr, job.timezone) : 'it is not a text';
+        if (why) {
+          res.status(400).json(error(config.nodeId, 'INVALID_CRON', `cron is invalid: ${why}. The job keeps its time, ${job.cron}.`));
+          return;
+        }
+        updates.cron = cronExpr as string;
+      }
 
       const updated = await storage.updateScheduledJob(id, updates);
       await scheduler.reschedule(id);
@@ -168,6 +179,7 @@ export function adminSchedulerRouter(config: AimeatConfig, storage: Storage, sch
 
       scheduler.removeJob(id);
       await storage.deleteScheduledJob(id);
+      await forgetSchedule({ storage, config }, job);
       await jobTrail(req, job, 'delete');
 
       res.json(success(config.nodeId, { deleted: id }));

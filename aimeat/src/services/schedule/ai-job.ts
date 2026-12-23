@@ -15,6 +15,8 @@
  * @structure answerWriteRefusal() · writeScheduleAnswer(deps, by, answer) · runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.4.9 -- 2026-12-23 -- A row an earlier edit stored with the names of the create call reads as its
+ *     editor wrote it (stored-names.ts; security review portion 40, C1).
  *   v1.4.8 -- 2026-12-23 -- The call's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.4.7 -- 2026-12-22 -- The answer replaces a record no AI wrote only when the maker may write it itself,
  *     asked before the model call and before the write (ai-read.ts aiScheduleAnswerRefusal), and the write
@@ -73,6 +75,7 @@ import { scopeIsCovered, READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.
 import { AiInputHiddenError } from '../ai/read-viewer.js';
 import { aiScheduleAnswerRefusal, aiScheduleFireViewer } from './ai-read.js';
 import { instructionHoldAtFire } from './instruction-hold.js';
+import { inStoredSpelling } from './stored-names.js';
 import { noteAgentRefusal } from '../agent/refusals.js';
 import { agentSessionCaller, callerFromAuth } from '../caller-context.js';
 import { organismVisibilityRefusal } from '../organism/visibility.js';
@@ -154,7 +157,8 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
   const job = held.job;
   const owner = job.ownerScope;
   if (!owner) throw new Error(`AI job "${job.id}" missing ownerScope`);
-  const cfg = (job.input ?? {}) as {
+  // An edit before 2026-12-23 could store the names of the create call; they read as their editor meant.
+  const cfg = inStoredSpelling(job.type, job.input) as {
     inputKeys?: string[]; inputNamespaces?: string[]; prompt?: string;
     systemPrompt?: string; model?: string; outputKey?: string;
     outputVisibility?: MemoryRecord['visibility'];

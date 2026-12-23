@@ -34,6 +34,7 @@
  *   reportErasureLeftoverSchedulesOnce() · deleteLeftoverSchedule()
  * @usage await reportErasureLeftoverSchedulesOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-23 -- A deleted schedule takes its held instruction along (schedule/forget.ts; security review portion 40, C7).
  *   2026-11-04 -- The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
  *   v1.0.0 -- 2026-10-25 -- Initial (secaudit2026oct22, owner-erasure:agent-made-schedules-survive-and-rebind;
@@ -46,6 +47,7 @@ import { claimOnceOnlyStep } from './once-only-step.js';
 import { recordSecurityIncident, type IncidentEntry } from './security-incident.js';
 import { nodeContext } from './node/context.js';
 import { emitChange } from './event-bus.js';
+import { forgetSchedule } from './schedule/forget.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ERASURE_LEFTOVER_SCHEDULES_KEY = 'migrations.secaudit2026oct22.erasure-leftover-schedules';
@@ -127,11 +129,12 @@ export async function reportErasureLeftoverSchedulesOnce(
 }
 
 /** The offered action of one entry (services/incident-entries.ts EntryActor): delete the schedule. */
-export async function deleteLeftoverSchedule(storage: Storage, _config: AimeatConfig, entry: IncidentEntry): Promise<string> {
+export async function deleteLeftoverSchedule(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {
   const job = await storage.getScheduledJob(entry.id);
   if (!job) return 'the schedule was gone already';
   nodeContext().scheduler?.removeJob(entry.id);
   await storage.deleteScheduledJob(entry.id);
+  await forgetSchedule({ storage, config }, job);
   emitChange('scheduler');
   return `the schedule "${job.displayName || job.name}" was deleted`;
 }

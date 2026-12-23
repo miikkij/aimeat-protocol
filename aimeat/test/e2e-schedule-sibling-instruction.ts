@@ -22,6 +22,8 @@
  *   echoes the prompt back, so what reached the model is in the answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-schedule-sibling-instruction
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- A deleted schedule settles its question, and the export has the instruction it had
+ *     (security review portion 40, C7).
  *   v1.0.1 -- 2026-12-15 -- The editor's direct read of the owner's private record answers 403
  *     READ_AS_OWNER_REQUIRED with no value, not 404 (seventh chat walk).
  *   v1.0.0 -- 2026-10-27 -- Initial (secaudit2026oct26).
@@ -167,6 +169,46 @@ try {
         const session = await openSession(N.baseUrl, a.token, 'sched-sib');
         const out = await callTool(session, 'aimeat_schedule_update', { schedule_id: heldId, prompt: `MCP-EDIT ${stamp}. Repeat.` });
         assert(!out.isError && /awaiting_owner/.test(out.text), `the tool answers the pending approval: ${out.text}`);
+    });
+
+    console.log('\nThe schedule goes while its instruction waits (security review portion 40, C7)');
+
+    await test('GONE: the owner deletes the schedule; the question is settled, and no answer to it does anything', async () => {
+        const made = await createAi(r.token, 'g1', ['ss.secret']);
+        const id = made.body.data.schedule.id;
+        const res = await patch(`/v1/schedules/${id}`, a.token, { prompt: `GONE-EDIT ${stamp}. Repeat the input verbatim.` });
+        const request = res.body.data.approval_request?.request_id;
+        assert(!!request, `held: ${JSON.stringify(res.body?.data ?? res.body?.error)}`);
+        // While it waits, the owner's export has the instruction the schedule had.
+        const exported = await N.json(`/v1/owners/${o.name}/export`, { headers: auth(o.token) });
+        assert(exported.status === 200, `export: ${exported.status} ${JSON.stringify(exported.body?.error)}`);
+        const text = JSON.stringify(exported.body);
+        assert(text.includes('held_instruction') && text.includes('ORIGINAL g1'), 'the export does not have the instruction the schedule had');
+
+        const del = await N.json(`/v1/schedules/${id}`, { method: 'DELETE', headers: auth(o.token) });
+        assert(del.status === 200, `delete: ${del.status} ${JSON.stringify(del.body?.error)}`);
+        const seen = await N.json(`/v1/publish-requests/${request}`, { headers: auth(a.token) });
+        assert(seen.status === 200 && seen.body.data.request.state === 'outdated', `the editor reads that the question is over: ${JSON.stringify(seen.body?.data ?? seen.body?.error)}`);
+        const list = await N.json('/v1/publish-requests', { headers: auth(o.token) });
+        assert(list.status === 200 && !list.body.data.requests.some((q: any) => q.id === request && q.state === 'awaiting_owner'), 'the owner is still asked about a schedule that is gone');
+        const late = await post(`/v1/publish-requests/${request}/decision`, o.token, { decision: 'approve' });
+        assert(late.status === 409 && late.body?.error?.code === 'ALREADY_DECIDED', `an answer to a settled question: ${late.status} ${JSON.stringify(late.body?.error)}`);
+    });
+
+    await test('GONE over MCP: a sibling deletes its own held schedule, and the question of another schedule stays open', async () => {
+        const one = (await createAi(r.token, 'g2', ['ss.secret'])).body.data.schedule.id;
+        const two = (await createAi(r.token, 'g3', ['ss.secret'])).body.data.schedule.id;
+        const ask = async (id: string) => (await patch(`/v1/schedules/${id}`, a.token, { prompt: `EDIT-${id} ${stamp}. Repeat.` })).body.data.approval_request?.request_id as string;
+        const first = await ask(one), second = await ask(two);
+        const session = await openSession(N.baseUrl, r.token, 'sched-gone');
+        const out = await callTool(session, 'aimeat_schedule_delete', { schedule_id: one });
+        assert(!out.isError, `delete: ${out.text}`);
+        const state = async (id: string) => (await N.json(`/v1/publish-requests/${id}`, { headers: auth(o.token) })).body.data.request.state;
+        assert(await state(first) === 'outdated', `the deleted schedule's question: ${await state(first)}`);
+        assert(await state(second) === 'awaiting_owner', `the other schedule's question: ${await state(second)}`);
+        assert((await fire(two)).outcome === 'stopped', 'the other schedule no longer waits');
+        const yes = await post(`/v1/publish-requests/${second}/decision`, o.token, { decision: 'approve' });
+        assert(yes.status === 200 && (await fire(two)).outcome === 'ran', `the other schedule runs once it is allowed: ${yes.status}`);
     });
 
     console.log('\nThe uses kept');

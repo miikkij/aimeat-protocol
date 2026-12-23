@@ -20,6 +20,7 @@
  *   file, and cannot read, run or delete A's definition; an agent without memory:write is refused; an
  *   agent with the words defines and previews over MCP.
  * @version-history
+ *   v1.4.2 — 2026-12-23 — D9.5b: a schedule that is refused leaves the definition and the old schedule (portion 40, C4).
  *   v1.4.2 — 2026-12-23 — A source whose every column is personal names those columns in the refusal.
  *   v1.4.1 — 2026-11-18 — The preview's sheet is ODPS v4.2.
  *   v1.4.0 — 2026-11-09 — W7/W8 (TARGET-094): a public package built unchanged from another names the
@@ -349,6 +350,32 @@ await test('D9.5 a schedule is made with the definition, builds on a trigger, an
     const del = await call(`/v1/dataproducts/${N('sch')}`, { token: A.token, method: 'DELETE' });
     assert(del.status === 200 && del.body.data.schedules_removed.includes(id2) && del.body.data.package_kept === true, `delete: ${show(del)}`);
     assert((await call(`/v1/schedules/${id2}`, { token: A.token })).status === 404, 'deleting the definition left its schedule');
+});
+
+await test('D9.5b a new schedule that is refused leaves the product its definition and its schedule; one that is taken replaces it', async () => {
+    const name = N('schkept');
+    const sources = [{ kind: 'memory', key: 'dpr.pop' }];
+    const first = await define(A.token, name, { title: 'Before', sources, schedule: { cron: '0 6 * * 1', timezone: 'Europe/Helsinki' } });
+    assert(first.status === 201 && first.body.data.schedule?.id, `define: ${show(first)}`);
+    const id = first.body.data.schedule.id as string;
+    const definition = async () => (await call(`/v1/dataproducts/${name}`, { token: A.token })).body.data.definition as Body;
+
+    const bad = await define(A.token, name, { title: 'After', sources, schedule: { cron: 'not a cron' } });
+    assert(bad.status === 400 && bad.body.error?.code === 'INVALID_CRON', `a time the clock cannot read: ${show(bad)}`);
+    const kept = await call(`/v1/schedules/${id}`, { token: A.token });
+    assert(kept.status === 200 && kept.body.data.schedule.cron === '0 6 * * 1' && kept.body.data.schedule.enabled === true, `the refused edit took the schedule away: ${show(kept)}`);
+    const def = await definition();
+    assert(def.title === 'Before' && def.schedule?.cron === '0 6 * * 1', `the refused edit is stored: ${JSON.stringify(def)}`);
+    const fire = await call(`/v1/schedules/${id}/trigger`, { token: A.token, body: {} });
+    assert(fire.status === 200 && fire.body.data.outcome === 'ran', `the kept schedule builds: ${show(fire)}`);
+
+    const good = await define(A.token, name, { title: 'After', sources, schedule: { cron: '0 7 * * *' } });
+    assert(good.status === 200 && good.body.data.schedule?.cron === '0 7 * * *' && good.body.data.schedule.id !== id, `a new time: ${show(good)}`);
+    assert((await call(`/v1/schedules/${id}`, { token: A.token })).status === 404, 'the replaced schedule is still there');
+    assert((await call(`/v1/schedules/${good.body.data.schedule.id}`, { token: A.token })).status === 200, 'the new schedule is not there');
+    assert((await definition()).title === 'After', 'the new definition is not stored');
+    const del = await call(`/v1/dataproducts/${name}`, { token: A.token, method: 'DELETE' });
+    assert(del.status === 200, `delete: ${show(del)}`);
 });
 
 await test('D9.6 the list says each product\'s package, freshness, live shares, reads and next run; retention keeps the newest versions', async () => {

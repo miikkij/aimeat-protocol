@@ -8,6 +8,9 @@
  * @structure agentTaskInput(body)
  * @usage const built = agentTaskInput(body); if (!built.ok) return refusal; base.input = built.input;
  * @version-history
+ *   2026-12-23 — Takes the stored names too (`taskTemplate`, `verification.userExpects`, `technicalChecks`),
+ *     because an edit goes through it and a reader sends back what the schedule stores (security review
+ *     portion 40, C1).
  *   v1.0.0 — 2026-11-02 — Moved out of schedule-write.ts createScheduleRecord with its behaviour unchanged.
  */
 import type { AgentTaskScope } from '../../storage/interface.js';
@@ -17,11 +20,12 @@ export function agentTaskInput(body: Record<string, unknown>):
   { ok: true; input: Record<string, unknown> } | { ok: false; message: string } {
   // Accept either nested task_template.{title,description} or flat
   // task_title / task_description (mirrors the MCP tool's flat fields).
-  const tmpl = body.task_template as Record<string, unknown> | undefined;
+  const tmpl = (body.task_template ?? body.taskTemplate) as Record<string, unknown> | undefined;
   const title = (tmpl && typeof tmpl.title === 'string' ? tmpl.title : '')
     || (typeof body.task_title === 'string' ? body.task_title : '');
   if (!title) return { ok: false, message: 'task_template.title (or task_title) is required for agent_task schedules' };
-  const v = (tmpl?.verification ?? {}) as { user_expects?: string; technical_checks?: string[] };
+  const sent = (tmpl?.verification ?? {}) as { user_expects?: string; technical_checks?: string[]; userExpects?: string; technicalChecks?: string[] };
+  const v = { user_expects: sent.user_expects ?? sent.userExpects, technical_checks: sent.technical_checks ?? sent.technicalChecks };
   const flatDesc = typeof body.task_description === 'string' ? body.task_description : '';
   return {
     ok: true,

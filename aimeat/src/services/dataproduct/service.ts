@@ -39,6 +39,8 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-23 — define refuses a schedule the clock would refuse before it stores anything, and the old
+ *     schedule goes only after the new one is stored (security review portion 40, C4).
  *   2026-12-23 — `history`: a product that collects one runs once a day even with no clock of its own, its
  *     runs wait for each other, and the owner's confirmation of personal data is kept with its columns.
  *   2026-12-22 — get and list answer `origins`, the owner's own apps and products the data comes from,
@@ -65,7 +67,7 @@ import type { ScheduledJobRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { createScheduleRecord, type ScheduleWriteCaller } from '../schedule/write.js';
+import { createScheduleRecord, newScheduleRefusal, type ScheduleWriteCaller } from '../schedule/write.js';
 import { nodeContext } from '../node/context.js';
 import { recordFailure } from '../datapackage/store.js';
 import { readPointer } from '../datapackage/version-audience.js';
@@ -156,23 +158,50 @@ function scheduleCallerOf(ctx: DataProductCtx): ScheduleWriteCaller {
     };
 }
 
-/** Make the stored schedules match the definition: keep a matching one of this maker, replace the rest. */
-async function syncSchedule(ctx: DataProductCtx, def: DataProductDefinition): Promise<{ schedule: ScheduledJobRecord | null } | { ok: false; status: number; code: string; message: string }> {
+/** What the definition asks of the clock, beside the schedules the product has: the matching one of this maker is kept. */
+async function schedulePlan(ctx: DataProductCtx, def: DataProductDefinition): Promise<{
+    existing: ScheduledJobRecord[]; want: { cron: string; timezone?: string } | null; keep: ScheduledJobRecord | undefined;
+}> {
     const existing = await schedulesOf(ctx, def.name);
     // A product that runs on a source change has no clock: every schedule record of it goes.
     // One with a history has a daily one all the same: a day nothing changed on has its state too.
     const want = def.schedule?.cron ? def.schedule as { cron: string; timezone?: string }
         : def.history ? { cron: dailyCron(def.name), timezone: await zoneOf(ctx.deps, ctx.caller.ownerGhii, def) } : null;
     const keep = want ? existing.find(j => j.cron === want.cron && (j.timezone ?? undefined) === want.timezone && j.createdBy === ctx.caller.principal) : undefined;
+    return { existing, want, keep };
+}
+
+/**
+ * Why the schedule this definition asks for cannot be made, or null. Asked before anything is stored: a
+ * time the clock cannot read took the product's old schedule away and made no new one, so the product
+ * stopped updating (security review portion 40, C4).
+ */
+async function scheduleRefusal(ctx: DataProductCtx, def: DataProductDefinition): Promise<{ ok: false; status: number; code: string; message: string } | null> {
+    const { existing, want, keep } = await schedulePlan(ctx, def);
+    if (!want || keep) return null;
+    return newScheduleRefusal(ctx.deps, scheduleCallerOf(ctx), { kind: DATAPRODUCT_SCHEDULE_KIND, ...want }, existing.map(j => j.id));
+}
+
+/**
+ * Make the stored schedules match the definition: keep a matching one of this maker, replace the rest.
+ * The new schedule is stored before the old ones go, so a create that fails leaves the product its clock.
+ */
+async function syncSchedule(ctx: DataProductCtx, def: DataProductDefinition): Promise<{ schedule: ScheduledJobRecord | null } | { ok: false; status: number; code: string; message: string }> {
+    const { existing, want, keep } = await schedulePlan(ctx, def);
+    let schedule = keep ?? null;
+    if (want && !keep) {
+        const made = await createScheduleRecord({ storage: ctx.deps.storage, config: ctx.deps.config }, scheduleCallerOf(ctx), {
+            kind: DATAPRODUCT_SCHEDULE_KIND, cron: want.cron, ...(want.timezone ? { timezone: want.timezone } : {}),
+            input: { name: def.name }, display_name: `Data product ${def.title ?? def.name}`,
+            purpose: `Builds a new version of the data package ${def.name} from its sources.`,
+        }, undefined, { replaces: existing.map(j => j.id) });
+        if (!made.ok) {
+            return { ok: false, status: made.status, code: made.code, message: `The definition is stored, and its new schedule was not made${existing.length ? ', so the product keeps the schedule it had' : ''}: ${made.message}` };
+        }
+        schedule = made.schedule;
+    }
     for (const j of existing) if (j !== keep) await removeSchedule(ctx, j);
-    if (!want || keep) return { schedule: keep ?? null };
-    const made = await createScheduleRecord({ storage: ctx.deps.storage, config: ctx.deps.config }, scheduleCallerOf(ctx), {
-        kind: DATAPRODUCT_SCHEDULE_KIND, cron: want.cron, ...(want.timezone ? { timezone: want.timezone } : {}),
-        input: { name: def.name }, display_name: `Data product ${def.title ?? def.name}`,
-        purpose: `Builds a new version of the data package ${def.name} from its sources.`,
-    });
-    if (!made.ok) return { ok: false, status: made.status, code: made.code, message: `The definition is stored, and its schedule was not made: ${made.message}` };
-    return { schedule: made.schedule };
+    return { schedule };
 }
 
 const scheduleView = (j: ScheduledJobRecord | null) => (j ? { id: j.id, cron: j.cron, ...(j.timezone ? { timezone: j.timezone } : {}), enabled: j.enabled, next_run_at: j.nextRunAt ?? null } : null);
@@ -190,6 +219,8 @@ export async function defineProduct(ctx: DataProductCtx, name: string, body: Rec
         ...historyConfirmedBefore(norm.definition, previous),
         ...(runsOnChange(norm.definition) ? { runAs: runAsOf(ctx) } : {}),
     };
+    const badSchedule = await scheduleRefusal(ctx, draft);
+    if (badSchedule) return badSchedule;
     // Every source read as the caller, before anything is stored. A refusal of the audience or of a
     // personal column is the definition's own error, so it is refused here too. A changed shape is
     // what a new definition is often for: the answer says it, and the run asks whether it is accepted.

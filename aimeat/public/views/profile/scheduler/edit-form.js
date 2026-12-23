@@ -9,6 +9,9 @@
  * @structure ScheduleEditForm
  * @usage <${ScheduleEditForm} schedule=${s} showToast=${showToast} onSaved=${reload} onClose=${close} />
  * @version-history
+ *   v1.10.0 — 2026-12-23 — A save keeps the task's other fields (its delivery to the owner, scope, rules,
+ *     checks, resources), which it removed, and sends the schedule's input only when a field of it
+ *     changed (security review portion 40, C1).
  *   v1.9.0 — 2026-11-27 — A refused save is said in the page's language by its code (js/refusal-words.js,
  *     scheduler.refusal.*), not with the server's English sentence for an AI.
  *   v1.8.0 — 2026-10-02 — The question marks that explain the schedule: schedule.cron, schedule.timezone on their TextFields (components/HelpTip.js).
@@ -46,21 +49,27 @@ export function ScheduleEditForm({ schedule: s, showToast, onSaved, onClose }) {
     return {
       display_name: s.displayName || '', cron: s.cron || '', timezone: s.timezone || '', purpose: s.purpose || '',
       task_title: tmpl.title || '', task_description: tmpl.description || '',
-      prompt: c.prompt || '', input_keys: (c.inputKeys || []).join(', '), output_key: c.outputKey || '',
+      // An edit before 2026-12-23 could store the names of the create call (input_keys, output_key).
+      prompt: c.prompt || '', input_keys: (c.inputKeys || c.input_keys || []).join(', '), output_key: c.outputKey || c.output_key || '',
     };
   });
+  const [opened] = useState(f);
   const set = (k, v) => setF(prev => ({ ...prev, [k]: v }));
+  const changed = (...fields) => fields.some(k => f[k] !== opened[k]);
 
   const onSave = async () => {
     const patch = {
       display_name: f.display_name.trim(), cron: f.cron.trim(),
       timezone: f.timezone.trim() || undefined, purpose: f.purpose.trim() || undefined,
     };
-    if (s.type === 'agent_task') {
-      patch.input = { ...(s.input || {}), taskTemplate: { title: f.task_title.trim(), description: f.task_description.trim() } };
-    } else if (s.type === 'ai') {
+    // The input goes along only when a field of it changed: a new input replaces the whole stored one, is
+    // checked again, and ends the wait for an instruction an agent gave the schedule. The task's other
+    // fields (who gets the result, its scope, rules, checks and resources) go back as they were.
+    if (s.type === 'agent_task' && changed('task_title', 'task_description')) {
+      patch.input = { ...(s.input || {}), taskTemplate: { ...(s.input?.taskTemplate || {}), title: f.task_title.trim(), description: f.task_description.trim() } };
+    } else if (s.type === 'ai' && changed('prompt', 'input_keys', 'output_key')) {
       patch.input = {
-        ...(s.input || {}),
+        ...(s.input || {}), input_keys: undefined, output_key: undefined,
         prompt: f.prompt.trim(),
         inputKeys: f.input_keys.split(',').map(x => x.trim()).filter(Boolean),
         outputKey: f.output_key.trim() || undefined,

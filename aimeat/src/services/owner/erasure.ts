@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-23 — The step scheduled_jobs removes the held instruction of each schedule, which the node keeps
+ *     under its own namespace (schedule/instruction-hold.ts; security review portion 40, C7).
  *   2026-12-22 — The step capabilities takes the rows the person's agents made as well, and the step
  *     capability_use removes the person's call log lines and vouches in other people's capabilities
  *     (security review portion 33, F-c9e676a2bc and C3).
@@ -328,6 +330,7 @@ import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
+import { dropInstructionHold } from '../schedule/instruction-hold.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
@@ -607,7 +610,8 @@ export async function eraseOwner(
       // owner-erasure:agent-made-schedules-survive-and-rebind).
       const ownerJobs = jobs.filter(j => j.createdBy === ghii || j.createdBy === name
         || j.ownerScope === ghii || j.ownerScope === name);
-      for (const j of ownerJobs) await storage.deleteScheduledJob(j.id);
+      // The hold first: it keeps the text of the schedule's earlier instruction, and a failed step runs again on the schedules that are left.
+      for (const j of ownerJobs) { await dropInstructionHold(storage, nodeId, j.id); await storage.deleteScheduledJob(j.id); }
       return ownerJobs.length ? `scheduled_jobs:${ownerJobs.length}` : null;
     }, deletionLog, storage, failed);
 

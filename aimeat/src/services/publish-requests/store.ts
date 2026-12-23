@@ -33,6 +33,7 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-23 — settleRequestsForRemovedTarget takes a deleted schedule (schedule/forget.ts; security review portion 40, C7).
  *   2026-12-23 — ApprovalAsk.approve_scopes: a question may name several words (security review portion 40, F-b358c26174).
  *   2026-12-22 — settleRequestsForRemovedAgent: the same settling for a removed agent, which throws, so
  *     the clearing of the agent knows what is left and the next start tries again.
@@ -812,7 +813,7 @@ export async function settleRequestsForBinnedRecord(
  * A user skill was deleted, a cortex uninstalled or a workspace workflow removed: every request still
  * waiting on it is settled `outdated`, and the one who asked is told. `where` names the target by the
  * fields its kind files (a skill: owner and name; a cortex: name; a workflow step: organism, and ws
- * and workflow when one is named). A skill created again under the same name starts at
+ * and workflow when one is named; a schedule: schedule). A skill created again under the same name starts at
  * version 1.0.0 again, and a cortex installed again may take the same version, so an approval of the
  * old request would publish content written after it; a request filed before the content digest
  * existed has only its version to hold it (secaudit 2026-10,
@@ -836,7 +837,7 @@ export async function settleRequestsForRemovedTarget(
   }
 }
 
-type RemovedTargetKind = 'skill' | 'cortex' | 'workflow-step' | 'company-page-write' | 'living-ai-spend' | 'goal-model-spend' | 'crew-model';
+type RemovedTargetKind = 'skill' | 'cortex' | 'workflow-step' | 'company-page-write' | 'living-ai-spend' | 'goal-model-spend' | 'crew-model' | 'schedule-instruction';
 
 /** settleRequestsForRemovedTarget for the clearing of a removed agent: a failure is the caller's to handle. */
 export async function settleRequestsForRemovedAgent(

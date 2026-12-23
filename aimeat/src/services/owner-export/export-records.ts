@@ -25,6 +25,7 @@
  * @usage
  *   const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis], name) : null;
  * @version-history
+ *   2026-12-23 — scheduled_jobs has the held instruction of a schedule (security review portion 40, C7).
  *   2026-12-22 — capabilities holds the rows the person's agents made as well (security review portion 33, C3).
  *   2026-12-13 — scheduled_jobs reads every schedule the account erasure deletes (scope or maker is the
  *     account), not only those scoped to the GHII (decision 4 of the M4 security review).
@@ -34,6 +35,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { toPublicSmtp } from '../../models/company-smtp-schemas.js';
+import { parseGaiiLoose } from '../../utils/gaii.js';
+import { HELD_KINDS, readInstructionHold } from '../schedule/instruction-hold.js';
 
 /** Rows read per page. */
 const PAGE = 500;
@@ -130,10 +133,19 @@ async function sharing(storage: Storage, principals: string[]) {
  * erasure.ts, step scheduled_jobs): its scope names the account, or the person made it. Until
  * 2026-12-13 the export read the GHII scope only, and a job filed under the bare name or made by the
  * person in another scope was erased without having been exported.
+ *
+ * A schedule whose new instruction waits for the person says so in `held_instruction`: who gave it, when,
+ * and the instruction the schedule had before, which the node keeps outside the schedule
+ * (services/schedule/instruction-hold.ts).
  */
 async function scheduledJobs(storage: Storage, ghii: string, name: string) {
-  return (await storage.listScheduledJobs({})).filter(j => j.createdBy === ghii || j.createdBy === name
+  const jobs = (await storage.listScheduledJobs({})).filter(j => j.createdBy === ghii || j.createdBy === name
     || j.ownerScope === ghii || j.ownerScope === name);
+  const nodeId = parseGaiiLoose(ghii).node;
+  return Promise.all(jobs.map(async j => {
+    const hold = HELD_KINDS.has(j.type) ? await readInstructionHold(storage, nodeId, j.id) : null;
+    return hold ? { ...j, held_instruction: { by: hold.by, at: hold.at, previous_input: hold.previous_input } } : j;
+  }));
 }
 
 /** The account-level records the export did not carry before 2026-11-19. */

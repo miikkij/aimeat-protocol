@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-23 -- removeOrphanInstructionHolds, near the end, on every start: the held instructions of deleted
+ *     schedules leave the node's namespace (services/schedule/forget.ts; security review portion 40, C7).
  *   2026-12-23 -- keepWorkflowRecordsForAppsOnce, last in the scope chain: the published apps whose workflows
  *     delete earlier output or read a list or a condition keep doing it (services/app/workflow-keep-migration.ts).
  *   2026-12-23 -- keepProvenanceForAppsOnce, in the scope chain: the published apps that state how
@@ -164,6 +166,7 @@ import { keepOnDoneForAppsOnce } from '../services/app/on-done-keep-migration.js
 import { keepDatapackageReadForAppsOnce } from '../services/app/datapackage-read-keep-migration.js';
 import { keepAppExtensionSchedulesOnce } from '../services/schedule/extension-keep.js';
 import { keepAiScheduleReadsOnce, keepAiScheduleWordsOnce } from '../services/schedule/ai-read.js';
+import { removeOrphanInstructionHolds } from '../services/schedule/forget.js';
 import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js';
 import { keepProvenanceForAppsOnce } from '../services/app/provenance-keep-migration.js';
 import { keepWorkflowRecordsForAppsOnce } from '../services/app/workflow-keep-migration.js';
@@ -503,6 +506,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // old name meets the old entries first.
   await clearRemovedAgentGrantsOnce(storage, config)
     .catch(err => logger.error('Failed to clear what removed agents had been given by name; the next boot tries again', { error: String(err) }));
+  // A held schedule instruction whose schedule is gone is removed: a delete or an erasure before
+  // 2026-12-23 left it under the node's own namespace (services/schedule/forget.ts). Every start; a node
+  // where no instruction ever waited reads one key prefix and finds nothing.
+  await removeOrphanInstructionHolds(storage, config.nodeId)
+    .catch(err => logger.error('Failed to remove the held instructions of deleted schedules; the next boot tries again', { error: String(err) }));
   // The throwaway accounts the node's playtest made and a run that did not finish left behind are
   // erased, and the node's list of them removed (services/app/retired-playtest-members.ts). The
   // playtest is gone, so no later run does it. A node that never ran one reads one key.

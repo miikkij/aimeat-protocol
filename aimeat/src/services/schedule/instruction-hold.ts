@@ -30,11 +30,16 @@
  *
  *   WHERE. One record per held schedule under `system@<nodeId>`: HOLD_PREFIX + id, value
  *   { request_id, by, at, input (fingerprint), previous_input }.
- * @structure HOLD_PREFIX · instructionHoldNeeded · holdInstruction · clearInstructionHold · instructionHoldAtFire
+ *   It goes with the schedule (forget.ts) and with the account (owner/erasure.ts), and the account's
+ *   export has it on the schedule's row (owner-export/export-records.ts).
+ * @structure HOLD_PREFIX · instructionHoldNeeded · holdInstruction · readInstructionHold · dropInstructionHold ·
+ *   clearInstructionHold · instructionHoldAtFire
  * @usage
  *   const need = await instructionHoldNeeded(storage, caller, job, nextInput);   // schedule-write.ts
  *   const held = await instructionHoldAtFire({ storage, config }, job);           // scheduler-ai-job.ts
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A hold is removed for good, not to the bin, and dropInstructionHold does it for the
+ *     erasure of an account, where a failure is reported (security review portion 40, C7).
  *   v1.2.0 — 2026-12-23 — A `function` schedule's new input is held as an `ai` schedule's is, when the editor
  *     holds less than the maker; an agent that allows it holds each missing word (security review portion 40, F-b358c26174).
  *   v1.1.0 — 2026-10-31 — The edit writes the hold before it stores the new instruction
@@ -166,9 +171,18 @@ async function writeHold(storage: Storage, nodeId: string, jobId: string, hold: 
   await updateMemoryRecord(storage, holdNs(nodeId), HOLD_PREFIX + jobId, () => ({ value: hold, visibility: 'private', tags: ['schedule-hold'] }));
 }
 
-/** A new instruction from someone who holds the reach ends a hold. Never throws. */
+/**
+ * Remove the hold of `jobId` for good, the earlier instruction it keeps included: not to the bin, which
+ * nobody but the node could open and which an erasure of the account does not read. Throws when the
+ * storage does.
+ */
+export async function dropInstructionHold(storage: Storage, nodeId: string, jobId: string): Promise<void> {
+  await storage.deleteMemorySubtree(holdNs(nodeId), HOLD_PREFIX + jobId);
+}
+
+/** A new instruction from someone who holds the reach ends a hold, and so does a deleted schedule. Never throws. */
 export async function clearInstructionHold(storage: Storage, nodeId: string, jobId: string): Promise<void> {
-  await storage.deleteMemory(holdNs(nodeId), HOLD_PREFIX + jobId)
+  await dropInstructionHold(storage, nodeId, jobId)
     .catch(err => logger.warn('schedule instruction hold: the hold could not be removed', { id: jobId, error: String(err) }));
 }
 

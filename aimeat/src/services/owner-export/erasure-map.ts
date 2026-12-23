@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-23 — scheduled_jobs names the held instruction, which its section has on the schedule's row
+ *     (security review portion 40, C7).
  *   2026-12-22 — capability_use, the person's calls and vouches in capabilities (security review portion 33).
  *   2026-12-23 — shared_records names all of the node's workflow lists, not the refused triggers alone.
  *   2026-12-22 — shared_records stays out of the export: records of other people and of apps that named the person.
@@ -72,6 +74,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   sessions: { out: CREDENTIAL },
   capabilities: { sections: ['capabilities'] },
   capability_use: { sections: ['capability_calls', 'capability_vouches'] },
+  // With the held instruction of a schedule (schedule/instruction-hold.ts), as `held_instruction` on its row.
   scheduled_jobs: { sections: ['scheduled_jobs'] },
   device_auth: { out: CREDENTIAL },
   agent_enrolment_grants: { out: 'An enrolment grant is a credential an agent uses once to join the account.' },

@@ -15,11 +15,12 @@
  *
  *   A third limit is on what one schedule stores (schedules.max_input_kb, 256 kB): the row is read whole
  *   at every fire and every list. A row over it goes on working.
- * @structure scheduleIntervalRefusal(cron, timezone, config) · scheduleCountRefusal(storage, ownerScope, config) ·
+ * @structure scheduleIntervalRefusal(cron, timezone, config) · scheduleCountRefusal(storage, ownerScope, config, without) ·
  *   inScheduleCountOrder(storage, config, ownerScope, fn) · scheduleSizeRefusal(content, config, before)
  * @usage
  *   const bad = scheduleIntervalRefusal(cron, tz, config) ?? await scheduleCountRefusal(storage, owner, config);
  * @version-history
+ *   2026-12-23 — scheduleCountRefusal leaves out the schedules a new one replaces (security review portion 40, C4).
  *   2026-12-23 — scheduleSizeRefusal: what one schedule stores has a limit (security review portion 40,
  *     F-5ec6a6c37e). inScheduleCountOrder: the count and the insert of one owner run one at a time
  *     (F-ce1de5bf43). The runs of the gap come from cronRuns, whose search is bounded (F-bfb4acaaf2).
@@ -79,14 +80,15 @@ export function scheduleIntervalRefusal(
 
 /**
  * The refusal for a new schedule past schedules.max_per_owner, or null. Counts every schedule under the
- * owner's scope: the owner's own, their agents' and their apps'.
+ * owner's scope: the owner's own, their agents' and their apps'. `without` names the schedules the new
+ * one takes the place of (a data product's new time), which are not counted.
  */
 export async function scheduleCountRefusal(
-    storage: Storage, ownerScope: string, config: Pick<AimeatConfig, 'scheduleMaxPerOwner'>,
+    storage: Storage, ownerScope: string, config: Pick<AimeatConfig, 'scheduleMaxPerOwner'>, without: readonly string[] = [],
 ): Promise<ScheduleLoadRefusal | null> {
     const max = config.scheduleMaxPerOwner;
     if (!max) return null;
-    const held = (await storage.listScheduledJobs({ ownerScope })).length;
+    const held = (await storage.listScheduledJobs({ ownerScope })).filter(j => !without.includes(j.id)).length;
     if (held < max) return null;
     return {
         status: 409, code: 'SCHEDULE_LIMIT',

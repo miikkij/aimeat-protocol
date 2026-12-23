@@ -32,14 +32,19 @@
  * @structure
  *   - ScheduleWriteDeps / ScheduleWriteCaller / ScheduleWriteResult — the contract
  *   - canManageSchedule() — who may edit, cancel or run one, shared with the trigger route
- *   - createScheduleRecord() — gate, per-kind checks, record build, store, register, emit
+ *   - newScheduleRefusal() — the gate and the owner's limits, for a create and for a caller that replaces one
+ *   - createScheduleRecord() — gate, the kind's input (kind-input.ts), record build, store, register, emit
  *   - updateScheduleRecord() — manage check, patch validation, store, reschedule, emit
- *   - deleteScheduleRecord() — manage check, unregister, delete, emit
+ *   - deleteScheduleRecord() — manage check, unregister, delete, forget its held instruction, emit
  *   - triggerScheduleRecord() — manage check, run once on the live clock, re-read, emit
  * @usage
  *   const out = await createScheduleRecord({ storage, config, scheduler }, caller, body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — Security review portion 40, second round. What each kind's input is moved to kind-input.ts,
+ *     and an edit asks all of it (C1). A create can name the schedules it replaces, which the owner's count
+ *     leaves out (C4). A delete takes the held instruction and its question along (C7). A pause clears the
+ *     next run. The caller and refusal types moved to write-types.ts.
  *   2026-12-23 — Security review portion 40. An edit checks the cron and the time zone it results in, also
  *     when it names one of them (F-4f0ef45c8c). What a schedule stores has a size limit (F-5ec6a6c37e). The
  *     count of an owner's schedules is taken beside the insert, one create at a time (F-ce1de5bf43). A
@@ -110,33 +115,32 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ScheduledJobRecord, ScheduleConstraint, AgentRecord } from '../../storage/interface.js';
-import { buildGAII, isGEAI, isSameOwner } from '../../utils/gaii.js';
-import { memoryWriteVisibilitySchema } from '../../utils/visibility-words.js';
-import { aiJobKeyRefusal } from '../ai/job-keys.js';
-import { readerForCaller } from '../classification/reader.js';
+import { buildGAII, isGEAI } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
-import type { FileRefAccessor } from '../file-refs.js';
-import { organismVisibilityRefusal } from '../organism/visibility.js';
-import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { mergeConstraintDefaults, knownConstraintTypes } from './constraints.js';
-import { scheduleFileDenial } from './file-access.js';
 import { checkScheduleGate, scheduleKindScopeRefusal, type ScheduleKind } from './gate.js';
 import { cronProblem } from './cron-check.js';
 import { scheduleIntervalRefusal, scheduleCountRefusal, scheduleSizeRefusal, inScheduleCountOrder } from './load-limits.js';
 import { isKeptExtensionSchedule } from './extension-keep.js';
 import { findExtension } from '../component/address.js';
-import { aiScheduleInputRefusal } from './ai-read.js';
 import { HELD_KINDS, instructionHoldNeeded, holdInstruction, clearInstructionHold } from './instruction-hold.js';
+import { forgetSchedule } from './forget.js';
+import { scheduleInputOf } from './kind-input.js';
+import type { ScheduleWriteCaller, ScheduleWriteRefusal } from './write-types.js';
 import type { Scheduler, JobOutcome } from '../scheduler.js';
 import { nodeContext } from '../node/context.js';
 import { withSchedulePrompt } from './prompt.js';
 import { withDeliver } from '../task/result-delivery.js';
 import { agentNotifiesItself, dropNotifyOfAgent } from '../delivery-crew.js';
-import { agentTaskInput } from './agent-task-input.js';
-import { checkRefineryScheduleInput, refineryRunAs } from '../refinery/schedule-input.js';
-import { checkDataproductScheduleInput } from '../dataproduct/schedule-input.js';
-import { startFunctionJob } from '../ai-functions/job.js';
-import { FunctionRunError } from '../ai-functions/run-error.js';
+
+export type { ScheduleWriteCaller, ScheduleWriteErrorCode, ScheduleWriteRefusal } from './write-types.js';
+
+/** The kinds whose fields are on the create body itself; the others have them in its `input`. */
+const BODY_FIELD_KINDS: ReadonlySet<string> = new Set(['ai', 'agent_task', 'function', 'eco-capability']);
+
+/** Whether an agent_task schedule's input sends each result to the owner (services/task/result-delivery.ts). */
+const deliversToOwner = (input: unknown): boolean =>
+    (input as { taskTemplate?: { deliver?: unknown } } | undefined)?.taskTemplate?.deliver === 'owner';
 
 /** Fields an edit may change without changing what the schedule does: no word is asked for these. */
 const QUIET_EDIT_FIELDS: ReadonlySet<string> = new Set(['enabled', 'display_name', 'description', 'purpose']);
@@ -151,67 +155,6 @@ export interface ScheduleWriteDeps {
      * nothing is armed, which is what both doors already did.
      */
     scheduler?: Scheduler | null;
-}
-
-/** Who is asking, in the terms every surface can supply. */
-export interface ScheduleWriteCaller {
-    /** Bare owner name behind the session (`req.auth!.owner`, or the owner part of an agent GAII). */
-    owner: string;
-    /** Who created it, already resolved: resolveIdentity() on HTTP, the agent GAII over MCP. */
-    identity: string;
-    /** True only for a session acting as the owner themselves. Drives the scope bypass and canManage. */
-    isOwnerSession: boolean;
-    scopes: string[];
-    /** The session's roles, for the reader a file-access check runs as (services/file-refs.ts). */
-    roles?: string[];
-    /** The app grant an app's token was issued under (`req.auth.app_grant`): the schedule fires as
-     *  that app, while the grant is live (services/schedule/actor.ts). */
-    appGrant?: string;
-    /** True for an app's session (CallerContext kind 'app'): it manages only its own schedules. */
-    isApp?: boolean;
-    /**
-     * True for an ecosystem app's session (CallerContext kind 'ecosystem'). A GEAI is a separately
-     * consented third party, not one of the owner's agents, so it manages only what it made itself.
-     * Without this flag it reached canManageSchedule's agent branch (secaudit 2026-10).
-     */
-    isEcosystem?: boolean;
-}
-
-/** The reader and identity a file-access check runs as, from the facts every door supplies. */
-function accessorOf(
-    deps: { storage: Storage; config: AimeatConfig }, caller: ScheduleWriteCaller,
-): FileRefAccessor {
-    const roles = caller.roles ?? [];
-    return {
-        gaii: caller.identity,
-        sub: caller.identity,
-        owner: caller.owner,
-        reader: readerForCaller(deps, { gaii: caller.identity, owner: caller.owner, roles, scopes: caller.scopes }),
-    };
-}
-
-export type ScheduleWriteErrorCode =
-    | 'INVALID_KIND' | 'SCOPE_DENIED' | 'INVALID_CRON'
-    // The operator's limits on one owner's schedules (services/schedule/load-limits.ts).
-    | 'SCHEDULE_TOO_FREQUENT' | 'SCHEDULE_LIMIT'
-    | 'NOT_FOUND' | 'FORBIDDEN'
-    | 'INVALID_INPUT' | 'CONNECTION_UNAVAILABLE' | 'NO_SUCH_FILE' | 'FILE_ACCESS_DENIED'
-    | 'AGENT_NOT_FOUND' | 'AGENT_REQUIRED'
-    | 'INVALID_EXTENSION_JOB' | 'EXTENSION_NOT_FOUND'
-    | 'INVALID_AI_JOB' | 'NAMESPACE_DENIED' | 'RESERVED_KEY' | 'NOT_ORGANISM_MEMBER'
-    | 'INVALID_TASK_TEMPLATE'
-    // A prompt edit on a kind that runs with structured input (services/schedule/prompt.ts).
-    | 'NO_PROMPT'
-    | 'INVALID_ECO_JOB' | 'ECO_APP_NOT_FOUND' | 'CAPABILITY_NOT_DECLARED'
-    // A function schedule (services/ai-functions/job.ts startFunctionJob): the function's own refusals, passed through.
-    | 'INVALID_FUNCTION_JOB' | 'CAPABILITY_GONE' | 'INPUT_SHAPE' | 'INPUT_TOO_LARGE' | 'VERSION_NOT_FOUND' | 'INVALID_BODY'
-    | 'SCHEDULER_UNAVAILABLE' | 'TRIGGER_FAILED';
-
-export interface ScheduleWriteRefusal {
-    ok: false;
-    status: number;
-    code: ScheduleWriteErrorCode;
-    message: string;
 }
 
 /** Something about a stored schedule its maker should know, beside a success. */
@@ -252,127 +195,6 @@ function sanitizeConstraints(raw: unknown): ScheduleConstraint[] | undefined {
 }
 
 /**
- * SECURITY (C-2): the first namespace in `input_namespaces` that does not belong to the job's owner,
- * or null when every entry is theirs. An `ai` job reads each namespace with the raw composite-key
- * lookup and pastes the value into the prompt, so an unchecked entry here is a verbatim read of
- * another owner's private memory. Owner GHII, the owner's agents (`bot#alice@node`) and their
- * ecosystem apps (`eco:app#alice@node`) all parse to the same owner and are allowed; anything else
- * is refused. A non-array or empty value is fine — the executor then defaults to the owner.
- */
-function foreignNamespace(ownerIdentity: string, raw: unknown): string | null {
-    if (!Array.isArray(raw)) return null;
-    for (const entry of raw) {
-        if (typeof entry !== 'string' || !entry) continue;   // falsy entries fall back to the owner
-        if (!isSameOwner(entry, ownerIdentity)) return entry;
-    }
-    return null;
-}
-
-/**
- * Everything about a connections-publish input that can be checked BEFORE it fires.
- *
- * Shared by create AND edit, and that is the point: an edit replaces `input` wholesale, so a check
- * that only ran at create time would be a check anyone could walk around by editing afterwards.
- * The publish gate would still refuse a foreign connection — that is the wall — but a schedule
- * that is going to fail should be refused where somebody can see it, not at 07:00.
- *
- * `maker` is null for the owner in person and the accessor otherwise. The named file is read from
- * the OWNER's storage when the schedule fires and sent to an outside account, so a schedule made by
- * an agent, an app or an ecosystem app may name only a file that maker can read itself — the rule a
- * task attachment already follows (services/task/files.ts). Without it an agent that GET /v1/pub
- * answers 403 to published the owner's private file (secaudit 2026-10).
- */
-async function checkConnectionsPublishInput(
-    storage: Storage, config: AimeatConfig, owner: string, raw: unknown, maker: FileRefAccessor | null,
-): Promise<ScheduleWriteRefusal | null> {
-    const input = (raw ?? {}) as { connection_id?: unknown; storage_key?: unknown };
-    const connectionId = typeof input.connection_id === 'string' ? input.connection_id : '';
-    if (!connectionId) {
-        return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'input.connection_id is required' };
-    }
-    const conn = await storage.getConnection(connectionId);
-    // Absent and not-yours answer identically: a connection belongs to the person who attached it,
-    // and the difference between the two answers would enumerate other people's accounts.
-    if (!conn || conn.principal !== owner) {
-        return { ok: false, status: 404, code: 'NOT_FOUND', message: 'no such connection of yours' };
-    }
-    if (conn.status !== 'active') {
-        return {
-            ok: false, status: 400, code: 'CONNECTION_UNAVAILABLE',
-            message: 'that account needs to be reconnected before anything can be scheduled to it',
-        };
-    }
-    const storageKey = typeof input.storage_key === 'string' ? input.storage_key : '';
-    if (storageKey) {
-        if (!(await storage.getStorageFile(owner, storageKey))) {
-            return { ok: false, status: 404, code: 'NO_SUCH_FILE', message: `you have no stored file named '${storageKey}'` };
-        }
-        const denied = maker ? await scheduleFileDenial(storage, config, owner, storageKey, maker) : null;
-        if (denied) return { ok: false, ...denied };
-    }
-    return null;
-}
-
-/**
- * The `ai` kind writes the model's answer into the owner's namespace at `output_visibility`, so the
- * word has to be one a memory write accepts, and an `organism:<id>` one has to name an organism the
- * maker's account is in. The fire writes through the memory write service, which asks both again;
- * this is the same question at save time, where somebody can read the answer. Nothing is checked
- * when no visibility is named: the fire then stores the record private.
- */
-async function aiOutputVisibilityRefusal(
-    storage: Storage, raw: unknown, callerIdentity: string, owner: string, outputKey: unknown,
-): Promise<ScheduleWriteRefusal | null> {
-    if (raw === undefined || raw === null) return null;
-    if (!memoryWriteVisibilitySchema.safeParse(raw).success) {
-        return {
-            ok: false, status: 400, code: 'INVALID_AI_JOB',
-            message: 'output_visibility must be private, owner, group, members, public or "organism:<organism id>".',
-        };
-    }
-    // A schedule names no group, so its answer at 'group' lands on a record that has one (2026-11-05).
-    const stored = raw === 'group' && typeof outputKey === 'string' ? await storage.getMemoryMeta(owner, outputKey) : null;
-    const noGroup = memoryGroupRefusal(raw, undefined, stored);
-    if (noGroup) return { ok: false, ...noGroup };
-    const audience = await organismVisibilityRefusal(storage, raw, { identity: callerIdentity });
-    return audience ? { ok: false, ...audience } : null;
-}
-
-/**
- * Everything about an `eco-capability` input that can be checked before it fires: the app is
- * connected under this owner and it declared the capability. Shared by create AND edit, because an
- * edit replaces `input` wholesale — until 2026-10-20 only create asked, so a PATCH stored a
- * capability the app never declared and the next fire sent it (secaudit 2026-10). The answer
- * carries the narrowed input, so only the three fields the executor reads are stored.
- */
-async function checkEcoCapabilityInput(
-    storage: Storage, ownerName: string, raw: unknown,
-): Promise<{ ok: true; input: Record<string, unknown> } | ScheduleWriteRefusal> {
-    const source = (raw ?? {}) as { app?: unknown; capability_id?: unknown; input?: unknown };
-    const app = typeof source.app === 'string' ? source.app : '';
-    const capabilityId = typeof source.capability_id === 'string' ? source.capability_id : '';
-    if (!app || !capabilityId) {
-        return { ok: false, status: 400, code: 'INVALID_ECO_JOB', message: 'app and capability_id are required for eco-capability schedules' };
-    }
-    const ecoApp = await storage.getEcosystemAppByOwnerAndApp(ownerName, app);
-    if (!ecoApp) {
-        return { ok: false, status: 404, code: 'ECO_APP_NOT_FOUND', message: `Ecosystem app "${app}" is not connected for this owner` };
-    }
-    const declared = (ecoApp.capabilities ?? []).map(c => c.id);
-    if (!declared.includes(capabilityId)) {
-        return { ok: false, status: 400, code: 'CAPABILITY_NOT_DECLARED', message: `Ecosystem app "${app}" does not declare capability "${capabilityId}"` };
-    }
-    return {
-        ok: true,
-        input: {
-            app,
-            capability_id: capabilityId,
-            input: (source.input && typeof source.input === 'object') ? source.input as Record<string, unknown> : {},
-        },
-    };
-}
-
-/**
  * Who may edit, cancel or run one schedule. The owner manages every schedule they own. Any agent of
  * the same owner manages every schedule an agent of that owner made, its siblings' included (decision
  * "Core 2026-11 open questions", 2026-10-12, Q4). An app manages only the schedule it made under its
@@ -396,6 +218,26 @@ export function canManageSchedule(caller: ScheduleWriteCaller, ownerScope: strin
 }
 
 /**
+ * Why this caller may not add a schedule of this kind at this time, or null: what a create asks before it
+ * looks at the kind's own fields. A caller that takes away an old schedule for a new one asks it first
+ * (services/dataproduct/service.ts), and names the old ones in `replaces`.
+ */
+export async function newScheduleRefusal(
+    deps: ScheduleWriteDeps, caller: ScheduleWriteCaller, want: { kind: ScheduleKind; cron: string; timezone?: string }, replaces?: readonly string[],
+): Promise<ScheduleWriteRefusal | null> {
+    // The gate (services/schedule/gate.ts): a schedule keeps acting after the call that made it, so
+    // the caller has to hold the scope for the capability it DRIVES — a memory:write-only app must
+    // not be able to cron the owner's AI budget. Owner sessions bypass, exactly as requireScope lets
+    // them.
+    const gateRefusal = checkScheduleGate(want, { isOwnerSession: caller.isOwnerSession, scopes: caller.scopes });
+    if (gateRefusal) return { ok: false, ...gateRefusal };
+    // What one owner may load the shared scheduler with (services/schedule/load-limits.ts).
+    const loadRefusal = scheduleIntervalRefusal(want.cron, want.timezone, deps.config)
+        ?? await scheduleCountRefusal(deps.storage, `${caller.owner}@${deps.config.nodeId}`, deps.config, replaces);
+    return loadRefusal ? { ok: false, ...loadRefusal } : null;
+}
+
+/**
  * Create one schedule from a create body.
  *
  * `body` is the loose shape both doors already speak: the route reads it off the request, the MCP
@@ -408,44 +250,17 @@ export async function createScheduleRecord(
     caller: ScheduleWriteCaller,
     body: Record<string, unknown>,
     forcedAgentName?: string,
+    /** `replaces`: the schedules the caller removes once this one is stored, which the owner's count leaves out. */
+    opts: { replaces?: readonly string[] } = {},
 ): Promise<ScheduleWriteResult> {
     const { storage, config } = deps;
     const owner = `${caller.owner}@${config.nodeId}`;
     const kind = body.kind as ScheduleKind;
 
-    // The gate (services/schedule/gate.ts): a schedule keeps acting after the call that made it, so
-    // the caller has to hold the scope for the capability it DRIVES — a memory:write-only app must
-    // not be able to cron the owner's AI budget. Owner sessions bypass, exactly as requireScope lets
-    // them.
-    const gateRefusal = checkScheduleGate(
-        { kind, cron: typeof body.cron === 'string' ? body.cron : '', timezone: typeof body.timezone === 'string' ? body.timezone : undefined },
-        { isOwnerSession: caller.isOwnerSession, scopes: caller.scopes },
-    );
-    if (gateRefusal) return { ok: false, ...gateRefusal };
-    // What one owner may load the shared scheduler with (services/schedule/load-limits.ts).
-    const loadRefusal = scheduleIntervalRefusal(body.cron as string, typeof body.timezone === 'string' ? body.timezone : undefined, config)
-        ?? await scheduleCountRefusal(storage, owner, config);
-    if (loadRefusal) return { ok: false, ...loadRefusal };
-    if (kind === 'connections-publish') {
-        const bad = await checkConnectionsPublishInput(
-            storage, config, owner, body.input,
-            caller.isOwnerSession ? null : accessorOf({ storage, config }, caller),
-        );
-        if (bad) return bad;
-    }
-    if (kind === 'refinery') {
-        const runAs = refineryRunAs({ createdByAgent: !caller.isOwnerSession, createdBy: caller.identity, ownerScope: owner });
-        const bad = await checkRefineryScheduleInput(storage, owner, runAs, body.input);
-        if (bad) return { ok: false, ...bad };
-    }
-    if (kind === 'dataproduct') {
-        const bad = await checkDataproductScheduleInput(storage, owner, body.input);
-        if (bad) return { ok: false, ...bad };
-    }
-
     const cron = typeof body.cron === 'string' ? body.cron : '';
     const timezone = typeof body.timezone === 'string' ? body.timezone : undefined;
-    // Kind, scope and cron were all checked by checkScheduleGate above.
+    const notNow = await newScheduleRefusal(deps, caller, { kind, cron, timezone }, opts.replaces);
+    if (notNow) return notNow;
 
     // Target agent = the forced name when the caller has one (the /v1/agents/:name/schedules path),
     // else a body field. Accept agent_name / target_agent / agent as aliases (target_agent mirrors
@@ -520,108 +335,19 @@ export async function createScheduleRecord(
         base.extensionName = ext.name;
         base.actionId = actionId;
         if (typeof body.instance_id === 'string') base.instanceId = body.instance_id;
-        if (body.input && typeof body.input === 'object') base.input = body.input as Record<string, unknown>;
-    } else if (kind === 'ai') {
-        const prompt = typeof body.prompt === 'string' ? body.prompt : '';
-        if (!prompt) return { ok: false, status: 400, code: 'INVALID_AI_JOB', message: 'prompt is required for ai schedules' };
-        const foreign = foreignNamespace(owner, body.input_namespaces);
-        if (foreign) {
-            return {
-                ok: false, status: 403, code: 'NAMESPACE_DENIED',
-                message: `input_namespaces may only name your own identities; "${foreign}" is not one of yours.`,
-            };
-        }
-        // Every input goes to the model provider and the answer lands at output_key, so neither may
-        // name a record the node keeps for itself. The fire asks again (scheduler-remote-jobs.ts).
-        const kept = aiJobKeyRefusal({ inputKeys: body.input_keys, outputKey: body.output_key });
-        if (kept) return { ok: false, ...kept };
-        // The answer lands in the owner's namespace at this word, so it answers to memory's audience
-        // rules here as well as at the fire (secaudit 2026-10).
-        const badVisibility = await aiOutputVisibilityRefusal(storage, body.output_visibility, caller.identity, owner, body.output_key);
-        if (badVisibility) return badVisibility;
-        // The schedule reads for its maker (services/schedule/ai-read.ts): no record of the owner or a
-        // sibling that the maker may not read itself. The fire asks again, for records written later.
-        // Nor an answer over a record no AI wrote, which the maker may not replace itself.
-        const hidden = await aiScheduleInputRefusal(storage, caller, owner,
-            { inputKeys: body.input_keys, inputNamespaces: body.input_namespaces, outputKey: body.output_key }, config);
-        if (hidden) return { ok: false, ...hidden };
-        base.input = {
-            inputKeys: Array.isArray(body.input_keys) ? body.input_keys : [],
-            inputNamespaces: Array.isArray(body.input_namespaces) ? body.input_namespaces : undefined,
-            prompt,
-            systemPrompt: typeof body.system_prompt === 'string' ? body.system_prompt : undefined,
-            model: typeof body.model === 'string' ? body.model : undefined,
-            outputKey: typeof body.output_key === 'string' ? body.output_key : undefined,
-            outputVisibility: typeof body.output_visibility === 'string' ? body.output_visibility : 'private',
-        };
-    } else if (kind === 'agent_task') {
-        if (!agentName || !agentGaii) {
-            return { ok: false, status: 400, code: 'AGENT_REQUIRED', message: 'agent_name is required for agent_task schedules' };
-        }
-        // The task each fire queues (services/schedule/agent-task-input.ts).
-        const built = agentTaskInput(body);
-        if (!built.ok) return { ok: false, status: 400, code: 'INVALID_TASK_TEMPLATE', message: built.message };
-        base.input = built.input;
-    } else if (kind === 'eco-capability') {
-        // Invoke a connected ecosystem app's capability over the connect-tunnel on each fire. The
-        // app must be connected under this owner and must have declared the capability at approval;
-        // the edit path asks the same helper.
-        const checked = await checkEcoCapabilityInput(storage, caller.owner, {
-            app: body.app, capability_id: body.capability_id, input: body.input,
-        });
-        if (!checked.ok) return checked;
-        base.input = checked.input;
-    } else if (kind === 'connections-publish') {
-        // Narrowed to the fields the executor reads. Copying the body wholesale would let a caller park
-        // arbitrary JSON on the owner's schedule row, and `ref` is deliberately the ONLY free-form field
-        // — stored and handed back, never parsed.
-        const raw = (body.input ?? {}) as Record<string, unknown>;
-        base.input = {
-            connection_id: raw.connection_id,
-            ...(typeof raw.caption === 'string' ? { caption: raw.caption } : {}),
-            ...(typeof raw.storage_key === 'string' ? { storage_key: raw.storage_key } : {}),
-            ...(raw.params && typeof raw.params === 'object' ? { params: raw.params } : {}),
-            ...(typeof raw.ref === 'string' ? { ref: raw.ref.slice(0, 200) } : {}),
-        };
-    } else if (kind === 'function') {
-        // One AI function on a clock (services/ai-functions/schedule-job.ts): the function the maker
-        // may run now, its input checked against the version it will run, and the output key under the
-        // same rules as an `ai` schedule's answer. The fire asks each of them again.
-        const id = typeof body.function === 'string' ? body.function : '';
-        if (!id) return { ok: false, status: 400, code: 'INVALID_FUNCTION_JOB', message: 'function is the AI function\'s id, aifn:<owner>/<name>, for a function schedule' };
-        const version = typeof body.function_version === 'string' ? body.function_version : undefined;
-        try {
-            // The app the maker's grant names, as the fire reads it (schedule/actor.ts), so a function bound to it is reached.
-            const app = caller.appGrant ? (await storage.getAppGrant(caller.appGrant))?.app ?? null : null;
-            const started = await startFunctionJob(storage, caller.identity, { id, version, input: body.input ?? {} }, { app });
-            const kept = aiJobKeyRefusal({ outputKey: body.output_key });
-            if (kept) return { ok: false, ...kept };
-            const badVisibility = await aiOutputVisibilityRefusal(storage, body.output_visibility, caller.identity, owner, body.output_key);
-            if (badVisibility) return badVisibility;
-            const taken = await aiScheduleInputRefusal(storage, caller, owner, { outputKey: body.output_key }, config);
-            if (taken) return { ok: false, ...taken };
-            base.input = {
-                function: started.id, ...(version ? { version: started.version } : {}), input: started.input,
-                outputKey: typeof body.output_key === 'string' ? body.output_key : undefined,
-                outputVisibility: typeof body.output_visibility === 'string' ? body.output_visibility : 'private',
-            };
-        } catch (err) {
-            if (err instanceof FunctionRunError) return { ok: false, status: err.statusCode, code: err.code as ScheduleWriteErrorCode, message: err.message };
-            throw err;
-        }
-    } else if (kind === 'refinery') {
-        // Only the prefix: the definition lives in the owner's memory, where the app edits it.
-        base.input = { prefix: String((body.input as { prefix?: unknown }).prefix).trim() };
-    } else if (kind === 'dataproduct') {
-        // Only the name: the definition is the owner's dataproducts.<name> (services/dataproduct/).
-        base.input = { name: String((body.input as { name?: unknown }).name).trim() };
+    } else if (kind === 'agent_task' && (!agentName || !agentGaii)) {
+        return { ok: false, status: 400, code: 'AGENT_REQUIRED', message: 'agent_name is required for agent_task schedules' };
     }
+    // What the kind runs with, checked and in its stored form; an edit asks the same (kind-input.ts).
+    const made = await scheduleInputOf({ storage, config }, caller, kind, BODY_FIELD_KINDS.has(kind) ? body : body.input, { owner });
+    if (!made.ok) return made;
+    if (made.input) base.input = made.input;
 
     const tooLarge = scheduleSizeRefusal(base, config);
     if (tooLarge) return { ok: false, ...tooLarge };
     // Counted again beside the insert, one create of this owner at a time (F-ce1de5bf43).
     const stored = await inScheduleCountOrder(storage, config, owner, async () => {
-        const refusal = await scheduleCountRefusal(storage, owner, config);
+        const refusal = await scheduleCountRefusal(storage, owner, config, opts.replaces);
         return refusal ? { refusal } : { created: await storage.createScheduledJob(base) };
     });
     if (stored.refusal) return { ok: false, ...stored.refusal };
@@ -659,9 +385,8 @@ async function deliverByNode(
 /**
  * Edit one schedule: pause, resume, re-time or replace its input.
  *
- * The two re-checks below are the reason edit is here rather than beside create. A gate that only
- * runs on create is walked around by editing the schedule afterwards, so `input` is judged by the
- * same rules on both paths.
+ * A gate that only runs on create is walked around by editing the schedule afterwards, so the time and
+ * the `input` are judged by the create's rules. An edit that does not name `input` is asked nothing about it.
  */
 export async function updateScheduleRecord(
     deps: ScheduleWriteDeps,
@@ -688,6 +413,9 @@ export async function updateScheduleRecord(
 
     const updates: Partial<ScheduledJobRecord> = { updatedAt: new Date().toISOString() };
     if (typeof patch.enabled === 'boolean') updates.enabled = patch.enabled;
+    // A paused schedule has no next run; turning it on again writes one. null, not undefined: the
+    // PostgreSQL provider skips an undefined field (scheduler.ts autoDisable).
+    if (patch.enabled === false) updates.nextRunAt = null as unknown as string | undefined;
     // The cron and the time zone are checked together, as the edit leaves them, also when it names only one:
     // a time zone sent alone was stored unread, and a row the clock cannot read stopped the start of every
     // schedule after it (security review portion 40, F-4f0ef45c8c). The time the schedule already has is
@@ -708,70 +436,14 @@ export async function updateScheduleRecord(
     if (typeof patch.purpose === 'string') updates.purpose = patch.purpose.slice(0, 500);
     if (patch.constraints !== undefined) updates.constraints = sanitizeConstraints(patch.constraints);
     if (patch.input && typeof patch.input === 'object') {
-        // A connections-publish edit is re-checked against the SAME rule the create used. Without this
-        // the ownership check is create-only, and "edit the schedule afterwards" walks around it.
-        if (job.type === 'connections-publish') {
-            const bad = await checkConnectionsPublishInput(
-                storage, config, job.ownerScope ?? ownerScope, patch.input,
-                caller.isOwnerSession ? null : accessorOf({ storage, config }, caller),
-            );
-            if (bad) return bad;
-        }
-        // The eco-capability rule from create, on the input that replaces the old one. Without it a
-        // PATCH stored a capability the app never declared and the next fire sent it.
-        if (job.type === 'eco-capability') {
-            const checked = await checkEcoCapabilityInput(storage, caller.owner, patch.input);
-            if (!checked.ok) return checked;
-            patch = { ...patch, input: checked.input };
-        }
-        if (job.type === 'refinery') {
-            const bad = await checkRefineryScheduleInput(storage, job.ownerScope ?? ownerScope, refineryRunAs(job), patch.input);
-            if (bad) return { ok: false, ...bad };
-            patch = { ...patch, input: { prefix: String((patch.input as { prefix: string }).prefix).trim() } };
-        }
-        if (job.type === 'dataproduct') {
-            const bad = await checkDataproductScheduleInput(storage, job.ownerScope ?? ownerScope, patch.input);
-            if (bad) return { ok: false, ...bad };
-            patch = { ...patch, input: { name: String((patch.input as { name: string }).name).trim() } };
-        }
-        if (job.type === 'function') {
-            const p = patch.input as { outputKey?: unknown; output_key?: unknown };
-            const taken = await aiScheduleInputRefusal(storage, caller, job.ownerScope ?? ownerScope, { outputKey: p.outputKey ?? p.output_key }, config);
-            if (taken) return { ok: false, ...taken };
-        }
-        // Same rule as create for an `ai` job's input namespaces, and for the same reason: a gate that
-        // only runs on create is walked around by editing the schedule afterwards.
-        if (job.type === 'ai') {
-            const p = patch.input as {
-                inputNamespaces?: unknown; input_namespaces?: unknown;
-                inputKeys?: unknown; input_keys?: unknown; outputKey?: unknown; output_key?: unknown;
-                outputVisibility?: unknown; output_visibility?: unknown;
-            };
-            const foreign = foreignNamespace(job.ownerScope ?? ownerScope, p.inputNamespaces ?? p.input_namespaces);
-            if (foreign) {
-                return {
-                    ok: false, status: 403, code: 'NAMESPACE_DENIED',
-                    message: `input_namespaces may only name your own identities; "${foreign}" is not one of yours.`,
-                };
-            }
-            // The create's rule about the records the node keeps, on the input that replaces the old
-            // one. Both spellings, as the namespace check above reads both.
-            const listed = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-            const kept = aiJobKeyRefusal({
-                inputKeys: [...listed(p.inputKeys), ...listed(p.input_keys)],
-                outputKey: p.outputKey ?? p.output_key,
-            });
-            if (kept) return { ok: false, ...kept };
-            // And the create's rule about who the answer may be shown to. Both spellings, as above.
-            const badVisibility = await aiOutputVisibilityRefusal(
-                storage, p.outputVisibility ?? p.output_visibility, caller.identity, job.ownerScope ?? ownerScope, p.outputKey ?? p.output_key,
-            );
-            if (badVisibility) return badVisibility;
-            // And the create's rule about whose records it reads, asked of whoever gives the new input.
-            const hidden = await aiScheduleInputRefusal(storage, caller, job.ownerScope ?? ownerScope, p as Record<string, unknown>, config);
-            if (hidden) return { ok: false, ...hidden };
-        }
-        updates.input = patch.input as Record<string, unknown>;
+        // The create's own checks and its stored form (kind-input.ts): a check that only ran at create
+        // time would be one anyone walks around by editing afterwards. An `ai` schedule's new prompt sent
+        // beside the input is part of it.
+        const raw = job.type === 'ai' && typeof patch.prompt === 'string' && patch.prompt
+            ? { ...patch.input, prompt: patch.prompt } : patch.input;
+        const made = await scheduleInputOf({ storage, config }, caller, job.type, raw, { owner: job.ownerScope ?? ownerScope, job });
+        if (!made.ok) return made;
+        updates.input = made.input;
     }
     // A new prompt goes where the kind keeps it (services/schedule/prompt.ts), on top of an input this
     // same patch replaced, else on the stored one; the rest of the input stays as it was.
@@ -808,9 +480,12 @@ export async function updateScheduleRecord(
     }
     const updated = await storage.updateScheduledJob(id, updates);
     if (!hold && instructed) await clearInstructionHold(storage, config.nodeId, id);
+    // Deleted while this edit was asked: the hold just written, and its question, go with it.
+    if (!updated) await forgetSchedule({ storage, config }, job);
+    const nowDelivers = deliversToOwner(updates.input) && !deliversToOwner(job.input);
     const warnings: ScheduleWarning[] = [
         ...(asked && 'warnings' in asked ? asked.warnings : []),
-        ...(patch.deliver === 'owner' ? await deliverByNode({ storage, config }, caller, job.agentGaii, job.ownerScope ?? ownerScope) : []),
+        ...(patch.deliver === 'owner' || nowDelivers ? await deliverByNode({ storage, config }, caller, job.agentGaii, job.ownerScope ?? ownerScope) : []),
     ];
     await (deps.scheduler ?? nodeContext().scheduler)?.reschedule(id);
     emitChange('scheduler');
@@ -832,6 +507,8 @@ export async function deleteScheduleRecord(
     }
     (deps.scheduler ?? nodeContext().scheduler)?.removeJob(id);
     await storage.deleteScheduledJob(id);
+    // An instruction that waited for the owner, and the question about it, go with the schedule (forget.ts).
+    await forgetSchedule({ storage, config }, job);
     emitChange('scheduler');
     return { ok: true, schedule: job };
 }

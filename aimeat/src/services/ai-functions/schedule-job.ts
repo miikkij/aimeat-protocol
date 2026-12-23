@@ -12,6 +12,8 @@
  *   before the function runs, so a key the maker may not write costs no model call.
  * @structure runFunctionScheduleJob(storage, config, job, fire)
  * @version-history
+ *   v1.0.8 — 2026-12-23 — A row an earlier edit stored with the names of the create call reads as its editor
+ *     wrote it (schedule/stored-names.ts; security review portion 40, C1).
  *   v1.0.7 — 2026-12-23 — A fire asks the instruction hold first, so an input a sibling agent with fewer
  *     permissions gave waits for the owner (schedule/instruction-hold.ts; security review portion 40, F-b358c26174).
  *   v1.0.6 — 2026-12-23 — The run's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
@@ -37,6 +39,7 @@ import { scheduleActor } from '../schedule/actor.js';
 import { answerWriteRefusal, writeScheduleAnswer } from '../schedule/ai-job.js';
 import { aiScheduleAnswerRefusal } from '../schedule/ai-read.js';
 import { instructionHoldAtFire } from '../schedule/instruction-hold.js';
+import { inStoredSpelling } from '../schedule/stored-names.js';
 import { aiJobKeyRefusal } from '../ai/job-keys.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
@@ -54,7 +57,7 @@ export async function runFunctionScheduleJob(storage: Storage, config: AimeatCon
   const owner = job.ownerScope;
   if (!owner) throw new Error(`function schedule "${job.id}" has no ownerScope`);
   const account = watchAccount(storage, owner);
-  const cfg = (job.input ?? {}) as { function?: string; version?: string; input?: unknown; outputKey?: string; outputVisibility?: MemoryRecord['visibility'] };
+  const cfg = inStoredSpelling(job.type, job.input) as { function?: string; version?: string; input?: unknown; outputKey?: string; outputVisibility?: MemoryRecord['visibility'] };
   if (typeof cfg.function !== 'string' || !cfg.function) throw new Error(`function schedule "${job.id}" names no function`);
   const outputKey = cfg.outputKey || `scheduler.${job.id}.output`;
   const kept = aiJobKeyRefusal({ outputKey });
