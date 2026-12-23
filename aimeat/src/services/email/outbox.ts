@@ -16,6 +16,8 @@
  *   const sendMail = createMailSender(transporter, { config, storage });
  *   const ok = await sendMail({ from, to, subject, html, text, type: 'notification' });
  * @version-history
+ *   2026-12-23 -- A failed attempt hands its recipient to transport-health.ts, which tells one refused
+ *     address from a transport that is down (security review portion 45, F-8a7c9dd474).
  *   v1.1.1 -- 2026-12-22 -- The log lines carry the mail's type in place of its subject, and the error
  *     has no address in it (security review portion 37, F-6b897f4a05).
  *   v1.1.0 -- 2026-12-09 -- Each attempt records its outcome for the admin Email page (transport-health.ts),
@@ -87,7 +89,7 @@ export function createMailSender(
             } catch (err) {
                 // A failed attempt: the retry's own log line follows (onRetry), or the final one. The
                 // admin Email page shows the newest failure with its code (transport-health.ts).
-                const failure = noteMailFailure(err);
+                const failure = noteMailFailure(err, m.to);
                 m.lastError = `${failure.code}: ${failure.message}`;
                 logger.debug(`Email attempt failed: ${m.type}`, { error: m.lastError });
                 return false;

@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-23 — security_incidents and operator_notices stay out of the export: the node's own records (security
+ *     review portion 45).
  *   2026-12-22 — sent_invitations stays out of the export: it names other people (security review portion 37).
  *   2026-12-21 — install_reservations stays out of the export: a short-lived install place, not the person's data.
  *   2026-12-20 — app_builder_records names app_design_spec_history, the kept earlier spec revisions.
@@ -83,6 +85,8 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   public_activity: { out: 'The node\'s public activity feed, a projection of records the export carries itself (apps, posts).' },
   app_parties: { out: 'The people who registered to the person\'s apps without an account, and what they kept there, are those people\'s own data.' },
   workflow_runs: { sections: ['memories'] },
+  security_incidents: { out: 'The node\'s own security record, kept under a pseudonym; a refused upload kept with it is a file the node did not accept into the account.' },
+  operator_notices: { out: 'The node\'s record of which notice codes its operator has sent, kept under a pseudonym; the notice itself is in the person\'s notifications.' },
   app_domains: { sections: ['app_domains'] },
   compliance_docs: { sections: ['app_compliance_docs'] },
   app_membership: { sections: ['app_roster'] },

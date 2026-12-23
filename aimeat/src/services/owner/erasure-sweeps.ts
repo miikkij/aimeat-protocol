@@ -12,6 +12,8 @@
  * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog });
  * @version-history
+ *   2026-12-23 — The incidents and the operator's notices written beside the cascade, and the incident of a
+ *     reserved name once every step succeeded (security review portion 45, F-d3eeebaa40, F-e1226b940b).
  *   2026-12-23 — The invitations the account sent, and the full days of its signal streams this process
  *     remembers (security review portion 37, change-prover).
  *   2026-12-22 — The places in group threads and the acceptances of the account (security review portion 32).
@@ -25,6 +27,8 @@ import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { forgetEarlierHomeLog } from '../identity/person-store.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
+import { forgetPersonInIncidents } from '../incident/erasure.js';
+import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { isErasureReservation } from './erasure-pending.js';
 
 /** The account that was erased: its freed name, the GHII the name gives, and its agents. */
@@ -33,6 +37,8 @@ export interface ErasedAccount {
   name: string;
   ghii: string;
   agents: ReadonlyArray<{ gaii: string }>;
+  /** The erasure's pseudonym; without it the sweep of the incidents, which rewrites and does not delete, does not run. */
+  pseudonym?: string;
 }
 
 /** The erasure's own lists, which a sweep adds to: the steps that failed, and what was deleted. */
@@ -133,4 +139,19 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const homeLog = await forgetEarlierHomeLog(storage, nodeId, ghii)
     .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the home log was not swept after the commit', { name, error: String(err) }); return false; });
   if (homeLog) deletionLog.push('person_log_after_commit');
+  //    The record of the operator's notices, and the incidents of the Security page: what was written
+  //    beside the cascade, up to the line, takes the pseudonym. The incidents last, because
+  //    the incident of a name this erasure freed loses the name only when no step and no sweep failed.
+  if (account.pseudonym) {
+    const incidentLine = await sweepLine();
+    if (!incidentLine) failed.push('incidents_after_commit');
+    else {
+      await forgetNoticesTo(storage, nodeId, name, account.pseudonym, incidentLine)
+        .catch(err => { failed.push('operator_notices_after_commit'); logger.warn('owner-erasure: the operator\'s notices were not swept after the commit', { name, error: String(err) }); });
+    }
+    const incidents = incidentLine
+      ? await forgetPersonInIncidents(storage, { nodeId }, { name, ghii }, account.pseudonym, { line: incidentLine, includeReserved: failed.length === 0 })
+        .catch(err => { failed.push('incidents_after_commit'); logger.warn('owner-erasure: the incidents were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
+    if (incidents) deletionLog.push(`incidents_after_commit:${incidents}`);
+  }
 }

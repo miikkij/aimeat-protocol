@@ -10,6 +10,8 @@
  * @structure HeldSection · IncidentsSection (CapOffers, EntryActions, SubdomainChoices) · AccountsSection · SettingsSection · AskAiSection ·
  *   isHeldIncident · entryLine
  * @version-history
+ *   2026-12-23 -- An incident of a deleted account says so in place of its pseudonym (security review portion 45).
+ *   2026-12-23 -- A refused upload that was not kept says why (security review portion 45, F-be8aec3479).
  *   2026-11-09 -- The origins row says "every address" when the default list holds *, instead of a
  *     count and "other origins are refused" (guidance audit 2026-11-09).
  *   2026-11-02 -- The lockout row says when the lockout is off (auth.sign_in_lockout).
@@ -283,6 +285,11 @@ function EntryActions({ i, appHost, onDecideEntry }) {
 const typeWord = (type) => tOr('admin.security.incidents.type.' + type, type);
 /** The question mark of an incident kind that has an explanation (`explain.incident.<type>.*`), else null. */
 const typeHelp = (type) => (explainOf('incident.' + type, 'what') ? html` <${HelpTip} term=${'incident.' + type} label=${typeWord(type)} />` : null);
+/** Who the refused act was for. An erased account's pseudonym says nothing to a reader, so the line says that the account is deleted. */
+const actorWord = (i) => (i.actor || '').startsWith('erased:') ? S('incidents.erasedActor') : i.actor_name || i.actor || '?';
+/** The refused upload in words: its size when it was kept, or why it was not. An incident older than the reasons was over the size. */
+const fileWord = (i) => i.quarantine_key ? S('incidents.kept', { size: fmtBytes(i.size_bytes || 0) })
+  : i.file_not_kept ? tOr('admin.security.incidents.notKeptWhy.' + i.file_not_kept, S('incidents.notKept')) : S('incidents.notKept');
 const sourceWord = (source) => source ? tOr('admin.security.incidents.source.' + source, source) : '';
 const whenLine = (i) => `${dt(i.createdAt)}${i.resolvedAt ? ' · ' + S('incidents.resolvedOn', { date: dt(i.resolvedAt) }) : ''}`;
 
@@ -356,7 +363,7 @@ export function IncidentsSection({ items, number, appHost, onResolve, onDelete, 
             <${Cell} line><${Mark} kind="status" tone=${i.status === 'open' ? 'danger' : 'fine'}>${S('incidents.status.' + (i.status === 'open' ? 'open' : 'resolved'))}<//><//>
             <${Name} after=${html`${typeHelp(i.type)} <${Code}>${i.code}<//>`} desc=${caps.length ? `${capsLine} ${S('incidents.caps.lead')}` : entriesLine || plain || i.detail || undefined}>${typeWord(i.type)}<//>
             ${byServer ? html`<${Who}>${sourceWord(i.source)}<//>` : html`
-            <${Who} sub=${`${sourceWord(i.source)}${upload ? ' · ' + (i.quarantine_key ? S('incidents.kept', { size: fmtBytes(i.size_bytes || 0) }) : S('incidents.notKept')) : ''}`}>${S('actor')} <b>${i.actor_name || i.actor || '?'}</b><//>`}
+            <${Who} sub=${`${sourceWord(i.source)}${upload ? ' · ' + fileWord(i) : ''}`}>${S('actor')} <b>${actorWord(i)}</b><//>`}
             <${When}>${whenLine(i)}<//>
             <${Doors}>
               ${i.quarantine_key ? html`<${Action} small onClick=${() => onPayload(i.id)}>${S('incidents.payload')}<//>` : null}

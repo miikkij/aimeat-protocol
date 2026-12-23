@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-23 — Section 6: erasure takes the person out of the Security page's entries and the operator's
+ *     notices, and deletes their kept upload (services/incident/erasure.ts; security review portion 45).
  *   2026-12-23 — Section 1: what a data product's rows are (content), a collected history and the search.
  *   2026-12-22 — Which app a data product comes from (origins, data_products), and the field that ties them.
  *   2026-12-22 — Section 6: erasure ends the invitations the person had sent (services/owner/erasure.ts
@@ -600,7 +602,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   on other people's apps; the feedback others gave on their apps goes with their apps. No log of the node names them after the erasure: the lines of the site change log
   about their app deletes and forks name a pseudonym instead of their name, flags on their content
   and their appeals go, a review they made names the pseudonym, and the public activity feed drops
-  the events about their apps. A Security page entry about a workflow run record of theirs names the pseudonym and is closed. The counts of what their AI made and what happened to it, and of what
+  the events about their apps. A Security page entry about a workflow run record of theirs names the pseudonym and is closed.
+  Every other Security page entry that names them, and the node's record of the notices its operator sent
+  them, names the pseudonym too, and a refused upload of theirs that was kept with an entry is deleted. The counts of what their AI made and what happened to it, and of what
   data of theirs passed through, go too; where an agent of theirs made a record in someone else's
   namespace or a group's workspace, that record's count stays with a pseudonym as its maker. The
   content risk marks of what they wrote into someone else's place (a message, a post, a comment, a

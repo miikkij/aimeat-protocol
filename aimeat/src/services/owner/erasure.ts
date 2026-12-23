@@ -30,6 +30,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-23 — Steps security_incidents and operator_notices: the Security page's incidents and the record
+ *     of the operator's notices name the pseudonym, and the person's kept upload is deleted (security
+ *     review portion 45, F-d3eeebaa40, F-e1226b940b).
  *   2026-12-23 — Step workflow_runs also takes the person's lines out of the workflow indexes of
  *     system@<node> (workflow/index-erasure.ts): a waiting event started in the next holder's account.
  *   2026-12-22 — Step sent_invitations: what the account had sent and nobody answered ends with it
@@ -320,6 +323,8 @@ import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
 import { forgetPendingErasure, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
 import { step } from './erasure-step.js';
 import { sweepAfterCommit } from './erasure-sweeps.js';
+import { forgetPersonInIncidents } from '../incident/erasure.js';
+import { forgetNoticesTo } from '../operator/notify-owner.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -759,6 +764,17 @@ export async function eraseOwner(
       const lines = await forgetWorkflowIndexLinesOf(storage, nodeId, ghii);
       return n || cases || lines ? `workflow_runs:${n}${cases ? `,run_move_cases:${cases}` : ''}${lines ? `,workflow_index_lines:${lines}` : ''}` : null;
     }, deletionLog, storage, failed);
+    // The Security page's incidents and their kept files, and the record of the operator's notices: both
+    // are the node's own, so they stay, under the pseudonym (services/incident/erasure.ts). After
+    // workflow_runs, which finds the entries it closes by the person's GHII.
+    await step('security_incidents', async () => {
+      const n = await forgetPersonInIncidents(storage, config, { name, ghii }, logPseudonym);
+      return n ? `security_incidents:${n}` : null;
+    }, deletionLog, storage, failed);
+    await step('operator_notices', async () => {
+      const n = await forgetNoticesTo(storage, nodeId, name, logPseudonym);
+      return n ? `operator_notices:${n}` : null;
+    }, deletionLog, storage, failed);
 
     // The addresses of the person's apps (storage AppDomain, services/app-domains/). Each app's own
     // sweep above removes its addresses; this takes any left by an app whose record was already gone,
@@ -948,7 +964,7 @@ export async function eraseOwner(
   // Whether step 3a reserved the name in the transaction; a sweep below that fails reserves it after.
   const reservedInCascade = failed.length > 0;
   // What was written beside the cascade goes once more, now that the commit is done (erasure-sweeps.ts).
-  await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog });
+  await sweepAfterCommit(storage, { nodeId, name, ghii, agents, pseudonym: logPseudonym }, { failed, deletionLog });
   // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
   // now, unless someone registered it in between, which the reservation cannot undo.
   if (failed.length && !reservedInCascade) {

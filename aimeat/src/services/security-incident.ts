@@ -19,10 +19,18 @@
  *   its actions. Such an incident closes when every name is decided, so it cannot be resolved or
  *   deleted while a name is still open (CONFLICT).
  * @structure recordSecurityIncident(storage, config, input) · listSecurityIncidents · findSecurityIncident ·
- *   resolveSecurityIncident · deleteSecurityIncident · saveSecurityIncident · undecidedNames ·
- *   undecidedCases · undecidedMessage · securityIncidentsOfType · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
+ *   resolveSecurityIncident · deleteSecurityIncident · readIncidentFile · changeSecurityIncident ·
+ *   saveSecurityIncident · undecidedNames · undecidedCases · undecidedMessage · securityIncidentsOfType ·
+ *   everySecurityIncident · hasIncidentFromSource · sweepIncidentFiles · SECURITY_INCIDENT_PREFIX /
+ *   QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-23 -- Security review portion 45. The reads ask the store for the node's own records only
+ *     (F-8f1793a9b7). The refused upload is kept within bounds (incident/files.ts, F-be8aec3479), goes
+ *     when its incident could not be written, keeps its incident when it cannot be deleted, and is
+ *     removed daily when no incident names it (F-e48f789b31). An incident is changed on the version that was
+ *     read, so a deleted one does not come back (F-e19c5d2fbd). Closing, deleting and downloading are
+ *     written to the operator trail with who did it (F-7faba6bc5c).
  *   2026-12-19 -- onSecurityIncidentRecorded: a listener is told of each recorded incident, so the
  *     operators' alerts need no import here (services/notifications/operator-alerts.ts).
  *   2026-12-16 -- The incident reads take the newest 1000 records, not the first 1000 in key order;
@@ -82,10 +90,13 @@ import { logger } from '../utils/logger.js';
 import { emitChange } from './event-bus.js';
 import { siemEmit } from './node-admin/siem-export.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
+import { recordOperatorNodeAct } from './operator/access-audit.js';
+import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
+import { keepIncidentFile, SECURITY_QUARANTINE_PREFIX, type NotKept } from './incident/files.js';
+
+export { SECURITY_QUARANTINE_PREFIX } from './incident/files.js';
 
 export const SECURITY_INCIDENT_PREFIX = 'security.incident.';
-export const SECURITY_QUARANTINE_PREFIX = 'security.quarantine.';
-const QUARANTINE_MAX_BYTES = 10 * 1024 * 1024;   // never store a multi-GB bomb — cap the evidence
 /** How many incidents one listing returns; the count says how many there are in all. */
 const LIST_CAP = 200;
 
@@ -113,8 +124,18 @@ export interface IncidentBinding {
   gate: boolean;
 }
 
+/** Who acts on an incident: the operator's account, and the exact principal (the operator in person, or their agent). */
+export interface IncidentActor { operatorGhii: string; principal: string }
+
+/**
+ * A decision on one case that is being carried out now (services/incident/cases.ts). The case keeps
+ * its status `open` meanwhile; `token` is how the decision finds its case again to write the result.
+ */
+export interface IncidentDeciding { token: string; by: string; at: string }
+
 /** One name of an incident the move to the full identity opened, with the decision once made. */
 export interface IncidentHeldName extends HeldAccountName {
+  deciding?: IncidentDeciding;
   /** The hook bindings that name one of this name's actions by the bare name. */
   bindings: IncidentBinding[];
   status: 'open' | HeldNameResolution;
@@ -185,6 +206,7 @@ export interface IncidentEntry {
    *  'retry' runs the erasure of a name an erasure keeps reserved again (services/owner/erasure-retry.ts). */
   action: 'clear' | 'delete' | 'app_only' | 'uncount' | 'pseudonymise' | 'enforce' | 'rebuild' | 'retry';
   status: 'open' | 'done' | 'kept';
+  deciding?: IncidentDeciding;
   decidedAt?: string;
   decidedBy?: string;
   /** What the decision did, in one line. */
@@ -203,6 +225,7 @@ export interface IncidentCapOffer {
   /** The cap offered: the widest audience content with this label may be given. */
   max_audience: string;
   status: 'open' | 'apply' | 'keep';
+  deciding?: IncidentDeciding;
   decidedAt?: string;
   decidedBy?: string;
   /** What the decision did: the cap put on, the label kept, the label had a cap of its own, or the label is gone. */
@@ -226,9 +249,15 @@ export interface SecurityIncidentValue {
   source: string;
   quarantine_key: string | null;
   size_bytes: number;
+  /** The refused upload's SHA-256, whether or not the file was kept. */
+  sha256?: string;
+  /** Why the refused upload was not kept (services/incident/files.ts), or that it was erased. */
+  file_not_kept?: NotKept;
   status: string;
   createdAt: string;
   resolvedAt?: string;
+  /** The principal who closed it; absent when the node closed it, and when its last case did. */
+  resolvedBy?: string;
   /** Names the operator decides one by one; the incident closes with the last. */
   names?: IncidentHeldName[];
   /** Hook bindings that name nothing now. A gate among them lets everything pass until it is bound again. */
@@ -266,14 +295,8 @@ export async function recordSecurityIncident(
   // Only a Buffer is evidence to keep; anything else is recorded without a quarantined copy.
   const blob = Buffer.isBuffer(input.blob) && !Array.isArray(input.blob) ? input.blob : undefined;
 
-  let quarantineKey: string | null = null;
-  if (blob && blob.length > 0 && blob.length <= QUARANTINE_MAX_BYTES) {
-    const key = `${SECURITY_QUARANTINE_PREFIX}${id}`;
-    try {
-      await storage.createStorageFile({ key, ownerGaii: owner, visibility: 'private', mimeType: 'application/zip', size: blob.length, data: blob, createdAt: now });
-      quarantineKey = key;
-    } catch (err) { logger.warn('recordSecurityIncident: quarantine is best-effort', { error: String(err) }); }
-  }
+  const file = blob && blob.length > 0 ? await keepIncidentFile(storage, owner, id, input.actorGhii, blob) : null;
+  let quarantineKey = file?.key ?? null;
 
   let recorded = false;
   try {
@@ -285,6 +308,7 @@ export async function recordSecurityIncident(
         actor: input.actorGhii, actor_name: input.actorName ?? '',
         detail: input.detail, source: input.source ?? '',
         quarantine_key: quarantineKey, size_bytes: blob?.length ?? 0,
+        ...(file ? { sha256: file.sha256 } : {}), ...(file?.notKept ? { file_not_kept: file.notKept } : {}),
         status: input.status ?? 'open', createdAt: now,
         ...(input.status === 'resolved' ? { resolvedAt: now } : {}),
         ...(input.report ? { report: input.report } : {}),
@@ -302,6 +326,12 @@ export async function recordSecurityIncident(
     });
     recorded = true;
   } catch (err) { logger.warn('recordSecurityIncident: incident logging is best-effort — must not fail the request', { error: String(err) }); }
+  if (!recorded && quarantineKey) {
+    // Nothing names the file, so nothing could show or delete it (F-e48f789b31); sweepIncidentFiles takes one left here.
+    await storage.deleteStorageFile(owner, quarantineKey)
+      .catch((err: unknown) => logger.warn('recordSecurityIncident: the file of an incident that was not written stays until the daily clean-up', { error: String(err) }));
+    quarantineKey = null;
+  }
   // To the organisation's monitoring as it opens (services/node-admin/siem-export.ts, T10): the category, the
   // code, who and where, and whether evidence was kept. The detail stays on the Security page.
   siemEmit('incident', { id, type: input.type, code: input.code, actor: input.actorGhii, source: input.source ?? '', quarantined: quarantineKey !== null });
@@ -324,12 +354,16 @@ const WINDOW = 1000;
  * with the time it was written, so on a node holding more the newest incidents were the ones left
  * out: the list did not show them and a stop's report could not be closed (security review portion
  * 19, lead's note to F-e92eec9eec).
+ *
+ * The owner is part of the query: the prefix is not reserved, so a person's own entries under it would
+ * fill the window before the filter below ran (F-8f1793a9b7). The filter stays, because the query's
+ * owner is a prefix.
  */
-async function incidentRecords(storage: Storage, config: AimeatConfig, every = false): Promise<IncidentRecord[]> {
+async function incidentRecords(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, every = false): Promise<IncidentRecord[]> {
   const owner = securityOwner(config.nodeId);
   const { items } = every
-    ? await listAllMemoryPages(storage, { prefix: SECURITY_INCIDENT_PREFIX })
-    : await storage.listAllMemory({ prefix: SECURITY_INCIDENT_PREFIX, limit: WINDOW, newestFirst: true });
+    ? await listAllMemoryPages(storage, { prefix: SECURITY_INCIDENT_PREFIX, ownerPrefix: owner })
+    : await storage.listAllMemory({ prefix: SECURITY_INCIDENT_PREFIX, ownerPrefix: owner, limit: WINDOW, newestFirst: true });
   return items
     .filter(r => r.ownerGaii === owner && (r.value as SecurityIncidentValue | undefined)?.id)
     .sort((a, b) => ((b.value as SecurityIncidentValue).createdAt || '').localeCompare((a.value as SecurityIncidentValue).createdAt || ''));
@@ -352,8 +386,18 @@ export async function findSecurityIncident(storage: Storage, config: AimeatConfi
  * erasure of a person named in one: services/workflow/run-table-move.ts forgetRunMoveCasesOf). Read here,
  * under the system owner, so no caller reads the incident prefix itself.
  */
-export async function securityIncidentsOfType(storage: Storage, config: AimeatConfig, type: string): Promise<IncidentRecord[]> {
-  return (await incidentRecords(storage, config, true)).filter(r => (r.value as SecurityIncidentValue).type === type);
+export async function securityIncidentsOfType(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, type: string): Promise<IncidentRecord[]> {
+  return (await everySecurityIncident(storage, config)).filter(r => (r.value as SecurityIncidentValue).type === type);
+}
+
+/** Every incident record, whatever its type and age (services/incident/erasure.ts). */
+export async function everySecurityIncident(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>): Promise<IncidentRecord[]> {
+  return incidentRecords(storage, config, true);
+}
+
+/** Whether an incident was made from `source` already, so a start step opens one per source and never two. */
+export async function hasIncidentFromSource(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, source: string): Promise<boolean> {
+  return (await everySecurityIncident(storage, config)).some(r => ((r.value as SecurityIncidentValue).sources ?? []).includes(source));
 }
 
 /** The names of an incident that are not decided yet. */
@@ -374,42 +418,136 @@ export function undecidedMessage(value: SecurityIncidentValue): string {
   return 'This incident closes when every name in it is decided. Decide each one with "name" and "resolution" ("holder" or "previous").';
 }
 
-/** Write a changed incident back under its own key, and tell the open pages. */
+/**
+ * Change an incident as it is stored now, on the version that was read: a concurrent change of
+ * another part of it is kept, and an incident deleted meanwhile stays deleted (F-e19c5d2fbd).
+ * `change` may run more than once. Answers the incident as written, or null when nothing was: the
+ * incident is gone, or `change` answered UNCHANGED.
+ */
+export async function changeSecurityIncident(
+  storage: Storage, rec: Pick<IncidentRecord, 'ownerGaii' | 'key'>,
+  change: (cur: SecurityIncidentValue) => SecurityIncidentValue | typeof UNCHANGED,
+): Promise<SecurityIncidentValue | null> {
+  const written = await updateMemoryRecord(storage, rec.ownerGaii, rec.key, stored => {
+    if (!stored) return UNCHANGED;
+    const next = change(stored.value as SecurityIncidentValue);
+    return next === UNCHANGED ? UNCHANGED : { value: next };
+  });
+  if (!written) return null;
+  emitChange('security');
+  return written.value as SecurityIncidentValue;
+}
+
+/**
+ * Write a whole changed incident back over the one the caller read, for a start step that builds it
+ * from what it read. An incident deleted meanwhile stays deleted. One that somebody else changed
+ * meanwhile is not written over: this throws, and the caller reads again. A caller that changes a part
+ * of an incident uses changeSecurityIncident.
+ */
 export async function saveSecurityIncident(storage: Storage, rec: IncidentRecord, value: SecurityIncidentValue): Promise<void> {
   const now = new Date().toISOString();
-  await storage.setMemory({
+  const wrote = await storage.setMemoryIfVersion({
     key: rec.key, ownerGaii: rec.ownerGaii, value,
     visibility: rec.visibility, tags: rec.tags, ttlHours: rec.ttlHours, version: rec.version + 1, createdAt: rec.createdAt, updatedAt: now,
-  });
+  }, rec.version);
+  if (!wrote) {
+    if (await storage.getMemory(rec.ownerGaii, rec.key)) throw new Error(`Incident ${value.id} was changed by somebody else meanwhile; read it again`);
+    return;
+  }
   emitChange('security');
+}
+
+type IncidentRefusal = { ok: false; code: 'NOT_FOUND' | 'CONFLICT' | 'FILE_NOT_DELETED'; message?: string };
+
+/** One line in the operator trail for an act on an incident: what it was, never its detail or its person. */
+function noteAct(by: IncidentActor | undefined, action: string, value: SecurityIncidentValue, more: Record<string, string> = {}): void {
+  if (!by) return;
+  recordOperatorNodeAct({
+    operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'incident', action,
+    meta: { incident: value.id, type: value.type, code: value.code, ...more },
+  });
 }
 
 /**
  * Mark an incident resolved. The quarantined bytes stay until the incident is deleted. An incident
- * with names to decide closes when the last one is decided, so it is refused while one is open.
+ * with names to decide closes when the last one is decided, so it is refused while one is open. An
+ * incident resolved before keeps when it was and by whom. `by` is the operator who asked; without it
+ * the node closed its own incident, and no line is written.
  */
-export async function resolveSecurityIncident(storage: Storage, config: AimeatConfig, id: string): Promise<{ ok: true; resolvedAt: string } | { ok: false; code: 'NOT_FOUND' | 'CONFLICT'; message?: string }> {
+export async function resolveSecurityIncident(storage: Storage, config: AimeatConfig, id: string, by?: IncidentActor): Promise<{ ok: true; resolvedAt: string } | IncidentRefusal> {
   const rec = await findSecurityIncident(storage, config, id);
   if (!rec) return { ok: false, code: 'NOT_FOUND' };
-  const value = rec.value as SecurityIncidentValue;
-  if (undecidedCases(value).length > 0) return { ok: false, code: 'CONFLICT', message: undecidedMessage(value) };
+  let seen = null as SecurityIncidentValue | null;
   const now = new Date().toISOString();
-  await saveSecurityIncident(storage, rec, { ...value, status: 'resolved', resolvedAt: now });
-  return { ok: true, resolvedAt: now };
+  const written = await changeSecurityIncident(storage, rec, cur => {
+    seen = cur;
+    if (undecidedCases(cur).length > 0 || cur.status === 'resolved') return UNCHANGED;
+    return { ...cur, status: 'resolved', resolvedAt: now, ...(by ? { resolvedBy: by.principal } : {}) };
+  });
+  if (written) {
+    noteAct(by, 'resolve', written);
+    return { ok: true, resolvedAt: now };
+  }
+  const value = seen as SecurityIncidentValue | null;
+  if (!value) return { ok: false, code: 'NOT_FOUND' };
+  if (undecidedCases(value).length > 0) return { ok: false, code: 'CONFLICT', message: undecidedMessage(value) };
+  return { ok: true, resolvedAt: value.resolvedAt ?? now };
 }
 
 /**
- * Remove an incident together with its quarantined blob (the blob's removal is best-effort). An
- * incident with names to decide is kept while one is open, so its record of them is not lost.
+ * Remove an incident together with its quarantined file. An incident with names to decide is kept
+ * while one is open, so its record of them is not lost. The file goes first: when the store does not
+ * delete it, the incident stays, because it is the only thing that names the file, and the operator is
+ * told to try again (FILE_NOT_DELETED, F-e48f789b31).
  */
-export async function deleteSecurityIncident(storage: Storage, config: AimeatConfig, id: string): Promise<{ ok: true } | { ok: false; code: 'NOT_FOUND' | 'CONFLICT'; message?: string }> {
+export async function deleteSecurityIncident(storage: Storage, config: AimeatConfig, id: string, by?: IncidentActor): Promise<{ ok: true } | IncidentRefusal> {
   const rec = await findSecurityIncident(storage, config, id);
   if (!rec) return { ok: false, code: 'NOT_FOUND' };
   const value = rec.value as SecurityIncidentValue;
   if (undecidedCases(value).length > 0) return { ok: false, code: 'CONFLICT', message: undecidedMessage(value) };
-  const qk = (rec.value as SecurityIncidentValue).quarantine_key;
-  if (qk) { try { await storage.deleteStorageFile(rec.ownerGaii, qk); } catch (err) { logger.warn('deleteSecurityIncident: dropping the quarantined blob is best-effort', { error: String(err) }); } }
+  const qk = value.quarantine_key;
+  if (qk) {
+    try { await storage.deleteStorageFile(rec.ownerGaii, qk); } catch (err) {
+      logger.warn('deleteSecurityIncident: the kept file could not be deleted, so the incident stays', { id, error: String(err) });
+      return { ok: false, code: 'FILE_NOT_DELETED', message: 'The file kept with this incident could not be deleted, so the incident is still here. Check the file store and delete the incident again.' };
+    }
+  }
   await storage.deleteMemory(rec.ownerGaii, rec.key);
   emitChange('security');
+  noteAct(by, 'delete', value, { file: qk ? 'deleted' : 'none' });
   return { ok: true };
+}
+
+/** The refused upload kept with an incident, for an operator who downloads it, with a line in the trail. */
+export async function readIncidentFile(storage: Storage, config: AimeatConfig, id: string, by: IncidentActor): Promise<{ ok: true; data: Buffer } | { ok: false; code: 'NOT_FOUND'; message: string }> {
+  const rec = await findSecurityIncident(storage, config, id);
+  const value = rec?.value as SecurityIncidentValue | undefined;
+  if (!rec || !value?.quarantine_key) return { ok: false, code: 'NOT_FOUND', message: 'No quarantined payload for this incident' };
+  const file = await storage.getStorageFile(rec.ownerGaii, value.quarantine_key);
+  if (!file) return { ok: false, code: 'NOT_FOUND', message: 'Quarantined payload not found' };
+  noteAct(by, 'download', value, { sha256: value.sha256 ?? '' });
+  return { ok: true, data: file.data };
+}
+
+/** A file younger than this may belong to an incident that is being written now. */
+const UNNAMED_FILE_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Remove the kept files that no incident names: a process that stopped between the file and the
+ * incident left one, and nothing else could show or delete it (F-e48f789b31). Run daily.
+ */
+export async function sweepIncidentFiles(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, now = Date.now()): Promise<number> {
+  const owner = securityOwner(config.nodeId);
+  const old: string[] = [];
+  for (let after: string | undefined; ;) {
+    const page = await storage.listStorageFilesPage(owner, { prefix: SECURITY_QUARANTINE_PREFIX, limit: WINDOW, after });
+    old.push(...page.filter(f => now - Date.parse(f.createdAt) > UNNAMED_FILE_AGE_MS).map(f => f.key));
+    if (page.length < WINDOW) break;
+    after = page[page.length - 1]!.key;
+  }
+  if (!old.length) return 0;
+  const named = new Set((await everySecurityIncident(storage, config)).map(r => (r.value as SecurityIncidentValue).quarantine_key));
+  let removed = 0;
+  for (const key of old) if (!named.has(key) && await storage.deleteStorageFile(owner, key)) removed++;
+  return removed;
 }

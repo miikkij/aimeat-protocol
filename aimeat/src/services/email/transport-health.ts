@@ -16,16 +16,19 @@
  *   shown on the Email page and written to the node log, so every address in it is replaced before it
  *   is kept. The code, the status and the rest of the server's sentence stay: they name the fault.
  * @structure MailTransportError · MailTransportFailure · withoutAddresses · noteMailFailure · noteMailSent ·
- *   mailTransportHealth · resetMailTransportHealth
+ *   mailTransportFails · mailTransportHealth · resetMailTransportHealth
  * @usage
- *   noteMailFailure(err);              // in the outbox attempt's catch
+ *   noteMailFailure(err, mail.to);     // in the outbox attempt's catch
  *   const { lastFailure } = mailTransportHealth();
  * @version-history
+ *   v1.1.0 — 2026-12-23 — mailTransportFails: one recipient its server refuses is not a transport that
+ *     fails (security review portion 45, F-8a7c9dd474).
  *   v1.0.1 — 2026-12-22 — The kept message has no e-mail address in it (security review portion 37,
  *     F-6b897f4a05).
  *   v1.0.0 — 2026-12-09 — Initial, with the Microsoft Graph transport.
  */
 
+import { createHash } from 'node:crypto';
 import { scrubEmails } from '../decide/scrub-detect.js';
 
 /** `text` with every e-mail address replaced, `<bob@host>` without a top-level domain included. */
@@ -63,9 +66,27 @@ interface Health {
 // process-local: the newest failure and last send of this process's own transport; with a second process the Email page shows what the process that answered it saw, and the mail itself is not affected.
 let health: Health = { lastFailure: null, lastSentAt: null };
 
-/** Record a failed send or a failed start. The newest one replaces the one before. */
-export function noteMailFailure(err: unknown): MailTransportFailure {
-  const e = (err ?? {}) as { code?: unknown; message?: unknown; status?: unknown; responseCode?: unknown };
+/** Recipients refused in a row, with no mail sent in between, after which the transport itself is in doubt (a relay that is denied refuses every recipient). */
+const REFUSED_RECIPIENTS = 3;
+
+// process-local: what this process's own transport did since its last sent mail, as `health` above. The refused recipients are digests, so no address is kept.
+let sinceSent: { transportFailed: boolean; refused: Set<string> } = { transportFailed: false, refused: new Set() };
+
+/** The mail server took the connection and the sender, and refused this one recipient. */
+function isRecipientRefusal(e: { command?: unknown; responseCode?: unknown }): boolean {
+  if (e.command === 'RCPT TO') return true;
+  return e.command === undefined && typeof e.responseCode === 'number' && e.responseCode >= 550 && e.responseCode <= 553;
+}
+
+/**
+ * Record a failed send or a failed start. The newest one replaces the one before. `to` is the mail's
+ * recipient, when there was one: a refusal of a single recipient does not say that the transport fails.
+ */
+export function noteMailFailure(err: unknown, to?: string): MailTransportFailure {
+  const e = (err ?? {}) as { code?: unknown; message?: unknown; status?: unknown; responseCode?: unknown; command?: unknown };
+  if (to !== undefined && isRecipientRefusal(e)) {
+    if (sinceSent.refused.size < REFUSED_RECIPIENTS) sinceSent.refused.add(createHash('sha256').update(to.trim().toLowerCase()).digest('hex'));
+  } else sinceSent.transportFailed = true;
   const status = typeof e.status === 'number' ? e.status : typeof e.responseCode === 'number' ? e.responseCode : null;
   const failure: MailTransportFailure = {
     code: typeof e.code === 'string' && e.code ? e.code : 'UNKNOWN',
@@ -80,6 +101,16 @@ export function noteMailFailure(err: unknown): MailTransportFailure {
 /** Record a mail the transport accepted. The last failure stays, so the page can still show it. */
 export function noteMailSent(): void {
   health = { ...health, lastSentAt: new Date().toISOString() };
+  sinceSent = { transportFailed: false, refused: new Set() };
+}
+
+/**
+ * Whether the transport fails now: since the last sent mail, a send failed for another reason than a
+ * refused recipient, or REFUSED_RECIPIENTS different recipients were refused. The operators' alert
+ * reads this (node-admin/node-state-watch.ts); the Email page shows every failure.
+ */
+export function mailTransportFails(): boolean {
+  return sinceSent.transportFailed || sinceSent.refused.size >= REFUSED_RECIPIENTS;
 }
 
 /** What the admin page shows: the newest failure, and when the last mail went out. */
@@ -90,4 +121,5 @@ export function mailTransportHealth(): Readonly<Health> {
 /** For tests: forget everything. */
 export function resetMailTransportHealth(): void {
   health = { lastFailure: null, lastSentAt: null };
+  sinceSent = { transportFailed: false, refused: new Set() };
 }

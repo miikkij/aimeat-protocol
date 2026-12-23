@@ -13,6 +13,8 @@
  * @structure IncidentCaseResult · decideIncidentCase()
  * @usage const r = await decideIncidentCase(config, storage, { incidentId, name, resolution, by });
  * @version-history
+ *   2026-12-23 -- A decision is written to the operator trail with who made it, for the route, the MCP tool
+ *     and its CLI twin alike (security review portion 45, F-7faba6bc5c).
  *   2026-12-22 -- And of the incident of group members whose name was an earlier account's: 'delete'
  *     takes the account out of that group (services/conversation/erased-members.ts; F-6630317ae2).
  *   2026-12-15 -- And of the incident of a name an erasure keeps reserved: 'retry' runs the erasure of
@@ -62,18 +64,33 @@ import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace
 import { RUN_MOVE_INCIDENT_TYPE, deleteLeftRunRecord } from './workflow/run-table-move.js';
 import { ERASURE_NAME_INCIDENT_TYPE } from './owner/erasure-pending.js';
 import { retryReservedName } from './owner/erasure-retry.js';
+import { recordOperatorNodeAct } from './operator/access-audit.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
 
 export type IncidentCaseResult =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; code: 'NOT_FOUND' | 'INVALID_INPUT' | 'CONFLICT'; message: string };
 
-/** Decide one case (`name`) of incident `incidentId`, by the kind of the incident. */
-export async function decideIncidentCase(
-  config: AimeatConfig, storage: Storage,
-  input: { incidentId: string; name: string; resolution: string; by: { principal: string; kind: 'human' | 'ai' } },
-): Promise<IncidentCaseResult> {
+interface CaseDecision { incidentId: string; name: string; resolution: string; by: { principal: string; kind: 'human' | 'ai' } }
+
+/**
+ * Decide one case (`name`) of incident `incidentId`, and write the decision to the operator trail:
+ * the incident, its type and the answer. The case's name stays out, because it can be a person's.
+ */
+export async function decideIncidentCase(config: AimeatConfig, storage: Storage, input: CaseDecision): Promise<IncidentCaseResult> {
   const rec = await findSecurityIncident(storage, config, input.incidentId);
   const type = (rec?.value as { type?: unknown } | undefined)?.type;
+  const r = await decideByType(config, storage, input, type);
+  if (r.ok) {
+    recordOperatorNodeAct({
+      operatorGhii: ownerGhiiOf(input.by.principal), actorGaii: input.by.principal, area: 'incident', action: 'decide',
+      meta: { incident: input.incidentId, type: String(type), resolution: input.resolution, status: String(r.data.incident_status) },
+    });
+  }
+  return r;
+}
+
+async function decideByType(config: AimeatConfig, storage: Storage, input: CaseDecision, type: unknown): Promise<IncidentCaseResult> {
   // An incident that names records to act on: the kind supplies what its action does.
   const actor = type === ANONYMOUS_RECORDS_INCIDENT_TYPE ? clearAnonymousRecord
     : type === ERASURE_LEFTOVER_INCIDENT_TYPE ? deleteLeftoverSchedule
@@ -97,7 +114,7 @@ export async function decideIncidentCase(
       data: { name: r.name, resolution: r.resolution, label_name: r.label_name, max_audience: r.max_audience, outcome: r.outcome, incident_status: r.incident_status },
     };
   }
-  const r = await resolveHeldName(config, storage, { incidentId: input.incidentId, name: input.name, resolution: input.resolution });
+  const r = await resolveHeldName(config, storage, { incidentId: input.incidentId, name: input.name, resolution: input.resolution, by: input.by });
   if (!r.ok) return r;
   return {
     ok: true,

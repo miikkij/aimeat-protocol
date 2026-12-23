@@ -44,6 +44,9 @@
  *   await settleCredentialsAtStart(storage);
  *   await openHeldNamesIncident(config, storage);
  * @version-history
+ *   2026-12-23 — A decision marks its name first and is written on the incident as it is then, and a start
+ *     step adds to the incident on the version it read (services/incident/cases.ts; security review
+ *     portion 45, F-e19c5d2fbd).
  *   2026-10-25 — The record's holder_since is read with parseRecordedTime: a zoneless PostgreSQL
  *     wall-clock time is UTC (utils/recorded-time.ts; secaudit2026oct22, the DST fold hour).
  *   v1.2.0 — 2026-09-26 — settleCredentialsAtStart, the start step for the app grants, personal access
@@ -66,9 +69,10 @@ import {
 import { HOOK_NAMES, hookKind, indexActionRefs } from './hooks.js';
 import { accountNameRef, followActionsToFullIdentity } from './hooks-overview.js';
 import {
-  recordSecurityIncident, findSecurityIncident, listSecurityIncidents, saveSecurityIncident,
+  changeSecurityIncident, recordSecurityIncident, findSecurityIncident, listSecurityIncidents,
   type IncidentBinding, type IncidentHeldName, type SecurityIncidentValue,
 } from './security-incident.js';
+import { claimCase, finishCase, releaseCase } from './incident/cases.js';
 import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 import { parseRecordedTime } from '../utils/recorded-time.js';
@@ -255,17 +259,20 @@ export async function openHeldNamesIncident(config: AimeatConfig, storage: Stora
     if (rec) {
       // The open incident takes them: a name it lists already gets the new counts.
       const value = rec.value as SecurityIncidentValue;
-      const all = (value.names ?? []).map(e => ({ ...e }));
-      for (const n of names) {
-        const entry = all.find(e => e.name === n.name);
-        if (entry) { addCounts(entry, n); entry.bindings = [...entry.bindings, ...n.bindings]; } else all.push(n);
-      }
-      const left = [...(value.bindings_left ?? []), ...bindingsLeft];
-      const allUntied = [...(value.untied ?? []), ...untied];
       try {
-        await saveSecurityIncident(storage, rec, {
-          ...value, names: all, bindings_left: left, untied: allUntied, sources: [...sourcesOf(value), ...sources],
-          detail: detailOf(all, left.length, allUntied.length),
+        // Built on the incident as it is stored when it is written, so a decision made meanwhile stays.
+        await changeSecurityIncident(storage, rec, cur => {
+          const all = (cur.names ?? []).map(e => ({ ...e }));
+          for (const n of names) {
+            const entry = all.find(e => e.name === n.name);
+            if (entry) { addCounts(entry, n); entry.bindings = [...entry.bindings, ...n.bindings]; } else all.push(n);
+          }
+          const left = [...(cur.bindings_left ?? []), ...bindingsLeft];
+          const allUntied = [...(cur.untied ?? []), ...untied];
+          return {
+            ...cur, names: all, bindings_left: left, untied: allUntied, sources: [...sourcesOf(cur), ...sources],
+            detail: detailOf(all, left.length, allUntied.length),
+          };
         });
       } catch (err) {
         logger.error('held-account-names: the incident could not take what the start step left. The next start tries again.', { error: String(err) });
@@ -317,7 +324,7 @@ export type ResolveHeldNameResult =
 export async function resolveHeldName(
   config: AimeatConfig,
   storage: Storage,
-  input: { incidentId: string; name: string; resolution: string },
+  input: { incidentId: string; name: string; resolution: string; by?: { principal: string } },
 ): Promise<ResolveHeldNameResult> {
   const { name } = input;
   if (input.resolution !== 'holder' && input.resolution !== 'previous') {
@@ -354,21 +361,29 @@ export async function resolveHeldName(
     }
   }
 
-  const done = await storage.resolveHeldAccountName({
-    name, resolution, holderGhii, namingBefore: entry.holder_since, nodeId: config.nodeId, rows, installs, credentials,
-  });
+  // The name is marked before its rows move, so "holder" and "previous" at the same moment do not both
+  // run, and a decision on another name of the incident is kept (services/incident/cases.ts).
+  const claim = await claimCase(storage, rec, 'names', name, input.by?.principal ?? 'operator');
+  if (claim.state === 'busy') return { ok: false, code: 'CONFLICT', message: claim.message };
+  if (claim.state === 'changed') return resolveHeldName(config, storage, input);
+  let done: HeldNameOutcome;
   let bindingsMoved: Array<{ hook: string; from: string; to: string }> = [];
-  if (resolution === 'holder' && holderGhii && rows) {
-    const byRef = indexActionRefs(await storage.listActions()).byRef;
-    bindingsMoved = (await followActionsToFullIdentity(config, storage, new Map([[name, holderGhii]]), byRef)).moved;
-    if (bindingsMoved.length) emitChange('config');
+  try {
+    done = await storage.resolveHeldAccountName({
+      name, resolution, holderGhii, namingBefore: entry.holder_since, nodeId: config.nodeId, rows, installs, credentials,
+    });
+    if (resolution === 'holder' && holderGhii && rows) {
+      const byRef = indexActionRefs(await storage.listActions()).byRef;
+      bindingsMoved = (await followActionsToFullIdentity(config, storage, new Map([[name, holderGhii]]), byRef)).moved;
+      if (bindingsMoved.length) emitChange('config');
+    }
+  } catch (err) {
+    await releaseCase(storage, rec, 'names', claim.token);
+    throw err;
   }
 
-  const now = new Date().toISOString();
-  const names = (value.names ?? []).map(n => n.name === name ? { ...n, status: resolution, resolvedAt: now, done } : n);
-  const closed = names.every(n => n.status !== 'open');
-  await saveSecurityIncident(storage, rec, { ...value, names, ...(closed ? { status: 'resolved', resolvedAt: now } : {}) });
+  const status = await finishCase(storage, rec, 'names', claim.token, { status: resolution, resolvedAt: new Date().toISOString(), done });
   emitChange('work');
   logger.info(`held-account-names: "${name}" decided as ${resolution}: ${JSON.stringify(done)}`);
-  return { ok: true, name, resolution, done, bindings_moved: bindingsMoved, incident_status: closed ? 'resolved' : 'open' };
+  return { ok: true, name, resolution, done, bindings_moved: bindingsMoved, incident_status: status === 'open' ? 'open' : 'resolved' };
 }

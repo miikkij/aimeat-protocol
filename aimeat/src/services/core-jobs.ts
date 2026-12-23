@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-23 — file-store-sweep also removes the kept refused uploads that no incident names
+ *     (services/security-incident.ts sweepIncidentFiles; security review portion 45, F-e48f789b31).
  *   2026-12-23 — The notice that a timed-out dispute waits for a ruling is in the operator's language
  *     (services/disputes/timeout-notice.ts).
  *   2026-12-23 — app-error-retention: page errors of apps not seen for 30 days (services/app/error-review.ts).
@@ -405,6 +407,9 @@ export function registerCoreHandlers(
   // (services/file-store/file-store-sweep.ts).
   scheduler.registerCoreHandler('file-store-sweep', async () => {
     await tidyStoredFiles(config, storage);
+    // The refused uploads whose incident was never written (services/security-incident.ts).
+    const { sweepIncidentFiles } = await import('./security-incident.js');
+    await sweepIncidentFiles(storage, config).catch(err => logger.warn('The kept files no incident names were not swept', { error: String(err) }));
     const { sweepFileStores } = await import('./file-store/file-store-sweep.js');
     await sweepFileStores({ storage, config });
   });

@@ -17,6 +17,9 @@
  * @structure EntryActor · decideIncidentEntry(config, storage, input, actor)
  * @usage const r = await decideIncidentEntry(config, storage, { incidentId, name, resolution, by }, clearAnonymousRecord);
  * @version-history
+ *   2026-12-23 -- The entry is marked before its action runs and the result is written on the incident as
+ *     it is then (services/incident/cases.ts), so one decision runs once and no other decision on the
+ *     incident is lost (security review portion 45, F-e19c5d2fbd).
  *   v1.1.0 -- 2026-11-21 -- decideIncidentEntry takes a `keeper` for a kind whose 'keep' changes
  *     something (services/workspace/write-role-hold.ts).
  *   v1.0.0 -- 2026-10-25 -- Initial (secaudit2026oct22: the shared anonymous agent's records, and the
@@ -24,7 +27,8 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { findSecurityIncident, saveSecurityIncident, type IncidentEntry, type SecurityIncidentValue } from './security-incident.js';
+import { findSecurityIncident, type IncidentEntry, type SecurityIncidentValue } from './security-incident.js';
+import { claimCase, finishCase, releaseCase } from './incident/cases.js';
 
 /** What an entry's offered action does. Returns one line that says what it did. */
 export type EntryActor = (storage: Storage, config: AimeatConfig, entry: IncidentEntry) => Promise<string>;
@@ -58,16 +62,20 @@ export async function decideIncidentEntry(
   if (entry.status !== 'open') {
     return { ok: false, code: 'CONFLICT', message: `Entry "${entry.id}" was decided already (${entry.status}${entry.decidedAt ? ` on ${entry.decidedAt.slice(0, 10)}` : ''}).` };
   }
-  const done = input.resolution !== 'keep' ? await actor(storage, config, entry)
-    : keeper ? await keeper(storage, config, entry) : 'kept as it is';
-  const now = new Date().toISOString();
-  const next = entries.map(e => (e.id === entry.id
-    ? { ...e, status: input.resolution === 'keep' ? 'kept' as const : 'done' as const, decidedAt: now, decidedBy: input.by.principal, done }
-    : e));
-  const last = next.every(e => e.status !== 'open');
-  const status = last && value.status === 'open' ? 'resolved' : value.status;
-  await saveSecurityIncident(storage, rec, {
-    ...value, entries: next, status, ...(status === 'resolved' && value.status === 'open' ? { resolvedAt: now } : {}),
+  const claim = await claimCase(storage, rec, 'entries', entry.id, input.by.principal);
+  if (claim.state === 'busy') return { ok: false, code: 'CONFLICT', message: claim.message };
+  // Decided or gone since it was read: the checks above answer on the incident as it is now.
+  if (claim.state === 'changed') return decideIncidentEntry(config, storage, input, actor, keeper);
+  let done: string;
+  try {
+    done = input.resolution !== 'keep' ? await actor(storage, config, entry)
+      : keeper ? await keeper(storage, config, entry) : 'kept as it is';
+  } catch (err) {
+    await releaseCase(storage, rec, 'entries', claim.token);
+    throw err;
+  }
+  const status = await finishCase(storage, rec, 'entries', claim.token, {
+    status: input.resolution === 'keep' ? 'kept' : 'done', decidedAt: new Date().toISOString(), decidedBy: input.by.principal, done,
   });
   return { ok: true, data: { name: entry.id, resolution: input.resolution, entry_done: done, incident_status: status } };
 }

@@ -15,19 +15,24 @@
  *   WHAT IS REFUSED, before anything is written: an address that is not the transport's form, a
  *   link-local host (where a cloud keeps its metadata), a webhook over plain http to anything but
  *   this machine, a secret for an OTLP target over plain http to anything but this machine (the
- *   header would cross the network in the clear), a secret on a node without a data key, a name
+ *   header would cross the network in the clear), an OTLP target moved to another receiver (scheme,
+ *   host or port) without its secret given again, a secret on a node without a data key, a name
  *   another target has, and an eleventh target.
  *
  *   A TARGET THAT IS SWITCHED OFF gets nothing: no new event, and what its queue held is dropped
  *   (siem-export.ts setListedTargets), as for a target that is deleted.
  *
  *   EVERY CHANGE is an operator act (services/operator/access-audit.ts): a usage row, a log line and
- *   an `operator` event to the targets, without the secret. A target that is removed, switched off or
- *   loses one of the kinds refusal, operator or incident is also told to the usage watch, as a
- *   narrowed export is (services/usage-watch/config-signal.ts).
+ *   an `operator` event to the targets, without the secret, with the address as scheme, host and port.
+ *   A target that is removed, switched off, moved to another receiver or loses one of the kinds
+ *   refusal, operator or incident is also told to the usage watch, as a narrowed export is
+ *   (services/usage-watch/config-signal.ts), and its former receiver gets the `operator` event too.
  * @structure MAX_TARGETS · EventTargetResult · EventTargetView · listEventTargets · setEventTarget · deleteEventTarget ·
  *   testEventTarget
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Security review portion 45: a stored OTLP secret goes to no other receiver than
+ *     the one it was entered for (F-ae54c9137a); a change of address is in the operator's trail, told to
+ *     the usage watch and to the former receiver (F-156124664e).
  *   v1.0.3 — 2026-12-20 — The `ca` check finds the PEM markers with indexOf and checks the length
  *     first: the regular expression took quadratic time on a value with many BEGIN markers
  *     (CodeQL js/polynomial-redos).
@@ -44,10 +49,10 @@ import { isLinkLocalHost } from '../../../utils/url-validator.js';
 import { getEncryptionKey } from '../../encryption.js';
 import { recordOperatorNodeAct } from '../../operator/access-audit.js';
 import { watchSignal } from '../../usage-watch/watch.js';
-import { eventTargetsStatus, sendTestEvent, settingsTarget, SETTINGS_TARGET_IDS, type EventTargetStatusRow } from '../siem-export.js';
+import { eventTargetsStatus, sendActToFormerTarget, sendTestEvent, settingsTarget, SETTINGS_TARGET_IDS, type EventTargetStatusRow } from '../siem-export.js';
 import { SIEM_FORMATS, type SiemFormat } from '../siem-formats.js';
 import { enabledKinds, isSiemKind, SIEM_KINDS, type SiemKind } from '../siem-wire.js';
-import { parseSyslogAddress, type TargetType } from './sender.js';
+import { endpointOf, parseSyslogAddress, type TargetType } from './sender.js';
 import { openTargetSecret, readTargets, sealTargetSecret, sendTargetOf, writeTargets, UNCHANGED, type StoredTarget } from './store.js';
 
 export const MAX_TARGETS = 10;
@@ -103,6 +108,13 @@ function checkAddress(type: TargetType, raw: string): { ok: true; address: strin
     const plainHttp = url.protocol === 'http:' && !isLocalHost(url.hostname);
     if (type === 'webhook' && plainHttp) return { ok: false, message: 'A webhook is an https:// address. Plain http is taken only for a receiver on this machine (localhost).' };
     return { ok: true, address, plainHttp };
+}
+
+/** Tell the receiver of `old` what was done, when it took operator acts and the change ends that. In the background. */
+function tellFormerReceiver(ctx: Ctx, by: Actor, old: StoredTarget, now: StoredTarget | null, action: string, meta: Record<string, string>): void {
+    if (!old.enabled || !enabledKinds(old.kinds).has('operator')) return;
+    if (now?.enabled && now.address === old.address && enabledKinds(now.kinds).has('operator')) return;
+    void sendActToFormerTarget(sendTargetOf(ctx.config, old), { operator: by.operatorGhii, actor: by.principal, act: `event_target.${action}`, ...meta });
 }
 
 function viewOf(config: AimeatConfig, rows: readonly EventTargetStatusRow[], t: StoredTarget): EventTargetView {
@@ -200,6 +212,11 @@ function buildTarget(config: AimeatConfig, cur: readonly StoredTarget[], id: str
         }
     }
     if (type === 'syslog') secret = undefined;
+    // The stored secret belongs to the receiver it was entered for. An OTLP target sends it as it is, so
+    // another receiver gets it only when the caller gives it again. A webhook's secret signs and is not sent.
+    if (type === 'otlp' && old?.secret && input.secret === undefined && endpointOf(addr.address) !== endpointOf(old.address)) {
+        return bad('The new address is another receiver, and the stored secret is not sent to it. Give `secret` again with the address, or an empty `secret` to send without one.');
+    }
     if (secret && addr.plainHttp) return bad('A secret is not sent over plain http to another machine. Use an https:// address, or add the target without a secret.');
 
     return {
@@ -235,14 +252,21 @@ export async function setEventTarget(ctx: Ctx, by: Actor, input: Record<string, 
     if (!out.ok) return out;
     const { target: stored, old } = out;
 
-    recordOperatorNodeAct({
-        operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: old ? 'set' : 'add',
-        meta: { target: stored.name, type: stored.type, format: stored.format, kinds: stored.kinds.join(',') || 'default', enabled: String(stored.enabled), secret: stored.secret ? 'configured' : 'none' },
-    });
-    // Switched off, or one of the kinds a security monitoring reads taken away: the export is narrower than it was.
+    const endpoint = endpointOf(stored.address);
+    const moved = !!old && endpointOf(old.address) !== endpoint;
+    const meta = {
+        target: stored.name, type: stored.type, address: endpoint,
+        ...(old && moved ? { previous_address: endpointOf(old.address) } : {}),
+        ...(old && !moved && old.address !== stored.address ? { address_path: 'changed' } : {}),
+        format: stored.format, kinds: stored.kinds.join(',') || 'default', enabled: String(stored.enabled), secret: stored.secret ? 'configured' : 'none',
+    };
+    recordOperatorNodeAct({ operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: old ? 'set' : 'add', meta });
+    if (old) tellFormerReceiver(ctx, by, old, stored, 'set', meta);
+    // Switched off, moved to another receiver, or one of the kinds a security monitoring reads taken away:
+    // the receiver that read the events gets fewer than it did.
     if (old) {
         const before = enabledKinds(old.kinds); const after = enabledKinds(stored.kinds);
-        const narrowed = (old.enabled && !stored.enabled) || CORE_KINDS.some(k => before.has(k) && !after.has(k));
+        const narrowed = (old.enabled && (!stored.enabled || moved)) || CORE_KINDS.some(k => before.has(k) && !after.has(k));
         if (narrowed) watchSignal({ name: 'watch_config', actor: by.principal, target: `event-target:${stored.name}`, code: 'export_off', entry: 'event-targets' });
     }
     return { ok: true, data: { outcome: old ? 'changed' : 'added', target: viewOf(ctx.config, eventTargetsStatus(), targets.find(t => t.id === stored.id) ?? stored) } };
@@ -261,7 +285,9 @@ export async function deleteEventTarget(ctx: Ctx, by: Actor, id: unknown): Promi
     });
     const removed = gone as StoredTarget | null;
     if (!removed) return { ok: false, status: 404, code: 'NOT_FOUND', message: `No event target has the id ${id}.` };
-    recordOperatorNodeAct({ operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: 'delete', meta: { target: removed.name, type: removed.type } });
+    const meta = { target: removed.name, type: removed.type, address: endpointOf(removed.address) };
+    recordOperatorNodeAct({ operatorGhii: by.operatorGhii, actorGaii: by.principal, area: 'event_target', action: 'delete', meta });
+    tellFormerReceiver(ctx, by, removed, null, 'delete', meta);
     if (removed.enabled) watchSignal({ name: 'watch_config', actor: by.principal, target: `event-target:${removed.name}`, code: 'export_off', entry: 'event-targets' });
     return { ok: true, data: { deleted: removed.id, name: removed.name } };
 }

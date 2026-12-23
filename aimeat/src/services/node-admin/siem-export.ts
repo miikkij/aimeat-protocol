@@ -64,11 +64,14 @@
  *   Settings are read on every event, so an operator changes the target on the Config page without
  *   a restart; the list of targets is read again every five seconds.
  * @structure SiemKind · SiemEvent · configureSiem · setListedTargets · siemEmit · siemSendsKind · siemStatus ·
- *   eventTargetsStatus · sendTestEvent · siemFormatNow · onSiemFailure · flushSiem · syslogLine · otlpBody · webhookBody
+ *   eventTargetsStatus · sendTestEvent · sendActToFormerTarget · siemFormatNow · onSiemFailure · flushSiem · syslogLine · otlpBody · webhookBody
  * @usage
  *   configureSiem(config);                                  // once, at boot
  *   siemEmit('refusal', { status: 401, code: 'AUTH_REQUIRED', path: '/v1/memory' });
  * @version-history
+ *   2026-12-23 — A text field of an event is cut to FIELD_MAX characters, so every event fits its transport
+ *     (F-4e159f2ed2), and a failure is told with the target's name and its scheme, host and port in
+ *     place of the whole address (security review portion 45).
  *   v1.4.1 — 2026-12-19 — A target that is switched off loses its queue and its connection at once; its
  *     queued events were still tried again after the switch.
  *   v1.4.0 — 2026-12-19 — The operator's list of targets beside the three settings, each with its own
@@ -96,7 +99,7 @@ import type { UsageCallRecord } from '../../storage/interface.js';
 import { siemFormatOf, type SiemFormat } from './siem-formats.js';
 import { enabledKinds, type SiemEvent, type SiemKind } from './siem-wire.js';
 import {
-    enqueue, flushTargets, forgetTargetsExcept, onTargetFailure, quietTarget, sendNow, targetStatus,
+    endpointOf, enqueue, flushTargets, forgetTargetsExcept, onTargetFailure, quietTarget, sendNow, targetStatus,
     type SendTarget, type TargetStatus, type TargetType,
 } from './event-targets/sender.js';
 
@@ -106,11 +109,15 @@ type SiemConfig = Pick<AimeatConfig, 'nodeId' | 'siemSyslog' | 'siemOtlpUrl' | '
     Partial<Pick<AimeatConfig, 'siemFormat' | 'siemWebhookUrl' | 'siemWebhookSecret'>>;
 
 export type SiemTransport = TargetType;
-type FailureListener = (f: { transport: SiemTransport; target: string; error: string }) => void;
+type FailureListener = (f: { transport: SiemTransport; name: string; endpoint: string; error: string }) => void;
 
-/** Be told when a target fails: when it starts to, and at most once in ten minutes while it goes on (H2). Answers the detach. */
+/**
+ * Be told when a target fails: when it starts to, and at most once in ten minutes while it goes on (H2).
+ * The target is its name with scheme, host and port: the path or query of an address can hold a
+ * credential. Answers the detach.
+ */
 export function onSiemFailure(listener: FailureListener): () => void {
-    return onTargetFailure(f => listener({ transport: f.transport, target: f.target, error: f.error }));
+    return onTargetFailure(f => listener({ transport: f.transport, name: f.name, endpoint: endpointOf(f.target), error: f.error }));
 }
 
 const formatNow = (): SiemFormat => siemFormatOf(bound?.siemFormat);
@@ -208,6 +215,16 @@ function gatewayFields(call: UsageCallRecord): Record<string, unknown> {
 let warnedEmit = false;
 
 /**
+ * The most characters of one text field. The shapes repeat a field up to three times, and a whole
+ * event must fit one UDP datagram (65 507 bytes); names, codes and ordinary paths are far shorter.
+ */
+const FIELD_MAX = 1000;
+
+function shortFields(fields: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, typeof v === 'string' && v.length > FIELD_MAX ? `${v.slice(0, FIELD_MAX)}…` : v]));
+}
+
+/**
  * Send one event to whatever the operator configured. Never throws, never waits. `fields` are the
  * event's facts: a caller hands names, codes and ids, never a record value or a credential.
  * Answers the event when it was handed to a target, and null when nothing was sent (no target, or
@@ -219,7 +236,7 @@ export function siemEmit(kind: SiemKind, fields: Record<string, unknown>): SiemE
         if (!cfg) return null;
         const fromSettings = settingsTargets(cfg);
         if (!fromSettings.length && !listed.length) return null;
-        const event: SiemEvent = { kind, at: new Date().toISOString(), node: cfg.nodeId, fields };
+        const event: SiemEvent = { kind, at: new Date().toISOString(), node: cfg.nodeId, fields: shortFields(fields) };
         let handed = false;
         if (fromSettings.length && enabledKinds(cfg.siemEvents).has(kind)) {
             for (const t of fromSettings) enqueue(t, event, cfg.nodeId);
@@ -309,6 +326,16 @@ export async function sendTestEvent(target: SendTarget, by: string): Promise<{ o
     const node = bound?.nodeId ?? hostname();
     const event: SiemEvent = { kind: 'operator', at: new Date().toISOString(), node, fields: { operator: by, actor: by, act: 'event_target.test', target: target.name, note: 'A test event. Nothing happened.' } };
     return sendNow(target, event, node);
+}
+
+/**
+ * Send one operator act to a target that the change just took off the list, or moved to another
+ * address: its receiver is told that the events stop. Apart from the queue, which is gone. Never throws.
+ */
+export async function sendActToFormerTarget(target: SendTarget, fields: Record<string, unknown>): Promise<void> {
+    const node = bound?.nodeId ?? hostname();
+    const r = await sendNow(target, { kind: 'operator', at: new Date().toISOString(), node, fields: shortFields(fields) }, node);
+    if (!r.ok) logger.warn('siem: the former address of a target did not take the event about its change', { target: target.name, error: r.error });
 }
 
 /** The settings' target of one transport as the sender takes it, or null when its setting is empty. */

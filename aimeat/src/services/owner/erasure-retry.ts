@@ -16,6 +16,7 @@
  * @structure retryReservedName(storage, config, entry)
  * @usage decideIncidentEntry(config, storage, input, retryReservedName)
  * @version-history
+ *   2026-12-23 — What the retry answers no longer repeats the erased name (security review portion 45, F-d3eeebaa40).
  *   2026-12-15 — Initial (F-2eeac82ed3; the developer's decision of 2026-12-15).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -30,11 +31,12 @@ export async function retryReservedName(storage: Storage, config: AimeatConfig, 
   const holder = await storage.getOwner(name);
   if (!holder) {
     await forgetPendingErasure(storage, config.nodeId, name);
-    return `the name "${name}" was free already; nothing was run`;
+    return 'the name was free already; nothing was run';
   }
-  if (!isErasureReservation(holder)) return `an account holds the name "${name}" now; nothing was run`;
+  // The answers do not repeat the name: they are written on the incident after the erasure took it out.
+  if (!isErasureReservation(holder)) return 'an account holds the name now; nothing was run';
   await eraseOwner(storage, config.nodeId, name, config);
-  if (!(await storage.getOwner(name))) return `the erasure of "${name}" ran again and every step succeeded; the name is free`;
+  if (!(await storage.getOwner(name))) return 'the erasure ran again and every step succeeded; the name is free';
   const left = await readPendingErasure(storage, config.nodeId, name);
-  return `the erasure of "${name}" ran again and these steps failed again: ${(left?.steps ?? []).join(', ') || 'unknown'}; the name stays reserved, and a new incident names them`;
+  return `the erasure ran again and these steps failed again: ${(left?.steps ?? []).join(', ') || 'unknown'}; the name stays reserved, and a new incident names them`;
 }

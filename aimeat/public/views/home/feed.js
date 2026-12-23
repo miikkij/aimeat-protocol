@@ -11,6 +11,11 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-23: operator_acted for an operator's reading of the calls you sent to a capability
+ *     (security review portion 45, F-ce81faa3cd).
+ *   2026-12-23: operator_acted for a restore also counts the services, boards and wallet transactions
+ *     it wrote (security review portion 45, F-fa24170d53).
+ *   2026-12-23: operator_acted for a notice the operator sent (security review portion 45, F-93e2c13678).
  *   2026-12-22: operator_acted for a stop of a closed account's paid contracts, and for its end, and
  *     contracts_stopped, the buyer's line about the same stop.
  *   2026-11-20: ai_acted_without_asking (what an AI did without asking, on which permission, and since
@@ -188,8 +193,12 @@ export function line(item) {
           .replace('{set}', d.set || '').replace('{packages}', d.packages || '0').replace('{apps}', d.apps || '0');
       }
       if (d.area === 'backup' && d.action === 'restore') {
-        return tr('home.feed.operatorRestoredBackup', 'An operator loaded a backup into this installation. It wrote {records} of your entries and {agents} of your agents.')
+        const restored = tr('home.feed.operatorRestoredBackup', 'An operator loaded a backup into this installation. It wrote {records} of your entries and {agents} of your agents.')
           .replace('{records}', d.records || '0').replace('{agents}', d.agents || '0');
+        // The restore names these three only when it wrote some (services/node-admin/restore.ts).
+        if (!d.actions && !d.boards && !d.transactions) return restored;
+        return `${restored} ${tr('home.feed.operatorRestoredBackupMore', 'It also brought back services of yours: {actions}, boards: {boards}, wallet transactions: {transactions}.')
+          .replace('{actions}', d.actions || '0').replace('{boards}', d.boards || '0').replace('{transactions}', d.transactions || '0')}`;
       }
       if (d.area === 'account' && d.action === 'disable') return tr('home.feed.operatorAccountDisabled', 'An operator deactivated your account.');
       if (d.area === 'account' && d.action === 'enable') return tr('home.feed.operatorAccountEnabled', 'An operator turned your account back on.');
@@ -200,6 +209,8 @@ export function line(item) {
       // The operator's stop of every agent, and its real drill (services/agent/stop-all.ts).
       if (d.area === 'agents' && d.action === 'stop-all') return tr('home.feed.operatorStoppedAgents', 'The operator stopped every agent on this service, yours too. Your agents start no new work until the operator starts them again. Your Agent status page shows it.');
       if (d.area === 'agents' && d.action === 'stop-drill') return tr('home.feed.operatorDrilledAgents', 'The operator ran a drill: every agent on this service, yours too, was stopped for a short time and started again by itself.');
+      if (d.area === 'notice' && d.action === 'send') return tr('home.feed.operatorSentNotice', 'The operator of this server sent you a notice: {title}').replace('{title}', d.title || d.code || '');
+      if (d.area === 'capability' && d.action === 'read-calls') return tr('home.feed.operatorReadCapabilityCalls', 'The operator of this server read what you sent to the capability {name}. Calls read: {count}.').replace('{name}', d.name || '').replace('{count}', d.count || '0');
       return tr('home.feed.operatorActed', 'An operator made a change in your account ({area}: {action}).')
         .replace('{area}', d.area || '').replace('{action}', d.action || '');
     case 'operator_admin_granted':

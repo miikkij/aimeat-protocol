@@ -21,8 +21,15 @@
  *   THE QUEUE. TCP, TLS, OTLP and webhook targets each keep up to QUEUE_MAX events in this
  *   process's memory. A send that fails leaves its events at the head of the queue and is tried again
  *   after 5 seconds, then 30, then 2, 5 and 15 minutes, for as long as it fails; the events leave in
- *   the order they arrived. An event that arrives at a full queue is dropped and counted. A process
+ *   the order they arrived. An event that arrives at a full queue is dropped and counted; an event
+ *   that is no refusal, trail or gateway event takes the place of the oldest of those instead, so a
+ *   flood of refused requests pushes out no operator act and no incident. A process
  *   that stops loses what its queues hold: the queue covers a receiver's pause, not the node's own.
+ *
+ *   A REFUSED EVENT NEVER STOPS THE QUEUE. One send carries at most BATCH_MAX events and BATCH_BYTES.
+ *   A batch answered 400, 413 or 422 is halved until the refused event stands alone, and that event is
+ *   dropped when the receiver takes others. A receiver that answers so to everything, answers another
+ *   error or does not answer keeps the queue and the retry above.
  *
  *   NEVER IN THE WAY. enqueue() never throws and never waits; a caller of siemEmit is not slowed by
  *   a receiver that is down.
@@ -30,8 +37,12 @@
  *   A target that starts to fail tells the listeners once, and once more when it takes events again;
  *   while it keeps failing they are told again at most once in ten minutes.
  * @structure SendTarget · TargetStatus · enqueue · sendNow · targetStatus · forgetTargetsExcept · quietTarget · onTargetFailure ·
- *   onTargetRecovered · flushTargets · parseSyslogAddress · QUEUE_MAX · RETRY_SECONDS
+ *   onTargetRecovered · flushTargets · parseSyslogAddress · endpointOf · QUEUE_MAX · RETRY_SECONDS
  * @version-history
+ *   2026-12-23 — Security review portion 45: a refused batch is halved and a refused event dropped, with a
+ *     limit in bytes for one send (F-da3c7e17c3); a write on an open connection has the send's deadline
+ *     (F-b9536b37d0); a full queue gives the place of a refusal, trail or gateway event to another kind,
+ *     and the failure listeners are told at the first drop (F-f2442651ad).
  *   v1.0.3 — 2026-12-21 — An HTTP send that meets a kept-alive connection the receiver closed while
  *     idle (ECONNRESET, EPIPE, UND_ERR_SOCKET) is sent once more at once: it used to count as a failure,
  *     tell the operator, and wait five seconds for a receiver that was fine.
@@ -50,7 +61,7 @@ import { logger } from '../../../utils/logger.js';
 import { isLinkLocalHost, safeFetch } from '../../../utils/url-validator.js';
 import { signedWebhookHeaders } from '../../webhook-dispatcher.js';
 import type { SiemFormat } from '../siem-formats.js';
-import { otlpBody, syslogLine, webhookBody, type SiemEvent } from '../siem-wire.js';
+import { otlpBody, syslogLine, webhookBody, type SiemEvent, type SiemKind } from '../siem-wire.js';
 
 export type TargetType = 'syslog' | 'otlp' | 'webhook';
 
@@ -83,6 +94,14 @@ export interface TargetStatus {
 export const QUEUE_MAX = 2000;
 /** The most events one send carries. */
 const BATCH_MAX = 500;
+/** The most bytes one send carries, when it carries more than one event. Collectors commonly take 1 to 5 MB. */
+const BATCH_BYTES = 512 * 1024;
+/** The answers that refuse a request for what it holds; every other one is about the receiver. */
+const REFUSED_FOR_CONTENT: ReadonlySet<number> = new Set([400, 413, 422]);
+/** Events refused one by one with none taken in between, after which the receiver counts as down. */
+const REFUSED_MAX = 20;
+/** The kinds that arrive in floods, from requests anyone can make. */
+const HIGH_VOLUME: ReadonlySet<SiemKind> = new Set(['refusal', 'trail', 'gateway']);
 /** How long an OTLP or webhook target collects before it posts. */
 const HTTP_BATCH_MS = 1000;
 /** The deadline of one send, the answer included. */
@@ -101,6 +120,10 @@ interface State {
     lastOkAt: string | null; lastError: string | null; lastErrorAt: string | null;
     notBefore: number; lastTold: number;
     flying: boolean;
+    /** How many events at the head of the queue the send in progress carries. */
+    inFlight: number;
+    /** The queue filled up since the last send that worked, and the listeners were told. */
+    full: boolean;
     timer: ReturnType<typeof setTimeout> | null;
     socket: TcpSocket | null;
 }
@@ -148,7 +171,7 @@ function stateOf(t: SendTarget): State {
 }
 
 function newState(t: SendTarget): State {
-    return { target: t, signature: signatureOf(t), queue: [], sent: 0, dropped: 0, fails: 0, lastOkAt: null, lastError: null, lastErrorAt: null, notBefore: 0, lastTold: 0, flying: false, timer: null, socket: null };
+    return { target: t, signature: signatureOf(t), queue: [], sent: 0, dropped: 0, fails: 0, lastOkAt: null, lastError: null, lastErrorAt: null, notBefore: 0, lastTold: 0, flying: false, inFlight: 0, full: false, timer: null, socket: null };
 }
 
 function dropState(id: string): void {
@@ -189,6 +212,14 @@ export function parseSyslogAddress(raw: string): { proto: 'udp' | 'tcp' | 'tls';
     return { proto: m[1].toLowerCase() as 'udp' | 'tcp' | 'tls', host, port };
 }
 
+/** Scheme, host and port of a target's address: which receiver it is. The path and the query stay out, since they can hold a credential. */
+export function endpointOf(address: string): string {
+    // A syslog address has no path, and its host may be a name URL does not take: it is its own endpoint.
+    if (!URL.canParse(address)) return address.toLowerCase();
+    const u = new URL(address);
+    return `${u.protocol}//${u.host.toLowerCase()}`;
+}
+
 /** A short text of what went wrong, with nothing of the secret in it. */
 function errorText(e: unknown, secret?: string): string {
     const err = e as { code?: string; message?: string; name?: string; cause?: { code?: string; message?: string } };
@@ -210,6 +241,10 @@ function recordFailure(t: SendTarget, s: State, error: string): void {
     if (first) logger.warn('siem: a target stopped taking events; they wait in its queue and the send is tried again', { target: t.name, type: t.type, error });
     if (!first && now - s.lastTold < TELL_AGAIN_MS) return;
     s.lastTold = now;
+    tellFailure(t, error, first);
+}
+
+function tellFailure(t: SendTarget, error: string, first: boolean): void {
     for (const l of failureListeners) {
         try { l({ id: t.id, name: t.name, transport: t.type, target: t.address, error, first }); } catch (err) { logger.warn('siem: a failure listener threw', { error: String(err) }); }
     }
@@ -219,6 +254,7 @@ function recordOk(t: SendTarget, s: State, count: number): void {
     const failing = s.fails > 0;
     s.sent += count;
     s.fails = 0;
+    s.full = false;
     s.notBefore = 0;
     s.lastOkAt = new Date(clock()).toISOString();
     if (!failing) return;
@@ -277,15 +313,24 @@ function connectionOf(s: State, proto: 'tcp' | 'tls', host: string, port: number
     });
 }
 
-async function sendStream(t: SendTarget, s: State, proto: 'tcp' | 'tls', host: string, port: number, events: SiemEvent[]): Promise<void> {
-    const socket = await connectionOf(s, proto, host, port, t.ca);
+/** The bytes of a batch on a stream. TLS: each line with its length in front (RFC 5425). TCP: newline-framed, as a syslog receiver reads it. */
+function streamBody(t: SendTarget, proto: 'tcp' | 'tls', events: SiemEvent[]): Buffer {
     const lines = events.map(e => Buffer.from(syslogLine(e, hostname(), t.format), 'utf8'));
-    // TLS: each line with its length in front (RFC 5425). TCP: newline-framed, as a syslog receiver reads it.
-    const data = proto === 'tls'
+    return proto === 'tls'
         ? Buffer.concat(lines.flatMap(l => [Buffer.from(`${l.length} `, 'ascii'), l]))
         : Buffer.concat(lines.flatMap(l => [l, Buffer.from('\n', 'ascii')]));
+}
+
+async function sendStream(t: SendTarget, s: State, proto: 'tcp' | 'tls', host: string, port: number, data: Buffer): Promise<void> {
+    const socket = await connectionOf(s, proto, host, port, t.ca);
     await new Promise<void>((resolve, reject) => {
-        socket.write(data, err => { if (err) { socket.destroy(); reject(err); } else resolve(); });
+        // The write answers when the data has left this process, which a receiver that reads nothing never
+        // lets happen (F-b9536b37d0). The connection is closed then, and the next try opens a new one.
+        const timer = setTimeout(() => {
+            reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' }));
+            socket.destroy();
+        }, SEND_MS);
+        socket.write(data, err => { clearTimeout(timer); if (err) { socket.destroy(); reject(err); } else resolve(); });
     });
 }
 
@@ -298,15 +343,18 @@ function isStaleConnection(e: unknown): boolean {
     return code === 'ECONNRESET' || code === 'EPIPE' || code === 'UND_ERR_SOCKET';
 }
 
-async function sendHttp(t: SendTarget, events: SiemEvent[], node: string): Promise<void> {
+/** An answer that is not a success, with its status, so pump() can tell a refused batch from a receiver in trouble. */
+class HttpError extends Error {
+    constructor(public status: number) { super(`HTTP ${status}`); }
+}
+
+async function sendHttp(t: SendTarget, data: Buffer): Promise<void> {
     const origin = new URL(t.address).origin;
-    let body: string;
+    const body = data.toString('utf8');
     let headers: Record<string, string>;
     if (t.type === 'otlp') {
-        body = JSON.stringify(otlpBody(events, node, t.format));
         headers = { 'Content-Type': 'application/json', ...(t.secret ? { [t.header || 'Authorization']: t.secret } : {}) };
     } else {
-        body = webhookBody(events, node, t.format);
         // Unsigned when no secret is set: the receiver then trusts the TLS address alone.
         headers = t.secret
             ? signedWebhookHeaders('security.events', t.secret, body, randomUUID())
@@ -327,14 +375,21 @@ async function sendHttp(t: SendTarget, events: SiemEvent[], node: string): Promi
     }
     // The answer's body is never read: only whether the receiver took the batch.
     await res.body?.cancel().catch((err: unknown) => { logger.debug('siem: an answer body could not be dropped', { error: String(err) }); });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new HttpError(res.status);
 }
 
-async function sendBatch(t: SendTarget, s: State, events: SiemEvent[], node: string): Promise<void> {
-    if (t.type !== 'syslog') return sendHttp(t, events, node);
+/** A batch as the target's transport carries it. */
+function wireOf(t: SendTarget, events: SiemEvent[], node: string): Buffer {
+    if (t.type === 'otlp') return Buffer.from(JSON.stringify(otlpBody(events, node, t.format)), 'utf8');
+    if (t.type === 'webhook') return Buffer.from(webhookBody(events, node, t.format), 'utf8');
+    return streamBody(t, parseSyslogAddress(t.address)?.proto === 'tls' ? 'tls' : 'tcp', events);
+}
+
+async function sendBody(t: SendTarget, s: State, body: Buffer): Promise<void> {
+    if (t.type !== 'syslog') return sendHttp(t, body);
     const a = parseSyslogAddress(t.address);
     if (!a || a.proto === 'udp') throw new Error('not a tcp:// or tls:// address');
-    return sendStream(t, s, a.proto, a.host, a.port, events);
+    return sendStream(t, s, a.proto, a.host, a.port, body);
 }
 
 // ── the queue ──
@@ -345,30 +400,88 @@ function schedule(s: State, node: string, ms: number): void {
     s.timer.unref?.();
 }
 
-/** Send what waits, batch by batch, until nothing waits or a send fails. */
+/** The first events of the queue that fit one send: at most `most`, halved until the body is under BATCH_BYTES. */
+function nextBatch(t: SendTarget, queue: readonly SiemEvent[], most: number, node: string): { count: number; body: Buffer } {
+    let count = Math.min(most, queue.length);
+    let body = wireOf(t, queue.slice(0, count), node);
+    while (count > 1 && body.length > BATCH_BYTES) {
+        count = Math.ceil(count / 2);
+        body = wireOf(t, queue.slice(0, count), node);
+    }
+    return { count, body };
+}
+
+/**
+ * Send what waits, batch by batch, until nothing waits or a send fails.
+ *
+ * A batch the receiver refuses for what it holds (REFUSED_FOR_CONTENT) is halved. An event refused
+ * alone is dropped and counted when the receiver took another event just before or takes one after it;
+ * when it takes nothing, the receiver is what is wrong, and every event is kept as for a receiver that
+ * is down. The refused ones then go last, so they never stand before the others.
+ */
 async function pump(s: State, node: string): Promise<void> {
     if (s.flying || states.get(s.target.id) !== s) return;
     const wait = s.notBefore - clock();
     if (wait > 0) { schedule(s, node, wait); return; }
     s.flying = true;
+    // quietTarget gives the state a new, empty queue: what this run holds of the old one is gone then.
+    const queue = s.queue;
+    const refused: SiemEvent[] = [];
+    let most = BATCH_MAX;
+    let takes = s.fails === 0 && s.lastOkAt !== null;
+    const fail = (t: SendTarget, error: string): void => {
+        queue.push(...refused);
+        recordFailure(t, s, error);
+        schedule(s, node, s.notBefore - clock());
+    };
+    const drop = (t: SendTarget, n: number): void => {
+        s.dropped += n;
+        logger.warn('siem: a target refused an event and takes others; the event is dropped', { target: t.name, type: t.type, events: n });
+    };
     try {
-        while (s.queue.length && states.get(s.target.id) === s) {
+        while (queue.length && s.queue === queue && states.get(s.target.id) === s) {
             const t = s.target;
-            const batch = s.queue.slice(0, BATCH_MAX);
+            const { count, body } = nextBatch(t, queue, most, node);
+            s.inFlight = count;
             try {
-                await sendBatch(t, s, batch, node);
+                await sendBody(t, s, body);
             } catch (err) {
-                recordFailure(t, s, errorText(err, t.secret));
-                schedule(s, node, s.notBefore - clock());
-                return;
+                if (s.queue !== queue) return;
+                const error = errorText(err, t.secret);
+                if (!(err instanceof HttpError) || !REFUSED_FOR_CONTENT.has(err.status)) { fail(t, error); return; }
+                if (count > 1) { most = Math.ceil(count / 2); continue; }
+                const [one] = queue.splice(0, 1);
+                if (takes) { takes = false; drop(t, 1); continue; }
+                refused.push(one);
+                if (refused.length >= REFUSED_MAX || !queue.length) { fail(t, error); return; }
+                continue;
             }
-            // The queue may have dropped nothing from its head meanwhile: only enqueue() adds, at the tail.
-            s.queue.splice(0, batch.length);
-            recordOk(t, s, batch.length);
+            // Only enqueue() changes the queue meanwhile: at its tail, and past the events in flight.
+            if (s.queue === queue) queue.splice(0, count);
+            recordOk(t, s, count);
+            if (refused.length) drop(t, refused.splice(0).length);
+            takes = true;
+            most = Math.min(most * 2, BATCH_MAX);
         }
     } finally {
         s.flying = false;
+        s.inFlight = 0;
+        // The target was switched off and on again during the send: the new queue starts its own run.
+        if (s.queue !== queue && s.queue.length) schedule(s, node, 0);
     }
+}
+
+/**
+ * Take a place in a full queue for `e`: the oldest refusal, trail or gateway event that is not being
+ * sent now leaves for an event of another kind, so a flood of refused requests pushes out no operator
+ * act and no incident. False when there is no such event, and `e` is what is dropped.
+ */
+function makeRoom(s: State, e: SiemEvent): boolean {
+    if (HIGH_VOLUME.has(e.kind)) return false;
+    const at = s.queue.findIndex((q, i) => i >= s.inFlight && HIGH_VOLUME.has(q.kind));
+    if (at < 0) return false;
+    s.queue.splice(at, 1);
+    return true;
 }
 
 /**
@@ -383,7 +496,11 @@ export function enqueue(t: SendTarget, e: SiemEvent, node: string): void {
             if (!a) { s.dropped++; if (!s.lastError) recordFailure(t, s, 'the address is not udp://host:port, tcp://host:port or tls://host:port'); return; }
             if (a.proto === 'udp') { sendUdp(t, s, a.host, a.port, e); return; }
         }
-        if (s.queue.length >= QUEUE_MAX) { s.dropped++; return; }
+        if (s.queue.length >= QUEUE_MAX) {
+            s.dropped++;
+            if (!s.full) { s.full = true; tellFailure(t, `the queue is full (${QUEUE_MAX} events) and events are dropped`, false); }
+            if (!makeRoom(s, e)) return;
+        }
         s.queue.push(e);
         // A stream sends as soon as it can; an HTTP target collects for a second, so a burst is one request.
         schedule(s, node, t.type === 'syslog' ? 0 : HTTP_BATCH_MS);
@@ -410,10 +527,10 @@ export async function sendNow(t: SendTarget, e: SiemEvent, node: string): Promis
             }
             // A connection of its own, so a test never shares the queue's connection.
             const probe = newState(t);
-            try { await sendStream(t, probe, a.proto, a.host, a.port, [e]); } finally { probe.socket?.end(); }
+            try { await sendStream(t, probe, a.proto, a.host, a.port, wireOf(t, [e], node)); } finally { probe.socket?.end(); }
             return { ok: true, confirmed: true };
         }
-        await sendHttp(t, [e], node);
+        await sendHttp(t, wireOf(t, [e], node));
         return { ok: true, confirmed: true };
     } catch (err) {
         return { ok: false, confirmed: false, error: errorText(err, t.secret) };

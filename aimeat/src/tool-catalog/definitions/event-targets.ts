@@ -8,6 +8,7 @@
  *   REST route calls (routes/admin/event-targets.ts).
  * @structure eventTargetTools
  * @version-history
+ *   v1.0.1 — 2026-12-23 — `secret` says when it is given again (security review portion 45, F-ae54c9137a).
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import { z } from 'zod';
@@ -44,7 +45,7 @@ export const eventTargetTools = [
             format: { type: 'string', enum: ['aimeat', 'ocsf', 'ecs', 'cef'], description: 'The shape of each event. Default ecs.' },
             kinds: { type: 'array', description: `The kinds it takes, of ${KINDS.join(', ')}. Empty: every kind but trail, gateway and ops.`, zod: z.array(z.enum(KINDS)).max(KINDS.length) },
             enabled: { type: 'boolean', description: 'false switches the target off without removing it. Default true.' },
-            secret: { type: 'string', description: 'otlp: the value of the header. webhook: the signing secret. Kept encrypted, never returned. An empty string removes it.', zod: z.string().max(4096) },
+            secret: { type: 'string', description: 'otlp: the value of the header; give it again when `address` moves to another scheme, host or port, because the stored one is not sent to another receiver. webhook: the signing secret. Kept encrypted, never returned. An empty string removes it.', zod: z.string().max(4096) },
             header: { type: 'string', description: 'otlp: the request header that takes the secret, such as x-api-key. Default Authorization.', zod: z.string().max(64) },
             ca: { type: 'string', description: 'syslog over TLS: the PEM certificate of the receiver\'s own authority, used in place of the system\'s roots. An empty string removes it.', zod: z.string().max(20_000) },
         },

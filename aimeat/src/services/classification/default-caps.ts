@@ -38,6 +38,8 @@
  *   await settleDefaultCapsAtStart(config, storage);        // server-bootstrap/config-init.ts
  *   await decideDefaultCap(config, storage, { incidentId, name: 'sisainen', resolution: 'apply', by });
  * @version-history
+ *   2026-12-23 — A decision marks its offer first and is written on the incident as it is then, so two
+ *     decisions at once are both kept (services/incident/cases.ts; security review portion 45, F-e19c5d2fbd).
  *   v1.2.1 — 2026-12-13 — The incident text names the page by its new name, "Visible to others".
  *   v1.2.0 — 2026-10-18 — An approved cap is written on the node policy's version (system-record.ts
  *     updateSystem), so two caps approved at the same moment are both kept (atomic-write round).
@@ -50,9 +52,9 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import {
-  findSecurityIncident, listSecurityIncidents, recordSecurityIncident, saveSecurityIncident,
-  type IncidentCapOffer, type SecurityIncidentValue,
+  findSecurityIncident, listSecurityIncidents, recordSecurityIncident, type IncidentCapOffer, type SecurityIncidentValue,
 } from '../security-incident.js';
+import { claimCase, finishCase, releaseCase } from '../incident/cases.js';
 import { DEFAULT_LABEL_CAPS, DEFAULT_LABELS, defaultPolicy } from './defaults.js';
 import { DEFAULT_CAPS_KEY, readDefaultCapsState, type DefaultCapsState } from './default-caps-state.js';
 import { AUDIENCE_LEVEL_WORDS, isAudienceLevel } from './audience-levels.js';
@@ -249,10 +251,20 @@ export async function decideDefaultCap(
     if (entry.status === resolution && entry.done) return answer(entry.done, value.status === 'open' ? 'open' : 'resolved');
     return { ok: false, code: 'CONFLICT', message: `"${entry.label}" was decided as "${entry.status}" on ${entry.decidedAt ?? 'an earlier day'}.` };
   }
-  const done = resolution === 'apply' ? await applyCap(storage, config.nodeId, entry.label, entry.max_audience, input.by) : 'kept';
-  const now = new Date().toISOString();
-  const caps = (value.caps ?? []).map((c): IncidentCapOffer => (c.label === entry.label ? { ...c, status: resolution, decidedAt: now, decidedBy: input.by.principal, done } : c));
-  const closed = caps.every(c => c.status !== 'open');
-  await saveSecurityIncident(storage, rec, { ...value, caps, ...(closed ? { status: 'resolved', resolvedAt: now } : {}) });
-  return answer(done, closed ? 'resolved' : 'open');
+  // The offer is marked before the policy is written, so "apply" and "keep" at the same moment do not
+  // leave a cap on the policy beside a decision that says it was kept (services/incident/cases.ts).
+  const claim = await claimCase(storage, rec, 'caps', entry.label, input.by.principal);
+  if (claim.state === 'busy') return { ok: false, code: 'CONFLICT', message: claim.message };
+  if (claim.state === 'changed') return decideDefaultCap(config, storage, input);
+  let done: NonNullable<IncidentCapOffer['done']>;
+  try {
+    done = resolution === 'apply' ? await applyCap(storage, config.nodeId, entry.label, entry.max_audience, input.by) : 'kept';
+  } catch (err) {
+    await releaseCase(storage, rec, 'caps', claim.token);
+    throw err;
+  }
+  const status = await finishCase(storage, rec, 'caps', claim.token, {
+    status: resolution, decidedAt: new Date().toISOString(), decidedBy: input.by.principal, done,
+  });
+  return answer(done, status === 'open' ? 'open' : 'resolved');
 }

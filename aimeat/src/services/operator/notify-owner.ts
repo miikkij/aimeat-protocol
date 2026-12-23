@@ -10,21 +10,29 @@
  *   ONCE PER CODE. The code is claimed in a record under the node's own identity, on its version,
  *   before anyone is told, so a retry of the same code tells nobody again. When nobody could be told
  *   the claim is released, so the retry is a real second try.
- * @structure NotifyOwnerError · notifyOwnerOnce
- * @usage const r = await notifyOwnerOnce(deps, { code, title, body, owner });
+ *   The record keeps a code for CODE_KEEP_MS, and an erased account's name becomes the erasure's
+ *   pseudonym in it.
+ * @structure NotifyOwnerError · NoticeSender · notifyOwnerOnce · forgetNoticesTo
+ * @usage const r = await notifyOwnerOnce(deps, { code, title, body, owner }, { operatorGhii, principal });
  * @version-history
+ *   2026-12-23 — A sent notice is in the operator trail and in the person's account history, with who sent
+ *     it (security review portion 45, F-93e2c13678). forgetNoticesTo for the erasure, and a code is kept
+ *     for a year (F-e1226b940b).
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi", part D).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { notify } from '../notify.js';
+import { recordOperatorAction } from './access-audit.js';
 import { logger } from '../../utils/logger.js';
 
 const KEY = 'operator.notify-owner.sent';
 const CODE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const TITLE_MAX = 160;
 const BODY_MAX = 1000;
+/** How long a code is remembered. A sender tries a failed send again within days. */
+const CODE_KEEP_MS = 365 * 24 * 60 * 60 * 1000;
 
 export class NotifyOwnerError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -35,8 +43,11 @@ const parse = (v: unknown): Sent => (v && typeof v === 'object' ? v as Sent : {}
 
 export interface NotifyOwnerInput { code?: unknown; title?: unknown; body?: unknown; owner?: unknown; link?: unknown }
 
-/** Tell the named owner once per code. */
-export async function notifyOwnerOnce(deps: { storage: Storage; config: AimeatConfig }, input: NotifyOwnerInput) {
+/** Who sends: the operator's account and the exact principal, or the admin password's actor in both. */
+export interface NoticeSender { operatorGhii: string; principal: string }
+
+/** Tell the named owner once per code, and write who told them. */
+export async function notifyOwnerOnce(deps: { storage: Storage; config: AimeatConfig }, input: NotifyOwnerInput, sender: NoticeSender) {
   const code = typeof input.code === 'string' ? input.code.trim() : '';
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   const body = typeof input.body === 'string' ? input.body.trim() : '';
@@ -59,7 +70,9 @@ export async function notifyOwnerOnce(deps: { storage: Storage; config: AimeatCo
   let already: { at: string; told: string[] } | null = null;
   await updateRecord(deps.storage, system, KEY, parse, (cur) => {
     if (cur[code]) { already = cur[code]; return UNCHANGED; }
-    return { ...cur, [code]: { at, told: recipients.map((o) => o.name) } };
+    const oldest = new Date(Date.now() - CODE_KEEP_MS).toISOString();
+    const kept = Object.fromEntries(Object.entries(cur).filter(([, v]) => v.at >= oldest));
+    return { ...kept, [code]: { at, told: recipients.map((o) => o.name) } };
   }, { tag: 'operator-notify', visibility: 'private' });
   if (already) return { already: true, ...(already as { at: string; told: string[] }) };
 
@@ -85,5 +98,29 @@ export async function notifyOwnerOnce(deps: { storage: Storage; config: AimeatCo
     await updateRecord(deps.storage, system, KEY, parse, (cur) => (cur[code]?.at === at ? { ...cur, [code]: { at, told } } : UNCHANGED),
       { tag: 'operator-notify', visibility: 'private' });
   }
+  for (const name of told) {
+    await recordOperatorAction(deps.storage, deps.config, {
+      operatorGhii: sender.operatorGhii, actorGaii: sender.principal, ownerOf: `${name}@${deps.config.nodeId}`,
+      area: 'notice', action: 'send', subject: code, data: { code, title },
+    });
+  }
   return { already: false, at, told };
+}
+
+/**
+ * The erasure of an account: the record names `pseudonym` in place of the account, and keeps the code,
+ * so a second send of it still tells nobody. With `line`, only notices sent at or before it. Returns how
+ * many notices were changed.
+ */
+export async function forgetNoticesTo(storage: Storage, nodeId: string, name: string, pseudonym: string, line?: string): Promise<number> {
+  let changed = 0;
+  const theirs = (v: Sent[string]) => v.told.includes(name) && (!line || v.at <= line);
+  await updateRecord(storage, `system@${nodeId}`, KEY, parse, (cur) => {
+    changed = Object.values(cur).filter(theirs).length;
+    if (!changed) return UNCHANGED;
+    return Object.fromEntries(Object.entries(cur).map(([code, v]) => [
+      code, theirs(v) ? { ...v, told: v.told.map(t => (t === name ? pseudonym : t)) } : v,
+    ]));
+  }, { tag: 'operator-notify', visibility: 'private' });
+  return changed;
 }

@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Reads the node's own state once a minute in each process and tells what changed: one
  *   keyed read of the database with the readiness probe's deadline (routes/health.ts), and the mail
- *   transport's last result (services/email/transport-health.ts). A change is one operations event
+ *   transport's state (services/email/transport-health.ts mailTransportFails: one recipient its server
+ *   refuses is not a transport that fails). A change is one operations event
  *   `node_state` (ops-events.ts), and a change for the worse is the operator alert `node_degraded`
  *   (services/notifications/operator-alerts.ts).
  *
@@ -14,12 +15,14 @@
  *   reads GET /v1/health/ready is what notices that.
  * @structure checkNodeState · startNodeStateWatch · stopNodeStateWatch
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A refused recipient is not told as a failing mail transport (security review
+ *     portion 45, F-8a7c9dd474).
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { mailTransportHealth } from '../email/transport-health.js';
+import { mailTransportFails } from '../email/transport-health.js';
 import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 import { opsEvent } from './ops-events.js';
 
@@ -48,18 +51,12 @@ async function storageAnswers(storage: Storage): Promise<boolean> {
     }
 }
 
-/** The mail transport fails when its newest result is a failure: none sent since. */
-function mailFails(): boolean {
-    const h = mailTransportHealth();
-    return !!h.lastFailure && (!h.lastSentAt || h.lastFailure.at > h.lastSentAt);
-}
-
 /**
  * Read the node's state once and tell what changed since the last read. Answers the parts that
  * changed, for a test.
  */
 export async function checkNodeState(ctx: { storage: Storage; config: AimeatConfig }): Promise<Array<{ part: Part; failing: boolean }>> {
-    const now: Record<Part, boolean> = { storage: !(await storageAnswers(ctx.storage)), mail: mailFails() };
+    const now: Record<Part, boolean> = { storage: !(await storageAnswers(ctx.storage)), mail: mailTransportFails() };
     const changed: Array<{ part: Part; failing: boolean }> = [];
     for (const part of ['storage', 'mail'] as const) {
         const was = failing.get(part) ?? false;
