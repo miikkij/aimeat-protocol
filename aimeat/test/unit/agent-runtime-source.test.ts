@@ -26,6 +26,7 @@ vi.stubGlobal('fetch', async (url: string) => {
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
 vi.stubGlobal('document', { documentElement: {}, cookie: '', addEventListener: () => undefined, removeEventListener: () => undefined });
 
+// @ts-expect-error a browser module under public/ with no declaration file
 const { loadTranslations } = await import('../../public/js/i18n.js');
 await loadTranslations('fi');
 // @ts-expect-error a browser module under public/ with no declaration file
