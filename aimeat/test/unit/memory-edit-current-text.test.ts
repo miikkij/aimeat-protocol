@@ -9,22 +9,28 @@
  *   memory-tab.js) against a small node that keeps one record and checks the version as
  *   PUT /v1/memory/{key} does; its own buttons are pressed. "+ New entry" is held to the same rule: it
  *   replaced a stored entry of the same name without a word. In an agent's view every change names that
- *   agent: with the same key at the owner, it changed the owner's record.
+ *   agent: with the same key at the owner, it changed the owner's record. An answer that arrives late (a
+ *   search, the key list) is not put on the page once another agent or another search was chosen.
  * @usage cd aimeat && pnpm exec vitest run test/unit/memory-edit-current-text.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Late answers: a test can hold a request and answer it when it chooses.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MiniNode, useMiniDom } from '../helpers/mini-dom.js';
 
 const KEY = 'plans.summer';
+/** A request the test answers itself, when it chooses. */
+interface Held { url: URL; answer: (reply: unknown) => void; fail: (error: Error) => void }
 interface Row { value: unknown; version: number; visibility: string; tags: string[] }
-const node = vi.hoisted(() => ({ record: null as Row | null, refused: 0, created: [] as { key: string; agent?: string }[], changed: [] as string[], ctx: null as null | Record<string, (...args: unknown[]) => unknown> }));
+const node = vi.hoisted(() => ({ record: null as Row | null, refused: 0, created: [] as { key: string; agent?: string }[], changed: [] as string[], hold: [] as string[], held: [] as Held[], asked: [] as URL[], ctx: null as null | Record<string, (...args: unknown[]) => unknown> }));
 
 vi.mock('/js/api.js', () => {
     const meta = () => (node.record ? [{ key: KEY, version: node.record.version, visibility: node.record.visibility, tags: node.record.tags, bytes: 5, updated_at: '2026-12-22T10:00:00Z' }] : []);
     const api = async (path: string, opts: { method?: string; body?: string } = {}) => {
         const url = new URL(path, 'http://localhost');
+        node.asked.push(url);
+        if (node.hold.includes(url.pathname)) return new Promise((answer, fail) => { node.held.push({ url, answer, fail }); });
         if (opts.method === 'PUT' || opts.method === 'DELETE') node.changed.push(`${opts.method} ${url.searchParams.get('agent') ?? 'the owner'}`);
         if (opts.method === 'DELETE') { node.record = null; return { ok: true, data: { key: KEY, deleted: true } }; }
         if (opts.method === 'POST' && url.pathname === '/v1/memory') {
@@ -105,6 +111,9 @@ beforeEach(async () => {
     node.refused = 0;
     node.created.length = 0;
     node.changed.length = 0;
+    node.hold = [];
+    node.held.length = 0;
+    node.asked.length = 0;
     said.length = 0;
     // @ts-expect-error a browser module under public/ with no declaration file
     const { h, render } = await import('../../public/lib/preact.mjs') as { h: (...a: unknown[]) => unknown; render: (v: unknown, at: MiniNode) => void };
@@ -214,6 +223,174 @@ describe('a change in the memory that is shown', () => {
         await settled();
         expect((node.ctx as unknown as { selectedKeys: Set<string> }).selectedKeys.size).toBe(0);
         expect((node.ctx as unknown as { searchResults: unknown[] }).searchResults).toEqual([]);
+    });
+});
+
+describe('an answer that arrives late on the Memory page', () => {
+    const BOT = 'bot#alice@node';
+    const CAT = 'cat#alice@node';
+    const page_ = () => node.ctx as unknown as { searchResults: { key: string }[] | null; searchLoading: boolean; memories: { key: string }[] | null };
+    const found = (): string[] | null => page_().searchResults?.map(m => m.key) ?? null;
+    const listed = (): string[] | null => page_().memories?.map(m => m.key) ?? null;
+    const row = (key: string) => ({ key, value: `value of ${key}`, version: 1, visibility: 'private', tags: [], bytes: 5, updated_at: '2026-12-22T10:00:00Z' });
+    /** The oldest held request to `path` for `agent` (and the search words `q`), taken off the list. */
+    const held = (path: string, agent: string | null, q: string | null = null): Held => {
+        const at = node.held.findIndex(r => r.url.pathname === path && r.url.searchParams.get('agent') === agent && (q === null || r.url.searchParams.get('q') === q));
+        if (at < 0) throw new Error(`no held request to ${path} for ${agent ?? 'the owner'}; held: ${node.held.map(r => r.url.href).join(' | ')}`);
+        return node.held.splice(at, 1)[0]!;
+    };
+    const search = (agent: string | null, q: string | null = null) => held('/v1/memory/search', agent, q);
+    const list = (agent: string | null) => held('/v1/memory', agent);
+    const finds = async (request: Held, ...keys: string[]): Promise<void> => { request.answer({ ok: true, data: { results: keys.map(row) } }); await settled(); };
+    const lists = async (request: Held, ...keys: string[]): Promise<void> => { request.answer({ ok: true, data: { items: keys.map(row), total: keys.length } }); await settled(); };
+    const heard = async (): Promise<void> => { (win as unknown as { dispatch: (e: unknown) => void }).dispatch({ type: 'aimeat-live-update', detail: { domains: new Set(['memory']) } }); await settled(); };
+    const run = async (q: string): Promise<void> => { node.ctx!.runServerSearch!(q); await settled(); };
+    const pick = async (agent: string): Promise<void> => { node.ctx!.setSelectedAgent!(agent); await settled(); };
+
+    beforeEach(async () => { node.ctx!.pickView!({ kind: 'cover' }); await settled(); });
+
+    it('a search does not put the previous memory\'s rows on the page of the agent picked meanwhile', async () => {
+        node.hold = ['/v1/memory/search'];
+        await run('plan');
+        const owners = search(null);
+        await pick(BOT);
+        await finds(owners, 'owner.plan');
+        expect(found()).toBeNull();
+        expect(page.textContent).not.toContain('owner.plan');
+        expect(page_().searchLoading).toBe(true);   // the picked agent's own search is still out
+
+        await finds(search(BOT), 'bot.plan');
+        expect(found()).toEqual(['bot.plan']);
+        expect(page_().searchLoading).toBe(false);
+    });
+
+    it('a search answered after the picked agent\'s own does not replace it', async () => {
+        node.hold = ['/v1/memory/search'];
+        await run('plan');
+        const owners = search(null);
+        await pick(BOT);
+        await finds(search(BOT), 'bot.plan');
+        await finds(owners, 'owner.plan');
+        expect(found()).toEqual(['bot.plan']);
+    });
+
+    it('a search repeated after a change does not either', async () => {
+        await run('plan');
+        node.hold = ['/v1/memory/search'];
+        await heard();
+        const owners = search(null);
+        await pick(BOT);
+        await finds(search(BOT), 'bot.plan');
+        await finds(owners, 'owner.plan');
+        expect(found()).toEqual(['bot.plan']);
+    });
+
+    it('the value of the previous memory is not shown for the same key', async () => {
+        node.hold = ['/v1/memory/search'];
+        await run('plan');
+        const owners = search(null);
+        await pick(BOT);
+        await finds(search(BOT));
+        node.record = { ...node.record!, value: 'the bot wrote this' };
+        node.ctx!.pickView!({ kind: 'record', key: KEY });
+        await settled();
+        await finds(owners, KEY);
+        expect(page.textContent).toContain('the bot wrote this');
+        expect(page.textContent).not.toContain(`value of ${KEY}`);
+    });
+
+    it('an earlier search does not replace a later one, and its failure says nothing', async () => {
+        node.hold = ['/v1/memory/search'];
+        await run('one');
+        await run('two');
+        await run('three');
+        const [one, two] = [search(null, 'one'), search(null, 'two')];
+        await finds(one, 'found.one');
+        expect(found()).toBeNull();
+        expect(page_().searchLoading).toBe(true);
+        await finds(search(null, 'three'), 'found.three');
+        two.fail(new Error('the server stopped'));
+        await settled();
+        expect(found()).toEqual(['found.three']);
+        expect(said).toEqual([]);
+    });
+
+    it('the same search read twice keeps the newer answer', async () => {
+        await run('plan');
+        node.hold = ['/v1/memory/search'];
+        await heard();
+        await heard();
+        const older = search(null);
+        await finds(search(null), 'newer');
+        await finds(older, 'older');
+        expect(found()).toEqual(['newer']);
+    });
+
+    it('a search still shows its answer when a repeat of it fails', async () => {
+        node.hold = ['/v1/memory/search'];
+        await run('plan');
+        await heard();
+        const first = search(null);
+        search(null).fail(new Error('the server stopped'));
+        await settled();
+        await finds(first, 'owner.plan');
+        expect(found()).toEqual(['owner.plan']);
+    });
+
+    it('a search cleared before its answer stays cleared', async () => {
+        node.hold = ['/v1/memory/search'];
+        await run('plan');
+        node.ctx!.clearServerSearch!();
+        await settled();
+        await finds(search(null), 'owner.plan');
+        expect(found()).toBeNull();
+        expect(page_().searchLoading).toBe(false);
+    });
+
+    it('a failed search says so and shows no matches', async () => {
+        node.hold = ['/v1/memory/search'];
+        await run('plan');
+        search(null).fail(new Error('the server stopped'));
+        await settled();
+        expect(said).toEqual(['the server stopped']);
+        expect(found()).toEqual([]);
+        expect(page_().searchLoading).toBe(false);
+    });
+
+    it('the key list of one agent does not replace the list of the agent picked after it', async () => {
+        node.hold = ['/v1/memory'];
+        await pick(BOT);
+        await pick(CAT);
+        const bots = list(BOT);
+        await lists(list(CAT), 'cat.plan');
+        await lists(bots, 'bot.plan');
+        expect(listed()).toEqual(['cat.plan']);
+    });
+
+    it('the key list with its values does not either', async () => {
+        await pick(BOT);
+        node.hold = ['/v1/memory'];
+        node.ctx!.loadFullContents!();
+        await settled();
+        const bots = list(BOT);
+        await pick(CAT);
+        await lists(list(CAT), 'cat.plan');
+        await lists(bots, 'bot.plan');
+        expect(listed()).toEqual(['cat.plan']);
+    });
+
+    it('a change that ends after another agent is picked reads the list and the search of that agent', async () => {
+        await pick(BOT);
+        await run('plan');
+        node.hold = [`/v1/memory/${KEY}`];
+        node.ctx!.handleUpdateMemoryTags!(KEY, ['a'], node.record!.version);
+        await settled();
+        await pick(CAT);
+        const asked = node.asked.length;
+        held(`/v1/memory/${KEY}`, BOT).answer({ ok: true, data: { key: KEY, version: 2 } });
+        await settled();
+        const after = node.asked.slice(asked).filter(url => ['/v1/memory', '/v1/memory/search'].includes(url.pathname));
+        expect(after.map(url => `${url.pathname} ${url.searchParams.get('agent')}`).sort()).toEqual([`/v1/memory ${CAT}`, `/v1/memory/search ${CAT}`]);
     });
 });
 

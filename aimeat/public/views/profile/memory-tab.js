@@ -5,6 +5,10 @@
  * @description Profile tab for memory entries and file management — CRUD, search,
  *   visibility cycling, tag editing, sharing rules, and file upload with drag-and-drop.
  * @version-history
+ *   v3.8.6 -- 2026-12-23 -- An answer that arrives late is dropped: a search's (moved to
+ *     memory-tab/content-search.js) when another agent or another search was chosen meanwhile, the key
+ *     list's (loadFull) when a later read was started. The rows of one agent's memory were put on the
+ *     page of the agent picked after it.
  *   v3.8.5 -- 2026-12-22 -- In an agent's view a save, a visibility or tag change, a delete and the bulk acts
  *     name that agent (shownAgent). With the same key at the owner they changed the owner's record.
  *   v3.8.4 -- 2026-12-22 -- "+ New entry" does not replace a stored entry of the same name without a word:
@@ -150,6 +154,7 @@ import { renderMemoryView, coverLatestRows } from './memory-tab/cover.js';
 import { useSpaceTitles } from './memory-tab/space-titles.js';
 import { useKeyPages, prefixOf, todayFrom } from './memory-tab/key-pages.js';
 import { useRecordValues, editDraft } from './memory-tab/record-values.js';
+import { useContentSearch } from './memory-tab/content-search.js';
 import { swallowed } from '/js/swallowed.js';
 import { useLoadState } from '/js/load-state.js';
 
@@ -213,12 +218,14 @@ export default function MemoryTab({ session, showToast, onStats }) {
   const spaceTitles = useSpaceTitles();
   const [fullList, setFullList] = useState(false);
   const [fullLoaded, setFullLoaded] = useState(false);   // true once "Load all contents" pulls values
-  // Server-side content search (matches key + value + tags) — separate from the instant client filter.
-  const [searchInput, setSearchInput] = useState('');
-  const [searchResults, setSearchResults] = useState(null);  // null = not searching; array = results
-  const [searchScopePrefix, setSearchScopePrefix] = useState('');  // optional namespace/group scope
-  const [searchLoading, setSearchLoading] = useState(false);
-  const searched = useRef(null);                                   // { q, prefix } of the results on the page
+  // Server-side content search (memory-tab/content-search.js), separate from the instant client filter.
+  const search = useContentSearch({ selectedAgent, keepValues: (rows) => keepValues(rows), showToast });
+  const { searchResults, searchAgain } = search;
+  // Which list the page shows now, and the number of the latest read of it: a loader started by an
+  // earlier render (a save that ended after another agent was picked) reads the list shown now.
+  const listShown = useRef({ agent: '', archived: false, values: false });
+  listShown.current = { agent: selectedAgent, archived: memArchived, values: fullLoaded };
+  const listReads = useRef(0);
   const [discoverEntries, setDiscoverEntries] = useState(null);
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverError, setDiscoverError] = useState(null);
@@ -446,39 +453,41 @@ export default function MemoryTab({ session, showToast, onStats }) {
   // The whole list in whatever mode is active: metadata-only by default (fast for thousands of
   // keys), or full values once the user pressed "Load all contents".
   async function loadFull() {
+    const { agent, archived, values } = listShown.current;
+    const turn = ++listReads.current;
     try {
-      const agentGaii = selectedAgent || undefined;
-      const memOpts = memArchived ? { archived: 'only' } : undefined;
-      if (fullLoaded) {
+      const agentGaii = agent || undefined;
+      const memOpts = archived ? { archived: 'only' } : undefined;
+      if (values) {
         const list = await memoryService.listMemories(agentGaii, memOpts);
+        if (turn !== listReads.current) return;
         setMemories(Array.isArray(list) ? list : []);
         memLoad.ok();
         // Don't report the archived-only count as the headline memory stat (it's a filtered view).
-        if (!memArchived) onStats?.({ memory: Array.isArray(list) ? list.length : 0 });
+        if (!archived) onStats?.({ memory: Array.isArray(list) ? list.length : 0 });
       } else {
         const { items, quota } = await memoryService.listMemoriesMeta(agentGaii, memOpts);
+        if (turn !== listReads.current) return;
         setMemories(items);
         memLoad.ok();
         setMemQuota(quota);
         clearValues();
-        if (!memArchived) onStats?.({ memory: items.length });
+        if (!archived) onStats?.({ memory: items.length });
       }
     } catch (err) {
       // Never an empty list: "Nothing here yet" over a store that only failed to answer reads as
       // data loss. A list already on the page stays; the first load shows the could-not-load note.
       swallowed('memory-tab', err);
-      memLoad.fail(err);
+      if (turn === listReads.current) memLoad.fail(err);
     }
   }
 
   // "Load all contents" — pull every entry's value so the instant client filter can search values too.
-  async function loadFullContents() {
+  function loadFullContents() {
     setFullLoaded(true);
     setFullList(true);
-    try {
-      const list = await memoryService.listMemories(selectedAgent || undefined);
-      setMemories(Array.isArray(list) ? list : []);
-    } catch (err) { swallowed('memory-tab: loadFullContents', err); }
+    listShown.current = { ...listShown.current, values: true };
+    return loadFull();
   }
 
   // The record that is open (a record page or an opened row) and its value (memory-tab/record-values.js):
@@ -505,44 +514,6 @@ export default function MemoryTab({ session, showToast, onStats }) {
     if (v === undefined) return '';
     return (typeof v === 'object' && v !== null) ? JSON.stringify(v, null, 2) : String(v ?? '');
   };
-
-  // Server-side content search (key + value + tags), optionally scoped to a namespace/group prefix.
-  async function runServerSearch(query, prefix) {
-    const q = (query ?? searchInput).trim();
-    setSearchScopePrefix(prefix || '');
-    searched.current = q ? { q, prefix: prefix || undefined } : null;
-    if (!q) { setSearchResults(null); return; }
-    setSearchLoading(true);
-    try {
-      const results = await memoryService.searchMemory(q, selectedAgent || undefined, prefix || undefined);
-      const list = Array.isArray(results) ? results : [];
-      setSearchResults(list);
-      // Search results carry their values — cache them so expanding a result shows the value at once.
-      keepValues(list);
-    } catch (e) {
-      showToast(e.message || t('profile.error'), true);
-      setSearchResults([]);
-    } finally { setSearchLoading(false); }
-  }
-
-  /** The search on the page again after a change: its rows carry the versions a write names. */
-  async function searchAgain() {
-    const last = searched.current;
-    if (!last) return;
-    try {
-      const list = await memoryService.searchMemory(last.q, selectedAgent || undefined, last.prefix);
-      if (searched.current !== last) return;   // cleared, or another search, meanwhile
-      setSearchResults(list);
-      keepValues(list);
-    } catch (err) { swallowed('memory-tab: searchAgain', err); }
-  }
-
-  function clearServerSearch() {
-    searched.current = null;
-    setSearchInput('');
-    setSearchResults(null);
-    setSearchScopePrefix('');
-  }
 
   // Export all (or a prefix) of the caller's memory as a downloaded JSON backup.
   // Backup export/import lives in ./memory-tab/backup.js (max-file-lines). Same behaviour, and
@@ -726,8 +697,11 @@ export default function MemoryTab({ session, showToast, onStats }) {
   // Bulk edit: checkbox-select rows, then change visibility (or delete) for all at once.
   const [selectedKeys, setSelectedKeys] = useState(new Set());
   const [bulkVis, setBulkVis] = useState('private');
-  // Another agent's memory is another list: neither a ticked key nor a search result stays for the next.
-  const pickAgent = (gaii) => { setSelectedKeys(new Set()); setKeyRulesPopover(null); setSearchResults(null); setSelectedAgent(gaii); };
+  // Another agent's memory is another list: neither a ticked key nor a search result stays for the next,
+  // and the search is made again there (the effect on selectedAgent), as a search of its own.
+  const pickAgent = (gaii) => {
+    setSelectedKeys(new Set()); setKeyRulesPopover(null); search.searchIn(gaii); setSelectedAgent(gaii);
+  };
   const toggleSelected = (key) => setSelectedKeys(prev => {
     const next = new Set(prev);
     if (next.has(key)) next.delete(key); else next.add(key);
@@ -857,8 +831,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
     ...sharing,
     keyRulesPopover, setKeyRulesPopover, handleUpdateMemoryTags, openEdit, togglingFed, handleStopSharing,
     handleShareToFederation, doPull, doPush, handleDeleteMemory, memQuota, loadFullContents,
-    ...backup, searchInput, setSearchInput,
-    runServerSearch, searchScopePrefix, setSearchScopePrefix, searchLoading, searchResults, clearServerSearch,
+    ...backup, ...search,
     memArchived, setMemArchived, showMemForm, setShowMemForm, handleCreateMemory, bulkVis, setBulkVis, applyBulkVis,
     bulkDelete, collapsedGroups, toggleGroupCollapsed, groupLabel, orgNames, deleteGroup,
     // files
