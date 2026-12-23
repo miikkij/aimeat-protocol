@@ -16,7 +16,8 @@
  *   item is queued at that point so that the hold is kept and the people who release it are told. An
  *   item that was held and changed stays held while the check of its new words waits, and afterwards
  *   while it has the phrases it was held for, an approver's change included: a hold ends by a release or
- *   by new words without the phrase. A home with no hold rule is as open as it always was.
+ *   by new words without the phrase. A release covers exactly the words that were released: other words
+ *   with a phrase the rules find are held again. A home with no hold rule is as open as it always was.
  *
  *   WHERE THE WORDS CAME BY. The waiting write knows (risk-intake.ts contentRiskWaiting). Without one,
  *   an account of this node wrote a shared write, and anything else (a receiver, another node, an
@@ -29,6 +30,8 @@
  * @structure ReadItem · RiskReader · rulesFor · placeOfItem · HoldRead (exempt, decide)
  * @usage const holds = new HoldRead(deps, reader); const d = await holds.decide({ place, stored, text, hash, resolved, from });
  * @version-history
+ *   2026-12-23 — A released item with other words and the same phrase is held again, by the rule of its home
+ *     (security review portion 41).
  *   2026-12-23 — An approver's change ends a hold only when the phrase is gone, as its check decides
  *     (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41): the three copies of the decision in
@@ -40,7 +43,7 @@ import type { CallerContext } from '../caller-context.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { detectRiskRules } from './risk-rules.js';
 import { isApprover, marksKnownTo, openMarks } from './risk-core.js';
-import { hasPhraseOf } from './risk-entry.js';
+import { hasPhraseOf, releaseCovers } from './risk-entry.js';
 import { contentRiskWaiting, type ArrivedAt } from './risk-intake.js';
 import { homeOf, type RiskHome, type RiskSubject } from './risk-store.js';
 import { workspaceDocCopyOfKey, systemOwnerOf } from './shared-profile-key.js';
@@ -161,7 +164,10 @@ export class HoldRead {
     const held = async (since: string, writer?: string, more: Partial<HoldAnswer> = {}): Promise<HoldAnswer> =>
       ({ since: await this.exempt(place.home, writer) ? null : since, ...more });
 
-    if (stored && stored.contentHash === hash) return stored.hold?.status === 'held' ? held(stored.hold.since, stored.writtenBy) : FREE;
+    // An entry that a read or a request made of new words can carry the release of the earlier ones: it
+    // decides nothing about these (risk-entry.ts releaseCovers), and the home's rule is asked.
+    const decided = stored?.contentHash === hash && (stored.hold?.status !== 'released' || releaseCovers(stored, hash));
+    if (stored && decided) return stored.hold?.status === 'held' ? held(stored.hold.since, stored.writtenBy) : FREE;
     if (place.version) return FREE;
     const waiting = contentRiskWaiting(place.subject);
     const wasHeld = stored?.hold?.status === 'held';
@@ -183,8 +189,12 @@ export class HoldRead {
     }
     // Held before its words changed, and the check of the new ones waits.
     if (waiting && wasHeld) return held(stored!.hold!.since, waiting.writer ?? stored!.writtenBy);
-    // No write waits, and the entry has every phrase that is open: its decision stands (risk-core.ts marksKnownTo).
-    if (stored && !waiting && !found.more && marksKnownTo(stored, open)) return wasHeld ? held(stored.hold!.since, stored.writtenBy) : FREE;
+    // No write waits, and the entry has every phrase that is open: a hold stands. An entry that holds nothing
+    // stands for the words it was decided on, and other words are decided by the home's rule below.
+    if (stored && !waiting && !found.more && marksKnownTo(stored, open)) {
+      if (wasHeld) return held(stored.hold!.since, stored.writtenBy);
+      if (releaseCovers(stored, hash)) return FREE;
+    }
     if (!holds) return FREE;
     if (marked) return held(new Date().toISOString(), arrived.writer, waiting ? {} : { arrived });
     return r.detect === 'rules+ai' && !(await this.exempt(place.home, arrived.writer)) ? { since: null, waits: true } : FREE;

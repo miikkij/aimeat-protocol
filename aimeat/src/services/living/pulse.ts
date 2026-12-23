@@ -25,6 +25,8 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-23 — The status a pulse writes into the config changes none of its words, so what was decided on
+ *     their content risk marks stays (content/risk-node-write.ts; security review portion 41).
  *   2026-12-23 — A record held from the holder's AIs for its content risk marks is not gathered: the hits
  *     go to a model (security review portion 41).
  *   2026-12-22 — A pulse's calls are held against what is really spent today, so the owner's calls in
@@ -103,6 +105,7 @@ import { completeForOwner, AiCompletionError } from '../ai/completion.js';
 import { librarianSearch } from '../librarian.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
+import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
 import { inheritSourceLabels, type SourceCopy } from './source-labels.js';
 import type { PushService } from '../push.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
@@ -588,7 +591,9 @@ export async function pulseInstanceServer(
   // The question the sections wait on, for the writer and the page to read; gone once the AI may run.
   if (spendHold?.requestId) nextStatus.ai_spend_request = spendHold.requestId;
   else if (spendHold === null) delete nextStatus.ai_spend_request;
-  await upsert(storage, ownerGaii, configKey(loc), { ...cfg, status: nextStatus });
+  const nextCfg = { ...cfg, status: nextStatus };
+  await upsert(storage, ownerGaii, configKey(loc), nextCfg);
+  await keepDecisionOverNodeWrite({ storage, config }, [{ subject: { kind: 'memory', owner: ownerGaii, key: configKey(loc) }, before: cfg, after: nextCfg, own: ['status'] }]);
   await addLedger(storage, ownerGaii, loc, { event: 'pulse', slots: derived, costUsd: Number(costUsd.toFixed(4)) });
   if (stopReason) {
     await addLedger(storage, ownerGaii, loc, { event: 'retired', reason: stopReason });

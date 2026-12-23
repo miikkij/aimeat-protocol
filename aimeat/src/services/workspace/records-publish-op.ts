@@ -11,6 +11,7 @@
  * @usage
  *   const r = await publishRecordsBatchOp(deps, caller, { organismId, ws, namespace, instances });
  * @version-history
+ *   2026-12-23 — `fromOutside`, for the values an incoming webhook sends (security review portion 41).
  *   2026-12-23 — A direct value that is a held item sent back without its words fails alone with
  *     CONTENT_HELD, and the read's `_contentRisk` is not stored (security review portion 41).
  *   2026-12-22 — The room of direct values is held while they are written (services/quota/room.ts).
@@ -89,6 +90,11 @@ export interface PublishRecordsBatchArgs {
      * extension sandbox). Absent on the REST route, which writes what the caller sent as before.
      */
     nodeStamp?: { pipeline: string; level?: AiProvenanceLevel; method?: AiProvenanceMethod };
+    /**
+     * The values came from outside (an incoming webhook), and the caller is only the account they are
+     * published under: their content risk marks are made at the intake point. Never from a request.
+     */
+    fromOutside?: boolean;
     /** The REST route's parser for a record's own `ai_provenance` (workspace-direct-provenance.ts). */
     parseDeclaration?: DeclarationParser;
 }
@@ -278,7 +284,7 @@ export async function publishRecordsBatchOp(
     }
     const expMap = args.expectedVersions && typeof args.expectedVersions === 'object' ? args.expectedVersions : undefined;
     const { results: stored, refusal } = ids.length
-        ? await H.publishDraftsBatch(organismId, ws, namespace, ids, publisher, expMap, directValues, { createOnly: args.createOnly === true, dryRun: args.dryRun === true }).finally(release)
+        ? await H.publishDraftsBatch(organismId, ws, namespace, ids, publisher, expMap, directValues, { createOnly: args.createOnly === true, dryRun: args.dryRun === true, fromOutside: args.fromOutside === true }).finally(release)
         : { results: [] as BatchPublishItemResult[], refusal: undefined };
     // The whole batch is one namespace, so a space the manifest does not declare refuses all of it.
     if (refusal) return refusal;

@@ -25,6 +25,9 @@
  * @structure ReceiveRequest · ReceiveAnswer · receive · describeReceiver · mergePatch
  * @usage const out = await receive(fanout, ctx, { method, sub, body, contentType, bytes, idempotencyKey, ifMatch, dryRun });
  * @version-history
+ *   2026-12-23 — A message that replaces a record another member holds gets its content risk marks on that
+ *     record (publishRecordsBatchOp `fromOutside`): they were made for the webhook's owner, who holds no
+ *     record there, and the message was not held (security review portion 41).
  *   2026-12-13 — A row dry run (a write or a delete) answers 409 PLACE_AGENTS_STOPPED as the real write would
  *     (refuseIfPlaceStopped), and a row refusal carries the row service's details (the stop's organism_id,
  *     stopped_at and until; a schema's violations) as the record path does (round 2 of F-2bbf6fb531).
@@ -316,14 +319,14 @@ async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rec
     const out = await publishRecordsBatchOp({ storage: deps.storage, config: deps.config }, caller, {
         organismId: t.organismId, ws: t.ws, namespace: t.space, records: [{ id, value: body }],
         nodeStamp: { pipeline: `receiver:${ctx.owner}/${ctx.name}`, level: 'machine' },
+        // The publish marks the message as content from outside, under whoever holds the record it replaces.
+        fromOutside: true,
     });
     if (!out.ok) throw new ReceiverError(out.status, out.code, out.message);
     const item = out.data.results[0];
     if (item && !item.ok) {
         throw new ReceiverError(item.code === 'INVALID' ? 422 : 409, item.code ?? 'NOT_PUBLISHED', `The record was not published (${item.code ?? 'refused'}).`, item.violations ? { violations: item.violations } : undefined);
     }
-    contentRiskAfterWrite({ storage: deps.storage, config: deps.config },
-        { kind: 'memory', owner: ctx.ownerGhii, key: `organism.${t.organismId}.w.${t.ws}.${t.space}.${id}.latest` }, { point: 'intake' });
     return { status: 201, data: { space: t.space, id, version: item?.version ?? null, published: out.data.published === 1, receiver: `${ctx.owner}/${ctx.name}` } };
 }
 

@@ -27,6 +27,8 @@
  *   behaviourAt · placeOf · markText (hashText, openMarks and marksKnownTo from risk-entry.ts)
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   2026-12-23 — A read or a request that marks new words does not give them the release of the earlier ones
+ *     (risk-entry.ts releaseCovers; security review portion 41).
  *   2026-12-23 — A check that finds nothing removes the entry of its own record only (risk-holder.ts;
  *     security review portion 41).
  *   2026-12-23 — A write that adds words an older entry did not read is checked as new words (risk-entry.ts
@@ -63,7 +65,7 @@ import { ClassificationError } from '../classification/labels.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 import { isOrgManager } from '../workspace/access.js';
 import { isTextFile } from './risk-text.js';
-import { entryFor, hashText, marksKnownTo, openMarks } from './risk-entry.js';
+import { entryFor, hashText, marksKnownTo, openMarks, releaseCovers } from './risk-entry.js';
 import { labelAddressOf } from './risk-label.js';
 import { readSettings } from './settings.js';
 import { systemOwnerOf } from './shared-profile-key.js';
@@ -71,7 +73,7 @@ import { resolveRisk, lenientRiskLayer, type LayerIn } from './risk-settings.js'
 import { detectRiskRules } from './risk-rules.js';
 import { detectRiskModel } from './risk-model.js';
 import { homeOf, getRiskMarks, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
-import type { ResolvedRisk, RiskBehaviour, RiskMarks, RiskPoint } from './risk-types.js';
+import type { ResolvedRisk, RiskBehaviour, RiskHold, RiskMarks, RiskPoint } from './risk-types.js';
 import { watchSignal } from '../usage-watch/watch.js';
 import { watchAccount } from '../ai/account-watch.js';
 
@@ -345,15 +347,19 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   }
   const open = openMarks(marks, accepted);
   const sameContent = before?.contentHash === hash;
-  // A read or a request of words that no write announced: the entry's decision stays while every open
-  // mark is one it had (marksKnownTo).
+  // A read or a request of words that no write announced: the entry's hold stays while every open mark is
+  // one it had (marksKnownTo). A release stays for the words it was made on (releaseCovers): an entry of
+  // other words names those, and a write or an arrival of these words is held by its own rule.
   const sameItem = sameContent || (!!before && !found.more && marksKnownTo(before, open) && (input.point === 'read' || input.point === 'request'));
   // Content from outside has no writer here: it is never an approver's own write.
   const writerIsApprover = input.writer ? await isApprover(deps, home, input.writer) : false;
   // A text with more phrases than fit is open even when each phrase that did fit is accepted.
   const unnamed = !!found.more && accepted?.hash !== hash;
   const holdNow = (open.length > 0 || unnamed) && behaviour === 'hold' && (input.point === 'intake' || input.point === 'shared-write') && !writerIsApprover;
-  const hold = sameItem && before?.hold ? before.hold : holdNow ? { status: 'held' as const, since: now } : undefined;
+  const decided = sameItem ? before?.hold : undefined;
+  const hold: RiskHold | undefined = decided && (decided.status === 'held' || releaseCovers(before!, hash)) ? decided
+    : holdNow ? { status: 'held', since: now }
+      : decided ? { ...decided, forHash: decided.forHash ?? before!.contentHash } : undefined;
   const kept: RiskMarks = {
     v: 1, contentHash: hash, detect: r.detect, point: input.point, at: now, marks, kinds: r.kinds, scan: 2,
     ...(found.truncatedAt ? { truncatedAt: found.truncatedAt } : {}), ...(found.more ? { more: true as const } : {}),
@@ -377,7 +383,7 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   }
   await emitRiskChange(deps, home).catch((e: unknown) => logger.warn('contentrisk: the live change was not sent', { error: String((e as Error)?.message ?? e) }));
   // The people who decide hear of new words, and of a new hold on words that a read or a request marked first.
-  const newHold = kept.hold?.status === 'held' && !(sameItem && before?.hold);
+  const newHold = hold?.status === 'held' && hold !== decided;
   const told = sameContent && (before?.marks.length ?? 0) > 0 && !newHold;
   // A read does not notify: the reading AI tells its own person (risk-read.ts contentRiskWarning).
   if (!told && (open.length > 0 || newHold) && input.point !== 'read' && (behaviour === 'mark+warn' || behaviour === 'hold')) {

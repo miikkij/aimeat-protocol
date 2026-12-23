@@ -29,6 +29,7 @@
  *   ResolvedRisk
  * @usage import type { RiskMarks, ContentRisk } from './risk-types.js';
  * @version-history
+ *   2026-12-23 — RiskHold.forHash (security review portion 41).
  *   2026-12-23 — RiskMarks.binned (security review portion 41).
  *   v1.3.0 — 2026-12-23 — RiskMarks.more and scan, RiskAccepted.hash, ContentRisk.unchecked (security
  *     review portion 41).
@@ -108,6 +109,11 @@ export interface RiskHold {
   /** Who may release it: 'owner' (the content's owner) or 'workspace' (the workspace's creator or an organism admin). */
   decidedBy?: string;
   decidedAt?: string;
+  /**
+   * On a release: the hash of the words that were released, when the entry is about other words since. A
+   * read or a request marked those, and nobody decided them (risk-entry.ts releaseCovers).
+   */
+  forHash?: string;
 }
 
 /** The marks kept about one item, beside its other facts. */

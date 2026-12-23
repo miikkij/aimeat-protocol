@@ -19,6 +19,8 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-23 — A published submission is marked by the publish (`fromOutside`), on the record of whoever
+ *     holds it (security review portion 41).
  *   2026-12-17 — namesTheSchemaRefuses counts a field name the pattern engine cannot match in time
  *     (SchemaPatternUndecided) as refused, as the submit's validation refuses it; the engine throws
  *     instead of answering "does not match" (security review portion 25, fix FY4).
@@ -503,8 +505,9 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
         let out: Awaited<ReturnType<typeof publishDraftsBatch>>;
         try {
           // bindLinkedFiles: false — the value is a visitor's text, so a link in it must not open the
-          // publisher's files to the workspace (unit review 2026-12-10, F-6c30a43fe7).
-          out = await publishDraftsBatch(org, ws, cfg.namespace, [id], publisher, undefined, { [id]: { value: record, visibility: 'owner' } }, { bindLinkedFiles: false });
+          // publisher's files to the workspace (unit review 2026-12-10, F-6c30a43fe7). fromOutside: the
+          // publish marks the submission at the intake point, on the record of whoever holds it.
+          out = await publishDraftsBatch(org, ws, cfg.namespace, [id], publisher, undefined, { [id]: { value: record, visibility: 'owner' } }, { bindLinkedFiles: false, fromOutside: true });
         } catch (err) {
           await giveSlotBack();
           throw err;
@@ -527,11 +530,12 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
         }
       }
       emitChange('organisms');
-      // A visitor's submission is content from outside: its risk marks are written beside it, as a
-      // draft under the form owner or as the workspace's published document.
-      contentRiskAfterWrite({ storage, config },
-        { kind: 'memory', owner: publisher, key: `organism.${org}.w.${ws}.${cfg.namespace}.${id}.${mode === 'draft' ? 'draft' : 'latest'}` },
-        { point: 'intake' });
+      // A visitor's submission is content from outside: its risk marks are written beside it. The publish
+      // above marked a published one; a draft is held by the account it was stored under.
+      if (mode === 'draft') {
+        contentRiskAfterWrite({ storage, config },
+          { kind: 'memory', owner: publisher, key: `organism.${org}.w.${ws}.${cfg.namespace}.${id}.draft` }, { point: 'intake' });
+      }
       // Write-only: return only the new id. NEVER any other record. The fields the visitor sent that
       // the form does not take are named, so an app whose form lost a question finds out from the
       // answer and not from the missing records (a survey app's two added questions were stored for

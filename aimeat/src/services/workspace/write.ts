@@ -38,6 +38,9 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-23 — A write that leaves one copy of several puts the content risk entries of all the others in
+ *     the bin: only the freshest copy's was carried, and the rest stayed in the list of what waits (security
+ *     review portion 41).
  *   2026-12-23 — The content risk entry of a deleted copy stays with the copy while it is in the bin: a
  *     delete and a restore ended a hold. The entry is kept per holder (content/risk-holder.ts): a delete
  *     leaves another member's as it is, and a write that gives the key another holder takes it along
@@ -225,9 +228,11 @@ export async function writeWorkspaceRecord(
 
     if (prev && prev.ownerGaii !== input.owner) {
         await collapseKeyTo(storage, input.key, input.owner);
-        // The document has another holder now; what was decided on its content risk marks goes with it.
-        await carryRiskEntries(storage, deps.config.nodeId, [{ key: input.key, from: prev.ownerGaii, to: input.owner }]).catch((e: unknown) =>
-            logger.warn('workspace write: the content risk entry stays with the earlier holder', { error: String((e as Error)?.message ?? e) }));
+        // The document has another holder now; what was decided on its content risk marks goes with it. The
+        // entries of the copies of other holders go into the bin with those copies.
+        await carryRiskEntries(storage, deps.config.nodeId, [{ key: input.key, from: prev.ownerGaii, to: input.owner }])
+            .then(() => binGoneRiskEntries(storage, deps.config.nodeId, [input.key]))
+            .catch((e: unknown) => logger.warn('workspace write: the content risk entry stays with the earlier holder', { error: String((e as Error)?.message ?? e) }));
     }
 
     // What the write sets off, which is the half this path used to skip. POST /v1/memory has emitted

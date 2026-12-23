@@ -39,6 +39,8 @@
  *   agentMessageRiskItems · boardRiskItems · heldFromReader · heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
+ *   2026-12-23 — New words that a read or a request marked, and nobody released, are marked again at the
+ *     point they came by, so their hold is kept (security review portion 41).
  *   2026-12-23 — An item's ref names who holds the record, and a version copy finds its entry by its words
  *     (risk-holder.ts; security review portion 41).
  *   2026-12-23 — Every read asks risk-entry.ts which words the kept entry is about: an item nobody changed
@@ -256,7 +258,8 @@ export async function riskForRead(deps: Deps, reader: RiskReader, items: readonl
       ...(unread ? { unchecked: { reason: unread, note: UNCHECKED[unread] } } : {}),
     };
     // Marks found on this read with no entry for these words: kept off the request path, so the ref works.
-    if (!s && (found.length || part || hold.arrived)) keepFound(deps, place, it, hash, r, hold);
+    // An entry that no rule decided yet is marked at the point its words came by, so its hold is kept.
+    if (hold.arrived || (!s && (found.length || part))) keepFound(deps, place, it, hash, r, hold);
     if (r.on_read === 'mark+warn' && (open.size || part)) {
       cr.warning = open.size ? contentRiskWarning(kinds, open.size, ref) : `Content risk: ${UNCHECKED.part}`;
       if (open.size) markedWarned += 1; else partWarned += 1;

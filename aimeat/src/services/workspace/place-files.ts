@@ -36,10 +36,12 @@
  *   reuse: the next holder of the name could put a file behind it. At an erasure, an address of the
  *   erased account whose file did not move is rewritten to the erasure's pseudonym for the same
  *   reason, so it points at nobody.
- * @structure rewriteRow(storage, rec, patch) · rewriteRowOnVersion(storage, rec, patchOf) ·
- *   keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym })
+ * @structure rewriteRow(storage, rec, patch) · rewriteRowOnVersion(storage, rec, patchOf, changed) ·
+ *   keepDecisions(deps, changed, last) · keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym })
  * @usage await keepPlaceFiles({ storage, config }, who, orgId, { ownRowKeys, pseudonym });   // from place-held.ts, after the rows moved
  * @version-history
+ *   2026-12-23 — A rewritten address does not end a release of the record's content risk marks
+ *     (keepDecisions; security review portion 41).
  *   2026-12-13 — keepPlaceFiles rewrites each record's addresses on the version it read, and again on
  *     the record as it is when another write came first (rewriteRowOnVersion); it wrote back the value
  *     read before the file move, over a member's edit made meanwhile (coherence review 2026-12-13, C6).
@@ -55,6 +57,7 @@ import { logger } from '../../utils/logger.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 import { organismNamespace, isOrganismNamespace } from '../organism/own-namespace.js';
 import { bindFileToWorkspace } from '../record-files.js';
+import { keepDecisionOverNodeWrite, type NodeWrite } from '../content/risk-node-write.js';
 import { fileTarget } from '../classification/labels.js';
 import { nodeTarget } from '../file-store/file-store-resolver.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
@@ -98,10 +101,10 @@ export async function rewriteRow(storage: Storage, rec: MemoryRecord, patch: { v
  * keepPlaceFiles reads every record before it moves the files, which can take a while, and wrote the
  * value it had read back over a member's edit made meanwhile (coherence review 2026-12-13, C6).
  * Answers whether the row was rewritten; false when it is gone, needs no change, or other writes
- * came first every time.
+ * came first every time. A value that changed is put into `changed`, for keepDecisions.
  */
 export async function rewriteRowOnVersion(
-  storage: Storage, rec: MemoryRecord, patchOf: (cur: MemoryRecord) => { value?: unknown; tags?: string[] } | null,
+  storage: Storage, rec: MemoryRecord, patchOf: (cur: MemoryRecord) => { value?: unknown; tags?: string[] } | null, changed: NodeWrite[],
 ): Promise<boolean> {
   let cur: MemoryRecord | null = rec;
   for (let attempt = 0; attempt < CAS_ATTEMPTS && cur; attempt++) {
@@ -109,12 +112,27 @@ export async function rewriteRowOnVersion(
     if (!patch) return false;
     if (await storage.setMemoryIfVersion({ ...cur, ...patch }, cur.version)) {
       if (cur.trackable) await storage.deleteMemoryHistoryVersion(cur.ownerGaii, cur.key, cur.version);
+      if ('value' in patch && JSON.stringify(patch.value) !== JSON.stringify(cur.value)) {
+        changed.push({ subject: { kind: 'memory', owner: cur.ownerGaii, key: cur.key }, before: cur.value, after: patch.value });
+      }
       return true;
     }
     cur = await storage.getMemory(rec.ownerGaii, rec.key);
   }
   if (cur) logger.warn('place-files: other writes overtook every rewrite of a record; its addresses were left as they are', { key: rec.key });
   return false;
+}
+
+/** How many changed values wait in memory before their content risk decisions are taken along. */
+const DECISIONS_PAGE = 50;
+
+/**
+ * An address or an identity field changed in these rows and no words did: what a person decided on
+ * their content risk marks stays (services/content/risk-node-write.ts). One write per page of rows;
+ * `last` for what is left.
+ */
+export async function keepDecisions(deps: Deps, changed: NodeWrite[], last = false): Promise<void> {
+  if (changed.length && (last || changed.length >= DECISIONS_PAGE)) await keepDecisionOverNodeWrite(deps, changed.splice(0));
 }
 
 /** A key the organism does not hold yet: the same key, else the key with a short random part before its extension. */
@@ -241,6 +259,7 @@ export async function keepPlaceFiles(
   //    account whose file did not move points at the pseudonym, so no later account can fill it.
   //    Each record is written on the version read here, and made again on the record as it is when
   //    another write came first (rewriteRowOnVersion).
+  const changed: NodeWrite[] = [];
   for (const rec of touched) {
     const isOwn = opts.ownRowKeys.has(rec.key) && isOrganismNamespace(rec.ownerGaii, orgId);
     const remap = (value: unknown): unknown => mapStrings(value, (s, path) => {
@@ -265,8 +284,10 @@ export async function keepPlaceFiles(
     await rewriteRowOnVersion(storage, rec, (cur) => {
       const next = remap(cur.value);
       return JSON.stringify(next) !== JSON.stringify(cur.value) ? { value: next } : null;
-    });
+    }, changed);
+    await keepDecisions(deps, changed);
   }
+  await keepDecisions(deps, changed, true);
   if (moved.size) logger.info('place-files: an organism took over the files its records reference', { organism: orgId, files: moved.size });
   return moved.size;
 }

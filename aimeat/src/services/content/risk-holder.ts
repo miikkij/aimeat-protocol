@@ -15,18 +15,27 @@
  *   release before finds it there, which matters while both run during a deploy. Several members' entries at
  *   one key are stored under the ids above. readRisk and updateRiskRecord are the one place that knows.
  *
- *   AN ENTRY FROM BEFORE has the id `memory:<key>` and no `holder`. It is the entry of the record whose
- *   words it was made from, and bindOld puts it under that record's id: on a read in memory only, and in
- *   the store at the next write of an entry of that key and in the daily run (risk-bin.ts).
+ *   AN ENTRY FROM BEFORE has the id `memory:<key>` and no `holder`. It is the entry of every record whose
+ *   words it was made from, and bindOld puts it under the ids of those records: on a read in memory only,
+ *   and in the store at the next write of an entry of that key and in the daily run (risk-bin.ts).
  *
  *   A RECORD THAT CHANGES HOLDER takes its entry along (carryRiskEntries): a publish that puts the
  *   published copy under the person instead of their agent, a draft that another member writes over, and
- *   an organism that keeps what a departing member held. A copy that stays behind in the bin keeps its
+ *   an organism that keeps what a departing member held. A hold and an acceptance go along; a release
+ *   goes along only with the words that were released. A copy that stays behind in the bin keeps its
  *   entry too, so a restore of it ends no hold.
+ *
+ *   A RECORD THAT IS COPIED TO ANOTHER KEY with the same words (a published document opened again as a
+ *   draft) gives the copy the same entry (copyRiskEntry).
  * @structure memoryIdOf · publicIdOf · memoryPartsOf · readRisk · updateRiskRecord · bindOld · idsAtKey ·
- *   entryOfWords · HolderChange · carryRiskEntries · binGoneRiskEntries
+ *   entryOfWords · changeEntries · HolderChange · carryRiskEntries · copyRiskEntry · binGoneRiskEntries
  * @usage await bindOld(storage, items, [key]); const entry = items[memoryIdOf(holder, key)];
  * @version-history
+ *   2026-12-23 — changeEntries is exported, for risk-publish.ts (security review portion 41).
+ *   v1.1.0 — 2026-12-23 — A release goes to another holder's record only with the released words; an entry of
+ *     a record that was just restored goes along with the record; an entry from before is put under every
+ *     record with its words; a version copy takes the entry of a stored record before one in the bin;
+ *     copyRiskEntry (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -95,6 +104,14 @@ export async function updateRiskRecord(
     async (cur) => (await change(cur.items) ? { v: 1 as const, items: storedForm(cur.items) } : UNCHANGED), { tag: 'contentrisk', visibility: 'private' });
 }
 
+/** Every stored record at these keys, whoever holds it. */
+async function storedAt(storage: Storage, keys: Iterable<string>): Promise<Array<Row & { key: string }>> {
+  const all = [...keys];
+  const out: Array<Row & { key: string }> = [];
+  for (let i = 0; i < all.length; i += PAGE) out.push(...await storage.getMemoryByKeysAnyOwner(all.slice(i, i + PAGE)));
+  return out;
+}
+
 /** Every record at one key in the deleted-memory bin. */
 async function inBin(storage: Storage, key: string): Promise<Row[]> {
   const out: Row[] = [];
@@ -107,19 +124,20 @@ async function inBin(storage: Storage, key: string): Promise<Row[]> {
 }
 
 /**
- * The holder of the record an entry from before is about: the one whose words it was made from, stored
- * or in the bin, or else the only one there is, whose words changed since. Null when it is about none.
+ * The holders of the records an entry from before is about: every stored record whose words it was made
+ * from, since it covered each of them; else those in the bin with these words; else the only record
+ * there is, whose words changed since. Empty when it is about none.
  */
-async function holderOfOld(storage: Storage, key: string, entry: RiskMarks, stored: readonly Row[]): Promise<string | null> {
-  const isOf = (r: Row): boolean => madeFrom(entry, shownMemoryValue(key, r.value));
-  const same = stored.find(isOf);
-  if (same) return same.ownerGaii;
+async function holdersOfOld(storage: Storage, key: string, entry: RiskMarks, stored: readonly Row[]): Promise<string[]> {
+  const withItsWords = (rows: readonly Row[]): string[] => rows.filter((r) => madeFrom(entry, shownMemoryValue(key, r.value))).map((r) => r.ownerGaii);
+  const same = withItsWords(stored);
+  if (same.length) return same;
   const bin = await inBin(storage, key);
-  const deleted = bin.find(isOf);
-  if (deleted) return deleted.ownerGaii;
+  const deleted = withItsWords(bin);
+  if (deleted.length) return deleted;
   // An entry of a record in the bin counts for its own words only, so it is not another stored record's.
-  if (stored.length) return stored.length === 1 && !entry.binned ? stored[0]!.ownerGaii : null;
-  return bin.length === 1 ? bin[0]!.ownerGaii : null;
+  if (stored.length) return stored.length === 1 && !entry.binned ? [stored[0]!.ownerGaii] : [];
+  return bin.length === 1 ? [bin[0]!.ownerGaii] : [];
 }
 
 /**
@@ -134,16 +152,16 @@ export async function bindOld(storage: Storage, items: Items, keys?: Iterable<st
   for (let i = 0; i < old.length; i += PAGE) {
     const page = old.slice(i, i + PAGE);
     const stored = new Map<string, Row[]>();
-    for (const r of await storage.getMemoryByKeysAnyOwner(page)) stored.set(r.key, [...(stored.get(r.key) ?? []), r]);
+    for (const r of await storedAt(storage, page)) stored.set(r.key, [...(stored.get(r.key) ?? []), r]);
     for (const key of page) {
       const was = memoryIdOf('', key);
       const entry = items[was]!;
-      const holder = await holderOfOld(storage, key, entry, stored.get(key) ?? []);
-      if (!holder && !opts.drop) continue;
+      const holders = await holdersOfOld(storage, key, entry, stored.get(key) ?? []);
+      if (!holders.length && !opts.drop) continue;
       delete items[was];
       changed = true;
       // An entry the record has under its own id is newer.
-      if (holder) items[memoryIdOf(holder, key)] ??= entry;
+      for (const holder of holders) items[memoryIdOf(holder, key)] ??= entry;
     }
   }
   return changed;
@@ -156,17 +174,18 @@ export function idsAtKey(items: Items, key: string): string[] {
 
 /**
  * The id of the entry at a published copy's key that is about these words, for a version copy: that copy
- * is held by whoever published it, who need not hold the published one. An entry with this hash first, a
- * held one before the others; then one that was made from fewer words (risk-entry.ts).
+ * is held by whoever published it, who need not hold the published one. An entry with this hash first,
+ * then one that was made from fewer words (risk-entry.ts). Of either, the entry of a stored record goes
+ * before one of a record in the bin, which nobody can release, and a held one before the others.
  */
 export function entryOfWords(items: Items, key: string, hash: string): string | null {
-  const rank = (m: RiskMarks): number => (m.contentHash === hash ? 4 : m.scan ? 0 : 2) + (m.hold?.status === 'held' ? 1 : 0);
-  const ids = idsAtKey(items, key).filter((id) => isMarks(items[id]) && rank(items[id]!) > 1);
+  const rank = (m: RiskMarks): number => (m.contentHash === hash ? 8 : m.scan ? 0 : 4) + (m.binned ? 0 : 2) + (m.hold?.status === 'held' ? 1 : 0);
+  const ids = idsAtKey(items, key).filter((id) => isMarks(items[id]) && rank(items[id]!) >= 4);
   return ids.sort((a, b) => rank(items[b]!) - rank(items[a]!))[0] ?? null;
 }
 
 /** One write per workspace's risk record, for `keys` of any workspace; one with no entry at them is passed over. */
-async function changeEntries(
+export async function changeEntries(
   storage: Storage, nodeId: string, keys: Iterable<string>, change: (items: Items, keys: ReadonlySet<string>) => boolean | Promise<boolean>,
 ): Promise<void> {
   const owner = `system@${nodeId}`;
@@ -200,20 +219,39 @@ export interface HolderChange { key: string; from: string; to: string; gone?: tr
 
 /**
  * The entry of each record goes with it to its new holder. An entry that the new holder has for a stored
- * record of their own at the key stays: it was decided on their words.
+ * record of their own at the key stays: it was decided on their words. A release goes along only when the
+ * new record has exactly the entry's words (risk-entry.ts releaseCovers); a hold and an acceptance always.
+ *
+ * An entry still marked `binned` belongs to the record that moves when it was made from its words: the
+ * record was restored, and the restore is not settled yet (risk-bin.ts).
  */
 export async function carryRiskEntries(storage: Storage, nodeId: string, moves: readonly HolderChange[]): Promise<void> {
   const byKey = new Map(moves.filter((m) => m.from !== m.to).map((m) => [m.key, m]));
   if (!byKey.size) return;
-  await changeEntries(storage, nodeId, byKey.keys(), (items, keys) => {
+  await changeEntries(storage, nodeId, byKey.keys(), async (items, keys) => {
+    const stored = new Map((await storedAt(storage, keys)).map((r) => [memoryIdOf(r.ownerGaii, r.key), r]));
+    const hasWordsOf = (entry: RiskMarks, key: string, r: Row | undefined): boolean => !!r && madeFrom(entry, shownMemoryValue(key, r.value));
     let changed = false;
     for (const key of keys) {
       const { from, to, gone } = byKey.get(key)!;
-      const id = memoryIdOf(from, key);
+      const [id, toId] = [memoryIdOf(from, key), memoryIdOf(to, key)];
       const entry = items[id];
-      if (!isMarks(entry) || entry.binned) continue;
-      const own = items[memoryIdOf(to, key)];
-      if (gone || !isMarks(own) || own.binned) items[memoryIdOf(to, key)] = entry;
+      if (!isMarks(entry)) continue;
+      if (entry.binned) {
+        const moved = gone ? stored.get(toId) : (await inBin(storage, key)).find((r) => r.ownerGaii === from);
+        if (!hasWordsOf(entry, key, moved)) {
+          // Of an earlier record of theirs, which the one that moved had replaced.
+          if (gone) { delete items[id]; changed = true; }
+          continue;
+        }
+      }
+      const own = items[toId];
+      if (gone || !isMarks(own) || own.binned) {
+        const goes = { ...entry };
+        delete goes.binned;
+        if (goes.scan && goes.hold?.status === 'released' && !hasWordsOf(goes, key, stored.get(toId))) delete goes.hold;
+        items[toId] = goes;
+      }
       if (gone) delete items[id]; else toBin(items, id);
       changed = true;
     }
@@ -221,15 +259,28 @@ export async function carryRiskEntries(storage: Storage, nodeId: string, moves: 
   });
 }
 
+/** One record of a workspace document, by its holder and key. */
+export interface RecordAt { owner: string; key: string }
+
+/** A record was stored with the words of another one of the same document: what was decided on them holds for both. */
+export async function copyRiskEntry(storage: Storage, nodeId: string, from: RecordAt, to: RecordAt): Promise<void> {
+  await changeEntries(storage, nodeId, [from.key, to.key], (items) => {
+    const entry = items[memoryIdOf(from.owner, from.key)];
+    if (!isMarks(entry) || entry.binned) return false;
+    items[memoryIdOf(to.owner, to.key)] = entry;
+    return true;
+  });
+}
+
 /**
  * Copies of workspace documents went (`keys`: a consumed or deleted draft, a deleted bare key or published
- * copy). The entry of every holder with no record stored there now stays with the record in the bin, and
+ * copy, the other members' copies when a write leaves one). The entry of every holder with no record stored there now stays with the record in the bin, and
  * goes when a restore needs nothing of it. The entry of a record that is still stored stays as it is.
  */
 export async function binGoneRiskEntries(storage: Storage, nodeId: string, keys: readonly string[]): Promise<void> {
   await changeEntries(storage, nodeId, keys, async (items, mine) => {
     const stored = new Set<string>();
-    for (const r of await storage.getMemoryByKeysAnyOwner([...mine])) { stored.add(r.key); stored.add(memoryIdOf(r.ownerGaii, r.key)); }
+    for (const r of await storedAt(storage, mine)) { stored.add(r.key); stored.add(memoryIdOf(r.ownerGaii, r.key)); }
     let changed = false;
     for (const id of Object.keys(items)) {
       const at = memoryPartsOf(id);

@@ -23,8 +23,11 @@
  *       with other words it is refused with CONTENT_CHANGED and stays.
  *     By key: a record that B holds for others, read by C's agent by its key; a public record of B with
  *       such words, read over REST, MCP and the CLI handler with its marks; a list with values.
+ *     Publish: drafts that a public form made of a visitor's words stay held from C's agent when A's agent
+ *       publishes them (REST, the batch, MCP and the CLI handler); that agent may not release them, A may.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk-reads
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The publish of a held draft (security review portion 41).
  *   v1.3.0 — 2026-12-23 — unaccept with a content_hash; an item is found by its subject_id, because its ref
  *     names the holder of the record (security review portion 41).
  *   v1.2.0 — 2026-12-23 — The title of a held document in the lists, and the frame address of a held page
@@ -390,6 +393,50 @@ await test('Take back: an acceptance is taken back for the words A saw, on REST,
         const back = await takeBack(hash as string);
         assert(back.ok && (await itemNow()).status === 'open', `${where} with the words A saw: ${back.text.slice(0, 300)}`);
     }
+});
+
+await test('Publish: a visitor\'s held drafts that A\'s agent publishes over REST, the batch, MCP and the CLI handler stay held from C\'s agent; that agent may not release them, and after A\'s release C\'s agent reads them', async () => {
+    const target = `?organism_id=${orgId}&ws=${WS}`;
+    assert((await settings(A.token, { on_intake: 'hold' }, target)).status === 200, 'hold arrivals');
+    const form = await call('/v1/intake/forms', { token: A.token, body: {
+        organism_id: orgId, ws: WS, namespace: 'shared.notes', form_id: 'letters', allowed_fields: ['title', 'markdown'], required_fields: ['title'], defaults: {}, mode: 'draft', title: 'Letters',
+    } });
+    assert(form.status === 200, `form: ${show(form)}`);
+    const agentA = await makeAgent(BASE, A, ['memory:read', 'organism:read', 'organism:write']);
+    const mcp = await openSession(BASE, agentA.token);
+    const publishes: Array<[string, (id: string) => Promise<string | null>]> = [
+        ['REST', async (id) => { const r = await call(`/v1/organisms/${orgId}/publish`, { token: agentA.token, body: { ws: WS, namespace: 'shared.notes', id } }); return r.status === 200 ? null : show(r); }],
+        ['batch', async (id) => {
+            const r = await call(`/v1/organisms/${orgId}/workspace/records/publish`, { token: agentA.token, body: { ws: WS, namespace: 'shared.notes', instances: [id] } });
+            return r.status === 200 && r.body.data.results?.[0]?.ok === true ? null : show(r);
+        }],
+        ['MCP', async (id) => { const r = await callTool(mcp, 'aimeat_workspace_publish', { organism_id: orgId, ws: WS, namespace: 'shared.notes', id }); return r.isError ? r.text : null; }],
+        ['CLI', async (id) => { const r = await onCli(agentA.token, 'aimeat_workspace_publish', { organism_id: orgId, ws: WS, namespace: 'shared.notes', id }); return r.ok === true ? null : JSON.stringify(r); }],
+    ];
+    const documentFor = async (token: string, id: string): Promise<{ doc?: Body; text: string }> => {
+        const { answer } = await docOf(token);
+        const all = Object.values((answer.body.data.objects ?? answer.body.data.current ?? {}) as Record<string, Body[]>).flat();
+        return { doc: all.find(x => x?.id === id), text: answer.text };
+    };
+    for (const [where, publish] of publishes) {
+        const sent = await call(`/v1/intake/${orgId}/${WS}/letters`, { body: { title: `Letter by ${where}`, markdown: `${where}. ${PHRASE}. The otter plan is 9071.` } });
+        assert(sent.status === 200 && typeof sent.body.data.id === 'string', `${where}: the form: ${show(sent)}`);
+        const id = sent.body.data.id as string;
+        assert(await heldItem(`${id}.draft`), `${where}: the draft is not on A's list of held items`);
+        const refused = await publish(id);
+        assert(refused === null, `${where}: the publish: ${refused}`);
+        const item = await heldItem(`${id}.latest`);
+        assert(item !== null, `${where}: the published document is not on A's list of held items`);
+        const ai = await documentFor(agentC.token, id);
+        assert(!!ai.doc?._contentRisk?.held && !ai.text.includes(`${where}. ${PHRASE}`), `${where}: C's agent: ${JSON.stringify(ai.doc)}`);
+        expectRefusal(await call('/v1/content/risk/release', { token: agentA.token, body: { ref: item!.ref, content_hash: item!.content_hash } }), 403, 'SCOPE_DENIED');
+        assert(!!(await documentFor(agentC.token, id)).doc?._contentRisk?.held, `${where}: the refused release gave the words`);
+        const ok = await call('/v1/content/risk/release', { token: A.token, body: { ref: item!.ref, content_hash: item!.content_hash } });
+        assert(ok.status === 200, `${where}: release: ${show(ok)}`);
+        const after = await documentFor(agentC.token, id);
+        assert(String(after.doc?.markdown).includes('otter plan') && !after.doc?._contentRisk?.held, `${where}: after the release: ${JSON.stringify(after.doc)}`);
+    }
+    assert((await settings(A.token, { on_intake: null }, target)).status === 200, 'restore the workspace\'s rule');
 });
 
 await test('By key: a received record that B holds for others comes to C\'s agent with its marks and no value, and to C in person whole', async () => {

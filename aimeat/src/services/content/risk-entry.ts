@@ -19,9 +19,16 @@
  *   KEPT WHILE THE ITEM WAS IN THE BIN. A deleted record keeps its entry with `binned` (risk-bin.ts). It
  *   is about those words only: a record written at the same key with other words is another item, and
  *   takes neither the hold nor the acceptance.
- * @structure hashText · openMarks · marksKnownTo · hasPhraseOf · itemValueOf · madeFrom · entryFor
+ *
+ *   THE NODE'S OWN CHANGE of an item (the status of a booking, the address of a file) makes no new words
+ *   that a person must decide, so the entry goes along to the changed value (entryAfterNodeWrite).
+ * @structure hashText · openMarks · marksKnownTo · releaseCovers · hasPhraseOf · itemValueOf · madeFrom · entryFor ·
+ *   entryAfterNodeWrite
  * @usage const about = await entryFor(deps, subject, stored, { text, hash }, kinds);
  * @version-history
+ *   2026-12-23 — entryAfterNodeWrite (security review portion 41).
+ *   2026-12-23 — releaseCovers: a release covered every later text with the same phrase (security review
+ *     portion 41).
  *   2026-12-23 — madeFrom and hasPhraseOf (security review portion 41).
  *   v1.0.1 — 2026-12-23 — entryFor `written`: an older entry's release covered a member's new write that
  *     added a field with an instruction (security review portion 41).
@@ -49,16 +56,25 @@ export function openMarks<M extends { fp?: string }>(marks: readonly M[], accept
 }
 
 /**
- * Whether an entry covers the item in hand although its hash differs: it had marks, and every mark that
- * is open now is one of them. A read asks it when no write waits: the entry is from before every string
- * of a value was read, or the node changed the item itself (a booking's status), and a release or a hold
- * a person decided then stays. A phrase the entry does not have counts as new. A person's own write of
- * new words never asks this: it is checked at its own point.
+ * Whether every phrase that is open now is one the entry has, although its hash differs. A read asks it
+ * when no write waits: the hold of an item whose words changed stays then. A release stays only for the
+ * words it was made on (releaseCovers). A phrase the entry does not have counts as new. A person's own
+ * write of new words never asks this: it is checked at its own point.
  */
 export function marksKnownTo(entry: RiskMarks, open: ReadonlyArray<{ fp?: string }>): boolean {
   if (!entry.marks.length) return false;
   const had = new Set(entry.marks.map((m) => m.fp).filter(Boolean));
   return open.every((m) => !!m.fp && had.has(m.fp));
+}
+
+/**
+ * Whether the entry decides on the words with this hash when it holds nothing: a release covers exactly
+ * the words that were released, so a text with the same phrase and other words around it is decided by
+ * the rule of its home again. An entry from before every field was read (no `scan`) has another hash
+ * although nobody changed the item, so there the phrases decide (marksKnownTo).
+ */
+export function releaseCovers(entry: RiskMarks, hash: string): boolean {
+  return !entry.scan || (entry.hold?.forHash ?? entry.contentHash) === hash;
 }
 
 /** Whether one of these marks is of a phrase that the entry has too: the phrase is still in the item. */
@@ -117,5 +133,33 @@ export async function entryFor(
   return {
     ...entry, contentHash: words.hash, marks: entry.marks.map((m) => movedTo(words.text, older.text, m)),
     ...(entry.accepted?.hash === entry.contentHash ? { accepted: { ...entry.accepted, hash: words.hash } } : {}),
+  };
+}
+
+/**
+ * The entry for the value that the node itself put in the place of `before`: it changed a field it owns
+ * or the address of a file, and nobody wrote new words. What a person decided goes along. Null when the
+ * entry is not about `before`, and when it holds nothing and the rules find a phrase in `after` that it
+ * does not have: nobody has decided that one. Never for the value a person, an agent or an app wrote.
+ */
+export function entryAfterNodeWrite(entry: RiskMarks, before: unknown, after: unknown): RiskMarks | null {
+  const words = (v: unknown): string => (entry.scan ? riskTextOf(v) : olderRiskTextOf(v).text);
+  const [older, text] = [words(before), words(after)];
+  const [was, hash] = [hashText(older), hashText(text)];
+  const about = entry.contentHash === was;
+  // The entry can be about other words that a read marked, and its release about these.
+  const released = entry.hold?.status === 'released' && entry.hold.forHash === was;
+  if (!about && !released) return null;
+  if (was === hash) return entry;
+  if (entry.hold?.status !== 'held') {
+    const found = detectRiskRules(riskTextOf(after), entry.kinds);
+    const open = openMarks(found.marks, entry.accepted);
+    if ((found.truncatedAt && !entry.truncatedAt) || (found.more && !entry.more) || (open.length && !marksKnownTo(entry, open))) return null;
+  }
+  return {
+    ...entry,
+    ...(released ? { hold: { ...entry.hold!, forHash: hash } } : {}),
+    ...(about ? { contentHash: hash, marks: entry.marks.map((m) => movedTo(text, older, m)) } : {}),
+    ...(entry.accepted?.hash === was ? { accepted: { ...entry.accepted, hash } } : {}),
   };
 }

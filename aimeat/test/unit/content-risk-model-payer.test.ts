@@ -8,6 +8,8 @@
  *   real code on a real SQLite storage.
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-model-payer.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The row is labelled at its space's namespace, the address a row's label has since
+ *     2026-12-22 (classification/row-address.ts); the setup still used the space's display name.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,7 +67,7 @@ describe('an item whose label keeps it from AI', () => {
   });
   const dave = { principal: ghii('dave'), ownerGhii: ghii('dave'), ownerName: 'dave', kind: 'human' as const, roles: ['owner'] };
   const label = (kind: 'comment' | 'row' | 'file') => setLabel(w.deps, dave,
-    kind === 'comment' ? memoryTarget(ghii('bob'), `${PREFIX}c1`) : kind === 'row' ? rowTarget(ORG, WS, 'inbound', 'r1') : fileTarget(ghii('bob'), 'shared/plan.txt'),
+    kind === 'comment' ? memoryTarget(ghii('bob'), `${PREFIX}c1`) : kind === 'row' ? rowTarget(ORG, WS, 'shared.inbound', 'r1') : fileTarget(ghii('bob'), 'shared/plan.txt'),
     { label: HIDDEN_LABEL, justification: 'not for a model' });
 
   for (const [kind, subject] of [['comment', COMMENT], ['row', ROW], ['file', FILE]] as const) {

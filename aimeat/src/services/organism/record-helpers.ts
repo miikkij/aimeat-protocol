@@ -11,6 +11,8 @@
  *   revertRecordToDraft · readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy · MetaCopyOptions
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
+ *   2026-12-23 — revertRecordToDraft names the two records, for the content risk entry of the draft
+ *     (security review portion 41).
  *   2026-12-11 — readOrganismMetaCopy takes `writers: 'owners'` for a record only an owner decides (the
  *     team record): an owner's copy under the owner's own account, then the organism's own, and with
  *     `legacyOldest` (a team) the oldest copy when neither exists, which the node wrote when the team
@@ -113,10 +115,10 @@ export async function reopenRefusalOf(
 // Reopen a published record for editing: copy organism.{id}.{ns}.{instance}.latest (or the bare key
 // when there is no .latest) → .draft so the existing edit → publish flow applies. The published state
 // stays live (and keeps serving readers) until the edited draft is re-published. Refuses to clobber an
-// in-progress draft.
+// in-progress draft. `from` and `to` name the two records, which have the same words.
 export async function revertRecordToDraft(
   storage: Storage, organismId: string, ws: string | undefined, namespace: string, instance: string, reverter: string,
-): Promise<{ ok: true } | { ok: false; code: 'NO_LATEST' | 'DRAFT_EXISTS' }> {
+): Promise<{ ok: true; from: { owner: string; key: string }; to: { owner: string; key: string } } | { ok: false; code: 'NO_LATEST' | 'DRAFT_EXISTS' }> {
     const { base, draft, published: latest } = await reopenSource(storage, organismId, ws, namespace, instance);
     if (draft) return { ok: false, code: 'DRAFT_EXISTS' };
     if (!latest) return { ok: false, code: 'NO_LATEST' };
@@ -126,7 +128,7 @@ export async function revertRecordToDraft(
       visibility: latest.visibility, tags: latest.tags ?? [], ttlHours: null,
       version: 1, createdAt: now, updatedAt: now,
     });
-    return { ok: true };
+    return { ok: true, from: { owner: latest.ownerGaii, key: latest.key }, to: { owner: reverter, key: `${base}.draft` } };
 }
 
 /** Delete every copy of `key` NOT owned by `keepOwner` — collapses a forked key back to a single owner. */

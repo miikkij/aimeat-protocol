@@ -26,6 +26,9 @@
  *   POST /v1/intake/:org/:ws/:formId/thread/read    (PUBLIC) the conversation the token opens
  *   POST /v1/intake/:org/:ws/:formId/thread/forget  (PUBLIC) delete it: all three records, every version
  * @version-history
+ *   2026-12-23 — A turn is marked by the publish (`fromOutside`), on the record of whoever holds the
+ *     conversation: it was marked under the form's writer of now, and a conversation another account holds
+ *     was not held (security review portion 41).
  *   2026-12-14 — The turn handler says why a turn is published past the publish review (kept by the
  *     developer's decision, portion 9 C3).
  *   2026-12-14 — A stored turn gets its content risk marks at the intake point, as a plain submission
@@ -65,7 +68,6 @@ import {
   THREAD_DEFAULTS, MIN_TURN_INTERVAL_MS, newThreadToken, threadIdOf, cleanTurnText, turnsOfThread, replyState, composeTurns,
 } from '../../services/intake/thread.js';
 import { forgetThreadRecords } from '../../services/intake/thread-retention.js';
-import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import type { OrganismHelpers } from './shared.js';
 
 export function registerOrganismIntakeThreadRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
@@ -193,8 +195,11 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
         // decision of 2026-12-14 (secaudit 2026-12, portion 9, C3): the conversation continues only
         // from a published record, and the visitor waits for an answer to this turn; the turn still
         // gets its content risk marks at the intake point.
+        // fromOutside: a visitor's turn is content from outside, as a plain submission is (intake.ts). The
+        // publish marks the thread record at the intake point, under whoever holds it, so a workspace that
+        // holds marked intake holds a marked turn from the agent the signal below wakes.
         const out = await publishDraftsBatch(org, ws, cfg.namespace, [threadId], publisher, { [threadId]: expectedVersion },
-          { [threadId]: { value: record, visibility: 'owner' } }, { bindLinkedFiles: false });
+          { [threadId]: { value: record, visibility: 'owner' } }, { bindLinkedFiles: false, fromOutside: true });
         const result = out.results[0];
         if (out.refusal || !result?.ok) {
           const conflict = result?.code === 'VERSION_CONFLICT' || result?.code === 'EXISTS';
@@ -203,12 +208,6 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
             conflict ? 'The conversation changed while this message arrived. Send it again.' : 'This form cannot store the message. Its owner has to correct the form.');
           return;
         }
-        // A visitor's turn is content from outside, as a plain submission is (routes/organisms/intake.ts):
-        // its risk marks are written beside the thread record at the intake point, so a workspace that
-        // holds marked intake holds a marked turn from the agent the signal below wakes.
-        contentRiskAfterWrite({ storage, config },
-          { kind: 'memory', owner: publisher, key: `organism.${org}.w.${ws}.${cfg.namespace}.${threadId}.latest` },
-          { point: 'intake' });
         if (wakes) {
           const signal = await publishDraftsBatch(org, ws, cfg.thread.signalNamespace, [threadId], publisher, undefined,
             { [threadId]: { value: { id: threadId, thread: threadId, turn, at }, visibility: 'owner' } }, { bindLinkedFiles: false });

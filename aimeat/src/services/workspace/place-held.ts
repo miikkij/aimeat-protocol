@@ -41,6 +41,8 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-23 — A name that takes the pseudonym does not end a release of the record's content risk marks
+ *     (place-files.ts keepDecisions; security review portion 41).
  *   2026-12-23 — A moved record takes its content risk entry along, which is kept per holder
  *     (content/risk-holder.ts; security review portion 41).
  *   2026-12-13 — The move's writer-tag rewrite and scrubPlaceWriter write each row on the version they
@@ -83,7 +85,8 @@ import {
 } from './meta-read.js';
 import { isNodeReservedPart } from './record-key.js';
 import { wsPattern, wsRoleOf } from './roles.js';
-import { keepPlaceFiles, rewriteRowOnVersion } from './place-files.js';
+import type { NodeWrite } from '../content/risk-node-write.js';
+import { keepDecisions, keepPlaceFiles, rewriteRowOnVersion } from './place-files.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -350,6 +353,7 @@ async function moveInOrganism(
 
   // 4. Who wrote each row, now that its holder no longer says so: the member's identity, or the
   //    pseudonym at an erasure, where the identity fields inside the value take it too.
+  const renamed: NodeWrite[] = [];
   for (const { key, identity, place } of movedKeys) {
     const tagged = !isCompetingMeta(place);
     if (!tagged && pseudonym === undefined) continue;
@@ -360,7 +364,8 @@ async function moveInOrganism(
     await rewriteRowOnVersion(storage, rec, cur => ({
       tags: tagged ? [...withoutWriterTag(cur.tags), writtenByTag(pseudonym ?? identity)] : cur.tags,
       value: pseudonym === undefined ? cur.value : scrubIdentities(cur.value, who, pseudonym),
-    }));
+    }), renamed);
+    await keepDecisions(deps, renamed);
     // The archived earlier values of a trackable key moved with the row: at an erasure their
     // identity fields, and the actor each one records, take the pseudonym too.
     if (pseudonym !== undefined && rec.trackable) {
@@ -370,6 +375,7 @@ async function moveInOrganism(
       }
     }
   }
+  await keepDecisions(deps, renamed, true);
   if (movedRows || adopt.length || files) {
     logger.info('place-held: an organism took over what a departing account held', {
       organism: orgId, rows: movedRows, workspaces: adopt.length, grants, files, erased: pseudonym !== undefined,
@@ -475,6 +481,7 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
   // Read in pages in (holder, key) order; a page shorter than the limit is the last.
   const tags = who.identities.map(writtenByTag);
   let changed = 0;
+  const renamed: NodeWrite[] = [];
   let after: { ownerGaii: string; key: string } | undefined;
   for (;;) {
     const page = await storage.listOrganismHeldKeysTagged(tags, { limit: SCRUB_PAGE, ...(after ? { after } : {}) });
@@ -486,9 +493,11 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
       const done = await rewriteRowOnVersion(storage, rec, cur => ({
         tags: [...withoutWriterTag(cur.tags), writtenByTag(pseudonym)],
         value: scrubIdentities(cur.value, who, pseudonym),
-      }));
+      }), renamed);
       if (done) changed++;
+      await keepDecisions(deps, renamed);
     }
+    await keepDecisions(deps, renamed, true);
     if (page.length < SCRUB_PAGE) break;
     after = page[page.length - 1];
   }

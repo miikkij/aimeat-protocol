@@ -11,6 +11,13 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-23 — A publish gives the published record what was decided on the draft's content risk marks: a
+ *     publish by an approver ended a hold, and a released draft was held again (content/risk-publish.ts;
+ *     security review portion 41).
+ *   2026-12-23 — publishDraftsBatch `fromOutside`: the publish marks what a webhook or a public form sent, on
+ *     the record of whoever holds it; the callers marked it under the webhook's or the form's owner. A
+ *     published document opened again as a draft gives the draft its content risk entry (security review
+ *     portion 41).
  *   2026-12-23 — The draft's content risk entry stays with the draft while it is in the bin
  *     (content/risk-holder.ts), and the published copy's goes with it when a publish gives the copy another
  *     holder (security review portion 41).
@@ -180,7 +187,8 @@ import { checkMemoryQuotaAlarmFromTotals } from '../quota-alarm.js';
 import { valueBytes } from '../value/signal-buffer.js';
 import { holderLivingStatus } from '../living/config-publish.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
-import { binGoneRiskEntries, carryRiskEntries, type HolderChange } from '../content/risk-holder.js';
+import { binGoneRiskEntries, carryRiskEntries, copyRiskEntry, type HolderChange } from '../content/risk-holder.js';
+import { checkPublished, publishRiskEntries, type DraftPublish } from '../content/risk-publish.js';
 import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from './draft-binding.js';
 import { archiveTrimmedDecisions, dropExpiredArchive } from './decision-archive.js';
 
@@ -426,6 +434,11 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // GHII. The immutable .version.N above keeps the publisher's attribution. collapseKeyTo removes any
     // copy of .latest left under another identity.
     const latestOwner = existingLatest ? ownerGhiiOf(existingLatest.ownerGaii) : ownerGhii;
+    // What was decided on the draft's words goes to the published record before the words do.
+    const riskChecks = await publishRiskEntries({ storage, config }, [{
+      draft: { owner: draft.ownerGaii, key: draft.key, value: draft.value },
+      latest: { key: `${base}.latest`, ...(existingLatest ? { from: existingLatest.ownerGaii } : {}), to: latestOwner, value: draftValue },
+    }]);
     await storage.setMemory({
       key: `${base}.latest`, ownerGaii: latestOwner, value: draftValue,
       ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
@@ -444,9 +457,10 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // Write-time classification of the published record (TARGET-082 V3): scheduled, never awaited.
     classifyAfterWrite({ storage, config }, latestOwner, `${base}.latest`, draftValue);
     // A shared write: the content risk marks, when its writer (the draft's author) is not the
-    // workspace's owner; risk-intake.ts decides that, off this call.
-    contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: latestOwner, key: `${base}.latest` },
-      { point: 'shared-write', writer: draft.ownerGaii || publisher });
+    // workspace's owner; risk-intake.ts decides that, off this call. A draft that was held or released
+    // has decided it already (content/risk-publish.ts).
+    checkPublished({ storage, config }, { kind: 'memory', owner: latestOwner, key: `${base}.latest` },
+      riskChecks.get(`${base}.latest`), draft.ownerGaii || publisher);
     // Consume the draft — it was the proposal-for-publishing; now it's a frozen version + the new
     // .latest. Re-editing the published instance starts a fresh draft. (Without this the workspace
     // shows a stale draft alongside the identical published copy.) EVERY copy: see draftCopies.
@@ -481,7 +495,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // because the value is a visitor's text and the publisher is the form's owner: binding opened the
     // owner's private files to the workspace on a stranger's word (unit review 2026-12-10,
     // X-7e6a6818e3, F-6c30a43fe7). Default true: a member's own publish opens what they link.
-    opts?: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean },
+    // fromOutside: a program or a visitor sent the values (an incoming webhook, a public form), so their
+    // content risk marks are made at the intake point, on the record as it is held after the publish.
+    opts?: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean; fromOutside?: boolean },
   ): Promise<{ results: BatchPublishItemResult[]; refusal?: UndeclaredSpaceRefusal }> => {
     const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
     const ownerGhii = ownerGhiiOf(publisher);
@@ -529,6 +545,10 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     const toDelete: { ownerGaii: string; key: string }[] = [];
     const toEmit: Array<{ owner: string; key: string; value: unknown; writer: string }> = [];
     const toCarry: HolderChange[] = [];
+    // The published drafts, whose content risk entries go to the published records (content/risk-publish.ts).
+    const fromDrafts: DraftPublish[] = [];
+    // The published records whose words came from outside, each under whoever holds it.
+    const arrived: Array<{ owner: string; key: string }> = [];
     // The values of the records that passed every refusal, whose embedded files are opened to the
     // workspace's members once the batch has written (see the loop).
     const toScope: unknown[] = [];
@@ -581,6 +601,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       if (existingLatest && JSON.stringify(existingLatest.value) === JSON.stringify(draftValue)) {
         if (!direct) for (const d of draftCopies(items, base)) toDelete.push({ ownerGaii: d.ownerGaii, key: `${base}.draft` });
         toScope.push(draftValue);
+        if (opts?.fromOutside) arrived.push({ owner: existingLatest.ownerGaii, key: `${base}.latest` });
         results.push({ instance, ok: true, version: maxN, skipped: true });
         continue;
       }
@@ -637,10 +658,17 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       // Collapse: any pre-existing .latest copy under a DIFFERENT owner is removed (single-owner key).
       for (const r of items) if (r.key === `${base}.latest` && r.ownerGaii !== latestOwner) toDelete.push({ ownerGaii: r.ownerGaii, key: r.key });
       if (existingLatest) toCarry.push({ key: `${base}.latest`, from: existingLatest.ownerGaii, to: latestOwner });
+      if (!direct) {
+        fromDrafts.push({
+          draft: { owner: draft.ownerGaii, key: `${base}.draft`, value: draft.value },
+          latest: { key: `${base}.latest`, ...(existingLatest ? { from: existingLatest.ownerGaii } : {}), to: latestOwner, value: draftValue },
+        });
+      }
       // Consume the draft (none for a direct import) — EVERY copy of it, see draftCopies.
       if (!direct) for (const d of draftCopies(items, base)) toDelete.push({ ownerGaii: d.ownerGaii, key: `${base}.draft` });
       // The writer the content risk reads is the draft's author, as publishDraft names it (F-4c5000ef59).
       toEmit.push({ owner: latestOwner, key: `${base}.latest`, value: draftValue, writer: draft.ownerGaii || publisher });
+      if (opts?.fromOutside) arrived.push({ owner: latestOwner, key: `${base}.latest` });
       toScope.push(draftValue);
       results.push({ instance, ok: true, version: n });
     }
@@ -651,6 +679,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // copies) — both inside ONE transaction. Publishing a record writes its new version, moves
     // .latest, prunes history past the retention window and consumes the draft; a failure between
     // those left a version with no .latest, or a consumed draft whose publish never landed.
+    const riskChecks = await publishRiskEntries({ storage, config }, fromDrafts);
     if (toUpsert.length || toDelete.length) {
       await storage.transaction(async () => {
         if (toUpsert.length) await storage.bulkSetMemory(toUpsert);
@@ -672,8 +701,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       recordMemoryTouch({ ownerGaii: e.owner, key: e.key, writerPrincipal: publisher, kind: 'write', bytes: valueBytes(e.value) });
       emitMemoryWritten(e.owner, e.key);
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
-      contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, { point: 'shared-write', writer: e.writer });
+      if (!opts?.fromOutside) checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, riskChecks.get(e.key), e.writer);
     }
+    for (const at of arrived) contentRiskAfterWrite({ storage, config }, { kind: 'memory', ...at }, { point: 'intake' });
     // The memory bands for every principal the batch wrote keys for (see publishDraft).
     if (toUpsert.length) void checkMemoryQuotaAlarmFromTotals(config, storage, toUpsert.map(r => r.ownerGaii));
     return { results };
@@ -687,7 +717,12 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   ): Promise<{ ok: true } | { ok: false; code: 'NO_LATEST' | 'DRAFT_EXISTS' } | { ok: false; code: 'UNDECLARED_SPACE'; refusal: UndeclaredSpaceRefusal }> => {
     const { refusal } = await readPublishSpace(storage, organismId, ws, namespace);
     if (refusal) return { ok: false, code: 'UNDECLARED_SPACE', refusal };
-    return revertRecordToDraft(storage, organismId, ws, namespace, instance, reverter);
+    const done = await revertRecordToDraft(storage, organismId, ws, namespace, instance, reverter);
+    if (!done.ok) return done;
+    // The draft has the published words under another holder: what holds them back holds the draft too.
+    await copyRiskEntry(storage, config.nodeId, done.from, done.to).catch((e: unknown) =>
+      logger.warn('revert: the draft has no content risk entry of its own', { error: String((e as Error)?.message ?? e) }));
+    return { ok: true };
   };
 
   // ── Workspace access (per-workspace, creator-controlled, consent-backed) ──

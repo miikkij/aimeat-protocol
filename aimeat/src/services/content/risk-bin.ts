@@ -22,6 +22,8 @@
  * @usage const rows = await binnedRowsBefore(storage, cutoff); // before the purge
  *   await settleRiskOfPurged({ storage, config }, rows);       // after it
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The daily run settles an entry whose record went without its delete saying so: it
+ *     stayed in the list of what waits for good (security review portion 41).
  *   v1.1.0 — 2026-12-23 — An entry is settled by its own holder's record: a clean write at a deleted, held
  *     document's key and a restore ended the hold. The daily run names the holder of an entry from before.
  *     An entry of the version before keeps its acceptance over a delete and a restore (security review
@@ -38,7 +40,7 @@ import { allFacts, removeFactsOf, sourceIdOf } from './facts-store.js';
 import { emitRiskChange } from './risk-core.js';
 import { itemValueOf, madeFrom } from './risk-entry.js';
 import { subjectFromEntry, wordsOf } from './risk-excerpts.js';
-import { bindOld, updateRiskRecord } from './risk-holder.js';
+import { binGoneRiskEntries, bindOld, memoryPartsOf, updateRiskRecord } from './risk-holder.js';
 import { isInMemoryBin, workspaceRiskKey } from './risk-keys.js';
 import { getRiskMarks, homeOf, listKept, settleRiskMarks, type RiskSubject } from './risk-store.js';
 import { systemOwnerOf } from './shared-profile-key.js';
@@ -156,8 +158,16 @@ async function nameHolders(deps: Deps, key: string): Promise<void> {
   await updateRiskRecord(deps.storage, systemOwnerOf(deps.config.nodeId), key, (items) => bindOld(deps.storage, items, undefined, { drop: true }));
 }
 
+/** An entry whose record is not stored any more, and that no delete put in the bin with it, is put there now. */
+async function binLeftBehind(deps: Deps, key: string): Promise<void> {
+  const keys = (await listKept(deps.storage, systemOwnerOf(deps.config.nodeId), key))
+    .filter(({ marks }) => !marks.binned).map(({ id }) => memoryPartsOf(id)?.key ?? '').filter(Boolean);
+  if (keys.length) await binGoneRiskEntries(deps.storage, deps.config.nodeId, keys);
+}
+
 async function settleOneWorkspace(deps: Deps, key: string, org: string, ws: string): Promise<void> {
   await nameHolders(deps, key);
+  await binLeftBehind(deps, key);
   for (const { id, marks } of await listKept(deps.storage, systemOwnerOf(deps.config.nodeId), key)) {
     if (marks.binned) await settleOrLog(deps, subjectFromEntry({ kind: 'workspace', org, ws }, id), marks);
   }
