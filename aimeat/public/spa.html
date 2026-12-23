@@ -2079,7 +2079,7 @@
         <nav class="topnav" ref=${navRef}>
           <div style="display:flex;align-items:center;gap:20px">
             <a href=${brandPath} class="topnav-brand" onClick=${(e) => handleNav(e, brandPath)}>
-              <span role="img" aria-label="AIMEAT">AIME<span class="heart">\u2665</span><span class="brand-at">AT</span></span>
+              <span aria-hidden="true">AIME<span class="heart">\u2665</span><span class="brand-at">AT</span></span><span class="visually-hidden">AIMEAT</span>
             </a>
             ${/* A bare number by the logo says nothing to a buyer who never met the pacer (UX review 2026-10-29). */''}
             ${morsels !== null && !customerNode() && html`<span class="brand-morsels" style="display:inline-flex">${morsels}</span>`}

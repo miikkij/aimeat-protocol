@@ -11,6 +11,7 @@
     and this page is also served on an app origin); the links go to the node's front page.
     The same page for every failure, so it says nothing about which addresses exist.
   @version-history
+    v1.1.1 — 2026-12-23 — A screen reader reads the wordmark link as AIMEAT, not as AIME and AT.
     v1.1.0 — 2026-12-22 — The foot names the answer's status: a draft link that does not hold is a 403.
     v1.0.0 — 2026-11-09 — Initial, in the house face of the maintenance page.
 -->
@@ -30,6 +31,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--body);min-height:1
 .mark{display:inline-flex;align-items:center;font-family:var(--wordmark);font-size:1.3rem;letter-spacing:-.01em;color:var(--text);text-decoration:none}
 .mark svg{width:.78em;height:.78em;margin:0 -.04em;fill:var(--accent)}
 .mark .at{color:var(--accent)}
+.mark .art{display:inline-flex;align-items:center}
+.mark .said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 20px 56px}
 h1{font-family:var(--headline);font-weight:400;font-size:clamp(2.4rem,7vw,4.2rem);line-height:1.05;letter-spacing:.01em;text-transform:uppercase;margin-bottom:22px;max-width:16ch}
 .msg{font-size:1.15rem;font-weight:600;line-height:1.5;max-width:36ch}
@@ -41,7 +44,7 @@ h1{font-family:var(--headline);font-weight:400;font-size:clamp(2.4rem,7vw,4.2rem
 footer{display:flex;justify-content:center;padding:14px 20px 22px;font-family:var(--mono);font-size:.72rem;color:var(--dim)}
 </style></head><body>
 <div class="bar">
-  <a class="mark" href="{{BASE_URL}}/">AIME<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.1-8-10.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 3.6C20 15.9 12 21 12 21z"/></svg><span class="at">AT</span></a>
+  <a class="mark" href="{{BASE_URL}}/"><span class="art" aria-hidden="true">AIME<svg viewBox="0 0 24 24"><path d="M12 21s-8-5.1-8-10.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 3.6C20 15.9 12 21 12 21z"/></svg><span class="at">AT</span></span><span class="said">AIMEAT</span></a>
 </div>
 <main>
   <h1>{{HEADLINE}}</h1>

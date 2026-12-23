@@ -12,6 +12,7 @@
  *   source was seen in a browser on production: three presses, dialog open, nothing said.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-screen-reader.test.ts
  * @version-history
+ *   2026-12-23 -- The wordmark link has one text for a screen reader, a hidden AIMEAT: the second NVDA run.
  *   2026-12-22 -- The wordmark link is named by an image inside it, on every page that writes one.
  *   2026-12-22 -- Initial.
  */
@@ -117,17 +118,21 @@ describe('the dialog\'s message lines', () => {
 describe('the wordmark link', () => {
   // The link's visible text is AIME♥AT. An aria-label of AIMEAT on the LINK fails WCAG 2.5.3 in axe
   // (label-content-name-mismatch), with or without aria-hidden on the parts: 144 pages of the nightly
-  // sweep of 2026-12-22. The name belongs on an image inside the link.
+  // sweep of 2026-12-22. An image with that name inside the link was read together with the drawn text
+  // in it: "AIMEAT AIME ♥ AT AIMEAT graphic link" (NVDA 2026.2 in Firefox 162, 2026-12-23). So the drawn
+  // parts are hidden from a screen reader, and a hidden AIMEAT beside them is the link's only text.
   it.each([
     'public/spa.html', 'public/privacy.html', 'public/privacy.fi.html', 'public/privacy.es.html', 'public/terms.html', 'public/terms.fi.html', 'public/terms.es.html',
     'public/front-start.html', 'public/front-start.fi.html', 'public/front-start.es.html', 'src/static/sdk-libs/header/index.js',
-  ])('takes its name from one image inside it in %s', (file) => {
+    'public/aimeat-developers.html', 'public/not-found.html',
+  ])('has AIMEAT as its only text for a screen reader in %s', (file) => {
     const source = readFileSync(resolve(__dirname, '../..', file), 'utf8');
-    const links = [...source.matchAll(/<a [^\n]*?class="(?:topnav-brand|logo)"[^\n]*?>\s*(?=AIME<|<span)[\s\S]*?<\/a>/g)].map((m) => m[0]);
+    const links = [...source.matchAll(/<a [^\n]*?class="(?:topnav-brand|logo|nav-brand|mark)"[^\n]*?>\s*(?=AIME<|<span)[\s\S]*?<\/a>/g)].map((m) => m[0]);
     expect(links).toHaveLength(1);
     const [, open, inside] = links[0].match(/^(<a [\s\S]*?>)\s*((?:AIME<|<span)[\s\S]*)$/)!;
     expect(open).not.toContain('aria-label');
-    expect(inside).toMatch(/^<span role="img" aria-label="AIMEAT[^"]*">AIME<span class="heart">/);
+    expect(inside).not.toMatch(/role=|aria-label/);
+    expect(inside).toMatch(/^<span [^>]*aria-hidden="true">AIME<[\s\S]*AT<(?:\/span><){1,2}\/?span[\s\S]*>AIMEAT(?:, [\p{L} ]+)?<\/span>\s*<\/a>$/u);
   });
 });
 

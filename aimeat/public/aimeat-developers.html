@@ -62,7 +62,7 @@
     color: var(--fg);
     text-decoration: none;
   }
-  .nav-brand span { color: var(--coral); }
+  .nav-brand .heart { color: var(--coral); }
   .nav-links { display: flex; gap: 28px; align-items: center; }
   .nav-links a {
     font-size: 14px;
@@ -433,7 +433,7 @@
 
 <nav>
   <div class="container">
-    <a href="https://aimeat.io" class="nav-brand">AIME<span>&#9829;</span>AT</a>
+    <a href="https://aimeat.io" class="nav-brand"><span aria-hidden="true">AIME<span class="heart">&#9829;</span>AT</span><span class="visually-hidden">AIMEAT</span></a>
     <div class="nav-links">
       <a href="#how-it-works">How it works</a>
       <a href="#architecture">Architecture</a>

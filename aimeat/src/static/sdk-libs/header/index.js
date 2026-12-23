@@ -14,6 +14,8 @@
  *   The links themselves are data in ./nav.js.
  * @usage <div id="aimeat-header"></div><script src="/v1/libs/aimeat-header.js"></script>
  * @version-history
+ *   v1.8.2 — 2026-12-23 — The wordmark link's only text for a screen reader is a hidden AIMEAT. NVDA in
+ *     Firefox read the image's name and the drawn AIME♥AT inside it.
  *   v1.8.1 — 2026-12-22 — The name AIMEAT is on an image inside the wordmark link. On the link itself it
  *     did not hold the visible text AIME♥AT, which WCAG 2.5.3 asks (the nightly a11y sweep).
  *   v1.8.0 — 2026-12-22 — The first run with a screen reader: the skip link is on the page before the
@@ -189,7 +191,9 @@ function main() {
     nav.className = 'topnav';
     nav.innerHTML =
       '<div style="display:flex;align-items:center;gap:20px">' +
-        '<a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" data-brand><span role="img" aria-label="AIMEAT">AIME<span class="heart">♥</span><span class="brand-at">AT</span></span></a>' +
+        '<a href="' + nodeHref(brandPath(false)) + '" class="topnav-brand" data-brand><span aria-hidden="true">AIME<span class="heart">♥</span><span class="brand-at">AT</span></span>' +
+          // Hidden here and not by a class: the page may link no sheet that has one.
+          '<span style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">AIMEAT</span></a>' +
         '<span class="brand-morsels" data-morsels style="display:none"></span>' +
       '</div>' +
       '<div class="topnav-right">' +

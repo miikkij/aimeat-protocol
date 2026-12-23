@@ -7,6 +7,7 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.12.5 — 2026-12-23 — The drawn wordmark is hidden from a screen reader, laid out as before.
  *   v1.12.4 — 2026-12-23 — The language buttons are in --text-dim: on a page that links theme.css alone they read 2.5:1.
  *   v1.12.3 — 2026-12-22 — The wordmark's parts sit in one image inside the link, laid out as before.
  *   v1.12.2 — 2026-12-21 — A language button is at least 24px high; the EN, FI and ES buttons touch and were 22px (iPhone by hand).
@@ -86,8 +87,10 @@
   gap: 0;
   text-decoration: none;
 }
-/* The image that names the wordmark link centres its parts as the link itself does. */
-.topnav-brand > [role="img"] { display: flex; align-items: center; }
+/* The drawn wordmark, hidden from a screen reader, centres its parts as the link itself does. The
+   link's words for a screen reader are the .visually-hidden AIMEAT beside it: an image with a name
+   was read together with the text inside it (NVDA in Firefox). */
+.topnav-brand > [aria-hidden] { display: flex; align-items: center; }
 
 .topnav-brand .brand-name { white-space: nowrap; }
 
