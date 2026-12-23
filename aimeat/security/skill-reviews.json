@@ -605,7 +605,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:78be1a734066e42348734007",
+      "digest": "sha256:7f8df2a053afe2e0c8a1eb4a",
       "note": "The skill says which parts of bookkeeping are MCP tools (invoices, reports, receipts) and which are REST only (fiscal years, exports, the accountant grant); a tool for one of those makes it false."
     },
     "node:aimeat-ai-capabilities": {
@@ -1137,9 +1137,9 @@
     },
     "node:aimeat-bookkeeping": {
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
-      "aimeat/src/routes/finance-ledger.ts": "1c751a8ac10718cb",
+      "aimeat/src/routes/finance-ledger.ts": "c9945c2d9ceeed8d",
       "aimeat/src/services/finance/invoice-service.ts": "d0e3cb35e0f96eb3",
-      "aimeat/src/services/finance/fiscal-years.ts": "6ce87814f183c07b",
+      "aimeat/src/services/finance/fiscal-years.ts": "c3d62ab4365a7e40",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
     "node:aimeat-agent-capability": {

@@ -132,7 +132,16 @@ function toFiscalYear(r: Row): FiscalYearRecord {
 function invoiceWhere(query: InvoiceQuery): { sql: string; params: unknown[] } {
   const clauses = ['ownerGhii = ?'];
   const params: unknown[] = [query.ownerGhii];
-  if (query.organismId) { clauses.push('organismId = ?'); params.push(query.organismId); }
+  // Whose invoices: the organism's, those a company sent as itself, or both (InvoiceQuery.seller).
+  const s = query.seller;
+  const text = (v: string | null | undefined): string => (v ?? '').trim().toLowerCase();
+  const sent = `(CASE WHEN coalesce(trim(json_extract(seller, '$.businessId')), '') <> ''
+    THEN ? <> '' AND lower(trim(json_extract(seller, '$.businessId'))) = ?
+    ELSE lower(trim(json_extract(seller, '$.name'))) = ? END)`;
+  const sentParams = s ? [text(s.businessId), text(s.businessId), text(s.name)] : [];
+  if (query.organismId && s) { clauses.push(`(organismId = ? OR (organismId IS NULL AND ${sent}))`); params.push(query.organismId, ...sentParams); }
+  else if (query.organismId) { clauses.push('organismId = ?'); params.push(query.organismId); }
+  else if (s) { clauses.push(sent); params.push(...sentParams); }
   if (query.status) {
     const statuses = Array.isArray(query.status) ? query.status : [query.status];
     if (statuses.length === 0) clauses.push('1 = 0');
@@ -140,8 +149,6 @@ function invoiceWhere(query: InvoiceQuery): { sql: string; params: unknown[] } {
   }
   if (query.type) { clauses.push('type = ?'); params.push(query.type); }
   if (query.buyerContactId) { clauses.push(`json_extract(buyer, '$.contactId') = ?`); params.push(query.buyerContactId); }
-  if (query.sellerBusinessId) { clauses.push(`lower(trim(json_extract(seller, '$.businessId'))) = ?`); params.push(query.sellerBusinessId.trim().toLowerCase()); }
-  if (query.sellerName) { clauses.push(`lower(trim(json_extract(seller, '$.name'))) = ?`); params.push(query.sellerName.trim().toLowerCase()); }
   if (query.from) { clauses.push('invoiceDate >= ?'); params.push(query.from); }
   if (query.to) { clauses.push('invoiceDate <= ?'); params.push(query.to); }
   return { sql: clauses.join(' AND '), params };
@@ -360,14 +367,16 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
   },
 
   // ── Fiscal years ──────────────────────────────────────────────────────────
-  async createFiscalYear(this: SqliteStorage, row: FiscalYearRecord): Promise<void> {
-    this.db.prepare(`
+  async createFiscalYear(this: SqliteStorage, row: FiscalYearRecord): Promise<boolean> {
+    const r = this.db.prepare(`
       INSERT INTO finance_fiscal_years (id, ownerGhii, organismId, companyId, label, startDate, endDate, locked, lockedAt, createdAt, updatedAt)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO NOTHING
     `).run(
       row.id, row.ownerGhii, row.organismId, row.companyId ?? null, row.label, row.startDate, row.endDate,
       row.locked ? 1 : 0, row.lockedAt, row.createdAt, row.updatedAt,
     );
+    return r.changes === 1;
   },
 
   async getFiscalYear(this: SqliteStorage, id: string): Promise<FiscalYearRecord | undefined> {

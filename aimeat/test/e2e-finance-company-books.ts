@@ -174,6 +174,7 @@ await test('9. a company that gets an organism keeps the books it had', async ()
   const put = await rest(`/v1/companies/${garage}`, alice.token, { organism_id: orgId }, 'PUT');
   assert(put.status === 200 && put.body.data.company.organismId === orgId, `organism on the company: ${put.status} ${JSON.stringify(put.body).slice(0, 200)}`);
   assert((await journal(garage)).length === before + 1, `the garage's journal lost or missed entries: ${names(await journal(garage))}`);
+  assert((await csv('invoices.csv', garage)).includes('Asiakas Oy'), 'the garage\'s export lost the invoice it sent before it had an organism');
   const next = await callTool(ai, 'aimeat_finance_voucher', receipt('Renkaat', 1255, garage));
   assert(next.data.voucher.voucherNumber === before + 1, `the numbering goes on: ${next.data.voucher.voucherNumber}, wanted ${before + 1}`);
   // Naming the organism names the same books as naming its one company.

@@ -38,7 +38,8 @@
  *        const rows = await storage.listVouchers({ ownerGhii: owner, books, ... });
  * @version-history
  *   v1.2.0 — 2026-12-23 — Books: every company keeps its own, with or without an organism
- *     (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
+ *     (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili). A company that gets an organism keeps its
+ *     earlier invoices in its invoice reads, and the books of a deleted company can still be read.
  *   v1.1.0 — 2026-12-06 — resolveInvoiceCompanyScope: an invoice read of a company with no organism
  *     gives the invoices that company sent as itself, not none (the Companies page counted 0).
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-072).
@@ -86,15 +87,19 @@ export async function booksOfInvoice(storage: Storage, ownerGhii: string, invoic
 
 /**
  * The books a read is about: `?company=<id>` is that company's, `?company=own` the person's own, and
- * absent is every book (undefined). Refuses as resolveCompanyScope does.
+ * absent is every book (undefined). Refuses as resolveCompanyScope does, except that the books of a company
+ * the person has deleted stay readable: the law keeps its vouchers, so its reports must still come out.
  */
 export async function resolveBooks(storage: Storage, ownerGhii: string, companyId: unknown): Promise<Books | undefined> {
   const raw = typeof companyId === 'string' ? companyId.trim() : '';
   if (!raw) return undefined;
   if (raw === OWN_BOOKS) return { companyId: null, organismId: null };
   const company = await storage.getCompany(raw);
-  if (!company || company.ownerGhii !== ownerGhii) throw new FinanceError('COMPANY_NOT_FOUND', 404, 'No such company');
-  return booksOfCompany(company);
+  if (company?.ownerGhii === ownerGhii) return booksOfCompany(company);
+  // Only this owner's own vouchers are asked, so another owner's company answers as an unknown id does.
+  const [kept] = company ? [] : await storage.listVouchers({ ownerGhii, books: { companyId: raw, organismId: null }, limit: 1 });
+  if (!kept) throw new FinanceError('COMPANY_NOT_FOUND', 404, 'No such company');
+  return { companyId: raw, organismId: kept.organismId };
 }
 
 /**
@@ -128,16 +133,14 @@ export async function resolveCompanyScope(
   return company.organismId ?? 'no-books';
 }
 
-/** How an invoice read narrows to one company: its organism's books, or the invoices it sent as itself. */
-export type InvoiceCompanyScope = { organismId?: string; sellerBusinessId?: string; sellerName?: string };
+/** How an invoice read narrows to one company: the invoices it sent as itself, and its organism's. */
+export type InvoiceCompanyScope = { organismId?: string; seller?: { businessId?: string | null; name: string } };
 
 /**
- * The invoices a `?company=` read is about. A company with an organism: that organism's invoices,
- * as resolveCompanyScope says. A company with no organism has no books of its own, and yet it sends
- * invoices as itself (the seller block is the company), so its invoices are the ones whose seller is
- * this company: matched by business id, or by name when the company has no business id. The same
- * match decides which company's e-invoice account an invoice goes out from (finvoice-operator.ts
- * sellerCompanyOf). Same refusals as resolveCompanyScope.
+ * The invoices a `?company=` read is about: the ones whose seller block is this company, matched as
+ * finvoice-operator.ts sellerCompanyOf matches it, which also decides whose books the payment goes into.
+ * A company with an organism has that organism's invoices too, and keeps those it sent before it got the
+ * organism. Same refusals as resolveCompanyScope.
  */
 export async function resolveInvoiceCompanyScope(storage: Storage, ownerGhii: string, companyId: unknown): Promise<InvoiceCompanyScope> {
   const raw = typeof companyId === 'string' ? companyId.trim() : '';
@@ -146,6 +149,5 @@ export async function resolveInvoiceCompanyScope(storage: Storage, ownerGhii: st
   if (!company || company.ownerGhii !== ownerGhii) {
     throw new FinanceError('COMPANY_NOT_FOUND', 404, 'No such company');
   }
-  if (company.organismId) return { organismId: company.organismId };
-  return company.businessId?.trim() ? { sellerBusinessId: company.businessId } : { sellerName: company.name };
+  return { ...(company.organismId ? { organismId: company.organismId } : {}), seller: { businessId: company.businessId, name: company.name } };
 }

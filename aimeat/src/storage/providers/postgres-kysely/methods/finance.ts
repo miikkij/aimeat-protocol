@@ -79,6 +79,18 @@ function toInvoice(r: Selectable<InvoiceRow>): InvoiceRecord {
   };
 }
 
+/** Whose invoices the query is about: the organism's, those a company sent as itself, or both (InvoiceQuery.seller). */
+function invoiceBusiness(query: InvoiceQuery): RawBuilder<boolean> | undefined {
+  const text = (v: string | null | undefined): string => (v ?? '').trim().toLowerCase();
+  const s = query.seller;
+  const sent = s && sql<boolean>`(CASE WHEN coalesce(trim("seller"->>'businessId'), '') <> ''
+    THEN ${text(s.businessId)}::text <> '' AND lower(trim("seller"->>'businessId')) = ${text(s.businessId)}::text
+    ELSE lower(trim("seller"->>'name')) = ${text(s.name)}::text END)`;
+  if (!query.organismId) return sent || undefined;
+  if (!sent) return sql<boolean>`"organismId" = ${query.organismId}`;
+  return sql<boolean>`("organismId" = ${query.organismId} OR ("organismId" IS NULL AND ${sent}))`;
+}
+
 function toVoucher(r: Selectable<VoucherRow>): VoucherRecord {
   return {
     id: r.id,
@@ -191,15 +203,14 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
 
   async listInvoices(this: PostgresKyselyStorage, query: InvoiceQuery): Promise<InvoiceRecord[]> {
     let q = this.db.selectFrom('FinanceInvoice').selectAll().where('ownerGhii', '=', query.ownerGhii);
-    if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    const whose = invoiceBusiness(query);
+    if (whose) q = q.where(whose);
     if (query.status) {
       const statuses = Array.isArray(query.status) ? query.status : [query.status];
       q = statuses.length > 0 ? q.where('status', 'in', statuses) : q.where(sql<boolean>`1 = 0`);
     }
     if (query.type) q = q.where('type', '=', query.type);
     if (query.buyerContactId) q = q.where(sql<boolean>`"buyer"->>'contactId' = ${query.buyerContactId}`);
-    if (query.sellerBusinessId) q = q.where(sql<boolean>`lower(trim("seller"->>'businessId')) = ${query.sellerBusinessId.trim().toLowerCase()}`);
-    if (query.sellerName) q = q.where(sql<boolean>`lower(trim("seller"->>'name')) = ${query.sellerName.trim().toLowerCase()}`);
     if (query.from) q = q.where('invoiceDate', '>=', query.from);
     if (query.to) q = q.where('invoiceDate', '<=', query.to);
     q = q.orderBy('createdAt', 'desc');
@@ -213,15 +224,14 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     let q = this.db.selectFrom('FinanceInvoice')
       .select(sql<number>`count(*)`.as('n'))
       .where('ownerGhii', '=', query.ownerGhii);
-    if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    const whose = invoiceBusiness(query);
+    if (whose) q = q.where(whose);
     if (query.status) {
       const statuses = Array.isArray(query.status) ? query.status : [query.status];
       q = statuses.length > 0 ? q.where('status', 'in', statuses) : q.where(sql<boolean>`1 = 0`);
     }
     if (query.type) q = q.where('type', '=', query.type);
     if (query.buyerContactId) q = q.where(sql<boolean>`"buyer"->>'contactId' = ${query.buyerContactId}`);
-    if (query.sellerBusinessId) q = q.where(sql<boolean>`lower(trim("seller"->>'businessId')) = ${query.sellerBusinessId.trim().toLowerCase()}`);
-    if (query.sellerName) q = q.where(sql<boolean>`lower(trim("seller"->>'name')) = ${query.sellerName.trim().toLowerCase()}`);
     if (query.from) q = q.where('invoiceDate', '>=', query.from);
     if (query.to) q = q.where('invoiceDate', '<=', query.to);
     const r = await q.executeTakeFirst();
@@ -437,8 +447,8 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
   },
 
   // ── Fiscal years ──────────────────────────────────────────────────────────
-  async createFiscalYear(this: PostgresKyselyStorage, row: FiscalYearRecord): Promise<void> {
-    await this.db.insertInto('FinanceFiscalYear').values({
+  async createFiscalYear(this: PostgresKyselyStorage, row: FiscalYearRecord): Promise<boolean> {
+    const r = await this.db.insertInto('FinanceFiscalYear').values({
       id: row.id,
       ownerGhii: row.ownerGhii,
       organismId: row.organismId,
@@ -450,7 +460,8 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
       lockedAt: row.lockedAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-    }).execute();
+    }).onConflict((oc) => oc.column('id').doNothing()).executeTakeFirst();
+    return Number(r.numInsertedOrUpdatedRows ?? 0) === 1;
   },
 
   async getFiscalYear(this: PostgresKyselyStorage, id: string): Promise<FiscalYearRecord | undefined> {

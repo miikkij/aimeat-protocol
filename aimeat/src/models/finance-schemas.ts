@@ -31,6 +31,7 @@
  * @version-history
  *   2026-12-23 — Books, and companyId on a voucher and a fiscal year: every company of an account
  *     keeps its own books, with or without an organism (migration 0176, wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
+ *   2026-12-23 — InvoiceQuery.seller replaces sellerBusinessId and sellerName.
  *   2026-12-06 — InvoiceQuery.sellerBusinessId and sellerName: the invoices a company with no organism
  *     sent as itself.
  *   2026-12-05 — InvoiceParty.peppolId: the party's Peppol participant id (NextGen 2026-12 #5).
@@ -294,10 +295,12 @@ export interface InvoiceQuery {
   status?: InvoiceStatus | InvoiceStatus[];
   type?: InvoiceType;
   buyerContactId?: string;
-  /** The seller's business id, compared without case and surrounding spaces. */
-  sellerBusinessId?: string;
-  /** The seller's name, compared without case and surrounding spaces. */
-  sellerName?: string;
+  /**
+   * The company the invoice was made as: its business id, or its name on an invoice whose seller has no
+   * business id. Compared without case and surrounding spaces, as sellerCompanyOf (finvoice-operator.ts) does.
+   * Beside `organismId` it adds to it: the organism's invoices, and this seller's invoices of no organism.
+   */
+  seller?: { businessId?: string | null; name: string };
   /** invoiceDate >= from (ISO date). */
   from?: string;
   /** invoiceDate <= to (ISO date). */

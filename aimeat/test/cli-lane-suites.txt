@@ -122,6 +122,7 @@ e2e-federation-network-hubs
 e2e-file-store
 e2e-file-store-direct
 e2e-file-store-named
+e2e-finance-company-books
 e2e-finance-mcp
 e2e-finance-net-income
 e2e-finance-send-approval

@@ -235,7 +235,7 @@ A file that arrives later goes on the voucher with \`attach\` (\`id\`, \`files\`
   without VAT (the VAT is in the VAT report). The person sees it on the
   profile's P&L tab (\`/v1/profile?tab=pnl\`).
 - Both take \`company_id\` for one company's books, and \`company_id: "own"\` for the entries of no
-  company. The person sees the same on the Profit & loss page (\`/v1/profile?tab=pnl\`), where they
+  company. The law keeps the books of a company the person deleted: its id still reads them. The person sees the same on the Profit & loss page (\`/v1/profile?tab=pnl\`), where they
   choose the company and open an entry to see the picture of its receipt. Amounts are euro cents: say them in euros.
 - Exports (REST only): \`GET /v1/finance/export/vouchers.csv\`, \`/export/invoices.csv\` and \`/export/finvoice.zip\`.
 - **An accountant reads the books with their own account** on the same node:

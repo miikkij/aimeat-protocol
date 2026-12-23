@@ -26,7 +26,6 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import { Router, type Request, type Response } from 'express';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../models/input-limits.js';
 import type { AimeatConfig } from '../config-types.js';
@@ -47,6 +46,7 @@ import { buildFinvoiceXml } from '../services/finance/finvoice.js';
 import {
   resolveFinanceOwner, grantAccountant, revokeAccountant, listAccountants, listClients,
 } from '../services/finance/accountant-access.js';
+import { fiscalYearId } from '../services/finance/fiscal-years.js';
 import { booksOfCompany, booksOfOrganism, inBooks, resolveBooks, resolveInvoiceCompanyScope } from '../services/finance/company-scope.js';
 import { requireOwnCompany } from '../services/company/company-service.js';
 import { resolveIdentity } from '../utils/gaii.js';
@@ -190,17 +190,18 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
           : { companyId: null, organismId: null };
       const overlap = existing.find((y) => inBooks(y, books)
         && y.startDate <= b.end_date && b.start_date <= y.endDate);
-      if (overlap) {
-        res.status(409).json(error(config.nodeId, 'FISCAL_YEAR_OVERLAP', `These dates overlap ${overlap.label}, which already runs from ${overlap.startDate} to ${overlap.endDate}. Choose dates outside it.`));
-        return;
-      }
+      const refuseOverlap = (label: string, start: string, end: string): void => {
+        res.status(409).json(error(config.nodeId, 'FISCAL_YEAR_OVERLAP', `These dates overlap ${label}, which already runs from ${start} to ${end}. Choose dates outside it.`));
+      };
+      if (overlap) { refuseOverlap(overlap.label, overlap.startDate, overlap.endDate); return; }
       const now = new Date().toISOString();
       const record = {
-        id: randomUUID(), ownerGhii: owner, ...books,
+        id: fiscalYearId(owner, books, b.start_date, b.end_date), ownerGhii: owner, ...books,
         label: b.label, startDate: b.start_date, endDate: b.end_date,
         locked: false, lockedAt: null, createdAt: now, updatedAt: now,
       };
-      await storage.createFiscalYear(record);
+      // A booking or a second request made the same year after the read above.
+      if (!await storage.createFiscalYear(record)) { refuseOverlap(record.label, record.startDate, record.endDate); return; }
       emitChange('finance', owner);
       res.status(201).json(success(config.nodeId, { fiscal_year: record }));
     } catch (e) {

@@ -109,7 +109,8 @@ export interface FinanceRepository {
   listVatCodes(): Promise<VatCodeRecord[]>;
 
   // ── Fiscal years ──────────────────────────────────────────────────────────
-  createFiscalYear(row: FiscalYearRecord): Promise<void>;
+  /** False when a year with this id is already there; nothing is written then. */
+  createFiscalYear(row: FiscalYearRecord): Promise<boolean>;
   getFiscalYear(id: string): Promise<FiscalYearRecord | undefined>;
   listFiscalYears(ownerGhii: string): Promise<FiscalYearRecord[]>;
   setFiscalYearLocked(id: string, locked: boolean, lockedAt: string | null): Promise<void>;

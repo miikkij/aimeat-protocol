@@ -14,14 +14,16 @@
  *   ONLY EUR COUNTS: the article also limits the equivalent in another currency, and this node keeps no
  *   exchange rate, so a cash voucher in another currency is not summed (the reason sentence says so).
  *
- *   WHAT IS LINKED. Vouchers of the same business (the organism when the voucher has one, otherwise the
- *   account), the same direction and the same counterparty (compared without case or outer spaces),
+ *   WHAT IS LINKED. Vouchers of the same business (the organism when the voucher or its company has one,
+ *   otherwise the company, otherwise the account), the same direction and the same counterparty (compared without case or outer spaces),
  *   whose dates lie within 30 days of the first one. The 30 days are this node's reading of "appear to be
  *   linked", not a number the regulation gives. A voucher with no counterparty links to nothing and is
  *   reported only when it is over the limit alone.
  * @structure CASH_LIMIT_MINOR · CASH_LINK_DAYS · CashOverLimitItem · cashOverLimit
  * @usage const items = cashOverLimit(await storage.listVouchersByPaymentMethod('cash', { since, limit: 5000 }));
  * @version-history
+ *   2026-12-23 — A company with no organism is a business of its own; one with an organism links through it,
+ *     so two owners who book to one organism still link.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import type { VoucherRecord } from '../../models/finance-schemas.js';
@@ -62,9 +64,14 @@ export function cashOverLimit(vouchers: VoucherRecord[]): CashOverLimitItem[] {
   const counted = vouchers.filter(v => v.paymentMethod === 'cash' && v.currency.toUpperCase() === 'EUR'
     && (v.direction === 'income' || v.direction === 'expense') && !v.reversesVoucherId && !reversed.has(v.id));
 
+  // A company may have got its organism after some of its vouchers were booked: those link through it too.
+  const organismOf = new Map<string, string>();
+  for (const v of vouchers) if (v.companyId && v.organismId) organismOf.set(v.companyId, v.organismId);
+
   const groups = new Map<string, VoucherRecord[]>();
   for (const v of counted) {
-    const who = v.companyId ? `c:${v.companyId}` : v.organismId ? `o:${v.organismId}` : `a:${v.ownerGhii}`;
+    const organism = v.organismId ?? (v.companyId ? organismOf.get(v.companyId) : undefined);
+    const who = organism ? `o:${organism}` : v.companyId ? `c:${v.companyId}` : `a:${v.ownerGhii}`;
     const party = (v.counterparty ?? '').trim().toLowerCase();
     // No counterparty: every voucher is its own group, so nothing links through a blank name.
     const key = `${who}|${v.direction}|${party ? `p:${party}` : `v:${v.id}`}`;
@@ -83,8 +90,9 @@ export function cashOverLimit(vouchers: VoucherRecord[]): CashOverLimitItem[] {
       if (total <= CASH_LIMIT_MINOR) { i += 1; continue; }
       const run = g.slice(i, j);
       const first = run[0]!;
+      const organism = run.find(v => v.organismId)?.organismId;
       out.push({
-        ...(first.organismId ? { organism_id: first.organismId } : { owner: localAccountName(first.ownerGhii) }),
+        ...(organism ? { organism_id: organism } : { owner: localAccountName(first.ownerGhii) }),
         direction: first.direction as 'income' | 'expense',
         counterparty: first.counterparty?.trim() || null,
         total, currency: 'EUR', count: run.length,

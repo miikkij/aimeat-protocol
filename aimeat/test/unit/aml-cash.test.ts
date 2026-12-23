@@ -91,4 +91,20 @@ describe('cashOverLimit', () => {
         expect(org[0]).toMatchObject({ organism_id: 'org-1', count: 2 });
         expect(org[0]!.owner).toBeUndefined();
     });
+
+    it('links two owners of one organism when one of them books as a company, also from before it had the organism', () => {
+        const bob = { ownerGhii: 'bob@node-test', organismId: 'org-1', amountMinor: 600_000 };
+        const asCompany = cashOverLimit([v({ amountMinor: 600_000, organismId: 'org-1', companyId: 'co-1' }), v(bob)]);
+        expect(asCompany).toHaveLength(1);
+        expect(asCompany[0]).toMatchObject({ organism_id: 'org-1', count: 2, total: 1_200_000 });
+        // The first was booked before the company got its organism; the last voucher tells which one it is.
+        const earlier = cashOverLimit([v({ amountMinor: 600_000, companyId: 'co-1' }), v({ amountMinor: 1, organismId: 'org-1', companyId: 'co-1' }), v(bob)]);
+        expect(earlier).toHaveLength(1);
+        expect(earlier[0]).toMatchObject({ organism_id: 'org-1', count: 3 });
+    });
+
+    it('does not link two companies of one owner that have no organism', () => {
+        expect(cashOverLimit([v({ amountMinor: 600_000, companyId: 'co-1' }), v({ amountMinor: 600_000, companyId: 'co-2' })])).toEqual([]);
+        expect(cashOverLimit([v({ amountMinor: 600_000, companyId: 'co-1' }), v({ amountMinor: 600_000, companyId: 'co-1' })])).toHaveLength(1);
+    });
 });
