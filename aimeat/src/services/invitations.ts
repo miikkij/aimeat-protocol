@@ -20,6 +20,7 @@
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-23 — The sender's notice of a named accept is invitation/sender-notice.ts's.
  *   2026-12-22 — Security review portion 37. The named accept and the direct add seat the person through
  *     invitation/join.ts, which refuses a blocked person and an invitation whose sender may no longer
  *     invite (F-7e7ef5d457); an accept, a withdrawal, a decline and an edit of one named invitation run
@@ -121,7 +122,8 @@ import { takeInviteNameOnNode } from './account/limits.js';
 import { blockedSenderAccount } from './contact/same-account.js';
 import { findWorkspaceEntry } from './invitation/grants.js';
 import { joinByInvitation } from './invitation/join.js';
-import { renewedBy } from './invitation/standing.js';
+import { renewedBy, sentByName } from './invitation/standing.js';
+import { tellInvitationSender } from './invitation/sender-notice.js';
 import { withdrawInvitation } from './invitation/use.js';
 
 export { applyInvitationWorkspaceGrants, findWorkspaceEntry } from './invitation/grants.js';
@@ -579,15 +581,12 @@ export async function acceptNameInvitation(
   });
   if (!joined.ok) throw new InvitationError(joined.status, joined.code, joined.message);
   const { membership } = joined;
-  if (membership.invitedBy) {
-    await notify(storage, personGhii(membership.invitedBy, config.nodeId), {
-      type: 'organism_invitation_accepted',
-      title: `${invitee} accepted your invitation to "${organism.name}"`,
-      link: organismLink(organism.id),
-      i18n: { key: 'organism_invitation_accepted', vars: { who: invitee }, orgVars: { org: organism.id } },
-    });
-    emitChange('notifications');
-  }
+  await tellInvitationSender(storage, config.nodeId, sentByName(membership), {
+    type: 'organism_invitation_accepted',
+    title: `${invitee} accepted your invitation to "${organism.name}"`,
+    link: organismLink(organism.id),
+    i18n: { key: 'organism_invitation_accepted', vars: { who: invitee }, orgVars: { org: organism.id } },
+  });
   emitChange('organisms');
   return { role: membership.role, workspaces: joined.workspaces };
 }

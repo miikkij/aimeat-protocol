@@ -32,6 +32,8 @@
  *   const r = await requestAccess({ storage, config }, req.auth, { access, ownerName, via }, message);
  *   const d = await reviewJoinRequest({ storage, config }, organism, requestId, 'approved', { owner, principal });
  * @version-history
+ *   2026-12-23 — The answer to a requester whose account is gone by then is not written: it waited for
+ *     whoever registered the name next (security review portion 37).
  *   2026-12-22 — An approval seats the person with services/organism/seat-member.ts: a named invitation
  *     that waited gives its role, its workspaces and its lead mark (security review portion 37, C3).
  *   2026-12-14 — An approval puts the requester's name onto the member list as the list is when the
@@ -334,12 +336,14 @@ export async function reviewJoinRequest(
     title: approved ? `You can now open "${via.label}"` : `Your request for access to "${via.label}" was declined`,
     body: approved ? '' : `You can ask again after ${askAgain}.`,
     link: approved ? viaOpenPath(via) : '',
+    existingAccountOnly: true,
     i18n: { key: approved ? 'access_request_approved' : 'access_request_declined', vars: { label: via.label, date: askAgain } },
   } : {
     type: approved ? 'organism_join_approved' : 'organism_join_rejected',
     title: approved ? `You were approved to join "${organism.name}"` : `Your request to join "${organism.name}" was declined`,
     // Approved: the place the person now belongs to. Declined: the list, which is all they can open.
     link: approved ? organismLink(organism.id) : '/v1/profile#organisms',
+    existingAccountOnly: true,
   });
   await closeNotices(deps, organism, request, approved ? 'allowed' : 'declined', reviewer.principal, now);
   emitChange('notifications');

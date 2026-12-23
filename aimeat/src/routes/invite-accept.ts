@@ -27,6 +27,7 @@
  * @version-history
  *   2026-12-23 — An account made for an outsider gets its last day at once, also when the join is then refused; a
  *     lead's invitation makes an owner only while its sender is one (security review portion 37, change-prover).
+ *     The sender's notice is services/invitation/sender-notice.ts's: only the person who sent it gets it.
  *   2026-12-22 — Security review portion 37. A blocked person's invitation answers 403 BANNED before anything is
  *     made and opens when the block is lifted (F-eb0ff0ad33). An invitation opens while its sender may still send
  *     it (INVITE_NOT_VALID, INVITE_WAITS; F-c09f9d3c51, coherence C1), an app invitation's sender too, and the GET is never kept by a browser. One accept takes the invitation before an
@@ -108,7 +109,6 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { usageLimitOptions } from '../config/usage-limits.js';
 import { validateOwnerName } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
-import { notify } from '../services/notify.js';
 import { organismLink } from '../services/notifications/links.js';
 import { hashPassword } from '../services/password.js';
 import { validatePasswordStrength } from '../utils/password-validation.js';
@@ -117,6 +117,7 @@ import { newPasswordRefusal } from '../services/sign-in-policy.js';
 import { establishOwnerSession } from '../services/owner/session.js';
 import { hashInviteToken, resolveInvitationReturnTarget } from '../services/invitations.js';
 import { inviterStanding, sentByEmail, standingRefusal } from '../services/invitation/standing.js';
+import { tellInvitationSender } from '../services/invitation/sender-notice.js';
 import { InvitationUse, isAbandonedClaim, isLiveClaim } from '../services/invitation/use.js';
 import { blockedSentence, fullSentence, joinByInvitation } from '../services/invitation/join.js';
 import { memberLimitReached } from '../services/organism/member-limit.js';
@@ -673,13 +674,12 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
 
     // Consume the invite (single-use) + tell the inviter.
     await use.finish(ownerName);
-    await notify(storage, `${inv.invitedBy}@${config.nodeId}`, {
+    await tellInvitationSender(storage, config.nodeId, sentByEmail(inv), {
       type: 'organism_invitation_accepted',
       title: `${ownerName} accepted your invitation to "${organism.name}"`,
       link: organismLink(organismId),
       i18n: { key: 'organism_invitation_accepted', vars: { who: ownerName }, orgVars: { org: organism.id } },
     });
-    emitChange('notifications');
     emitChange('organisms');
 
     // An account made here is signed straight in, so the SPA lands authenticated.
