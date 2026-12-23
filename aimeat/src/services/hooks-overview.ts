@@ -35,6 +35,8 @@
  * @usage
  *   const overview = await buildHooksOverview(config, storage);
  * @version-history
+ *   v1.8.1 — 2026-12-23 — A binding is stored before the running node takes it, and a change that stops after
+ *     the actions still writes its line (change-prover, security review portion 45).
  *   v1.8.0 — 2026-12-23 — setHookBinding takes the principal that asked and writes the operator's usage
  *     line for each change (security review portion 45, F-337154b7e4).
  *   v1.7.0 — 2026-11-19 — Each gate's row says whether a bound action is missing (`missing`) and what
@@ -279,8 +281,8 @@ export async function setHookActions(
   const typed = (actions as string[]).map((a) => a.trim());
 
   if (typed.length === 0) {
-    config.extensionHooks[name] = [];
     await storage.deleteConfigValue(`hooks.${name}`);
+    config.extensionHooks[name] = [];
     return {
       ok: true, hook: name, actions: [], cleared: true, unknown: [],
       note: 'Nothing is bound to this event any more. It no longer calls out.',
@@ -318,8 +320,8 @@ export async function setHookActions(
   // Every reference names one published action now, and is stored as that action's id#provider.
   const list = typed.map((ref) => qualifiedRef(byRef.get(ref)!));
 
-  config.extensionHooks[name] = list;
   await storage.setConfigValue(`hooks.${name}`, JSON.stringify(list));
+  config.extensionHooks[name] = list;
 
   const note = hookKind(name) === 'gate'
     ? `Bound. This event now waits for ${list.length === 1 ? 'this address' : 'these addresses'} before it lets anything through, and refuses when one does not answer within ${HOOK_TIMEOUT_MS / 1000} seconds.`
@@ -336,27 +338,28 @@ export type SetHookBindingOutcome =
  * The write behind PUT /v1/admin/hooks/:hookName and aimeat_admin_hook_set: the actions, the
  * setting for a missing action (`when_missing`), or both. Both are checked before either is written,
  * so a refused list leaves the setting as it was. Without `when_missing` this is setHookActions.
- * `actor` is the exact principal that asked; a change writes one line in the operator's usage history.
+ * `actor` is the exact principal that asked; a change writes one line in the operator's usage history,
+ * also when the actions were bound and the setting could not be saved after them.
  */
 export async function setHookBinding(
   config: AimeatConfig, storage: Storage, actor: string, hookName: string, input: { actions?: unknown; when_missing?: unknown },
 ): Promise<SetHookBindingOutcome> {
-  const out = await writeHookBinding(config, storage, hookName, input);
-  if (out.ok) {
-    recordOperatorNodeAct({
-      ...operatorActor(actor), area: 'hook', action: 'set',
-      meta: {
-        hook: out.hook,
-        ...(out.actions !== undefined ? { actions: out.actions.join(', ') } : {}),
-        ...(out.when_missing !== undefined ? { when_missing: out.when_missing } : {}),
-      },
-    });
+  // What was written so far, so the line is there when a later write throws.
+  const done: { hook?: string; actions?: string; when_missing?: string } = {};
+  try {
+    const out = await writeHookBinding(config, storage, hookName, input, (actions) => { done.hook = hookName; done.actions = actions.join(', '); });
+    if (out.ok) {
+      done.hook = out.hook;
+      if (out.when_missing !== undefined) done.when_missing = out.when_missing;
+    }
+    return out;
+  } finally {
+    if (done.hook !== undefined) recordOperatorNodeAct({ ...operatorActor(actor), area: 'hook', action: 'set', meta: { ...done } });
   }
-  return out;
 }
 
 async function writeHookBinding(
-  config: AimeatConfig, storage: Storage, hookName: string, input: { actions?: unknown; when_missing?: unknown },
+  config: AimeatConfig, storage: Storage, hookName: string, input: { actions?: unknown; when_missing?: unknown }, onBound: (actions: string[]) => void,
 ): Promise<SetHookBindingOutcome> {
   const wants = input.when_missing !== undefined;
   if (wants) {
@@ -367,6 +370,7 @@ async function writeHookBinding(
   if (input.actions !== undefined || !wants) {
     bound = await setHookActions(config, storage, hookName, input.actions);
     if (!bound.ok) return bound;
+    onBound(bound.actions);
   }
   if (!wants) return bound!;
   const set = await setHookWhenMissing(config, storage, hookName, input.when_missing);

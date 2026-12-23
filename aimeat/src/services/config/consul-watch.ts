@@ -12,6 +12,8 @@
  * @structure savedPathsInUse(config, storage) · applyWatchedConsulValues(deps, values)
  * @usage consulService.startWatching((values) => applyWatchedConsulValues({ config, storage, provenance }, values), atStart);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A setting saved while the watch reads the saved rows keeps its value too
+ *     (change-prover, security review portion 45).
  *   v1.0.0 — 2026-12-23 — Initial: the watch wrote Consul's value over a saved one (security review
  *     portion 45, F-eb7cb6faf8).
  */
@@ -48,7 +50,13 @@ export async function applyWatchedConsulValues(
 ): Promise<string[]> {
     const { config, storage, provenance } = deps;
     // Read before anything is applied: when the read fails nothing changes, and the watch tries again.
+    const before = provenance.getAll();
     const saved = await savedPathsInUse(config, storage);
+    // A save that finished during that read is not in the rows, and its source is the database now.
+    // Nothing below waits, so no save comes between this and the values being applied.
+    for (const path of Object.keys(values)) {
+        if (provenance.getSource(path) === 'database' && before[path] !== 'database') saved.add(path);
+    }
     const kept = Object.keys(values).filter(path => saved.has(path));
     const { applied, skipped, sealed, atRestart, changes } = applyConsulValues(
         config, Object.fromEntries(Object.entries(values).filter(([path]) => !saved.has(path))), { running: true });
