@@ -5,6 +5,8 @@
  * @description The unit test runner's configuration: one project for the unit, integration and
  *   in-source tests, run in parallel, with the browser modules' absolute paths mapped to public/.
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A test, a hook and a wait get minutes, not seconds: load on the machine turned
+ *     finished work red (test/vitest-time-floor.ts, test/vitest-waits.ts; Jouni, 2026-12-23).
  *   v1.3.0 — 2026-12-23 — No git monitor process for a repository a test makes (GIT_FSMONITOR_OFF).
  *   v1.2.0 — 2026-12-20 — maxWorkers 12 at most (AIMEAT_VITEST_WORKERS), and a run of many files takes
  *     the machine lock `vitest` (test/vitest-machine-lock.ts): several sessions froze the machine.
@@ -15,6 +17,7 @@ import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { TEST_LIMIT_MS, timeFloor } from './test/vitest-time-floor.js';
 
 // Frontend modules import each other by ABSOLUTE path ('/views/…', '/js/…', '/components/…',
 // '/lib/…') because the browser resolves them against the site root. Node resolves them against the
@@ -79,6 +82,7 @@ export default defineConfig({
                 // Projects do not inherit the root-level vite options, so the public-dir opt-out
                 // and the absolute-path aliases are repeated here.
                 publicDir: false,
+                plugins: [timeFloor()],
                 resolve: {
                     alias: {
                         '/views': `${publicDir}/views`,
@@ -99,12 +103,12 @@ export default defineConfig({
                     // A run of many files takes the machine lock `vitest`, so two sessions' large runs
                     // take turns; a run naming a few files does not (test/vitest-machine-lock.ts).
                     globalSetup: ['./test/vitest-machine-lock.ts'],
-                    // vitest's default is 5 s. `pnpm gate` runs the unit files in parallel on a machine
-                    // where other sessions run their own suites, and tests that take a second alone
-                    // crossed 5 s there, a different set each run (2026-11-12: four files, every one
-                    // green alone). 20 s keeps a hung test a failure and takes load out of the answer.
-                    // A test whose fixture size is the point still sets its own number at the it().
-                    testTimeout: 20_000,
+                    // Only a test that hangs reaches the limit. vitest's default is 5 s, and 20 s stood here
+                    // until 2026-12-23: beside other sessions' runs a test that takes a second alone took
+                    // longer than that. A shorter number at a test or a hook is raised to this one.
+                    testTimeout: TEST_LIMIT_MS,
+                    hookTimeout: TEST_LIMIT_MS,
+                    setupFiles: ['./test/vitest-waits.ts'],
                     include: ['test/unit/**/*.test.ts', 'test/integration/**/*.test.ts', 'src/**/__tests__/**/*.test.ts'],
                     // The connector's record of trusted commands lives in the user's home
                     // (cli/connect/command-trust.ts); a unit run keeps its own, in the temp folder.
