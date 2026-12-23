@@ -9,6 +9,8 @@
  *   conflict (composite unique key), mirroring Prisma's `{ increment }` semantics. Both `ts` and
  *   `date` are plain string columns and pass through untouched.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The owner-scoped daily read gives a reported node-key call as `node`
+ *     (reported-node-scope.ts; security review portion 49, F-a279cecaa2).
  *   v1.1.0 — 2026-12-05 — An event carries region and labelRank (migration 0149); summarizeUsageRegions
  *     groups a span's calls by provider and region (privacy proof).
  *   v1.0.0 — 2026-07-15 — Phase 5: agent-usage ledger on Postgres+Kysely.
@@ -24,6 +26,7 @@ import type {
   UsageRegionFilter,
   UsageRegionRow,
 } from '../../../interface.js';
+import { asReported } from '../../../reported-node-scope.js';
 import type { AgentUsageDaily, AgentUsageEvent as AgentUsageEventRow } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 
@@ -155,7 +158,7 @@ export const agentUsageMethods = {
     if (filter.from) q = q.where('date', '>=', filter.from);
     if (filter.to) q = q.where('date', '<=', filter.to);
     const rows = await q.orderBy('date', 'asc').execute();
-    return rows.map(toDaily);
+    return rows.map(toDaily).map(asReported);
   },
 
   async queryUsageDailyAllOwners(this: PostgresKyselyStorage, filter: AdminUsageDailyFilter): Promise<AgentUsageDailyRecord[]> {

@@ -20,12 +20,15 @@
  *   - recordUsageCall(input)       -- buffer one call (fire and forget, never throws)
  *   - pendingUsageCalls(filter)    -- the unflushed tail, so a just-made call is not invisible
  *   - flushUsageBuffer()           -- write the buffer out
+ *   - storeWaitingCalls()          -- the same, and a write in progress ends first
  *   - shutdownUsageBuffer()        -- stop the interval + final flush
  *   - holdUsageForErasure(account) -- an account erasure: drop its calls, keep none until released
  * @usage
  *   import { recordUsageCall } from '../services/usage/usage-buffer.js';
  *   recordUsageCall({ ownerGhii, surface: 'mcp', coordinate: toolName, outcome: 'ok', durationMs });
  * @version-history
+ *   2026-12-23 — The final flush waits for a write in progress; an erasure stores the waiting calls of
+ *     others first, so the ones that name the account get its pseudonym (security review portion 49).
  *   2026-12-16 — pendingUsageCalls asks UsageCallFilter.mcpServerId as the storage does (security review
  *     portion 21, coherence C3).
  *   2026-11-24 — A call records `answerChars`, the size of the text it answered with (0 when the
@@ -60,6 +63,9 @@ const MAX_BUFFERED = 20_000;
 let storageRef: Storage | null = null;
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 let flushing = false;
+/** The write in progress, or the last one: the final flush waits for it (shutdownUsageBuffer). */
+// process-local: each process ends its own writes before its own final flush; a second one has its own.
+let lastWrite: Promise<void> = Promise.resolve();
 let buffer: UsageCallRecord[] = [];
 let droppedSinceLastWarning = 0;
 /** The accounts whose erasure runs now, whose calls are not kept, and the write in progress an
@@ -154,6 +160,11 @@ export function pendingUsageCalls(filter: UsageCallFilter): UsageCallRecord[] {
  */
 export async function flushUsageBuffer(): Promise<void> {
   if (!storageRef || flushing || buffer.length === 0) return;
+  lastWrite = writeOut(storageRef);
+  await lastWrite;
+}
+
+async function writeOut(storage: Storage): Promise<void> {
   flushing = true;
   const batch = buffer;
   buffer = [];
@@ -166,7 +177,7 @@ export async function flushUsageBuffer(): Promise<void> {
   }
 
   try {
-    await erasing.track(storageRef.appendUsageCall(batch));
+    await erasing.track(storage.appendUsageCall(batch));
   } catch (err) {
     logger.warn('usage-buffer: flush failed, this window is lost', {
       count: batch.length, error: String(err),
@@ -187,6 +198,9 @@ export async function holdUsageForErasure(account: ErasedAccount): Promise<() =>
   const release = erasing.hold(account);
   await erasing.writesSettled();
   buffer = buffer.filter(r => !ErasureHolds.isOf(r.ownerGhii, account));
+  // Another owner's waiting call may name the account as its other party (what a seller sold, whose
+  // data an operator read). Stored now, it gets the pseudonym from the cascade with the others.
+  await storeWaitingCalls();
   return release;
 }
 
@@ -199,13 +213,22 @@ export function initUsageBuffer(storage: Storage, flushIntervalMs: number = DEFA
   flushTimer.unref?.();
 }
 
+/**
+ * Store every call recorded so far. A write already in progress ends first: a flush beside it returns
+ * at once, and the calls recorded meanwhile stay in the buffer.
+ */
+export async function storeWaitingCalls(): Promise<void> {
+  await lastWrite;
+  await flushUsageBuffer();
+}
+
 /** Stop the interval and perform one final flush. Called from graceful shutdown. */
 export async function shutdownUsageBuffer(): Promise<void> {
   if (flushTimer) {
     clearInterval(flushTimer);
     flushTimer = null;
   }
-  await flushUsageBuffer();
+  await storeWaitingCalls();
 }
 
 /** Test seam: drop everything in flight. Not used by the running node. */

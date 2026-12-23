@@ -5,6 +5,8 @@
  * @description SQLite implementation of the agent LLM usage ledger (LEDGER / TARGET-016):
  *   append-only usage events + upsert-incremented daily aggregates, plus owner-scoped reads.
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- The owner-scoped daily read gives a reported node-key call as `node`
+ *     (reported-node-scope.ts; security review portion 49, F-a279cecaa2).
  *   v1.1.0 -- 2026-12-05 -- An event carries region and labelRank; summarizeUsageRegions groups a
  *     span's calls by provider and region (privacy proof).
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016 substrate
@@ -20,6 +22,7 @@ import type {
   UsageRegionFilter,
   UsageRegionRow,
 } from '../../../interface.js';
+import { asReported } from '../../../reported-node-scope.js';
 
 // ── Deserializers ──
 
@@ -171,7 +174,7 @@ export function queryUsageDaily(db: Database.Database, filter: UsageDailyFilter)
      WHERE ${clauses.join(' AND ')}
      ORDER BY date ASC`
   ).all(...params) as Record<string, unknown>[];
-  return rows.map(deserializeDaily);
+  return rows.map(deserializeDaily).map(asReported);
 }
 
 /**

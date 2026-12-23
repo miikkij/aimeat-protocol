@@ -23,6 +23,10 @@
  * @usage
  *   import { runUsageRollup } from './services/usage/rollup-engine.js';
  * @version-history
+ *   2026-12-23 — A batch is applied only while the cursor stands where it was read from (F-7a422a1862);
+ *     a row the database refuses is passed over alone (F-0499263bb0); a run counts the rows
+ *     from before its start, after the writes in progress have ended (F-57fda0a96c); a rebuild clears both grains from the start of the day (F-d8333df702)
+ *     and never moves a cursor forward; a batch is at most one storage page (security review portion 49).
  *   2026-11-25 — answersOverBudget counts against the setting mcp.tool_answer_chars as it is when
  *     the row folds (usage-settings.ts); a row folded earlier keeps the count it got.
  *   2026-11-24 — A call's `answerChars` folds into answerCharsSum, answerCharsMax and
@@ -37,14 +41,19 @@ import type {
 import { logger } from '../../utils/logger.js';
 import { cutsForStream, type UsageCut, type UsageDim } from './rollup-cuts.js';
 import { usageSettings } from './usage-settings.js';
+import { usageEventsStored } from './metering.js';
+import { storeWaitingCalls } from './usage-buffer.js';
 import { toolAnswerBudgetChars } from '../../models/answer-budget.js';
 
 /**
  * Raw rows per pass (usage.rollup_batch): small enough that one transaction stays short, large enough
  * to catch up. Passes per run (usage.rollup_passes), so one run is bounded even after a long outage;
  * the next run continues. Both are read from the config on each call (usage-settings.ts).
+ * The setting takes more rows than the storage gives in one page (listUsageCallsForFold); with a
+ * batch above that page, a full page looked like a short one and the fold stopped after one pass.
  */
-const batchSize = (): number => usageSettings().usageRollupBatch;
+const STORAGE_PAGE = 20_000;
+const batchSize = (): number => Math.min(usageSettings().usageRollupBatch, STORAGE_PAGE);
 const maxPasses = (): number => usageSettings().usageRollupPasses;
 
 /**
@@ -246,35 +255,99 @@ export async function pendingRollupDeltas(
 
 export interface FoldResult { stream: 'llm' | 'call'; rows: number; deltas: number; passes: number }
 
+/**
+ * The time before which every row is saved, so the cursor may pass it. A row is saved some time after
+ * the moment it carries: a call waits in its process's write buffer (usage-buffer.ts), an AI call's
+ * time is set before its insert. A cursor that passed such a row left it out of every report.
+ *
+ * This process stores its waiting calls and ends its inserts here, so everything before the start of
+ * the run is saved. On a node of several processes (node.processes) the others hold calls back too:
+ * two of their flush intervals, a minute at least. A report shows those rows all the same
+ * (pendingRollupDeltas has no such limit).
+ */
+async function savedBefore(): Promise<string> {
+  const start = Date.now();
+  await storeWaitingCalls();
+  await usageEventsStored();
+  const { nodeProcesses, usageBufferMs } = usageSettings();
+  return new Date(nodeProcesses === 'multiple' ? start - Math.max(60_000, 2 * usageBufferMs) : start).toISOString();
+}
+
+interface CursorAt { lastTs: string; lastId: string }
+type RawRow = UsageCallRecord | AgentUsageEvent;
+
+function factsOf(stream: 'llm' | 'call', raw: RawRow[]): Fact[] {
+  return stream === 'call'
+    ? (raw as UsageCallRecord[]).map(factOfCall)
+    : (raw as AgentUsageEvent[]).map(factOfEvent);
+}
+
+/**
+ * Does the database refuse these VALUES, so that the same rows fail on every later run too? SQLSTATE
+ * class 22 is data it cannot hold, class 54 a size limit (an index entry too large). Anything else,
+ * a lost connection or a deadlock, is about the moment, and the rows wait for the next run.
+ */
+function refusesTheValues(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^(22|54)[0-9A-Z]{3}$/.test(code);
+}
+
+/**
+ * Fold `raw`, the rows right after `from`, and move the cursor to the last of them. Null when the
+ * cursor no longer stands at `from`: another fold or a rebuild is at work, and nothing was written.
+ *
+ * Rows the database refuses are halved until the one it refuses is alone; that one is passed over and
+ * logged, so a single row cannot hold the reports of the whole node.
+ */
+async function foldRows(
+  storage: Storage, stream: 'llm' | 'call', raw: RawRow[], from: CursorAt,
+): Promise<{ at: CursorAt; deltas: number } | null> {
+  const deltas = accumulate(factsOf(stream, raw), stream);
+  // The last row IN THE ORDER THE QUERY RETURNED, which is (ts, id) ascending. Taking a maximum
+  // by ts alone would skip the tail of a tied timestamp on the next pass.
+  const last = raw[raw.length - 1];
+  const at: CursorAt = { lastTs: last.ts, lastId: last.id };
+  try {
+    return await storage.advanceUsageRollup({ stream, deltas, ...at, expected: from }) ? { at, deltas: deltas.length } : null;
+  } catch (err) {
+    if (!refusesTheValues(err)) throw err;
+    if (raw.length === 1) {
+      logger.warn('usage-rollup: the database refuses this row, so it is in no report', { stream, id: last.id, ts: last.ts, error: String(err) });
+      return await storage.advanceUsageRollup({ stream, deltas: [], ...at, expected: from }) ? { at, deltas: 0 } : null;
+    }
+  }
+  const half = Math.ceil(raw.length / 2);
+  const first = await foldRows(storage, stream, raw.slice(0, half), from);
+  if (!first) return null;
+  const rest = await foldRows(storage, stream, raw.slice(half), first.at);
+  return rest ? { at: rest.at, deltas: first.deltas + rest.deltas } : null;
+}
+
 /** Fold one stream forward from its watermark, in bounded passes. */
-async function foldStream(storage: Storage, stream: 'llm' | 'call'): Promise<FoldResult> {
+async function foldStream(storage: Storage, stream: 'llm' | 'call', settled: string): Promise<FoldResult> {
   const cursor = await storage.getUsageCursor(stream);
-  let lastTs = cursor?.lastTs ?? '';
-  let lastId = cursor?.lastId ?? '';
+  let at: CursorAt = { lastTs: cursor?.lastTs ?? '', lastId: cursor?.lastId ?? '' };
   let rows = 0, deltas = 0, passes = 0;
   const BATCH = batchSize();
   const MAX_PASSES = maxPasses();
 
   for (; passes < MAX_PASSES; passes++) {
-    const raw = stream === 'call'
-      ? await storage.listUsageCallsForFold({ lastTs, lastId, limit: BATCH })
-      : await storage.listUsageEventsForFold({ lastTs, lastId, limit: BATCH });
+    const page: RawRow[] = stream === 'call'
+      ? await storage.listUsageCallsForFold({ ...at, limit: BATCH })
+      : await storage.listUsageEventsForFold({ ...at, limit: BATCH });
+    const raw = page.filter(r => r.ts < settled);
     if (raw.length === 0) break;
 
-    const facts = stream === 'call'
-      ? (raw as UsageCallRecord[]).map(factOfCall)
-      : (raw as AgentUsageEvent[]).map(factOfEvent);
-    const batchDeltas = accumulate(facts, stream);
+    const done = await foldRows(storage, stream, raw, at);
+    if (!done) {
+      logger.info('usage-rollup: the cursor moved meanwhile, so this run stops here', { stream });
+      passes++;
+      break;
+    }
 
-    // The last row IN THE ORDER THE QUERY RETURNED, which is (ts, id) ascending. Taking a maximum
-    // by ts alone would skip the tail of a tied timestamp on the next pass.
-    const last = raw[raw.length - 1] as { ts: string; id: string };
-    await storage.advanceUsageRollup({ stream, deltas: batchDeltas, lastTs: last.ts, lastId: last.id });
-
-    lastTs = last.ts;
-    lastId = last.id;
+    at = done.at;
     rows += raw.length;
-    deltas += batchDeltas.length;
+    deltas += done.deltas;
 
     // A short batch means the stream is caught up. Stopping here rather than issuing one more empty
     // query is the difference between a quiet node doing one read per run and doing two.
@@ -285,15 +358,16 @@ async function foldStream(storage: Storage, stream: 'llm' | 'call'): Promise<Fol
 }
 
 /**
- * Fold both streams. Called on a schedule; safe to call concurrently with itself only in the sense
- * that the transaction protects correctness — a second overlapping run wastes work rather than
- * corrupting anything, because it reads the cursor the first one has already advanced.
+ * Fold both streams. Called on a schedule, and by a rebuild beside it. Two runs at once count every
+ * row once: each batch is applied only while the cursor still stands where the batch was read from
+ * (advanceUsageRollup, `expected`), and a run that finds it moved stops.
  */
 export async function runUsageRollup(storage: Storage): Promise<FoldResult[]> {
   const results: FoldResult[] = [];
+  const settled = await savedBefore();
   for (const stream of ['llm', 'call'] as const) {
     try {
-      const r = await foldStream(storage, stream);
+      const r = await foldStream(storage, stream, settled);
       results.push(r);
       if (r.rows > 0) {
         logger.info('usage-rollup: folded', {
@@ -324,17 +398,35 @@ export async function runUsageRollup(storage: Storage): Promise<FoldResult[]> {
  * does not read. A rebuild across the archive boundary therefore produces a correct recent range
  * and leaves the older buckets deleted, so the caller is given the boundary rather than discovering
  * it as a hole in a chart.
+ *
+ * BOTH GRAINS, FROM THE START OF THE DAY, whatever was asked: the fold writes the hour and the day of
+ * every row it reads, so clearing one of them (`grain`), or only the hours after a `from` with an hour
+ * in it, doubled what was left. `grain` is accepted and changes nothing.
  */
 export async function rebuildUsageRollup(
   storage: Storage,
   args: { from: string; grain?: 'hour' | 'day' },
 ): Promise<{ cleared: number; folded: FoldResult[] }> {
-  const cleared = await storage.clearUsageRollupRange({ from: args.from, grain: args.grain });
+  const day = args.from.slice(0, 10);
   // Rewind to the START of the day being rebuilt, not to the bucket string: the cursor compares
   // against an ISO timestamp, and '2026-08-14' sorts before every '2026-08-14T..' on that day.
-  const rewindTo = `${args.from.slice(0, 10)}T00:00:00.000Z`;
-  await storage.setUsageCursor('llm', rewindTo, '');
-  await storage.setUsageCursor('call', rewindTo, '');
+  const rewindTo = `${day}T00:00:00.000Z`;
+  // One transaction, the cursors first: a scheduled fold either ends before it, and its rows are
+  // cleared here, or finds the cursor moved and writes nothing.
+  const cleared = await storage.transaction(async () => {
+    for (const stream of ['llm', 'call'] as const) {
+      for (;;) {
+        const now = await storage.getUsageCursor(stream);
+        const expected: CursorAt = { lastTs: now?.lastTs ?? '', lastId: now?.lastId ?? '' };
+        // Back, never forward: a cursor that has not reached the day yet still has older rows to count.
+        const to: CursorAt = expected.lastTs >= rewindTo ? { lastTs: rewindTo, lastId: '' } : expected;
+        // No rows, only the cursor, locked and compared: a fold that moved it since the read gives
+        // false, and the second round reads its value with the row already locked.
+        if (await storage.advanceUsageRollup({ stream, deltas: [], ...to, expected })) break;
+      }
+    }
+    return storage.clearUsageRollupRange({ from: day });
+  }, { againOnDeadlock: true });
   const folded = await runUsageRollup(storage);
   return { cleared, folded };
 }

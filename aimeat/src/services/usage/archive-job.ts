@@ -20,6 +20,8 @@
  * @usage
  *   scheduler.registerCoreHandler('usage-archive', () => runUsageArchiveJob(storage));
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A row is moved after the rollup has counted it, never before (security review
+ *     portion 49).
  *   v1.2.0 — 2026-10-25 — The windows and the batch come from the config on each run (usage-settings.ts),
  *     so the admin Config tab shows and changes them; they were read from process.env at import.
  *   v1.1.0 — 2026-09-08 — AIMEAT_USAGE_HOT_DAYS=0 means zero, not ninety: the windows no longer fall
@@ -46,7 +48,9 @@ export async function runUsageArchiveJob(storage: Storage): Promise<UsageArchive
   const total: UsageArchiveResult = { usageCalls: 0, usageEvents: 0, hourRollupsPruned: 0 };
 
   for (let sweep = 0; sweep < MAX_SWEEPS; sweep++) {
-    const moved = await storage.archiveUsageRows({ before, pruneHourBefore, batch: BATCH });
+    // Only what the rollup has counted: the fold and a rebuild read the hot tables alone, so an old
+    // row that waits for a stopped fold stays here until it is counted.
+    const moved = await storage.archiveUsageRows({ before, pruneHourBefore, batch: BATCH, countedOnly: true });
     total.usageCalls += moved.usageCalls;
     total.usageEvents += moved.usageEvents;
     total.hourRollupsPruned += moved.hourRollupsPruned;

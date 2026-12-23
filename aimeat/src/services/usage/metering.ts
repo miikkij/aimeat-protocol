@@ -9,10 +9,14 @@
  *   cost locking + price_ref stamping happen in exactly one place.
  * @structure
  *   - recordUsageEvent(storage, input) -- price + persist + rollup + emit; returns the event
+ *   - usageEventsStored()              -- answers when the events being stored now are stored
  *   - extractUsageFields(data)          -- pull ledger fields from a telemetry llm_call payload
  * @usage
  *   import { recordUsageEvent } from './metering.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-23 -- A name an agent reports is cut to 200 characters (F-0499263bb0), and a call it
+ *     reports on the node's key is no spend of the node in the daily rollup (F-a279cecaa2; security
+ *     review portion 49). usageEventsStored lets the rollup wait for an event whose time is set (F-57fda0a96c).
  *   v1.5.0 -- 2026-12-23 -- A reported call without a cost is priced by the model catalogue before the
  *     old table, so the ledger holds one price per model. Stored events keep theirs (security review
  *     portion 38, coherence C4).
@@ -35,6 +39,7 @@ import { emitChange } from '../event-bus.js';
 import { evaluateBudgetAlerts } from '../ledger/budget-alerts.js';
 import { dailyKeyScope, TELEMETRY_SOURCE } from './key-scope.js';
 import { logger } from '../../utils/logger.js';
+import { ErasureHolds } from '../erasure/holds.js';
 
 export interface UsageEventInput {
   /** Who consumed — full GAII (or GHII for owner-direct calls). */
@@ -76,6 +81,18 @@ export interface UsageEventInput {
   labelRank?: number | null;
   /** Override the record timestamp (defaults to now). */
   ts?: string;
+}
+
+/** The most characters of a name an agent reports (a model, a provider, an app, an id). */
+const MAX_REPORTED_NAME = 200;
+
+/** The events being stored now. Their time is set before the insert, so the rollup waits for them. */
+// process-local: each process waits for its own inserts; the rollup leaves other processes time.
+const storing = new ErasureHolds();
+
+/** Answers when the events being stored at this moment are stored or have failed. */
+export function usageEventsStored(): Promise<void> {
+  return storing.currentWritesSettled();
 }
 
 function nonNegInt(v: unknown): number {
@@ -132,7 +149,7 @@ export async function recordUsageEvent(storage: Storage, input: UsageEventInput)
   };
 
   // 1. Source of truth — must persist (billing audit, TARGET-019). Let failures propagate.
-  await storage.appendUsageEvent(event);
+  await storing.track(storage.appendUsageEvent(event));
 
   // 2. Derived rollup — rebuildable from raw, so a failure here is logged, not thrown.
   try {
@@ -193,11 +210,13 @@ export function extractUsageFields(data: Record<string, unknown>): {
   provenanceId?: string;
   appId?: string;
 } | null {
-  const model = typeof data.model === 'string' ? data.model.trim() : '';
+  // A longer name is cut, never refused: the rollup keys on these names, and PostgreSQL holds no index
+  // entry above a few kilobytes, so one long name stopped every report that followed it.
+  const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, MAX_REPORTED_NAME) : undefined);
+  const model = str(data.model);
   if (!model) return null;
 
   const num = (v: unknown): number => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : 0);
-  const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
   const promptTokens = num(data.prompt_tokens) || num(data.tokens_in);
   const completionTokens = num(data.completion_tokens) || num(data.tokens_out);

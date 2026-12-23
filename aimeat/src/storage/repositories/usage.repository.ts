@@ -21,6 +21,8 @@
  * @usage
  *   import type { UsageRepository } from './repositories/usage.repository.js';
  * @version-history
+ *   2026-12-23 — advanceUsageRollup takes the cursor the deltas were read from and answers whether it
+ *     applied them; archiveUsageRows takes countedOnly (security review portion 49, F-7a422a1862).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's calls and AI usage
  *     events, from the hot table or the archive, by (ts, id) pages, for the account's data export.
  *   2026-10-15 — countUsageCalls: how many calls match, counted by the database, optionally under a
@@ -85,8 +87,10 @@ export interface UsageRepository {
    * Move raw rows older than `before` (ISO) into the archive tables, and prune hour-grain rollups
    * older than `pruneHourBefore` (bucket string). Bounded by `batch` per table so one sweep cannot
    * hold a long transaction. Returns what it moved; a caller loops until it returns zeroes.
+   * `countedOnly`: only rows the fold has counted, up to and including each stream's cursor. The fold
+   * reads the hot tables alone, so a row that is moved before it is counted is in no report.
    */
-  archiveUsageRows(args: { before: string; pruneHourBefore: string; batch: number }): Promise<UsageArchiveResult>;
+  archiveUsageRows(args: { before: string; pruneHourBefore: string; batch: number; countedOnly?: boolean }): Promise<UsageArchiveResult>;
   /**
    * Destroy archived rows older than `before` (ISO). NOT called by any scheduled job: these rows
    * are what answers a billing dispute or a legal question months later, so destroying them is an
@@ -113,13 +117,19 @@ export interface UsageRepository {
    * Apply every delta as an upsert-add and advance the stream's cursor, ATOMICALLY. This is the
    * method the fold's exactly-once property rests on; splitting it makes a crash between the two
    * halves double-count or lose a batch.
+   *
+   * `expected` is the cursor the deltas were read from ('' and '' when the stream had none). The
+   * cursor is locked and compared inside the transaction: when another fold or a rebuild moved it
+   * meanwhile, nothing is written and the answer is false. Without `expected` the deltas are applied
+   * as given and the answer is true.
    */
   advanceUsageRollup(args: {
     stream: 'llm' | 'call';
     deltas: UsageRollupDelta[];
     lastTs: string;
     lastId: string;
-  }): Promise<void>;
+    expected?: { lastTs: string; lastId: string };
+  }): Promise<boolean>;
   queryUsageRollup(filter: UsageRollupFilter): Promise<UsageRollupRow[]>;
   /** Rebuild support: drop a (cut-less) bucket range before re-folding it, since the fold adds. */
   clearUsageRollupRange(args: { from?: string; to?: string; grain?: 'hour' | 'day' }): Promise<number>;

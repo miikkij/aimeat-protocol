@@ -18,6 +18,8 @@
  *   - usageMethods.queryUsageRollup / clearUsageRollupRange
  * @usage Object.assign(PostgresKyselyStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — advanceUsageRollup locks the cursor and compares it with the one the rows were read
+ *     from; archiveUsageRows can leave the rows no fold has counted (security review portion 49, F-7a422a1862).
  *   2026-12-16 — listUsageCalls and countUsageCalls take UsageCallFilter.mcpServerId (meta.serverId, or no
  *     server named), so a grant's call cap counts its own server's calls (security review portion 21, C3).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's rows of the hot table or
@@ -360,9 +362,14 @@ export const usageMethods = {
 
   async archiveUsageRows(
     this: PostgresKyselyStorage,
-    args: { before: string; pruneHourBefore: string; batch: number },
+    args: { before: string; pruneHourBefore: string; batch: number; countedOnly?: boolean },
   ): Promise<UsageArchiveResult> {
     const batch = Math.min(Math.max(args.batch, 1), 20_000);
+    // The rows the rollup has counted: at or before the stream's fold cursor.
+    const countedBy = (stream: 'llm' | 'call', table: 'UsageCall' | 'AgentUsageEvent') => sql<boolean>`EXISTS (
+      SELECT 1 FROM "UsageRollupState" s WHERE s."stream" = ${stream}
+        AND (${sql.ref(`${table}.ts`)} < s."lastTs"
+          OR (${sql.ref(`${table}.ts`)} = s."lastTs" AND ${sql.ref(`${table}.id`)} <= s."lastId")))`;
     const archivedAt = new Date().toISOString();
 
     // INSERT … SELECT then DELETE, per table, inside one transaction each: a crash between the two
@@ -374,7 +381,8 @@ export const usageMethods = {
     // into the wrong columns of a table nobody looks at.
     const usageCalls = await this.transaction(async () => {
       const picked = await this.db.selectFrom('UsageCall').select('id')
-        .where('ts', '<', args.before).orderBy('ts', 'asc').limit(batch).execute();
+        .where('ts', '<', args.before).$if(args.countedOnly === true, q => q.where(countedBy('call', 'UsageCall')))
+        .orderBy('ts', 'asc').limit(batch).execute();
       const ids = picked.map(p => p.id);
       if (!ids.length) return 0;
       await sql`
@@ -395,7 +403,8 @@ export const usageMethods = {
 
     const usageEvents = await this.transaction(async () => {
       const picked = await this.db.selectFrom('AgentUsageEvent').select('id')
-        .where('ts', '<', args.before).orderBy('ts', 'asc').limit(batch).execute();
+        .where('ts', '<', args.before).$if(args.countedOnly === true, q => q.where(countedBy('llm', 'AgentUsageEvent')))
+        .orderBy('ts', 'asc').limit(batch).execute();
       const ids = picked.map(p => p.id);
       if (!ids.length) return 0;
       await sql`
@@ -504,13 +513,23 @@ export const usageMethods = {
 
   async advanceUsageRollup(
     this: PostgresKyselyStorage,
-    args: { stream: 'llm' | 'call'; deltas: UsageRollupDelta[]; lastTs: string; lastId: string },
-  ): Promise<void> {
+    args: { stream: 'llm' | 'call'; deltas: UsageRollupDelta[]; lastTs: string; lastId: string; expected?: { lastTs: string; lastId: string } },
+  ): Promise<boolean> {
     const updatedAt = new Date().toISOString();
     // ONE transaction, and that is the whole exactly-once guarantee. A crash before commit replays
     // these rows; a crash after commit continues past them. Split the two halves and one of those
     // outcomes becomes a double count.
-    await this.transaction(async () => {
+    return this.transaction(async () => {
+      if (args.expected) {
+        // The cursor row is locked before it is compared, so a second fold waits here and then reads
+        // the cursor the first one wrote. A stream with no cursor yet gets an empty row to lock.
+        await this.db.insertInto('UsageRollupState')
+          .values({ stream: args.stream, lastTs: '', lastId: '', updatedAt })
+          .onConflict(oc => oc.column('stream').doNothing()).execute();
+        const now = await this.db.selectFrom('UsageRollupState').select(['lastTs', 'lastId'])
+          .where('stream', '=', args.stream).forUpdate().executeTakeFirst();
+        if ((now?.lastTs ?? '') !== args.expected.lastTs || (now?.lastId ?? '') !== args.expected.lastId) return false;
+      }
       for (const d of args.deltas) {
         await this.db.insertInto('UsageRollup').values({
           id: randomUUID(),
@@ -555,6 +574,7 @@ export const usageMethods = {
         .onConflict(oc => oc.column('stream')
           .doUpdateSet({ lastTs: args.lastTs, lastId: args.lastId, updatedAt }))
         .execute();
+      return true;
     });
   },
 

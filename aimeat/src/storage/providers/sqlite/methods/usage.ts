@@ -10,6 +10,8 @@
  *   thirteen-month visit fold across all three
  * @usage Object.assign(SqliteStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — advanceUsageRollup's `expected` and archiveUsageRows' `countedOnly` (security review
+ *     portion 49, F-7a422a1862).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents (the account export's usage pages).
  *   2026-10-15 — countUsageCalls: how many calls match, counted by the database, optionally under a
  *     coordinate prefix; the MCP grant call cap counted a list capped at 200 rows (feature-list audit 13).
@@ -63,7 +65,7 @@ export const usageMethods = {
 
   async archiveUsageRows(
     this: SqliteStorage,
-    args: { before: string; pruneHourBefore: string; batch: number },
+    args: { before: string; pruneHourBefore: string; batch: number; countedOnly?: boolean },
   ): Promise<UsageArchiveResult> {
     return usageRepo.archiveUsageRows(this.db, args);
   },
@@ -89,8 +91,8 @@ export const usageMethods = {
 
   async advanceUsageRollup(
     this: SqliteStorage,
-    args: { stream: 'llm' | 'call'; deltas: UsageRollupDelta[]; lastTs: string; lastId: string },
-  ): Promise<void> {
+    args: { stream: 'llm' | 'call'; deltas: UsageRollupDelta[]; lastTs: string; lastId: string; expected?: { lastTs: string; lastId: string } },
+  ): Promise<boolean> {
     return usageRepo.advanceUsageRollup(this.db, args);
   },
 

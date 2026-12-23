@@ -18,6 +18,8 @@
  *   - getUsageCursor / setUsageCursor / advanceUsageRollup
  *   - queryUsageRollup / clearUsageRollupRange
  * @version-history
+ *   2026-12-23 — advanceUsageRollup compares the cursor with the one the rows were read from;
+ *     archiveUsageRows can leave the rows no fold has counted (security review portion 49, F-7a422a1862).
  *   2026-12-16 — listUsageCalls and countUsageCalls take UsageCallFilter.mcpServerId (meta.serverId, or no
  *     server named), so a grant's call cap counts its own server's calls (security review portion 21, C3).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's rows of the hot table or
@@ -292,15 +294,21 @@ const EVENT_COLS =
   'costUsd, priceRef, source, apiKeyScope, organismId, workspaceId, capabilityId, ' +
   'consumerGhii, provenanceId, appId, surface, region, labelRank';
 
+/** `AND the row is at or before the stream's fold cursor`: the rows the rollup has counted. */
+function countedBy(stream: 'llm' | 'call', table: string): string {
+  return ` AND EXISTS (SELECT 1 FROM usage_rollup_state s WHERE s.stream = '${stream}'
+    AND (${table}.ts < s.lastTs OR (${table}.ts = s.lastTs AND ${table}.id <= s.lastId)))`;
+}
+
 export function archiveUsageRows(
   db: Database.Database,
-  args: { before: string; pruneHourBefore: string; batch: number },
+  args: { before: string; pruneHourBefore: string; batch: number; countedOnly?: boolean },
 ): UsageArchiveResult {
   const batch = Math.min(Math.max(args.batch, 1), 20_000);
   const archivedAt = new Date().toISOString();
 
   const moveCalls = db.transaction(() => {
-    const ids = (db.prepare('SELECT id FROM usage_calls WHERE ts < ? ORDER BY ts ASC LIMIT ?')
+    const ids = (db.prepare(`SELECT id FROM usage_calls WHERE ts < ?${args.countedOnly ? countedBy('call', 'usage_calls') : ''} ORDER BY ts ASC LIMIT ?`)
       .all(args.before, batch) as Array<{ id: string }>).map(r => r.id);
     if (!ids.length) return 0;
     const holes = ids.map(() => '?').join(',');
@@ -313,7 +321,7 @@ export function archiveUsageRows(
   });
 
   const moveEvents = db.transaction(() => {
-    const ids = (db.prepare('SELECT id FROM agent_usage_event WHERE ts < ? ORDER BY ts ASC LIMIT ?')
+    const ids = (db.prepare(`SELECT id FROM agent_usage_event WHERE ts < ?${args.countedOnly ? countedBy('llm', 'agent_usage_event') : ''} ORDER BY ts ASC LIMIT ?`)
       .all(args.before, batch) as Array<{ id: string }>).map(r => r.id);
     if (!ids.length) return 0;
     const holes = ids.map(() => '?').join(',');
@@ -512,11 +520,13 @@ export function setUsageCursor(db: Database.Database, stream: 'llm' | 'call', la
 /**
  * Apply every delta and advance the cursor in ONE transaction. That is the whole exactly-once
  * guarantee: a crash before commit replays these rows, a crash after commit continues past them.
+ * With `expected` it applies them only while the cursor still stands where they were read from, and
+ * answers false otherwise.
  */
 export function advanceUsageRollup(
   db: Database.Database,
-  args: { stream: 'llm' | 'call'; deltas: UsageRollupDelta[]; lastTs: string; lastId: string },
-): void {
+  args: { stream: 'llm' | 'call'; deltas: UsageRollupDelta[]; lastTs: string; lastId: string; expected?: { lastTs: string; lastId: string } },
+): boolean {
   const updatedAt = new Date().toISOString();
   const upsert = db.prepare(
     `INSERT INTO usage_rollup
@@ -552,7 +562,11 @@ export function advanceUsageRollup(
        updatedAt = excluded.updatedAt`
   );
 
-  db.transaction(() => {
+  return db.transaction((): boolean => {
+    if (args.expected) {
+      const now = getUsageCursor(db, args.stream);
+      if ((now?.lastTs ?? '') !== args.expected.lastTs || (now?.lastId ?? '') !== args.expected.lastId) return false;
+    }
     for (const d of args.deltas) {
       upsert.run(
         randomUUID(), d.cut, d.grain, d.bucket, d.ownerGhii, d.actorGaii, d.appId, d.model,
@@ -564,7 +578,9 @@ export function advanceUsageRollup(
       );
     }
     cursor.run(args.stream, args.lastTs, args.lastId, updatedAt);
-  })();
+    return true;
+  // IMMEDIATE: the comparison and the write are one step for another process on the same file too.
+  }).immediate();
 }
 
 export function queryUsageRollup(db: Database.Database, filter: UsageRollupFilter): UsageRollupRow[] {
