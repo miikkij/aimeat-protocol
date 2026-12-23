@@ -13,6 +13,7 @@
  *   The calls are real ones through the gate; only the outbound transport is replaced by a recorder.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-key-move.test.ts
  * @version-history
+ *   v1.2.1 — 2026-12-23 — An agent's OpenRouter key of an account that has no OpenRouter provider of its own.
  *   v1.2.0 — 2026-12-23 — A key whose provider has no address at the start of the node is held until the
  *     owner allows one; the case that said it was left as it was follows that decision
  *     (decision-security-review-portion-31-six-follow-up-changes-approved, D7).
@@ -303,6 +304,19 @@ describe('the start of the node binds the keys already stored (bindStoredAiKeysO
 
   /** A provider record whose address does not read, as a write through the memory API can leave it. */
   const noAddress = async (id: string) => put(`ai.providers.${id}`, { ...await valueOf(`ai.providers.${id}`), baseUrl: '' });
+
+  it('use kept: an agent\'s own OpenRouter key pays at the node\'s provider when the owner\'s own is gone', async () => {
+    config = { ...config, openrouterInstanceKey: 'sk-node-shared', chatFreeAllowanceUsd: 5 };
+    await olderAccount();
+    await store.providersForOwner(storage, config, ALICE);
+    // The owner removes their own OpenRouter key, and the provider goes with it; the agent's key stays.
+    await storage.deleteMemory(ALICE, 'openrouter.apikey');
+    expect((await store.providersForOwner(storage, config, ALICE)).owner).toEqual([]);
+    await put('ai.apikey.agent.scout.openrouter', { encrypted: sealed('sk-or-scout'), set_at: '2026-11-01T10:00:00.000Z' });
+
+    expect(await bindStoredAiKeysOnce(storage, config)).toMatchObject({ ran: true, unknown: 0 });
+    expect(await call({ agent: 'scout' })).toEqual({ host: 'openrouter.ai', key: 'sk-or-scout' });
+  });
 
   it('a key whose provider has no address then is held when the provider gets one, and the owner allows it (D7)', async () => {
     await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('alpha.test'));

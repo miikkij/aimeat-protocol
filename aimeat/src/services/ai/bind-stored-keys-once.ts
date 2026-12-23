@@ -27,6 +27,8 @@
  * @structure BIND_STORED_AI_KEYS_KEY · bindStoredAiKeysOnce
  * @usage await bindStoredAiKeysOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.1 — 2026-12-23 — An agent's OpenRouter key goes to OpenRouter when the account has no provider of
+ *     that id: a call uses it at the node's OpenRouter provider (provider-store.ts readAgentProviderKey).
  *   v1.1.0 — 2026-12-23 — A key whose provider has no address to read is held until the owner allows one;
  *     it was left for its first use to bind (security review portion 31, D7).
  *   v1.0.1 — 2026-12-22 — A key of an id that the owner and the node both have is bound to the owner's
@@ -82,7 +84,10 @@ export async function bindStoredAiKeysOnce(
       // `ai.apikey.agent.<agent>.<id>`: neither an agent's name nor a provider's id has a dot in it.
       const ofAnAgent = r.key.startsWith(AGENT_KEY_PREFIX);
       const id = ofAnAgent ? r.key.slice(r.key.lastIndexOf('.') + 1) : r.key.slice(PROVIDER_KEY_PREFIX.length);
-      return await storedProvider(storage, r.ownerGaii, PROVIDER_PREFIX, id) ?? (ofAnAgent ? nodeProviders.get(id) : undefined) ?? {};
+      const stored = await storedProvider(storage, r.ownerGaii, PROVIDER_PREFIX, id);
+      if (stored || !ofAnAgent) return stored ?? {};
+      // An agent's `openrouter` key pays at any OpenRouter provider at the fixed address, whatever its id.
+      return nodeProviders.get(id) ?? (id === 'openrouter' ? { type: 'openrouter' } : {});
     };
 
     let unknown = 0;

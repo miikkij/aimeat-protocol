@@ -140,7 +140,8 @@ export async function modelProviderRefusal(provider: Record<string, unknown>): P
   return unsafe ? { status: 400, code: 'UNSAFE_CHOICE', message: unsafe } : null;
 }
 
-/** The provider block of a stored choice, or null for a value that names none (a profile, the node, a catalogue). */
+/** The provider block of a stored choice, a list included, as the crew route reads it; null for a value that names none
+ *  (a profile, the node, a catalogue). */
 function providerOf(value: unknown): Record<string, unknown> | null {
   let doc = value;
   if (typeof doc === 'string') {
@@ -153,7 +154,7 @@ function providerOf(value: unknown): Record<string, unknown> | null {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
   const { kind, provider } = doc as { kind?: unknown; provider?: unknown };
   if (kind === 'profile' || kind === 'node') return null;
-  return provider && typeof provider === 'object' && !Array.isArray(provider) ? provider as Record<string, unknown> : null;
+  return provider && typeof provider === 'object' ? provider as Record<string, unknown> : null;
 }
 
 /**

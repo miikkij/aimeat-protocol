@@ -55,6 +55,8 @@ describe('a crew model choice saved before the check', () => {
   it('is judged as text too, and only under crews.llm.', async () => {
     expect(await crewModelWriteRefusal(storage, KEY, ALICE, JSON.stringify(OLD))).toMatchObject({ code: 'UNSAFE_CHOICE' });
     expect(await crewModelWriteRefusal(storage, KEY, ALICE, { ...GOOD, provider: { ...GOOD.provider, api_key: 'sk-x' } })).toMatchObject({ code: 'SECRET_IN_CHOICE' });
+    // The crew route walks a list as well, so a provider given as one is no way around the check.
+    expect(await crewModelWriteRefusal(storage, KEY, ALICE, { ...OLD, provider: [OLD.provider] })).toMatchObject({ code: 'UNSAFE_CHOICE' });
     expect(await crewModelWriteRefusal(storage, 'notes.model', ALICE, OLD)).toBeNull();
     expect(await crewModelWriteRefusal(storage, KEY, ALICE, 'plain text')).toBeNull();
   });
