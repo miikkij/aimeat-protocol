@@ -13,10 +13,13 @@
  *   config-strictness.ts) is judged here for the credential in `deps.caller`, before anything in the
  *   request is written, and resetConfigValue judges the removal of its saved value. Every setting row
  *   is written through storeConfigValue (check:single-entry rule config-write).
- * @structure ConfigChange · ConfigApplyResult · ConfigWriteDeps · storeConfigValue · applyConfigChanges(deps, changes) ·
- *   ConfigResetResult · resetConfigValue(deps, path)
+ * @structure ConfigChange · ConfigApplyResult · ConfigWriteDeps · storeConfigValue · valueRefusal · settingChange ·
+ *   applyConfigChanges(deps, changes) · ConfigResetResult · resetConfigValue(deps, path)
  * @usage const r = await applyConfigChanges({ config, storage, provenance, caller: req.auth }, [{ path, value }]);
  * @version-history
+ *   2026-12-23 — The check of a value (acceptsWrite), its refusal text (valueRefusal) and the row of a
+ *     changed setting (settingChange) are functions the Consul watch and import use too (security review
+ *     portion 45, F-a1e47c1155 and C4). The answers are the same.
  *   2026-11-26 — A change of agents.operator_services or scopes.max_agent_scopes runs the operator-services
  *     sweep before the answer (services/operator-services/sweep.ts); `deps.closeMcpSessions` reaches it.
  *     A refused value is answered with the row's `refusalFor` when it has one.
@@ -43,10 +46,10 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConfigProvenance } from './provenance.js';
-import { MUTABLE_CONFIG_MAP, serializeFieldValue, readConfigField, writeConfigField } from './schema.js';
+import { MUTABLE_CONFIG_MAP, serializeFieldValue, readConfigField, writeConfigField, type ConfigFieldDef } from './schema.js';
 import { isSecretField } from './sealing.js';
 import { sealSettingForStorage } from './at-rest-rows.js';
-import { withinStatedRange, RANGE_ENFORCED, rangeKindOf, numericRangeOf, asList } from './schema-validators.js';
+import { acceptsWrite, rangeKindOf, numericRangeOf, asList } from './schema-validators.js';
 import { syncRateLimitTiers } from './rate-limit-sync.js';
 import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
@@ -79,11 +82,35 @@ export interface ConfigWriteDeps {
 
 /**
  * Store one setting's raw text, a secret row encrypted with the node key (config-at-rest.ts). The one
- * place a setting row is written; the rule checks are the caller's (applyConfigChanges, or an import
- * whose values the caller did not choose: the Consul import and `aimeat config import`).
+ * place a setting row is written; the rule checks are the caller's (applyConfigChanges, or
+ * `aimeat config import`, which asks acceptsWrite before it).
  */
 export async function storeConfigValue(storage: Pick<Storage, 'setConfigValue'>, config: AimeatConfig, path: string, raw: string): Promise<void> {
     await storage.setConfigValue(path, sealSettingForStorage(path, raw, config));
+}
+
+/** Why the setting does not take this value, in the words the Config page shows. */
+export function valueRefusal(field: ConfigFieldDef, value: unknown): string {
+    // A recommended range has no maximum to break, so the reason names the minimum, the only
+    // bound the value can have missed; a limit names the whole range.
+    const min = rangeKindOf(field) === 'recommended' ? numericRangeOf(field)?.min : undefined;
+    const hint = min !== undefined ? ` (the minimum is ${min}; ${field.range} is the recommended range)`
+        : field.range ? ` (range ${field.range})` : '';
+    return field.refusalFor?.(value) ?? field.refusal ?? `Invalid value for ${field.dotPath}${hint}`;
+}
+
+/** One changed setting, as the answer, the operator trail and the log name it. */
+export function settingChange(field: ConfigFieldDef, oldValue: unknown, value: unknown): ConfigApplyResult['applied'][number] {
+    const path = field.dotPath;
+    // A secret is answered with whether it was and is configured, never with the value.
+    // The old value can be a key the host injected through the environment, which the
+    // operator may replace and must not read. Measured on aimeat.io 2026-09-16.
+    return {
+        ...(isSecretField(field)
+            ? { path, old_value: { configured: !!oldValue }, new_value: { configured: !!value }, secret: true as const }
+            : { path, old_value: oldValue, new_value: value }),
+        ...(field.applies === 'restart' ? { applies: 'restart' as const } : {}),
+    };
 }
 
 export async function applyConfigChanges(
@@ -118,13 +145,8 @@ export async function applyConfigChanges(
         const value = mapping.list ? asList(sent) : sent;
         // `validate` checks the type and mostly only the lower bound; for the settings in
         // RANGE_ENFORCED the row's `range` is a limit, so a value outside it is refused here too.
-        if (!mapping.validate(value) || (RANGE_ENFORCED.has(path) && !withinStatedRange(mapping, value))) {
-            // A recommended range has no maximum to break, so the reason names the minimum, the only
-            // bound the value can have missed; a limit names the whole range.
-            const min = rangeKindOf(mapping) === 'recommended' ? numericRangeOf(mapping)?.min : undefined;
-            const hint = min !== undefined ? ` (the minimum is ${min}; ${mapping.range} is the recommended range)`
-                : mapping.range ? ` (range ${mapping.range})` : '';
-            errors.push({ path, reason: mapping.refusalFor?.(value) ?? mapping.refusal ?? `Invalid value for ${path}${hint}` });
+        if (!acceptsWrite(mapping, value)) {
+            errors.push({ path, reason: valueRefusal(mapping, value) });
             continue;
         }
         const oldValue = readConfigField(config, mapping);
@@ -156,15 +178,7 @@ export async function applyConfigChanges(
             writeConfigField(config, mapping, value);
             if (provenance) provenance.markDatabase([path]);
         }
-        // A secret is answered with whether it was and is configured, never with the value.
-        // The old value can be a key the host injected through the environment, which the
-        // operator may replace and must not read. Measured on aimeat.io 2026-09-16.
-        applied.push({
-            ...(isSecretField(mapping)
-                ? { path, old_value: { configured: !!oldValue }, new_value: { configured: !!value }, secret: true as const }
-                : { path, old_value: oldValue, new_value: value }),
-            ...(atRestart ? { applies: 'restart' as const } : {}),
-        });
+        applied.push(settingChange(mapping, oldValue, value));
     }
     // A saved rate limit reaches the running limiters now, not at the next restart; so does the log level.
     if (applied.length > 0) { syncRateLimitTiers(config); setLogLevel(config.logLevel); }

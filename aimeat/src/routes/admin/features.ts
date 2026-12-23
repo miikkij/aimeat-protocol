@@ -12,6 +12,10 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2026-12-23 — DELETE /v1/admin/ghii/:ghii refuses the caller's own profile (security review portion
+ *     45, F-9e3ba591e4). An MSM or an origin list changed in another person's account writes the operator
+ *     trail (F-326d00fd1e); the group mail, the mail and push templates and the genesis peers write the
+ *     operator's usage line (F-337154b7e4; routes/admin/operator-trail.ts).
  *   2026-12-22 — The group mail skips deactivated accounts: GET /v1/admin/email/status adds
  *     recipients.deactivated and recipients.operators_deactivated, and POST /v1/admin/email/send-group
  *     answers skipped_deactivated (security review portion 37, F-8826c79972).
@@ -67,7 +71,7 @@ import { TEMPLATE_IDS, SUPPORTED_LOCALES, getDefaultTemplate, seedDefaultTemplat
 import type { TemplateId } from '../../services/notifications/templates.js';
 import { LOCALES } from '../../i18n.js';
 import { msmHosts, msmActionIds } from '../../services/msm-parser.js';
-import { recordOperatorAction } from '../../services/operator/access-audit.js';
+import { operatorTrail } from './operator-trail.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { deleteCsmAs } from '../../services/csm-service.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -140,12 +144,9 @@ export function adminFeaturesRouter(
     // The operator trail for an act in another person's identity record: a line on their account feed
     // and a usage row for the operator (services/operator/access-audit.ts). An act on the operator's
     // own record writes none (secaudit2026oct22, operator-cross-account-writes).
-    const identityTrail = async (req: Request, ghii: string, action: string, data?: Record<string, string>): Promise<void> => {
-        const actorGaii = resolveIdentity(req.auth!, config.nodeId);
-        await recordOperatorAction(storage, config, {
-            operatorGhii: ownerGhiiOf(actorGaii), actorGaii, ownerOf: ghii, area: 'identity', action, ...(data ? { data } : {}),
-        });
-    };
+    const trail = operatorTrail(config, storage);
+    const identityTrail = (req: Request, ghii: string, action: string, data?: Record<string, string>): Promise<void> =>
+        trail.account(req.auth!, ghii, { area: 'identity', action, ...(data ? { data } : {}) });
 
     router.put('/v1/admin/ghii/:ghii', ...auth, handle(async (req, res) => {
         const ghii = param(req.params.ghii);
@@ -188,6 +189,12 @@ export function adminFeaturesRouter(
 
     router.delete('/v1/admin/ghii/:ghii', ...auth, handle(async (req, res) => {
         const ghii = param(req.params.ghii);
+        // The profile holds the sign-in, so an operator who deleted their own was left with an account
+        // they cannot open (security review portion 45, F-9e3ba591e4).
+        if (ghii === ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId))) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'You cannot delete your own profile here, because you sign in with it. To delete your whole account, open your own account page.'));
+            return;
+        }
         const deleted = await storage.deleteGHII(ghii);
         if (!deleted) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII not found: ${ghii}`));
@@ -208,7 +215,7 @@ export function adminFeaturesRouter(
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII not found: ${ghii}`));
             return;
         }
-        const r = await setCorsList(storage, config, ghii, (req.body ?? {}).allowed_origins);
+        const r = await setCorsList(storage, config, resolveIdentity(req.auth!, config.nodeId), ghii, (req.body ?? {}).allowed_origins);
         if (!r.ok) {
             res.status(r.code === 'NOT_FOUND' ? 404 : r.code === 'INVALID_INPUT' ? 400 : 500).json(error(config.nodeId, r.code, r.message));
             return;
@@ -348,6 +355,7 @@ export function adminFeaturesRouter(
                 { form: 'html', subject: subject as string, html: mailHtml, text: mailText }) === 'sent';
             if (ok) sent++;
         }
+        trail.node(req.auth!, 'email', 'send-group', { group, subject: String(subject), sent, total: recipients.length });
         res.json(success(config.nodeId, { sent, total: recipients.length, skipped_unverified: skippedUnverified, skipped_deactivated: skippedDeactivated, group }));
         emitChange('features');
     }));
@@ -400,7 +408,7 @@ export function adminFeaturesRouter(
 
     // POST /v1/admin/email/templates/seed — Seed the defaults for every shipped language into memory
     // NOTE: static routes MUST be before parameterized /:id routes
-    router.post('/v1/admin/email/templates/seed', ...auth, handle(async (_req, res) => {
+    router.post('/v1/admin/email/templates/seed', ...auth, handle(async (req, res) => {
         let count = 0;
         for (const locale of LOCALES) {
             const defaults = emailTemplateDefaults(locale);
@@ -409,12 +417,13 @@ export function adminFeaturesRouter(
                 count++;
             }
         }
+        trail.node(req.auth!, 'email', 'templates-seed', { templates: count });
         res.json(success(config.nodeId, { seeded: true, count }));
         emitChange('features');
     }));
 
     // POST /v1/admin/email/templates/reset — Delete all custom, re-seed defaults
-    router.post('/v1/admin/email/templates/reset', ...auth, handle(async (_req, res) => {
+    router.post('/v1/admin/email/templates/reset', ...auth, handle(async (req, res) => {
         const validIds = ['verification', 'magic_link', 'notification'];
         for (const locale of LOCALES) {
             for (const id of validIds) {
@@ -430,6 +439,7 @@ export function adminFeaturesRouter(
                 count++;
             }
         }
+        trail.node(req.auth!, 'email', 'templates-reset', { templates: count });
         res.json(success(config.nodeId, { reset: true, count }));
         emitChange('features');
     }));
@@ -447,6 +457,7 @@ export function adminFeaturesRouter(
         }
 
         await writeEmailTplToMemory(id, locale, htmlContent ?? '', textContent ?? '');
+        trail.node(req.auth!, 'email', 'template-save', { template: id, locale });
         res.json(success(config.nodeId, { saved: true, id, locale }));
         emitChange('features');
     }));
@@ -466,6 +477,7 @@ export function adminFeaturesRouter(
             await writeEmailTplToMemory(id, locale, tpl.html, tpl.text);
         }
 
+        trail.node(req.auth!, 'email', 'template-reset', { template: id, locale });
         res.json(success(config.nodeId, { reset: true, id, locale }));
         emitChange('features');
     }));
@@ -566,6 +578,7 @@ export function adminFeaturesRouter(
             updatedAt: new Date().toISOString(),
             updatedBy: req.auth!.owner,
         });
+        trail.node(req.auth!, 'push', 'template-save', { template: id, locale });
         res.json(success(config.nodeId, { template: record }));
         emitChange('features');
     }));
@@ -592,6 +605,7 @@ export function adminFeaturesRouter(
     // POST /v1/admin/push/templates/reset — Reset all templates to defaults
     router.post('/v1/admin/push/templates/reset', ...auth, handle(async (req, res) => {
         const count = await seedDefaultTemplates(storage, req.auth!.owner);
+        trail.node(req.auth!, 'push', 'templates-reset', { templates: count });
         res.json(success(config.nodeId, { reset: true, count }));
         emitChange('features');
     }));
@@ -747,6 +761,7 @@ export function adminFeaturesRouter(
             res.status(500).json(error(config.nodeId, 'UPDATE_FAILED', 'Failed to update MSM'));
             return;
         }
+        await trail.account(req.auth!, msm.registeredBy, { area: 'msm', action: 'update', subject: name, data: { federate: updated.federate ? 'yes' : 'no' } });
         res.json(success(config.nodeId, {
             name: updated.name,
             category: updated.category,
@@ -769,6 +784,7 @@ export function adminFeaturesRouter(
             return;
         }
         await storage.deleteMsm(name);
+        await trail.account(req.auth!, msm.registeredBy, { area: 'msm', action: 'delete', subject: name });
         res.json(success(config.nodeId, { deleted: true, name }));
         emitChange('features');
     }));
@@ -800,6 +816,7 @@ export function adminFeaturesRouter(
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Genesis peer not found: ${id}`));
             return;
         }
+        trail.node(req.auth!, 'genesis-peer', 'approve', { id, peer: peer.genesisNodeId });
         res.json(success(config.nodeId, { peer, status: 'approved' }));
         emitChange('features');
     }));
@@ -811,17 +828,20 @@ export function adminFeaturesRouter(
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Genesis peer not found: ${id}`));
             return;
         }
+        trail.node(req.auth!, 'genesis-peer', 'suspend', { id, peer: peer.genesisNodeId });
         res.json(success(config.nodeId, { peer, status: 'suspended' }));
         emitChange('features');
     }));
 
     router.delete('/v1/admin/genesis-peers/:id', ...auth, handle(async (req, res) => {
         const id = param(req.params.id);
+        const peer = await storage.getGenesisPeer(id);
         const deleted = await services.genesisPeeringService.removePeering(id);
         if (!deleted) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Genesis peer not found: ${id}`));
             return;
         }
+        trail.node(req.auth!, 'genesis-peer', 'remove', { id, peer: peer?.genesisNodeId ?? id });
         res.json(success(config.nodeId, { deleted: true, id }));
         emitChange('features');
     }));

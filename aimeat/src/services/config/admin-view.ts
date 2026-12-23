@@ -13,11 +13,14 @@
  *   A secret row is shown as whether it is set (`<path>_configured`), never with its value. It names
  *   the path that sets it (`set_path`) when the operator may set it, so a key can be replaced from
  *   the Config tab or from chat and still never be read back.
- * @structure ConfigViewEntry · buildConfigView(deps) · changeNodeSettings(deps, caller, changes) ·
- *   resetNodeSettingRefusal(caller, path)
+ * @structure ConfigViewEntry · buildConfigView(deps) · changeNodeSettings(deps, caller, changes, opts) ·
+ *   recordSettingsChange(config, caller, applied, source) · resetNodeSettingRefusal(caller, path)
  * @usage const view = buildConfigView({ config, storage, provenance });
  *        const r = await changeNodeSettings({ config, storage, provenance }, req.auth!, changes);
  * @version-history
+ *   2026-12-23 — recordSettingsChange: the trail line and the usage watch's signal in one function, which
+ *     the Consul import uses too; changeNodeSettings takes `source: 'consul'` for its line (security
+ *     review portion 45, F-a1e47c1155).
  *   2026-12-17 — The operator's log line of a settings change names each setting's old and new value
  *     (a secret as whether it is configured), and the usage watch judges a change to itself, the
  *     refusal log or the security export (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -209,10 +212,41 @@ export type ChangeSettingsResult =
     | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; sealed?: boolean };
 
 /**
- * Check and apply a batch of setting changes for an operator: what PUT /v1/admin/config and
- * aimeat_admin_config_set both do. The caller has already been checked to be an operator.
+ * The operator trail of changed settings and the usage watch's signal: one line for the whole request.
+ * `source: 'consul'` is an import, which stores every value Consul holds: its `paths` name them all, and
+ * `changes` and the signal take the ones whose value moved. Nothing applied writes nothing.
  */
-export async function changeNodeSettings(deps: ConfigViewDeps, caller: SwitchCaller, changes: unknown): Promise<ChangeSettingsResult> {
+export function recordSettingsChange(
+    config: AimeatConfig, caller: SwitchCaller, applied: ConfigApplyResult['applied'], source?: 'consul',
+): void {
+    if (applied.length === 0) return;
+    const moved = source ? applied.filter(a => a.secret || JSON.stringify(a.old_value) !== JSON.stringify(a.new_value)) : applied;
+    // Who changed which setting, when, from what and to what (QA audit E2-04; usage watch brief A5).
+    // A secret is written as whether it was and is configured, as applyConfigChanges answers it, and
+    // never as its value; a long value is cut, because the line is for reading, not for restoring.
+    const actorGaii = resolveIdentity(caller, config.nodeId);
+    const shown = (v: unknown) => { const s = typeof v === 'string' ? v : JSON.stringify(v ?? null); return s.length > 200 ? `${s.slice(0, 200)}…` : s; };
+    recordOperatorNodeAct({
+        operatorGhii: ownerGhiiOf(actorGaii), actorGaii, area: 'config', action: 'set',
+        meta: {
+            paths: applied.map(a => a.path).join(', '), count: applied.length,
+            changes: JSON.stringify(moved.map(a => ({ path: a.path, old: shown(a.old_value), new: shown(a.new_value) }))),
+            ...(source ? { source } : {}),
+        },
+    });
+    // The usage watch judges a change to itself, to the refusal log and to the security export
+    // (services/usage-watch/config-signal.ts): switching one of them off is how monitoring is evaded.
+    watchConfigChanges(actorGaii, moved);
+}
+
+/**
+ * Check and apply a batch of setting changes for an operator: what PUT /v1/admin/config and
+ * aimeat_admin_config_set both do, and the Consul import with its own values (services/config/
+ * consul-import.ts, `source: 'consul'`). The caller has already been checked to be an operator.
+ */
+export async function changeNodeSettings(
+    deps: ConfigViewDeps, caller: SwitchCaller, changes: unknown, opts: { source?: 'consul' } = {},
+): Promise<ChangeSettingsResult> {
     const { config, storage } = deps;
     // In-memory guard — config editing requires persistent storage
     if (!storage.supportsConfigPersistence()) {
@@ -294,23 +328,7 @@ export async function changeNodeSettings(deps: ConfigViewDeps, caller: SwitchCal
         emitChange('classification');
     }
 
-    if (applied.length > 0) {
-        // Who changed which setting, when, from what and to what (QA audit E2-04; usage watch brief A5).
-        // A secret is written as whether it was and is configured, as applyConfigChanges answers it, and
-        // never as its value; a long value is cut, because the line is for reading, not for restoring.
-        const actorGaii = resolveIdentity(caller, config.nodeId);
-        const shown = (v: unknown) => { const s = typeof v === 'string' ? v : JSON.stringify(v ?? null); return s.length > 200 ? `${s.slice(0, 200)}…` : s; };
-        recordOperatorNodeAct({
-            operatorGhii: ownerGhiiOf(actorGaii), actorGaii, area: 'config', action: 'set',
-            meta: {
-                paths: applied.map(a => a.path).join(', '), count: applied.length,
-                changes: JSON.stringify(applied.map(a => ({ path: a.path, old: shown(a.old_value), new: shown(a.new_value) }))),
-            },
-        });
-        // The usage watch judges a change to itself, to the refusal log and to the security export
-        // (services/usage-watch/config-signal.ts): switching one of them off is how monitoring is evaded.
-        watchConfigChanges(actorGaii, applied);
-    }
+    recordSettingsChange(config, caller, applied, opts.source);
 
     if (applied.length === 0 && errors.length > 0) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No valid changes applied', details: { errors } };

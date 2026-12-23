@@ -10,9 +10,12 @@
  *   - ConsulConfigService interface: loadAll / startWatching / stopWatching / set / health
  *   - createConsulConfigService(config): returns an instance, or null when Consul is disabled
  *   - consulValuesForCaller(caller, config, values): the values the import route applies, and the held-back ones
- *   - polling watcher hashes loadAll() output to detect and dispatch config changes
+ *   - polling watcher compares each read with the last one applied to detect and dispatch config changes
  *
  * @version-history
+ *   2026-12-23 — The watch starts from the values applied at start and keeps its last state when a read
+ *     fails, so a start or an outage is no change; on a running node a value is taken by the Config
+ *     page's rule, and applyConsulValues returns what changed (security review portion 45, F-eb7cb6faf8, C4).
  *   2026-11-08 — consulValuesForCaller: the import route holds back, for an AI credential, a Consul
  *     value that would make a tighten-only setting looser, and names it (secaudit2026nov08 round 14,
  *     admin-config/consul-import-skips-tighten-only-rule-for-ai-caller).
@@ -37,6 +40,8 @@
 
 import type { AimeatConfig } from '../config.js';
 import { isImmutable, MUTABLE_CONFIG_MAP, parseConfigValue, writeConfigField, readConfigField } from './config/schema.js';
+import { acceptsWrite } from './config/schema-validators.js';
+import { settingChange, type ConfigApplyResult } from './config/apply.js';
 import { syncRateLimitTiers } from './config/rate-limit-sync.js';
 import { isSealed } from './config/sealing.js';
 import { looseningRefusal, tightenOnlyOf } from './config/strictness.js';
@@ -46,8 +51,11 @@ import { logger, setLogLevel } from '../utils/logger.js';
 export interface ConsulConfigService {
   /** Load all config values from Consul KV (mutable only, raw strings) */
   loadAll(): Promise<Record<string, string>>;
-  /** Start watching for changes */
-  startWatching(onUpdate: (changes: Record<string, string>) => void): void;
+  /**
+   * Read every `consulWatchIntervalSeconds` and hand every value to `onUpdate` when one of them changed.
+   * `initial` is the set applied at start: with it the first read is no change unless Consul moved.
+   */
+  startWatching(onUpdate: (changes: Record<string, string>) => void | Promise<void>, initial?: Record<string, string>): void;
   /** Stop watching */
   stopWatching(): void;
   /** Write a config value to Consul */
@@ -90,42 +98,57 @@ export function createConsulConfigService(config: AimeatConfig): ConsulConfigSer
   let watchTimer: ReturnType<typeof setInterval> | null = null;
   let lastHash = '';
 
+  /** Every value under the prefix. A failed read throws; loadAll() answers an empty set for it. */
+  async function readAll(): Promise<Record<string, string>> {
+    const res = await consulFetch(`/v1/kv/${prefix}`, {}, { recurse: 'true' });
+    // 404 is how the KV store says "nothing under this prefix", not a failure.
+    if (res.status === 404) return {};
+    if (!res.ok) throw new Error(`Consul KV read → HTTP ${res.status}`);
+    const keys = await res.json() as ConsulKvEntry[] | null;
+    if (!keys) return {};
+    const result: Record<string, string> = {};
+    for (const entry of keys) {
+      const dotPath = entry.Key.replace(prefix, '').replace(/\//g, '.');
+      // A key with no value comes back as Value: null. Reading it as an empty string would
+      // apply an empty setting; skipping it leaves the running value alone, which is what an
+      // operator who created a key without a value meant.
+      if (dotPath && entry.Value !== null && !isImmutable(dotPath)) {
+        result[dotPath] = Buffer.from(entry.Value, 'base64').toString('utf8');
+      }
+    }
+    return result;
+  }
+
   return {
     async loadAll(): Promise<Record<string, string>> {
       try {
-        const res = await consulFetch(`/v1/kv/${prefix}`, {}, { recurse: 'true' });
-        // 404 is how the KV store says "nothing under this prefix", not a failure.
-        if (res.status === 404) return {};
-        if (!res.ok) throw new Error(`Consul KV read → HTTP ${res.status}`);
-        const keys = await res.json() as ConsulKvEntry[] | null;
-        if (!keys) return {};
-        const result: Record<string, string> = {};
-        for (const entry of keys) {
-          const dotPath = entry.Key.replace(prefix, '').replace(/\//g, '.');
-          // A key with no value comes back as Value: null. Reading it as an empty string would
-          // apply an empty setting; skipping it leaves the running value alone, which is what an
-          // operator who created a key without a value meant.
-          if (dotPath && entry.Value !== null && !isImmutable(dotPath)) {
-            result[dotPath] = Buffer.from(entry.Value, 'base64').toString('utf8');
-          }
-        }
-        return result;
+        return await readAll();
       } catch (err) {
         console.warn('[consul] Failed to load config:', (err as Error).message);
         return {};
       }
     },
 
-    startWatching(onUpdate) {
+    startWatching(onUpdate, initial) {
+      if (initial) lastHash = JSON.stringify(initial);
+      let busy = false;
       watchTimer = setInterval(async () => {
+        // A slow read or a slow update holds the next one back, so two never run at once.
+        if (busy) return;
+        busy = true;
         try {
-          const values = await this.loadAll();
+          const values = await readAll();
           const hash = JSON.stringify(values);
           if (hash !== lastHash) {
+            await onUpdate(values);
+            // After the update, so one that failed is tried again at the next read.
             lastHash = hash;
-            onUpdate(values);
           }
-        } catch (err) { logger.warn('startWatching: ignore watch errors', { error: String(err) }); }
+        } catch (err) {
+          // The settings stay as they are, and so does the hash: an answer after an outage that brings
+          // the same values is no change.
+          logger.warn('consul: the configuration could not be read or applied; the running settings stay', { error: String(err) });
+        } finally { busy = false; }
       }, config.consulWatchIntervalSeconds * 1000);
     },
 
@@ -160,21 +183,27 @@ export function createConsulConfigService(config: AimeatConfig): ConsulConfigSer
 /**
  * Apply Consul values to runtime config.
  *
- * Used at startup, by the watch callback and by POST /v1/admin/consul/import, which is why the
- * sealed check belongs here rather than at the import door: the watch callback fires on its own, so
- * a rule enforced at that door only would be enforced on one of the three roads in.
+ * Used at startup, by the watch (services/config/consul-watch.ts) and by POST /v1/admin/consul/import on
+ * a node that stores no settings (services/config/consul-import.ts), which is why the sealed check
+ * belongs here: the watch runs on its own, so a rule enforced in the import only would not hold for it.
  *
- * `running: true` (the watch and the import, on a node that is already up): a row the code reads
+ * `running: true` (the watch and the import, on a node that is already up): a value is taken by the
+ * rule the Config page writes by (acceptsWrite), stated limits included. A row the code reads
  * once at start (`applies: 'restart'`) is not written to the running config, because the code that
  * uses it would not see it and the Config tab would show a value the node does not run with. It is
  * returned in `atRestart` for the caller to store and mark as waiting for the restart. At startup
- * nothing has read the settings yet, so every row is written.
+ * nothing has read the settings yet, so every row is written, a stated limit not asked, as with a value
+ * the environment gives.
+ *
+ * `changes` holds the applied rows with the value before and after (a secret as whether it is
+ * configured) and the rows that wait for the restart, for the caller's trail or log line.
  */
 export function applyConsulValues(
   config: AimeatConfig,
   values: Record<string, string>,
   opts: { running?: boolean } = {},
-): { applied: string[]; skipped: string[]; sealed: string[]; atRestart: string[] } {
+): { applied: string[]; skipped: string[]; sealed: string[]; atRestart: string[]; changes: ConfigApplyResult['applied'] } {
+  const changes: ConfigApplyResult['applied'] = [];
   const applied: string[] = [];
   const skipped: string[] = [];
   const sealed: string[] = [];
@@ -185,17 +214,19 @@ export function applyConsulValues(
     if (!field) { skipped.push(dotPath); continue; }
     try {
       const value = parseConfigValue(field, rawValue);
-      if (!field.validate(value)) { skipped.push(dotPath); continue; }
-      if (opts.running && field.applies === 'restart') { atRestart.push(dotPath); continue; }
+      if (!(opts.running ? acceptsWrite(field, value) : field.validate(value))) { skipped.push(dotPath); continue; }
+      const change = settingChange(field, readConfigField(config, field), value);
+      if (opts.running && field.applies === 'restart') { atRestart.push(dotPath); changes.push(change); continue; }
       writeConfigField(config, field, value);
       applied.push(dotPath);
+      changes.push(change);
       // eslint-disable-next-line aimeat/no-silent-catch -- not silent: the key is reported to the caller in the returned `skipped` list
     } catch { skipped.push(dotPath); }
   }
   // A rate limit that Consul changed reaches the running limiters (config-rate-limit-sync.ts), and a
   // log level the running logger.
   if (applied.length > 0) { syncRateLimitTiers(config); setLogLevel(config.logLevel); }
-  return { applied, skipped, sealed, atRestart };
+  return { applied, skipped, sealed, atRestart, changes };
 }
 
 /**

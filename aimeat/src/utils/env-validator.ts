@@ -5,7 +5,11 @@
  * @description CLI config validator — checks environment, file configs, and DB for
  *   errors, warnings, and info. Usage: aimeat validate (or aimeat check).
  *   Exit 0 = pass (warnings/info only), Exit 1 = errors found.
- * @version-history v1.6.0 -- 2026-12-09 -- The mail transport: AIMEAT_EMAIL_TRANSPORT smtp or graph; with
+ * @version-history v1.7.0 -- 2026-12-23 -- A switch is read as the start reads it (True, 1, yes, on; False,
+ *   0, no, off), an empty one is no error, and another text is named (security review portion 45, F-ee597c8be2).
+ *   v1.6.1 -- 2026-12-23 -- The refused value of a secret setting in the config file is not
+ *   shown (security review portion 45).
+ *   v1.6.0 -- 2026-12-09 -- The mail transport: AIMEAT_EMAIL_TRANSPORT smtp or graph; with
  *   graph, the tenant, the client id, the mailbox and a secret or certificate are errors when missing, a
  *   From address other than the mailbox is a warning (it needs Send As), and the SMTP checks are skipped.
  *   v1.5.0 -- 2026-11-05 -- The second data key: AIMEAT_ENCRYPTION_KEY_1 must be 64 hex
@@ -28,8 +32,9 @@
  *   AIMEAT_APP_ORIGIN_ENABLED must be true/false; if true, AIMEAT_APP_HOST required.
  */
 
-import { ALL_CONFIG_MAP, parseConfigValue } from '../services/config/schema.js';
-import { REFUSE_ON_INVALID, dropEmptySettings, normaliseFixedSetSettings, startSettingProblems } from '../config/start-check.js';
+import { ALL_CONFIG_MAP, CONFIG_FIELDS, parseConfigValue } from '../services/config/schema.js';
+import { HIDDEN_VALUE, REFUSE_ON_INVALID, dropEmptySettings, normaliseFixedSetSettings, normaliseSwitchSettings, startSettingProblems } from '../config/start-check.js';
+import { isSecretField } from '../services/config/sealing.js';
 import { loadFileSource } from '../services/config/loader.js';
 import { logger } from '../utils/logger.js';
 
@@ -46,7 +51,9 @@ const WEAK_PASSWORDS = [
 
 export function validateEnv(): ValidationResult[] {
   const results: ValidationResult[] = [];
-  const env = process.env;
+  // The checks below compare a switch with one exact word, so they read it as the start does.
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  normaliseSwitchSettings(env);
 
   // ── Dev Mode ──
   if (env.AIMEAT_DEV_MODE === 'true') {
@@ -452,16 +459,18 @@ export function validateEnv(): ValidationResult[] {
   // The start runs the default of a setting whose value it does not accept, so this is the place an
   // operator sees all of them before starting. For a setting this pass covers, it says what the start
   // does, in place of an error a check above wrote by comparing the exact word.
-  const asStarted: NodeJS.ProcessEnv = { ...env };
-  dropEmptySettings(asStarted);
+  const asStarted: NodeJS.ProcessEnv = { ...process.env };
+  const empty = dropEmptySettings(asStarted);
   const caseOnly = normaliseFixedSetSettings(asStarted);
+  const isSwitch = new Set(CONFIG_FIELDS.filter(f => f.type === 'boolean').map(f => f.envVar));
   const setAside = startSettingProblems(asStarted);
-  const covered = new Set([...caseOnly, ...setAside.map(p => p.variable)]);
+  const covered = new Set([...empty, ...caseOnly, ...setAside.map(p => p.variable)]);
   for (let i = results.length - 1; i >= 0; i--) {
     if (results[i].level === 'error' && covered.has(results[i].variable)) results.splice(i, 1);
   }
   for (const v of caseOnly) {
-    results.push({ level: 'warning', variable: v, message: `"${env[v]}" is read as "${asStarted[v]}", the word it differs from only in case or spaces. Write it as "${asStarted[v]}".` });
+    const difference = isSwitch.has(v) ? '' : ', the word it differs from only in case or spaces';
+    results.push({ level: 'warning', variable: v, message: `"${process.env[v]}" is read as "${asStarted[v]}"${difference}. Write it as "${asStarted[v]}".` });
   }
   for (const p of setAside) {
     const effect = REFUSE_ON_INVALID[p.variable]
@@ -483,14 +492,15 @@ export function validateEnv(): ValidationResult[] {
       }
 
       // Validate type
+      const shown = isSecretField(field) ? HIDDEN_VALUE : rawValue;
       try {
         const parsed = parseConfigValue(field, rawValue);
         if (!field.validate(parsed)) {
-          results.push({ level: 'error', variable: `file:${dotPath}`, message: `Invalid value "${rawValue}" for ${dotPath} in ${fileSource.name}. Validation failed.` });
+          results.push({ level: 'error', variable: `file:${dotPath}`, message: `Invalid value "${shown}" for ${dotPath} in ${fileSource.name}. Validation failed.` });
         }
       } catch (err) {
         logger.warn('env-validator: suppressed failure, continuing', { error: String(err) });
-        results.push({ level: 'error', variable: `file:${dotPath}`, message: `Cannot parse "${rawValue}" as ${field.type} for ${dotPath} in ${fileSource.name}.` });
+        results.push({ level: 'error', variable: `file:${dotPath}`, message: `Cannot parse "${shown}" as ${field.type} for ${dotPath} in ${fileSource.name}.` });
       }
     }
   }

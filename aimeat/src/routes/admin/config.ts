@@ -18,6 +18,10 @@
  *   - mutation routes: validate + persist mutable config, emit change events
  *
  * @version-history
+ *   2026-12-23 -- The Consul import goes through the Config page's checks, trail and signal
+ *     (services/config/consul-import.ts) and names a value it leaves out in `held_back` or
+ *     `not_accepted`; the Consul export writes the operator trail: the settings' names, the count and
+ *     whether the secrets went (security review portion 45, F-a1e47c1155 and C4).
  *   2026-12-18 -- The PUT trail's usage row carries each setting's old and new value, a secret only as
  *     configured or not (services/config/admin-view.ts; usage watch brief A5). The 2026-10-16 line
  *     below, never a value, holds for the reset (DELETE) row only.
@@ -86,17 +90,15 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { MUTABLE_CONFIG_MAP, DOT_PATH_TO_ENV } from '../../services/config/schema.js';
 import { planConsulExport } from '../../services/consul-export.js';
-import { storeConfigValue, resetConfigValue } from '../../services/config/apply.js';
+import { resetConfigValue } from '../../services/config/apply.js';
 import { buildConfigView, changeNodeSettings } from '../../services/config/admin-view.js';
 import { isSealed, sealRefusal } from '../../services/config/sealing.js';
 import type { ConfigProvenance } from '../../services/config/provenance.js';
 import type { ConsulConfigService } from '../../services/consul-config.js';
-import { applyConsulValues, consulValuesForCaller } from '../../services/consul-config.js';
+import { importConsulValues } from '../../services/config/consul-import.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { recordOperatorNodeAct } from '../../services/operator/access-audit.js';
-import { placeDefaultAfterSettings } from '../../services/place-agent-scopes.js';
-import { operatorServicesAfterSettings } from '../../services/operator-services/sweep.js';
+import { recordOperatorNodeAct, operatorActor } from '../../services/operator/access-audit.js';
 import { credentialSettingRefusal } from '../../services/operator-services/config-write.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
@@ -229,14 +231,21 @@ export function adminConfigRouter(
         // A sealed value is left out (it looks editable in KV and is discarded on import), and so
         // is a secret row unless the operator sends include_secrets: true (secrets audit
         // 2026-10-09, S3): services/consul-export.ts, the same plan the CLI uses.
-        const plan = planConsulExport(config, { includeSecrets: req.body?.include_secrets === true });
-        let exported = 0;
+        const includeSecrets = req.body?.include_secrets === true;
+        const plan = planConsulExport(config, { includeSecrets });
+        const written: string[] = [];
         for (const { path, value } of plan.entries) {
             try {
                 await consulService.set(path, value);
-                exported++;
+                written.push(path);
             } catch (err) { logger.warn('value: skip individual failures', { error: String(err) }); }
         }
+        const exported = written.length;
+        // The node's settings left the node, with or without its keys (security review portion 45, F-a1e47c1155).
+        recordOperatorNodeAct({
+            ...operatorActor(resolveIdentity(req.auth!, config.nodeId)), area: 'config', action: 'consul-export',
+            meta: { count: exported, secrets: includeSecrets ? 'yes' : 'no', paths: written.join(', ') },
+        });
 
         res.json(success(config.nodeId, {
             exported, total: plan.total,
@@ -253,38 +262,10 @@ export function adminConfigRouter(
             return;
         }
 
-        // An AI credential (the operator's agent on operator:admin) does not put back a Consul value
-        // that makes a tighten-only setting looser than the node runs: that value is held back and
-        // named, the rest is imported. The operator in person imports everything, as before
-        // (secaudit2026nov08 round 14, consul-import-skips-tighten-only-rule-for-ai-caller).
-        const { values, heldBack } = consulValuesForCaller(req.auth, config, await consulService.loadAll());
-        // applyConsulValues drops sealed paths itself (it is also the boot loader and the watch
-        // callback), so `applied` cannot contain one and nothing sealed reaches the database here.
-        // The node is running, so a row read once at start is stored and waits for the next start.
-        const { applied, sealed, atRestart } = applyConsulValues(config, values, { running: true });
-
-        // Persist to DB if available. The values are the ones in the operator's Consul, which the
-        // caller did not choose here; a looser tighten-only value was held back above for an AI caller.
-        if (storage.supportsConfigPersistence()) {
-            for (const dotPath of [...applied, ...atRestart]) {
-                // A secret row is stored encrypted, as PUT stores it (services/config/at-rest.ts).
-                await storeConfigValue(storage, config, dotPath, values[dotPath]);
-            }
-            if (provenance) { provenance.markDatabase(applied); provenance.markDatabaseAtRestart(atRestart); }
-        } else if (provenance) provenance.markConsulAtRestart(atRestart);
-        // A purchase plan that arrived now gives the store place's default to the agents that have not had it
-        // (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
-        await placeDefaultAfterSettings(storage, config, applied);
-        // An operator service the import switched off or narrowed takes its agents with it (services/operator-services/sweep.ts).
-        await operatorServicesAfterSettings({ storage, config, closeMcpSessions: closeMcpSessionsForGaii }, applied);
-
-        res.json(success(config.nodeId, {
-            imported: applied.length + atRestart.length, total: Object.keys(values).length + heldBack.length,
-            ...(atRestart.length > 0 ? { at_restart: atRestart } : {}),
-            ...(sealed.length > 0 ? { sealed } : {}),
-            // The looser tighten-only values an AI caller did not import: the operator imports them in person.
-            ...(heldBack.length > 0 ? { held_back: heldBack } : {}),
-        }));
+        // Held to the Config page's checks, with its trail and signal; a value they do not let through is
+        // left out and named, and the rest is imported (services/config/consul-import.ts).
+        res.json(success(config.nodeId, { ...await importConsulValues(
+            { config, storage, provenance, closeMcpSessions: closeMcpSessionsForGaii }, req.auth!, await consulService.loadAll()) }));
         emitChange('config');
     });
 

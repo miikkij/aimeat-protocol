@@ -12,6 +12,9 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-23 — The Consul watch leaves a setting saved on this node alone and starts from the values
+ *     applied at start (services/config/consul-watch.ts); a Consul value the start does not take is
+ *     named in the log (security review portion 45, F-eb7cb6faf8).
  *   2026-12-22 — After the node listens, EXCHANGE listings and contracts that name another account's
  *     product become one incident (services/exchange/offering-source-check.ts; security review portion
  *     36, F-7e38adabc2).
@@ -73,6 +76,7 @@ import { ConfigProvenance, bindConfigProvenance } from '../services/config/prove
 import { ALL_CONFIG_MAP, ENV_TO_DOT_PATH } from '../services/config/schema.js';
 import { createConsulConfigService, applyConsulValues } from '../services/consul-config.js';
 import type { ConsulConfigService } from '../services/consul-config.js';
+import { applyWatchedConsulValues } from '../services/config/consul-watch.js';
 import { initRevocationStorage } from '../auth/jwt.js';
 import { initSessionAuth } from '../auth/middleware.js';
 import { settleStoredHookBindings, moveAccountNameHookBindings } from '../services/hooks-overview.js';
@@ -167,24 +171,25 @@ export async function initializeConfig(
     try {
       const consulValues = await consulService.loadAll();
       if (Object.keys(consulValues).length > 0) {
-        const { applied } = applyConsulValues(config, consulValues);
+        const { applied, skipped } = applyConsulValues(config, consulValues);
         provenance.markConsul(applied);
         logger.info(`Applied ${applied.length} config value(s) from Consul KV`);
+        if (skipped.length > 0) {
+          logger.warn(`Skipped ${skipped.length} Consul value(s) this node does not take: ${skipped.join(', ')}`);
+        }
       }
 
-      // Start watching for live changes (Consul priority: below DB, above file)
-      consulService.startWatching((changes) => {
-        logger.info(`[consul] Config update detected: ${Object.keys(changes).length} keys`);
-        // The node is running: a row read once at start waits for the next start.
-        const { applied, atRestart } = applyConsulValues(config, changes, { running: true });
-        provenance.markConsul(applied);
-        provenance.markConsulAtRestart(atRestart);
+      // Start watching for live changes (Consul priority: below DB, above file): a setting saved on this
+      // node keeps its value, every other one follows Consul (services/config/consul-watch.ts). The
+      // values just applied are where the watch starts from.
+      consulService.startWatching(async (changes) => {
+        const applied = await applyWatchedConsulValues({ config, storage, provenance }, changes);
         // A purchase plan that arrived now gives the store place's default to the agents that have not
         // had it (services/place-agent-scopes.ts; decision 8b of 2026-11-05). It logs its own failure.
         void placeDefaultAfterSettings(storage, config, applied);
         // An operator service Consul switched off or narrowed takes its agents with it; it logs its own failure.
         void operatorServicesAfterSettings({ storage, config }, applied);
-      });
+      }, consulValues);
     } catch (err) {
       logger.warn(`Consul config load failed: ${(err as Error).message}`);
     }

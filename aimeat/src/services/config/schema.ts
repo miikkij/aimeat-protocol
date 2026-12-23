@@ -12,6 +12,10 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-23 — An on or off setting given as text is read by readSwitch (True, 1, yes, on; False, 0, no,
+ *     off), and another text is no value; federation.member_accounts, open_join and book_listed take only
+ *     true or false, as every other switch does (security review portion 45, F-ee597c8be2).
+ *   2026-12-23 — The four lookup tables have no prototype (security review portion 45).
  *   2026-12-23 — extensions.microservices_central_url says when the node contacts a Central (an app's extension call, a service's roles), not that it never does.
  *   2026-12-22 — memoryDeleteGraceDays says that a full bin ends the time earlier (services/memory/bin-room.ts).
  *   2026-12-22 — The two morsel_policy settings of the storage overage are removed: a write past a quota is
@@ -188,7 +192,7 @@ import type { AimeatConfig } from '../../config-types.js';
 import type { SiteLinksConfig } from '../../config/types-site-links.js';
 import type { OperatorConfig } from '../../config/types-operator.js';
 import type { ConfigFieldShape } from './field-def.js';
-import { oneOf, isStringList, asList, relayClaimSetting, REMOVAL_SWITCHES } from './schema-validators.js';
+import { oneOf, isStringList, asList, relayClaimSetting, REMOVAL_SWITCHES, isBoolean, readSwitch } from './schema-validators.js';
 import { eudiwSettingAllowed, EUDIW_SETTING_REFUSAL } from '../../config/eudiw-guard.js';
 import { SITE_LINK_CONFIG_FIELDS } from './schema-site-links.js';
 import { VISIBILITY_CONFIG_FIELDS } from './schema-visibility.js';
@@ -460,9 +464,9 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'federationUnvouchedNetworkTier', dotPath: 'federation.unvouched_network_tier', envVar: 'AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER', type: 'string', ...oneOf('member', 'visiting', 'contact'), immutable: false, description: 'The highest tier a relation through a network gets when no anchor this node trusts vouches for that network: member (the default) keeps the network\'s own rules, visiting or contact lets only vouched networks give more' },
   { key: 'federationAuthPolicy', dotPath: 'federation.auth_policy', envVar: 'AIMEAT_FEDERATION_AUTH_POLICY', type: 'string', ...oneOf('disabled', 'all_peers', 'specific_peers'), immutable: false, description: 'Federation auth policy: disabled, all_peers, or specific_peers' },
   { key: 'federationDefaultScopes', dotPath: 'federation.default_scopes', envVar: 'AIMEAT_FEDERATION_DEFAULT_SCOPES', type: 'object', list: true, validate: isStringList, immutable: false, description: 'Default scopes for federated users, one per line (comma-separated in the environment)' },
-  { key: 'federationMemberAccounts', dotPath: 'federation.member_accounts', envVar: 'AIMEAT_FEDERATION_MEMBER_ACCOUNTS', type: 'boolean', validate: () => true, immutable: false, description: 'Member accounts: a person from a member-tier peer that carries sign-ins gets an account here, found by their home GHII, at their first sign-in through their home node (off: a one-hour visitor session)' },
-  { key: 'federationOpenJoin', dotPath: 'federation.open_join', envVar: 'AIMEAT_FEDERATION_OPEN_JOIN', type: 'boolean', validate: () => true, immutable: false, description: 'Open join: a signed introduce self-admits as a low-trust visiting peer (no manual approval)' },
-  { key: 'federationBookListed', dotPath: 'federation.book_listed', envVar: 'AIMEAT_FEDERATION_BOOK_LISTED', type: 'boolean', validate: () => true, immutable: false, description: 'List this node (operators + resources) in the federation directory; off = privacy opt-out' },
+  { key: 'federationMemberAccounts', dotPath: 'federation.member_accounts', envVar: 'AIMEAT_FEDERATION_MEMBER_ACCOUNTS', type: 'boolean', validate: isBoolean, immutable: false, description: 'Member accounts: a person from a member-tier peer that carries sign-ins gets an account here, found by their home GHII, at their first sign-in through their home node (off: a one-hour visitor session)' },
+  { key: 'federationOpenJoin', dotPath: 'federation.open_join', envVar: 'AIMEAT_FEDERATION_OPEN_JOIN', type: 'boolean', validate: isBoolean, immutable: false, description: 'Open join: a signed introduce self-admits as a low-trust visiting peer (no manual approval)' },
+  { key: 'federationBookListed', dotPath: 'federation.book_listed', envVar: 'AIMEAT_FEDERATION_BOOK_LISTED', type: 'boolean', validate: isBoolean, immutable: false, description: 'List this node (operators + resources) in the federation directory; off = privacy opt-out' },
   { key: 'federationAudienceRequired', dotPath: 'federation.audience_required', envVar: 'AIMEAT_FEDERATION_AUDIENCE_REQUIRED', type: 'boolean', validate: REMOVAL_SWITCHES.audienceRequired, immutable: false, description: 'Refuse a message from another node that does not name this node as the one it is for. Off: a node on an older version, which names none, is still accepted; a message that names another node is refused either way. On by default from 3.27.0; the older message format, without the audience proof, is removed in 4.0.0, from which this is on whatever it is set to' },
   // How this node offers support, and the node that answers it: schema-support-upstream.ts.
   ...SUPPORT_UPSTREAM_CONFIG_FIELDS,
@@ -821,18 +825,20 @@ export const LEGACY_DOT_PATHS: Readonly<Record<string, string>> = {
 // isJsonObject, isEmptyOrHttpUrl and isContactList live in config-schema-validators.ts (a pure move).
 
 // ── Derived Lookup Maps ──
+// Read with a path from a request, Consul or a file, so they have no prototype: 'constructor' is an
+// unknown path and not a row (security review portion 45).
 
 /** dotPath -> ConfigFieldDef (mutable fields only) */
-export const MUTABLE_CONFIG_MAP: Record<string, ConfigFieldDef> = {};
+export const MUTABLE_CONFIG_MAP: Record<string, ConfigFieldDef> = Object.create(null);
 
 /** dotPath -> ConfigFieldDef (all fields) */
-export const ALL_CONFIG_MAP: Record<string, ConfigFieldDef> = {};
+export const ALL_CONFIG_MAP: Record<string, ConfigFieldDef> = Object.create(null);
 
 /** AIMEAT_* env var name -> dotPath */
-export const ENV_TO_DOT_PATH: Record<string, string> = {};
+export const ENV_TO_DOT_PATH: Record<string, string> = Object.create(null);
 
 /** dotPath -> AIMEAT_* env var name */
-export const DOT_PATH_TO_ENV: Record<string, string> = {};
+export const DOT_PATH_TO_ENV: Record<string, string> = Object.create(null);
 
 for (const field of CONFIG_FIELDS) {
   ALL_CONFIG_MAP[field.dotPath] = field;
@@ -881,7 +887,8 @@ export function parseConfigValue(field: ConfigFieldDef, raw: string): unknown {
   switch (field.type) {
     case 'number': return parseInt(raw, 10);
     case 'float':  return parseFloat(raw);
-    case 'boolean': return raw === 'true';
+    // Null when the text is neither on nor off: the row's check refuses it, as an unreadable number's.
+    case 'boolean': return readSwitch(raw);
     case 'object': {
       // A list arrives as comma-separated text from the environment, a file, Consul or a stored row.
       if (field.list) return asList(raw);

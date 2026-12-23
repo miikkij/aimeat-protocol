@@ -4,9 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description The value checks that several config-schema.ts rows share. A pure move out of
  *   config-schema.ts (max-file-lines); the rows import them from here and behave as before.
- * @structure isJsonObject · isEmptyOrHttpUrl · oneOf · refusedFrom · relayClaimSetting · REMOVAL_SWITCHES ·
- *   numericRangeOf · withinStatedRange · rangeKindOf · listFromText · isStringList · asList · isContactList
+ * @structure isJsonObject · isEmptyOrHttpUrl · oneOf · refusedFrom · relayClaimSetting · isBoolean ·
+ *   REMOVAL_SWITCHES · readSwitch · numericRangeOf · withinStatedRange · acceptsWrite · rangeKindOf · listFromText · isStringList · asList · isContactList
  * @version-history
+ *   v1.7.0 — 2026-12-23 — readSwitch(): the clear spellings of an on or off setting, one reading for every
+ *     source that gives it as text (security review portion 45, F-ee597c8be2).
+ *   v1.6.0 — 2026-12-23 — acceptsWrite(): whether a value may be written, asked by every write path; the
+ *     Consul import and `aimeat config import` left the stated range out (security review portion 45, C4).
  *   v1.5.0 — 2026-10-12 — refusedFrom(), relayClaimSetting() and REMOVAL_SWITCHES: a live config change
  *     refuses the value that kept a 4.0.0 removal alive, from that release (Core 2026-11 HTTP-08).
  *   v1.4.0 — 2026-10-11 — listFromText(), isStringList(), asList(): the value of a `list` row, as a
@@ -63,7 +67,7 @@ export function relayClaimSetting(): { validate: (v: unknown) => boolean; choice
   return { ...row, validate: refusedFrom(RELAY_CLAIM_OPTIONAL_REMOVED_IN, 'optional', row.validate) };
 }
 
-const isBoolean = (v: unknown): boolean => typeof v === 'boolean';
+export const isBoolean = (v: unknown): boolean => typeof v === 'boolean';
 
 /** The boolean rows that kept a removed form alive, each refusing that value from its own release. */
 export const REMOVAL_SWITCHES = {
@@ -76,6 +80,22 @@ export const REMOVAL_SWITCHES = {
   /** ai.legacy_settings_routes: `true` kept the AI settings routes from before providers. */
   aiLegacySettingsRoutes: refusedFrom(AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN, true, isBoolean),
 } as const;
+
+const SWITCH_ON: ReadonlySet<string> = new Set(['true', '1', 'yes', 'on']);
+const SWITCH_OFF: ReadonlySet<string> = new Set(['false', '0', 'no', 'off']);
+
+/**
+ * An on or off setting as text: the clear spellings of each, in any case and with spaces around, and
+ * null for every other text. Asked wherever such a setting arrives as text: the environment and a
+ * config file at start (config/start-check.ts), Consul, a stored row and `aimeat config import`
+ * (parseConfigValue). A text compared with one exact word ran the opposite of what it said
+ * (security review portion 45, F-ee597c8be2).
+ */
+export function readSwitch(raw: string): boolean | null {
+  const word = raw.trim().toLowerCase();
+  if (SWITCH_ON.has(word)) return true;
+  return SWITCH_OFF.has(word) ? false : null;
+}
 
 /** A `range` hint that is a plain numeric pair: '0-100000', '0.0-1.0'. Choice lists and formats do not match. */
 const NUMERIC_RANGE = /^\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*$/;
@@ -110,14 +130,26 @@ export const RANGE_ENFORCED: ReadonlySet<string> = new Set([
 /**
  * True when `value` lies inside the row's stated range, or the row states none. Each row's `validate`
  * checks the type and usually only the lower bound, so the maximum shown on the Config tab was not
- * enforced anywhere. The write path (services/config/apply.ts) calls this after `validate`; the boot
- * path does not, so a stored value outside the range keeps working and is refused only when it is
+ * enforced anywhere. Every write path asks it after `validate` (acceptsWrite below); the boot path
+ * does not, so a stored value outside the range keeps working and is refused only when it is
  * written again.
  */
 export function withinStatedRange(field: { type: string; range?: string }, value: unknown): boolean {
   const r = numericRangeOf(field);
   if (!r) return true;
   return typeof value === 'number' && value >= r.min && value <= r.max;
+}
+
+/**
+ * Whether `value` may be WRITTEN as the row's setting on a running node: the row's own check, and the
+ * stated range where it is a limit. Asked by the Config page and aimeat_admin_config_set
+ * (services/config/apply.ts), the Consul watch and import (services/consul-config.ts) and
+ * `aimeat config import` (security review portion 45, coherence C4). The start asks `validate` alone.
+ */
+export function acceptsWrite(
+  field: { dotPath: string; type: string; range?: string; validate: (v: unknown) => boolean }, value: unknown,
+): boolean {
+  return field.validate(value) && (!RANGE_ENFORCED.has(field.dotPath) || withinStatedRange(field, value));
 }
 
 /**

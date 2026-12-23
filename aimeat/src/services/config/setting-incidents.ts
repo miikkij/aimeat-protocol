@@ -18,18 +18,29 @@
  *   itself. An incident the operator resolved while the value was still wrong opens again at the next
  *   start, because the node is still running on the default.
  *
+ *   A SECRET SETTING'S VALUE IS NEVER SHOWN. start-check.ts hands HIDDEN_VALUE in its place, so its
+ *   incident stays open over a change from one refused value to another.
+ *
  *   NEVER STOPS A START. Every storage call is best-effort: a failure is logged and the node starts.
  * @structure CONFIG_SETTING_INCIDENT_TYPE · settingIncidentDetail() · settleSettingIncidentsAtStart()
  * @usage await settleSettingIncidentsAtStart(storage, config, configSources.settingFallbacks);
  * @version-history
+ *   2026-12-23 — A secret setting's value is taken out of the incidents an earlier version stored with
+ *     it (security review portion 45).
  *   v1.0.0 — 2026-10-16 — Initial (Jouni, decision 2026-10-16).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { StartSettingFallback } from '../../config/start-check.js';
+import { HIDDEN_VALUE, type StartSettingFallback } from '../../config/start-check.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { listSecurityIncidents, recordSecurityIncident, resolveSecurityIncident, securityOwner } from '../security-incident.js';
+import { UNCHANGED } from '../record-cas.js';
+import {
+  changeSecurityIncident, listSecurityIncidents, recordSecurityIncident, resolveSecurityIncident, securityIncidentsOfType,
+  securityOwner, type SecurityIncidentValue,
+} from '../security-incident.js';
+import { CONFIG_FIELDS } from './schema.js';
+import { isSecretField } from './sealing.js';
 
 export const CONFIG_SETTING_INCIDENT_TYPE = 'config_setting';
 
@@ -41,6 +52,18 @@ export function settingIncidentDetail(f: StartSettingFallback): string {
     + 'this incident closes by itself at the first start with a value the node accepts. `aimeat validate` checks every setting without starting.';
 }
 
+/** Take a secret setting's value out of the incidents an earlier version stored with it, closed ones included. */
+async function hideStoredSecretValues(storage: Storage, config: AimeatConfig): Promise<void> {
+  const secrets = new Set(CONFIG_FIELDS.filter(isSecretField).map(f => f.envVar));
+  const shows = (v: SecurityIncidentValue): boolean => !!v.setting?.value && secrets.has(v.setting.variable) && v.setting.value !== HIDDEN_VALUE;
+  for (const rec of await securityIncidentsOfType(storage, config, CONFIG_SETTING_INCIDENT_TYPE)) {
+    if (!shows(rec.value as SecurityIncidentValue)) continue;
+    await changeSecurityIncident(storage, rec, cur => (shows(cur)
+      ? { ...cur, detail: cur.detail.split(cur.setting!.value).join(HIDDEN_VALUE), setting: { ...cur.setting!, value: HIDDEN_VALUE } }
+      : UNCHANGED));
+  }
+}
+
 /**
  * Open one incident for each setting in `fallbacks` that has no open incident for the same value, and
  * close the open incidents of settings the node accepts now. Never throws.
@@ -49,6 +72,7 @@ export async function settleSettingIncidentsAtStart(
   storage: Storage, config: AimeatConfig, fallbacks: StartSettingFallback[],
 ): Promise<void> {
   try {
+    await hideStoredSecretValues(storage, config);
     const open = (await listSecurityIncidents(storage, config)).items
       .filter(i => i.type === CONFIG_SETTING_INCIDENT_TYPE && i.status === 'open' && i.setting);
     let changed = false;

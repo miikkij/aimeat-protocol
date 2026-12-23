@@ -12,6 +12,8 @@
  *   - runConfigImport(config, options): orchestrates source load → classify → confirm → storage.setConfigValue
  *
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A value above a stated limit is left out, as the Config page refuses it
+ *     (acceptsWrite), and the imported and the skipped settings are named (security review portion 45, C4).
  *   v1.2.1 — 2026-11-04 — Writes through storeConfigValue (services/config-apply.ts), the one writer of a
  *     setting row; the stored text is the same (codebase analysis 2026-11-03, item B4).
  *   v1.2.0 — 2026-10-09 — A secret row is written encrypted with the node key
@@ -26,6 +28,7 @@ import { existsSync } from 'node:fs';
 import * as readline from 'node:readline';
 import { loadFileSource } from '../services/config/loader.js';
 import { MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue } from '../services/config/schema.js';
+import { acceptsWrite } from '../services/config/schema-validators.js';
 import { isSealed } from '../services/config/sealing.js';
 import { storeConfigValue } from '../services/config/apply.js';
 import { createConsulConfigService } from '../services/consul-config.js';
@@ -55,7 +58,8 @@ export function classifyValues(values: Record<string, string>, config: AimeatCon
       // Validate the value can be parsed
       try {
         const parsed = parseConfigValue(field, values[dotPath]);
-        if (field.validate(parsed)) {
+        // The rule the Config page writes by: the row's check, and the stated range where it is a limit.
+        if (acceptsWrite(field, parsed)) {
           mutable.push(dotPath);
         } else {
           unknown.push(dotPath); // Valid field but invalid value
@@ -138,7 +142,7 @@ export async function runConfigImport(
   if (stats.sealed.length > 0) {
     console.log(`  ${stats.sealed.length} set by whoever runs this node → will skip (${stats.sealed.join(', ')})`);
   }
-  console.log(`  ${stats.unknown.length} unknown/invalid → will skip`);
+  console.log(`  ${stats.unknown.length} unknown/invalid → will skip${stats.unknown.length > 0 ? ` (${stats.unknown.join(', ')})` : ''}`);
 
   if (stats.mutable.length === 0) {
     console.log('\nNo mutable values to import.');
@@ -159,18 +163,21 @@ export async function runConfigImport(
     dbUrl: config.dbUrl ?? undefined,
   });
 
-  let imported = 0;
+  const stored: string[] = [];
   for (const dotPath of stats.mutable) {
     try {
       // A secret row is stored encrypted, as the Config page stores it (services/config/at-rest.ts), through
       // the one writer of a setting row. The person at the server's shell runs this, so the tighten-only
       // rule an AI credential meets on the Config API is not asked here.
       await storeConfigValue(storage, config, dotPath, values[dotPath]);
-      imported++;
+      stored.push(dotPath);
     } catch (err) {
       console.warn(`  Warning: Failed to import ${dotPath}: ${(err as Error).message}`);
     }
   }
 
-  console.log(`\nImported ${imported} values to database (${stats.immutable.length + stats.sealed.length + stats.unknown.length} skipped)`);
+  console.log(`\nImported ${stored.length} values to database (${stats.immutable.length + stats.sealed.length + stats.unknown.length} skipped)`);
+  // Nobody is signed in at the server's shell, so there is no operator whose trail the import could join.
+  // The names are the record: the settings, never their values.
+  if (stored.length > 0) console.log(`  ${stored.join(', ')}`);
 }

@@ -37,23 +37,30 @@
  *   - A free text or list row with its own validator (storage type, a URL, a date): `validate`.
  *   - A JSON-object row is not checked: several take comma-separated text in the environment and
  *     the loader parses each its own way, so the row's JSON validator does not describe that form.
- *   - A boolean row is not checked: the loader reads `=== 'true'` or `!== 'false'`, and every text
- *     has one meaning there.
+ *   - A boolean row: the text is one readSwitch knows. A `true` or `false` a release removed is left to
+ *     the code path that reads the setting, as with a fixed-set row.
  *
  *   CASE IS NOT A TYPING ERROR. A fixed-set value that matches one of its words in another case or
  *   with spaces around it (`Operator`) is written back as that word, so the loader's exact compare
- *   takes the branch meant; only a word outside the list is set aside.
+ *   takes the branch meant; only a word outside the list is set aside. A boolean's clear spellings
+ *   (`True`, `1`, `yes`, `on`; `False`, `0`, `no`, `off`) are written back as `true` and `false` for the
+ *   same reason: the loaders compare with one exact word, so a lock written `True` stayed open and an
+ *   automatic approval written `0` stayed on, with nothing in the log.
  *
  *   AN EMPTY VALUE IS UNSET. A template that leaves `AIMEAT_X=` empty means "no value", so an empty
- *   number or fixed-set setting is removed from the environment before the check and the loader uses
- *   its default. That is what turns the empty lockout count back into 5 instead of NaN.
+ *   number, fixed-set or boolean setting is removed from the environment before the check and the
+ *   loader uses its default. That is what turns the empty lockout count back into 5 instead of NaN.
  *
- * @structure REFUSE_ON_INVALID · dropEmptySettings() · normaliseFixedSetSettings() ·
- *   startSettingProblems() · applyStartSettings() · startSettingFallbacks() · ConfigStartError
+ * @structure REFUSE_ON_INVALID · HIDDEN_VALUE · dropEmptySettings() · normaliseSwitchSettings() ·
+ *   normaliseFixedSetSettings() · startSettingProblems() · applyStartSettings() · startSettingFallbacks() · ConfigStartError
  * @usage
  *   const setAside = applyStartSettings(process.env);           // in loadConfig, before the config is built
  *   const fallbacks = startSettingFallbacks(setAside, config);  // after: one log line per setting
  * @version-history
+ *   v2.3.0 — 2026-12-23 — A boolean setting is read by its clear spellings, an empty one is the default
+ *     and any other text is set aside (security review portion 45, F-ee597c8be2).
+ *   v2.2.1 — 2026-12-23 — The refused value of a secret setting is not shown: it was written to the log
+ *     and to the Security page incident (security review portion 45).
  *   v2.2.0 — 2026-11-26 — A JSON row with `refusalFor` (agents.operator_services) is checked, and its
  *     refusal names the field: the node starts on the default and the Security page says why.
  *   v2.1.0 — 2026-10-25 — START_ONLY_CHOICES is gone: capability publishing, capability webhooks and
@@ -66,6 +73,8 @@
  */
 
 import { CONFIG_FIELDS, parseConfigValue, readConfigField, type ConfigFieldDef } from '../services/config/schema.js';
+import { readSwitch } from '../services/config/schema-validators.js';
+import { isSecretField } from '../services/config/sealing.js';
 import type { AimeatConfig } from '../config-types.js';
 
 /**
@@ -80,9 +89,13 @@ export const REFUSE_ON_INVALID: Readonly<Record<string, string>> = {
   AIMEAT_REGISTRATION_MODE: 'its default is open registration, so anyone could make an account where the value meant to limit who may',
 };
 
+/** What stands in the place of a secret setting's value. */
+export const HIDDEN_VALUE = '(secret, not shown)';
+
 /** One setting the node does not accept. */
 export interface StartSettingProblem {
   variable: string;
+  /** The value as it was set, or HIDDEN_VALUE for a secret setting. */
   value: string;
   /** What the setting takes, in words an operator can act on. */
   takes: string;
@@ -113,11 +126,11 @@ export class ConfigStartError extends Error {
 
 /** Rows whose empty value means "use the default" rather than an empty text. */
 function emptyMeansUnset(field: ConfigFieldDef): boolean {
-  return field.type === 'number' || field.type === 'float' || !!field.choices || field.key === 'storageProvider';
+  return field.type === 'number' || field.type === 'float' || field.type === 'boolean' || !!field.choices || field.key === 'storageProvider';
 }
 
 /**
- * Removes the empty number and fixed-set settings from `env`, so the loader's default applies.
+ * Removes the empty number, fixed-set and boolean settings from `env`, so the loader's default applies.
  * Returns the variables it removed.
  */
 export function dropEmptySettings(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -139,6 +152,7 @@ function describe(field: ConfigFieldDef): string {
   }
   if (field.key === 'nodeType') return 'takes one of full, relay, mirror, personal';
   if (field.choices) return `takes one of ${field.choices.join(', ')}`;
+  if (field.type === 'boolean') return 'takes true or false';
   if (field.type === 'number') return `takes a whole number${field.range ? ` (${field.range})` : ''}`;
   if (field.type === 'float') return `takes a number${field.range ? ` (${field.range})` : ''}`;
   if (field.type === 'object') return field.list ? 'takes a comma-separated list' : 'takes a JSON object';
@@ -150,28 +164,46 @@ export function startSettingProblems(env: NodeJS.ProcessEnv = process.env): Star
   const problems: StartSettingProblem[] = [];
   for (const field of CONFIG_FIELDS) {
     const raw = env[field.envVar];
-    if (raw === undefined || raw.trim() === '' || field.type === 'boolean') continue;
+    if (raw === undefined || raw.trim() === '') continue;
     // A JSON-object row is stored as JSON, but several of them take comma-separated text in the
     // environment (AIMEAT_SEALED_CONFIG_KEYS, AIMEAT_SEO_SAME_AS), parsed by their own loader line.
     // A JSON row whose check names the field it refuses (`refusalFor`, agents.operator_services) is
     // checked here, so its refusal becomes a Security page incident naming the reason.
     if (field.type === 'object' && !field.list && !field.refusalFor) continue;
     const parsed = parseConfigValue(field, raw);
-    const ok = field.choices ? field.choices.includes(raw) : field.validate(parsed);
+    // Not `validate` for a boolean either: a few rows refuse the value that kept a removed form alive,
+    // and the code path that reads the setting decides that for the environment and logs it.
+    const ok = field.choices ? field.choices.includes(raw) : field.type === 'boolean' ? parsed !== null : field.validate(parsed);
     const why = !ok && field.refusalFor ? field.refusalFor(parsed) : null;
-    if (!ok) problems.push({ variable: field.envVar, value: raw, takes: why ? `is refused: ${why}` : describe(field) });
+    // A secret's value is in no log line, incident or validation report, a refused one included.
+    if (!ok) problems.push({ variable: field.envVar, value: isSecretField(field) ? HIDDEN_VALUE : raw, takes: why ? `is refused: ${why}` : describe(field) });
   }
   return problems;
 }
 
 /**
+ * Writes a boolean setting given in another clear spelling (`True`, `1`, `off`) as `true` or `false`.
+ * Returns the variables it rewrote.
+ */
+export function normaliseSwitchSettings(env: NodeJS.ProcessEnv = process.env): string[] {
+  const rewritten: string[] = [];
+  for (const { type, envVar } of CONFIG_FIELDS) {
+    const raw = env[envVar];
+    if (type !== 'boolean' || raw === undefined || raw === 'true' || raw === 'false') continue;
+    const on = readSwitch(raw);
+    if (on !== null) { env[envVar] = String(on); rewritten.push(envVar); }
+  }
+  return rewritten;
+}
+
+/**
  * Writes a fixed-set setting that differs from one of its words only in case or surrounding spaces
  * as that word (`Operator` becomes `operator`), so the loader's exact comparison takes the branch the
- * operator meant. A few loaders already lowercase their own value (AIMEAT_AI_LABEL_PUBLIC); this does
- * it once for all of them. Returns the variables it rewrote.
+ * operator meant, and a boolean as normaliseSwitchSettings does. A few loaders already lowercase their
+ * own value (AIMEAT_AI_LABEL_PUBLIC); this does it once for all of them. Returns the variables it rewrote.
  */
 export function normaliseFixedSetSettings(env: NodeJS.ProcessEnv = process.env): string[] {
-  const rewritten: string[] = [];
+  const rewritten: string[] = normaliseSwitchSettings(env);
   const lists: Array<[string, readonly string[]]> =
     CONFIG_FIELDS.filter(f => f.choices).map(f => [f.envVar, f.choices!] as [string, readonly string[]]);
   for (const [variable, choices] of lists) {
@@ -184,7 +216,7 @@ export function normaliseFixedSetSettings(env: NodeJS.ProcessEnv = process.env):
 }
 
 /**
- * Drops the empty settings and normalises the case of fixed-set words. Throws ConfigStartError when a
+ * Drops the empty settings and normalises the fixed-set words and the booleans. Throws ConfigStartError when a
  * setting in REFUSE_ON_INVALID has a value the node does not accept; removes every other such value
  * from `env`, so the loader uses its default, and returns them.
  */
