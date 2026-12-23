@@ -38,6 +38,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.11.1 — 2026-12-23 — The PostgreSQL unit stage and its rerun start on an empty database
+ *     (scripts/lib/ready-pg-unit.ts emptyPgUnitDatabase).
  *   v1.11.0 — 2026-12-22 — trackUnrun: the stages after a red one are recorded as not run, so the next
  *     run tests them. Nine commits reached main with no unit test and no suite run on them.
  *   v1.10.0 — 2026-12-20 — A change to code or tests runs the unit files with a PostgreSQL half that it
@@ -83,7 +85,7 @@ import { rebaseKeepingDerived, scriptRunners } from './ready-derived.js';
 import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
 import { changedFiles, readyScope } from './ready-scope.js';
-import { pgUnitFilesReached } from './ready-pg-unit.js';
+import { emptyPgUnitDatabase, pgUnitFilesReached } from './ready-pg-unit.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
 import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-ports.js';
 
@@ -407,13 +409,14 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const from = logSize(cfg);
             const args = ['--env-file=.env.test.postgres-kysely', 'node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', ...files];
             const env = { AIMEAT_CONFORMANCE_REQUIRE_POSTGRES: 'true', AIMEAT_VITEST_NO_LOCK: '1' };
-            const status = await timed(cfg, name, () => runLogged(cfg, name, process.execPath, args, { cwd: aimeat, env }), s => s === 0);
+            const runOnEmpty = async (label: string) => { await emptyPgUnitDatabase(aimeat); return runLogged(cfg, label, process.execPath, args, { cwd: aimeat, env }); };
+            const status = await timed(cfg, name, () => runOnEmpty(name), s => s === 0);
             if (status === 0) { passed?.add('pg-unit'); return { ok: true }; }
             cfg.red?.unit.push(...files.map(f => `postgres:${f}`));
             return {
                 ok: false,
                 detail: `${files.length} unit file(s) on PostgreSQL: ${files.slice(0, 8).join(', ')}\n${logTail(cfg, from)}`,
-                probe: async () => await runLogged(cfg, `${name} again`, process.execPath, args, { cwd: aimeat, env }) !== 0,
+                probe: async () => await runOnEmpty(`${name} again`) !== 0,
             };
         },
     });

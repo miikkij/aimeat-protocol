@@ -7,6 +7,7 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-23 -- The emptying statement moved to scripts/lib/e2e-databases.ts emptyDatabase.
  *   2026-12-22 -- e2e-party-access-ends joins ANONYMOUS_OFF_SUITES (security review portion 30).
  *   2026-12-22 -- e2e-realtime-room-rules joins ANONYMOUS_OFF_SUITES (security review portion 32).
  *   2026-12-15 -- AIMEAT_RL_SIGN_IN_LINK_RECIPIENT is pinned high, as the other limiters are.
@@ -104,6 +105,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
+import { emptyDatabase } from '../scripts/lib/e2e-databases.js';
 import { keptGroups, keptTestValues, productionLaneOn, productionOverlay } from './run-e2e-production-lane.js';
 
 const authLogs = new WeakMap<RunnerTarget, string>();
@@ -719,26 +721,6 @@ function postgresCleanupFailure(error: unknown): Error {
     );
 }
 
-/** Empty every table for the Postgres+Kysely backend EXCEPT `_kysely_migrations` — so the schema and the
- *  applied-migration ledger survive (the server's runMigrations skips them) while all data is cleared.
- *  Uses the raw `pg` client. A no-op on a fresh DB where no tables exist yet. */
-async function resetKyselyPgTables(dbUrl: string): Promise<void> {
-    const pg = (await import('pg')).default;
-    const client = new pg.Client(dbUrl);
-    await client.connect();
-    try {
-        await client.query(`DO $$
-DECLARE r RECORD;
-BEGIN
-  FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_kysely_migrations') LOOP
-    EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
-  END LOOP;
-END $$;`);
-    } finally {
-        await client.end();
-    }
-}
-
 /**
  * Empty the database. Called before the FIRST suite as well as between suites: the version that ran
  * only between them (`if (i > 0 …)`) meant a solo run started on whatever the previous run left, and
@@ -764,7 +746,7 @@ export async function cleanDatabase(target: RunnerTarget): Promise<void> {
         }
     } else if (target.dbType === 'postgres-kysely' && target.dbUrl) {
         try {
-            await resetKyselyPgTables(target.dbUrl);
+            await emptyDatabase(target.dbUrl);
         } catch (error) {
             throw postgresCleanupFailure(error);
         }

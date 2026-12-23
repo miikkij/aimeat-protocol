@@ -21,10 +21,12 @@
  *     cannot answer, nothing is pruned, because an unknown live set would read every database as an
  *     orphan.
  * @structure E2E_DB_PREFIX · worktreeSlug · baseForWorktree · liveBases · belongsTo · runDatabasesOf ·
- *   orphanDatabases · listE2eDatabases · dropDatabases · adminUrlOf
+ *   orphanDatabases · listE2eDatabases · dropDatabases · emptyDatabase · adminUrlOf
  * @usage
  *   const bases = liveBases(aimeatDir); if (bases) await dropDatabases(admin, orphanDatabases(await listE2eDatabases(admin), bases));
  * @version-history
+ *   v1.1.0 — 2026-12-23 — emptyDatabase: the one statement that empties a test database, which the E2E
+ *     runner and the own-node helper each had a copy of and pnpm ready's PostgreSQL unit stage needs too.
  *   v1.0.0 — 2026-11-11 — Initial.
  */
 import { execFileSync } from 'node:child_process';
@@ -112,6 +114,28 @@ export function runDatabasesOf(base: string, names: readonly string[], live: Rea
 /** The E2E databases that belong to no live worktree. */
 export function orphanDatabases(names: readonly string[], bases: ReadonlySet<string>): string[] {
   return names.filter(n => n.startsWith(E2E_DB_PREFIX) && ![...bases].some(b => belongsTo(n, b)));
+}
+
+/**
+ * Empty every table of a test database EXCEPT `_kysely_migrations`, so the schema and the record of
+ * applied migrations stay and the next node start does not run them again. Does nothing on a new
+ * database with no tables.
+ */
+export async function emptyDatabase(dbUrl: string): Promise<void> {
+  const pg = (await import('pg')).default;
+  const client = new pg.Client({ connectionString: dbUrl });
+  await client.connect();
+  try {
+    await client.query(`DO $$
+DECLARE r RECORD;
+BEGIN
+  FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_kysely_migrations') LOOP
+    EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
+  END LOOP;
+END $$;`);
+  } finally {
+    await client.end();
+  }
 }
 
 /** The admin connection for a DATABASE_URL: the same server and account, database `postgres`. */

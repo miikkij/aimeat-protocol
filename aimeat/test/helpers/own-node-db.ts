@@ -29,6 +29,7 @@
  *   spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env: { ...process.env, ...db.env, … } });
  *   Object.assign(config, db.config);              // an in-process node, after loadConfig()
  * @version-history
+ *   2026-12-23 — The emptying statement is scripts/lib/e2e-databases.ts emptyDatabase.
  *   2026-11-06 — opts.backend asks for PostgreSQL whatever the run names (test/unit/key-reencrypt.test.ts on
  *     CI's unit lane, which sets DATABASE_URL alone).
  *   2026-10-16 — Initial (QA audit P1-02, P7-04, F18-02, S6-10, D4-02).
@@ -37,6 +38,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { emptyDatabase } from '../../scripts/lib/e2e-databases.js';
 
 const RUN_BACKEND = process.env.AIMEAT_DB ?? process.env.AIMEAT_STORAGE ?? 'sqlite';
 const RUN_URL = process.env.DATABASE_URL ?? process.env.AIMEAT_DB_URL ?? '';
@@ -109,7 +111,7 @@ function siblingUrl(runUrl: string, tag: string): string {
 /**
  * Create the database when it is missing and empty it when it is not, keeping the migration ledger
  * so the node does not run every migration again. The same reset the runner applies to its own
- * database between suites (run-e2e-server.ts resetKyselyPgTables).
+ * database between suites (scripts/lib/e2e-databases.ts emptyDatabase).
  */
 async function freshDatabase(runUrl: string, dbUrl: string): Promise<void> {
     const pg = (await import('pg')).default;
@@ -125,17 +127,5 @@ async function freshDatabase(runUrl: string, dbUrl: string): Promise<void> {
     } finally {
         await admin.end();
     }
-    const client = new pg.Client(dbUrl);
-    await client.connect();
-    try {
-        await client.query(`DO $$
-DECLARE r RECORD;
-BEGIN
-  FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_kysely_migrations') LOOP
-    EXECUTE 'TRUNCATE TABLE ' || quote_ident(r.tablename) || ' RESTART IDENTITY CASCADE';
-  END LOOP;
-END $$;`);
-    } finally {
-        await client.end();
-    }
+    await emptyDatabase(dbUrl);
 }
