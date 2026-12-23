@@ -5,10 +5,10 @@
  * @description What an erased account leaves in the workflow engine outside its own keyspace. Its
  *   definitions, runs and run logs go with the keyspace and the run rows (services/owner/erasure.ts);
  *   three things do not:
- *     - THE NODE'S LISTS. Records of system@<node> name every holder: the events that wait for a run to
- *       end with what they carried, the two trigger indexes, the open runs, the installed workspace
- *       workflows, the drafts and the refused triggers. The name is released for reuse, so an entry
- *       that stays is the next holder's.
+ *     - THE NODE'S LISTS. Records of system@<node> name every holder: the installed workspace workflows,
+ *       the drafts, the refused triggers, and who the questions of the open runs are put to. The name is
+ *       released for reuse, so an entry that stays is the next holder's. The person's own lines in the
+ *       indexes of open runs, waiting events and triggers go with the run rows (index-erasure.ts).
  *     - THE CHILD RUNS OTHERS HOLD. A step of the person's run may have started a workflow another
  *       member holds. What the tree may spend on AI is kept on the root's row (tree-ledger.ts), and no
  *       row means no limit, so such a child went on with nothing to hold it to the limit and nobody to
@@ -34,8 +34,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowScope } from '../../models/workflow-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
-import { forgetWaitingEventsOf } from './engine-coalesce.js';
-import { forgetHolderInIndexes, readActiveRuns } from './lifecycle.js';
+import { forgetAskedInIndex, readActiveRuns } from './lifecycle.js';
 import { readRun } from './run-store.js';
 import { holderReads } from './team-holder.js';
 import { forgetTeamHolder, type TeamEntry } from './team-registry.js';
@@ -43,9 +42,8 @@ import { forgetRefusalsOf } from './trigger-authority.js';
 
 /** Take an erased account out of the node's workflow lists. Answers in how many of them it was. */
 export async function forgetWorkflowHolder(storage: Storage, nodeId: string, ownerGhii: string): Promise<number> {
-  let n = await forgetHolderInIndexes(storage, nodeId, ownerGhii);
-  n += await forgetTeamHolder(storage, nodeId, ownerGhii);
-  if (await forgetWaitingEventsOf(storage, nodeId, ownerGhii)) n++;
+  let n = await forgetTeamHolder(storage, nodeId, ownerGhii);
+  if (await forgetAskedInIndex(storage, nodeId, ownerGhii)) n++;
   if (await forgetRefusalsOf(storage, nodeId, ownerGhii)) n++;
   return n;
 }
@@ -53,7 +51,7 @@ export async function forgetWorkflowHolder(storage: Storage, nodeId: string, own
 /**
  * Take an erased account's name out of the waiting questions of every open run another member holds,
  * child runs included: each is in the list of open runs by itself. Every run of a workspace workflow is
- * read, since the list no longer says which of them asked the person (forgetHolderInIndexes). Called
+ * read, since the list no longer says which of them asked the person (forgetAskedInIndex). Called
  * after the erasure has committed, when no question can be put to the account any more; `line` keeps the
  * questions of an account that took the name since. Answers how many runs named the person.
  */

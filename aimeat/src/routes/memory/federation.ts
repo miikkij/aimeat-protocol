@@ -8,7 +8,7 @@
  *   POST /v1/memory writes: memory:write before the far node is asked, the same key checks at the
  *   door, and then services/memory/write.ts writeMemoryRecord with the caller's own roles and scopes.
  * @version-history
- *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyMessage).
+ *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
  *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
  *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
  *   v1.14.0 — 2026-12-12 — push-home and list-home ask memory:read after the visitor check, as pull asks

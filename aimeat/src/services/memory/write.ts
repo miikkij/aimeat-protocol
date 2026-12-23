@@ -241,7 +241,7 @@ import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
-import { appMayWriteKey, isAiJobRecordKey, reservedKeyMessage, writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isAiJobRecordKey, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage.js';
 import { canonicalAppToolsKey } from '../app/tools-key.js';
@@ -366,7 +366,7 @@ async function writeOnVersionRead(
     // namespace over MCP meets it here.
     if (isAiJobRecordKey(input.key) && !appMayWriteKey(isForeignPrincipal(caller) ? ['agent'] : [...caller.roles], input.key,
         caller.targetGaii !== caller.principal, caller.scopes.includes(WRITE_RESERVED_SCOPE))) {
-        return { ok: false, status: 403, code: 'RESERVED_KEY', message: reservedKeyMessage(input.key) };
+        return { ok: false, status: 403, code: 'RESERVED_KEY', message: reservedKeyRefusalText(input.key) };
     }
     // A key under `agents.` names the agent by its name. One that carries the identity there is
     // stored where nothing reads it (utils/agent-key-address.ts), so it is refused before it lands.

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyMessage).
+ *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
  *   2026-12-22 — PUT, DELETE, restore and the bin listing take `?agent=`: the owner in person acts on that
  *     agent's record alone, by POST /v1/memory's rule on `agent`. An edit in an agent's view changed the
  *     owner's record of the same key (security review portion 30).

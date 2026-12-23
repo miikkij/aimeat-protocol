@@ -25,7 +25,7 @@
  * @version-history
  *   2026-12-23 — A patched crew model choice (crews.llm.*) passes the crew route's check on the merged
  *     value (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
- *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyMessage).
+ *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
  *   2026-12-22 — Near the quota the write and its question are one step (services/quota/room.ts).
  *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
  *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).

@@ -16,6 +16,7 @@
  * @structure LabelAddress · labelAddressOf
  * @usage const a = await labelAddressOf(deps, subject); if (a.target) await reader.useForAi([a.target], …);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41): the row's part moved from risk-excerpts.ts.
  */
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
@@ -30,12 +31,11 @@ type Deps = { storage: Storage; config: AimeatConfig };
 /** Where an item's label is read: its address, no label for this kind (`none`), or not to be found (`unknown`). */
 export type LabelAddress = { target: ContentLabelTarget } | { target?: undefined; none: true } | { target?: undefined; unknown: true };
 
-/** The name of a row space, from its namespace (the label of a row is kept under the space's name). */
-async function rowSpaceName(deps: Deps, org: string, ws: string, namespace: string): Promise<string | null> {
+/** Does the workspace's manifest declare a space with this namespace? */
+async function hasRowSpace(deps: Deps, org: string, ws: string, namespace: string): Promise<boolean> {
   const manifest = await readWorkspaceManifest(deps.storage, org, ws, deps.config.nodeId);
   const types = (manifest?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown }>;
-  const hit = types.find((t) => t.namespace === namespace && typeof t.name === 'string');
-  return hit ? String(hit.name) : null;
+  return types.some((t) => (t.namespace ?? t.name) === namespace);
 }
 
 /** The label address of one item. `holder`: who holds its memory record, when the caller has read it. */
@@ -47,10 +47,8 @@ export async function labelAddressOf(deps: Deps, s: RiskSubject, holder?: string
       return owner ? { target: memoryTarget(owner, s.key) } : { unknown: true };
     }
     case 'file': return { target: await fileAddressOf(deps.storage, fileTarget(s.owner, s.key)) };
-    case 'row': {
-      const name = await rowSpaceName(deps, s.org, s.ws, s.space);
-      return name ? { target: rowTarget(s.org, s.ws, name, s.id) } : { unknown: true };
-    }
+    // A row whose space the manifest no longer names is not read by anybody: its words are not passed on.
+    case 'row': return await hasRowSpace(deps, s.org, s.ws, s.space) ? { target: rowTarget(s.org, s.ws, s.space, s.id) } : { unknown: true };
     case 'board': {
       const board = await deps.storage.getBoard(s.boardId);
       return board ? { target: boardPostTarget(board, s.id) } : { unknown: true };

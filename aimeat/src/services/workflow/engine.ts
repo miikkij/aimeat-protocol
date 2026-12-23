@@ -611,7 +611,9 @@ export class WorkflowEngine {
     if (run && isInFlight(run)) return this.sweepRun(e.ownerGhii, run);
     // Over or deleted: its entry goes, and an event that waited for it is started.
     const gone = await this.withLock(e.runId, () => dropEndedRun(this.storage, this.config.nodeId, e));
-    if (gone) await startWaitingIfFree(this.triggerDeps(), e.ownerGhii, e.workflowId);
+    if (!gone) return;
+    logger.warn(`workflow "${e.workflowId}": run ${e.runId} ${run ? `ended as ${run.status}` : 'no longer exists'} and was still listed as live; removed from the list`);
+    await startWaitingIfFree(this.triggerDeps(), e.ownerGhii, e.workflowId);
   }
 
   private async sweepRun(ownerGhii: string, run: WorkflowRun): Promise<void> {

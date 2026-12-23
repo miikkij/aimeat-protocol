@@ -29,7 +29,7 @@ import { isKeyArchived } from '../archive.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { canonicalJson, documentContentBytes, memoryContentHashes } from '../../utils/memory-content.js';
-import { appMayWriteKey, isServerWrittenKey, reservedKeyMessage, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
 import { logger } from '../../utils/logger.js';
 import { contentHashOf } from './provenance.js';
@@ -55,7 +55,7 @@ export async function attachKeyRefusal(
   if (isServerWrittenKey(key)) return refuse(403, serverWrittenKeyRefusal(key));
   const misaddressed = agentKeyRefusal(key);
   if (misaddressed) return refuse(400, misaddressed);
-  if (!appMayWriteKey([...caller.roles], key)) return refuse(403, { code: 'RESERVED_KEY', message: reservedKeyMessage(key) });
+  if (!appMayWriteKey([...caller.roles], key)) return refuse(403, { code: 'RESERVED_KEY', message: reservedKeyRefusalText(key) });
   if (isSecretRecordKey(key)) return refuse(403, { code: 'SECRET_RECORD', message: secretRecordWriteRefusal(key).message });
   if (isAnonymousGaii(caller.principal) && !key.startsWith('anonymous.')) {
     return refuse(403, { code: 'FORBIDDEN', message: 'Anonymous agents can only write to keys prefixed with "anonymous."' });

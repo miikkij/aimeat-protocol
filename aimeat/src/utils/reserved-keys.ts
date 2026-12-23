@@ -18,7 +18,7 @@
  *   SERVER_WRITTEN_KEYS · SERVER_WRITTEN_KEY_PREFIXES · SERVICE_OWNED_KEY_PREFIXES · SERVICE_OWNED_KEYS ·
  *   MARKET_KEY_PREFIXES · isMarketKey(key) · writtenKeyRefusal(key, caller) · reservedKeyRefusalText(key) ·
  *   isServiceOwnedKey(key) · isServerWrittenKey(key) · serverWrittenKeyRefusal(key) ·
- *   isAiJobRecordKey(key) · reservedKeyMessage(key) · appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
+ *   isAiJobRecordKey(key) · appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
  *   2026-12-22 -- An AI job's record is refused to an agent, an ecosystem app and a visitor in their own
@@ -682,6 +682,10 @@ export function serverWrittenKeyRefusal(key: string): { code: 'RESERVED_KEY'; me
 
 /** What a memory route answers a principal that may not write a reserved key, and what writes it instead. */
 export function reservedKeyRefusalText(key: string): string {
+  if (isAiJobRecordKey(key)) {
+    return `"${key}" is the record of an AI job, and the node runs the job from it, so no app or agent writes it. `
+      + 'Start, read and stop a job with /v1/ai/jobs or the aimeat_ai_job_* tools.';
+  }
   return isMarketKey(key)
     ? `"${key}" is an EXCHANGE listing, need or bid, and the EXCHANGE writes those, so that each sells what its account holds. `
       + 'List with POST /v1/exchange/offerings, post a need with aimeat_exchange_need_post (POST /v1/exchange/needs), and bid with aimeat_exchange_bid (POST /v1/exchange/needs/{id}/bids).'
@@ -712,13 +716,6 @@ export function isAiJobRecordKey(key: unknown): boolean {
   return typeof key === 'string' && key.startsWith('ai.jobs.');
 }
 
-/** What a memory route answers beside RESERVED_KEY when appMayWriteKey says no. */
-export function reservedKeyMessage(key: string): string {
-  return isAiJobRecordKey(key)
-    ? `"${key}" is the record of an AI job, and the node runs the job from it, so no app or agent writes it. `
-      + 'Start, read and stop a job with /v1/ai/jobs or the aimeat_ai_job_* tools.'
-    : `The key "${key}" is managed by the account owner and cannot be written by an app.`;
-}
 
 /**
  * May a principal with these `roles` write `key`?

@@ -272,7 +272,7 @@ async function locate(
     const account = ownerGhiiOf(req.caller);
     if (ownerGhiiOf(req.holder) !== account) return null;
     const asksOwner = req.holder !== req.caller && (req.holder === account || isGEAI(req.caller));
-    if (asksOwner && !mayActUnderOwner(req)) return null;
+    if (asksOwner && !mayActUnderOwner(req, act)) return null;
     return await look(req.holder) ? req.holder : null;
   }
   if (await look(first)) return first;

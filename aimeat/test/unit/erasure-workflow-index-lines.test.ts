@@ -46,7 +46,7 @@ async function save(name: string): Promise<void> {
   expect(saved).toMatchObject({ ok: true });
   // What the route and the MCP tool do after a save. An event trigger has no schedule, so the scheduler is not called.
   const def = await getWorkflow(storage, ghiiOf(name), WF) as WorkflowDef;
-  await syncWorkflowTriggers(storage, {} as Scheduler, NODE, def, ghiiOf(name), ghiiOf(name));
+  await syncWorkflowTriggers({ storage, config }, {} as Scheduler, def, ghiiOf(name), ghiiOf(name));
 }
 /** A live run, and an event that waits for it to end. */
 async function runWithWaiting(name: string, key: string): Promise<string> {

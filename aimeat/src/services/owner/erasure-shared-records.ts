@@ -7,8 +7,8 @@
  *   deleted account name is released for reuse:
  *     - the roles in services an app calls: the claim already refused them for a newer account; the
  *       record kept the name
- *     - the node's workflow lists: refused triggers, waiting events with what they carried, event
- *       triggers, open runs, installed workspace workflows and drafts (services/workflow/erased-holder.ts)
+ *     - the node's workflow lists: refused triggers, installed workspace workflows, drafts and who an open
+ *       run asks (services/workflow/erased-holder.ts); the other lists go with the runs (index-erasure.ts)
  *     - the lock record of an app move: the name only
  *     - another person's answer that a living document they own may use their AI for the changes the
  *       erased person, an agent or an app of theirs published (services/living/pulse-spend.ts)

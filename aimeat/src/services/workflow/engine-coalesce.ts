@@ -26,12 +26,10 @@
  *   - takeWaitingEvent(storage, nodeId, ownerGhii, workflowId)
  *   - dropWaitingEvents(storage, nodeId, ownerGhii, workflowId)
  *   - readWaitingEvents(storage, nodeId)
- *   - forgetWaitingEventsOf(storage, nodeId, ownerGhii)
- * @usage imported by engine-triggers.ts (hold, take), lifecycle.ts (drop on delete) and erased-holder.ts.
+ * @usage imported by engine-triggers.ts (hold, take) and lifecycle.ts (drop on delete).
  * @version-history
- *   v1.1.0 — 2026-12-23 — forgetWaitingEventsOf: an erased account's entries stayed, with the fields of
- *     the events they held. Every change is written on the record's version (security review portion 39,
- *     F-3af283db3b).
+ *   v1.1.0 — 2026-12-23 — Every change is written on the record's version, so an erasure of an account
+ *     (index-erasure.ts) and a change here keep each other's (security review portion 39, F-3af283db3b).
  *   v1.0.1 — 2026-12-23 — WAITING_KEY is exported for the erasure of an account (index-erasure.ts).
  *   v1.0.0 — 2026-10-13 — Initial.
  */
@@ -98,16 +96,3 @@ export function dropWaitingEvents(storage: Storage, nodeId: string, ownerGhii: s
     ? entries.filter(e => !same(e, ownerGhii, workflowId)) : UNCHANGED)));
 }
 
-/**
- * An erased account's waiting events, with what they carried, go with it. True when there were some.
- * Not through the chain: the caller is the erasure's transaction, and a change earlier in the chain
- * may itself wait for that transaction to end. The version check orders the two.
- */
-export async function forgetWaitingEventsOf(storage: Storage, nodeId: string, ownerGhii: string): Promise<boolean> {
-  let had = false;
-  await editWaitingEvents(storage, nodeId, entries => {
-    had = entries.some(e => e.ownerGhii === ownerGhii);
-    return had ? entries.filter(e => e.ownerGhii !== ownerGhii) : UNCHANGED;
-  });
-  return had;
-}

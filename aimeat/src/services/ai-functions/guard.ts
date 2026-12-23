@@ -89,6 +89,13 @@ const HELD_ITEM: Record<Locale, string> = {
   es: '{title} se detuvo: su entrada parece contener instrucciones para una IA ({found})',
 };
 
+/** The same item when more than one run was held while it stood. */
+const HELD_ITEM_AGAIN: Record<Locale, string> = {
+  en: '{title} was held {n} times: its input looks like instructions to an AI ({found})',
+  fi: '{title} pysäytettiin {n} kertaa: syöte näyttää ohjeilta tekoälylle ({found})',
+  es: '{title} se detuvo {n} veces: su entrada parece contener instrucciones para una IA ({found})',
+};
+
 export const HELD_NOTICE: NoticeText = {
   en: { title: '{title} did not run', body: 'The text it was given looks like instructions to an AI ({found}), so nothing was sent to a model and nothing was written. If the text was meant so, run it again after you have looked at it.' },
   fi: { title: '{title} pysäytettiin', body: 'Syötteenä annettu teksti näyttää ohjeilta tekoälylle ({found}). Siksi mitään ei lähetetty tekoälymallille eikä mitään tallennettu. Lue teksti. Jos se on tarkoitettu sellaiseksi, käynnistä toiminto uudelleen.' },

@@ -73,7 +73,7 @@ import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitRecordChange } from '../../services/event-bus.js';
-import { appMayWriteKey, isAiJobRecordKey, reservedKeyMessage, writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { appMayWriteKey, isAiJobRecordKey, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -138,7 +138,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     }
     // Nor may a copy make an AI job's record, which the node runs, in the caller's own namespace.
     if (isAiJobRecordKey(key) && !appMayWriteKey(req.auth!.roles, key)) {
-      res.status(403).json(error(config.nodeId, 'RESERVED_KEY', reservedKeyMessage(key)));
+      res.status(403).json(error(config.nodeId, 'RESERVED_KEY', reservedKeyRefusalText(key)));
       return;
     }
     // An `agents.` key names the agent by its name, never by its identity (utils/agent-key-address.ts).

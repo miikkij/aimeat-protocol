@@ -13,7 +13,7 @@
  *   - removeWorkflowTriggers(storage, scheduler, nodeId, workflowId, ownerGhii)
  *   - readEventTriggers(storage, nodeId) — the engine's roster of event-triggered workflows
  *   - isInFlight(run) · dropEndedRun(storage, nodeId, entry) — the entry of a run that is over or gone, out of the active-run index
- *   - forgetHolderInIndexes(storage, nodeId, ownerGhii) — an erased account's entries, out of every index
+ *   - forgetAskedInIndex(storage, nodeId, ownerGhii) — an erased account's name, out of the open runs others hold
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
@@ -24,7 +24,7 @@
  *     wait for each other in this process, so many runs started together all get their entry.
  *   v1.7.0 -- 2026-12-23 -- pendingHumanInputs lists a workspace workflow's question to a member who reads the
  *     workspace only (security review portion 40, F-c0afb3d73c).
- *   v1.6.0 -- 2026-12-23 -- forgetHolderInIndexes; the trigger indexes are changed on their version, as the
+ *   v1.6.1 -- 2026-12-23 -- forgetAskedInIndex; the trigger indexes are changed on their version, as the
  *     active-run index is; pendingHumanInputs lists a workspace workflow's question to an active member only
  *     (security review portion 39, F-3af283db3b).
  *   v1.6.0 -- 2026-12-23 -- dropEndedRun removes an active-run entry whose run has ended or no longer exists. An
@@ -202,24 +202,19 @@ export async function readEcosystemEventTriggers(storage: Storage, nodeId: strin
 }
 
 /**
- * An erased account's entries in the two trigger indexes and the active-run index go with it, and an
- * open run another member holds no longer names it among those its questions are put to. Answers in
- * how many of the lists it was.
+ * An open run another member holds no longer names an erased account among those its questions are put
+ * to. The account's own lines in the indexes go with its runs (index-erasure.ts). True when it was named.
+ * Not through editList: the caller is the erasure's transaction, and a change earlier in that chain may
+ * itself wait for the transaction to end. The version check orders the two.
  */
-export async function forgetHolderInIndexes(storage: Storage, nodeId: string, ownerGhii: string): Promise<number> {
-  let n = 0;
-  for (const key of [EVENT_INDEX_KEY, ECO_EVENT_INDEX_KEY]) {
-    if (await editList<{ ownerGhii: string }>(storage, nodeId, key, entries => {
-      const rest = entries.filter(e => e.ownerGhii !== ownerGhii);
-      return rest.length === entries.length ? UNCHANGED : rest;
-    })) n++;
-  }
+export async function forgetAskedInIndex(storage: Storage, nodeId: string, ownerGhii: string): Promise<boolean> {
   const name = localAccountName(ownerGhii);
-  if (await editList<ActiveRun>(storage, nodeId, ACTIVE_KEY, entries => {
-    if (!entries.some(e => e.ownerGhii === ownerGhii || e.asks?.includes(name))) return UNCHANGED;
-    return entries.filter(e => e.ownerGhii !== ownerGhii).map(e => (e.asks?.includes(name) ? { ...e, asks: e.asks.filter(a => a !== name) } : e));
-  })) n++;
-  return n;
+  let had = false;
+  await updateRecord<ActiveRun[]>(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
+    had = entries.some(e => e.asks?.includes(name));
+    return had ? entries.map(e => (e.asks?.includes(name) ? { ...e, asks: e.asks.filter(a => a !== name) } : e)) : UNCHANGED;
+  }, { tag: 'workflow-index' });
+  return had;
 }
 
 // ── sync on save ─────────────────────────────────────────────────────────────────
