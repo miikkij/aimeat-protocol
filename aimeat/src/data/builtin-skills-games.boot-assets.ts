@@ -13,6 +13,7 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
+ *   v1.5.2 -- 2026-12-23 -- aimeat-phaser-boot: the orientation prompt's default texts follow the page's language.
  *   v1.5.1 -- 2026-12-23 -- aimeat-phaser-boot: the full-screen button's default labels follow the page's language.
  *   v1.5.0 -- 2026-12-09 -- aimeat-phaser-assets: with aimeat-app-space.js on the page the manifest and
  *     the files live in the app's own space (aimeat-assets 1.4.0: save() to the key `assets`, upload()
@@ -244,7 +245,8 @@ picture, and a CSS media query decides whether it shows. \`screen.orientation.lo
 for as a shortcut when full screen makes it available and is refused everywhere else, so the
 prompt is the real answer and a refusal is a console warning, not a broken game.
 \`AIMEAT.phaser.mobile(h, { orientation, keepAwake, title, hint })\` is the same thing called by
-hand, which is how you change the prompt's two words; \`h.destroy()\` takes it down with
+hand, which is how you change the prompt's two texts (in the page's language, en, fi or es, when you
+give none); \`h.destroy()\` takes it down with
 everything else.
 
 ## Events

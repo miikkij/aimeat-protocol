@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:b8addc6e8af67e86d8814d92"
+      "digest": "sha256:d262dc2457d439b97cd1870f"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-23",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:28fb806cd84b2c3e2fd74396"
+      "digest": "sha256:6d940d864161b14bb56b3a80"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-22",
@@ -1164,7 +1164,7 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "ee7c20b1a6d2d109",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "b5017273074d9d07",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
@@ -1275,7 +1275,7 @@
       "aimeat/src/services/finance/accountant-grant-ask.ts": "9ca5dbd61e50aac5",
       "aimeat/src/services/finance/buyer-lookup.ts": "f745a419c29bd607",
       "aimeat/src/services/finance/company-scope.ts": "94fd2f2ebfbc7be6",
-      "aimeat/src/services/finance/document-pdf.ts": "0bdd62a7e6c62cc9",
+      "aimeat/src/services/finance/document-pdf.ts": "581b7cbb1db74c1f",
       "aimeat/src/services/finance/errors.ts": "99ea458d2671352a",
       "aimeat/src/services/finance/export.ts": "ff4579ff5966f51b",
       "aimeat/src/services/finance/finance-settings.ts": "a4813111ad35adfd",
@@ -1284,13 +1284,15 @@
       "aimeat/src/services/finance/finvoice-operator.ts": "5d927a2063834c51",
       "aimeat/src/services/finance/finvoice.ts": "399f7f31dbf190b8",
       "aimeat/src/services/finance/fiscal-years.ts": "5e6ee26e0883809b",
-      "aimeat/src/services/finance/invoice-mail.ts": "792b1e0cbc7993a6",
-      "aimeat/src/services/finance/invoice-pdf.ts": "68c899d636514692",
+      "aimeat/src/services/finance/invoice-mail-words.ts": "da4dee18431293a2",
+      "aimeat/src/services/finance/invoice-mail.ts": "fc0d8165474434d7",
+      "aimeat/src/services/finance/invoice-pdf.ts": "a45c96054dab1d75",
       "aimeat/src/services/finance/invoice-requests.ts": "3846bbaba59f9cec",
       "aimeat/src/services/finance/invoice-service.ts": "43d974277bcaa655",
       "aimeat/src/services/finance/ledger-reads.ts": "3e8fb40c0a29539b",
       "aimeat/src/services/finance/pnl.ts": "2baced9a97cb13ee",
       "aimeat/src/services/finance/reference-number.ts": "81ee7d7149f1f52a",
+      "aimeat/src/services/finance/seller-language.ts": "d3c40dfbf2fa787f",
       "aimeat/src/services/finance/send-approval.ts": "c91e0e79239a4652",
       "aimeat/src/services/finance/vat-codes.ts": "388ce7ad98e2a48e",
       "aimeat/src/services/finance/vat-report.ts": "0a3cab7655e85bed",

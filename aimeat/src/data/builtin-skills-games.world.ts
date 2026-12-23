@@ -10,6 +10,7 @@
  * @structure PHASER_WORLD_SKILL · PHASER_STORY_SKILL
  * @usage import { PHASER_WORLD_SKILL, PHASER_STORY_SKILL } from './builtin-skills-games.world.js';
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The designer panels, the skip hint, the quest log and a boss phase follow the page's language.
  *   v1.1.0 — 2026-09-19 — The content audit of 2026-09-19: the follower list named six of the
  *     eight presets that carry a follow family, so two were unreachable by a reader who trusted
  *     it. Everything else in both skills matched the modules.
@@ -172,7 +173,8 @@ AIMEAT.phaser.parallaxDesigner({ target: '#tools', parallax: bg, preset: 'hills'
 \`\`\`
 
 Both apply every change to the stage at once and return the result with Copy as JS
-(\`fx.define(...)\` or the \`parallax(this, spec)\` call) or Export JSON. Needs
+(\`fx.define(...)\` or the \`parallax(this, spec)\` call) or Export JSON. The panels are in the page's
+language (en, fi, es); the code and the JSON are the same in every language. Needs
 \`/lib/aimeat-phaser.css\` on the page. The Design Book's Phaser page shows all of this
 running: fetch \`GET /v1/designbook\` and open the Phaser tab.
 `,
@@ -221,7 +223,8 @@ await AIMEAT.phaser.cutscene(this, [
 \`\`\`
 
 Steps run in order; \`then\` returns more steps from an answer. Stop a camera follow before a
-pan. The promise resolves \`{ skipped }\`; \`cutscene.skip()\` ends it from outside.
+pan. The promise resolves \`{ skipped }\`; \`cutscene.skip()\` ends it from outside. The skip
+hint, the quest log's heading and an unnamed boss phase are shown in the page's language.
 
 ## The player's status: status(scene, spec)
 

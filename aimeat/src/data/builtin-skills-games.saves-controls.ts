@@ -13,6 +13,7 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.3.3 -- 2026-12-23 -- aimeat-phaser-controls-hud: the settings page is in the page's language.
  *   v1.3.2 -- 2026-12-23 -- aimeat-phaser-controls-hud: the touch buttons are named in the page's language.
  *   v1.3.1 -- 2026-12-09 -- aimeat-phaser-saves: `board` in the spec table, a new game names it, and the
  *     adopt tool leaves the players' saves and scores where they are (app space phase 5).
@@ -388,7 +389,8 @@ panel.destroy();
 Sound (three sliders and a mute), Display (fullscreen), Controls (the on-screen pad switch and
 a rebind row per action), Motion (less motion), plus Reset to defaults. Every change takes effect
 immediately and is written through \`saves.settings()\`; there is no Save button, because a
-volume slider you have to confirm is a slider that lies to you.
+volume slider you have to confirm is a slider that lies to you. Its words and the key names are in
+the page's language (en, fi, es); the stored binding keeps Phaser's key name.
 
 Rebinding arms a ONE-SHOT key listener: the next key is taken, the listener is gone whatever
 happens, and Escape leaves the binding as it was. A rebind REPLACES the whole list for that

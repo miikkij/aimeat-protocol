@@ -17,6 +17,7 @@
  * @structure PACKAGE_FILL_SKILL_ENTRY
  * @usage import { PACKAGE_FILL_SKILL_ENTRY } from './builtin-skills.package-fill.js';
  * @version-history
+ *   2026-12-23 — The names a package gives are in the language of the person's account when it has them.
  *   2026-12-21 — The removal paragraph says that nothing is removed in a place the person no longer
  *     runs, and that a place goes whole only for one of its owners (services/install/set-view.ts
  *     removalOf; security review portion 29, F-6fa0a9aa5c).
@@ -127,7 +128,8 @@ still an example.
 
 ## 6. Names and the readme
 
-The place and the workspace carry the package's names. Ask whether to name them after the person's
+The place and the workspace carry the package's names, in the language of the person's account when the
+package has it. Ask whether to name them after the person's
 business, and then: \`aimeat_organism_update { organism_id, name }\` and
 \`aimeat_workspace_update { organism_id, ws, name, readme }\`. The readme says in two or three
 sentences what the workspace holds now, in the person's language.

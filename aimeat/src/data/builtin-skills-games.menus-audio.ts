@@ -13,6 +13,7 @@
  * @structure PHASER_MENUS_LEVELS_SKILL · PHASER_AUDIO_JUICE_SKILL
  * @usage import { PHASER_MENUS_LEVELS_SKILL, PHASER_AUDIO_JUICE_SKILL } from './builtin-skills-games.menus-audio.js';
  * @version-history
+ *   v1.1.3 -- 2026-12-23 -- aimeat-phaser-menus-levels: the pause menu's and the editor's own words follow the page's language.
  *   v1.1.2 -- 2026-12-19 -- aimeat-phaser-menus-levels names the level's five events, with 'jump'
  *     (level.js v1.2.0): the skill showed 'coin', 'die' and 'goal' in examples and listed none.
  *   v1.1.1 -- 2026-11-28 -- aimeat-phaser-menus-levels: titleScene's version line is centred on the
@@ -125,6 +126,7 @@ an app never declares it.
 \`{ title, labels: { resume, restart, settings, quit }, onSettings, onQuit, onResume,
 pauseScene, controls }\`. \`pauseScene\` defaults to true, which pauses the scene underneath.
 Escape closes, and so does the controls state's own \`pause\`. The handle is \`{ close, destroy }\`.
+Without a \`title\` or a label the words follow the page's language (en, fi, es).
 
 ### transition(scene, toKey, opts)
 
@@ -211,6 +213,8 @@ element or a selector, \`map\` opens an existing rows array (a blank 26 by 12 ot
 \`tile\` is the drawn cell size (24), \`tools\` names which marks the palette offers, and
 \`onChange(rows)\` fires as the map changes. Handle: \`el\` · \`rows()\` · \`set(rows)\` ·
 \`tool(char)\` · \`undo()\` · \`redo()\` · \`clear()\` · \`resize(cols, rows)\` · \`destroy()\`.
+Its buttons, messages and built-in tile names follow the page's language (en, fi, es); the rows,
+the copied code and what is stored are the same in every language.
 
 **Levels are ONE record, never one key each.** Given a \`saves()\` store, every level a player
 saves goes into that store's own record under \`levelSet\`, an ARRAY of
