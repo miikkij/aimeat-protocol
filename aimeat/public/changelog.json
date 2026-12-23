@@ -80,6 +80,28 @@
     {
       "date": "2026-12-24",
       "kind": "feature",
+      "id": "2026-12-24-settle-a-matter-with-someone",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Settle a matter with someone, each with your own AI",
+        "fi": "Hoida asia toisen kanssa, kumpikin omalla tekoälyllään"
+      },
+      "body": {
+        "en": "Agree on it together, hand work over and see who stands behind it. Your AI finds the right app from a plain sentence, picks up unfinished matters from your past conversations and follows rules you approve once.",
+        "fi": "Sovitte asian yhdessä, luovutatte työn toiselle ja näette, kuka siitä vastaa. Tekoälysi löytää oikean sovelluksen pelkästä lauseesta, poimii kesken jääneet asiat aiemmista keskusteluistasi ja noudattaa sääntöjä, jotka hyväksyt kerran."
+      },
+      "summary": {
+        "en": "Agree on a matter with someone and hand work over, each of you with your own AI.",
+        "fi": "Sovitte asian ja luovutatte työn toiselle, kumpikin oman tekoälynne kanssa."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
       "id": "2026-12-24-connect-claude-desktop-to-your-own-aimeat-with-one-button",
       "highlight": false,
       "audience": [
