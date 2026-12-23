@@ -10,10 +10,13 @@
  *   - LOCALES / DEFAULT_LOCALE / Locale: supported locale set (en, fi, es)
  *   - createT(locale): returns a TFunction that resolves keys, falls back to en, then to the key
  *   - detectLocale(acceptLang): picks best locale from an Accept-Language header
+ *   - knownLocale(val): the LOCALES entry a value names, or undefined
  *   - toLocale(val): validates/coerces an arbitrary value to a Locale
  *   - servedPageLocale(req, nodeLocale): ?lang, cookie, the node's language, then the browser's
  *
  * @version-history
+ *   2026-12-23 — knownLocale(): every reader here returns the LOCALES entry, never the request's own
+ *     text, which reached a file name and a served page (CodeQL #1913-#1916). The answers are the same.
  *   2026-11-09 — resolveFlat() also collects the flat top-level keys under the prefix, as t() reads
  *     them; the setting explanations an AI reads had missed 98 of them (guidance audit 2026-11-09).
  *   2026-11-02 — acceptLanguageLists() and pickedLocale(), for a static front page's language.
@@ -80,23 +83,29 @@ export function createT(locale: Locale): TFunction {
   };
 }
 
+/**
+ * The locale a value names, or undefined. It returns the entry of LOCALES, never the value it was
+ * given: the result goes into file names and served pages, and a request's own text must not reach
+ * them even after a check (CodeQL js/path-injection and js/reflected-xss #1913-#1916).
+ */
+export function knownLocale(val: unknown): Locale | undefined {
+  return LOCALES.find((locale) => locale === val);
+}
+
 /** Detect best locale from Accept-Language header. */
 export function detectLocale(acceptLang: string | undefined): Locale {
   if (!acceptLang) return DEFAULT_LOCALE;
-  const parsed = acceptLang.split(',').map(e => {
-    const [tag] = e.trim().split(';');
-    return tag.trim().split('-')[0].toLowerCase();
-  });
-  for (const lang of parsed) {
-    if (LOCALES.includes(lang as Locale)) return lang as Locale;
+  for (const entry of acceptLang.split(',')) {
+    const [tag] = entry.trim().split(';');
+    const locale = knownLocale(tag.trim().split('-')[0].toLowerCase());
+    if (locale) return locale;
   }
   return DEFAULT_LOCALE;
 }
 
 /** Validate a locale string. */
 export function toLocale(val: unknown): Locale {
-  if (typeof val === 'string' && LOCALES.includes(val as Locale)) return val as Locale;
-  return DEFAULT_LOCALE;
+  return knownLocale(val) ?? DEFAULT_LOCALE;
 }
 
 /** Extract locale from cookie header string (looks for aimeat-lang=xx). */
@@ -105,8 +114,7 @@ export function localeFromCookie(cookieHeader: string | undefined): Locale | und
   // Match any two-letter tag, then validate against LOCALES — a regex that spells the languages out
   // is one more place a fourth language has to be remembered, and the one most easily missed.
   const match = cookieHeader.match(/(?:^|;\s*)aimeat-lang=([a-z]{2})(?:;|$)/);
-  if (!match) return undefined;
-  return LOCALES.includes(match[1] as Locale) ? (match[1] as Locale) : undefined;
+  return knownLocale(match?.[1]);
 }
 
 /**
@@ -153,13 +161,10 @@ export function servedPageLocale(
   req: { query?: Record<string, unknown>; headers: { cookie?: string; 'accept-language'?: string } },
   nodeLocale: string | undefined,
 ): Locale {
-  const lang = typeof req.query?.lang === 'string' && LOCALES.includes(req.query.lang as Locale) ? req.query.lang : undefined;
-  if (lang) return lang as Locale;
-  const fromCookie = localeFromCookie(req.headers.cookie);
-  if (fromCookie) return fromCookie;
-  const node = (nodeLocale ?? '').trim();
-  if (LOCALES.includes(node as Locale)) return node as Locale;
-  return detectLocale(req.headers['accept-language']);
+  return knownLocale(req.query?.lang)
+    ?? localeFromCookie(req.headers.cookie)
+    ?? knownLocale((nodeLocale ?? '').trim())
+    ?? detectLocale(req.headers['accept-language']);
 }
 
 /** Extract all keys under a prefix as a flat Record for client-side embedding.

@@ -767,14 +767,14 @@
       "note": "Its tools (aimeat/scripts/demo-video/) and masters (genimages/) are gitignored and live on the developer's main machine only, so a watch cannot reach them; the tracked file it describes is the house-style metadata of the published clips."
     },
     "project:aimeat-writing": {
-      "reviewedOn": "2026-11-15",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/i18n.ts",
         "aimeat/scripts/locale-merge.ts",
         ".githooks/commit-msg",
         "aimeat/scripts/check-commit-msg.ts"
       ],
-      "digest": "sha256:3af886aedfdc6e79b3238e27",
+      "digest": "sha256:0d93048af83ff39a52535d2b",
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
@@ -1043,7 +1043,7 @@
       "assets/video/youtube-metadata.md": "a67b79f918d196ef"
     },
     "project:aimeat-writing": {
-      "aimeat/src/i18n.ts": "d2d70c782a9c5e45",
+      "aimeat/src/i18n.ts": "aff08fce5b1ebb1f",
       "aimeat/scripts/locale-merge.ts": "e1c28235732aafa5",
       ".githooks/commit-msg": "5847fa5992870104",
       "aimeat/scripts/check-commit-msg.ts": "2e459b8378b1085d"
