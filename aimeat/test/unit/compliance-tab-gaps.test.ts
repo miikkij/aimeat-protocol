@@ -165,7 +165,7 @@ describe('ownGaps: what the operator can do something about', () => {
       { kind: 'unclassified-usecase', evidence: { usecase_id: 'u3' } },
       { kind: 'undocumented-ai-activity', evidence: { model: 'm/one' } },
     ];
-    expect(ownGaps(gaps, ['bob/notes']).map(g => g.evidence.usecase_id || g.evidence.app || g.evidence.model))
+    expect(ownGaps(gaps, ['bob/notes']).map((g: { evidence: { usecase_id?: string; app?: string; model?: string } }) => g.evidence.usecase_id || g.evidence.app || g.evidence.model))
       .toEqual(['alice/shop.html', 'u2', 'u3', 'm/one']);
     expect(ownGaps(gaps, undefined)).toHaveLength(6);
     expect(ownGaps(undefined, [])).toEqual([]);

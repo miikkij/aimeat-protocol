@@ -34,7 +34,6 @@ describe('the owner\'s switch for one app', () => {
   it('takes the tag off that app and leaves the owner\'s other pages as they are', async () => {
     resetVisibilitySettingsCache();
     const storage = new SqliteStorage(':memory:');
-    await storage.init?.();
     await setVisibilitySettings(storage, 'alice@node-1', { clarityProjectId: 'k7x2m9qp1a' });
     const cfg = config({ appErrorsEnabled: true } as Partial<AimeatConfig>);
     const off = { marks: { analytics: false } } as unknown as AppManifest;

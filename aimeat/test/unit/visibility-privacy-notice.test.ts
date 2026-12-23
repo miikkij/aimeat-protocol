@@ -59,10 +59,9 @@ describe('appAnalyticsNoticeFor', () => {
   const notice = (over: { cfg?: Partial<AimeatConfig>; marks?: Record<string, unknown>; text?: string; kind?: 'privacy' | 'terms'; locale?: string } = {}) =>
     appAnalyticsNoticeFor(storage, config(over.cfg), app(over.marks), over.kind ?? 'privacy', doc(over.text ?? 'We keep your orders.'), over.locale ?? 'en');
 
-  beforeEach(async () => {
+  beforeEach(() => {
     resetVisibilitySettingsCache();
     storage = new SqliteStorage(':memory:');
-    await storage.init?.();
   });
 
   it('is empty while the owner has no tag, and tells what the tag does once there is one', async () => {
@@ -107,10 +106,9 @@ describe('appAnalyticsNoticeFor', () => {
 
 describe('tagsInUseOnNode', () => {
   let storage: SqliteStorage;
-  beforeEach(async () => {
+  beforeEach(() => {
     resetVisibilitySettingsCache();
     storage = new SqliteStorage(':memory:');
-    await storage.init?.();
   });
 
   it('is false on a node where nobody set a tag, true once one owner does, false again when it is removed', async () => {

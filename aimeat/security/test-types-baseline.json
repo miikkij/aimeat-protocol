@@ -380,7 +380,6 @@
     "test/unit/validate-formats.test.ts": 1,
     "test/unit/vault-crypto.test.ts": 2,
     "test/unit/vc-issuer-signed.test.ts": 2,
-    "test/unit/visibility-privacy-notice.test.ts": 1,
     "test/unit/visitors-model.test.ts": 1,
     "test/unit/voice-capture.test.ts": 2,
     "test/unit/voice-config.test.ts": 2,
