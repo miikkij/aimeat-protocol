@@ -8,6 +8,8 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-23 — A copied crew model choice (crews.llm.*) passes the crew route's check
+ *     (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — The copy carries what its source says about AI (services/ai/provenance-copy.ts; security
  *     review portion 38, coherence C3).
  *   2026-12-22 — A copy never writes an AI job's record (utils/reserved-keys.ts isAiJobRecordKey;
@@ -83,6 +85,7 @@ import { legacyPacingWriteRefusal } from '../../services/legacy-pacing-write.js'
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../../services/knowledge/manifest-write.js';
 import { decisionToolRefusal } from '../../services/app-tools/decision-binding.js';
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
+import { crewModelWriteRefusal } from '../../services/crews/llm-guard.js';
 import { classifyAfterWrite } from '../../services/classify-on-write.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/organism/visibility.js';
@@ -217,6 +220,8 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     if (decisionTool) { res.status(decisionTool.status).json(error(config.nodeId, decisionTool.code, decisionTool.message, decisionTool.status, decisionTool.details)); return; }
     const sites = await crewSitesWriteRefusal(storage, key, callerGaii, sourceRecord.value, req.auth!);
     if (sites) { res.status(403).json(error(config.nodeId, 'OWNER_APPROVES_SITES', sites)); return; }
+    const crewModel = await crewModelWriteRefusal(storage, key, callerGaii, sourceRecord.value);
+    if (crewModel) { res.status(crewModel.status).json(error(config.nodeId, crewModel.code, crewModel.message)); return; }
     const newVersion = existing ? existing.version + 1 : 1;
 
     // The publish gate (plan doc-mvcn6c7e4e5q, V4), as POST /v1/memory asks it: a copy that makes the

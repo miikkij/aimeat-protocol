@@ -10,6 +10,7 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-23 — The refusal codes SECRET_IN_CHOICE and UNSAFE_CHOICE of a crew's model choice (security review portion 31, D5).
  *   2026-12-23 — MemoryWriteInput.declaredProvenanceIdFromNode and provenanceOfCopy (security review portion 38).
  *   2026-12-17 — The refusal code SCHEMA_PATTERN_UNSAFE: an app tool manifest whose inputSchema holds a
  *     pattern that can take exponential time (secaudit 2026-12, portion 25, F-266b9b6454).
@@ -203,6 +204,8 @@ export type MemoryWriteResult =
             | 'AGENT_KEY_NOT_A_NAME'
             // An app tool manifest that binds an action marked `decision: person` (app-tools/decision-binding.ts).
             | 'PERSON_DECIDES'
+            // A crew's model choice that holds a key, or sends one to an address it may not (crews/llm-guard.ts).
+            | 'SECRET_IN_CHOICE' | 'UNSAFE_CHOICE'
             // An EXCHANGE listing source whose changed text would break an ODPS length cap.
             | 'ODPS_FIELD_TOO_LONG'
             // The same source carrying the old morsel price on a node at 4.0.0 or later.

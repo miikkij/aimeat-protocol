@@ -11,6 +11,8 @@
  * @structure CompaniesTab — state, loads, handlers, the ctx bag, render
  * @usage Registered in views/profile.js TABS as id 'companies'.
  * @version-history
+ *   v2.5.1 -- 2026-12-23 -- A save of the sending identity for another server says that its password is
+ *     needed (security review portion 31, decision D4).
  *   v2.5.0 -- 2026-12-05 -- The context bag carries confirm and showToast for the company's public side (companies/public.js, NextGen 2026-12 #7).
  *   v2.4.0 -- 2026-12-05 -- The ctx bag carries showToast and reload for the e-invoice address section
  *     (companies/einvoice.js), which holds its own state (NextGen 2026-12 #5).
@@ -298,10 +300,11 @@ export default function CompaniesTab({ showToast, session }) {
         body.entra_client_id = f.entra_client_id.trim();
         if (f.password) body.client_secret = f.password;
       } else if (f.password) body.password = f.password;
-      const rec = await api.saveSmtp(company.id, body);
-      setSmtp(rec);
+      const saved = await api.saveSmtp(company.id, body);
+      setSmtp(saved.smtp);
       setSmtpForm((prev) => ({ ...prev, password: '' }));
-      showToast?.(t('profile.companies.smtpSaved'));
+      showToast?.(saved.passwordNeeded
+        ? t('profile.companies.smtp.savedNoPassword', { host: saved.smtp?.host }) : t('profile.companies.smtpSaved'), saved.passwordNeeded);
       await load();
     } catch (e) { fail(e); }
     finally { setBusy(false); }

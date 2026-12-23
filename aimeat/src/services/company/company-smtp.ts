@@ -21,6 +21,9 @@
  * @structure setCompanySmtp · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-23 — The stored password or client secret is not kept when the host changes: it went to the
+ *     new server at the next send. A password save answers password_needed and a note; an app
+ *     registration without a new secret is refused (security review portion 31, decision D4).
  *   2026-12-22 — sendAsCompany takes the send's own reply-to address, which was dropped here and used
  *     on every other way out (security review portion 37, C7). The From is a name and an address for the
  *     mail library to write, and the log lines carry the mail's type, the company and the error's code
@@ -73,7 +76,8 @@ export interface CompanySmtpInput {
   secure?: boolean;
   username?: string | null;
   /**
-   * Plaintext on the way in only; stored encrypted. Omit on an update to keep the stored one. With
+   * Plaintext on the way in only; stored encrypted. Omit on an update to keep the stored one, which
+   * stays only while the host and the sign-in method stay. With
    * authMethod 'entra' this is the app registration's client secret.
    */
   password?: string | null;
@@ -90,7 +94,7 @@ export interface CompanySmtpInput {
 /** Stores (or replaces) a company's sending identity. Refuses a password it cannot encrypt. */
 export async function setCompanySmtp(
   config: AimeatConfig, storage: Storage, ownerGhii: string, companyId: string, input: CompanySmtpInput,
-): Promise<CompanySmtpPublic> {
+): Promise<CompanySmtpSaved> {
   await requireOwnCompany(storage, ownerGhii, companyId);
 
   const host = (input.host ?? '').trim();
@@ -111,7 +115,11 @@ export async function setCompanySmtp(
   const newSecret = input.password !== undefined && input.password !== null && input.password !== '';
   // A stored secret belongs to the method it was given for: a mailbox password is never sent to
   // Entra as a client secret, nor a client secret to the mail server as a password.
-  let passwordEnc = existing && existing.authMethod === authMethod ? existing.passwordEnc : null;
+  const sameMethod = existing?.authMethod === authMethod;
+  // It belongs to the server it was given for too: another host never gets the old one's password.
+  const otherHost = !!existing && !sameHost(existing.host, host);
+  const secretStaysBehind = !newSecret && sameMethod && otherHost && !!existing?.passwordEnc;
+  let passwordEnc = existing && sameMethod && !otherHost ? existing.passwordEnc : null;
   if (newSecret) {
     const key = getEncryptionKey(config);
     if (!key) {
@@ -139,7 +147,9 @@ export async function setCompanySmtp(
       throw new CompanyError('INVALID_SMTP', 400,
         existing && existing.authMethod !== 'entra'
           ? 'client_secret is required when the sign-in changes to entra: the stored password is not kept'
-          : 'client_secret is required: the app registration proves itself with it');
+          : secretStaysBehind
+            ? `client_secret is required for the mail server ${host}: the stored one was given for ${existing!.host} and is not used for another server. Nothing was changed. Send host and client_secret together`
+            : 'client_secret is required: the app registration proves itself with it');
     }
     if (username && !isValidEmail(username)) {
       throw new CompanyError('INVALID_SMTP', 400, 'username must be the mailbox address the token signs in as');
@@ -160,7 +170,27 @@ export async function setCompanySmtp(
     updatedAt: now,
   };
   await storage.setCompanySmtp(row);
-  return toPublicSmtp(row);
+  return {
+    smtp: toPublicSmtp(row),
+    ...(secretStaysBehind ? {
+      password_needed: true as const,
+      note: `The settings are saved for the mail server ${host}, without a password. The stored password was given for ${existing!.host} and is not used for another server. Give the password of ${host} to send with it.`,
+    } : {}),
+  };
+}
+
+/** Whether two host names are one server: letter case, blanks and a final dot make no difference. */
+function sameHost(a: string, b: string): boolean {
+  const plain = (h: string) => h.trim().toLowerCase().replace(/\.$/, '');
+  return plain(a) === plain(b);
+}
+
+/** What a save of the sending identity answers. `password_needed` and `note` come when the host changed and
+ *  no password was given with it, so the stored one, given for the old host, is gone. */
+export interface CompanySmtpSaved {
+  smtp: CompanySmtpPublic;
+  password_needed?: true;
+  note?: string;
 }
 
 /** The sending identity as any read returns it: no password, only whether one is set. */

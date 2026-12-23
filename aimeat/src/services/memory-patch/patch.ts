@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-23 — A patched crew model choice (crews.llm.*) passes the crew route's check on the merged
+ *     value (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyMessage).
  *   2026-12-22 — Near the quota the write and its question are one step (services/quota/room.ts).
  *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
@@ -96,6 +98,7 @@ import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
 import { ecoMayWriteKey } from '../ecosystem/access.js';
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { crewSitesWriteRefusal } from '../crews/def-store.js';
+import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../secret/records.js';
 import { presentMemory } from '../classification/present-memory.js';
@@ -386,6 +389,8 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if (decisionTool) return fail(decisionTool.status, decisionTool.code, decisionTool.message, decisionTool.details);
         const sites = await crewSitesWriteRefusal(storage, key, gaii, merged, auth as Parameters<typeof crewSitesWriteRefusal>[4]);
         if (sites) return fail(403, 'OWNER_APPROVES_SITES', sites);
+        const crewModel = await crewModelWriteRefusal(storage, key, gaii, merged);
+        if (crewModel) return fail(crewModel.status, crewModel.code, crewModel.message);
 
         // Provenance is stamped against the MERGED bytes, by the WRITER, never the namespace. A
         // declaration describes the merged value, as a whole-value write's describes the value; without

@@ -21,6 +21,10 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-23 — `holder` names the one identity whose copy a delete means, for a workflow's `fresh`
+ *     (services/workflow/fresh-clear.ts; security review portion 39, F-540bfd58ab).
+ *   2026-12-23 — A restore of a crew's model choice (crews.llm.*) answers to the crew route's check
+ *     (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-22 — `onlyIn`: a delete and a restore look in the one namespace the owner named, with no
  *     fallback to the owner's or another agent's record of the same key (security review portion 30).
  *   2026-12-22 — An EXCHANGE listing, need or bid is reserved now, and removing one asks what it asked
@@ -147,6 +151,7 @@ import { SESSION_KEY_PREFIX, prepareSessionRemoval } from '../../commerce/sessio
 import { moveManifestEntryValues } from '../knowledge/manifest-entry-values.js';
 import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../workspace/workflow-space.js';
 import { crewSitesWriteRefusal } from '../crews/def-envelope.js';
+import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { memoryWriteAsks } from './write-asks.js';
 import { afterDocumentKeyGone, afterDocumentKeyBack } from '../workspace/records-delete-op.js';
 
@@ -196,6 +201,11 @@ export interface MemoryBinRequest {
    * namedAgentTarget decides who may name it). No other principal's record answers for it.
    */
   onlyIn?: string;
+  /**
+   * The identity whose copy is meant, when the caller has the record in front of it (a list it read)
+   * and the same key may stand under several identities of the account. Only that copy is looked at.
+   */
+  holder?: string;
   /** An operator naming somebody else's namespace outright. Callers gate the role themselves. */
   ownerOverride?: string | null;
   /**
@@ -253,6 +263,15 @@ async function locate(
 ): Promise<string | null> {
   if (req.onlyIn) return await look(req.onlyIn) ? req.onlyIn : null;
   const first = req.ownerOverride || req.caller;
+  if (req.holder && !req.ownerOverride) {
+    // One named copy: the same account's, and the account holder's own (for an ecosystem app any copy
+    // but its own) under the permission that reaches it.
+    const account = ownerGhiiOf(req.caller);
+    if (ownerGhiiOf(req.holder) !== account) return null;
+    const asksOwner = req.holder !== req.caller && (req.holder === account || isGEAI(req.caller));
+    if (asksOwner && !mayActUnderOwner(req)) return null;
+    return await look(req.holder) ? req.holder : null;
+  }
   if (await look(first)) return first;
   if (req.ownerOverride || !req.ownerScope) return null;
   // The owner's reach belongs to a principal of that same account on this node. An ecosystem app
@@ -590,6 +609,9 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
     // A tool manifest that binds an action marked `decision: person` stays in the bin, as the write refuses it.
     const decision = await decisionToolRefusal(deps.storage, found, req.key, binned);
     if (decision) return { ok: false, code: decision.code, message: decision.message, status: decision.status };
+    // A crew's model choice comes back only when the crew route would take it.
+    const model = await crewModelWriteRefusal(deps.storage, req.key, found, binned);
+    if (model) return { ok: false, ...model };
     // The write path's value rules that a restore answers to as well, asked through their one home
     // each, so the bin is no way around them (M1 review 2026-12-12). An agent's live crew definition
     // comes back with its browser site list only from the owner in person (crews/def-envelope.ts): the

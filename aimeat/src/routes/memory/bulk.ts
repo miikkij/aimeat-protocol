@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A bulk write and an import refuse a crew's model choice (crews.llm.*) the crew route
+ *     refuses, by entry (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — POST /v1/memory/import takes `content_only`: settings, waiting jobs and notifications of
  *     another server's copy are left out and counted in `left_out`.
  *   2026-12-22 — POST /v1/memory/bulk and /import answer `quota` with the figures when entries did not fit
@@ -167,6 +169,7 @@ import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestA
 import type { AudienceAuth } from '../../services/audience.js';
 import { decisionToolRefusal } from '../../services/app-tools/decision-binding.js';
 import { crewSitesWriteRefusal } from '../../services/crews/def-store.js';
+import { crewModelWriteRefusal } from '../../services/crews/llm-guard.js';
 import type { BulkWriteItem } from '../../services/db/memory-db-service.js';
 import { type MemoryRouteCtx } from './shared.js';
 import { logger } from '../../utils/logger.js';
@@ -313,6 +316,8 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // The live crew definition's browser site list is the owner's to change, in person (QA audit F07b-02).
       const sites = await crewSitesWriteRefusal(storage, key, gaii, e.value, req.auth!);
       if (sites) { preFailed.push({ key, status: 'failed', reason: `OWNER_APPROVES_SITES: ${sites}` }); continue; }
+      const crewModel = await crewModelWriteRefusal(storage, key, gaii, e.value);
+      if (crewModel) { preFailed.push({ key, status: 'failed', reason: `${crewModel.code}: ${crewModel.message}` }); continue; }
       // storage_ref integrity (parity with the single POST /v1/memory): a value pointing at a stored file
       // must name an existing one. The getStorageFile lookup runs ONLY for storage_ref entries, so a
       // normal bulk write (no storage_refs) pays nothing.
@@ -544,6 +549,8 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       if (decisionTool) { failed.push({ key, reason: `${decisionTool.code}: ${decisionTool.message}` }); continue; }
       const sites = await crewSitesWriteRefusal(storage, key, gaii, (entry as { value?: unknown }).value, req.auth!);
       if (sites) { failed.push({ key, reason: `OWNER_APPROVES_SITES: ${sites}` }); continue; }
+      const crewModel = await crewModelWriteRefusal(storage, key, gaii, (entry as { value?: unknown }).value);
+      if (crewModel) { failed.push({ key, reason: `${crewModel.code}: ${crewModel.message}` }); continue; }
       const refRefusal = await storageReferenceRefusal(storage, gaii, entry.value);
       if (refRefusal) { failed.push({ key, reason: refRefusal }); continue; }
       // Making a record public, by a caller with nobody on this node to ask: that entry is refused.

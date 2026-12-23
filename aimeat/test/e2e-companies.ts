@@ -7,6 +7,8 @@
  *   403, and the serving half: a company host serves its front-page app, a redirect front page
  *   301s, an unclaimed label 404s, and the invoice seller prefills from the company record.
  * @version-history
+ *   2026-12-23 — 16 gives the server and its password again after 15b changed the host: the password does
+ *     not follow to another host (Jouni, 2026-12-23, decision D4 of security review portion 31).
  *   2026-12-15 — Rule 2b: the created company, the refused duplicate and invoice, and the SMTP settings after
  *     an update and after another owner's refused write and delete are read back.
  *   2026-12-15 — 1b: the create answer says what the address shows (address_shows) and the step that puts a
@@ -449,6 +451,13 @@ await test('15b. a private-network SMTP host is refused with the setting named, 
 });
 
 await test('16. updating the settings without a password keeps the stored one', async () => {
+  // 15b moved the settings to another host, where the password does not follow (Jouni, 2026-12-23,
+  // decision D4 of security review portion 31): the server and its password are given again.
+  const again = await json(`/v1/companies/${companyId}/smtp`, {
+    method: 'PUT', headers: authed(A.token),
+    body: JSON.stringify({ host: '127.0.0.1', port: 1, username: 'laskutus@perustaja.fi', password: 'ei-koskaan-ulos', from_address: 'laskutus@perustaja.fi' }),
+  });
+  assert(again.status === 200 && again.body.data.smtp.passwordSet === true, `the server given again: ${again.status} ${JSON.stringify(again.body)}`);
   const put = await json(`/v1/companies/${companyId}/smtp`, {
     method: 'PUT', headers: authed(A.token),
     body: JSON.stringify({ host: '127.0.0.1', port: 1, from_address: 'laskut@perustaja.fi' }),

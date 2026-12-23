@@ -12,6 +12,8 @@
  *   the public side (public facts, booking settings, bookings, the booking workspace)
  * @usage import * as companies from '/js/services/companies.js';
  * @version-history
+ *   v1.1.1 — 2026-12-23 — saveSmtp answers the record and whether a password is needed (security review
+ *     portion 31, decision D4).
  *   v1.1.0 — 2026-12-05 — The public side: a company's public facts and booking settings
  *     (GET and PUT /v1/companies/:id/public), its bookings and the owner's decision on one, and the
  *     booking workspace made with the manifest the node names (NextGen 2026-12 #7).
@@ -121,9 +123,10 @@ export async function getSmtp(id) {
   return res?.data?.smtp ?? null;
 }
 
+/** Save the sending identity. `passwordNeeded`: the server changed, and the stored password did not go with it. */
 export async function saveSmtp(id, body) {
   const res = await apiPut(`/v1/companies/${id}/smtp`, body);
-  return res?.data?.smtp ?? null;
+  return { smtp: res?.data?.smtp ?? null, passwordNeeded: res?.data?.password_needed === true };
 }
 
 export async function removeSmtp(id) {

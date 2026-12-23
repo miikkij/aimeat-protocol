@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-23 — PUT /v1/companies/:id/smtp answers password_needed and note when the host changed without a
+ *     new password (security review portion 31, decision D4).
  *   2026-12-23 — POST and PUT /v1/companies[/:id] take vat_status.
  *   2026-12-20 — PUT /v1/companies/:id/smtp takes auth_method, entra_tenant_id, entra_client_id and
  *     client_secret: an Entra app registration signs in with XOAUTH2 instead of a password.
@@ -546,7 +548,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
           : 'client_secret goes with auth_method entra; with a password sign-in send password'));
         return;
       }
-      const smtp = await setCompanySmtp(config, storage, resolve(req), req.params.id as string, {
+      const saved = await setCompanySmtp(config, storage, resolve(req), req.params.id as string, {
         host: b.host, port: b.port, secure: b.secure,
         username: b.username ?? null, password: (b.auth_method === 'entra' ? b.client_secret : b.password) ?? undefined,
         // A password sent without a method means the password sign-in, never a client secret.
@@ -555,7 +557,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
         fromAddress: b.from_address, fromName: b.from_name ?? null, replyTo: b.reply_to ?? null,
       });
       emitChange('companies', resolve(req));
-      res.json(success(config.nodeId, { smtp }));
+      res.json(success(config.nodeId, { ...saved }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

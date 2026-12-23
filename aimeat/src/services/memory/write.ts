@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — A crew's model choice (crews.llm.*) passes the crew route's check of its key variable
+ *     and addresses (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — provenanceOfCopy: a copy carries what its source says about AI, and nothing when the
  *     source says nothing (services/ai/provenance-copy.ts; security review portion 38, C3).
  *   2026-12-23 — declaredProvenanceIdFromNode: a record id the node's own code names is attached as before;
@@ -224,6 +226,7 @@ import { notifyDirectoryChange } from '../directory.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { misdirectedCrewKey, crewSitesWriteRefusal } from '../crews/def-envelope.js';
+import { crewModelWriteRefusal } from '../crews/llm-guard.js';
 import { parseGAII, isForeignPrincipal, localAccountName } from '../../utils/gaii.js';
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
@@ -394,6 +397,9 @@ export async function writeMemoryRecord(
     if (sitesRefusal) {
         return { ok: false, status: 403, code: 'OWNER_APPROVES_SITES', message: sitesRefusal };
     }
+    // 1f. A crew's model choice names where the owner's provider key is sent: the crew route's own check.
+    const modelRefusal = await crewModelWriteRefusal(storage, input.key, caller.targetGaii, input.value);
+    if (modelRefusal) return { ok: false, ...modelRefusal };
     // 2. Schema locks apply on EVERY write surface. MCP used to call setMemory directly, so a write
     //    that REST answered with 422 sailed through there.
     //    A CSM's own lock does not govern a writer that CSM's visibility refuses (round 15).

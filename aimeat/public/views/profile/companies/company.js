@@ -11,6 +11,8 @@
  * @structure renderCompany · secFacts · secFront · secActors · secEvents · smtpFold · chatFold
  * @usage import { renderCompany } from './companies/company.js';
  * @version-history
+ *   2026-12-23 -- The sending identity asks for the password again when the server changes, and says when
+ *     none is saved (security review portion 31, decision D4).
  *   2026-12-23 — The VAT register is a choice among the details, with its explanation (help company.vatStatus).
  *   2026-12-20 -- The sending identity asks how the server signs in: username and password, or a
  *     Microsoft 365 app registration (tenant id, client id, client secret, mailbox), with help
@@ -275,7 +277,14 @@ function smtpFold(ctx) {
     <${TextField} key=${key} label=${label} value=${f[key]} ...${extra} onInput=${(v) => ctx.setSmtpField(key, v)} />`;
   const entra = f.auth_method === 'entra';
   // The stored secret is kept only while the sign-in stays the one it was given for.
-  const kept = ctx.smtp?.passwordSet && (ctx.smtp.authMethod === 'entra') === entra ? t('profile.companies.smtp.passwordKept') : '';
+  // The same holds for the server: another host never gets it (services/company/company-smtp.ts).
+  const plain = (host) => String(host || '').trim().toLowerCase().replace(/\.$/, '');
+  const sameSignIn = !!ctx.smtp && (ctx.smtp.authMethod === 'entra') === entra;
+  const otherHost = !!plain(f.host) && plain(f.host) !== plain(ctx.smtp?.host);
+  const kept = sameSignIn && ctx.smtp.passwordSet && !otherHost ? t('profile.companies.smtp.passwordKept') : '';
+  const askAgain = !sameSignIn || f.password ? ''
+    : ctx.smtp.passwordSet && otherHost ? t(entra ? 'profile.companies.smtp.secretOtherHost' : 'profile.companies.smtp.passwordOtherHost', { host: ctx.smtp.host })
+      : !ctx.smtp.passwordSet && ctx.smtp.username && !otherHost ? t('profile.companies.smtp.passwordMissing', { host: ctx.smtp.host }) : '';
   return html`
     <${Hint}>${ctx.smtp ? c('smtpOwnHint', { host: ctx.smtp.host }) : c('smtpSharedHint')}<//>
     <${Choice} label=${t('profile.companies.smtp.auth')} help="company.smtpAuth" value=${f.auth_method}
@@ -289,9 +298,9 @@ function smtpFold(ctx) {
         ${field('entra_tenant_id', t('profile.companies.smtp.tenantId'), { autoComplete: 'off', placeholder: 'yritys.onmicrosoft.com' })}
         ${field('entra_client_id', t('profile.companies.smtp.clientId'), { autoComplete: 'off', placeholder: '00000000-0000-0000-0000-000000000000' })}
         ${field('username', t('profile.companies.smtp.mailbox'), { autoComplete: 'off' })}
-        ${field('password', t('profile.companies.smtp.clientSecret'), { type: 'password', autoComplete: 'new-password', placeholder: kept })}` : html`
+        ${field('password', t('profile.companies.smtp.clientSecret'), { type: 'password', autoComplete: 'new-password', placeholder: kept, hint: askAgain })}` : html`
         ${field('username', t('profile.companies.smtp.username'), { autoComplete: 'off' })}
-        ${field('password', t('profile.companies.smtp.password'), { type: 'password', autoComplete: 'new-password', placeholder: kept })}`}
+        ${field('password', t('profile.companies.smtp.password'), { type: 'password', autoComplete: 'new-password', placeholder: kept, hint: askAgain })}`}
       ${field('from_address', t('profile.companies.smtp.fromAddress'), { placeholder: 'laskutus@yritys.fi' })}
       ${field('from_name', t('profile.companies.smtp.fromName'))}
       ${field('reply_to', t('profile.companies.smtp.replyTo'))}

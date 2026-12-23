@@ -37,6 +37,8 @@
  * @structure CrewMenu · crewMenu() · readLlmChoice() · ownerDefaultIsNode() · effectiveLlmChoice() · checkLlmChoice() · writeLlmChoice()
  * @usage const menu = await crewMenu(deps, caller, 'news-watcher');
  * @version-history
+ *   2026-12-23 — checkLlmChoice asks modelProviderRefusal (crews/llm-guard.ts), the check the memory
+ *     writes ask too; looksLikeASecret moved there (security review portion 31, D5).
  *   2026-12-23 — The policy warning asks answersAsSameModel, so a policy with only a `:free` variant or
  *     another dated version warns about a model the policy refuses (security review portion 38).
  *   2026-12-20 — askCrew takes the deps (ops.ts), so its refusal can say whether a crew runtime runs
@@ -77,7 +79,7 @@ import { loadPolicyDecision } from '../ai/policy-gate.js';
 import { isAllowed, parseModelRef } from '../ai/policy.js';
 import { answersAsSameModel } from '../ai/catalog/equivalence.js';
 import { AiCompletionError } from '../ai/errors.js';
-import { crewChoiceProblem } from './llm-guard.js';
+import { modelProviderRefusal } from './llm-guard.js';
 import { askOwnerForCrewModel, needsOwnerForChoice, type CrewModelAsk } from './model-ask.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 
@@ -153,21 +155,6 @@ export function validChoice(value: unknown): Record<string, unknown> | null {
   if (v.kind === 'model' && v.provider && typeof v.provider === 'object') return v;
   if (v.kind === 'node' && (v.role === undefined || (typeof v.role === 'string' && v.role.trim().length > 0 && v.role.length <= ROLE_MAX_CHARS))) {
     return { kind: 'node', ...(typeof v.role === 'string' ? { role: v.role.trim() } : {}), ...(typeof v.label === 'string' ? { label: v.label.slice(0, 120) } : {}) };
-  }
-  return null;
-}
-
-/**
- * A provider block may name the ENVIRONMENT VARIABLE that holds a key and must never carry the key
- * itself. Checked here rather than trusted, because this record is written from a browser and read
- * by a process that will happily use whatever it finds.
- */
-export function looksLikeASecret(provider: Record<string, unknown>): string | null {
-  for (const [k, v] of Object.entries(provider)) {
-    if (k === 'api_key_env') continue;
-    if (/(api_?key|secret|token|password)/i.test(k) && typeof v === 'string' && v.trim()) {
-      return `${k} looks like a credential. Name the environment variable in api_key_env instead; the key stays on the machine that runs the agent.`;
-    }
   }
   return null;
 }
@@ -272,11 +259,8 @@ export async function checkLlmChoice(choice: unknown): Promise<{ ok: true; choic
     };
   }
   if (valid.kind === 'model') {
-    const problem = looksLikeASecret(valid.provider as Record<string, unknown>);
-    if (problem) return { ok: false, status: 400, code: 'SECRET_IN_CHOICE', message: problem };
-    // Which variable the crew sends as its key, and where (crew-llm-guard.ts).
-    const unsafe = await crewChoiceProblem(valid.provider);
-    if (unsafe) return { ok: false, status: 400, code: 'UNSAFE_CHOICE', message: unsafe };
+    const refusal = await modelProviderRefusal(valid.provider as Record<string, unknown>);
+    if (refusal) return { ok: false, ...refusal };
   }
   return { ok: true, choice: valid };
 }

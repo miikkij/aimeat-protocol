@@ -24,14 +24,26 @@
  *   The node cannot see the crew's machine, so this decides only what the node stores. The crew
  *   runtime applies the same rules when it reads a choice, which also covers a record saved before
  *   this guard existed.
+ *
+ *   ONE CHECK FOR EVERY WRITE PATH. A choice is a memory record, so PUT /v1/agents/:name/crew/llm is
+ *   one way to write it and the memory writes are the others (POST, PUT, PATCH, the bulk write, the
+ *   import, the copy, the restore from the bin, MCP). modelProviderRefusal() decides for all of them;
+ *   crewModelWriteRefusal() is its form for a memory key and value.
  * @structure KEY_ENV_RULE · EXACT_KEY_ENV_NAMES · keyEnvProblem() · crewAddressProblem() ·
- *   crewChoiceProblem() · choiceAddresses()
+ *   crewChoiceProblem() · choiceAddresses() · looksLikeASecret() · modelProviderRefusal() ·
+ *   crewModelWriteRefusal()
  * @usage const problem = await crewChoiceProblem(choice.provider); if (problem) refuse(problem);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — modelProviderRefusal() and crewModelWriteRefusal(): a memory write of a
+ *     choice passes the check the crew route applies (security review portion 31, D5). looksLikeASecret
+ *     moved here from crews/menu.ts unchanged.
  *   v1.1.0 — 2026-10-25 — choiceAddresses(): the addresses a provider block names, read the way the
  *     check reads them, for the owner's approval of an address an app set (secaudit2026oct22).
  *   v1.0.0 — 2026-10-02 — Initial.
  */
+import { isDeepStrictEqual } from 'node:util';
+import type { Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 
 /** In words, for every refusal: what a key variable may be. */
@@ -99,4 +111,66 @@ export function choiceAddresses(provider: unknown, depth = 0): string[] {
     else if (v && typeof v === 'object') out.push(...choiceAddresses(v, depth + 1));
   }
   return [...new Set(out)];
+}
+
+/**
+ * A provider block may name the ENVIRONMENT VARIABLE that holds a key and must never carry the key
+ * itself. Checked here rather than trusted, because this record is written from a browser and read
+ * by a process that will happily use whatever it finds.
+ */
+export function looksLikeASecret(provider: Record<string, unknown>): string | null {
+  for (const [k, v] of Object.entries(provider)) {
+    if (k === 'api_key_env') continue;
+    if (/(api_?key|secret|token|password)/i.test(k) && typeof v === 'string' && v.trim()) {
+      return `${k} looks like a credential. Name the environment variable in api_key_env instead; the key stays on the machine that runs the agent.`;
+    }
+  }
+  return null;
+}
+
+/** Why a provider block may not be stored, as every write path answers it. */
+export interface ModelProviderRefusal { status: 400; code: 'SECRET_IN_CHOICE' | 'UNSAFE_CHOICE'; message: string }
+
+/** The one check of a `model` choice's provider block: no key in it, a provider key variable, public https addresses. */
+export async function modelProviderRefusal(provider: Record<string, unknown>): Promise<ModelProviderRefusal | null> {
+  const secret = looksLikeASecret(provider);
+  if (secret) return { status: 400, code: 'SECRET_IN_CHOICE', message: secret };
+  // Which variable the crew sends as its key, and where.
+  const unsafe = await crewChoiceProblem(provider);
+  return unsafe ? { status: 400, code: 'UNSAFE_CHOICE', message: unsafe } : null;
+}
+
+/** The provider block of a stored choice, or null for a value that names none (a profile, the node, a catalogue). */
+function providerOf(value: unknown): Record<string, unknown> | null {
+  let doc = value;
+  if (typeof doc === 'string') {
+    try { doc = JSON.parse(doc); } catch {
+      // Text that is no JSON is no choice, and no reader takes it for one. Its length only: it may hold a key.
+      logger.debug('[crews] a crews.llm value is text that is no JSON; no model choice to check', { length: String(value).length });
+      return null;
+    }
+  }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return null;
+  const { kind, provider } = doc as { kind?: unknown; provider?: unknown };
+  if (kind === 'profile' || kind === 'node') return null;
+  return provider && typeof provider === 'object' && !Array.isArray(provider) ? provider as Record<string, unknown> : null;
+}
+
+/**
+ * Why a memory write may not store `value` at `key`, or null. Only `crews.llm.*` is looked at, and only
+ * a value with a provider block. A block equal to the stored one passes, so a record saved before this
+ * check can still have its label or its visibility changed. No approval step: whoever may write the key
+ * writes it at once.
+ */
+export async function crewModelWriteRefusal(
+  storage: Pick<Storage, 'getMemory'>, key: string, targetGaii: string, value: unknown,
+): Promise<ModelProviderRefusal | null> {
+  if (!key.startsWith('crews.llm.')) return null;
+  const provider = providerOf(value);
+  if (!provider) return null;
+  const refusal = await modelProviderRefusal(provider);
+  if (!refusal) return null;
+  const stored = providerOf((await storage.getMemory(targetGaii, key))?.value);
+  // PostgreSQL's JSONB gives keys back in its own order, so the blocks are compared by value.
+  return stored && isDeepStrictEqual(stored, provider) ? null : refusal;
 }
