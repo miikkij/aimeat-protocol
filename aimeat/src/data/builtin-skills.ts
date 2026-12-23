@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-23 -- diagnose-a-workflow: the failure code KEY_NOT_BUILT, and a run log whose end is gone (security review portion 39).
  *   2026-12-22 -- diagnose-a-workflow: `key-held` among the reasons a provider was left out of an ai step;
  *     a refused key of the node is tried again after a wait (security review portion 31).
  *   2026-12-23 -- +aimeat-learned-rules (builtin-skills.learned-rules.ts).
@@ -798,12 +799,13 @@ metadata:
    failures by code and the cost. A low first-pass rate on a step inside a review loop means the review
    sends its work back: read the review's feedback record before you change the step.
    **Why a step failed is on the step:** \`failure\` has a code, a short message, when and the attempt
-   (\`INPUT_MISSING\`, \`OUTPUT_MISSING\` with the keys the output check found missing, \`TASK_FAILED\`,
+   (\`INPUT_MISSING\`, \`KEY_NOT_BUILT\` when a check names a key this run's variables cannot complete: correct the
+   variable or the definition, \`OUTPUT_MISSING\` with the keys the output check found missing, \`TASK_FAILED\`,
    \`TIMED_OUT\`, \`AGENT_OFFLINE\`, \`AI_STEP_FAILED\`, \`ECOSYSTEM_STEP_FAILED\`, \`FUNCTION_STEP_FAILED\` or the AI function's own refusal code (such as \`INPUT_SHAPE\` or \`VERSION_NOT_FOUND\`) for a function step, \`REFUSED\`,
    \`AGENT_MODEL_REQUIRED\`, \`AGENT_MODEL_RULE_UNREADABLE\`, or the code of a write the workspace refused,
    such as \`SCHEMA_VALIDATION_FAILED\`). Everything that happened in the
    run, in order, with who acted, the model and the output's fingerprint, is \`aimeat_workflow_run_log\`;
-   its \`chain.ok\` false means an event was changed after it was written.
+   its \`chain.ok\` false means an event was changed after it was written, or its end is gone (\`missing: "end"\`).
    **A sub-workflow step** (action \`kind: "workflow"\`) waits for a run of another workflow: the step's
    \`child\` names that run (\`runId\`, the workflow, its \`version\` and \`ws\`), and the log has
    \`child-started\` and \`child-ended\`. Read the child run with the child's own id (and its \`ws\`): its

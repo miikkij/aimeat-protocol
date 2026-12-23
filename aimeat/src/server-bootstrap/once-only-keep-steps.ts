@@ -21,7 +21,9 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
- *   2026-12-23 -- keepProvenanceForAppsOnce, last in the scope chain: the published apps that state how
+ *   2026-12-23 -- keepWorkflowRecordsForAppsOnce, last in the scope chain: the published apps whose workflows
+ *     delete earlier output or read a list or a condition keep doing it (services/app/workflow-keep-migration.ts).
+ *   2026-12-23 -- keepProvenanceForAppsOnce, in the scope chain: the published apps that state how
  *     their content was made keep doing it (services/app/provenance-keep-migration.ts).
  *   2026-12-23 -- syncStandingAccounts, after the operator services: the "Allow always" words the node no
  *     longer lets stand leave the agents (services/ai-standing/node-switch.ts).
@@ -164,6 +166,7 @@ import { keepAppExtensionSchedulesOnce } from '../services/schedule/extension-ke
 import { keepAiScheduleReadsOnce, keepAiScheduleWordsOnce } from '../services/schedule/ai-read.js';
 import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js';
 import { keepProvenanceForAppsOnce } from '../services/app/provenance-keep-migration.js';
+import { keepWorkflowRecordsForAppsOnce } from '../services/app/workflow-keep-migration.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
 import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js';
 import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.js';
@@ -314,6 +317,8 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .then(() => keepAiDataForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // provenance:write for the published apps that state how their content was made (services/app/provenance-keep-migration.ts).
     .then(() => keepProvenanceForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
+    // memory:read and memory:delete for the published apps whose workflows read or delete records (services/app/workflow-keep-migration.ts).
+    .then(() => keepWorkflowRecordsForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     .catch(err => logger.error('Failed to give the scopes of the REST scope gates to existing principals; the next boot tries again', { error: String(err) }));
   // The agents and ecosystem apps that called app tools over HTTP before that route asked exchange:write
   // keep calling them (services/app/tool-invoke-keep.ts). After the chain, which it reads and does not

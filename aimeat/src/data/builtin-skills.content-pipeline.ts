@@ -11,6 +11,7 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.7.3 -- 2026-12-23 -- What a for_each, a while condition and `fresh` ask of the saver (security review portion 39).
  *   v1.7.2 -- 2026-12-12 -- A pipeline the team shares: function steps (one named member, `input` only, a function bound to the workflow) and sub-workflow steps; a function step waits for its doer's consent like an ai step.
  *   v1.7.1 -- 2026-12-12 -- A function step calls a model too: it counts under maxCostUsd like an ai step (AI functions phase 2).
  *   v1.7.0 -- 2026-12-09 -- Step 3 checks the workflow first (integrity in the save answer, aimeat_workflow_check and its
@@ -164,6 +165,10 @@ the whole tree makes at most 10 000 child runs and step dispatches; a larger tre
   run answers to before every step, and a run whose agent was removed or lost a step's permission
   ends \`refused\` before that step (\`refusal.stoppedBefore\` names it). Chaining agents is giving them work, so a step that dispatches to an
   agent costs \`work:request\`: ask the owner for it before saving, or the save answers SCOPE_DENIED.
+  A \`for_each\` over \`from_key\` and a loop's \`while\` read a record of the owner: \`memory:read\` and
+  \`memory:read-as-owner\`. \`fresh: true\` deletes the records the workflow names before a run starts;
+  when no step writes such a record, the saver and whoever starts the run also need \`memory:delete\`
+  and \`memory:write-as-owner\`. Use \`{run}\` in the keys instead when the earlier results may stay.
 - An extension step reads the run's vars, and nothing else, unless it names what it takes:
   \`input_from: { proposal: "x.{ref}.proposal", decision: "x.{ref}.decision" }\` gives it an
   earlier step's \`result_to_key\` or a person's \`answer_to_key\` as input fields. A key with no record

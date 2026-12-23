@@ -25,6 +25,8 @@
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
  * @version-history
+ *   2026-12-23 — reviews_key marks only the content the question was asked about, and the person is told when it
+ *     changed (services/workflow/review-ask.ts; security review portion 39, F-a9a850d003).
  *   2026-12-09 — A question inside a sub-workflow belongs to the child run and is answered under its ids (landing L5).
  *   2026-12-08 — Section 7: the question at a run's spending limit (raise for this run, or stop) and a loop's
  *     no-progress question (continue, stop), asked only when the definition says `ask`; by default the run stops at
@@ -116,7 +118,10 @@ the child workflow's id and run id, and the parent goes on when the child run en
   so the branch nobody chose ends \`input-red\` and the run ends \`partial\`. Every variable in \`when\`
   must be declared in \`vars\`.
 - \`reviews_key\` names the record the person is approving. When the person themselves answers, that
-  record is marked as reviewed by a person (editorial control). An agent's answer never marks it.
+  record is marked as reviewed by a person (editorial control). An agent's answer never marks it. The
+  mark goes only on the content the question was asked about: when the record changed before the
+  answer, the answer still counts and the run goes on, the record is not marked, and the person is
+  told. Let no step write that record between the question and the answer.
 - \`timeout_min\` is how long the step waits. Without it, the step waits a day.
 - \`on_timeout\` decides what happens when nobody answers in time: \`fail\` (the default: the step
   times out, the steps after it fail and the person is told), \`skip\` (the step is skipped and the

@@ -19,6 +19,7 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-23 — servedRun and withheldFor moved to run-served.ts (max-file-lines; security review portion 39).
  *   2026-12-12 — A function step: its keys, its default output gate, and its version bound at save (function-step-validation.ts; AI functions phase 2).
  *   2026-12-09 — Integrity (workflow pipelines plan, L6): saveWorkflow asks integrity-graph.ts after the cost guard and
  *     answers its findings as `integrity`; a CHILD_INPUT_MISSING or CHILD_OUTPUT_MISSING of the workflow's own refuses
@@ -114,17 +115,16 @@
  *     secaudit2026oct22).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import { buildGAII, parseGEAI } from '../../utils/gaii.js';
 import { isReservedServerKey, RESERVED_OWNER_KEY_PREFIXES, SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES } from '../../utils/reserved-keys.js';
 import { template } from './engine-util.js';
 import { findExtension } from '../component/address.js';
 import { triggerErrors, eventVarNames } from './workflow-event.js';
 import { missingStepScopes, stepScopeRefusal, saverFromCaller, WORKFLOW_AUTHORITY_VERSION, type WorkflowCaller } from './step-authority.js';
-import { shownRun, withoutObservedValues } from './run-redaction.js';
+import { servedRun, withheldFor } from './run-served.js';
 import { noteDeprecatedUse, removedFrom } from '../deprecation.js';
 import type { ContentReader } from '../classification/reader.js';
-import { memoryTarget } from '../classification/labels.js';
 import { scheduleIntervalRefusal } from '../schedule/load-limits.js';
 import { deleteRunSummary } from './run-retention.js';
 import { readRun, listStoredRuns, deleteRunsOf } from './run-store.js';
@@ -861,53 +861,7 @@ export async function getRun(
   return run && reader ? (await withheldFor(reader, ownerGhii, [run]))[0]! : run;
 }
 
-/**
- * A stored run as a door may serve it: an observation of a credential record is redacted
- * (run-redaction.ts), and for a caller that does not read the owner's records as the owner the
- * observed values are withheld as well. `asOwner` absent is an internal read (the engine, the MCP
- * tools that serve only a run's status), which is not a door and withholds nothing.
- */
-function servedRun(stored: WorkflowRun, asOwner?: boolean): WorkflowRun {
-  const run = shownRun(stored);
-  return asOwner === false ? withoutObservedValues(run) : run;
-}
-
-/** What an observed value reads as when the record it was copied from is hidden from the caller. */
-export const WITHHELD_CLASSIFIED = 'withheld: the record is classified, and this caller may not see it';
-
-/**
- * Every observed value in these runs that `reader` may not see is withheld (TARGET-082). A
- * json_field leaf copies a field of one of the owner's records into the run, so a run served to a
- * caller shows that value only where the record itself would be shown to them. The leaf names its
- * key without the holder, so the label is asked at the owner's address: an `organism.<id>.` key
- * maps to its organism, and anything else is the owner's own. Leaves are the objects shownRun
- * rebuilt, never the stored record; a leaf's own `value` is data and is not walked.
- */
-async function withheldFor(reader: ContentReader, ownerGhii: string, runs: WorkflowRun[]): Promise<WorkflowRun[]> {
-  const leaves: Array<{ leaf: Record<string, unknown>; target: ContentLabelTarget }> = [];
-  const walk = (node: unknown, prefix: string): void => {
-    if (Array.isArray(node)) { for (const n of node) walk(n, prefix); return; }
-    if (!node || typeof node !== 'object') return;
-    const leaf = node as Record<string, unknown>;
-    if (typeof leaf.key === 'string' && 'value' in leaf) leaves.push({ leaf, target: memoryTarget(ownerGhii, prefix + leaf.key) });
-    for (const [field, v] of Object.entries(leaf)) if (field !== 'value') walk(v, prefix);
-  };
-  for (const run of runs) {
-    for (const step of Object.values(run.steps ?? {})) {
-      if (!step || typeof step !== 'object') continue;
-      walk(step.inputObserved, run.keyPrefix ?? '');
-      walk(step.outputObserved, run.keyPrefix ?? '');
-    }
-  }
-  if (!leaves.length) return runs;
-  const shown = await reader.show(leaves.map((l, i) => ({ i, target: l.target })), x => x.target);
-  const byIndex = new Map(shown.map(s => [s.i, s as { i: number; classificationWarning?: unknown }]));
-  leaves.forEach((l, i) => {
-    const s = byIndex.get(i);
-    if (!s) { l.leaf.value = null; l.leaf.withheld = WITHHELD_CLASSIFIED; return; }
-    if (s.classificationWarning) l.leaf.classificationWarning = s.classificationWarning;
-  });
-  return runs;
-}
+// How a stored run is served (servedRun, withheldFor) lives in run-served.ts since 2026-12-23 (max-file-lines).
+export { WITHHELD_CLASSIFIED } from './run-served.js';
 
 // The blueprint (buildBlueprint) lives in blueprint.ts since 2026-12-08 (max-file-lines).

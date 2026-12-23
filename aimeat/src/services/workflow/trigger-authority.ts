@@ -34,6 +34,8 @@
  *   const refused = await refuseTriggerStart({ storage, config }, ownerGhii, def);
  *   if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
  * @version-history
+ *   2026-12-23 -- runRefusedAsOwner starts the definition it compared, not the one stored when the start reads it
+ *     (security review portion 39, F-871db78284).
  *   2026-12-22 -- forgetRefusalsOf(): an erased account's open refusals go with it (security review portion 31).
  *   2026-12-08 -- A new refusal record gets its run log through deps.logRun (the engine hands in run-log.ts
  *     appendRunLog): the start, the skipped steps, the end.
@@ -66,7 +68,7 @@ import { isGEAI, parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify, type NotifAction } from '../notify.js';
 import { emitChange } from '../event-bus.js';
-import { getWorkflow } from './store.js';
+import { readWorkflow } from './def-versions.js';
 import { readRun, saveRun } from './run-store.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { loc } from './engine-util.js';
@@ -319,8 +321,8 @@ async function tellOwner(storage: Storage, ownerGhii: string, def: WorkflowDef, 
   });
 }
 
-/** What the engine's start answers, as far as "Run as me" needs it. */
-export type StartAsOwner = (ownerGhii: string, ownerName: string, workflowId: string) => Promise<
+/** The start of "Run as me": it runs `pinned`, the definition that was compared, and what the engine answers. */
+export type StartAsOwner = (ownerGhii: string, ownerName: string, workflowId: string, pinned: { def: WorkflowDef; version: number }) => Promise<
   { runId: string; skipped: boolean; refused?: string } | { error: string[] }>;
 
 export type RunAsOwnerResult =
@@ -353,10 +355,10 @@ const GONE = 'This workflow was deleted after the run was refused, so there is n
  * (requireOwnerPrincipal), `start` passes the owner in person as the caller, and the refusal keeps the
  * run it led to, so a second press starts nothing.
  *
- * The approval is bound to the definition the refusal pinned. `start` works by workflow id and loads
- * the CURRENT definition, so a save by another principal between the refusal and the press would run
- * steps the owner never read, as the owner in person and with no step-permission check. The
- * definitions are compared first, and a difference refuses the press.
+ * The approval is bound to the definition the refusal pinned. A save by another principal between the
+ * refusal and the press would run steps the owner never read, as the owner in person and with no
+ * step-permission check. The definitions are compared first, a difference refuses the press, and `start`
+ * is handed the definition that was compared, so a save that lands after the comparison changes nothing here.
  */
 export async function runRefusedAsOwner(
   deps: TriggerAuthorityDeps, start: StartAsOwner, ownerGhii: string, ownerName: string, workflowId: string, refusedRunId: string,
@@ -372,12 +374,12 @@ export async function runRefusedAsOwner(
     }
     // Bound to the object, not to the id: the press starts the definition this refusal pinned, or
     // nothing. Refused before the start, so no run record and no AI call is made.
-    const current = await getWorkflow(deps.storage, ownerGhii, workflowId);
+    const current = await readWorkflow(deps.storage, ownerGhii, workflowId);
     if (!current) return { ok: false, code: 'DEFINITION_CHANGED', message: GONE };
-    if (definitionFingerprint(current) !== definitionFingerprint(run.defSnapshot)) {
+    if (definitionFingerprint(current.def) !== definitionFingerprint(run.defSnapshot)) {
       return { ok: false, code: 'DEFINITION_CHANGED', message: CHANGED };
     }
-    const started = await start(ownerGhii, ownerName, workflowId);
+    const started = await start(ownerGhii, ownerName, workflowId, current);
     if ('error' in started) return { ok: false, code: 'START_FAILED', message: 'Could not start the run', errors: started.error };
     if (started.skipped) {
       return { ok: false, code: 'SKIPPED', message: 'A run of this workflow is already running, so nothing was started. Wait for it and press again.', runId: started.runId };

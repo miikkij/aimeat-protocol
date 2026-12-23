@@ -31,6 +31,9 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-23 — A saved workflow that reads a list or a loop condition from a record needs memory:read, and
+ *     one with `fresh` memory:delete for the keep step (workflowNeeds, rule 'workflow-records'; security
+ *     review portion 39, F-540bfd58ab, F-7ceb6034d2).
  *   2026-12-23 — A write that states how its content was made (provenanceNeeds, rule 'provenance-declare')
  *     needs provenance:write (services/ai/provenance-rights.ts; security review portion 38, F-716234f5ea).
  *   2026-12-23 — aiDataNeeds: the keep step also reads an option set on an object after it was made
@@ -341,6 +344,30 @@ function provenanceNeeds(text: string, source: string, publish: boolean): ScopeN
 }
 
 /**
+ * A workflow the app saves whose definition reads or deletes the person's records in a place that asked
+ * nothing until 2026-12-23 (services/workflow/step-authority.ts): a list read from a record
+ * (`for_each.from_key`) and a loop's `while` ask memory:read, and `fresh: true` asks memory:delete when it
+ * deletes a key no step writes. The last one depends on the whole definition, so the publish answer does
+ * not name it (the save's refusal does), and the keep step (services/app/workflow-keep-migration.ts) gives
+ * it to an app that did it before.
+ */
+export const WORKFLOW_RECORDS_RULE = 'workflow-records';
+const SAVES_WORKFLOW = new RegExp(`\\bworkflows\\.save\\s*\\(|${LIT}/v1/workflows\\b`);
+const WF_FRESH = /(?<![\w$])fresh['"\x60]?\]?\s*(?::|=(?![=>]))\s*true\b/;
+const WF_LIST = /(?<![\w$])from_key['"\x60]?\]?\s*(?::|=(?![=>]))/;
+const WF_WHILE = /(?<![\w$])while['"\x60]?\]?\s*(?::|=(?![=>]))/;
+function workflowNeeds(text: string, source: string, publish: boolean): ScopeNeed[] {
+  if (!SAVES_WORKFLOW.test(text)) return [];
+  const out: ScopeNeed[] = [];
+  const add = (word: string, m: RegExpExecArray | null): void => {
+    if (m) out.push({ word, rule: WORKFLOW_RECORDS_RULE, evidence: excerpt(text, m.index, m[0].length), source });
+  };
+  add('memory:read', (/\bfor_each\b/.test(text) ? WF_LIST.exec(text) : null) ?? (/\bloops\b/.test(text) ? WF_WHILE.exec(text) : null));
+  if (!publish) add('memory:delete', WF_FRESH.exec(text));
+  return out;
+}
+
+/**
  * Every need the texts show. One entry per word and source; the first evidence is kept. `publish`
  * also reads PUBLISH_RULES, the calls the publish answer names and no keep-working step gives.
  */
@@ -362,6 +389,7 @@ export function scanScopeNeeds(sources: ReadonlyArray<{ source: string; text: st
     found.push(...onDoneNeeds(text, source));
     found.push(...aiDataNeeds(text, source, !!opts.publish));
     found.push(...provenanceNeeds(text, source, !!opts.publish));
+    found.push(...workflowNeeds(text, source, !!opts.publish));
     for (const need of found) {
       // The rule is part of the key, so an on_done need is kept beside another call that needs the same word.
       const key = `${need.word}|${need.rule ?? ''}|${need.source}`;

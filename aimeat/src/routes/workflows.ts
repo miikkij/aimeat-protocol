@@ -32,6 +32,8 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-23 — run-as-owner starts the definition that was compared (trigger-authority.ts; security review
+ *     portion 39, F-871db78284).
  *   2026-12-09 — Integrity and measurement (landing L6): GET /:id/check answers { ok, findings, graph } (integrity-check.ts);
  *     the blueprint is that graph (each node's findings, the sub-workflows' own graphs, graph.mermaid); the preflight answers
  *     `integrity`; a save answers `integrity` and is refused 409 CHILD_INPUT_MISSING or CHILD_OUTPUT_MISSING; the health
@@ -521,7 +523,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const ownerGhii = ownerGhiiOf(req);
     const result = await runRefusedAsOwner(
       { storage, config },
-      (o, n, w) => engine.startRun(o, n, w, { mode: 'full-live', caller: { roles: ['owner'], scopes: [] } }),
+      (o, n, w, pinned) => engine.startRun(o, n, w, { mode: 'full-live', caller: { roles: ['owner'], scopes: [] }, pinned }),
       ownerGhii, req.auth!.owner, id, refusedRunId,
     );
     if (!result.ok) {

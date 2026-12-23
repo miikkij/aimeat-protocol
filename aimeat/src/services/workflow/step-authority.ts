@@ -18,11 +18,14 @@
  *   (trigger-authority.ts).
  * @structure WORKFLOW_AUTHORITY_VERSION · STEP_KIND_SCOPES · stepKindScopes(kind, authority) · LLM_SCOPES ·
  *   MEMORY_READ_SCOPES · READ_AS_OWNER_SCOPES · WorkflowCaller · ownerInPerson(caller) · saverFromCaller(caller, ownerGhii) ·
- *   missingStepScopes(def, caller, mode) · stepScopeRefusal(missing)
+ *   missingFreshScopes(caller) · missingStepScopes(def, caller, mode) · stepScopeRefusal(missing)
  * @usage
  *   const missing = missingStepScopes(def, caller, 'full');
  *   if (missing.length > 0) return stepScopeRefusal(missing);   // 403 SCOPE_DENIED, the words named
  * @version-history
+ *   v1.10.0 — 2026-12-23 — `fresh` costs memory:delete (and memory:write-as-owner, for all but an app) when it
+ *     deletes a key no step writes; `for_each.from_key` and a loop's `while` cost the read of a record
+ *     (security review portion 39, F-540bfd58ab, F-7ceb6034d2).
  *   v1.9.0 — 2026-12-12 — `narrowedOwner`: an AI function in its owner's name is recorded as the owner with the function's words (AI functions phase 3).
  *   v1.8.0 — 2026-12-12 — A function step costs work:request and ai:use, and its input_key reads an owner record (AI functions phase 2).
  *   v1.7.0 — 2026-12-09 — A sub-workflow step costs workflow:write, the word that starts a workflow (landing L5).
@@ -49,8 +52,9 @@
  *     too: every signal leaf reads a record and the run keeps what it saw, which workflow:read serves.
  *   v1.0.0 — 2026-09-24 — Initial.
  */
-import { scopeIsCovered, READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
+import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
+import { freshDeleteKeys } from './fresh-keys.js';
 import type { WorkflowStep, Signal, WorkflowSaver } from '../../models/workflow-schemas.js';
 
 /** Every kind of step. A step with no `action` is an agent step. */
@@ -198,20 +202,41 @@ export function stepKindScopes(kind: StepKind, authority: number): readonly stri
     return STEP_KIND_SCOPES[kind] ?? [];
 }
 
-/** One word the caller lacks, with the first step that needs it, so a refusal can point at it. */
-export interface MissingStepScope { scope: string; step: string; kind: StepKind | 'llm' | 'read' }
+/** One word the caller lacks, with the first step (or loop) that needs it, so a refusal can point at it. */
+export interface MissingStepScope { scope: string; step: string; kind: StepKind | 'llm' | 'read' | 'read-loop' | 'fresh' }
+
+/**
+ * The words `fresh` costs for a key no step of the workflow writes (fresh-keys.ts): what DELETE
+ * /v1/memory/:key asks for a record of the owner's. An app grant acts as the owner already.
+ */
+function freshScopes(roles: readonly string[]): string[] {
+    return ['memory:delete', ...(roles.includes('app') ? [] : [WRITE_AS_OWNER_SCOPE])];
+}
+
+/** The words of freshScopes this principal does not hold; none for the owner in person. */
+export function missingFreshScopes(caller: Pick<WorkflowCaller, 'roles' | 'scopes'>): string[] {
+    if (isOwnerInPerson(caller)) return [];
+    return freshScopes(caller.roles).filter(s => !scopeIsCovered(caller.scopes, s));
+}
 
 /**
  * The words this workflow needs that the caller does not hold, each once. A signals-only check
  * dispatches no step, so it is asked about the records it reads and the model that judges the `llm`
  * signals; a full run and a save are asked about every step as well. `authority` is the rules the
  * definition was saved under; a save passes WORKFLOW_AUTHORITY_VERSION, and absent means 1.
+ *
+ * `fresh`, a step's `for_each.from_key` and a loop's `while` are asked for whatever `authority` says
+ * (security review portion 39): they delete and read the owner's records, so a workflow saved before is
+ * stopped at its trigger with the owner's one-press answers (trigger-authority.ts). A signals-only check
+ * expands no list, runs no loop and deletes nothing, so it is not asked about them.
  */
 export function missingStepScopes(
     def: {
-        steps: Array<Pick<WorkflowStep, 'id' | 'action' | 'success_signal' | 'required_to_function'>>;
+        steps: Array<Pick<WorkflowStep, 'id' | 'action' | 'success_signal' | 'required_to_function' | 'when' | 'for_each'>>;
         llm?: { approved?: boolean };
         authority?: number;
+        fresh?: boolean;
+        loops?: Array<{ id: string; while?: Signal }>;
     },
     caller: WorkflowCaller,
     mode: 'save' | 'full' | 'signals-only',
@@ -231,10 +256,16 @@ export function missingStepScopes(
     // An app grant already reads the owner's records as the owner, so it pays memory:read alone.
     // Everything else (an agent, an ecosystem app) pays the read-as-owner word on top.
     const asOwnerNeeded = !caller.roles.includes('app');
-    for (const step of def.steps) {
-        if (!readsOwnerRecords(step)) continue;
-        for (const scope of MEMORY_READ_SCOPES) need(scope, step.id, 'read');
-        if (asOwnerNeeded) for (const scope of READ_AS_OWNER_SCOPES) need(scope, step.id, 'read');
+    const needRead = (id: string, kind: 'read' | 'read-loop'): void => {
+        for (const scope of MEMORY_READ_SCOPES) need(scope, id, kind);
+        if (asOwnerNeeded) for (const scope of READ_AS_OWNER_SCOPES) need(scope, id, kind);
+    };
+    const runs = mode !== 'signals-only';
+    for (const step of def.steps) if (readsOwnerRecords(step) || (runs && step.for_each?.from_key)) needRead(step.id, 'read');
+    if (runs) {
+        for (const loop of def.loops ?? []) if (hasLeaf(loop.while)) needRead(loop.id, 'read-loop');
+        const cleared = def.fresh ? freshDeleteKeys(def.steps)[0] : undefined;
+        if (cleared) for (const scope of freshScopes(caller.roles)) need(scope, cleared.step, 'fresh');
     }
     if (def.llm?.approved) for (const scope of LLM_SCOPES) need(scope, '', 'llm');
     return needs.filter(n => !scopeIsCovered(caller.scopes, n.scope));
@@ -254,6 +285,10 @@ export function stepScopeRefusal(missing: MissingStepScope[]): { status: 403; co
         ? `"${m.scope}" (llm.approved lets the node's model judge the signals)`
         : m.kind === 'read'
             ? `"${m.scope}" (step "${shownStepId(m.step)}" reads the owner's records)`
+            : m.kind === 'read-loop'
+            ? `"${m.scope}" (loop "${shownStepId(m.step)}" reads the owner's records)`
+            : m.kind === 'fresh'
+            ? `"${m.scope}" (fresh deletes the records step "${shownStepId(m.step)}" checks, and no step of the workflow writes them)`
             : `"${m.scope}" (step "${shownStepId(m.step)}" is ${/^[aeiou]/.test(m.kind) ? 'an' : 'a'} ${m.kind} step)`));
     return {
         status: 403, code: 'SCOPE_DENIED',

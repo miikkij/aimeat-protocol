@@ -16,6 +16,8 @@
  *     (Zod validation for the descriptor is added in Phase 3 with the CRUD routes)
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-23 -- WorkflowRunStep.human.reviews: which content a review question is about (security review
+ *     portion 39, F-a9a850d003).
  *   2026-12-19 -- WorkflowRun.opsReported (a failed run's operations event goes out once); the run's event
  *     line, journal mark, step failure and log mark moved to workflow-run-marks.ts and are re-exported here.
  *   v1.0.0 — 2026-06-13 — Initial: signal grammar (shared with offers) + descriptor/run types.
@@ -110,6 +112,7 @@
  *     and the save's `accept_contract_change`.
  *   v1.30.0 — 2026-12-12 — AI functions phase 2 (models/workflow-function-step.ts): the step action `function`
  *     and WorkflowRun.fnChain.
+ *   v1.31.0 — 2026-12-23 — WorkflowRunStep.judged: the verdicts the node's judge gave the step (security review portion 39).
  */
 import { z } from 'zod';
 import { WorkflowCostConfirmationSchema, ON_COST_LIMIT, ON_NO_PROGRESS, type WorkflowCostConfirmation, type WorkflowRunCostGuard, type WorkflowCostHold } from './workflow-cost.js';
@@ -460,7 +463,9 @@ export interface WorkflowDef {
    * instead of finding a prior run's output already present (which would false-green the step and
    * waste a no-op crew pass). Cleared ONCE up front (not per-step) so parallel steps sharing an output
    * namespace can't wipe each other's fresh output; pure external inputs (produced by no step) are
-   * kept. Use when a workflow deliberately writes to the SAME (non-run-scoped) keys every run and wants
+   * kept. Each delete answers to a permission (services/workflow/fresh-clear.ts): a key a step writes goes with
+   * the right to write it, any other key asks memory:delete, and what is deleted goes to the bin.
+   * Use when a workflow deliberately writes to the SAME (non-run-scoped) keys every run and wants
    * each run to overwrite. DESTRUCTIVE by design — discards the previous run's deliverables. The
    * non-destructive alternative is per-run keys via the built-in `{run}`/`{date}` vars (see engine
    * resolveVars), which keeps history. Orthogonal to `resume`.
@@ -604,6 +609,8 @@ export interface WorkflowRunStep {
     escalatedFrom?: string[];
     /** Asked again after the earlier answer could not be written: why, as `CODE: message`. */
     previousFailure?: string;
+    /** The record the question is about (`reviews_key`), its content as a hash when asked, and that it was not marked reviewed (review-ask.ts). */
+    reviews?: { key: string; hash: string | null; notMarked?: 'changed' };
     /** Set on a loop's limit question, put on the loop's last step: the loop's id (engine-loops.ts). */
     loop?: string;
     /** A loop's question when a round produced what the round before did (loop-progress.ts). */
@@ -668,6 +675,11 @@ export interface WorkflowRunStep {
    */
   upperBoundUsd?: number;
   boundTokens?: number;
+  /**
+   * What the node's judge said of this step's `llm` checks, yes or no, by a digest of the question, the record and
+   * how the record stood. The same question of an unchanged record is not asked, nor paid for, again (engine-observe.ts).
+   */
+  judged?: Record<string, boolean>;
   /** The model that answered: from the node's own call (an ai step), or as the agent reported it (an agent step). */
   model?: { model?: string; provider?: string; source: 'call' | 'reported' };
   /** The AI provenance record of the step's output, when its call minted one. */

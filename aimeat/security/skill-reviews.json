@@ -460,7 +460,7 @@
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:c99b6228b428266b6aa81954"
+      "digest": "sha256:898021a25f4ac6d0b3980284"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-12-24",
@@ -626,7 +626,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:268fce2db324cb85a8afae19"
+      "digest": "sha256:49911e66d39127ccbfb4f484"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-23",
@@ -999,8 +999,8 @@
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
-      "aimeat/src/models/workflow-schemas.ts": "398f7f019ec9397c",
-      "aimeat/src/services/workflow/lifecycle.ts": "4075a8b089f2b3a7"
+      "aimeat/src/models/workflow-schemas.ts": "2fb2fccfc16e4056",
+      "aimeat/src/services/workflow/lifecycle.ts": "1bd1265d9bfc1ecf"
     },
     "node:configure-routing": {
       "aimeat/src/routes/ai.ts": "a3e12f17c4d4f85d",
@@ -1159,9 +1159,9 @@
       "aimeat/src/mcp/mcp-proxy.ts": "dd92f3430dc26835"
     },
     "node:aimeat-workflow-decisions": {
-      "aimeat/src/models/workflow-schemas.ts": "398f7f019ec9397c",
-      "aimeat/src/services/workflow/engine-human.ts": "7a8b97a3914a7be2",
-      "aimeat/src/services/workflow/lifecycle.ts": "4075a8b089f2b3a7",
+      "aimeat/src/models/workflow-schemas.ts": "2fb2fccfc16e4056",
+      "aimeat/src/services/workflow/engine-human.ts": "74e240a65f765cec",
+      "aimeat/src/services/workflow/lifecycle.ts": "1bd1265d9bfc1ecf",
       "aimeat/src/mcp/workflows.ts": "6c310eda5852f898",
       "aimeat/src/services/workflow/team-doer.ts": "17badef6bd8ee6cd",
       "aimeat/src/services/workflow/team-rules.ts": "dda3df1e282dbbe3",

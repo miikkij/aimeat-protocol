@@ -53,6 +53,8 @@
  *   const run = await readRun(storage, ownerGhii, workflowId, runId);
  *   await saveRun(storage, ownerGhii, run);
  * @version-history
+ *   v1.7.0 — 2026-12-23 — RunHead.logged, and a row kept for its log keeps where the log ended (security review
+ *     portion 39, F-dc62a5f7e2).
  *   v1.6.0 — 2026-12-21 — A run that was read or saved, and deleted since, is not written again (wasRead,
  *     runIsGone, saveRun answers null): an erasure during a step's success check no longer brings the run back.
  *   v1.5.0 — 2026-12-20 — createRunOnce: a run written only when no run has its id, for the refused start whose
@@ -333,6 +335,14 @@ export interface RunHead {
   startedAt: string; endedAt: string | null;
   /** Set when retention folded the run and only its log is kept, until this time. */
   logOnlyUntil?: string;
+  /** Where the run's log ended when the run was last saved (WorkflowRun.logged): the log's end is checked against it. */
+  logged?: { seq: number; hash: string };
+}
+
+/** The log mark of a stored run or of a row kept for its log, as the head carries it. */
+function markOf(value: unknown): Pick<RunHead, 'logged'> {
+  const l = (value as { logged?: { seq?: unknown; hash?: unknown } } | null | undefined)?.logged;
+  return typeof l?.seq === 'number' && typeof l.hash === 'string' ? { logged: { seq: l.seq, hash: l.hash } } : {};
 }
 
 /** The head of one run of this holder: its row (whole, or kept for its log alone), else its memory key. */
@@ -345,6 +355,7 @@ export async function readRunHead(storage: Storage, ownerGhii: string, workflowI
       return {
         runId: row.runId, workflowId: row.workflowId, defVersion: row.defVersion, status: kept?.status ?? row.status, mode: row.mode,
         startedAt: row.startedAt, endedAt: kept ? kept.endedAt ?? null : row.endedAt, ...(kept ? { logOnlyUntil: kept.logOnly.until } : {}),
+        ...markOf(row.value),
       };
     }
   }
@@ -352,7 +363,7 @@ export async function readRunHead(storage: Storage, ownerGhii: string, workflowI
   const run = rec?.value as WorkflowRun | undefined;
   return run ? {
     runId: run.runId, workflowId: run.workflowId, defVersion: typeof run.defVersion === 'number' ? run.defVersion : null,
-    status: run.status, mode: run.mode, startedAt: run.startedAt, endedAt: run.endedAt ?? null,
+    status: run.status, mode: run.mode, startedAt: run.startedAt, endedAt: run.endedAt ?? null, ...markOf(run),
   } : null;
 }
 
@@ -365,7 +376,7 @@ export async function keepLogOnly(storage: Storage, ownerGhii: string, run: Work
   if (!hasRunTable(storage)) return false;
   const row = await storage.getWorkflowRun(ownerGhii, run.runId, run.workflowId);
   if (!row || isLogOnly(row.value)) return !!row;
-  const value = { runId: row.runId, workflowId: row.workflowId, status: row.status, mode: row.mode, startedAt: row.startedAt, endedAt: row.endedAt, logOnly: { until } };
+  const value = { runId: row.runId, workflowId: row.workflowId, status: row.status, mode: row.mode, startedAt: row.startedAt, endedAt: row.endedAt, ...markOf(row.value), logOnly: { until } };
   // The columns say what the node's sweep asks (sweepExpiredLogs): status LOG_ONLY, and `endedAt` the time it goes.
   return storage.putWorkflowRun({ ...row, status: LOG_ONLY, endedAt: until, value, version: row.version + 1, updatedAt: new Date().toISOString() }, row.version);
 }

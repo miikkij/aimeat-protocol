@@ -11,9 +11,11 @@
  *
  *   Canonical JSON is utils/memory-content.ts canonicalJson (keys sorted, RFC 8785 order), so an event
  *   read back from either database hashes to the bytes it was written with.
- * @structure eventCore · eventHash · sealEvent · verifyChain · sha256Hex
+ * @structure eventCore · eventHash · sealEvent · verifyChain · verifyLog · sha256Hex
  * @usage const row = sealEvent(draft, prev); …; const { ok, broken_at } = verifyChain(rows);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — verifyLog: events taken off the end of a log show too, against the run's own mark and
+ *     the end event an ended run has (security review portion 39, F-dc62a5f7e2).
  *   v1.2.0 — 2026-12-08 — MAX_EVENTS_PER_RUN lives here (run-log.ts re-exports it), so the save's check of a
  *     loop's worst case reads it without importing the log writer (loop-validation.ts).
  *   v1.1.0 — 2026-12-08 — The hash covers the line's holder (ownerGhii) too (security review of L2, F1).
@@ -63,4 +65,27 @@ export function verifyChain(rows: WorkflowRunEventRow[]): { ok: boolean; broken_
     prevHash = row.hash;
   }
   return { ok: true, broken_at: null };
+}
+
+/** The verdict on a run's whole log. `missing: 'end'`: what is stored verifies, and the events from `broken_at` on are gone. */
+export interface LogVerdict { ok: boolean; broken_at: number | null; missing?: 'end' }
+
+/** The event an ended run's log ends with; `log-full` is the last one a full log takes. */
+const END_EVENTS = new Set(['run-ended', 'run-cancelled', 'log-full']);
+
+/**
+ * Check a run's log against the run: the chain, then its end. A chain says nothing of events taken off its
+ * end, so the run's own mark (WorkflowRun.logged) says how far the log was written and with which hash,
+ * and the log of an ended run holds an end event. The log can be ahead of the mark: the
+ * engine writes events before it saves the run. A run with neither a mark nor an event was never logged.
+ */
+export function verifyLog(rows: WorkflowRunEventRow[], run: { logged?: { seq: number; hash: string }; ended: boolean }): LogVerdict {
+  const chain = verifyChain(rows);
+  if (!chain.ok) return chain;
+  const mark = run.logged;
+  if (mark && mark.seq > rows.length) return { ok: false, broken_at: rows.length + 1, missing: 'end' };
+  // The whole log written again with other content chains well, and its hash at the mark is another one.
+  if (mark && mark.seq > 0 && rows[mark.seq - 1]!.hash !== mark.hash) return { ok: false, broken_at: mark.seq };
+  if (run.ended && (rows.length > 0 || mark) && !rows.some(r => END_EVENTS.has(r.kind))) return { ok: false, broken_at: rows.length + 1, missing: 'end' };
+  return chain;
 }

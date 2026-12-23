@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-23 -- Add e2e-workflow-authority.ts: whose permission `fresh` takes, and what a review answer marks.
  *   2026-12-23 -- Add e2e-provenance-statement-rights.ts: who may state how content was made, and who reads it.
  *   2026-12-22 -- Add e2e-ai-use-reach.ts: what ai:use alone lets an app and an agent read and replace.
  *   2026-12-22 -- Add e2e-capability-reader-view.ts: what the capability registry answers somebody who does not own an entry.
@@ -2912,6 +2913,9 @@ const ALL_SUITES = [
     // The step kind a workflow was missing: an extension action, run on this node with no agent
     // online and no model in the path, gated by the same success_signal as every other step.
     'test/e2e-workflow-extension-step.ts',
+    // `fresh` over a record no step writes asks the delete permissions of who saves and who starts, and a
+    // review answer marks only the content that was asked about (security review portion 39).
+    'test/e2e-workflow-authority.ts',
     // A workflow step's answer to an organism key meets the organism namespace rule (secaudit 2026-10, r66).
     'test/e2e-workflow-organism-writes.ts',
     // A workspace workflow: drafted by a member, published by a manager, each step done by the member it names.

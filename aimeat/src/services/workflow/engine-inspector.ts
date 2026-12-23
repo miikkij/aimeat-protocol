@@ -8,6 +8,9 @@
  * @structure dispatchInspector() — the only export; called by engine-steps.ts onStepFail()
  * @usage  imported by engine-steps.ts onStepFail(), best-effort: null when no inspector is installed
  * @version-history
+ *   v1.3.0 — 2026-12-23 — The task names each check, its record and how it went, and holds no value a check read
+ *     nor the judge's words: the agent reads them on the run's route with its own permissions (security review
+ *     portion 39, F-ae02104a45).
  *   v1.2.0 — 2026-12-08 — The task names the run's REST route and MCP tool, not a memory key: a run is a
  *     row of the run table now (run-store.ts), and the task carries no memoryKeys resource.
  *   v1.1.0 — 2026-10-11 — A stopped agent is not chosen as the inspector (agent-stop-rules.ts).
@@ -24,6 +27,7 @@ import type { WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas
 import { buildGAII } from '../../utils/gaii.js';
 import { emitDelivery } from '../event-bus.js';
 import { isStopped } from '../agent/stop-rules.js';
+import { withoutObservedValues } from './run-redaction.js';
 
 /**
  * What this module needs, named here rather than imported as engine-steps' StepDeps: engine-steps
@@ -34,6 +38,14 @@ export interface InspectorDeps {
   storage: Storage;
   config: AimeatConfig;
   webhookDispatcher?: ReturnType<typeof createWebhookDispatcher>;
+}
+
+/** An observation as its checks, their records and how each went; the fields that only say a value was withheld go. */
+function withoutRead(observed: unknown): unknown {
+  if (Array.isArray(observed)) return observed.map(withoutRead);
+  if (!observed || typeof observed !== 'object') return observed;
+  return Object.fromEntries(Object.entries(observed)
+    .filter(([field]) => !['value', 'reason', 'withheld', 'of'].includes(field)).map(([field, v]) => [field, withoutRead(v)]));
 }
 
 /**
@@ -51,7 +63,9 @@ export async function dispatchInspector(deps: InspectorDeps, ownerGhii: string, 
   if (isStopped(inspector)) return null;
 
   const runPath = `/v1/workflows/${encodeURIComponent(run.workflowId)}/runs/${encodeURIComponent(run.runId)}`;
-  const failing = run.steps[stepId];
+  // The step as a caller that does not read the owner's records as the owner sees it: the task's text goes to
+  // the agent, its webhook address and its tunnel, and none of them is asked what it may read here.
+  const failing = withoutObservedValues(run).steps[stepId];
   const failingAgents = (run.defSnapshot.steps.find(s => s.id === stepId)?.agent) ?? '';
   const now = new Date().toISOString();
   const scope: AgentTaskScope[] = [
@@ -66,7 +80,7 @@ export async function dispatchInspector(deps: InspectorDeps, ownerGhii: string, 
       `run_id "${run.runId}"; it needs workflow:read). It holds defSnapshot, every step's`,
       `state (green / input-red / output-red / timed-out / skipped), and per-leaf expected-vs-observed.`,
       `Failing step: "${stepId}" (agent: ${Array.isArray(failingAgents) ? failingAgents.join(', ') : failingAgents}).`,
-      `Observed: ${JSON.stringify(failing?.outputObserved ?? failing?.inputObserved ?? {}).slice(0, 1000)}.`,
+      `Checks, without the values they read (the run route shows what you may read): ${JSON.stringify(withoutRead(failing?.outputObserved ?? failing?.inputObserved ?? {})).slice(0, 1000)}.`,
       `Diagnose, auto-run any safe deterministic repairs, and report recommendations.`,
     ].join(' '),
     scope, rules: [], verification: { userExpects: '', technicalChecks: [] },

@@ -6,7 +6,10 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-22 — An ai and a function step get the branch their call is for (step-work.ts; security review portion 31, round 5).
+ *   2026-12-23 — clearRunOutputs moved to fresh-clear.ts, where each delete answers to a permission
+ *     (security review portion 39, F-540bfd58ab). A question that names reviews_key keeps which content it is
+ *     about (review-ask.ts; F-a9a850d003).
+ *   2026-12-22 —An ai and a function step get the branch their call is for (step-work.ts; security review portion 31, round 5).
  *   2026-12-17 — An extension step of an agent's or an ecosystem app's run reads as that principal; a
  *     definition saved before the rule keeps the owner's reach (services/extension/acts-for-keep.ts;
  *     coherence review C2).
@@ -110,9 +113,7 @@ import { notify } from '../notify.js';
 import { readNotificationSettings } from '../notifications/settings.js';
 import { mailOwnerFrom } from '../notifications/create.js';
 import { logger } from '../../utils/logger.js';
-import { globToRegExp } from './signal-eval.js';
-import { collectSignalKeys, type ResolvedStep } from './store.js';
-import { listOwnerScopeMemory, getOwnerScopeMemory } from '../owner/memory.js';
+import type { ResolvedStep } from './store.js';
 import { nodeContext } from '../node/context.js';
 import { emitDelivery } from '../event-bus.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
@@ -136,6 +137,7 @@ import { memoryTarget } from '../classification/labels.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { openItemLink } from '../notifications/links.js';
 import { doerOwnerOf, askees, tellAskees } from './team-doer.js';
+import { reviewsAtAsk } from './review-ask.js';
 import { opsEvent } from '../node-admin/ops-events.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
@@ -615,7 +617,11 @@ export async function askHumanInput(
   const question = { ...action.question, prompt: template(action.question.prompt, run.vars) };
   // Asked again after its answer could not be written (a rerun): the question says why, so the person can answer differently.
   const prior = run.steps[step.id]?.failure;
-  const again = prior ? { previousFailure: `${prior.code}: ${prior.message}` } : {};
+  const again = {
+    ...(prior ? { previousFailure: `${prior.code}: ${prior.message}` } : {}),
+    // The content a review question is about, before anybody is asked (review-ask.ts).
+    ...(await reviewsAtAsk(deps.storage, ownerGhii, run, action.reviews_key)),
+  };
   // A workspace workflow's question goes to the member or the role the step names, each in their
   // own notifications, and the names are fixed here: an answer is judged against who was asked.
   const team = run.defSnapshot.scope;
@@ -787,50 +793,5 @@ export async function onRunFinished(deps: StepDeps, ownerGhii: string, run: Work
   return true;
 }
 
-/**
- * `fresh` mode: at RUN START (before any step dispatches), delete every key the workflow PRODUCES —
- * the union over steps of (success_signal keys minus that step's own inputs) + deliverable key — so an
- * idempotent skip-existing crew regenerates them instead of finding a prior run's output present.
- * Cleared ONCE up front, NOT per-step: parallel steps that share an output namespace (e.g. write-a +
- * write-b + an independent step all under `article.*`) would otherwise wipe each other's fresh output
- * when a later step's clear runs after an earlier one already wrote. Pure external inputs (read but
- * produced by no step) are preserved — a key is only cleared if some step declares it as output. Reads
- * across OWNER-SCOPE (+ sandbox prefix); best-effort (a delete failure is logged, not fatal).
- */
-export async function clearRunOutputs(deps: StepDeps, ownerGhii: string, run: WorkflowRun): Promise<void> {
-  const produced = new Set<string>();
-  for (const r of run.resolved ?? []) {
-    const outs = new Set(collectSignalKeys(r.success_signal));
-    for (const inKey of collectSignalKeys(r.required_to_function)) outs.delete(inKey);
-    if (r.deliverableKey) outs.add(r.deliverableKey);
-    for (const k of outs) produced.add(k);
-  }
-  if (produced.size === 0) return;
-  const ownerName = localAccountName(ownerGhii);
-  const prefix = run.keyPrefix ?? '';
-  let cleared = 0;
-  for (const tmpl of produced) {
-    let full: string;
-    try {
-      full = prefix + template(tmpl, run.vars);
-    } catch (err) {
-      // Skipping silently makes the step look like it ran with nothing to do.
-      logger.warn('workflow step: key template failed to render, skipping it', { template: tmpl, error: String(err) });
-      continue;
-    }
-    try {
-      if (full.includes('*')) {
-        const listPrefix = full.slice(0, full.indexOf('*'));
-        const recs = await listOwnerScopeMemory(deps.storage, deps.config.nodeId, ownerName, { prefix: listPrefix });
-        const re = globToRegExp(full);
-        for (const rec of recs) if (re.test(rec.key)) { await deps.storage.deleteMemory(rec.ownerGaii, rec.key); cleared++; }
-      } else {
-        const rec = await getOwnerScopeMemory(deps.storage, deps.config.nodeId, ownerName, full);
-        if (rec) { await deps.storage.deleteMemory(rec.ownerGaii, rec.key); cleared++; }
-      }
-    } catch (err) {
-      logger.warn('fresh clearRunOutputs failed', { workflowId: run.workflowId, key: full, error: String(err) });
-    }
-  }
-  if (cleared) logger.info(`workflow ${run.workflowId} run ${run.runId}: fresh cleared ${cleared} prior-run output key(s)`);
-}
+// `fresh`: what the workflow produced in the run before is deleted at the start (fresh-clear.ts).
+export { clearRunOutputs } from './fresh-clear.js';

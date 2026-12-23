@@ -8,6 +8,8 @@
  *   Extracted from engine.ts to satisfy max-file-lines.
  * @usage import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
  * @version-history
+ *   2026-12-23 — An answer marks the reviewed record only while it holds the content the question was about; the
+ *     answer counts either way and the person is told (review-ask.ts; security review portion 39, F-a9a850d003).
  *   2026-12-08 — An answer that could not be written, and a question nobody answered in time, put their reason on
  *     the step (WorkflowRunStep.failure, step-outcome.ts); the refusal's code is kept, e.g. SCHEMA_VALIDATION_FAILED
  *     (workflow pipelines plan, landing L2).
@@ -54,7 +56,8 @@ import { failDownstream } from './engine-readiness.js';
 import type { WorkflowRun, WorkflowStep, WorkflowHumanQuestion } from '../../models/workflow-schemas.js';
 import { logger } from '../../utils/logger.js';
 import { writeStepValue, StepWriteRefused } from './step-write.js';
-import { writeTeamStepValue, resolveTeamKey } from './team-data.js';
+import { writeTeamStepValue } from './team-data.js';
+import { reviewedRecord, stillAskedAbout, notMarkedAsReviewed } from './review-ask.js';
 import { askees, tellAskees, pushRunEvent } from './team-doer.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { setFailure } from './step-outcome.js';
@@ -180,10 +183,14 @@ export async function applyHumanAnswer(
   // record exists to make true. `byIsHuman` is set by the door that knows the principal class; the
   // agent surface and the watchdog leave it unset, so both keep answering and neither upgrades.
   if (action?.reviews_key && ans.by && ans.by !== 'timeout-default' && ans.byIsHuman === true) {
-    const reviewedKey = (run.keyPrefix ?? '') + template(action.reviews_key, run.vars);
-    // A workspace workflow's reviewed record is a workspace record, held by whichever member wrote it.
-    const reviewed = scope ? await resolveTeamKey(storage, reviewedKey) : await storage.getMemory(ownerGhii, reviewedKey);
-    if (reviewed) {
+    // Only the content the question was about: what was written after it was asked was not put in front of
+    // the person by this question (review-ask.ts). The answer above stands either way.
+    const { key: reviewedKey, record: reviewed } = await reviewedRecord(storage, ownerGhii, run, action.reviews_key);
+    const person = { personGhii: scope && ans.owner ? `${ans.owner}@${config.nodeId}` : ownerGhii };
+    if (!stillAskedAbout(rs.human, reviewed)) {
+      // A node that keeps no provenance marks nothing, so there is nothing to tell.
+      if (config.aiProvenance !== false) await notMarkedAsReviewed(storage, person, run, stepId, reviewedKey);
+    } else if (reviewed) {
       // Re-stamped rather than edited: a provenance record is an append-only statement about a set
       // of bytes, so "a person has now reviewed this" is a NEW statement about the same bytes. The
       // review changes who looked, not how the bytes were made, so the level and method are the prior
@@ -210,7 +217,7 @@ export async function applyHumanAnswer(
       if (stamped) {
         rs.writes = [...new Set([...rs.writes, reviewedKey])];
       } else if (provenanceId) {
-        logger.warn('workflow: the reviewed record changed after it was read, so it is not stamped as reviewed', { run: run.runId, step: stepId, key: reviewedKey });
+        await notMarkedAsReviewed(storage, person, run, stepId, reviewedKey);
       }
     }
   }

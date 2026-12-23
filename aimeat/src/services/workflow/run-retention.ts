@@ -13,7 +13,10 @@
  *   AUTOMATIC ONLY IN SMALL STEPS. When a run ends, at most `autoFoldMax` runs are folded. A
  *   workflow that already has more old runs than that (every workflow that ran before this file
  *   existed) is left as it is until its owner asks for the fold, having been shown the count: a
- *   first clean-up is a deletion, and a deletion of that size is the owner's to start.
+ *   first clean-up is a deletion, and a deletion of that size is the owner's to start. The owner is told
+ *   once that the runs wait (the summary record's `waitingTold`), and again only after a fold, when they
+ *   have piled up again. Checks are not part of that: they leave no line and hold nothing a person comes
+ *   back to, so the ones past `keepChecks` always go.
  *
  *   THE SUMMARY IS WRITTEN BEFORE A RUN IS DELETED, and a line is never added twice, so a stop
  *   between the two steps leaves a run that is folded again next time, never one that is lost.
@@ -22,6 +25,8 @@
  * @usage  void foldRuns(storage, ownerGhii, run.workflowId, { auto: true });   // engine, when a run ends
  *         const r = await foldRuns(storage, ownerGhii, id, { auto: false });    // the owner's own request
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The automatic step drops the checks past the kept ones whatever else waits, and tells the
+ *     owner once when more runs wait than it folds (tellRunsWaiting; security review portion 39, F-a5a3dc6dc3).
  *   v1.3.1 — 2026-12-09 — A summary line's cost is the run's own spend, its sub-workflows' left to their own lines (L5).
  *   v1.3.0 — 2026-12-08 — sweepExpiredLogs: the engine's start and its watchdog (at most hourly) remove every
  *     kept log whose time is up, whether or not its workflow runs again (security review of L2, F4).
@@ -33,8 +38,14 @@
  *   v1.0.0 — 2026-12-05 — Initial (decision "Team workflows: six design choices", choice 5).
  */
 import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
-import { updateRecord } from '../record-cas.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { notify } from '../notify.js';
+import { openItemLink } from '../notifications/links.js';
+import { loc } from './engine-util.js';
+import { teamLink } from './team-doer.js';
+import { noticeRecipient } from './team-groups.js';
 import { ownSpentUsd as spentUsd } from './run-cost.js';
 import { listStoredRuns, deleteRun, keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere } from './run-store.js';
 import { logger } from '../../utils/logger.js';
@@ -71,7 +82,11 @@ export interface RunSummary {
   defVersion?: number;
 }
 
-export interface RunSummaryRecord { v: 1; workflowId: string; runs: RunSummary[]; folded: number; updatedAt: string }
+export interface RunSummaryRecord {
+  v: 1; workflowId: string; runs: RunSummary[]; folded: number; updatedAt: string;
+  /** When the owner was told that more old runs wait than the automatic step folds; a fold takes it away. */
+  waitingTold?: string;
+}
 
 export const runSummaryKey = (id: string): string => `workflows.runsummary.${id}`;
 
@@ -93,7 +108,7 @@ export function planRetention(runs: WorkflowRun[], nowIso: string, policy: Reten
     if (FAILED.has(r.status) && Number.isFinite(at) && at >= failedSince) { keep.push(r); return; }
     fold.push(r);
   });
-  runs.filter(r => r.mode === 'signals-only').sort(byNewest).forEach((r, i) => (i < policy.keepChecks ? keep : drop).push(r));
+  runs.filter(r => r.mode === 'signals-only').sort(byNewest).forEach((r, i) => (i < policy.keepChecks || LIVE.has(r.status) ? keep : drop).push(r));
   return { keep, fold, drop };
 }
 
@@ -123,7 +138,7 @@ export function mergeSummaries(stored: RunSummary[], add: RunSummary[], policy: 
 function parseRecord(workflowId: string): (v: unknown) => RunSummaryRecord {
   return (v) => {
     const r = v as Partial<RunSummaryRecord> | null | undefined;
-    return { v: 1, workflowId, runs: Array.isArray(r?.runs) ? r.runs : [], folded: typeof r?.folded === 'number' ? r.folded : 0, updatedAt: r?.updatedAt ?? '' };
+    return { v: 1, workflowId, runs: Array.isArray(r?.runs) ? r.runs : [], folded: typeof r?.folded === 'number' ? r.folded : 0, updatedAt: r?.updatedAt ?? '', ...(typeof r?.waitingTold === 'string' ? { waitingTold: r.waitingTold } : {}) };
   };
 }
 
@@ -170,18 +185,42 @@ export interface FoldResult {
   folded: number;
   /** Checks deleted without a line. */
   dropped: number;
-  /** Runs and checks that could be folded and were left, because this was the automatic fold and there were too many. */
+  /** Runs that could be folded and were left, because this was the automatic fold and there were too many; in a count (`dryRun`), checks too. */
   waiting: number;
+}
+
+/** Tell the workflow's owner, once per pile, that more old runs wait than the automatic step folds. */
+async function tellRunsWaiting(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, workflowId: string, waiting: WorkflowRun[], now: string, policy: RetentionPolicy,
+): Promise<void> {
+  // The mark first and on the record's version, so two runs that end together tell the owner once.
+  let first = false;
+  await updateRecord<RunSummaryRecord>(storage, ownerGhii, runSummaryKey(workflowId), parseRecord(workflowId), (cur) => {
+    first = !cur.waitingTold;
+    return first ? { ...cur, waitingTold: now, updatedAt: cur.updatedAt || now } : UNCHANGED;
+  }, { tag: 'workflow-run-summary' });
+  if (!first) return;
+  const def = waiting[0]!.defSnapshot;
+  const name = loc(def?.title) || workflowId;
+  const n = String(waiting.length); const keeps = String(policy.keepRuns);
+  await notify(storage, def?.scope ? await noticeRecipient({ storage, config }, def.scope, ownerGhii) : ownerGhii, {
+    type: 'workflow_runs_waiting',
+    title: `Workflow "${name}": ${n} old runs wait for you`,
+    body: `A workflow keeps its ${keeps} newest runs. ${n} older ones are still kept whole. Open the workflow to turn them into summary lines.`,
+    link: def?.scope ? teamLink(def.scope) : openItemLink('workflows', workflowId),
+    i18n: { key: 'workflow_runs_waiting', vars: { name, n, keeps } },
+  });
 }
 
 /**
  * Fold a workflow's old runs. `auto: true` is the engine's call when a run ends: it folds at most
- * `autoFoldMax` and reports the rest as `waiting`. `auto: false` is the owner's request and folds
+ * `autoFoldMax`, or none when more wait, which it reports as `waiting` and tells the owner once
+ * (`config`); the checks past the kept ones go either way. `auto: false` is the owner's request and folds
  * everything the policy lets go. `dryRun` counts and changes nothing.
  */
 export async function foldRuns(
   storage: Storage, ownerGhii: string, workflowId: string,
-  opts: { auto: boolean; dryRun?: boolean; now?: string; policy?: RetentionPolicy },
+  opts: { auto: boolean; dryRun?: boolean; now?: string; policy?: RetentionPolicy; config?: AimeatConfig },
 ): Promise<FoldResult> {
   const policy = opts.policy ?? RETENTION;
   const now = opts.now ?? new Date().toISOString();
@@ -190,10 +229,16 @@ export async function foldRuns(
   const plan = planRetention(await listStoredRuns(storage, ownerGhii, workflowId, { checks: 'include' }), now, policy);
   const total = plan.fold.length + plan.drop.length;
   if (total === 0) return { folded: 0, dropped: 0, waiting: 0 };
-  if (opts.dryRun || (opts.auto && total > policy.autoFoldMax)) return { folded: 0, dropped: 0, waiting: total };
+  if (opts.dryRun) return { folded: 0, dropped: 0, waiting: total };
+  const tooMany = opts.auto && plan.fold.length > policy.autoFoldMax;
+  const fold = tooMany ? [] : plan.fold;
+  if (tooMany && opts.config) {
+    await tellRunsWaiting(storage, opts.config, ownerGhii, workflowId, plan.fold, now, policy)
+      .catch((e: unknown) => logger.warn(`workflow ${workflowId}: the owner was not told that old runs wait: ${e instanceof Error ? e.message : String(e)}`));
+  }
 
-  if (plan.fold.length) {
-    const lines = plan.fold.map(summariseRun);
+  if (fold.length) {
+    const lines = fold.map(summariseRun);
     await updateRecord<RunSummaryRecord>(storage, ownerGhii, runSummaryKey(workflowId), parseRecord(workflowId), (cur) => {
       const runs = mergeSummaries(cur.runs, lines, policy);
       const added = lines.filter(l => !cur.runs.some(s => s.runId === l.runId)).length;
@@ -203,10 +248,10 @@ export async function foldRuns(
   // A run goes with its run log (run-store.ts deleteRun: the row and its events, or a memory key not moved yet),
   // unless its workflow keeps the log longer (log_retention_days): then only the run goes, and the log stays
   // readable by run id until that many days after the run ended (run-store.ts keepLogOnly).
-  for (const r of [...plan.fold, ...plan.drop]) {
+  for (const r of [...fold, ...plan.drop]) {
     const until = logKeptUntil(r);
     if (until && until > now && await keepLogOnly(storage, ownerGhii, r, until)) continue;
     await deleteRun(storage, ownerGhii, workflowId, r.runId);
   }
-  return { folded: plan.fold.length, dropped: plan.drop.length, waiting: 0 };
+  return { folded: fold.length, dropped: plan.drop.length, waiting: tooMany ? plan.fold.length : 0 };
 }

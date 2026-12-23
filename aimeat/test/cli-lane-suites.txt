@@ -220,6 +220,7 @@ e2e-value-owner-report
 e2e-value-report-data
 e2e-value-signals
 e2e-visibility-answer-test
+e2e-workflow-authority
 e2e-workflow-cost-guards
 e2e-workflow-loops
 e2e-workflow-run-log
