@@ -12,8 +12,11 @@
  *   SQLite: no `SCAN memory` (a whole-table walk) and no temporary sort for an ordered shape.
  *   PostgreSQL (with DATABASE_URL): no `Seq Scan on "Memory"` with sequential scans priced out
  *   (enable_seqscan off), which a shape no index can serve still answers with.
+ *   SQLite also: the count and the byte sums of an owner are read from an index alone. A column after
+ *   `value` is reached only by reading the value, so each of them read every value the owner has.
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/memory-query-plans.test.ts
  * @version-history
+ *   2026-12-23 — The counts and sums every write asks are answered without the values (SQLite).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C6).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -96,6 +99,20 @@ describe('SQLite: the hot memory shapes use an index', () => {
       }
     });
   }
+
+  it.each<[string, (s: Storage) => Promise<unknown>]>([
+    ['the keys of an owner, as the quota counts them', s => s.countMemory([OWNER])],
+    ['the keys under a prefix, without expired ones', s => s.countMemory([OWNER], { prefix: 'notes.1', visibility: 'public', excludeExpired: true })],
+    ['the bytes in the bin', s => s.binnedMemoryBytes(OWNER)],
+    ['the bytes of many owners', s => s.sumMemoryBytesForOwners([OWNER, 'bob@node'])],
+  ])('%s: read without the values', async (_name, run) => {
+    const statements = await captured(() => run(storage));
+    expect(statements.length).toBeGreaterThan(0);
+    for (const st of statements) {
+      const plan = db.prepare('EXPLAIN QUERY PLAN ' + st.sql).all(...st.params).map(r => String(r.detail));
+      expect(plan.some(d => d.includes('USING COVERING INDEX idx_memory_facts')), `${st.sql}\n${plan.join('\n')}`).toBe(true);
+    }
+  });
 });
 
 describe('PostgreSQL: the hot memory shapes have an index to use', () => {
