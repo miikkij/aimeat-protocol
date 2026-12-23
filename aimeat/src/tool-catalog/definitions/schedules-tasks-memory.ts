@@ -5,6 +5,8 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-23 — aimeat_workflow_publish takes draft_version and draft_at, the draft the caller read (security review
+ *     portion 40, F-7bcc39bd37).
  *   2026-12-23 — aimeat_schedule_create: output_key says when replacing a record needs memory:write-as-owner (security review portion 33).
  *   2026-12-22 — aimeat_memory_delete and aimeat_memory_restore say that a full bin ends the time earlier.
  *   2026-12-15 — aimeat_memory_read's owner_scope says a private record answers READ_AS_OWNER_REQUIRED, even one
@@ -345,7 +347,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_workflow_history',
-        description: 'The older runs of a workflow. A workflow keeps its 50 newest runs whole, its failed runs for 90 days and its 10 newest checks; an older run is folded into ONE summary line (the day, the result, the duration, what it spent on AI, the step counts) and its record is deleted. The answer has those lines newest first, `folded` (how many runs were ever folded), `foldable` (how many stored runs a fold would take now) and `keeps` (the limits). When a run ends the node folds at most three on its own, so a workflow with many old runs waits for aimeat_workflow_fold. With organism_id and ws it reads the history of that workspace\'s workflow; any member who reads the workspace may.',
+        description: 'The older runs of a workflow. A workflow keeps its 50 newest runs whole, its failed runs for 90 days and its 10 newest checks; an older run is folded into ONE summary line (the day, the result, the duration, what it spent on AI, the step counts) and its record is deleted. The answer has those lines newest first, `folded` (how many runs were ever folded), `foldable` (how many stored runs a fold would take now) and `keeps` (the limits). When a run ends the node folds the three oldest on its own, however many wait; aimeat_workflow_fold folds them all at once. With organism_id and ws it reads the history of that workspace\'s workflow; any member who reads the workspace may.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Workflow Run History', readOnlyHint: true },
@@ -462,7 +464,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_workflow_publish',
-        description: 'Publish a workspace workflow, so it runs. A workspace workflow belongs to a workspace of an organism, each of its steps is done by the member the step names, and it is saved as a draft (aimeat_workflow_save with organism_id and ws) that runs nothing until it is published. A manager of the workspace publishes (its creator, or an admin or the creator of the organism; MANAGER_REQUIRED otherwise): the draft becomes the published version and is installed to run in that manager\'s name. Each agent step and ai step given to another member then waits until that member allows it, and the answer lists where each consent stands (`consents`: allowed, or waiting with the request the member answers). A member allows a step with aimeat_workflow_consent_set. Say to the owner what the workflow will do and who does each step before you publish.',
+        description: 'Publish a workspace workflow, so it runs. A workspace workflow belongs to a workspace of an organism, each of its steps is done by the member the step names, and it is saved as a draft (aimeat_workflow_save with organism_id and ws) that runs nothing until it is published. A manager of the workspace publishes (its creator, or an admin or the creator of the organism; MANAGER_REQUIRED otherwise): the draft becomes the published version and is installed to run in that manager\'s name. Each agent step and ai step given to another member then waits until that member allows it, and the answer lists where each consent stands (`consents`: allowed, or waiting with the request the member answers). A member allows a step with aimeat_workflow_consent_set. Say to the owner what the workflow will do and who does each step before you publish. Read the draft first (aimeat_workflow_get with organism_id and ws) and send its `draft.version` and `draft.at` as draft_version and draft_at: when somebody saved another draft after you read it, nothing is published and the answer is DRAFT_CHANGED. Without them the draft that waits at that moment is published, and your owner\'s own steps in it are allowed with it. `warnings` in the answer names what is not as the definition says, for example a timer that stays paused.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Workspace Workflow', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -471,6 +473,8 @@ export const schedulesTasksMemoryTools = [
         input: {
             id: { type: 'string', required: true, description: 'The workflow id in its workspace.' },
             ...WORKSPACE_WORKFLOW_REQUIRED,
+            draft_version: { type: 'number', description: 'The version of the draft you read (`draft.version` in aimeat_workflow_get), a whole number; 0 when no draft waited and you take the published version into use.' },
+            draft_at: { type: 'string', description: 'The time of the draft you read (`draft.at` in aimeat_workflow_get), as it was answered.' },
         },
     },
     {

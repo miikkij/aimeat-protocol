@@ -66,7 +66,7 @@ export async function persistRun(deps: PersistDeps, ownerGhii: string, run: Work
   // A run or a check that just ended: the workflow's old runs fold into summary lines, a few at a
   // time (run-retention.ts). Best effort: a failed fold is logged and the next ended run folds again.
   if (run.status !== 'running' && run.status !== 'waiting-step') {
-    void foldRuns(storage, ownerGhii, run.workflowId, { auto: true, config })
+    void foldRuns(storage, ownerGhii, run.workflowId, { auto: true })
       .catch((e: unknown) => logger.warn(`workflow ${run.workflowId}: folding old runs failed: ${e instanceof Error ? e.message : String(e)}`));
   }
   // A live run that just ended: what waited for it (`coalesce`) starts one more run.
