@@ -15,6 +15,8 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-23 — Work started inside a transaction that runs after its end is outside it: it waits for an
+ *     open transaction like any other write, and opens one of its own. It counted as inside (transaction-binding.ts).
  *   2026-12-16 — AIMEAT_SQLITE_REVERSE_UNORDERED=1 turns on reverse_unordered_selects, for a test
  *     run that finds a query relying on an order it has no ORDER BY for (pitfall review 2026-12-16).
  *   2026-12-10 — Every write transaction begins IMMEDIATE: storage.transaction() and the default call
@@ -76,12 +78,12 @@
  *   v1.8.0 — 2026-09-04 — passkeyMethods bound.
  *   v1.7.0 — 2026-09-03 — dependencyMethods and componentVersionMethods bound.
  */
-import { AsyncLocalStorage } from 'node:async_hooks';
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Storage } from '../../interface.js';
 import { ChunkedUploadStore } from '../../chunked-upload-store.js';
+import { TransactionBinding } from '../../transaction-binding.js';
 import { initializeSchema } from './schema.js';
 import { applyMemoryQueryIndexes } from './schema-memory-indexes.js';
 import { applyMemoryTotals } from './schema-memory-totals.js';
@@ -168,13 +170,6 @@ import { walletMethods } from './methods/wallet.js';
 import { workMethods } from './methods/work.js';
 import { workspaceRowMethods } from './methods/workspace-rows.js';
 
-/**
- * Marks the async context of an open transaction, so a write can tell whether it is a step OF the
- * transaction or a bystander that merely started while one was open. A global flag cannot: both
- * run in the same process on the same connection.
- */
-const txContext = new AsyncLocalStorage<SqliteStorage>();
-
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- intentional class+interface merge: the interface below declares the methods Object.assign installs on the prototype.
 export class SqliteStorage {
   db: Database.Database;
@@ -186,6 +181,12 @@ export class SqliteStorage {
    * one (join, do not re-BEGIN) and what tells the write guard below to let it through.
    */
   private txDepth = 0;
+  /**
+   * Marks the async context of an open transaction, so a write can tell whether it is a step OF the
+   * transaction or a bystander that merely started while one was open. A global flag cannot: both
+   * run in the same process on the same connection (storage/transaction-binding.ts).
+   */
+  private readonly tx = new TransactionBinding<true>();
   /**
    * Transactions run one at a time. Without this two concurrent operations would interleave their
    * statements inside a single BEGIN and one ROLLBACK would discard the other's work.
@@ -224,7 +225,7 @@ export class SqliteStorage {
    * request that happens to be running while it is open" — and only the second one must wait.
    */
   get insideTransaction(): boolean {
-    return txContext.getStore() === this;
+    return this.tx.current() === true;
   }
 
   /** Resolves when no transaction is open. Awaited by every async write made from outside one. */
@@ -239,13 +240,13 @@ export class SqliteStorage {
    * started outside the transaction wait until it commits instead of landing inside it.
    */
   async transaction<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.insideTransaction) return fn();
+    if (this.insideTransaction) return this.tx.join(fn);
     const run = async (): Promise<T> => {
       this.txDepth = 1;
       // IMMEDIATE: the write lock is taken here, not at the first write (see the constructor).
       this.db.exec('BEGIN IMMEDIATE');
       try {
-        const out = await txContext.run(this, fn);
+        const out = await this.tx.run(true, fn);
         this.db.exec('COMMIT');
         return out;
       } catch (err) {
@@ -275,7 +276,7 @@ export class SqliteStorage {
     const name = `aimeat_sp_${++this.savepointSeq}`;
     this.db.exec(`SAVEPOINT ${name}`);
     try {
-      const out = await fn();
+      const out = await this.tx.join(fn);
       this.db.exec(`RELEASE SAVEPOINT ${name}`);
       return out;
     } catch (err) {

@@ -10,11 +10,12 @@
  *   a not-yet-implemented method is absent from the prototype and throws when called — its E2E suite
  *   stays red until that domain lands. Memory is the first domain (graduated from the Phase-4 adapter).
  * @structure
- *   - trxStore: AsyncLocalStorage holding the open transaction for the current async context
  *   - class PostgresKyselyStorage: rootDb + db getter + transaction() + pool + ready + close
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-23 — Work started inside a transaction that runs after its end uses the pool, and may open a
+ *     transaction of its own. It inherited the ended one and every call failed (transaction-binding.ts).
  *   2026-12-22 — transaction() runs again after a lost deadlock when its caller asks (security review portion 32).
  *   2026-12-08 — appSpaceStatsMethods bound (what an app's own space holds; migration 0159).
  *   2026-12-08 — appOrganismMethods bound (an organism's app; migration 0158).
@@ -71,13 +72,13 @@
  *   v1.3.0 — 2026-09-04 — passkeyMethods bound.
  *   v1.2.0 — 2026-09-03 — dependencyMethods and componentVersionMethods bound.
  */
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import { POOL_LIMITS, logPoolWaitTimeouts, applyRequestStatementLimit, type PoolLimits, type RequestStatementLimit } from './pool-limits.js';
 import { UTC_SESSION_OPTIONS, useUtcInputDates, utcTypeParsers } from './utc-timestamps.js';
 import type { MemoryRecord, Storage } from '../../interface.js';
 import { ChunkedUploadStore } from '../../chunked-upload-store.js';
+import { TransactionBinding } from '../../transaction-binding.js';
 import type { DB } from './db-types.js';
 import { runMigrationsLocked, takeBootLock } from './migrate.js';
 import { createPgBusWire } from './bus-wire.js';
@@ -171,14 +172,6 @@ interface PgKyselyInternals {
   _writeMemoryRow(record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null): Promise<MemoryRecord>;
 }
 
-/**
- * The transaction open for the current async context, if any. Every method reads the handle through
- * the `db` getter below, so a call made inside `transaction()` joins that transaction without being
- * handed anything — which is what lets an existing multi-step operation become atomic by being
- * wrapped, instead of by threading a `tx` argument through 783 call sites.
- */
-const trxStore = new AsyncLocalStorage<Kysely<DB>>();
-
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- intentional class+interface merge: the interface below declares the methods Object.assign installs on the prototype.
 export class PostgresKyselyStorage {
   /** The pooled root handle. Use `db` instead: it returns the open transaction when there is one. */
@@ -192,6 +185,14 @@ export class PostgresKyselyStorage {
   readonly requestStatementLimit: RequestStatementLimit;
   /** The database this storage opened, for the event bus's listening connection (busWire). */
   private readonly connectionString: string;
+  /**
+   * The transaction open for the current async context, if any (storage/transaction-binding.ts). Every
+   * method reads the handle through the `db` getter below, so a call made inside `transaction()` joins
+   * that transaction without being handed anything — which is what lets an existing multi-step
+   * operation become atomic by being wrapped, instead of by threading a `tx` argument through 783
+   * call sites.
+   */
+  private readonly trx = new TransactionBinding<Kysely<DB>>();
 
   constructor(connectionString: string, limits: PoolLimits = POOL_LIMITS) {
     this.connectionString = connectionString;
@@ -264,7 +265,7 @@ export class PostgresKyselyStorage {
 
   /** The handle every method uses: the transaction bound to this async context, else the pool. */
   get db(): Kysely<DB> {
-    return trxStore.getStore() ?? this.rootDb;
+    return this.trx.current() ?? this.rootDb;
   }
 
   /**
@@ -273,10 +274,10 @@ export class PostgresKyselyStorage {
    * another. See the contract on `Storage.transaction`.
    */
   async transaction<T>(fn: () => Promise<T>, opts?: { againOnDeadlock?: boolean }): Promise<T> {
-    if (trxStore.getStore()) return fn();
+    if (this.trx.current()) return this.trx.join(fn);
     for (let left = opts?.againOnDeadlock ? 4 : 0; ; left--) {
       try {
-        return await this.rootDb.transaction().execute(trx => trxStore.run(trx, fn));
+        return await this.rootDb.transaction().execute(trx => this.trx.run(trx, fn));
       } catch (err) {
         if (!left || !lostDeadlock(err)) throw err;
         logger.info('postgres: a transaction lost a deadlock and runs again', { left });
@@ -293,12 +294,12 @@ export class PostgresKyselyStorage {
    * so there is nothing to isolate and `fn` runs as it is.
    */
   async savepoint<T>(fn: () => Promise<T>): Promise<T> {
-    const trx = trxStore.getStore();
+    const trx = this.trx.current();
     if (!trx) return fn();
     const name = `aimeat_sp_${++this.savepointSeq}`;
     await sql.raw(`SAVEPOINT ${name}`).execute(trx);
     try {
-      const out = await fn();
+      const out = await this.trx.join(fn);
       await sql.raw(`RELEASE SAVEPOINT ${name}`).execute(trx);
       return out;
     } catch (err) {
