@@ -15,8 +15,8 @@
  *   words came by is `hold`, somebody else wrote them, and the rules find an open mark: held, and the
  *   item is queued at that point so that the hold is kept and the people who release it are told. An
  *   item that was held and changed stays held while the check of its new words waits, and afterwards
- *   while it has the phrases it was held for, unless an approver wrote the change. A home with no hold
- *   rule is as open as it always was.
+ *   while it has the phrases it was held for, an approver's change included: a hold ends by a release or
+ *   by new words without the phrase. A home with no hold rule is as open as it always was.
  *
  *   WHERE THE WORDS CAME BY. The waiting write knows (risk-intake.ts contentRiskWaiting). Without one,
  *   an account of this node wrote a shared write, and anything else (a receiver, another node, an
@@ -29,6 +29,8 @@
  * @structure ReadItem · RiskReader · rulesFor · placeOfItem · HoldRead (exempt, decide)
  * @usage const holds = new HoldRead(deps, reader); const d = await holds.decide({ place, stored, text, hash, resolved, from });
  * @version-history
+ *   2026-12-23 — An approver's change ends a hold only when the phrase is gone, as its check decides
+ *     (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41): the three copies of the decision in
  *     risk-read.ts made one, and an item the marking has not reached is decided by its home's rule.
  */
@@ -38,6 +40,7 @@ import type { CallerContext } from '../caller-context.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { detectRiskRules } from './risk-rules.js';
 import { isApprover, marksKnownTo, openMarks } from './risk-core.js';
+import { hasPhraseOf } from './risk-entry.js';
 import { contentRiskWaiting, type ArrivedAt } from './risk-intake.js';
 import { homeOf, type RiskHome, type RiskSubject } from './risk-store.js';
 import { workspaceDocCopyOfKey, systemOwnerOf } from './shared-profile-key.js';
@@ -172,8 +175,12 @@ export class HoldRead {
     // Nothing marked now, and no write waits: the words that were held are gone.
     if (!marked && !waiting) return FREE;
     if (!waiting && !input.from) arrived = await this.publisherOf(place.subject, arrived);
-    // What an approver wrote is not held. An earlier hold on the item ends with it (risk-intake.ts markOne).
-    if (arrived.writer && await this.approver(place.home, arrived.writer)) return wasHeld && !waiting ? { since: null, arrived } : FREE;
+    // What an approver wrote is not held. An earlier hold on the item ends with it, unless a phrase it was
+    // held for is still there (risk-intake.ts writtenOverHeld).
+    if (arrived.writer && await this.approver(place.home, arrived.writer)) {
+      if (wasHeld && hasPhraseOf(stored!, open)) return held(stored!.hold!.since, stored!.writtenBy, waiting ? {} : { arrived });
+      return wasHeld && !waiting ? { since: null, arrived } : FREE;
+    }
     // Held before its words changed, and the check of the new ones waits.
     if (waiting && wasHeld) return held(stored!.hold!.since, waiting.writer ?? stored!.writtenBy);
     // No write waits, and the entry has every phrase that is open: its decision stands (risk-core.ts marksKnownTo).

@@ -25,12 +25,15 @@
  *   word is one a person grants on purpose, and an agent's refusal carries the address where they do.
  *
  *   A REF names an item: `p:<subject id>` for a person's item, `w:<org>:<ws>:<subject id>` for a
- *   workspace's. The list and the read answer (ContentRisk.ref) give it.
+ *   workspace's. The list and the read answer (ContentRisk.ref) give it. The ref of a workspace's
+ *   document names who holds the record, since several members can have one at a key; a ref from before,
+ *   with the key alone, still names its item (idNamed).
  * @structure RiskItem · listRiskItemsFor · acceptRiskFor · unacceptRiskFor · releaseHeldFor · DECIDE_WORD
  * @usage const items = await listRiskItemsFor(deps, caller, 'open'); await acceptRiskFor(deps, caller, items[0].ref);
  * @version-history
- *   2026-12-23 — Several members' records at one workspace key are listed and decided each by its own
- *     words (risk-copies.ts; security review portion 41).
+ *   v1.4.0 — 2026-12-23 — A decision is about one member's record: its ref names the holder, and unaccept
+ *     takes content_hash as accept and release do; taking back one acceptance at a key took back every
+ *     member's (security review portion 41).
  *   2026-12-23 — An entry made from fewer words of an unchanged item is listed with its phrases and decided
  *     by the hash a read gives; the entry of a record in the bin is not listed and not decided (security
  *     review portion 41).
@@ -53,19 +56,19 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { UNCHANGED } from '../record-cas.js';
 import { workspaceRegistrations } from '../workspace/meta-read.js';
 import { updateOwnRecord } from './classes.js';
 import { allFacts, shardKeyOf } from './facts-store.js';
 import { systemOwnerOf } from './shared-profile-key.js';
 import { isApprover, approversOf, openMarks, placeOf, emitRiskChange } from './risk-core.js';
 import { contentRiskSettled } from './risk-intake.js';
-import { decidedEntry, entriesOf } from './risk-copies.js';
 import { entryFor } from './risk-entry.js';
 import { subjectFromEntry, wordsOf, marksWithWords, type MarkWords } from './risk-excerpts.js';
 import { labelAddressOf } from './risk-label.js';
 import { readerFor } from '../classification/reader.js';
-import { isDecidable, isPartial, listKept, personRiskKey, riskEntryOf, workspaceRiskKey, type RiskHome } from './risk-store.js';
+import { bindOld, memoryPartsOf, publicIdOf, updateRiskRecord } from './risk-holder.js';
+import { isDecidable, isPartial, keysOf, listKept, personRiskKey, riskEntriesAtKey, riskEntryOf, workspaceRiskKey, type RiskHome } from './risk-store.js';
 import type { RiskMarks, RiskKind } from './risk-types.js';
 import { ContentError } from './pipeline.js';
 
@@ -143,7 +146,7 @@ interface Found { item: RiskItem; home: RiskHome; id: string; entry: RiskMarks; 
  */
 async function standing(deps: Deps, e: { home: RiskHome; id: string; entry: RiskMarks; source?: Source }): Promise<{ about: RiskMarks | null; hash?: string }> {
   const subject = subjectFromEntry(e.home, e.id, e.source);
-  const words = subject ? await wordsOf(deps, subject, e.entry) : null;
+  const words = subject ? await wordsOf(deps, subject) : null;
   if (!subject || !words) return { about: e.entry.binned ? null : e.entry };
   return { about: await entryFor(deps, subject, e.entry, words, e.entry.kinds), hash: words.hash };
 }
@@ -180,10 +183,11 @@ export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status
     const manager = m.role === 'creator' || m.role === 'admin';
     for (const [ws, reg] of await workspaceRegistrations(deps.storage, m.organismId, { nodeId: deps.config.nodeId })) {
       if (!manager && reg.creator !== name) continue;
+      const home: RiskHome = { kind: 'workspace', org: m.organismId, ws };
       for (const h of await listKept(deps.storage, system, workspaceRiskKey(m.organismId, ws))) {
         found.push({
-          item: toItem(`w:${m.organismId}:${ws}:${h.id}`, { kind: 'workspace', organism_id: m.organismId, ws }, h.id, h.marks),
-          home: { kind: 'workspace', org: m.organismId, ws }, id: h.id, entry: h.marks,
+          item: toItem(refOf(home, h.id), { kind: 'workspace', organism_id: m.organismId, ws }, publicIdOf(h.id), h.marks),
+          home, id: h.id, entry: h.marks,
         });
       }
     }
@@ -195,7 +199,7 @@ export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status
     const subject = subjectFromEntry(f.home, f.id, f.source);
     if (!subject) return;
     f.item.place = placeOf(subject);
-    let words = await wordsOf(deps, subject, f.entry).catch((e: unknown) => {
+    let words = await wordsOf(deps, subject).catch((e: unknown) => {
       logger.warn('contentrisk: the words of a marked item could not be read', { id: f.id, error: String((e as Error)?.message ?? e) });
       return null;
     });
@@ -213,13 +217,16 @@ export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status
 
 const REF_HINT = 'ref names a marked item, as aimeat_content_risk { action: "list" } or a read\'s content_risk.ref gives it: p:<id> or w:<organism>:<workspace>:<id>.';
 
-function parseRef(ref: unknown): { home: RiskHome | 'self'; id: string; org?: string; ws?: string } {
+function parseRef(ref: unknown): { home: RiskHome | 'self'; id: string } {
   if (typeof ref !== 'string' || ref.length > 2048) throw new ContentError('INVALID_INPUT', 400, REF_HINT);
   if (ref.startsWith('p:') && ref.length > 2) return { home: 'self', id: ref.slice(2) };
   const m = /^w:([^:.\s]+):([^:.\s]+):(.+)$/u.exec(ref);
-  if (m) return { home: { kind: 'workspace', org: m[1], ws: m[2] }, id: m[3], org: m[1], ws: m[2] };
+  if (m) return { home: { kind: 'workspace', org: m[1], ws: m[2] }, id: m[3] };
   throw new ContentError('INVALID_INPUT', 400, REF_HINT);
 }
+
+/** The ref of an entry of one home. */
+const refOf = (home: RiskHome, id: string): string => (home.kind === 'person' ? `p:${id}` : `w:${home.org}:${home.ws}:${id}`);
 
 /** What a decision does to an entry: the entry as it then stands, null to remove it, or UNCHANGED. */
 type Change = (m: RiskMarks) => RiskMarks | null | typeof UNCHANGED;
@@ -251,26 +258,11 @@ const isChanged = (e: unknown): boolean => e instanceof ContentError && e.code =
  * What the entry of a ref is about, when its own hash does not say it. `none`: a deleted item's entry,
  * and no item with its words is stored. `same`: the entry's hash, when it was made from fewer words of
  * the item (risk-entry.ts) and the item's present words are the ones `wanted` names: a read gives their
- * hash, not the entry's. `at`: the hash of the entry decided on, when several records stand at a workspace
- * key (risk-copies.ts): the one whose words `wanted` names, or the only one that `fits` the decision.
+ * hash, not the entry's.
  */
-async function madeForWords(
-  deps: Deps, home: RiskHome, id: string, wanted: string | undefined, fits: (m: RiskMarks) => boolean,
-): Promise<{ none?: true; same?: string; at?: string }> {
+async function madeForWords(deps: Deps, home: RiskHome, id: string, wanted: string | undefined): Promise<{ none?: true; same?: string }> {
   const kept = await riskEntryOf(deps, home, id);
   const entry = kept?.marks;
-  if (entry?.copies) {
-    const there: RiskMarks[] = [];
-    for (const m of entriesOf(entry).filter(isDecidable)) {
-      const now = await standing(deps, { home, id, entry: m, source: kept?.source });
-      if (!now.about) continue;
-      if (wanted && (m.contentHash === wanted || (now.hash === wanted && now.about.contentHash === wanted))) return { same: m.contentHash, at: m.contentHash };
-      if (wanted || fits(m)) there.push(m);
-    }
-    if (!there.length) return { none: true };
-    if (!wanted && there.length > 1) throw new ContentError('INVALID_INPUT', 400, 'More than one member\'s record is kept at this ref, and each is decided by itself. Give the content_hash of the one you mean, as aimeat_content_risk { action: "list" } gives it.');
-    return { at: there[0]!.contentHash };
-  }
   if (!entry || (!entry.binned && (entry.scan || !wanted || wanted === entry.contentHash))) return {};
   const now = await standing(deps, { home, id, entry, source: kept.source });
   if (!now.about) return { none: true };
@@ -278,22 +270,50 @@ async function madeForWords(
 }
 
 /**
+ * The id a ref names. A ref from before names a workspace's document by its key alone, and several
+ * members can hold a record there (risk-holder.ts): the one that the content_hash names, or the only one
+ * that this decision can change (`fits`). When that leaves more than one, the caller says which.
+ */
+async function idNamed(deps: Deps, home: RiskHome, id: string, wanted: string | undefined, fits: (m: RiskMarks) => boolean): Promise<string | null> {
+  const at = home.kind === 'workspace' ? memoryPartsOf(id) : null;
+  if (home.kind !== 'workspace' || !at || at.holder) return id;
+  const there: Array<{ id: string; entry: RiskMarks; wanted: boolean }> = [];
+  for (const { id: one, marks: entry } of await riskEntriesAtKey(deps, home.org, home.ws, at.key)) {
+    if (!isDecidable(entry)) continue;
+    const { about } = await standing(deps, { home, id: one, entry });
+    if (about) there.push({ id: one, entry, wanted: !wanted || entry.contentHash === wanted || about.contentHash === wanted });
+  }
+  const named = there.filter((e) => e.wanted);
+  // None has the words the caller names: the decision on any of them says so (onWords).
+  if (named.length < 2) return (named[0] ?? there[0])?.id ?? null;
+  const able = named.filter((e) => fits(e.entry));
+  if (able.length < 2) return (able[0] ?? named[0]!).id;
+  throw new ContentError('INVALID_INPUT', 400, 'Several members have a marked document under this ref, so it does not say which one you mean, and nothing was decided. Take the ref of the one you mean from aimeat_content_risk { action: "list" }, where each has its own, or send the content_hash of its words.');
+}
+
+/** A decision that was made: the entry before it, where the item lives, and the item's own ref. */
+interface Decided { before: RiskMarks; home: RiskHome; ref: string }
+
+/**
  * One decision, asked again once after the item's own waiting check: a mark found on a read is kept off
- * the request path, so the entry a read's answer is about can still wait in that queue.
+ * the request path, so the entry a read's answer is about can still wait in that queue. Null when the
+ * caller decides no such entry.
  */
 async function decide(
-  deps: Deps, caller: CallerContext, ref: unknown, contentHash: unknown, change: Change,
-  { done = () => true, fits = () => true }: { done?: () => boolean; fits?: (m: RiskMarks) => boolean } = {},
-): Promise<{ before: RiskMarks; home: RiskHome } | null> {
+  deps: Deps, caller: CallerContext, ref: unknown, contentHash: unknown, change: Change, fits: (m: RiskMarks) => boolean, done: () => boolean = () => true,
+): Promise<Decided | null> {
   const wanted = wantedHash(contentHash);
   const r = parseRef(ref);
   const home: RiskHome = r.home === 'self' ? { kind: 'person', owner: caller.ownerGhii } : r.home;
   if (r.home !== 'self' && !(await isApprover(deps, r.home, caller.principal))) return null;
-  const once = async (): Promise<{ before: RiskMarks; home: RiskHome } | null> => {
-    const about = await madeForWords(deps, home, r.id, wanted, fits);
-    return about.none ? null : changeEntry(deps, caller, ref, onWords(wanted, about.same, change), about.at);
+  const once = async (): Promise<Decided | null> => {
+    const id = await idNamed(deps, home, r.id, wanted, fits);
+    if (!id) return null;
+    const at = await madeForWords(deps, home, id, wanted);
+    const before = at.none ? null : await changeEntry(deps, home, id, onWords(wanted, at.same, change));
+    return before && { before, home, ref: refOf(home, id) };
   };
-  let first: { before: RiskMarks; home: RiskHome } | null = null;
+  let first: Decided | null = null;
   try {
     first = await once();
   } catch (e) {
@@ -304,52 +324,39 @@ async function decide(
   return once();
 }
 
-/**
- * Apply one decision to the entry a ref names, on the version that was read. Answers the entry before
- * the change, or null when the caller decides no such entry. Of several records at a workspace key, `at`
- * names the entry by its hash; without it the change is asked of each.
- */
-async function changeEntry(deps: Deps, caller: CallerContext, ref: unknown, change: Change, at?: string): Promise<{ before: RiskMarks; home: RiskHome } | null> {
-  const r = parseRef(ref);
-  const home: RiskHome = r.home === 'self' ? { kind: 'person', owner: caller.ownerGhii } : r.home;
-  if (r.home !== 'self' && !(await isApprover(deps, r.home, caller.principal))) return null;
+/** Apply one decision to an entry, on the version that was read. Answers the entry before the change, or null when there is none. */
+async function changeEntry(deps: Deps, home: RiskHome, id: string, change: Change): Promise<RiskMarks | null> {
   let before: RiskMarks | null = null;
-  const onItems = (items: Record<string, RiskMarks>): typeof UNCHANGED | void => {
-    const cur = items[r.id];
-    before = null;
-    if (!cur) return UNCHANGED;
-    const next = decidedEntry(cur, at, (m) => {
-      if (!isDecidable(m)) return undefined;
-      before ??= m;
-      const to = change(m);
-      return to === UNCHANGED ? undefined : to;
-    });
-    if (next === undefined) return UNCHANGED;
-    if (next) items[r.id] = next; else delete items[r.id];
-  };
-  const listRecord = (v: unknown) => ({ v: 1 as const, items: { ...((v as { items?: Record<string, RiskMarks> } | undefined)?.items ?? {}) } });
-  if (r.home === 'self' && /^(?:file|memory):/u.test(r.id)) {
-    const me = caller.ownerGhii;
+  if (home.kind === 'person' && /^(?:file|memory):/u.test(id)) {
+    const me = home.owner;
     const writer = { principal: me, ownerGhii: me, scopes: [] as string[], roles: ['owner'] };
-    await updateOwnRecord(deps, writer, shardKeyOf(r.id), (cur) => {
+    await updateOwnRecord(deps, writer, shardKeyOf(id), (cur) => {
       const shard = { v: 1, items: { ...((cur as { items?: Record<string, { risk?: RiskMarks }> } | undefined)?.items ?? {}) } };
-      const f = shard.items[r.id];
+      const f = shard.items[id];
       const risk = f?.risk;
       if (!f || !isDecidable(risk)) return UNCHANGED;
       const next = change(risk);
       before = risk;
       if (next === UNCHANGED) return UNCHANGED;
-      if (next) shard.items[r.id] = { ...f, risk: next };
-      else { const rest = { ...f }; delete rest.risk; shard.items[r.id] = rest; }
+      if (next) shard.items[id] = { ...f, risk: next };
+      else { const rest = { ...f }; delete rest.risk; shard.items[id] = rest; }
       return shard;
     });
   } else {
-    const owner = r.home === 'self' ? caller.ownerGhii : systemOwnerOf(deps.config.nodeId);
-    const key = r.home === 'self' ? personRiskKey : workspaceRiskKey(r.org!, r.ws!);
-    await updateRecord(deps.storage, owner, key, listRecord, (cur) => (onItems(cur.items) === UNCHANGED ? UNCHANGED : cur), { tag: 'contentrisk', visibility: 'private' });
+    const [owner, key] = home.kind === 'person' ? [home.owner, personRiskKey] : [systemOwnerOf(deps.config.nodeId), workspaceRiskKey(home.org, home.ws)];
+    await updateRiskRecord(deps.storage, owner, key, async (items) => {
+      if (home.kind === 'workspace') await bindOld(deps.storage, items, keysOf(id));
+      const cur = items[id];
+      if (!isDecidable(cur)) return false;
+      before = cur;
+      const next = change(cur);
+      if (next === UNCHANGED) return false;
+      if (next) items[id] = next; else delete items[id];
+      return true;
+    });
   }
   if (before) await emitRiskChange(deps, home).catch((e: unknown) => logger.warn('contentrisk: the live change was not sent', { error: String((e as Error)?.message ?? e) }));
-  return before ? { before, home } : null;
+  return before;
 }
 
 const notFound = (): ContentError => new ContentError('NOT_FOUND', 404, 'No marked item of yours, or of a workspace you decide for, has that ref.');
@@ -386,23 +393,25 @@ export async function acceptRiskFor(deps: Deps, caller: CallerContext, ref: unkn
     const hold = m.hold?.status === 'held' ? { ...m.hold, status: 'released' as const, decidedBy: caller.principal, decidedAt: at } : m.hold;
     return { ...m, accepted: { fps: [...fps], by: caller.principal, at, hash: m.contentHash }, ...(hold ? { hold } : {}) };
   };
-  const done = await decide(deps, caller, ref, contentHash, change);
+  const done = await decide(deps, caller, ref, contentHash, change, (m) => statusOf(m) !== 'accepted');
   if (!done) throw notFound();
-  if (!caller.inPerson) await tellAccepted(deps, done.home, String(ref), caller.principal, count);
+  if (!caller.inPerson) await tellAccepted(deps, done.home, done.ref, caller.principal, count);
   return { ref: String(ref), accepted: true, marks: count, at };
 }
 
-/** Take back an item's acceptance: its marks warn again. An entry left with no marks is removed. */
-export async function unacceptRiskFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; accepted: false; at: string }> {
+/**
+ * Take back an item's acceptance: its marks warn again. An entry left with no marks is removed. With no
+ * `contentHash` the acceptance is taken back whatever the item says now; with one, for those words only.
+ */
+export async function unacceptRiskFor(deps: Deps, caller: CallerContext, ref: unknown, contentHash?: unknown): Promise<{ ref: string; accepted: false; at: string }> {
   const at = new Date().toISOString();
-  // An acceptance is taken back whatever the item says now: it names no content_hash.
-  const done = await changeEntry(deps, caller, ref, (m) => {
+  const done = await decide(deps, caller, ref, contentHash, (m) => {
     if (!m.accepted) return UNCHANGED;
     if (!m.marks.length && !isPartial(m)) return null;
     const rest = { ...m };
     delete rest.accepted;
     return rest;
-  });
+  }, (m) => !!m.accepted);
   if (!done) throw notFound();
   return { ref: String(ref), accepted: false, at };
 }
@@ -419,7 +428,7 @@ export async function releaseHeldFor(deps: Deps, caller: CallerContext, ref: unk
     if (m.hold?.status !== 'held') return UNCHANGED;
     held = true;
     return { ...m, hold: { ...m.hold, status: 'released', decidedBy: caller.principal, decidedAt: at } };
-  }, { done: () => held, fits: (m) => m.hold?.status === 'held' });
+  }, (m) => m.hold?.status === 'held', () => held);
   if (!done || !held) throw new ContentError('NOT_FOUND', 404, 'No held item of yours, or of a workspace you decide for, has that ref.');
   return { ref: String(ref), released: true, at };
 }

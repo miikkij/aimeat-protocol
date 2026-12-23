@@ -22,8 +22,7 @@
  * @structure useContentRisk() → risk · riskCount(risk) · secContentRisk(ctx, num)
  * @usage const risk = useContentRisk({ federated, confirm, toast }); … secContentRisk({ ...ctx, risk }, '08')
  * @version-history
- *   2026-12-23 — Two members' records at one workspace key are two rows with one ref: a row's key has its
- *     content_hash too (security review portion 41).
+ *   v1.2.1 — 2026-12-23 — Taking an acceptance back names the words the person saw too.
  *   v1.2.0 — 2026-12-23 — An accept or a release names the words the person saw (content_hash), and an item
  *     that changed meanwhile says so and is read again; an item that was not checked to its end says so
  *     (security review portion 41).
@@ -87,8 +86,8 @@ export function useContentRisk({ federated, confirm, toast }) {
   const decide = async (item, action, done) => {
     setBusy(item.ref);
     try {
-      // An accept or a release names the words the person saw; an item marked again meanwhile answers 409.
-      const words = action !== 'unaccept' && item.content_hash ? { content_hash: item.content_hash } : {};
+      // A decision names the words the person saw; an item marked again meanwhile answers 409.
+      const words = item.content_hash ? { content_hash: item.content_hash } : {};
       await apiPost(`/v1/content/risk/${action}`, { ref: item.ref, ...words });
       toast(cr(done));
       await load();
@@ -153,7 +152,7 @@ function itemRow(risk, item, names) {
     ? cr('acceptedBy', { who: whoOf(item.accepted.by, names).name, date: dateWord(item.accepted.at) })
     : who ? cr('writtenBy', { who, date: dateWord(item.since) }) : cr('markedOn', { date: dateWord(item.since) });
   return html`
-    <${Row} key=${`${item.ref} ${item.content_hash ?? ''}`} below=${phrases(item)}>
+    <${Row} key=${item.ref} below=${phrases(item)}>
       <${Name} meta=${cr('status.' + item.status)} desc=${meta}>${placeWords(item, names)}<//>
       <${Desc}>${kinds || (item.status === 'accepted' ? cr('allAccepted') : cr('partlyWord'))}<//>
       <${Doors}>

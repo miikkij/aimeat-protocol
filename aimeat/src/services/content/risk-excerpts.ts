@@ -22,8 +22,7 @@
  * @structure subjectFromEntry · wordsOf · marksWithWords
  * @usage const s = subjectFromEntry(home, id, source); const w = s && await wordsOf(deps, s);
  * @version-history
- *   2026-12-23 — wordsOf `like`: one of several records at a workspace key (risk-copies.ts; security review
- *     portion 41).
+ *   2026-12-23 — The id of a workspace's document names its holder (risk-holder.ts; security review portion 41).
  *   2026-12-23 — A record's and a row's value is read in one place (risk-entry.ts itemValueOf; security
  *     review portion 41).
  *   v1.1.0 — 2026-12-23 — The label address moved to risk-label.ts, for every kind of item; a phrase is
@@ -36,7 +35,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isTextFile, riskTextOf } from './risk-text.js';
 import { phraseOf } from './risk-rules.js';
-import { hashText, itemValueOf, madeFrom, openMarks } from './risk-entry.js';
+import { hashText, itemValueOf, openMarks } from './risk-entry.js';
+import { memoryPartsOf } from './risk-holder.js';
 import type { RiskHome, RiskSubject } from './risk-store.js';
 import type { RiskMarks, RiskKind } from './risk-types.js';
 
@@ -54,7 +54,7 @@ function afterPrefix(id: string, prefix: string): [string, string] | null {
 }
 
 /**
- * The subject an entry is kept for, from its home and id (risk-store.ts subjectIdOf), or null when it
+ * The subject an entry is kept for, from its home and id (risk-store.ts entryIdOf), or null when it
  * cannot be read back. A person's file or memory record carries its own `source` in its facts entry.
  */
 export function subjectFromEntry(
@@ -62,7 +62,8 @@ export function subjectFromEntry(
 ): RiskSubject | null {
   if (source && (source.kind === 'memory' || source.kind === 'file')) return { kind: source.kind, owner: source.owner, key: source.key };
   if (home.kind === 'workspace') {
-    if (id.startsWith('memory:')) return { kind: 'memory', owner: '', key: id.slice('memory:'.length) };
+    const record = memoryPartsOf(id);
+    if (record) return { kind: 'memory', owner: record.holder, key: record.key };
     if (id.startsWith('comment:')) return { kind: 'comment', org: home.org, ws: home.ws, key: id.slice('comment:'.length) };
     const row = afterPrefix(id, 'row:');
     return row ? { kind: 'row', org: home.org, ws: home.ws, space: row[0], id: row[1] } : null;
@@ -81,17 +82,14 @@ const joinMessage = (a: string | null | undefined, b: string | null | undefined)
 /** An item's words: the text, its hash, and for a file or a memory record what it is and how large. */
 export interface ItemWords { text: string; hash: string; measure?: { mimeType: string; size: number } }
 
-/**
- * The item's current words and their hash, read the way its point read them; null when they cannot be read.
- * `like`: of several records at a workspace key, the one this entry was made from.
- */
-export async function wordsOf(deps: Deps, s: RiskSubject, like?: RiskMarks): Promise<ItemWords | null> {
+/** The item's current words and their hash, read the way its point read them; null when they cannot be read. */
+export async function wordsOf(deps: Deps, s: RiskSubject): Promise<ItemWords | null> {
   const asText = (text: string): ItemWords => ({ text, hash: hashText(text) });
   switch (s.kind) {
     case 'memory': {
       // A record that holds a credential is read as every other read shows it: the stored value goes to
       // no model and into no excerpt (risk-entry.ts itemValueOf).
-      const value = await itemValueOf(deps.storage, s, like && ((v) => madeFrom(like, v)));
+      const value = await itemValueOf(deps.storage, s);
       if (value === undefined) return null;
       const text = riskTextOf(value);
       return { ...asText(text), measure: { mimeType: typeof value === 'string' ? 'text/plain' : 'application/json', size: Buffer.byteLength(text, 'utf8') } };

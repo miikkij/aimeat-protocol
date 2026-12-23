@@ -35,6 +35,8 @@
  *   holdContentRiskForErasure · flushContentRisk · contentRiskSettled · pendingContentRisk
  * @usage contentRiskAfterWrite(deps, { kind: 'comment', org, ws, key }, { point: 'shared-write', writer, text });
  * @version-history
+ *   2026-12-23 — New words that an approver writes over a held item get an entry of their own: the hold was
+ *     turned to released, so the earlier words came back with no hold (security review portion 41).
  *   2026-12-23 — An approver who saves the same words again does not end a hold from before every field was
  *     read (risk-entry.ts; security review portion 41).
  *   v1.2.0 — 2026-12-23 — One list per home, served in turn; an item waits once; a long list keeps items
@@ -49,12 +51,13 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { callerFromAuth } from '../caller-context.js';
 import { inspectSource } from './pipeline.js';
-import { entryFor } from './risk-entry.js';
+import { entryFor, hasPhraseOf } from './risk-entry.js';
 import { riskTextOf } from './risk-text.js';
-import { emitRiskChange, hashText, markText, isApprover, type MarkInput } from './risk-core.js';
+import { emitRiskChange, hashText, markText, isApprover, openMarks, resolveForHome, type MarkInput } from './risk-core.js';
 import { wordsOf } from './risk-excerpts.js';
-import { getRiskMarks, homeOf, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
-import type { ResolvedRisk, RiskPoint } from './risk-types.js';
+import { detectRiskRules } from './risk-rules.js';
+import { entryIdOf, getRiskMarks, homeOf, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
+import type { ResolvedRisk, RiskMarks, RiskPoint } from './risk-types.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -87,19 +90,15 @@ let dropped = 0;
 /** The accounts whose erasure runs now: their items are not queued, and the one in progress is waited for. */
 const erasing = new ErasureHolds();
 
-/** Whether an item belongs to an account: its home is the person, or the person (or their agent) wrote it. */
-const itemOf = (p: Pending, account: ErasedAccount): boolean => {
-  const h = homeOf(p.subject);
-  return (h.kind === 'person' && ErasureHolds.isOf(h.owner, account)) || ErasureHolds.isOf(p.writer, account);
-};
-const coveredItem = (p: Pending): boolean => {
-  const h = homeOf(p.subject);
-  return (h.kind === 'person' && erasing.covers(h.owner)) || erasing.covers(p.writer);
-};
+/** The identity an item is kept under: its person's, or the holder's of a workspace document. */
+const ownerOf = (s: RiskSubject): string | undefined => ('owner' in s ? s.owner : undefined);
+/** Whether an item belongs to an account: the person (or their agent) holds it, or wrote it. */
+const itemOf = (p: Pending, account: ErasedAccount): boolean => ErasureHolds.isOf(ownerOf(p.subject), account) || ErasureHolds.isOf(p.writer, account);
+const coveredItem = (p: Pending): boolean => erasing.covers(ownerOf(p.subject)) || erasing.covers(p.writer);
 
 const homeId = (s: RiskSubject): string => { const h = homeOf(s); return h.kind === 'person' ? h.owner : `${h.org}/${h.ws}`; };
 /** One waiting item's name: its home and the id its marks are kept under. */
-const waitId = (s: RiskSubject): string => `${homeId(s)}\u0000${subjectIdOf(s)}`;
+const waitId = (s: RiskSubject): string => `${homeId(s)}\u0000${entryIdOf(s)}`;
 
 /** A board post's end, for an item that was queued without it: its marks go when it does. */
 async function expiryOf(deps: Deps, subject: RiskSubject): Promise<string | undefined> {
@@ -107,20 +106,36 @@ async function expiryOf(deps: Deps, subject: RiskSubject): Promise<string | unde
   return (await deps.storage.getPost(subject.boardId, subject.id))?.ttlExpiresAt ?? undefined;
 }
 
+/**
+ * New words that an approver wrote over a held item. The entry is about them from now on. The hold ends
+ * when they have no phrase the item was held for, and stays when they have one. It is no release: the
+ * earlier words are held again when somebody writes them back.
+ */
+async function writtenOverHeld(deps: Deps, subject: RiskSubject, writer: string, entry: RiskMarks, now: { text: string; hash: string }): Promise<void> {
+  const { kinds } = await resolveForHome(deps, homeOf(subject));
+  const { marks, truncatedAt, more } = detectRiskRules(now.text, kinds);
+  const stays = hasPhraseOf(entry, openMarks(marks, entry.accepted));
+  const { accepted, hold, writtenBy, expiresAt } = entry;
+  await putRiskMarks(deps, subject, marks.length || truncatedAt || more || accepted ? {
+    v: 1, contentHash: now.hash, detect: 'rules', point: 'shared-write', at: new Date().toISOString(), marks, kinds, scan: 2,
+    ...(truncatedAt ? { truncatedAt } : {}), ...(more ? { more } : {}), ...(accepted ? { accepted } : {}), ...(expiresAt ? { expiresAt } : {}),
+    ...(stays ? { hold, ...(writtenBy ? { writtenBy } : {}) } : { writtenBy: writer }),
+  } : null);
+  await emitRiskChange(deps, homeOf(subject));
+}
+
 async function markOne(item: Pending): Promise<void> {
   const { deps, subject, point, writer } = item;
-  // A write by the home's owner (or, in a workspace, its creator or an organism admin) is not shared.
-  // The item now says what they wrote, so a hold on its earlier words ends; the same words written again
-  // stay held until somebody releases them.
+  // A write by the home's owner (or, in a workspace, its creator or an organism admin) is not shared, and
+  // an item of theirs is not marked. The same words of a held item written again stay held until
+  // somebody releases them.
   if (point === 'shared-write' && writer && await isApprover(deps, homeOf(subject), writer)) {
     const entry = await getRiskMarks(deps, subject);
     if (entry?.hold?.status !== 'held') return;
     const now = item.text !== undefined && subject.kind !== 'file' ? { text: item.text, hash: hashText(item.text) } : await wordsOf(deps, subject);
     if (!now) return;
     const about = await entryFor(deps, subject, entry, now, entry.kinds);
-    if (!about || about.contentHash === now.hash) return;
-    await putRiskMarks(deps, subject, { ...entry, hold: { ...entry.hold, status: 'released', decidedBy: writer, decidedAt: new Date().toISOString() } });
-    await emitRiskChange(deps, homeOf(subject));
+    if (about && about.contentHash !== now.hash) await writtenOverHeld(deps, subject, writer, entry, now);
     return;
   }
   let text = item.text;
@@ -293,14 +308,16 @@ const DECISION_WAIT_MS = 10_000;
 
 /**
  * Mark one waiting item next and answer when it is done, or after DECISION_WAIT_MS. `id` is the id its
- * marks are kept under (risk-store.ts subjectIdOf). For a person's decision on an item a read just
+ * marks are kept under (risk-store.ts entryIdOf). For a person's decision on an item a read just
  * marked: it waits for that item alone, and for nothing when the item does not wait.
  */
 export async function contentRiskSettled(home: RiskHome, id: string): Promise<void> {
   const list = home.kind === 'person' ? home.owner : `${home.org}/${home.ws}`;
-  const key = `${list}\u0000${id}`;
-  const item = waiting.get(key);
+  // A ref from before names a document by its key alone (risk-holder.ts): the record of anyone at that key.
+  const item = waiting.get(`${list}\u0000${id}`)
+    ?? (home.kind === 'workspace' ? [...waiting.values()].find((p) => homeId(p.subject) === list && subjectIdOf(p.subject) === id) : undefined);
   if (!item) return;
+  const key = waitId(item.subject);
   const mine = queues.get(list);
   const at = mine?.indexOf(item) ?? -1;
   if (mine && at >= 0) {

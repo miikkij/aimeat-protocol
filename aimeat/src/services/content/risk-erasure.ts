@@ -21,8 +21,8 @@
  * @structure eraseContentRiskOf
  * @usage const renamed = await eraseContentRiskOf(storage, nodeId, name, identities, pseudonym);
  * @version-history
- *   2026-12-23 — The entries of the other records at a workspace key too (risk-copies.ts; security review
- *     portion 41).
+ *   v1.3.0 — 2026-12-23 — The entry of a workspace record the account holds goes: its id names the holder
+ *     (risk-holder.ts; security review portion 41).
  *   v1.2.0 — 2026-12-23 — Every identity of the account by its owner part, and every workspace of the node
  *     (security review portion 41, F-a0f01cbe4f).
  *   v1.1.0 — 2026-11-21 — An entry's `accepted.by` gets the pseudonym too
@@ -31,52 +31,40 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { memoryPartsOf, updateRiskRecord } from './risk-holder.js';
 import { personRiskKey } from './risk-keys.js';
 import { systemOwnerOf } from './shared-profile-key.js';
-
-interface Entry { writtenBy?: string; hold?: { decidedBy?: string }; accepted?: { by?: string }; copies?: Entry[] }
-interface Items { v: 1; items: Record<string, Entry> }
-const parse = (v: unknown): Items => ({ v: 1, items: { ...((v as Items | null)?.items ?? {}) } });
+import type { RiskMarks } from './risk-types.js';
 
 /** How many record names one page of the workspaces' risk records carries. */
 const PAGE = 1000;
 
-/** The entry with the pseudonym in place of the account, in its copies too (risk-copies.ts); null when it names it nowhere. */
-function renamedEntry(e: Entry, isTheirs: (who: string | undefined) => boolean, pseudonym: string): Entry | null {
-  let changed = false;
-  const next: Entry = { ...e };
-  if (isTheirs(e.writtenBy)) { next.writtenBy = pseudonym; changed = true; }
-  if (isTheirs(e.hold?.decidedBy)) { next.hold = { ...e.hold, decidedBy: pseudonym }; changed = true; }
-  if (isTheirs(e.accepted?.by)) { next.accepted = { ...e.accepted, by: pseudonym }; changed = true; }
-  if (Array.isArray(e.copies)) {
-    next.copies = e.copies.map((c) => {
-      const copy = renamedEntry(c, isTheirs, pseudonym);
-      if (copy) changed = true;
-      return copy ?? c;
-    });
-  }
-  return changed ? next : null;
-}
-
 async function rename(storage: Storage, rec: { ownerGaii: string; key: string }, isTheirs: (who: string | undefined) => boolean, pseudonym: string): Promise<number> {
   let n = 0;
-  await updateRecord(storage, rec.ownerGaii, rec.key, parse, (cur) => {
+  await updateRiskRecord(storage, rec.ownerGaii, rec.key, (items) => {
     n = 0;
-    for (const [id, e] of Object.entries(cur.items)) {
+    for (const [id, e] of Object.entries(items)) {
       if (!e || typeof e !== 'object') continue;
-      const next = renamedEntry(e, isTheirs, pseudonym);
-      if (next) { cur.items[id] = next; n++; }
+      // The entry of a record the account holds: the record is erased, or was the organism's before this
+      // (workspace/place-held.ts), and its entry went with it.
+      if (isTheirs(memoryPartsOf(id)?.holder)) { delete items[id]; n++; continue; }
+      let changed = false;
+      const next: RiskMarks = { ...e };
+      if (isTheirs(e.writtenBy)) { next.writtenBy = pseudonym; changed = true; }
+      if (e.hold && isTheirs(e.hold.decidedBy)) { next.hold = { ...e.hold, decidedBy: pseudonym }; changed = true; }
+      if (e.accepted && isTheirs(e.accepted.by)) { next.accepted = { ...e.accepted, by: pseudonym }; changed = true; }
+      if (changed) { items[id] = next; n++; }
     }
-    return n ? cur : UNCHANGED;
-  }, { tag: 'contentrisk', visibility: 'private' });
+    return n > 0;
+  });
   return n;
 }
 
 /**
  * Give the erasure's pseudonym to every entry that names the account (its name, its GHII, one of
  * `identities`, or any identity that acts for it) as its writer, as who released its hold or as who
- * accepted its marks. Answers how many entries were renamed.
+ * accepted its marks, and remove the entry of a workspace record the account holds. Answers how many
+ * entries were changed.
  */
 export async function eraseContentRiskOf(
   storage: Storage, nodeId: string, name: string, identities: readonly string[], pseudonym: string,

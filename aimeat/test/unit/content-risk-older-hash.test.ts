@@ -9,6 +9,7 @@
  *   hold, and a phrase in a field nobody had read is decided on its own. On a real SQLite storage.
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-older-hash.test.ts
  * @version-history
+ *   2026-12-23 — The list's ref names the holder of the record (risk-holder.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -114,7 +115,8 @@ describe('an item nobody changed since', () => {
   it('is listed with its phrase, and decided by the hash the list gives and by the hash a read gives', async () => {
     await older(HELD);
     const [item] = await listRiskItemsFor(w.deps, w.decider('alice'), 'held');
-    expect(item).toMatchObject({ ref: REF, phrases: [{ rule: 'model', excerpt: MODEL_PHRASE }] });
+    // The list's ref names the holder; the decisions below are asked with an older list's ref.
+    expect(item).toMatchObject({ ref: `w:${ORG}:${WS}:memory:${ghii('bob')}:${KEY}`, phrases: [{ rule: 'model', excerpt: MODEL_PHRASE }] });
     expect(item!.changed).toBeUndefined();
     const { hash } = await asCarol();
     expect(hash).toBe(hashText(riskTextOf(DOC)));

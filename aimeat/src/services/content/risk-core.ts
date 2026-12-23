@@ -27,8 +27,8 @@
  *   behaviourAt · placeOf · markText (hashText, openMarks and marksKnownTo from risk-entry.ts)
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
- *   2026-12-23 — A check that finds nothing names its words, so that what was decided on another record at
- *     the workspace key stays (risk-copies.ts; security review portion 41).
+ *   2026-12-23 — A check that finds nothing removes the entry of its own record only (risk-holder.ts;
+ *     security review portion 41).
  *   2026-12-23 — A write that adds words an older entry did not read is checked as new words (risk-entry.ts
  *     `written`; security review portion 41).
  *   2026-12-23 — markText asks risk-entry.ts which words the kept entry is about; hashText, openMarks and
@@ -340,7 +340,7 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
     // asked or did not answer now): only a person's decision or other words end a hold.
     if (before?.contentHash === hash && before.hold?.status === 'held') return before;
     if (accepted) await putRiskMarks(deps, input.subject, { v: 1, contentHash: hash, detect: r.detect, point: input.point, at: now, marks: [], kinds: r.kinds, scan: 2, accepted });
-    else if (stored) await putRiskMarks(deps, input.subject, null, undefined, hash);
+    else if (stored) await putRiskMarks(deps, input.subject, null);
     return null;
   }
   const open = openMarks(marks, accepted);

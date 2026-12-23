@@ -18,6 +18,7 @@
  * @structure CONTENT_CLASSES_SKILL_ENTRY
  * @usage import { CONTENT_CLASSES_SKILL_ENTRY } from './builtin-skills.content-classes.js';
  * @version-history
+ *   2026-12-23 — unaccept sends content_hash too.
  *   2026-12-23 — A held item is not written back as it was given (409 CONTENT_HELD), and a list names it
  *     by its id, without its title.
  *   2026-12-23 — What the person corrected stays above an agent's correction (`kept`), `left_out` in a
@@ -272,7 +273,7 @@ has no field.
   a kind off in its \`risk\` settings (for example \`kinds: { "ai-instruction": false }\`), which is
   better than accepting items one by one. Suggest it; change it only when the person asks.
 - **Decide on the words your person saw**: each item in the list has a \`content_hash\`. Send it with
-  \`accept\` and \`release\`. When the answer is \`CONTENT_CHANGED\`, the text changed after the list was
+  \`accept\`, \`unaccept\` and \`release\`. When the answer is \`CONTENT_CHANGED\`, the text changed after the list was
   read: list again, show the person the new words and ask again.
 - **\`content_risk.unchecked\`** says that the check is not complete: it has not run yet (\`waiting\`), it
   read only a part of a long text (\`part\`), or the node could not read the words (\`words\`). Treat such

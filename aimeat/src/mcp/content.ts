@@ -18,6 +18,7 @@
  * @structure registerContentTools(mcp, storage, config, caller)
  * @usage registerContentTools(mcp, storage, config, caller);
  * @version-history
+ *   v1.6.1 — 2026-12-23 — aimeat_content_risk unaccept takes `content_hash` too.
  *   v1.6.0 — 2026-12-23 — aimeat_content_risk accept and release take `content_hash`, the words the
  *     decision was made on (security review portion 41).
  *   v1.5.0 — 2026-11-21 — aimeat_content_hold became aimeat_content_risk: list by status, accept, unaccept,
@@ -181,7 +182,7 @@ export function registerContentTools(
         const who = caller();
         if (action === 'list') return ok({ items: await riskItemsFor(deps, who, status) });
         if (action === 'accept') return ok(await acceptFor(deps, who, ref, content_hash));
-        if (action === 'unaccept') return ok(await unacceptFor(deps, who, ref));
+        if (action === 'unaccept') return ok(await unacceptFor(deps, who, ref, content_hash));
         if (action === 'release') return ok(await releaseFor(deps, who, ref, content_hash));
         return toolError('INVALID_INPUT', 'action is list, accept, unaccept or release.');
       } catch (err) { return fail(err, 'aimeat_content_risk'); }

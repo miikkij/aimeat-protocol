@@ -22,6 +22,7 @@
  * @structure checkContentInput() · contentTools
  * @usage imported by tool-catalog/definitions.ts; checkContentInput by mcp/content.ts and tool-dispatch/tool-call-defs-content.ts
  * @version-history
+ *   2026-12-23 — aimeat_content_risk takes content_hash with unaccept too.
  *   2026-12-23 — aimeat_content_facts says what `left_out` and `held` mean, aimeat_content_correct that the
  *     person's own correction stays (`kept`), aimeat_content_scan that a risk step may need ai:use, and
  *     aimeat_content_risk what `hidden` means (security review portion 41).
@@ -241,7 +242,7 @@ export const contentTools = [
         input: {
             action: { type: 'string', required: true, description: 'list, accept, unaccept or release.', enum: ['list', 'accept', 'unaccept', 'release'] },
             ref: { type: 'string', description: 'With accept, unaccept or release: the ref the list or a read\'s content_risk.ref gave.', zod: z.string().min(3).max(2048) },
-            content_hash: { type: 'string', description: 'With accept or release: the content_hash the list or the read gave with the item. The decision then applies to the words you read, and answers CONTENT_CHANGED when the item says something else now. Send it always.', zod: z.string().max(200) },
+            content_hash: { type: 'string', description: 'With accept, unaccept or release: the content_hash the list or the read gave with the item. The decision then applies to the words you read, and answers CONTENT_CHANGED when the item says something else now. Send it always.', zod: z.string().max(200) },
             status: { type: 'string', description: 'With list: only items of this status.', enum: ['held', 'open', 'accepted'] },
         },
     },

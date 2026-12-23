@@ -94622,6 +94622,7 @@ paths:
               required: [ref]
               properties:
                 ref: { type: string, description: 'The ref GET /v1/content/risk/items gave.' }
+                content_hash: { type: string, maxLength: 200, description: 'The content_hash the list or the read gave with the item. The acceptance taken back is then the one of those words only.' }
       responses:
         '200':
           description: '`{ ref, accepted: false, at }`.'
@@ -94637,6 +94638,8 @@ paths:
           description: A token without memory:write-reserved.
         '404':
           description: No marked item of yours, or of a workspace you decide for, has that ref; or content risk marks are off.
+        '409':
+          description: CONTENT_CHANGED. The item was marked again for other words than content_hash names; nothing was taken back.
   /v1/content/risk/release:
     post:
       operationId: releaseHeldContent

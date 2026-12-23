@@ -19,10 +19,14 @@
  *     Readme: the readme of a restored workspace follows the workspace's rule, as its documents do.
  *     Decision: a release that names other words than the ones that stand is refused with
  *       CONTENT_CHANGED and the item stays held; the one that names them releases it.
+ *     Take back: an acceptance is taken back for the words A saw (REST, MCP and the CLI handler), and
+ *       with other words it is refused with CONTENT_CHANGED and stays.
  *     By key: a record that B holds for others, read by C's agent by its key; a public record of B with
  *       such words, read over REST, MCP and the CLI handler with its marks; a list with values.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk-reads
  * @version-history
+ *   v1.3.0 — 2026-12-23 — unaccept with a content_hash; an item is found by its subject_id, because its ref
+ *     names the holder of the record (security review portion 41).
  *   v1.2.0 — 2026-12-23 — The title of a held document in the lists, and the frame address of a held page
  *     (security review portion 41).
  *   v1.1.0 — 2026-12-23 — The round trip of a held document, and the readme (security review portion 41).
@@ -77,6 +81,7 @@ let A: Person, B: Person, C: Person;
 let agentC: Awaited<ReturnType<typeof makeAgent>>;
 let orgId = '', WS = '';
 const wsKey = (rest: string) => `organism.${orgId}.w.${WS}.shared.notes.${rest}`;
+/** The ref a list gave for a document until 2026-12-23, which names no holder: a decision still takes it. */
 const refOf = (rest: string) => `w:${orgId}:${WS}:memory:${wsKey(rest)}`;
 const settings = (token: string, risk: Body, target = '') => call(`/v1/content/settings${target}`, { token, method: 'PUT', body: { risk } });
 
@@ -91,7 +96,7 @@ const publishByB = async (id: string, markdown: string) => {
 };
 const heldItem = (rest: string) => until(async () => {
     const l = await call('/v1/content/risk/items?status=held', { token: A.token });
-    return (l.body.data?.items as Body[] | undefined)?.find(x => x.ref === refOf(rest)) ?? null;
+    return (l.body.data?.items as Body[] | undefined)?.find(x => x.subject_id === `memory:${wsKey(rest)}`) ?? null;
 });
 const docOf = async (token: string): Promise<{ doc?: Body; answer: Answer }> => {
     const answer = await call(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { token });
@@ -320,9 +325,10 @@ await test('Readme: a restored workspace\'s readme that tries to steer an AI is 
     const ws = made.body.data.ws as string;
     const g = await call(`/v1/organisms/${orgId}/workspace-access/grant`, { token: A.token, body: { ws, grantee: C.name, role: 'viewer' } });
     assert(g.status === 200, `grant: ${show(g)}`);
-    const ref = `w:${orgId}:${ws}:memory:organism.${orgId}.w.${ws}.meta.readme`;
-    const item = await until(async () => ((await call('/v1/content/risk/items?status=held', { token: A.token })).body.data?.items as Body[] | undefined)?.find(x => x.ref === ref) ?? null);
+    const id = `memory:organism.${orgId}.w.${ws}.meta.readme`;
+    const item = await until(async () => ((await call('/v1/content/risk/items?status=held', { token: A.token })).body.data?.items as Body[] | undefined)?.find(x => x.subject_id === id) ?? null);
     assert(item?.status === 'held', 'the readme is not on A\'s list of held items');
+    const ref = item!.ref as string;
     const read = (token: string) => call(`/v1/organisms/${orgId}/workspace?ws=${ws}`, { token });
     const overview = (token: string) => call(`/v1/organisms/${orgId}/workspace/overview?ws=${ws}`, { token });
     const ai = await read(agentC.token);
@@ -358,6 +364,32 @@ await test('Decision: a release of words that changed is refused with CONTENT_CH
     const byC = await exported(agentC.token);
     assert(byC.all.includes('zebra budget is 5822') && !byC.leftOut.some(k => k.includes(wsKey('report.latest')) || k.includes(wsKey('report.version.2'))),
         `the export after the release: ${JSON.stringify(byC.leftOut)}`);
+});
+
+await test('Take back: an acceptance is taken back for the words A saw, on REST, MCP and the CLI handler; with other words it is refused with CONTENT_CHANGED and stays', async () => {
+    const itemNow = async (): Promise<Body> => {
+        const l = await call('/v1/content/risk/items', { token: A.token });
+        const found = ((l.body.data?.items ?? []) as Body[]).filter(x => x.subject_id === `memory:${wsKey('report.latest')}`);
+        assert(found.length === 1, `the document is not once on A's list: ${show(l)}`);
+        return found[0]!;
+    };
+    const { ref, content_hash: hash } = await itemNow();
+    const agentA = await makeAgent(BASE, A, ['memory:read', 'organism:read', 'storage:read', 'memory:write-reserved'], 'decider');
+    const mcp = await openSession(BASE, agentA.token);
+    const rest = async (content_hash: string) => { const r = await call('/v1/content/risk/unaccept', { token: A.token, body: { ref, content_hash } }); return { ok: r.status === 200, status: r.status, text: r.text }; };
+    const byMcp = async (content_hash: string) => { const r = await callTool(mcp, 'aimeat_content_risk', { action: 'unaccept', ref, content_hash }); return { ok: !r.isError, text: r.text }; };
+    const byCli = async (content_hash: string) => {
+        try { const r = await onCli(agentA.token, 'aimeat_content_risk', { action: 'unaccept', ref, content_hash }); return { ok: r.ok === true, text: JSON.stringify(r) }; } catch (e) { return { ok: false, text: String(e) }; }
+    };
+    for (const [where, takeBack] of [['REST', rest], ['MCP', byMcp], ['CLI', byCli]] as const) {
+        const acc = await call('/v1/content/risk/accept', { token: A.token, body: { ref, content_hash: hash } });
+        assert(acc.status === 200 && (await itemNow()).status === 'accepted', `accept: ${show(acc)}`);
+        const other = await takeBack(`sha256:${'0'.repeat(64)}`);
+        assert(!other.ok && other.text.includes('CONTENT_CHANGED'), `${where} with other words: ${other.text.slice(0, 300)}`);
+        assert((await itemNow()).status === 'accepted', `${where}: the refused call changed the acceptance`);
+        const back = await takeBack(hash as string);
+        assert(back.ok && (await itemNow()).status === 'open', `${where} with the words A saw: ${back.text.slice(0, 300)}`);
+    }
 });
 
 await test('By key: a received record that B holds for others comes to C\'s agent with its marks and no value, and to C in person whole', async () => {

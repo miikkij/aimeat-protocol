@@ -24,6 +24,7 @@
  * @structure RiskItemView · riskItemsAsSeen · openRef
  * @usage const items = await riskItemsAsSeen(deps, caller, await listRiskItemsFor(deps, caller));
  * @version-history
+ *   2026-12-23 — A `o:<hash>` ref from a list that named a workspace item without its record's holder still opens.
  *   2026-12-23 — A hidden item keeps its `content_hash` and `partly_checked`, so a decision with its ref can
  *     name the words it is about (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41, F-9240ab0ad0).
@@ -137,8 +138,15 @@ export async function riskItemsAsSeen(deps: Deps, caller: CallerContext, items: 
   return out;
 }
 
-/** The ref an accept, unaccept or release names, with a `o:<hash>` one replaced by the item's own. */
+/** The ref a list gave for a workspace item until 2026-12-23: the item's id without the holder of its record. */
+const refWithoutHolder = (it: RiskItem): string => (it.where.kind === 'workspace' ? `w:${it.where.organism_id}:${it.where.ws}:${it.subject_id}` : it.ref);
+
+/**
+ * The ref an accept, unaccept or release names, with a `o:<hash>` one replaced by the item's own. One
+ * from an older list gives that list's ref, and risk-hold.ts finds the record it is about.
+ */
 export async function openRef(ref: unknown, list: () => Promise<RiskItem[]>): Promise<unknown> {
   if (typeof ref !== 'string' || !ref.startsWith('o:')) return ref;
-  return (await list()).find((it) => closedRef(it.ref) === ref)?.ref ?? ref;
+  const items = await list();
+  return items.find((it) => closedRef(it.ref) === ref)?.ref ?? items.map(refWithoutHolder).find((r) => closedRef(r) === ref) ?? ref;
 }

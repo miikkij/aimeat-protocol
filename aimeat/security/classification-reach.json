@@ -1800,13 +1800,6 @@
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the holder and key of the records the bin sweep is about to remove, and the names of the workspaces' meta.contentrisk records held by system@<node>, to settle the risk marks of deleted records. No value is used, and nothing is answered to anyone."
     },
-    "src/services/content/risk-copies.ts": {
-      "reads": {
-        "getMemoryByKeysAnyOwner": 1,
-        "listAllDeletedMemory": 1
-      },
-      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the records at one workspace key, stored and in the deleted-memory bin, hashed to tell which of them each kept marks entry is about (valuesAtKey). The answer decides only which entries stay; no value, word or holder is answered."
-    },
     "src/services/content/risk-core.ts": {
       "reads": {
         "getMemory": 2
@@ -1854,6 +1847,14 @@
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: which of the caller's deleted items with risk marks are stored again, so the list leaves out the ones in the bin. Only the keys of the records found are used; no value is read or answered."
     },
+    "src/services/content/risk-holder.ts": {
+      "reads": {
+        "getMemory": 1,
+        "getMemoryByKeysAnyOwner": 2,
+        "listAllDeletedMemory": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the records at one workspace key, stored and in the deleted-memory bin, hashed to tell which holder's record a marks entry with no holder is about (bindOld), the holders of the records stored at the keys of a delete (binGoneRiskEntries), and the workspace's meta.contentrisk record held by system@<node>, which holds no words. The answers decide only under which id an entry is kept and whether it stays; no value or word is answered."
+    },
     "src/services/content/risk-intake.ts": {
       "reads": {
         "getStorageFileMeta": 1
@@ -1875,7 +1876,7 @@
     },
     "src/services/content/risk-store.ts": {
       "reads": {
-        "getMemory": 4
+        "getMemory": 5
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: the content risk marks of an item (the risk field of the owner's contentclass.facts shard, a person's contentclass.risk, a workspace's meta.contentrisk held by system@<node>). The marks hold no words of the content; a reader gets them only beside content its own read path passed through its classification reader (risk-read.ts)."
     },

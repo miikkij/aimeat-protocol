@@ -39,8 +39,8 @@
  *   agentMessageRiskItems · boardRiskItems · heldFromReader · heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
- *   2026-12-23 — heldFromReader reads the words when several records stand at a workspace key
- *     (risk-copies.ts; security review portion 41).
+ *   2026-12-23 — An item's ref names who holds the record, and a version copy finds its entry by its words
+ *     (risk-holder.ts; security review portion 41).
  *   2026-12-23 — Every read asks risk-entry.ts which words the kept entry is about: an item nobody changed
  *     keeps the hold and the marks it had before every field was read, and another item at a deleted key
  *     takes neither (security review portion 41).
@@ -71,7 +71,7 @@ import { contentRiskAfterRead } from './risk-intake.js';
 import { wordsOf } from './risk-excerpts.js';
 import { setHeldFromWriter } from './risk-echo.js';
 import { HoldRead, placeOfItem, rulesFor, type HoldAnswer, type ItemPlace, type ReadItem, type RiskReader } from './risk-held.js';
-import { homeOf, isPartial, subjectIdOf, getRiskMarks, getRiskMarksMany, type RiskHome, type RiskSubject } from './risk-store.js';
+import { entryIdOf, homeOf, isPartial, getRiskMarksMany, type RiskHome, type RiskSubject } from './risk-store.js';
 import { isTextFile, riskTextOf } from './risk-text.js';
 import type { ContentRisk, ResolvedRisk, RiskMark, RiskMarks } from './risk-types.js';
 
@@ -142,8 +142,8 @@ const UNCHECKED = {
 export function riskRefOf(subject: RiskSubject, readerOwner: string): string | undefined {
   if (subject.kind === 'external') return undefined;
   const home = homeOf(subject);
-  if (home.kind === 'workspace') return `w:${home.org}:${home.ws}:${subjectIdOf(subject)}`;
-  return home.owner === readerOwner ? `p:${subjectIdOf(subject)}` : undefined;
+  if (home.kind === 'workspace') return `w:${home.org}:${home.ws}:${entryIdOf(subject)}`;
+  return home.owner === readerOwner ? `p:${entryIdOf(subject)}` : undefined;
 }
 
 /** What every read decision needs about the items of one answer: where each lives, its rules, its entry, its writer. */
@@ -158,8 +158,8 @@ async function homesOf(deps: Deps, reader: RiskReader, items: readonly ReadItem[
     const k = homeKey(home);
     if (!resolved.has(k)) resolved.set(k, await resolveForHome(deps, home, reader.ownerGhii));
   }
-  const stored = await getRiskMarksMany(deps, places.map((p) => p.subject));
-  return { places, rules: places.map((p) => resolved.get(homeKey(p.home))!), stored };
+  const kept = await getRiskMarksMany(deps, places.map((p, i) => ({ subject: p.subject, ...(p.version ? { words: items[i]!.hash ?? hashText(items[i]!.text) } : {}) })));
+  return { places: places.map((p, i) => ({ ...p, subject: kept[i]!.subject })), rules: places.map((p) => resolved.get(homeKey(p.home))!), stored: kept.map((k) => k.marks) };
 }
 
 /** The writer of each item: its `from`, or its provenance record's principal, one query for all of them. */
@@ -342,16 +342,16 @@ export async function heldFromReader(deps: Deps, reader: RiskReader, subject: Ri
   if (deps.config.contentRiskMode === 'off' || reader.inPerson) return false;
   const place = placeOfItem(subject);
   const holds = new HoldRead(deps, reader);
-  const stored = await getRiskMarks(deps, place.subject);
+  // The entry for a version copy is found by its words.
+  const ofVersion = place.version ? await wordsOf(deps, subject) : null;
+  const stored = (await getRiskMarksMany(deps, [{ subject: place.subject, ...(ofVersion ? { words: ofVersion.hash } : {}) }]))[0]!.marks;
   const held = stored?.hold?.status === 'held';
-  // With several records at the key, the words say which entry is this one's (risk-copies.ts).
-  const several = !!stored?.copies?.length;
-  if (held && !place.version && !stored.binned && !several) return !(await holds.exempt(place.home, stored.writtenBy));
+  if (held && !place.version && !stored.binned) return !(await holds.exempt(place.home, stored.writtenBy));
   if (place.home.kind === 'person' && place.home.owner === reader.ownerGhii) return false;
   const resolved = await resolveForHome(deps, place.home);
   // An entry that was in the bin with its item counts for its own words only, so they are read (risk-entry.ts).
-  if (resolved.on_intake !== 'hold' && resolved.on_shared_write !== 'hold' && !place.version && !several && !(held && stored.binned)) return false;
-  const words = await wordsOf(deps, subject);
+  if (resolved.on_intake !== 'hold' && resolved.on_shared_write !== 'hold' && !place.version && !(held && stored.binned)) return false;
+  const words = ofVersion ?? await wordsOf(deps, subject);
   if (!words) return false;
   const about = await entryFor(deps, subject, stored, words, resolved.kinds);
   const hold = await holds.decide({ place, stored: about, text: words.text, hash: words.hash, resolved });

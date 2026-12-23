@@ -10,6 +10,7 @@
  * @structure contentRouter(config, storage)
  * @usage app.use(contentRouter(config, storage));
  * @version-history
+ *   v1.6.1 — 2026-12-23 — The unaccept route takes `content_hash` too.
  *   v1.6.0 — 2026-12-23 — The accept and release routes take `content_hash`, the words the decision was
  *     made on (security review portion 41).
  *   v1.5.0 — 2026-11-21 — GET /v1/content/risk/held became GET /v1/content/risk/items (by status); POST
@@ -43,10 +44,12 @@ import {
   ContentError, ContentClassError,
 } from '../services/content/service.js';
 
-/** POST /v1/content/risk/accept, /unaccept and /release: the ref GET /v1/content/risk/items or a read's content_risk.ref gave. */
-const RefBody = z.object({ ref: z.string().min(3).max(INPUT_LIMITS.url) }).strict();
-/** An acceptance or a release may name the hash of the words the person saw: other words by then are refused (409). */
-const DecisionBody = RefBody.extend({ content_hash: z.string().max(200).optional() }).strict();
+/**
+ * POST /v1/content/risk/accept, /unaccept and /release: the ref GET /v1/content/risk/items or a read's
+ * content_risk.ref gave. A decision may name the hash of the words the person saw: other words by then
+ * are refused (409).
+ */
+const DecisionBody = z.object({ ref: z.string().min(3).max(INPUT_LIMITS.url), content_hash: z.string().max(200).optional() }).strict();
 
 export function contentRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -162,8 +165,9 @@ export function contentRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, await acceptFor(deps, callerOf(req, config.nodeId, storage), ref, hash)));
   }));
   // ── POST /v1/content/risk/unaccept ── { ref }: the item's marks warn again.
-  router.post('/v1/content/risk/unaccept', requireAuth(), requireScope('storage:read'), validateBody(RefBody, config.nodeId), run(async (req, res) => {
-    res.json(success(config.nodeId, await unacceptFor(deps, callerOf(req, config.nodeId, storage), (req.body ?? {}).ref)));
+  router.post('/v1/content/risk/unaccept', requireAuth(), requireScope('storage:read'), validateBody(DecisionBody, config.nodeId), run(async (req, res) => {
+    const { ref, content_hash: hash } = req.body ?? {};
+    res.json(success(config.nodeId, await unacceptFor(deps, callerOf(req, config.nodeId, storage), ref, hash)));
   }));
   // ── POST /v1/content/risk/release ── { ref }: other people's AIs then get the content, with its marks.
   router.post('/v1/content/risk/release', requireAuth(), requireScope('storage:read'), validateBody(DecisionBody, config.nodeId), run(async (req, res) => {

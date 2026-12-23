@@ -19,6 +19,7 @@
  *   ontologyFor · overviewFor · listFactsFor · riskItemsFor · acceptFor · unacceptFor · releaseFor · RESERVED_WORD
  * @usage const out = await inspectFor(deps, caller, { source: { kind: 'file', key: 'a.pdf' } });
  * @version-history
+ *   2026-12-23 — unacceptFor takes the content hash, as accept and release do.
  *   2026-12-23 — correctFor hands the app that asks to the correction, which names it as the reviewer of the
  *     model's decision (coherence review of portion 42, C2).
  *   2026-12-23 — The facts, the kept text, a correction, the list, the marked items, the proposals and a
@@ -430,10 +431,10 @@ export async function acceptFor(deps: Deps, caller: CallerContext, ref: unknown,
 }
 
 /** Take an acceptance back: the item's marks warn again. */
-export async function unacceptFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; accepted: false; at: string }> {
+export async function unacceptFor(deps: Deps, caller: CallerContext, ref: unknown, contentHash?: unknown): Promise<{ ref: string; accepted: false; at: string }> {
   assertRiskOn(deps); assertLocal(caller);
   requireWord(deps, caller, DECIDE_WORD, 'Taking back an acceptance of marked content');
-  return decideOn(deps, caller, ref, unacceptRiskFor);
+  return decideOn(deps, caller, ref, unacceptRiskFor, contentHash);
 }
 
 /** Release one held item to other people's AIs. */

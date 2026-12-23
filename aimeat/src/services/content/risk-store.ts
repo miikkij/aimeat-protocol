@@ -20,6 +20,7 @@
  *   - A workspace's document, comment or row: `organism.<org>.w.<ws>.meta.contentrisk`, one record per
  *     workspace, held private by the node's own identity, under the workspace's prefix so it goes
  *     wherever the workspace's keys go; the `meta.` part keeps it out of the workspace read and search.
+ *     Several members can hold a record at one key, so a document's entry is per holder (risk-holder.ts).
  *   No entry keeps words of the content: the excerpts are stripped before a write and built again on a
  *   read from the words the reader gets (risk-read.ts). A deleted item's entry is removed by its delete
  *   path (risk-keys.ts); a memory record's goes into the bin with it and comes back with it (risk-bin.ts).
@@ -31,13 +32,14 @@
  *   keep to half of it, so they never push the others out; a held entry that has to go is held again by
  *   the rules on its next read (fitRiskItems). Every write is on the version that was read (record-cas.ts / classes.ts
  *   updateOwnRecord).
- * @structure RiskSubject · RiskHome · homeOf · subjectIdOf · riskEntryOf · getRiskMarks · getRiskMarksMany · putRiskMarks ·
- *   fitRiskItems · settleRiskMarks · isPartial · isDecidable · listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
+ * @structure RiskSubject · RiskHome · homeOf · entryIdOf · subjectIdOf · keysOf · riskEntryOf · getRiskMarks · riskEntriesAtKey ·
+ *   MarksAsked · getRiskMarksMany · putRiskMarks · fitRiskItems · settleRiskMarks · isPartial · isDecidable · listKept ·
+ *   personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
  * @usage await putRiskMarks(deps, subject, marks, { mimeType: 'text/plain', size: 120 });
  * @version-history
- *   v1.3.0 — 2026-12-23 — A write of marks keeps what was decided on another record at the same workspace
- *     key (risk-copies.ts): a clean write at a deleted, held document's key and a restore ended the hold
- *     (security review portion 41).
+ *   v1.3.0 — 2026-12-23 — An entry of a workspace's document per holder and key, and not per key: one
+ *     member's record ended, took over or hid what was decided on another's (risk-holder.ts; security
+ *     review portion 41).
  *   2026-12-23 — settleRiskMarks; an entry of a record in the bin gives up room before the others
  *     (security review portion 41).
  *   2026-12-23 — A workspace's readme is an item of the workspace, not of the account that holds the record
@@ -51,15 +53,15 @@
  *     accepted entries last (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
-import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { UNCHANGED } from '../record-cas.js';
 import { updateOwnRecord } from './classes.js';
 import { isBinnedOnly, marksOnlyFacts, shardKeyOf, sourceIdOf } from './facts-store.js';
 import { workspaceItemOfKey, systemOwnerOf } from './shared-profile-key.js';
+import { bindOld, entryOfWords, idsAtKey, memoryPartsOf, readRisk, updateRiskRecord } from './risk-holder.js';
 import { personRiskKey, workspaceRiskKey } from './risk-keys.js';
-import { besideNew, entriesOf, settledEntry, withCopies, type Whereabouts } from './risk-copies.js';
 import type { ContentFacts, ContentKind } from './types.js';
 import type { RiskMarks } from './risk-types.js';
 
@@ -99,10 +101,16 @@ export function homeOf(subject: RiskSubject): RiskHome {
   return { kind: 'person', owner: ownerGhiiOf(subject.owner) };
 }
 
-/** The id an item's marks are kept under in its record. */
+/**
+ * The id an item's marks are kept under in its record. A workspace document's has the copy's own key and
+ * its holder: a draft's words are not the published copy's, and one member's record at a key is not
+ * another's, so each keeps its own entry (risk-holder.ts).
+ */
+export const entryIdOf = (subject: RiskSubject): string => (subject.kind === 'memory' ? sourceIdOf(subject) : subjectIdOf(subject));
+
+/** The id a list and a notice name an item by: a workspace document's has no holder. */
 export function subjectIdOf(subject: RiskSubject): string {
   switch (subject.kind) {
-    // The copy's own key: a draft's words are not the published copy's, so each keeps its own entry.
     case 'memory': return workspaceItemOfKey(subject.key) ? `memory:${subject.key}` : sourceIdOf(subject);
     case 'file': return sourceIdOf(subject);
     case 'comment': return `comment:${subject.key}`;
@@ -120,12 +128,6 @@ export function subjectIdOf(subject: RiskSubject): string {
 const inFacts = (s: RiskSubject): s is Extract<RiskSubject, { kind: 'memory' | 'file' }> =>
   (s.kind === 'memory' || s.kind === 'file') && homeOf(s).kind === 'person';
 
-interface Items { v: 1; items: Record<string, RiskMarks> }
-const parseItems = (v: unknown): Items => {
-  const items = v && typeof v === 'object' && (v as Items).items && typeof (v as Items).items === 'object' ? (v as Items).items : {};
-  return { v: 1, items: { ...items } };
-};
-
 function recordOf(deps: Deps, subject: RiskSubject): { owner: string; key: string } {
   const home = homeOf(subject);
   return home.kind === 'workspace'
@@ -135,12 +137,17 @@ function recordOf(deps: Deps, subject: RiskSubject): { owner: string; key: strin
 
 const isMarks = (v: unknown): v is RiskMarks => !!v && typeof v === 'object' && (v as RiskMarks).v === 1 && Array.isArray((v as RiskMarks).marks);
 
+/** The workspace key an id of a workspace's record names, as bindOld takes it; none for a comment or a row. */
+export const keysOf = (id: string): string[] => [memoryPartsOf(id)?.key ?? []].flat();
+
 /** The entry kept in one home under one id, or null; with the item's `source` for a person's own record or file. */
 export async function riskEntryOf(deps: Deps, home: RiskHome, id: string): Promise<{ marks: RiskMarks; source?: ContentFacts['source'] } | null> {
   const facts = home.kind === 'person' && /^(?:file|memory):/u.test(id);
   const [owner, key] = home.kind === 'workspace' ? [systemOwnerOf(deps.config.nodeId), workspaceRiskKey(home.org, home.ws)]
     : [home.owner, facts ? shardKeyOf(id) : personRiskKey];
-  const item: unknown = parseItems((await deps.storage.getMemory(owner, key))?.value).items[id];
+  const { items } = readRisk((await deps.storage.getMemory(owner, key))?.value);
+  if (home.kind === 'workspace') await bindOld(deps.storage, items, keysOf(id));
+  const item: unknown = items[id];
   const f = facts ? item as ContentFacts | undefined : null;
   const marks = f === null ? item : f?.risk;
   return isMarks(marks) ? { marks, ...(f ? { source: f.source } : {}) } : null;
@@ -148,25 +155,46 @@ export async function riskEntryOf(deps: Deps, home: RiskHome, id: string): Promi
 
 /** One item's stored marks, or null. */
 export async function getRiskMarks(deps: Deps, subject: RiskSubject): Promise<RiskMarks | null> {
-  return (await riskEntryOf(deps, homeOf(subject), subjectIdOf(subject)))?.marks ?? null;
+  return (await riskEntryOf(deps, homeOf(subject), entryIdOf(subject)))?.marks ?? null;
 }
 
-/** Many items' stored marks, one read per record they live in. */
-export async function getRiskMarksMany(deps: Deps, subjects: readonly RiskSubject[]): Promise<Array<RiskMarks | null>> {
-  const byRecord = new Map<string, { owner: string; key: string }>();
-  const where = subjects.map((s) => {
+/** The entries of a workspace's documents that stand at one key, whoever holds each record. */
+export async function riskEntriesAtKey(deps: Deps, org: string, ws: string, key: string): Promise<Array<{ id: string; marks: RiskMarks }>> {
+  const { items } = readRisk((await deps.storage.getMemory(systemOwnerOf(deps.config.nodeId), workspaceRiskKey(org, ws)))?.value);
+  await bindOld(deps.storage, items, [key]);
+  return idsAtKey(items, key).filter((id) => isMarks(items[id])).map((id) => ({ id, marks: items[id]! }));
+}
+
+/** One item to read the marks of. `words`: the hash of a version copy, whose entry is its published copy's (risk-held.ts). */
+export interface MarksAsked { subject: RiskSubject; words?: string }
+
+/**
+ * Many items' stored marks, one read per record they live in. The entry for a version copy is the one
+ * about its words, whoever holds that record (risk-holder.ts entryOfWords), and `subject` then names it.
+ */
+export async function getRiskMarksMany(deps: Deps, asked: readonly MarksAsked[]): Promise<Array<{ subject: RiskSubject; marks: RiskMarks | null }>> {
+  const byRecord = new Map<string, { owner: string; key: string; keys: string[] }>();
+  const where = asked.map(({ subject: s }) => {
     const r = inFacts(s) ? { owner: ownerGhiiOf(s.owner), key: shardKeyOf(sourceIdOf(s)) } : recordOf(deps, s);
     const id = `${r.owner}\u0000${r.key}`;
-    byRecord.set(id, r);
+    const rec = byRecord.get(id) ?? { ...r, keys: [] };
+    if (s.kind === 'memory' && homeOf(s).kind === 'workspace') rec.keys.push(s.key);
+    byRecord.set(id, rec);
     return id;
   });
-  const values = new Map<string, unknown>();
-  await Promise.all([...byRecord].map(async ([id, r]) => { values.set(id, (await deps.storage.getMemory(r.owner, r.key))?.value); }));
-  return subjects.map((s, i) => {
-    const v = values.get(where[i]) as { items?: Record<string, unknown> } | undefined;
-    const entry = v?.items?.[inFacts(s) ? sourceIdOf(s) : subjectIdOf(s)];
+  const values = new Map<string, Record<string, RiskMarks>>();
+  await Promise.all([...byRecord].map(async ([id, r]) => {
+    const { items } = readRisk((await deps.storage.getMemory(r.owner, r.key))?.value);
+    await bindOld(deps.storage, items, r.keys);
+    values.set(id, items);
+  }));
+  return asked.map(({ subject, words }, i) => {
+    const items = values.get(where[i]!)!;
+    const version = words !== undefined && subject.kind === 'memory' ? entryOfWords(items, subject.key, words) : null;
+    const s: RiskSubject = version && subject.kind === 'memory' ? { ...subject, owner: memoryPartsOf(version)!.holder } : subject;
+    const entry: unknown = items[entryIdOf(s)];
     const m = inFacts(s) ? (entry as ContentFacts | undefined)?.risk : entry;
-    return isMarks(m) ? m : null;
+    return { subject: s, marks: isMarks(m) ? m : null };
   });
 }
 
@@ -177,7 +205,7 @@ const KIND_OF_MIME = (mime: string): ContentKind =>
 /** What held entries may take of a record before they give up room themselves: the rest is other items'. */
 const HELD_LIMIT_BYTES = RECORD_LIMIT_BYTES / 2;
 
-const isHeld = (m: RiskMarks): boolean => m.hold?.status === 'held' || !!m.copies?.some(isHeld);
+const isHeld = (m: RiskMarks): boolean => m.hold?.status === 'held';
 
 /** A held entry with one mark of each kind: enough to know it by, and its release does not name marks. */
 function shorter(m: RiskMarks): RiskMarks {
@@ -238,7 +266,7 @@ export function fitRiskItems(items: Record<string, RiskMarks>): void {
       const stop = held - Math.max(1, HELD_LIMIT_BYTES / 10);
       while (w.ids.length && held > HELD_LIMIT_BYTES && held > stop) {
         const id = w.ids.shift()!;
-        if (entriesOf(items[id]!).some((m) => !m.marks.some((x) => x.by === 'rules'))) continue;
+        if (!items[id]!.marks.some((x) => x.by === 'rules')) continue;
         w.bytes -= size.get(id)!;
         delete items[id];
         count(id);
@@ -259,13 +287,12 @@ export function fitRiskItems(items: Record<string, RiskMarks>): void {
 
 /**
  * Keep an item's marks, or remove them (`marks` null). `measure` describes the item for a facts entry
- * written for marks alone, and `hash` names the words that have no marks.
+ * written for marks alone.
  */
 export async function putRiskMarks(
-  deps: Deps, subject: RiskSubject, given: RiskMarks | null, measure: { mimeType: string; size: number } = { mimeType: 'text/plain', size: 0 }, hash?: string,
+  deps: Deps, subject: RiskSubject, given: RiskMarks | null, measure: { mimeType: string; size: number } = { mimeType: 'text/plain', size: 0 },
 ): Promise<void> {
   const marks = given ? bare(given) : null;
-  const memoryKey = subject.kind === 'memory' ? subject.key : null;
   if (inFacts(subject)) {
     const ownerGhii = ownerGhiiOf(subject.owner);
     const sourceId = sourceIdOf(subject);
@@ -290,33 +317,32 @@ export async function putRiskMarks(
     return;
   }
   const { owner, key } = recordOf(deps, subject);
-  const id = subjectIdOf(subject);
-  // Other records can stand at a workspace key, or come back from the bin: what was decided on their words stays.
-  const stays = memoryKey ? await besideNew(deps.storage, memoryKey, await getRiskMarks(deps, subject), marks?.contentHash ?? hash) : (): boolean => false;
-  await updateRecord(deps.storage, owner, key, parseItems, (cur) => {
-    const was = cur.items[id];
-    const next = withCopies(marks, isMarks(was) ? entriesOf(was).filter(stays) : []);
-    if (!next) {
-      if (!(id in cur.items)) return UNCHANGED;
-      delete cur.items[id];
-      fitRiskItems(cur.items);
-      return cur;
-    }
-    if (!marks && JSON.stringify(next) === JSON.stringify(was)) return UNCHANGED;
-    cur.items[id] = next;
-    fitRiskItems(cur.items);
-    return cur;
-  }, { tag: 'contentrisk', visibility: 'private' });
+  const id = entryIdOf(subject);
+  await updateRiskRecord(deps.storage, owner, key, async (items) => {
+    await bindOld(deps.storage, items, keysOf(id));
+    if (!marks && !(id in items)) return false;
+    if (marks) items[id] = marks; else delete items[id];
+    fitRiskItems(items);
+    return true;
+  });
 }
 
 /**
- * What becomes of an entry after its record was in the bin (risk-bin.ts). `where` says of each entry at the
- * key where its record is: one that is stored with its words has the entry as before the delete, and an
- * edit keeps an acceptance again; one that is gone loses it; an entry `where` does not know stays as it is.
+ * What becomes of an entry after its record was in the bin (risk-bin.ts). `keep`: the record is stored
+ * with the words the entry is about, so the entry is the item's as before the delete and an edit keeps
+ * an acceptance again. Otherwise the entry goes. Nothing happens to an entry that is about other words
+ * than `contentHash` by now: another write replaced it.
  */
-export async function settleRiskMarks(deps: Deps, subject: RiskSubject, where: Whereabouts, several = false): Promise<void> {
+export async function settleRiskMarks(deps: Deps, subject: RiskSubject, contentHash: string, keep: boolean): Promise<void> {
   /** The entry as it becomes, null to remove it, undefined to leave it. */
-  const settled = (m: RiskMarks | undefined): RiskMarks | null | undefined => (isMarks(m) ? settledEntry(m, where, several) : undefined);
+  const settled = (m: RiskMarks | undefined): RiskMarks | null | undefined => {
+    if (!isMarks(m) || m.contentHash !== contentHash) return undefined;
+    if (!keep) return null;
+    if (!m.binned) return undefined;
+    const rest = { ...m };
+    delete rest.binned;
+    return rest;
+  };
   if (inFacts(subject)) {
     const ownerGhii = ownerGhiiOf(subject.owner);
     const sourceId = sourceIdOf(subject);
@@ -336,13 +362,14 @@ export async function settleRiskMarks(deps: Deps, subject: RiskSubject, where: W
   }
   const { owner, key } = recordOf(deps, subject);
   if (!(await deps.storage.getMemory(owner, key))) return;
-  const id = subjectIdOf(subject);
-  await updateRecord(deps.storage, owner, key, parseItems, (cur) => {
-    const risk = settled(cur.items[id]);
-    if (risk === undefined) return UNCHANGED;
-    if (risk) cur.items[id] = risk; else delete cur.items[id];
-    return cur;
-  }, { tag: 'contentrisk', visibility: 'private' });
+  const id = entryIdOf(subject);
+  await updateRiskRecord(deps.storage, owner, key, async (items) => {
+    await bindOld(deps.storage, items, keysOf(id));
+    const risk = settled(items[id]);
+    if (risk === undefined) return false;
+    if (risk) items[id] = risk; else delete items[id];
+    return true;
+  });
 }
 
 /** Whether the check of an entry's words is not complete: a part was not read, or a phrase got no mark. */
@@ -356,12 +383,11 @@ export function isDecidable(m: RiskMarks | null | undefined): m is RiskMarks {
   return isMarks(m) && (m.marks.length > 0 || !!m.accepted || isPartial(m));
 }
 
-/**
- * Every entry of one record that a person decides, with its id; each of the records at one key by itself,
- * under the key's id. For the decider's list.
- */
+/** Every entry of one record that a person decides, with its id. For the decider's list. */
 export async function listKept(storage: Storage, owner: string, key: string): Promise<Array<{ id: string; marks: RiskMarks }>> {
-  const rec: MemoryRecord | null = await storage.getMemory(owner, key);
-  return Object.entries(parseItems(rec?.value).items)
-    .flatMap(([id, m]) => (isMarks(m) ? entriesOf(m) : []).filter(isDecidable).map((marks) => ({ id, marks })));
+  const { items } = readRisk((await storage.getMemory(owner, key))?.value);
+  if (key !== personRiskKey) await bindOld(storage, items);
+  return Object.entries(items)
+    .filter(([, m]) => isDecidable(m))
+    .map(([id, marks]) => ({ id, marks }));
 }

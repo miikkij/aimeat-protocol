@@ -41,6 +41,8 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-23 — A moved record takes its content risk entry along, which is kept per holder
+ *     (content/risk-holder.ts; security review portion 41).
  *   2026-12-13 — The move's writer-tag rewrite and scrubPlaceWriter write each row on the version they
  *     read, and again on the row as it is when another write came first (place-files.ts
  *     rewriteRowOnVersion); both wrote the value they had read over a member's edit made meanwhile
@@ -71,6 +73,7 @@ import { readOrganismMetaCopy } from '../organism/record-helpers.js';
 import { readTeamRecordWithVersion } from '../team/record.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
+import { carryRiskEntries } from '../content/risk-holder.js';
 import {
   organismNamespace, isOrganismNamespace, isAnOrganismNamespace, writtenByTag, withoutWriterTag, workspaceHolder,
 } from '../organism/own-namespace.js';
@@ -331,6 +334,8 @@ async function moveInOrganism(
     const mine = moving.filter(r => r.identity === identity);
     if (!mine.length) continue;
     const moved = await reassignToOrganism(storage, identity, ns, mine.map(r => r.meta));
+    // What was decided on a record's content risk marks stays with the record.
+    await carryRiskEntries(storage, config.nodeId, [...moved].map(key => ({ key, from: identity, to: ns, gone: true })));
     for (const row of mine) {
       if (!moved.has(row.meta.key)) continue;
       movedRows++;

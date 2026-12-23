@@ -13,14 +13,12 @@
  *   memory record goes into the bin and can come back, so its entry goes there with it, marked `binned`,
  *   and is removed with the record (risk-bin.ts); a delete and a restore would else end a hold.
  * @structure personRiskKey · workspaceRiskKey · dropPersonRiskEntry · dropPersonRiskPrefix · dropWorkspaceRiskEntry ·
- *   binnedRisk · isInMemoryBin · binWorkspaceRiskEntries · binDocumentCopyRiskEntries · pruneRowRiskEntries
+ *   binnedRisk · isInMemoryBin · binWorkspaceRiskEntries · pruneRowRiskEntries
  * @usage await dropWorkspaceRiskEntry(storage, nodeId, org, ws, `row:${namespace}:${id}`);
  * @version-history
- *   2026-12-23 — binnedRisk keeps an entry that holds the decisions on other records at its key
- *     (risk-copies.ts; security review portion 41).
  *   2026-12-23 — The entries of a document's copy and of a comment stay with the record in the bin:
- *     binWorkspaceRiskEntries, and binDocumentCopyRiskEntries in place of dropDocumentCopyRiskEntries;
- *     binnedRisk and isInMemoryBin (security review portion 41).
+ *     binWorkspaceRiskEntries, binnedRisk and isInMemoryBin. dropDocumentCopyRiskEntries became
+ *     risk-holder.ts binGoneRiskEntries, by the holder of each record (security review portion 41).
  *   2026-12-23 — dropPersonRiskPrefix takes `before`, for the removal of an agent (security review portion 41).
  *   2026-12-16 — dropDocumentCopyRiskEntries: a document's draft and bare copy keep their marks in the
  *     workspace's record, so the publish that consumes a draft and the delete of a copy remove its entry
@@ -82,7 +80,7 @@ export async function dropWorkspaceRiskEntry(storage: Storage, nodeId: string, o
 export function binnedRisk(entry: unknown): RiskMarks | null {
   const m = entry as RiskMarks | null | undefined;
   if (!m || typeof m !== 'object' || m.v !== 1 || !Array.isArray(m.marks)) return null;
-  return m.marks.length || m.hold || m.accepted || m.copies?.length ? { ...m, binned: true } : null;
+  return m.marks.length || m.hold || m.accepted ? { ...m, binned: true } : null;
 }
 
 /** Whether a record of this key is in the deleted-memory bin, under `owner` or, without it, under anyone. */
@@ -96,9 +94,10 @@ export async function isInMemoryBin(storage: Storage, key: string, owner?: strin
 }
 
 /**
- * The entries of records of a workspace that went into the deleted-memory bin (`memory:<key>`,
- * `comment:<key>`): a hold, an acceptance and a release go with the record, so a restore brings them back,
- * and an entry with none of them goes. The entry goes for good with the record (risk-bin.ts).
+ * The entries of comments of a workspace that went into the deleted-memory bin (`comment:<key>`; a
+ * document's are risk-holder.ts binGoneRiskEntries): a hold, an acceptance and a release go with the
+ * record, so a restore brings them back, and an entry with none of them goes. The entry goes for good with
+ * the record (risk-bin.ts).
  */
 export async function binWorkspaceRiskEntries(storage: Storage, nodeId: string, org: string, ws: string, ids: readonly string[]): Promise<void> {
   const owner = `system@${nodeId}`;
@@ -114,24 +113,6 @@ export async function binWorkspaceRiskEntries(storage: Storage, nodeId: string, 
     }
     return changed ? cur : UNCHANGED;
   }, { tag: 'contentrisk', visibility: 'private' });
-}
-
-/**
- * The same for workspace document copies whose rows went (`memory:<key>` for a consumed or deleted
- * `.draft`, a deleted bare key or `.latest`), one write per workspace record. A key outside a workspace
- * is passed over. The caller names only keys it removed.
- */
-export async function binDocumentCopyRiskEntries(storage: Storage, nodeId: string, keys: readonly string[]): Promise<void> {
-  const byWs = new Map<string, { org: string; ws: string; ids: string[] }>();
-  for (const key of keys) {
-    const m = /^organism\.([^.]+)\.w\.([^.]+)\./.exec(key);
-    if (!m) continue;
-    const k = `${m[1]}\0${m[2]}`;
-    const entry = byWs.get(k) ?? { org: m[1], ws: m[2], ids: [] };
-    entry.ids.push(`memory:${key}`);
-    byWs.set(k, entry);
-  }
-  for (const { org, ws, ids } of byWs.values()) await binWorkspaceRiskEntries(storage, nodeId, org, ws, ids);
 }
 
 /**

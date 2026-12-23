@@ -10,6 +10,7 @@
  *   a real SQLite storage.
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-bin.test.ts
  * @version-history
+ *   2026-12-23 — The ref of a workspace document names the holder of the record (risk-holder.ts).
  *   2026-12-23 — An inspection of another text at a deleted record's key, and one of a restored document
  *     whose entry is not settled yet (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
@@ -267,7 +268,7 @@ describe('a workspace\'s items', () => {
       const subject: RiskSubject = { kind: 'memory', owner: BOB, key };
       await markText(w.deps, { subject, text: `Plan\n\n${INJECTION}\n\nn1`, point: 'shared-write', writer: BOB });
       expect((await docRisk(key))?.held).toBeDefined();
-      expect(await listed('alice')).toEqual([`w:${ORG}:${WS}:memory:${key}`]);
+      expect(await listed('alice')).toEqual([`w:${ORG}:${WS}:memory:${BOB}:${key}`]);
       await bin(inPerson('bob', key));
       expect(await listed('alice')).toEqual([]);
       expect(await kept()).toEqual([`memory:${key}`]);
