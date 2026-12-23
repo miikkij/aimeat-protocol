@@ -246,12 +246,6 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The operator's backup of the node, which must hold everything, and system trust and relay records."
     },
-    "src/routes/admin/security.ts": {
-      "reads": {
-        "getStorageFile": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Operator-only incident evidence: a quarantined payload downloaded by the operator."
-    },
     "src/routes/agent-activity.ts": {
       "reads": {
         "listMemory": 1
@@ -1425,12 +1419,6 @@
       },
       "why": "Reviewed 2026-11-01: the node's own record of the place's one build request, under system@<node> (build-with-you.request), which only this file writes. It holds the request's four fields as the owner sent them and the queue's answer; it is no person's content read for another reader, and no model reads it."
     },
-    "src/services/builtin-extension-seeder.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Written 2026-10-27 (secaudit2026oct26), the node's own read: the seeder reads the security identity's incident records to avoid opening the same BUILTIN_EXTENSION_NAME_HELD incident twice. No content."
-    },
     "src/services/bus-relay.ts": {
       "reads": {
         "getMemory": 2
@@ -1862,12 +1850,6 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tags on seeded records, checked before uninstall deletes them."
-    },
-    "src/services/cortex/seeder.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Written 2026-10-25 (secaudit2026oct22), the node's own read: the seeder reads the security identity's incident records to avoid opening the same BUNDLED_CORTEX_NAME_HELD incident twice. No content."
     },
     "src/services/credential-search-reindex.ts": {
       "reads": {
@@ -2867,6 +2849,14 @@
         "getMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The inbox-organize settings record."
+    },
+    "src/services/incident/erasure.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1,
+        "listAllDeletedMemory": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 45), the node's own read: at a person's erasure the incidents in the bin and the start steps' own records, all under the node's security and system owners, are read to take the person's name out of them. No value is read for a caller and nothing is shown."
     },
     "src/services/indexnow-log.ts": {
       "reads": {
@@ -3884,13 +3874,6 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4.3), the node's own read: publish request records under the reserved prefix publish.requests., which only the filing path writes. They hold ids, a title and the change asked for, never the content being published."
     },
-    "src/services/quota/purchase-records.ts": {
-      "reads": {
-        "getMemory": 1,
-        "listMemoryMeta": 1
-      },
-      "why": "Reviewed 2026-12-22, the node's own read: the sizes and dates of a buyer's checkout sessions for the bound on what a full account opens in a day, and the size of the session a change replaces. No content leaves the file."
-    },
     "src/services/quota.ts": {
       "reads": {
         "listStorageFiles": 2,
@@ -3898,6 +3881,13 @@
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), read again 2026-12-22, the node's own read: File sizes (the size of the file a write replaces too) and key existence for quota."
+    },
+    "src/services/quota/purchase-records.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-22, the node's own read: the sizes and dates of a buyer's checkout sessions for the bound on what a full account opens in a day, and the size of the session a change replaces. No content leaves the file."
     },
     "src/services/receivers/deliveries.ts": {
       "reads": {
@@ -4006,9 +3996,11 @@
     "src/services/security-incident.ts": {
       "reads": {
         "listAllMemoryPages": 1,
-        "listAllMemory": 1
+        "listAllMemory": 1,
+        "getMemory": 1,
+        "getStorageFile": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: System security-incident records. 2026-12-16 (security review portion 19): listAllMemoryPages reads every incident record under the security-system owner, for a lookup by id past the newest 1000 and for a step that rewrites its own incidents; the node's own records, no person's content."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: System security-incident records. 2026-12-16 (security review portion 19): listAllMemoryPages reads every incident record under the security-system owner, for a lookup by id past the newest 1000 and for a step that rewrites its own incidents; the node's own records, no person's content. 2026-12-23 (security review portion 45): getMemory tells an incident deleted meanwhile from one changed meanwhile, and getStorageFile is the operator's download of a kept upload, moved here from routes/admin/security.ts so that the download writes its line in the trail."
     },
     "src/services/seed/stamped-seed.ts": {
       "reads": {

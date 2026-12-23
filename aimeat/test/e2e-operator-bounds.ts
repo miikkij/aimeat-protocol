@@ -20,6 +20,7 @@ import { generateKeyPair } from '../src/auth/keypair.js';
 import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { ownerSignIn, registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now();
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -82,7 +83,7 @@ await test('The operator\'s agent restores an account without the operator role 
     const row = await agentRow('helper', name, ['memory:read', 'account:security']);
     const r = await send('/v1/admin/restore', 'POST', opAgent.token, { owners: [ownerRow(name, { roles: ['owner', 'operator'] })], agents: [row] });
     assert(r.status === 200 && r.body.data.restored === true, `restore: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
-    assert(JSON.stringify(r.body.data.left_out) === JSON.stringify([
+    assert(sameJson(r.body.data.left_out, [
         { kind: 'owners', key: name, words: ['operator'] },
         { kind: 'agents', key: row.gaii, words: ['account:security'] },
     ]), `left_out: ${JSON.stringify(r.body.data.left_out)}`);
