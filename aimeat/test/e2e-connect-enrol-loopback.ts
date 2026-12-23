@@ -282,7 +282,7 @@ await test('each is moved to its own key, one press each, and the press says so'
   for (const name of movers) {
     for (let n = 0; n < 5; n++) if ((await json(daemonBase, `/local/tasks/next?wait=1500&agent=${name}`)).status === 204) break;
   }
-  for (const name of movers) waiting.set(name,json(daemonBase, `/local/tasks/next?wait=110000&agent=${name}`));
+  for (const name of movers) waiting.set(name, json(daemonBase, `/local/tasks/next?wait=110000&agent=${name}`));
   await sleep(300);
   for (const name of movers) {
     const r = await json(BASE, '/v1/agents/v2/migrate', { method: 'POST', headers: authMover(), body: JSON.stringify({ agents: [name] }) });
@@ -317,12 +317,14 @@ await test('after the node has checked the credentials it holds, both are still 
 
 // ─── Cleanup ───
 console.log('\nCleanup');
-await test('stop the daemon, delete the owner, remove the temp home', async () => {
+await test('stop the daemon, delete both owners, remove the temp homes', async () => {
   await stopDaemon();
-  const del = await json(BASE, `/v1/owners/${encodeURIComponent(ownerName)}`, { method: 'DELETE', headers: authOwner() });
-  assert(del.status === 200, `owner delete ${del.status}`);
-  const delMover = await json(BASE, `/v1/owners/${encodeURIComponent(moverOwner)}`, { method: 'DELETE', headers: authMover() });
-  assert(delMover.status === 200, `second owner delete ${delMover.status}`);
+  for (const [name, headers] of [[ownerName, authOwner()], [moverOwner, authMover()]] as const) {
+    const del = await json(BASE, `/v1/owners/${encodeURIComponent(name)}`, { method: 'DELETE', headers });
+    assert(del.status === 200, `owner delete ${name}: ${del.status}`);
+    const gone = await json(BASE, `/v1/owners/${encodeURIComponent(name)}`);
+    assert(gone.status === 404, `${name} should be gone, got ${gone.status}`);
+  }
   await sleep(300);
   for (const h of homes) rmSync(h, { recursive: true, force: true });
 });

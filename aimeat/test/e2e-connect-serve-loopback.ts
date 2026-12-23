@@ -1331,28 +1331,21 @@ await test('The REST proxy forwards each identity as ITSELF, not as whoever open
   assert(seen[0] !== seen[1], `two identities got the same answer (${seen[0]}) — the stamp is missing`);
 });
 
-// `agent` is a filter on the node's own routes and a routing parameter of the daemon. The proxy dropped
-// it from every call, so a filtered read answered the sum of every agent, with no sign of it.
+// `agent` filters on the node's routes and picks the agent on the daemon, whose proxy dropped it from every call.
 await test('The REST proxy sends ?agent= on when the header names the agent, and keeps it when it did the routing', async () => {
-  const mine = `concierge#${acc3a!.ownerName}@${NODE_ID}`;
-  const other = `nobody#${acc3a!.ownerName}@${NODE_ID}`;
-  const spent = await json(BASE, '/v1/agents/concierge/telemetry', {
-    method: 'POST', headers: { Authorization: `Bearer ${acc3a!.ownerToken}` },
-    body: JSON.stringify({ type: 'llm_call', data: { model: 'gpt-4o-mini', provider: 'openai', prompt_tokens: 40, completion_tokens: 2 } }),
-  });
+  const [mine, other] = ['concierge', 'nobody'].map(name => `${name}#${acc3a!.ownerName}@${NODE_ID}`);
+  const row = { type: 'llm_call', data: { model: 'gpt-4o-mini', provider: 'openai', prompt_tokens: 40, completion_tokens: 2 } };
+  const spent = await json(BASE, '/v1/agents/concierge/telemetry', { method: 'POST', headers: { Authorization: `Bearer ${acc3a!.ownerToken}` }, body: JSON.stringify(row) });
   assert(spent.status < 300, `usage row: ${spent.status} ${JSON.stringify(spent.body?.error)}`);
-  const usage = async (agent: string, header?: string) => json(lb3, `/v1/ledger/usage?agent=${encodeURIComponent(agent)}`, header ? { headers: { 'X-Aimeat-Agent': header } } : {});
-
+  const usage = (base: string, agent: string, headers: Record<string, string>) => json(base, `/v1/ledger/usage?agent=${encodeURIComponent(agent)}`, { headers })
+    .then(r => `${r.status} ${r.body?.data?.agent} ${r.body?.data?.totals?.total_tokens}`);
   for (const [agent, tokens] of [[mine, 42], [other, 0]] as const) {
-    const direct = await json(BASE, `/v1/ledger/usage?agent=${encodeURIComponent(agent)}`, { headers: { Authorization: `Bearer ${acc3a!.agentToken}` } });
-    const proxied = await usage(agent, mine);
-    assert(direct.status === 200 && direct.body.data.totals.total_tokens === tokens, `direct ${agent}: ${direct.status} ${JSON.stringify(direct.body?.data?.totals ?? direct.body?.error)}`);
-    assert(proxied.status === 200 && proxied.body.data.agent === agent && proxied.body.data.totals.total_tokens === tokens,
-      `through the daemon the filter ${agent} should give ${tokens} tokens, got ${proxied.status} agent=${proxied.body?.data?.agent} ${JSON.stringify(proxied.body?.data?.totals ?? proxied.body?.error)}`);
+    const direct = await usage(BASE, agent, { Authorization: `Bearer ${acc3a!.agentToken}` });
+    const proxied = await usage(lb3, agent, { 'X-Aimeat-Agent': mine });
+    assert(direct === `200 ${agent} ${tokens}` && proxied === direct, `filter ${agent}: the node said ${direct}, the daemon ${proxied}`);
   }
-  const routed = await usage(mine);
-  assert(routed.status === 200 && routed.body.data.agent === null && routed.body.data.totals.total_tokens === 42,
-    `without the header ?agent= picks the agent and stays here: ${routed.status} ${JSON.stringify(routed.body?.data ?? routed.body?.error)}`);
+  const routed = await usage(lb3, mine, {});
+  assert(routed === '200 null 42', `without the header ?agent= picks the agent and stays here: ${routed}`);
 });
 
 // ─── A 401 about something else is not the agent's credential dying ───
