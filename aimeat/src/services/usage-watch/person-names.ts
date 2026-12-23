@@ -12,9 +12,12 @@
  *     the route's own word, and an account can have the name of one, so it stays;
  *   - the networks of a step or a finding about the person, which are the person's own addresses;
  *   - the note of the person's review request, which is their own words.
- * @structure watchRenamer(person, pseudonym) -> { theirs, step, finding, text } · Person
+ *   An incident that a confirmed finding opened holds a copy of the finding, which loses the same places
+ *   (incidentRenamer, used by incident/erasure.ts and security-incident.ts).
+ * @structure watchRenamer(person, pseudonym) -> { theirs, step, finding, line, target } · incidentRenamer · Person
  * @usage const next = watchRenamer({ name, ghii }, pseudonym).finding(f);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — incidentRenamer: the copy of a finding in its incident (change-prover, security review portion 49).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 49, F-7f5bf55523).
  */
 import type { SecurityIncidentValue } from '../security-incident.js';
@@ -62,4 +65,20 @@ export function watchRenamer(person: Person, pseudonym: string) {
     };
   };
   return { theirs, step, finding, line, target };
+}
+
+/** The incidents' renamer, which takes the person out of the finding an incident of the watch holds too. */
+export function incidentRenamer(person: Person, pseudonym: string): ReturnType<typeof renamer> {
+  const r = renamer(person, pseudonym);
+  const watch = watchRenamer(person, pseudonym);
+  const incident = (value: SecurityIncidentValue): SecurityIncidentValue => {
+    const next = r.incident(value);
+    const found = value.type === 'usage_watch' ? value.report?.finding as WatchFinding | undefined : undefined;
+    if (!found || !Array.isArray(found.evidence)) return next;
+    const finding = watch.finding(found);
+    // Without an actor the incident names the network, which is the person's when the finding is about them.
+    const network = !!found.source && !finding.source && value.actor === found.source;
+    return { ...next, ...(network ? { actor: pseudonym } : {}), report: { ...next.report, finding: finding as unknown as Record<string, unknown> } };
+  };
+  return { ...r, incident };
 }

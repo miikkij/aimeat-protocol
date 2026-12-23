@@ -25,6 +25,7 @@
  * @structure forgetPersonInIncidents (with forgetInStepRecords) · forgetDecidedName · decidedNameAnswer
  * @usage const n = await forgetPersonInIncidents(storage, { nodeId }, { name, ghii }, pseudonym);
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The finding a usage watch incident holds loses the person too (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — The start steps' records and the held spaces (security review portion 45, round 3).
  *   v1.0.1 — 2026-12-23 — decidedNameAnswer (change-prover, security review portion 45, round 2).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, F-d3eeebaa40).
@@ -39,7 +40,8 @@ import { UNCHANGED, updateRecord } from '../record-cas.js';
 import {
   SECURITY_INCIDENT_PREFIX, changeSecurityIncident, everySecurityIncident, findSecurityIncident, securityOwner, type SecurityIncidentValue,
 } from '../security-incident.js';
-import { RESERVED_NAME_TYPE, renamer } from './person-names.js';
+import { incidentRenamer } from '../usage-watch/person-names.js';
+import { RESERVED_NAME_TYPE, type renamer } from './person-names.js';
 
 const PAGE = 500;
 /** The keys of the once-per-node start steps' records. */
@@ -62,7 +64,7 @@ export interface ForgetOptions {
 export async function forgetPersonInIncidents(
   storage: Storage, config: { nodeId: string }, person: { name: string; ghii: string }, pseudonym: string, opts: ForgetOptions = {},
 ): Promise<number> {
-  const rename = renamer(person, pseudonym);
+  const rename = incidentRenamer(person, pseudonym);
   let changed = 0;
   for (const rec of await everySecurityIncident(storage, config)) {
     const value = rec.value as SecurityIncidentValue;
@@ -116,7 +118,7 @@ export async function forgetDecidedName(
   await answers.put(answerId(incidentId, name), decided, Date.now() + ANSWER_MS);
   const held = (rec.value as SecurityIncidentValue).names?.find(n => n.name === name)?.holder_ghii;
   const pseudonym = held?.startsWith(ERASED_PARTY_PREFIX) ? held : erasedPartyPseudonym();
-  const rename = renamer({ name, ghii: `${name}@${config.nodeId}` }, pseudonym);
+  const rename = incidentRenamer({ name, ghii: `${name}@${config.nodeId}` }, pseudonym);
   await changeSecurityIncident(storage, rec, cur => rename.incident(cur));
 }
 

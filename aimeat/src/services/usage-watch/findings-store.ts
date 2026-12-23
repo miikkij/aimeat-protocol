@@ -14,7 +14,8 @@
  *   MAX_PER_DAY findings; past it the day counts what it dropped, because the number of findings is
  *   chosen by whoever is attacking. In a full day a more severe finding takes the place of the least
  *   severe one still open, and a finding of another rule the place of the rule that filled the day, so
- *   many small findings keep no severe one out (F-7950345ec3). One an operator decided on stays.
+ *   many small findings keep no severe one out (F-7950345ec3). One an operator decided on, or is
+ *   confirming now, stays.
  *
  *   AN ERASED PERSON. usage-watch/erasure.ts puts a pseudonym in the findings that named the person and
  *   marks them `forgotten`; a later version from a process's memory then changes only the counts.
@@ -26,6 +27,7 @@
  *   updateFinding · changeEveryFinding · recordCorrection · readCorrections · startFindingsFlush ·
  *   stopFindingsFlush · storeStatus · resetFindingsStoreForTest
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A full day keeps a finding whose confirmation is under way (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — Security review portion 49: a full day keeps the severe findings (F-7950345ec3),
  *     a person's findings are chosen before the limit (F-2a3dbdb983), and an erased person leaves every
  *     finding (F-7f5bf55523). A model's view stays when the count grows.
@@ -78,7 +80,7 @@ function roomFor(findings: readonly WatchFinding[], f: WatchFinding): number {
   let at = -1;
   for (let i = 0; i < findings.length; i++) {
     const x = findings[i];
-    if (x.status !== 'open' || x.corrected) continue;
+    if (x.status !== 'open' || x.corrected || x.confirming) continue;
     const less = SEVERITY_RANK[x.severity] < SEVERITY_RANK[f.severity]
       || (x.severity === f.severity && x.rule !== f.rule && (perRule.get(x.rule) ?? 0) > MAX_PER_DAY / 2);
     // The least severe goes first, and of those the one that has been quiet the longest.

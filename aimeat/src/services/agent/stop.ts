@@ -44,6 +44,8 @@
  * @usage
  *   const out = await setAgentStopped({ storage, config }, req.auth!.owner, principal, name, true);
  * @version-history
+ *   2026-12-23 — A step's end starts the agent only while the step still holds the stop, and an owner's stop
+ *     written while it starts stops it again (change-prover, security review portion 49).
  *   2026-12-23 — An operators' stop step stops a required operator service's agent too; the owner is refused
  *     as before (security review portion 49, F-ea911e54c5).
  *   2026-12-23 — The owner's own stop of an agent a usage watch step holds is remembered, and stays after
@@ -239,9 +241,10 @@ export async function setAgentStopped(
    * `inPerson`: the caller is the account holder signed in themselves. A start of an agent that an
    * owner's stop-all or a drill stopped is a person's own press (./stop-all.ts), so a caller that
    * does not say it is one is refused for such an agent. `asNode`: the node ends a drill whose
-   * restore the person approved when they started it.
+   * restore the person approved when they started it. `ifStoppedBy`: start only while the record names
+   * this stopper, so the end of a stop step starts nothing somebody else stopped meanwhile.
    */
-  opts: { inPerson?: boolean; asNode?: boolean } = {},
+  opts: { inPerson?: boolean; asNode?: boolean; ifStoppedBy?: string } = {},
 ): Promise<AgentStopOutcome> {
   const gaii = resolveAgentTarget(deps.config, callerOwner, identifier);
   const agent = await deps.storage.getAgent(gaii);
@@ -280,15 +283,21 @@ export async function setAgentStopped(
     // A stop step of the usage watch holds the agent and its owner stops it too: the record names the
     // owner from here on, so the end of the step does not start what the owner stopped.
     if (stop && !stopIsOwners(agent) && stopIsOwners({ owner: agent.owner, stoppedBy: callerPrincipal })) {
-      const taken = await deps.storage.updateAgent(gaii, { stoppedBy: callerPrincipal });
+      // Both fields: the step's end can have started the agent since it was read.
+      const taken = await deps.storage.updateAgent(gaii, { stoppedAt: agent.stoppedAt ?? new Date().toISOString(), stoppedBy: callerPrincipal });
       if (!taken) return { ok: false, code: 'UPDATE_FAILED', message: 'The agent could not be stopped.' };
+      nodeContext().tunnel?.setStopped(gaii, true);
       emitChange('agents');
       return { ok: true, agent: taken, changed: false, released: 0, tookOver: true };
     }
     return { ok: true, agent, changed: false, released: 0 };
   }
 
-  const updated = await deps.storage.updateAgent(gaii, stop
+  if (!stop && opts.ifStoppedBy) {
+    const started = await deps.storage.startAgentStoppedBy(gaii, opts.ifStoppedBy);
+    if (!started) return { ok: true, agent, changed: false, released: 0 };
+  }
+  const updated = !stop && opts.ifStoppedBy ? await deps.storage.getAgent(gaii) : await deps.storage.updateAgent(gaii, stop
     ? { stoppedAt: new Date().toISOString(), stoppedBy: callerPrincipal }
     : { stoppedAt: null, stoppedBy: null });
   if (!updated) return { ok: false, code: 'UPDATE_FAILED', message: `The agent could not be ${stop ? 'stopped' : 'started'}.` };
@@ -296,6 +305,8 @@ export async function setAgentStopped(
   let released = 0;
   if (stop) nodeContext().tunnel?.setStopped(gaii, true);
   else released = await wakeStartedAgent(deps, updated, agent.stoppedAt);
+  // An owner's stop written while this start woke the agent holds on the live connection too.
+  if (!stop && opts.ifStoppedBy && (await deps.storage.getAgent(gaii))?.stoppedAt) nodeContext().tunnel?.setStopped(gaii, true);
   logger.info(stop ? 'Agent stopped' : 'Agent started', {
     event: stop ? 'agent.stopped' : 'agent.started', gaii, by: callerPrincipal, released,
   });

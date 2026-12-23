@@ -30,6 +30,8 @@
  * @structure configureSteps · plannedSteps · stepsForFinding · takeStep · decideStep · requestReview ·
  *   listSteps · stepsOfPerson · sweepSteps
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The end of a stop step starts the agent only while the step still holds the stop
+ *     (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — Security review portion 49: a stop that did not stop is not active
  *     (F-d4b464b9bb); a step the full record has no room for is refused with STEPS_FULL
  *     (F-b2fa4dd853); a target is normalised (F-acdeebf3c2); a delay is written only with the approval
@@ -263,7 +265,7 @@ async function startAfter(d: Deps, step: WatchStep, by: string): Promise<void> {
   const gaii = step.target.actor;
   const agent = await d.storage.getAgent(gaii);
   if (!agent?.owner || !agent.stoppedAt || stopIsOwners(agent) || await stopStepOn(d.storage, d.config.nodeId, gaii)) return;
-  const out = await setAgentStopped(d, agent.owner, stopperOf(d.config.nodeId, by), gaii, false);
+  const out = await setAgentStopped(d, agent.owner, stopperOf(d.config.nodeId, by), gaii, false, { ifStoppedBy: agent.stoppedBy ?? undefined });
   if (!out.ok) { logger.warn('usage-watch: the agent could not be started again', { step: step.id, code: out.code }); return; }
   // A step taken on the same agent between the read and the start found it stopped and wrote nothing.
   const other = await stopStepOn(d.storage, d.config.nodeId, gaii);

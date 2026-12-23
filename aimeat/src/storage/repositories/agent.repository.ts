@@ -11,6 +11,8 @@
  *   - balance ops: debitBalance, creditBalance, creditBalanceCapped (atomic)
  *
  * @version-history
+ *   2026-12-23 — startAgentStoppedBy: clears a stop only while the record names its stopper (security review
+ *     portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt`: a removal deletes only the agent it read, never a new one of
  *     the name (security review portion 31, rounds 10 and 11).
  *   2026-12-22 — updateAgentProfileIf: the owner-managed fields written on the values that were read
@@ -57,6 +59,9 @@ export interface AgentRepository {
    * condition is the value itself (services/scope/list-swap.ts).
    */
   setAgentScopesIf(gaii: string, expected: readonly string[], next: string[]): Promise<boolean>;
+  /** Clear the agent's stop in one statement, only while `stoppedBy` is the one named. False when another
+   *  stopper holds it, or nobody does. */
+  startAgentStoppedBy(gaii: string, stoppedBy: string): Promise<boolean>;
   /**
    * Write the named owner-managed fields only while every field in `expected` still holds the value
    * the caller read (null for none; an empty text or list also matches none; an agent with no stored

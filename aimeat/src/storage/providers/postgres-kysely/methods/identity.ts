@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-23 — startAgentStoppedBy (security review portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy; createAgent writes
  *     credentialsValidAfter, pqPublicKey and pqPinnedAt (security review portion 45, F-685a2a8653, C5).
@@ -331,6 +332,14 @@ export const identityMethods = {
       const rows = await this.db.updateTable('Agent').set(data as never).where('gaii', '=', gaii).returningAll().execute();
       return rows[0] ? toAgentRecord(rows[0]) : null;
     } catch (err) { throw dbError('updateAgent', err); }
+  },
+  /** @see AgentRepository.startAgentStoppedBy */
+  async startAgentStoppedBy(this: PostgresKyselyStorage, gaii: string, stoppedBy: string): Promise<boolean> {
+    try {
+      const r = await this.db.updateTable('Agent').set({ stoppedAt: null, stoppedBy: null } as never)
+        .where('gaii', '=', gaii).where('stoppedBy', '=', stoppedBy).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    } catch (err) { throw dbError('startAgentStoppedBy', err); }
   },
   async setAgentScopesIf(this: PostgresKyselyStorage, gaii: string, expected: readonly string[], next: string[]): Promise<boolean> {
     try {

@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — startAgentStoppedBy (security review portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy, and createAgent every column
  *     updateAgent writes, through one map (AGENT_WRITERS) (security review portion 45, F-685a2a8653, C5).
@@ -402,6 +403,11 @@ export const identityMethods = {
       this.db.prepare('UPDATE agents SET defaultScopes = ? WHERE gaii = ?').run(JSON.stringify(next), gaii);
       return true;
     }).immediate();
+  },
+
+  /** @see AgentRepository.startAgentStoppedBy */
+  async startAgentStoppedBy(this: SqliteStorage, gaii: string, stoppedBy: string): Promise<boolean> {
+    return this.db.prepare('UPDATE agents SET stoppedAt = NULL, stoppedBy = NULL WHERE gaii = ? AND stoppedBy = ?').run(gaii, stoppedBy).changes > 0;
   },
 
   async updateAgent(this: SqliteStorage, gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> {

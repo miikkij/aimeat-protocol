@@ -95,7 +95,7 @@ import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { recordOperatorNodeAct } from './operator/access-audit.js';
 import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
 import { keepIncidentFile, SECURITY_QUARANTINE_PREFIX, type NotKept } from './incident/files.js';
-import { renamer } from './incident/person-names.js';
+import { incidentRenamer } from './usage-watch/person-names.js';
 import { erasedPartyPseudonym } from '../storage/erased-party.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 
@@ -347,7 +347,7 @@ export async function recordSecurityIncident(
   if (person && since !== undefined && since !== heldSince) {
     // The account went while the file was being stored, after the erasure's last look at the incidents.
     const pseudonym = erasedPartyPseudonym();
-    const rename = renamer({ name: person, ghii: `${person}@${config.nodeId}` }, pseudonym);
+    const rename = incidentRenamer({ name: person, ghii: `${person}@${config.nodeId}` }, pseudonym);
     try {
       if (quarantineKey) await storage.deleteStorageFile(owner, quarantineKey);
       await changeSecurityIncident(storage, { ownerGaii: owner, key }, cur =>

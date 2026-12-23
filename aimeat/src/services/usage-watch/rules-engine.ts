@@ -28,6 +28,8 @@
  *   times their median: a node whose ordinary peak is high is judged against itself.
  * @structure effectiveRules · validateRule · matches · RuleCounter · Trigger · describeWindow
  * @version-history
+ *   v1.1.1 — 2026-12-23 — An erased person leaves the evidence of every group, a path that names them included
+ *     (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — Security review portion 49: a group goes when its window has passed, and IPv6 is
  *     counted per /64 (F-c56ec27ba3, F-7950345ec3); a threshold above 5000 acts works (F-32fc3f8eb6);
  *     tags, own_automation and baseline_factor are checked, and tags are optional (F-542494f5c9); a
@@ -333,13 +335,12 @@ export class RuleCounter {
 
   /**
    * Take an erased person out: a group that counts them goes, so the next holder of the name starts from
-   * nothing, and `line` rewrites the evidence of the rest. A group with an act after `until` that counts
+   * nothing, and `line` rewrites the evidence of every other group. A group with an act after `until` that counts
    * them belongs to the next holder already and stays.
    */
   forget(theirs: (value: string) => boolean, line: (e: EvidenceLine) => EvidenceLine, until: number): void {
     for (const [key, g] of this.groups) {
       if (g.lastAt <= until && key.split('\u0000').some(theirs)) { this.groups.delete(key); continue; }
-      if (![...g.actors].some(theirs) && !g.evidence.some(e => theirs(e.actor) || theirs(e.target))) continue;
       g.evidence = g.evidence.map(e => (Date.parse(e.at) <= until ? line(e) : e));
       g.actors = new Set([...g.actors].filter(a => !theirs(a)));
     }

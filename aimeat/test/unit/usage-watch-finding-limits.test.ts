@@ -109,6 +109,13 @@ describe('a full day of findings', () => {
     await flushFindings();
     expect((await getFinding(storage, NODE, decided.id))?.status).toBe('dismissed');
   });
+  it('nor is one whose confirmation is under way', async () => {
+    const confirming = mk({ severity: 'low', confirming: new Date().toISOString() });
+    await seed([confirming, ...Array.from({ length: MAX_PER_DAY - 1 }, () => mk({ severity: 'medium' }))]);
+    queueFinding(mk({ severity: 'critical' }));
+    await flushFindings();
+    expect((await getFinding(storage, NODE, confirming.id))?.confirming).toBe(confirming.confirming);
+  });
   it('a less severe finding does not push out a more severe one, and the count says it was left out', async () => {
     await seed(Array.from({ length: MAX_PER_DAY }, () => mk({ severity: 'critical' })));
     const low = mk({ severity: 'low' });

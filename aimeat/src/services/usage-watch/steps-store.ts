@@ -9,10 +9,13 @@
  *   SEVERAL PROCESSES. A process that writes a step holds the new list at once; every other process
  *   reads the record again within five seconds. A step that ended stays in the record thirty days, as
  *   the record of what was done (E7), then goes. The record keeps at most MAX_STEPS steps: marks make
- *   room first, then proposals, then steps that ended, and never a step that holds.
+ *   room first, then proposals, then steps that ended, and never a step that holds or one whose person
+ *   still waits for a held-back notice. The step being written goes only when none of those can.
  * @structure STEPS_KEY · MAX_STEPS · startStepsSync · stopStepsSync · readSteps · writeSteps · cachedSteps ·
  *   holds · holdingSteps · noticeHeldBack · stopperOf · stopStepOn
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A step written into a record full of ended steps takes the place of the oldest
+ *     (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — A full record drops no step that holds (F-b2fa4dd853); stopStepOn answers which stop
  *     step holds an agent, for its start; noticeHeldBack answers whether a person's notice still waits
  *     (F-b9b4088500; security review portion 49).
@@ -79,20 +82,24 @@ export const holds = (s: WatchStep, now = Date.now()): boolean => s.status === '
 function dropOrder(s: WatchStep): number | null {
   if (s.kind === 'mark') return 0;
   if (!s.activated_at || s.status === 'proposed') return 1;
-  return s.status === 'active' ? null : 2;
+  // An ended step whose person has not been told yet is still needed for the notice (steps.ts sweepSteps).
+  return s.status === 'active' || (s.notify_after && !s.notified_at) ? null : 2;
 }
+/** The order of a step this write adds: after every other step that can go. */
+const NEW_STEP = 3;
 
 /**
  * Keep the record from growing: ended steps go after thirty days, and the list holds 1000. A visitor's
  * requests decide how many findings there are, so what a finding adds by itself makes room first, the
  * oldest first, and a step that is active never goes (F-b2fa4dd853). When nothing else can go, the step
- * written last goes; its writer reads that from the answer and says it.
+ * this write adds (not in `before`) goes; its writer reads that from the answer and says it.
  */
-function pruned(steps: WatchStep[], now: number): WatchStep[] {
+function pruned(steps: WatchStep[], before: readonly WatchStep[], now: number): WatchStep[] {
   const cutoff = now - KEEP_ENDED_DAYS * 86_400_000;
   const kept = steps.filter(s => !(s.ended_at && Date.parse(s.ended_at) < cutoff));
   if (kept.length <= MAX_STEPS) return kept;
-  const free = kept.map(s => ({ s, order: dropOrder(s) })).filter((x): x is { s: WatchStep; order: number } => x.order !== null)
+  const had = new Set(before.map(s => s.id));
+  const free = kept.map(s => ({ s, order: had.has(s.id) ? dropOrder(s) : NEW_STEP })).filter((x): x is { s: WatchStep; order: number } => x.order !== null)
     .sort((a, b) => a.order - b.order || (a.s.ended_at ?? a.s.created_at).localeCompare(b.s.ended_at ?? b.s.created_at));
   const drop = new Set(free.slice(0, kept.length - MAX_STEPS).map(x => x.s.id));
   return kept.filter(s => !drop.has(s.id));
@@ -118,7 +125,7 @@ export async function writeSteps(
     const next = mutate(cur.steps);
     if (next === UNCHANGED) return UNCHANGED;
     changed = true;
-    const kept = pruned(next, Date.now());
+    const kept = pruned(next, cur.steps, Date.now());
     removed = next.length - kept.length;
     return { steps: kept };
   }, { tag: 'usage-watch' });

@@ -89,4 +89,20 @@ describe.each(names)('a created identity row holds every field it was given, %s'
     expect(back.defaultScopes).toEqual(['memory:read']);
     expect([back.dailySpendLimit ?? null, back.scheduleConstraintDefaults ?? null, back.identities ?? null, back.pqPublicKey ?? null, back.credentialsValidAfter ?? null]).toEqual([null, null, null, null, null]);
   });
+
+  it('startAgentStoppedBy clears a stop only for the stopper it names', async () => {
+    const s = storageOf(backend);
+    const owner = `dave${randomUUID().slice(0, 8)}`;
+    made.push(owner);
+    await s.createOwner({ name: owner, publicKey: 'pk', roles: ['owner'], createdAt: AT });
+    const gaii = `claude#${owner}@identity-create`;
+    await s.createAgent({ name: 'claude', owner, gaii, capabilities: [], publicKey: 'pk', trustScore: 50, morselBalance: 0, createdAt: AT, lastSeen: AT });
+    await s.updateAgent(gaii, { stoppedAt: AT, stoppedBy: 'watch' });
+    expect(await s.startAgentStoppedBy(gaii, 'somebody-else')).toBe(false);
+    expect((await s.getAgent(gaii))?.stoppedBy).toBe('watch');
+    expect(await s.startAgentStoppedBy(gaii, 'watch')).toBe(true);
+    const back = (await s.getAgent(gaii))!;
+    expect([back.stoppedAt ?? null, back.stoppedBy ?? null]).toEqual([null, null]);
+    expect(await s.startAgentStoppedBy(gaii, 'watch')).toBe(false);
+  });
 });
