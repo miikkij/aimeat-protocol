@@ -25,16 +25,22 @@
  *   const state = sc.value(record);            // send this
  *   const option = sc.restore(answer.choice);  // real option name back
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Security review portion 42. The learnt values are looked up in one search built
+ *     once, and a field name is scrubbed once (F-58894af79e). A number under a phone, IBAN or
+ *     henkilötunnus field is replaced (F-497d01fdb9). Values below 64 levels are scrubbed, past 500 the
+ *     state is refused, and two field names with one placeholder are told apart (F-c1ed4cfff2).
  *   v1.1.0 — 2026-09-29 — Object keys are scrubbed like values, and the report names the classes the
  *     owner allowed through (incident: a decision reported 0 removed while an address left).
  *   v1.0.0 — 2026-09-19 — TARGET-080 Module A, initial.
  */
 import {
   PII_CLASSES, PLACEHOLDER_GLOBAL, PLACEHOLDER_SPLIT,
-  buildNameMatchers, scrubAddresses, scrubEmails, scrubHetus, scrubIbans, scrubLiterals,
+  buildLiterals, buildNameMatchers, scrubAddresses, scrubEmails, scrubHetus, scrubIbans, scrubLiterals,
   scrubNames, scrubPhones,
   type NameMatchers, type PiiClass, type Replacer,
 } from './scrub-detect.js';
+import type { KnownValues } from './scrub-known.js';
+import { DecideError } from './errors.js';
 
 export { PII_CLASSES, type PiiClass };
 
@@ -93,6 +99,20 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+/** How deep a value may be nested. No record is, and a deeper one cannot be read to its end. */
+const MAX_DEPTH = 500;
+function checkDepth(depth: number): void {
+  if (depth > MAX_DEPTH) {
+    throw new DecideError('INVALID_REQUEST', 400,
+      `The state is nested deeper than ${MAX_DEPTH} levels, so its personal data cannot be found and replaced. Send a flatter record.`);
+  }
+}
+
+/** The classes whose value may be written as a number, of six digits or more: a smaller one is a count. */
+const NUMBER_CLASSES: ReadonlySet<PiiClass> = new Set(['phone', 'hetu', 'iban']);
+const isPersonalNumber = (cls: PiiClass, v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && NUMBER_CLASSES.has(cls) && Math.abs(v) >= 100_000;
+
 /** Stability key: names and e-mails case-insensitive, whitespace collapsed for all. */
 function keyOf(cls: PiiClass, original: string): string {
   const s = original.trim().replace(/\s+/g, ' ');
@@ -108,6 +128,9 @@ export function createScrubber(opts: ScrubOptions = {}): Scrubber {
   const names = new Set<string>();
   const literals = Object.fromEntries(PII_CLASSES.map((c) => [c, new Set<string>()])) as Record<PiiClass, Set<string>>;
   let matchers: NameMatchers | null = null;
+  // Built from `literals` at the first string after learn(), and kept for every string and field name.
+  let literalSearch: Partial<Record<PiiClass, KnownValues | null>> = {};
+  const scrubbedKeys = new Map<string, string>();
 
   const addName = (n: string): void => {
     const t = n.trim();
@@ -135,7 +158,10 @@ export function createScrubber(opts: ScrubOptions = {}): Scrubber {
     const stage = (cls: PiiClass, fn: (seg: string, rep: Replacer) => string): void => {
       if (allow.has(cls)) return;
       const rep: Replacer = (o) => placeholderFor(cls, o);
-      if (literals[cls].size) out = outside(out, (seg) => scrubLiterals(seg, rep, literals[cls]));
+      if (literals[cls].size) {
+        const known = literalSearch[cls] ??= buildLiterals(literals[cls]);
+        out = outside(out, (seg) => scrubLiterals(seg, rep, known));
+      }
       out = outside(out, (seg) => fn(seg, rep));
     };
     stage('email', scrubEmails);
@@ -155,14 +181,14 @@ export function createScrubber(opts: ScrubOptions = {}): Scrubber {
 
   /** First pass: learn names and literal values from field-name hints. */
   const learn = (v: unknown, depth: number): void => {
-    if (depth > 64) return;
+    checkDepth(depth);
     if (Array.isArray(v)) { for (const x of v) learn(x, depth + 1); return; }
     if (!isPlainObject(v)) return;
     for (const [k, x] of Object.entries(v)) {
       const cls = hintClassForKey(k);
-      const strings = typeof x === 'string' ? [x] : Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [];
       if (cls && !allow.has(cls)) {
-        for (const s of strings) {
+        for (const y of Array.isArray(x) ? x : [x]) {
+          const s = typeof y === 'string' ? y : isPersonalNumber(cls, y) ? String(y) : '';
           if (!s.trim()) continue;
           if (cls === 'person') addName(s);
           else literals[cls].add(s.trim());
@@ -177,17 +203,30 @@ export function createScrubber(opts: ScrubOptions = {}): Scrubber {
       if (hint && v.trim()) return placeholderFor(hint, v.trim());
       return run(v);
     }
-    if (depth > 64) return v;
+    // A phone or an account number may be stored as a number. A small one is a count, and stays.
+    if (hint && isPersonalNumber(hint, v)) return placeholderFor(hint, String(v));
+    checkDepth(depth);
     if (Array.isArray(v)) return v.map((x) => walk(x, hint, depth + 1));
     if (!isPlainObject(v)) return v;
     const out: Record<string, unknown> = {};
+    const taken = new Map<string, number>();
     for (const [k, x] of Object.entries(v)) {
       const cls = hintClassForKey(k);
       // A key is text that leaves too: an object keyed by e-mail address or by name sent its keys
-      // out unscrubbed until 2026-09-29. Two keys that scrub to one placeholder keep the original.
-      const sk = run(k);
-      out[sk !== k && sk in out ? k : sk] = walk(x, cls && !allow.has(cls) ? cls : null, depth + 1);
+      // out unscrubbed until 2026-09-29. A second key with the same placeholder (one address in two
+      // spellings) gets a number after it, so both values stay and neither key goes out as written.
+      const sk = keyText(k);
+      let name = sk;
+      for (let n = (taken.get(sk) ?? 1) + 1; Object.hasOwn(out, name); n++) { name = `${sk} (${n})`; taken.set(sk, n); }
+      out[name] = walk(x, cls && !allow.has(cls) ? cls : null, depth + 1);
     }
+    return out;
+  };
+
+  /** A field name scrubbed; the same names repeat in every row of a list, so each is scrubbed once. */
+  const keyText = (k: string): string => {
+    let out = scrubbedKeys.get(k);
+    if (out === undefined) { out = run(k); scrubbedKeys.set(k, out); }
     return out;
   };
 
@@ -195,6 +234,8 @@ export function createScrubber(opts: ScrubOptions = {}): Scrubber {
     text: (s) => run(s),
     value: <T>(v: T): T => {
       learn(v, 0);
+      literalSearch = {};
+      scrubbedKeys.clear();
       return walk(v, null, 0) as T;
     },
     restore: (s) => s.replace(PLACEHOLDER_GLOBAL, (ph) => originals.get(ph) ?? ph),
