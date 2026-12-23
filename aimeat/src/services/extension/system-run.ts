@@ -52,6 +52,8 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-23 -- An extension its owner set to read as its installer does so also when an AI function in the
+ *     owner's name starts it (change prover, portion 39 round 2).
  *   2026-12-23 -- actsFor names an AI function's workflow run in its owner's name: it reads with the words
  *     of the function's list, and narrowing is told by the role, not by another identity (coherence
  *     review, portion 39, C2).
@@ -118,6 +120,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord, ContentLabelTarget } from '../../storage/interface.js';
 import { isGEAI, isOwnerInPerson, ownerGhiiOf } from '../../utils/gaii.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { saverAuthority } from '../workflow/trigger-authority.js';
 import { functionListNote, listedRights } from '../workflow/step-authority.js';
 import type { ActsFor } from './acts-for-keep.js';
@@ -277,18 +280,23 @@ export async function unattendedExtensionReader(
     const asOwner = { gaii: ownerGhii, owner: ownerName, roles: ['owner'], scopes: ['*'] };
     // A run an agent or an ecosystem app of this owner started reads as that principal, with the
     // scopes it holds now, as its direct call reads (coherence review C2).
-    if (actsFor && ownerGhiiOf(actsFor.id) === ownerGhii) {
-        // An AI function in its owner's name: the owner's account, with the words of its list only.
-        if (actsFor.kind === 'owner') return { gaii: ownerGhii, owner: ownerName, ...listedRights(actsFor.scopes) };
+    const list = actsFor?.kind === 'owner' && ownerGhiiOf(actsFor.id) === ownerGhii ? actsFor.scopes : undefined;
+    if (actsFor && actsFor.kind !== 'owner' && ownerGhiiOf(actsFor.id) === ownerGhii) {
         const now = await saverAuthority(storage, { kind: actsFor.kind, id: actsFor.id });
         return { gaii: actsFor.id, owner: ownerName, roles: [actsFor.kind], scopes: now.gone ? [] : now.scopes };
     }
-    if (ext.unattendedReadAuthority !== 'installer') return asOwner;
+    // An AI function in its owner's name: the owner's account, with the words of its list only. It is still a run
+    // with nobody present, so the extension's own setting holds for it as for the owner (below).
+    const inOwnersName = list ? { gaii: ownerGhii, owner: ownerName, ...listedRights(list) } : asOwner;
+    if (ext.unattendedReadAuthority !== 'installer') return inOwnersName;
     const principal = (ext.installedByPrincipal ?? '').trim();
-    if (!principal.includes('#')) return asOwner;
+    if (!principal.includes('#')) return inOwnersName;
     const kind = isGEAI(principal) ? 'ecosystem' as const : 'agent' as const;
     const now = await saverAuthority(storage, { kind, id: principal });
-    return { gaii: principal, owner: ownerName, roles: [kind], scopes: now.gone ? [] : now.scopes };
+    const held = now.gone ? [] : now.scopes;
+    // Both limits hold: what the installer may read, and of that only what the function's list names.
+    const scopes = list ? [...new Set([...held.filter(s => scopeIsCovered(list, s)), ...list.filter(s => scopeIsCovered(held, s))])] : held;
+    return { gaii: principal, owner: ownerName, roles: [kind], scopes };
 }
 
 /**
@@ -351,7 +359,7 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
     const narrowed = isOwnerInPerson(reader) ? undefined : reader;
     const ai = typeof args.ai === 'function' ? args.ai(narrowed) : args.ai;
     // Why the run reads less than the owner: an AI function's list, the agent that started it, or the owner's 'installer' choice.
-    const forFunction = !!narrowed && args.actsFor?.kind === 'owner';
+    const forFunction = narrowed?.gaii === storageOwnerGhii && args.actsFor?.kind === 'owner';
     const narrowedWhy = forFunction ? functionListNote(null, config.baseUrl) : narrowed && args.actsFor && narrowed.gaii === args.actsFor.id
         ? `This extension runs unattended for ${narrowed.gaii}, which started it, and reads what that principal may read. Give it the permission at /profile?tab=${args.actsFor.kind === 'ecosystem' ? 'ecosystem' : 'agents'}.`
         : `This extension runs unattended with the reach of ${narrowed?.gaii ?? ''}, because you set it to read as its installer. Change it on the extension's page at /profile?tab=extensions.`;

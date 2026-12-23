@@ -15,6 +15,8 @@
  *   predecessorJoin · joinTally · joinMet · joinUnreachable
  * @usage if (predecessorJoin(step)) return joinMet(joinTally(step, run.steps));
  * @version-history
+ *   v1.1.1 -- 2026-12-23 -- closeOpenSteps also skips the open branches of a fan-out step whose join already held (change
+ *     prover, portion 39 round 2).
  *   v1.1.0 -- 2026-12-23 -- closeOpenSteps and closeStep: six copies of the skip at a run's end, three of which left a
  *     step that waits for its doer open and all of which left a fan-out step's branches open, are one (security review
  *     portion 39, coherence C1). FAILED_STEP_STATES and LIVE_RUN_STATES have their home here.
@@ -39,6 +41,10 @@ export function closeStep(rs: WorkflowRunStep, now: string, reason?: string): vo
   rs.state = 'skipped'; rs.endedAt = now;
   if (reason) rs.skipReason = reason;
   delete rs.waitingDoer; delete rs.notBefore;
+  closeBranches(rs, now, reason);
+}
+
+function closeBranches(rs: WorkflowRunStep, now: string, reason?: string): void {
   for (const b of rs.branches ?? []) {
     if (!OPEN_BRANCH_STATES.has(b.state)) continue;
     b.state = 'skipped'; b.endedAt = now;
@@ -46,9 +52,16 @@ export function closeStep(rs: WorkflowRunStep, now: string, reason?: string): vo
   }
 }
 
-/** The run ends before its steps do: every step still open is skipped. The caller writes the run's own end. */
+/**
+ * The run ends before its steps do: every step still open is skipped. A fan-out step whose join holds is green
+ * while its other branches go on (`rest: continue`): those branches are skipped too. The caller writes the run's own end.
+ */
 export function closeOpenSteps(run: Pick<WorkflowRun, 'steps'>, now: string): void {
-  for (const rs of Object.values(run.steps ?? {})) if (rs && OPEN_STEP_STATES.has(rs.state)) closeStep(rs, now);
+  for (const rs of Object.values(run.steps ?? {})) {
+    if (!rs) continue;
+    if (OPEN_STEP_STATES.has(rs.state)) closeStep(rs, now);
+    else closeBranches(rs, now);
+  }
 }
 
 /**

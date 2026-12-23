@@ -13,6 +13,7 @@
  * @structure journalRun · runRowOf · mirrorRunRow
  * @usage import { journalRun, mirrorRunRow } from './team-run.js';
  * @version-history
+ *   v1.3.2 -- 2026-12-23 -- A step skipped while it waited for its doer is not told as `doer-ready` (change prover, portion 39 round 2).
  *   v1.3.1 -- 2026-12-09 -- A run row's cost is the run's own spend, its sub-workflows' left to their own rows (L5).
  *   v1.3.0 -- 2026-12-05 -- mirrorRunRow writes through the engine's own path into the run row space (RowCaller.runMirror), so a run held by a named owner who is no manager has its row too.
  *   v1.2.0 -- 2026-12-05 -- runRowOf: a step put to a group carries `group` (its id).
@@ -64,7 +65,8 @@ export function journalRun(prev: WorkflowRunJournalMark | undefined, run: Workfl
       continue;
     }
     if (now.state === was) continue;
-    if (was === 'waiting-doer') line('doer-ready', undefined, now.doer?.owner);
+    // A step skipped while it waited (the run was cancelled or stopped) never got its doer.
+    if (was === 'waiting-doer' && now.state !== 'skipped') line('doer-ready', undefined, now.doer?.owner);
     if (now.state === 'waiting-human') line('asked', undefined, (now.human?.to ?? []).join(', '));
     else if (now.state === 'dispatched') line('step-started');
     else if (now.state === 'green') line(now.human?.answer ? 'answered' : 'produced', now.human?.answer?.pick);

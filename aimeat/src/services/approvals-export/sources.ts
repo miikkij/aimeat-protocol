@@ -29,6 +29,8 @@
  * @structure CollectAsk · Collected · CollectStopped · collectApprovalRows
  * @usage const { rows, stopped } = await collectApprovalRows(deps, { reach: 'own', ownerGhii, span, maxRows });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — An account's own export holds no decision of an earlier, erased holder of its name (change
+ *     prover, portion 39 round 2).
  *   v1.2.0 — 2026-12-23 — The workflow answers come from the run logs (workflow-answers.ts), the reach own holds the
  *     answers of the account and not of whoever answered in its runs, and `answersFrom` (coherence review of portion 39, C6).
  *   v1.1.0 — 2026-12-05 — The whole node's reach can be narrowed to one organism.
@@ -248,14 +250,18 @@ export async function collectApprovalRows(deps: Deps, ask: CollectAsk, signal?: 
     await aiReviewRows(deps, ownerGhii, ask.span, budget, out);
     stop();
     const orgs = (await storage.listMembershipsByGhii(localAccountName(ownerGhii))).filter(m => m.status === 'active').map(m => m.organismId);
-    const answers = { span: ask.span, answererGhii: ownerGhii, between: stop };
+    // These sources name who decided. A name can have had an earlier holder, erased since, whose decisions
+    // stay in shared places: they are not this account's, so the span starts when it was registered.
+    const registered = (await storage.getOwner(localAccountName(ownerGhii)))?.createdAt;
+    const named: Span = registered && (!ask.span.from || registered > ask.span.from) ? { ...ask.span, from: registered } : ask.span;
+    const answers = { span: named, answererGhii: ownerGhii, between: stop };
     await holderAnswerRows(deps, ownerGhii, answers, out);
     await teamAnswerRows(deps, ownerGhii, orgs, answers, out);
     stop();
     await trailRows(deps, ownerGhii, ask.span, budget, out);
     stop();
-    await organismApprovalRows(deps, orgs, ask.span, out, ownerGhii);
-    for (const id of orgs) { stop(); await decisionLogRows(deps, id, ask.span, out, ownerGhii); }
+    await organismApprovalRows(deps, orgs, named, out, ownerGhii);
+    for (const id of orgs) { stop(); await decisionLogRows(deps, id, named, out, ownerGhii); }
     return out;
   }
 

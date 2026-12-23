@@ -119,3 +119,43 @@ describe('C1: a run that ends leaves no step open', () => {
     expect(run.steps.next!.state).toBe('pending');
   });
 });
+
+describe('what a cancel leaves (change prover, round 2)', () => {
+  const ALICE = `alice@${NODE}`;
+  const scope = { kind: 'workspace', organism: 'org-1', ws: 'ws1', id: 'digest', version: 1, publishedBy: ALICE };
+
+  it('DENIAL: a cancelled workspace run does not tell its members that the waiting step has its doer and starts', async () => {
+    const w = workflowUnit({ config: { nodeId: NODE } });
+    await w.seed({
+      steps: [agentStep('waits')], def: { scope } as never,
+      states: { waits: { state: 'waiting-doer', waitingDoer: { reason: 'not-allowed', owner: 'bob' } } as never },
+      run: { events: [{ at: 't', what: 'run-started' }, { at: 't', what: 'waiting-doer', step: 'waits', who: 'bob', note: 'not-allowed' }],
+        journaled: { status: 'waiting-step', steps: { waits: { state: 'waiting-doer', waitingDoer: { reason: 'not-allowed' } } } } } as never,
+    });
+    expect(await w.engine.cancelRun(ALICE, 'wf', 'r1')).toBe(true);
+    const row = runRowOf(await w.read()) as { events: Array<{ what: string; step?: string }> };
+    expect(row.events.map(e => e.what)).toEqual(['run-started', 'waiting-doer', 'skipped', 'run-ended']);
+  });
+
+  it('DENIAL: a cancelled run shows no open branch of a step whose join already held (rest: continue)', async () => {
+    const w = workflowUnit({ config: { nodeId: NODE } });
+    await w.seed({
+      steps: [aiStep('fan', { for_each: { from_var: 'list', as: 'item', max: 9, join: { mode: 'any', rest: 'continue' } }, action: { kind: 'ai', prompt: 'x {item}', result_to_key: 'out.{item}' } } as never), agentStep('later', { after: ['fan'] })],
+      states: { fan: { state: 'green', endedAt: 't', branches: [{ index: 0, value: 'a', state: 'green', endedAt: 't' }, { index: 1, value: 'b', state: 'dispatched', startedAt: 't' }] } as never, later: { state: 'dispatched' } },
+    });
+    expect(await w.engine.cancelRun(ALICE, 'wf', 'r1')).toBe(true);
+    expect((await w.read()).steps.fan!.branches!.map(b => b.state)).toEqual(['green', 'skipped']);
+  });
+
+  it('DENIAL: a branch answer that arrives after the cancel writes nothing, and the branch is not open', async () => {
+    const w = workflowUnit({ config: { nodeId: NODE } });
+    await w.seed({
+      steps: [aiStep('fan', { for_each: { from_var: 'list', as: 'item', max: 9, join: { mode: 'any', rest: 'continue' } }, action: { kind: 'ai', prompt: 'x {item}', result_to_key: 'out.{item}' } } as never), agentStep('later', { after: ['fan'] })],
+      states: { fan: { state: 'green', endedAt: 't', branches: [{ index: 0, value: 'a', state: 'green', endedAt: 't' }, { index: 1, value: 'b', state: 'dispatched', startedAt: 't' }] } as never, later: { state: 'dispatched' } },
+    });
+    await w.engine.cancelRun(ALICE, 'wf', 'r1');
+    await w.engine.onPushTerminal(ALICE, 'wf', 'r1', 'fan', true, 0.01, 0, async () => { await w.put('out.b', 'late'); }, undefined, 1);
+    const r = await w.read();
+    expect([r.status, r.steps.fan!.branches!.map(b => b.state), (await w.storage.getMemory(ALICE, 'out.b'))?.value]).toEqual(['cancelled', ['green', 'skipped'], undefined]);
+  });
+});
