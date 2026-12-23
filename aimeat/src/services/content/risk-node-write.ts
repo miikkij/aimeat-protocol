@@ -15,11 +15,14 @@
  *   then checked by the rule of its home, as any other new words.
  *
  *   Only a workspace's items: a person's own record holds no hold of another person's (risk-held.ts).
- *   An item whose check still waits is queued again with its changed value: the check of the value before
- *   made an entry for words that are not stored any more, and the item had to be released twice.
+ *   An item whose check still waits is queued again, and its words are read from the store when its turn
+ *   comes: the check of the value before made an entry for words that are not stored any more, and the item
+ *   had to be released twice.
  * @structure NodeWrite · keepDecisionOverNodeWrite
  * @usage await keepDecisionOverNodeWrite(deps, [{ subject, before: body, after: next, own: ['status'] }]);
  * @version-history
+ *   v1.0.2 — 2026-12-24 — An item whose check still waits is queued without a text, so a person's newer words
+ *     are the ones checked (security review portion 41).
  *   v1.0.1 — 2026-12-23 — An item whose check still waits is checked as it is now (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
@@ -61,7 +64,8 @@ export async function keepDecisionOverNodeWrite(deps: Deps, writes: readonly Nod
     const home = homeOf(w.subject);
     if (home.kind !== 'workspace' || (w.own && wordsBut(w.before, w.own) !== wordsBut(w.after, w.own))) continue;
     const waits = contentRiskWaiting(w.subject);
-    if (waits) contentRiskAfterWrite(deps, w.subject, { ...waits, text: riskTextOf(w.subject.kind === 'memory' ? shownMemoryValue(w.subject.key, w.after) : w.after) });
+    // No text: a person can have written newer words since the node's change, and those are the ones to check.
+    if (waits) contentRiskAfterWrite(deps, w.subject, waits);
     const record = workspaceRiskKey(home.org, home.ws);
     byRecord.set(record, [...(byRecord.get(record) ?? []), w]);
   }

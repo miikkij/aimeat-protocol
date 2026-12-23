@@ -27,8 +27,10 @@
  *   hold. When the write of the words fails, the published record gets its earlier entry back (`write`). The
  *   draft's own entry goes into the bin with the draft afterwards (risk-holder.ts binGoneRiskEntries).
  * @structure DraftPublish · PublishedCheck · PublishedRisk · publishRiskEntries · checkPublished
- * @usage const risk = await publishRiskEntries(deps, [publish]); await risk.write(() => store()); checkPublished(deps, subject, risk.checks.get(subject.key), writer);
+ * @usage const risk = await publishRiskEntries(deps, [publish]); await risk.write(() => store()); await checkPublished(deps, subject, risk.checks.get(subject.key), writer);
  * @version-history
+ *   v1.0.2 — 2026-12-24 — checkPublished asks after the write whether the decision still stands beside the
+ *     words: another publish of the same draft that failed had taken it back (security review portion 41).
  *   v1.0.1 — 2026-12-23 — A release of earlier words of the draft does not decide on its new ones; a publish
  *     whose write fails puts the entry of the published words back (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
@@ -39,11 +41,11 @@ import { logger } from '../../utils/logger.js';
 import { canonicalJson } from '../../utils/memory-content.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { emitRiskChange } from './risk-core.js';
-import { entryAfterNodeWrite, hashText, hasPhraseOf, madeFrom, openMarks, releaseCovers } from './risk-entry.js';
+import { entryAfterNodeWrite, hashText, hasPhraseOf, itemValueOf, madeFrom, openMarks, releaseCovers } from './risk-entry.js';
 import { changeEntries, memoryIdOf } from './risk-holder.js';
 import { contentRiskAfterWrite, contentRiskWaiting, type ArrivedAt } from './risk-intake.js';
 import { detectRiskRules } from './risk-rules.js';
-import { homeOf, type RiskSubject } from './risk-store.js';
+import { getRiskMarks, homeOf, type RiskSubject } from './risk-store.js';
 import { riskTextOf } from './risk-text.js';
 import type { RiskAccepted, RiskMarks } from './risk-types.js';
 
@@ -196,11 +198,26 @@ async function putBack(deps: Deps, replaced: ReadonlyMap<string, Replaced>): Pro
   });
 }
 
-/** A published record was stored: mark its words, unless its entry decides on them already. Returns at once. */
-export function checkPublished(deps: Deps, subject: Extract<RiskSubject, { kind: 'memory' }>, check: PublishedCheck | undefined, writer: string): void {
-  if (check === 'decided') {
-    void emitRiskChange(deps, homeOf(subject)).catch((e: unknown) => logger.warn('contentrisk: the live change was not sent', { error: String((e as Error)?.message ?? e) }));
-    return;
+type Published = Extract<RiskSubject, { kind: 'memory' }>;
+
+/** Whether the entry beside a published record is about the words that stand there now. */
+async function decisionStands(deps: Deps, subject: Published): Promise<boolean> {
+  const [entry, value] = [await getRiskMarks(deps, subject), await itemValueOf(deps.storage, subject)];
+  return value === undefined || (!!entry && (madeFrom(entry, value) || entry.hold?.forHash === hashText(riskTextOf(value))));
+}
+
+/**
+ * A published record was stored: mark its words, unless its entry decides on them already. The marking is
+ * not awaited. An entry that is not there any more (another publish of the same draft failed at the same
+ * time and took it back) decides nothing: the words are checked as words from outside. Never throws.
+ */
+export async function checkPublished(deps: Deps, subject: Published, check: PublishedCheck | undefined, writer: string): Promise<void> {
+  if (check !== 'decided') { contentRiskAfterWrite(deps, subject, check ?? { point: 'shared-write', writer }); return; }
+  try {
+    // A later write that waits is checked at its own point.
+    if (!contentRiskWaiting(subject) && !await decisionStands(deps, subject)) { contentRiskAfterWrite(deps, subject, { point: 'intake' }); return; }
+    await emitRiskChange(deps, homeOf(subject));
+  } catch (e) {
+    logger.warn('contentrisk: a published record\'s decision was not confirmed, or its live change was not sent', { error: String((e as Error)?.message ?? e) });
   }
-  contentRiskAfterWrite(deps, subject, check ?? { point: 'shared-write', writer });
 }

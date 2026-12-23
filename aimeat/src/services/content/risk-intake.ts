@@ -38,6 +38,8 @@
  *   holdContentRiskForErasure · flushContentRisk · contentRiskSettled · pendingContentRisk
  * @usage contentRiskAfterWrite(deps, { kind: 'comment', org, ws, key }, { point: 'shared-write', writer, text });
  * @version-history
+ *   2026-12-24 — An approver's words get no entry in a workspace that switched the marks for shared writes
+ *     off (security review portion 41).
  *   2026-12-23 — An approver's words over a released item, or in a document another member holds, get an entry
  *     that names the approver: they were held in a space with no versions (security review portion 41).
  *   2026-12-23 — New words that an approver writes over a held item get an entry of their own: the hold was
@@ -117,7 +119,8 @@ async function expiryOf(deps: Deps, subject: RiskSubject): Promise<string | unde
  * stays when they have one. It is no release: the earlier words are held again when somebody writes them back.
  */
 async function writtenByApprover(deps: Deps, subject: RiskSubject, writer: string, entry: RiskMarks | null, now: { text: string; hash: string }): Promise<void> {
-  const { kinds } = await resolveForHome(deps, homeOf(subject));
+  const { kinds, on_shared_write: rule } = await resolveForHome(deps, homeOf(subject));
+  if (!entry && rule === 'off') return;
   const { marks, truncatedAt, more } = detectRiskRules(now.text, kinds);
   if (!entry && !marks.length && !more) return;
   const { accepted, hold, writtenBy, expiresAt } = entry ?? {};
