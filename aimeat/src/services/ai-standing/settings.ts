@@ -34,6 +34,8 @@
  *   const r = await setStandingWords({ storage, config }, 'alice@node', ['publish:public'], 'alice@node');
  *   const scopes = await withStandingWords(storage, config, gaii, held);   // at a door that approves an agent
  * @version-history
+ *   2026-12-23 — withStandingWords() passes over a word that has reached the agent before: a re-approval gave
+ *     back one the owner took off, and kept one from coming back with its class (portion 38, round 2).
  *   2026-12-23 — changeAgentScopesByHand(): a word taken off an agent's own page did not stay off when the
  *     node switched its class on, and one added there went off with the class (portion 38, round 1).
  *   2026-12-23 — The sync reads the setting again until nothing is left to do, names the agents it could
@@ -322,6 +324,10 @@ async function syncRound(deps: Deps, ownerGhii: string, after: 'setting' | 'node
  * and are the ones the setting names in that same write: one the owner takes out meanwhile is not
  * given. A word the node does not let stand now is remembered as paused. A record that cannot be read
  * or written leaves `held` as it is.
+ *
+ * An agent that is approved AGAIN keeps what it had: a word that reached it before stays when the agent
+ * held it until now, also when the new request left it out, and stays off when it was off. One that was
+ * off and is in the approved list is the owner's own answer for this agent (`had`).
  */
 export async function withStandingWords(
   storage: Storage, config: AimeatConfig, gaii: string, held: readonly string[], within?: readonly string[],
@@ -329,17 +335,25 @@ export async function withStandingWords(
   const ownerGhii = ownerGhiiOf(gaii);
   try {
     if (Object.keys((await readStanding(storage, ownerGhii)).words).length === 0) return [...held];
+    const before = (await storage.getAgent(gaii))?.defaultScopes ?? null; // null: a new agent
     let added: string[] = [];
+    let kept: string[] = [];
     await updateStanding(storage, ownerGhii, (cur) => {
+      const [given, had] = [cur.given, cur.had].map(m => (before && m[gaii]) || []);
+      const reached = (w: string): boolean => given.includes(w) || had.includes(w);
+      const heldBefore = (w: string): boolean => !!before && scopeIsCovered(before, w);
+      const approved = (w: string): boolean => scopeIsCovered(held, w);
       const named = Object.keys(cur.words).sort().filter(w => !within || scopeIsCovered(within, w));
       const stand = named.filter(w => mayStand(config, w));
-      added = stand.filter(w => !scopeIsCovered(held, w));
-      const alreadyHeld = stand.filter(w => scopeIsCovered(held, w));
-      const pause = named.filter(w => !stand.includes(w) && !scopeIsCovered(held, w));
+      added = stand.filter(w => !reached(w) && !approved(w));
+      kept = stand.filter(w => reached(w) && !approved(w) && heldBefore(w));
+      const drop = stand.filter(w => given.includes(w) && approved(w) && !heldBefore(w));
+      const alreadyHeld = [...stand.filter(w => !reached(w) && approved(w)), ...drop];
+      const pause = named.filter(w => !stand.includes(w) && !reached(w) && !approved(w));
       if (added.length + alreadyHeld.length + pause.length === 0) return UNCHANGED;
-      return withDone(cur, { [gaii]: { add: [], drop: [], forget: [], pause, added, alreadyHeld } });
+      return withDone(cur, { [gaii]: { add: [], drop, forget: [], pause, added, alreadyHeld } });
     });
-    return [...held, ...added];
+    return [...held, ...added, ...kept];
   } catch (err) {
     logger.warn(`[ai-standing] ${gaii}: the Allow always scopes were not given at approval: ${(err as Error).message}`);
     return [...held];
