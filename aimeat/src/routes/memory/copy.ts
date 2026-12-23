@@ -8,6 +8,8 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-23 — The copy carries what its source says about AI (services/ai/provenance-copy.ts; security
+ *     review portion 38, coherence C3).
  *   2026-12-22 — A copy never writes an AI job's record (utils/reserved-keys.ts isAiJobRecordKey;
  *     security review portion 33, F-c71e16ab30).
  *   2026-12-22 — Near the quota the write and its question are one step (services/quota/room.ts).
@@ -57,7 +59,10 @@
  */
 
 import type { Router } from 'express';
-import type { MemoryRecord } from '../../storage/interface.js';
+import type { AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
+import { canonicalJson, memoryContentBytes } from '../../utils/memory-content.js';
+import { storeHeldProvenance } from '../../services/ai/provenance.js';
+import { provenanceForCopy } from '../../services/ai/provenance-copy.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js';
@@ -269,13 +274,25 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
 
+    // The copy says about AI what its source says (services/ai/provenance-copy.ts), as it keeps the
+    // source's label: without this an AI-made record lost its statement the moment somebody copied it.
+    const held: AiProvenanceRecordRow[] = [];
+    const aiProvenanceId = await provenanceForCopy(storage, config, {
+      sourceId: stored.aiProvenanceId, principal: callerGaii, content: memoryContentBytes(value),
+      unchanged: canonicalJson(value) === canonicalJson(stored.value),
+      pipeline: 'rest.memory_copy', visibility: level.visibility, held,
+    });
+
     // New content for a record of the caller's that is public already, by a caller the publish gate
     // asks the owner about: held in its grouped request, the public record stays as it is
     // (services/publish-requests/public-update.ts).
     if (existing?.visibility === 'public' && level.visibility === 'public' && memoryContentChanges(existing, value, sourceRecord.tags || [])) {
       const asker = publicUpdateAsker({ storage, config }, who, req.auth!.app);
       if (asker) {
-        const out = await holdMemoryUpdate({ storage, config }, asker, existing, { value, tags: sourceRecord.tags || [], ttlHours: null });
+        await storeHeldProvenance(storage, held);
+        const out = await holdMemoryUpdate({ storage, config }, asker, existing, {
+          value, tags: sourceRecord.tags || [], ttlHours: null, ...(aiProvenanceId ? { aiProvenanceId } : {}),
+        });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.status(202).json(success(config.nodeId, {
           publish_request: out.publishRequest, key, copied_from: source_gaii, version: existing.version, visibility: existing.visibility,
@@ -297,8 +314,10 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       version: newVersion,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
+      ...(aiProvenanceId ? { aiProvenanceId } : {}),
     }));
     if (!landed.ok) { res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', landed.reason)); return; }
+    await storeHeldProvenance(storage, held);
 
     recordMemoryTouch({ ownerGaii: callerGaii, key, writerPrincipal: callerGaii, kind: 'write' });
     // Write-time classification of the copy (TARGET-082 V3): scheduled, never awaited.

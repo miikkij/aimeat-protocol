@@ -44,6 +44,8 @@
  *   setProvenanceHeaders(res, prov);
  *   res.json(success(config.nodeId, data, hints, envelopeMeta(prov)));
  * @version-history
+ *   v1.12.0 — 2026-12-23 — ServeOptions.fullFor: a record of the reader's own account is served whole and
+ *     every other one is cut, for a read whose items may be somebody else's (security review portion 38, C6).
  *   v1.11.3 — 2026-12-20 — The expand toggle carries the name and its <label> none: a label may not
  *     have aria-label (aria-prohibited-attr), and the unnamed checkbox was what the keyboard reached.
  *   v1.11.2 — 2026-11-05 — Moved unchanged from src/services/ai-provenance-marks.ts to src/services/ai/provenance-marks.ts (codebase analysis 2026-11-03, item D-h).
@@ -134,6 +136,11 @@ export interface ServedProvenance {
  */
 export interface ServeOptions {
   full?: boolean;
+  /**
+   * The account (GHII) of the reader: a record of that account is served whole, as `full` serves it,
+   * and every other record is cut. For a read whose items may belong to somebody else.
+   */
+  fullFor?: string;
   surface?: ServedSurface;
   /**
    * Records the route KNOWS anyone can read through something the SQL predicate cannot see: an open
@@ -217,7 +224,8 @@ export function servedProvenanceOf(
     : row.record;
   return {
     id: row.id,
-    record: opts?.full ? decided : projectForDetail(decided, config.aiProvenanceDetail),
+    record: opts?.full || (opts?.fullFor !== undefined && row.ownerGhii === opts.fullFor)
+      ? decided : projectForDetail(decided, config.aiProvenanceDetail),
     recordUrl: recordUrlFor(config, row.id),
   };
 }

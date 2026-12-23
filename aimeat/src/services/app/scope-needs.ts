@@ -25,12 +25,14 @@
  *   nothing (services/protected-resource.ts appScopesOf). Every rule names a word an app grant can
  *   hold (routes/app-grant-vocabulary.ts): a gate that also takes a word no app is granted names the
  *   app's word, as checkout completion names contract:spend with commerce:buy as its alternative.
- * @structure ScopeNeed · PUBLISH_RULES · SCOPE_NEED_WORDS · AI_JOB_ON_DONE_RULE · AI_USE_DATA_RULE · DATAPACKAGE_READ_RULE · scanScopeNeeds(sources, opts) · cortexLibRefs(html) · undeclaredScopeNeeds(html, libs, opts) ·
+ * @structure ScopeNeed · PUBLISH_RULES · SCOPE_NEED_WORDS · AI_JOB_ON_DONE_RULE · AI_USE_DATA_RULE · PROVENANCE_DECLARE_RULE · DATAPACKAGE_READ_RULE · scanScopeNeeds(sources, opts) · cortexLibRefs(html) · undeclaredScopeNeeds(html, libs, opts) ·
  *   undeclaredScopeFindings(html, loadLib)
  * @usage
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-23 — A write that states how its content was made (provenanceNeeds, rule 'provenance-declare')
+ *     needs provenance:write (services/ai/provenance-rights.ts; security review portion 38, F-716234f5ea).
  *   2026-12-23 — aiDataNeeds: the keep step also reads an option set on an object after it was made
  *     (`opts.storage_key = key`; change prover, security review portion 33).
  *   2026-12-22 — An AI call that names stored content (aiDataNeeds, rule 'ai-use-data') needs the
@@ -196,7 +198,7 @@ function excerpt(text: string, at: number, length: number): string {
 
 /** Every word a finding can name (the rules' and the schedule calls'), for the test that each is grantable. */
 export const SCOPE_NEED_WORDS: readonly string[] = [...new Set([...RULES.map(r => r.word), ...PUBLISH_RULES.map(r => r.word), 'task:write', 'workflow:write', 'memory:write',
-  'exchange:read', 'exchange:write', 'exchange:grant'])].sort();
+  'exchange:read', 'exchange:write', 'exchange:grant', 'provenance:write'])].sort();
 
 /**
  * A `/v1/exchange/...` call: its word follows its HTTP method and its path (routes/exchange*.ts).
@@ -321,6 +323,24 @@ function aiDataNeeds(text: string, source: string, publish: boolean): ScopeNeed[
 }
 
 /**
+ * A write that states how its content was made: an `ai_provenance` block in a request body. A block
+ * states what a model or a person did, which asks provenance:write of an app (services/ai/provenance-rights.ts,
+ * 2026-12-23); the id of a record the node made (`ai_provenance_id`) asks nothing.
+ *
+ * A property an object literal names counts for both callers. A read (`rec.ai_provenance`) counts for
+ * neither. The keep step (services/app/provenance-keep-migration.ts) also reads the shorthand
+ * (`{ value, ai_provenance }`) and a property set on an object (`body.ai_provenance = {...}`), because
+ * the body is often built apart from the call; the app could state all of it before, so that widens nothing.
+ */
+export const PROVENANCE_DECLARE_RULE = 'provenance-declare';
+const DECLARES = /(?<![.\w$])['"\x60]?ai_provenance['"\x60]?\s*:/;
+const DECLARES_WIDE = /(?<![.\w$])['"\x60]?ai_provenance['"\x60]?\s*:|[{,]\s*ai_provenance\s*[,}]|\bai_provenance['"\x60]?\]?\s*=(?![=>])/;
+function provenanceNeeds(text: string, source: string, publish: boolean): ScopeNeed[] {
+  const m = (publish ? DECLARES : DECLARES_WIDE).exec(text);
+  return m ? [{ word: 'provenance:write', rule: PROVENANCE_DECLARE_RULE, evidence: excerpt(text, m.index, m[0].length), source }] : [];
+}
+
+/**
  * Every need the texts show. One entry per word and source; the first evidence is kept. `publish`
  * also reads PUBLISH_RULES, the calls the publish answer names and no keep-working step gives.
  */
@@ -341,6 +361,7 @@ export function scanScopeNeeds(sources: ReadonlyArray<{ source: string; text: st
     found.push(...exchangeNeeds(text, source));
     found.push(...onDoneNeeds(text, source));
     found.push(...aiDataNeeds(text, source, !!opts.publish));
+    found.push(...provenanceNeeds(text, source, !!opts.publish));
     for (const need of found) {
       // The rule is part of the key, so an on_done need is kept beside another call that needs the same word.
       const key = `${need.word}|${need.rule ?? ''}|${need.source}`;

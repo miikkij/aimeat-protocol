@@ -15,6 +15,7 @@
  * @usage
  *   const { manifest } = await setKnowledgeSharing({ storage, config }, found, packageId, { audience: 'public' });
  * @version-history
+ *   2026-12-23 — The manifest's own record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.2.0 — 2026-12-14 — `bound` (KnowledgeWriteBinding): an approved publish request writes the
  *     manifest on the version it read and an entry's record on the version it checked; a write that
  *     landed since answers VERSION_CONFLICT and the entry's record is not made public. The entry's
@@ -85,7 +86,7 @@ async function writeManifest(
     visibility: manifestRecordVisibility(manifest),
     tags: row.record.tags || ['knowledge-package'],
     ttlHours: row.record.ttlHours ?? null,
-    ...(row.record.aiProvenanceId ? { declaredProvenanceId: row.record.aiProvenanceId } : {}),
+    ...(row.record.aiProvenanceId ? { declaredProvenanceId: row.record.aiProvenanceId, declaredProvenanceIdFromNode: true } : {}),
     // On the version the row was read at: a write that landed since refuses this one (VERSION_CONFLICT).
     ...(onVersion ? { expectedVersion: row.record.version } : {}),
     pipeline: 'knowledge.sharing',

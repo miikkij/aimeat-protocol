@@ -41,6 +41,7 @@
  *         declared: toDeclaredProvenance(ai_provenance), declaredId: ai_provenance_id, ... });
  *     });
  * @version-history
+ *   v1.6.3 — 2026-12-23 — A blank model, provider or note reads as left out (security review portion 38).
  *   v1.6.2 — 2026-11-05 — Moved unchanged from src/services/ai-provenance-input.ts to src/services/ai/provenance-input.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.6.1 — 2026-11-04 — Moved unchanged from src/mcp/ to src/services/: 24 routes and the
  *     connector's dispatch read it, and none of them may import from src/mcp/ (codebase analysis
@@ -138,8 +139,9 @@ export function toDeclaredProvenance(
     level: input.level,
     method: input.method,
     humanInvolvement: input.human_involvement,
-    model: input.model,
-    provider: input.provider,
+    // A blank field was left out, and never replaces what the node says for itself.
+    model: input.model || undefined,
+    provider: input.provider || undefined,
     ...(input.media_kind ? { mediaKind: input.media_kind } : {}),
     ...(input.media_type ? { mediaType: input.media_type } : {}),
     ...(input.resembles_real ? { resemblesReal: input.resembles_real } : {}),
@@ -150,6 +152,6 @@ export function toDeclaredProvenance(
       ...(s.retrieved_at ? { retrievedAt: s.retrieved_at } : {}),
       ...(s.role ? { role: s.role } : {}),
     })),
-    notes: input.notes,
+    notes: input.notes || undefined,
   };
 }

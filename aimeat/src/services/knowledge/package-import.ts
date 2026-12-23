@@ -30,6 +30,8 @@
  *   const out = await importKnowledgePackage({ storage, config }, callerOf(req, nodeId, storage), req.auth?.app, req.body);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message, undefined, out.details));
  * @version-history
+ *   2026-12-23 — A package's `synthesis` is a statement the content itself carries (DeclaredProvenance.statedInContent),
+ *     recorded for an app without provenance:write too (security review portion 38).
  *   2026-12-13 — overrides.organism_share grants through ensureConsentGranted (services/consent/write.ts):
  *     the share leaves its grant row in the person's trail and its event in their feed, which it did not
  *     (coherence review C1).
@@ -54,6 +56,7 @@ import { emitChange } from '../event-bus.js';
 import { recordPublicActivity } from '../public-activity.js';
 import { provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai/provenance.js';
 import { parseDeclaredProvenanceInput } from '../ai/provenance-input.js';
+import { RECORD_SHORT_TEXT } from '../../tool-catalog/ai-provenance-schema.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeKnowledgeSharing } from '../toll-morsels-names.js';
 import { knowledgePublishAsk, fileKnowledgeAsk } from './publish-ask.js';
@@ -292,10 +295,16 @@ export async function importKnowledgePackage(
   if (explicitRefusal) return { ok: false, status: 403, code: explicitRefusal.code, message: explicitRefusal.message };
   let declared: DeclaredProvenance | undefined = declaration.declared;
   if (!declared && manifest.synthesis && manifest.synthesis.level !== 'original') {
+    // The package schema bounds neither a blank text nor the model's length, and the record's own does:
+    // a value it refuses would fail the import after the package was checked.
+    const model = manifest.synthesis.model?.trim().slice(0, RECORD_SHORT_TEXT);
+    const notes = manifest.synthesis.description?.trim();
     const fromSynthesis: DeclaredProvenance = {
       level: manifest.synthesis.level,
-      ...(manifest.synthesis.model ? { model: manifest.synthesis.model } : {}),
-      ...(manifest.synthesis.description ? { notes: manifest.synthesis.description } : {}),
+      ...(model ? { model } : {}),
+      ...(notes ? { notes } : {}),
+      // The package's own words, so an app without provenance:write keeps the AI label on it.
+      statedInContent: true,
     };
     const mayNot = await provenanceDeclarationRefusal(storage, { principal, declared: fromSynthesis, enabled: config.aiProvenance, scopes });
     if (!mayNot) declared = fromSynthesis;

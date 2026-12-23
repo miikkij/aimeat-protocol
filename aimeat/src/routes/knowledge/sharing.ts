@@ -6,6 +6,8 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — The clone's manifest and entries carry what their sources say about AI
+ *     (services/ai/provenance-copy.ts; security review portion 38, coherence C3).
  *   2026-12-14 — PATCH /v1/knowledge/:id/sharing and PATCH /v1/knowledge/:id/entries/:entryKey/visibility
  *     hold the manifest and the entry record to their labels' audience caps (409 LABEL_CAPS_AUDIENCE,
  *     publish-requests/cap-recheck.ts knowledgeCapRefusal), as PUT /v1/memory holds the same records;
@@ -91,6 +93,8 @@ import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { loadServedProvenanceMany, provenanceItemBlock } from '../../services/ai/provenance-marks.js';
+import { provenanceForCopy } from '../../services/ai/provenance-copy.js';
+import { memoryContentBytes } from '../../utils/memory-content.js';
 import { localAccountName, isForeignPrincipal } from '../../utils/gaii.js';
 import { readStoredRecord } from '../../services/memory/record-read.js';
 import { KNOWLEDGE_CONTENT_TYPES } from '../../schemas/knowledge-package.js';
@@ -424,14 +428,32 @@ export function registerSharingRoutes(
       },
     } as KnowledgeManifest;
 
+    // What each copy says about AI is what its source says (services/ai/provenance-copy.ts): the reader of
+    // the clone sees the label the reader of the source saw, and the cloner is not named as the writer.
+    const copied = async (source: MemoryRecord, value: unknown, unchanged: boolean, visibility: MemoryRecord['visibility']) => ({
+      provenanceOfCopy: {
+        id: await provenanceForCopy(storage, config, {
+          sourceId: source.aiProvenanceId, principal: requesterGaii, content: memoryContentBytes(value), unchanged,
+          pipeline: 'rest.knowledge_clone', visibility,
+        }),
+      },
+    });
+    const entryRecords = [];
+    for (const c of copies) {
+      entryRecords.push({
+        key: c.key, value: c.record.value, visibility: c.visibility, tags: [...c.record.tags, 'cloned'],
+        ...await copied(c.record, c.record.value, true, c.visibility),
+      });
+    }
+
     // The manifest and the copies through the shared memory writer, after one measure of the memory
     // ceilings over all of them (services/knowledge/package-write.ts): the clone wrote with
     // storage.setMemory, past the ceilings, the byte budget and the publish gate.
     const written = await writePackageRecords({ storage, config }, {
       ...who.principalView, targetGaii: requesterGaii, federated: isForeignPrincipal(req.auth), ...(req.auth?.app ? { app: req.auth.app } : {}),
     }, [
-      { key: `packages/${newPackageId}/manifest`, value: clonedManifest, visibility: 'owner', tags: ['knowledge-package', clonedManifest.content_type, ...clonedManifest.tags, 'cloned'] },
-      ...copies.map(c => ({ key: c.key, value: c.record.value, visibility: c.visibility, tags: [...c.record.tags, 'cloned'] })),
+      { key: `packages/${newPackageId}/manifest`, value: clonedManifest, visibility: 'owner', tags: ['knowledge-package', clonedManifest.content_type, ...clonedManifest.tags, 'cloned'], ...await copied(found!, clonedManifest, false, 'owner') },
+      ...entryRecords,
     ], 'rest.knowledge_clone');
     if (!written.ok) {
       res.status(written.status).json(error(config.nodeId, written.code, written.message, undefined, written.details));

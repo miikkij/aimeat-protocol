@@ -44,6 +44,10 @@
  *   import { mintProvenance, contentHashOf } from './provenance.js';
  *   const row = await mintProvenance(storage, { stampedBy: 'node', ... , content });
  * @version-history
+ *   v1.8.0 — 2026-12-23 — Who may declare and what may be attached moved to provenance-rights.ts, where an
+ *     app grant is asked for provenance:write and an attach without the word takes a record about the
+ *     same bytes or of the caller's own AI call (security review portion 38, F-716234f5ea, F-fd7518e417).
+ *     projectForDetail leaves the reason of a lifted generation rule out (F-7b683f3b0e).
  *   v1.7.2 — 2026-12-13 — ProvenanceScopeError hands an agent the address where its person allows
  *     provenance:write with one press, in its message and as `allowUrl`
  *     (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
@@ -109,11 +113,11 @@ import { disclosureFor, type SurfaceContext, type DisclosureLabelPolicy } from '
 import { disclosureWording } from './disclosure-served.js';
 import { isGEAI, parseGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { parseReceiverPrincipal } from '../receivers/contract.js';
-import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { noteScopeUse } from '../scope/use.js';
 import { createT, LOCALES } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
-import { serviceAsk } from '../permission-ask.js';
+import { attachableProvenance, mayDeclareProvenance, ProvenanceScopeError } from './provenance-rights.js';
+
+export { ProvenanceScopeError, PROVENANCE_WRITE_SCOPE } from './provenance-rights.js';
 
 /** The medium of the bytes a record describes. Every member optional; see AI_MEDIA_KINDS. */
 export interface MediaStatement {
@@ -474,6 +478,9 @@ export interface DeclaredProvenance extends MediaStatement {
   notes?: string;
   /** The generation rules (services/ai/gen-rules.ts) the declarer followed when it made an image or a video. */
   rulesFollowed?: string[];
+  /** The statement is written in the content itself (a knowledge package's `synthesis`), and the node
+   *  repeats it. Set by the node's own code only; toDeclaredProvenance never maps it from a request. */
+  statedInContent?: boolean;
 }
 
 /**
@@ -494,7 +501,8 @@ export function declarationLacksModel(declared: DeclaredProvenance | undefined):
  *   1. `declaredId` — the caller is attaching a record that already exists. This is the publish path:
  *      `/v1/ai/complete` hands back a private record and attaching it here is what makes it
  *      resolvable. Resolved against the caller's OWN account, so nobody publishes someone else's
- *      statement.
+ *      statement, and without provenance:write only a record about these bytes or of the caller's
+ *      own AI call (provenance-rights.ts attachableProvenance).
  *   2. `declared` — the caller is stating how the content was made. Minted `stampedBy: 'principal'`,
  *      because the generation happened in the caller's runtime and this node watched none of it; the
  *      minter then forces `observed: false` for any principal stamp, so the distinction between what
@@ -506,62 +514,6 @@ export function declarationLacksModel(declared: DeclaredProvenance | undefined):
  * holds the token, and it overwrites anything a declaration tried to say about who generated the
  * content. This is the one place an agent could otherwise attribute its writing to someone else.
  */
-/**
- * Thrown when a caller declares provenance without holding `provenance:write`. For an agent the
- * message carries the address where its person allows the word with one press and the sentence to
- * hand them (services/permission-ask.ts serviceAsk), since every door that catches this answers with
- * the message; `allowUrl` is that address, absent for any other caller.
- */
-export class ProvenanceScopeError extends Error {
-  readonly code = 'SCOPE_DENIED';
-  readonly allowUrl?: string;
-  constructor(readonly heldScopes: string[], principal?: string, baseUrl?: string) {
-    const ask = principal ? serviceAsk(principal, [PROVENANCE_WRITE_SCOPE], baseUrl) : null;
-    super(
-      `Scope "${PROVENANCE_WRITE_SCOPE}" required to declare ai_provenance. Held: `
-      + `[${heldScopes.join(', ')}]. ${ask ? `${ask.text} Until then, omit` : 'Omit'} the block to let the node record what it observed instead.`);
-    this.name = 'ProvenanceScopeError';
-    if (ask) this.allowUrl = ask.allow_url;
-  }
-}
-
-/** The scope that permits ASSERTING how content was made. Gates POST /v1/provenance and every
- *  declaration arriving over MCP — one name, so the two doors cannot answer differently. */
-export const PROVENANCE_WRITE_SCOPE = 'provenance:write';
-
-/**
- * Does this principal hold `provenance:write`?
- *
- * Mirrors requireScope() exactly, including the two rules that matter: a global `*` passes, a domain
- * wildcard passes, and an OWNER bypasses scopes entirely while an agent or ecosystem app never does.
- * The lookup only happens when a declaration is actually present, so the common path — the agent that
- * says nothing and gets Mint-3 — costs no query.
- *
- * Why the gate exists at all: minting the node's own observation is not a privilege, but ASSERTING
- * how content was made is. `POST /v1/provenance` has required this scope since Phase 1, and an MCP
- * declaration performs the identical act; leaving it ungated here would make MCP a way around the
- * REST gate — the same class of hole the memory schema-lock bypass was.
- */
-async function mayDeclareProvenance(
-  storage: Storage, principal: string, sessionScopes?: readonly string[],
-): Promise<{ ok: true } | { ok: false; scopes: string[] }> {
-  // An owner writing through their own token is a person acting for themselves — the owner bypass.
-  if (!isGEAI(principal) && parseGAII(principal) === null) return { ok: true };
-  const scopes = isGEAI(principal)
-    ? (await storage.getEcosystemApp(principal))?.scopes ?? []
-    : (await storage.getAgent(principal))?.defaultScopes ?? [];
-  // The word is asked of the grant as it stands AND, when the caller has it, of the session's own
-  // words: a session narrower than its grant does not gain the word from the record (secaudit
-  // 2026-10, C3). scopeIsCovered is the rule requireScope applies.
-  const held = sessionScopes ? [...sessionScopes] : scopes;
-  if (scopeIsCovered(scopes, PROVENANCE_WRITE_SCOPE) && scopeIsCovered(held, PROVENANCE_WRITE_SCOPE)) {
-    // requireScope never sees this word, so the usage record of a `*` agent is told here.
-    if (!isGEAI(principal)) noteScopeUse(principal, [PROVENANCE_WRITE_SCOPE]);
-    return { ok: true };
-  }
-  return { ok: false, scopes: held };
-}
-
 export async function provenanceForWrite(
   storage: Storage,
   input: {
@@ -575,8 +527,11 @@ export async function provenanceForWrite(
     /** What kind of thing the bytes are, as the write path knows it. A declaration's own wins. */
     mediaKind?: AiMediaKind;
     mediaType?: string;
-    /** A record id the caller asked to attach. Checked against the caller's own account. */
+    /** A record id the caller asked to attach. attachableProvenance (provenance-rights.ts) says when it may. */
     declaredId?: string;
+    /** `declaredId` is the node's own code naming a record (one the item keeps, or the AI call this write
+     *  stores), never a value a request carried. */
+    declaredIdFromNode?: boolean;
     /** What the caller said about how the content was made. */
     declared?: DeclaredProvenance;
     /** The job, crew, app or route that orchestrated the write. */
@@ -597,15 +552,17 @@ export async function provenanceForWrite(
 ): Promise<string | undefined> {
   if (input.enabled === false) return undefined;
 
-  const attached = await resolveAttachableProvenanceId(
-    storage, ownerGhiiOf(input.principal), input.declaredId);
-  if (attached) return attached;
+  const attached = await attachableProvenance(storage, {
+    principal: input.principal, id: input.declaredId, scopes: input.scopes, fromNode: input.declaredIdFromNode,
+    ...(input.declaredId && input.content !== undefined ? { contentHashes: [contentHashOf(input.content)] } : {}),
+  });
+  if (attached.ok) return attached.row.id;
 
   if (input.declared) {
     // Refused, not silently downgraded to Mint-3: a caller that thinks it declared something and
     // finds the opposite recorded has been lied to by its own tool call.
-    const may = await mayDeclareProvenance(storage, input.principal, input.scopes);
-    if (!may.ok) throw new ProvenanceScopeError(may.scopes, input.principal, input.baseUrl);
+    const may = await mayDeclareProvenance(storage, input.principal, input.scopes, input.declared);
+    if (!may.ok) throw new ProvenanceScopeError(may.scopes, input.principal, input.baseUrl, { app: may.app });
     const row = await mintProvenance(storage, {
       stampedBy: 'principal',
       ownerGhii: ownerGhiiOf(input.principal),
@@ -660,12 +617,21 @@ export async function provenanceForWrite(
  */
 export async function provenanceDeclarationRefusal(
   storage: Storage,
-  input: { principal: string; declaredId?: string; declared?: DeclaredProvenance; enabled?: boolean; scopes?: readonly string[]; baseUrl?: string },
+  input: {
+    principal: string; declaredId?: string; declaredIdFromNode?: boolean; declared?: DeclaredProvenance;
+    /** The bytes the write stores, when they are at hand: a record about exactly them may be attached. */
+    content?: string | Uint8Array;
+    enabled?: boolean; scopes?: readonly string[]; baseUrl?: string;
+  },
 ): Promise<ProvenanceScopeError | null> {
   if (input.enabled === false || !input.declared) return null;
-  if (await resolveAttachableProvenanceId(storage, ownerGhiiOf(input.principal), input.declaredId)) return null;
-  const may = await mayDeclareProvenance(storage, input.principal, input.scopes);
-  return may.ok ? null : new ProvenanceScopeError(may.scopes, input.principal, input.baseUrl);
+  const attached = await attachableProvenance(storage, {
+    principal: input.principal, id: input.declaredId, scopes: input.scopes, fromNode: input.declaredIdFromNode,
+    ...(input.declaredId && input.content !== undefined ? { contentHashes: [contentHashOf(input.content)] } : {}),
+  });
+  if (attached.ok) return null;
+  const may = await mayDeclareProvenance(storage, input.principal, input.scopes, input.declared);
+  return may.ok ? null : new ProvenanceScopeError(may.scopes, input.principal, input.baseUrl, { app: may.app });
 }
 
 /**
@@ -766,22 +732,6 @@ export function isNonHumanPrincipal(principal: string): boolean {
 }
 
 /**
- * Resolve a caller-supplied provenance id to something safe to attach to their own item.
- *
- * A write path that took the id on trust would be a way to point a public item at SOMEONE ELSE'S
- * private record and publish it — visibility follows the content, so attaching is exactly the act
- * that makes a record resolvable. The ownership check is therefore not a nicety; it is the whole
- * gate. Returns the id when it is the caller's own, `undefined` otherwise.
- */
-export async function resolveAttachableProvenanceId(
-  storage: Storage, ownerGhii: string, provenanceId: string | undefined,
-): Promise<string | undefined> {
-  if (!provenanceId) return undefined;
-  const row = await storage.getAiProvenance(provenanceId);
-  return row && row.ownerGhii === ownerGhii ? row.id : undefined;
-}
-
-/**
  * THE visibility rule, at the one place that serves records: which of these are resolvable by
  * anyone right now? Visibility is not stored on the record — it follows the content, so this asks
  * the storage layer whether any item pointing at the record is currently public.
@@ -804,9 +754,15 @@ export async function publiclyResolvable(storage: Storage, ids: string[]): Promi
  * name or source list reveals something commercial needs a way to publish less without recording
  * less. And a completeness score only means anything if the ceiling is fixed: if configuration
  * could lower what gets FILLED, "92% complete" would stop being comparable between nodes.
+ *
+ * Under either detail the REASON of a lifted generation rule stays out: the owner wrote it for
+ * themselves (it can name a client or an agent), and `bypassed` already says what a reader needs.
  */
 export function projectForDetail(record: AiProvenance, detail: 'full' | 'minimal'): AiProvenance {
-  if (detail !== 'minimal') return record;
+  if (detail !== 'minimal') {
+    if (!record.rules?.some(r => r.reason !== undefined)) return record;
+    return { ...record, rules: record.rules.map(({ id, version, state }) => ({ id, version, state })) };
+  }
   const minimal: AiProvenance = {
     spec: record.spec,
     level: record.level,

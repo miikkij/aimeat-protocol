@@ -11,6 +11,9 @@
  * @usage
  *   const decided = await provenanceForStoredBytes(deps, input.provenance, data, visibility, held);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The attach asks attachableProvenance (services/ai/provenance-rights.ts): a record
+ *     without a content hash needs provenance:write of an app or an agent, unless it is its own AI call
+ *     (security review portion 38, F-fd7518e417).
  *   v1.0.0 — 2026-11-01 — Pure extraction from storage-file-write.ts v1.11.0 (secaudit2026oct31w2 round 11
  *     needed the room for the page-key fence).
  */
@@ -20,7 +23,7 @@ import {
     provenanceForWrite, provenanceDeclarationRefusal, contentHashOf,
     ProvenanceScopeError, type DeclaredProvenance,
 } from '../ai/provenance.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
+import { attachableProvenance, namesOtherContent } from '../ai/provenance-rights.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -44,16 +47,24 @@ export type ProvenanceRefusalCode = 'SCOPE_DENIED' | 'NOT_FOUND' | 'PROVENANCE_H
 export type ProvenanceRefusal = { ok: false; status: number; code: ProvenanceRefusalCode; message: string };
 
 /**
- * The record an attached id names, when it may be attached by this writer: one answer for "no such
- * record" and "somebody else's record", so the refusal tells nobody which ids exist on this node.
- * Attaching is what makes a record public when the file is public, so the ownership test is the
- * whole gate (resolveAttachableProvenanceId says the same for memory).
+ * The record an attached id names, when it may be attached by this writer (attachableProvenance in
+ * services/ai/provenance-rights.ts, the one rule): one answer for "no such record" and "somebody
+ * else's record", so the refusal tells nobody which ids exist on this node. A record that names a
+ * content hash is taken here whoever attaches it, because the file is then held to that hash; one
+ * that names none could be put on any bytes, so without provenance:write it is refused.
  */
 async function attachableRecord(
-    storage: Storage, actor: string, id: string,
+    storage: Storage, p: StorageProvenanceInput, id: string,
 ): Promise<AiProvenanceRecordRow | ProvenanceRefusal> {
-    const row = await storage.getAiProvenance(id);
-    if (row && row.ownerGhii === ownerGhiiOf(actor)) return row;
+    const found = await storage.getAiProvenance(id);
+    const may = await attachableProvenance(storage, {
+        principal: p.actor, id, ...(p.scopes ? { scopes: p.scopes } : {}),
+        ...(found?.contentHash ? { contentHashes: [found.contentHash] } : {}),
+    });
+    if (may.ok) return may.row;
+    if (may.why === 'scope') {
+        return { ok: false, status: 403, code: 'SCOPE_DENIED', message: new ProvenanceScopeError(may.scopes, p.actor, undefined, { app: may.app }).message };
+    }
     return {
         ok: false, status: 404, code: 'NOT_FOUND',
         message: `No AI-provenance record of yours has the id "${id}". Attach the id the node returned `
@@ -76,7 +87,7 @@ export async function provenanceForStoredBytes(
     const { storage, config } = deps;
     if (config.aiProvenance === false) return { ok: true, id: undefined };
     if (p.declaredId) {
-        const row = await attachableRecord(storage, p.actor, p.declaredId);
+        const row = await attachableRecord(storage, p, p.declaredId);
         if ('ok' in row) return row;
         // A file that went straight to its store never passed through the node, so a record about exact
         // bytes cannot be checked against it, and is not attached unchecked.
@@ -89,7 +100,7 @@ export async function provenanceForStoredBytes(
             };
         }
         const bytesHash = contentHashOf(data);
-        if (row.contentHash && row.contentHash !== bytesHash) {
+        if (namesOtherContent(row.contentHash, [bytesHash])) {
             return {
                 ok: false, status: 400, code: 'PROVENANCE_HASH_MISMATCH',
                 message: `Record ${row.id} is about other bytes: it names ${row.contentHash}, and this file `
@@ -123,7 +134,7 @@ export async function storageProvenanceMintRefusal(
 ): Promise<ProvenanceRefusal | null> {
     if (deps.config.aiProvenance === false) return null;
     if (p.declaredId) {
-        const row = await attachableRecord(deps.storage, p.actor, p.declaredId);
+        const row = await attachableRecord(deps.storage, p, p.declaredId);
         return 'ok' in row ? row : null;
     }
     const refused = await provenanceDeclarationRefusal(deps.storage, {

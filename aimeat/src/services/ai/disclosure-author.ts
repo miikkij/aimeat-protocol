@@ -23,6 +23,8 @@
  *   const own = authorDisclosure(text);
  *   if (own.meta !== null) skip the node's meta and the attribute
  * @version-history
+ *   v1.0.3 — 2026-12-23 — The trace keeps and logs the first 100 characters of an author value (security
+ *     review portion 38, F-72af1e7451).
  *   v1.0.2 — 2026-11-05 — Moved unchanged from src/services/ai-disclosure-author.ts to src/services/ai/disclosure-author.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.1 — 2026-10-25 — The `<html>` attribute is read from the tag findDocumentElement finds, so a
  *     `<html>` in a comment is not read as the author's declaration.
@@ -115,6 +117,8 @@ export function authorDisclosure(html: string): AuthorDisclosure {
 
 /** One line per app and value, and no more than this many remembered, so a busy app logs once. */
 const TRACED_MAX = 1000;
+/** The longest author value kept in memory and written to the log; every W3C value is far shorter. */
+const TRACED_VALUE_MAX = 100;
 const traced = new Set<string>();
 
 /**
@@ -123,8 +127,10 @@ const traced = new Set<string>();
  */
 export function traceAuthorDisclosure(recordUrl: string, nodeValue: string | undefined, own: AuthorDisclosure): void {
   const node = (nodeValue ?? '').toLowerCase();
-  for (const [where, value] of [['meta', own.meta], ['html', own.documentElement]] as const) {
-    if (value === null || value.toLowerCase() === node) continue;
+  for (const [where, declared] of [['meta', own.meta], ['html', own.documentElement]] as const) {
+    if (declared === null || declared.toLowerCase() === node) continue;
+    // The document's own text, as long as its author made it: only the start is kept and logged.
+    const value = declared.slice(0, TRACED_VALUE_MAX);
     const key = `${recordUrl} ${where} ${value}`;
     if (traced.has(key)) continue;
     if (traced.size >= TRACED_MAX) traced.clear();

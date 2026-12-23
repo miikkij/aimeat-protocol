@@ -28,6 +28,9 @@
  *   import { aiTransparencyRouter } from './routes/ai-transparency.js';
  *   app.use(aiTransparencyRouter(config, storage));
  * @version-history
+ *   v1.7.0 — 2026-12-23 — GET /v1/ai-transparency/mine: an app or an agent gets the list of newest records
+ *     with memory:read, and the counts with wallet:read as before. A row's `disclosure_required` is
+ *     decided for the content as it is now (security review portion 38, F-f1f53f73bf, coherence C8).
  *   v1.6.2 — 2026-11-26 — The operator's report and the owner's view pass one provenance population
  *     reader to the roll-up and the unlabelled list, so the facet query and the share scan run once.
  *   v1.6.1 — 2026-11-15 — The flag link says what POST /v1/flags needs (a sign-in and social:write),
@@ -62,7 +65,11 @@ import type { Storage, AiProvenanceRecordRow } from '../storage/interface.js';
 import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
 import { success } from '../middleware/envelope.js';
 import { sendMarkdown, prefersHtmlPage } from '../services/markdown-negotiation.js';
-import { resolveIdentity, ownerGhiiOf } from '../utils/gaii.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
+import { callerOf } from '../middleware/caller.js';
+import { allowAddressFor } from '../services/permission-ask.js';
+import { servedDisclosure } from '../services/ai/provenance-marks.js';
+import { publiclyResolvableWithShares } from '../services/share/provenance.js';
 import { LOCALES } from '../i18n.js';
 import { regionDeclaration } from '../services/ai/openrouter-region.js';
 import { AI_PROVENANCE_SPEC_V1, AI_PROVENANCE_SCHEMA_PATH } from '../models/ai-provenance-schemas.js';
@@ -391,7 +398,7 @@ export function aiTransparencyRouter(config: AimeatConfig, storage: Storage): Ro
           // story, which is precisely how a compliance report comes to overstate coverage.
           total: detail.total,
           shown: detail.items.length,
-          items: detail.items.map(serveRow),
+          items: detail.items.map(r => serveRow(r, true, config)),
         },
       }, [
         { description: 'This server\'s public transparency statement', method: 'GET', url: '/v1/ai-transparency' },
@@ -403,7 +410,12 @@ export function aiTransparencyRouter(config: AimeatConfig, storage: Storage): Ro
   // Most publishing on this node is done by accounts, so an account has to be able to see its own
   // exposure without asking the operator. Scoped by resolveIdentity(), never by a query parameter.
   router.get('/v1/ai-transparency/mine', requireAuth(), requireScope('wallet:read'), async (req: Request, res: Response) => {
-    const ownerGhii = ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId));
+    const caller = callerOf(req, config.nodeId, storage);
+    const ownerGhii = ownerGhiiOf(caller.principal);
+    // The counts are figures about the account. The newest records name private content (which model
+    // wrote it, for whom, when), so an app or an agent gets the list with the word that reads content;
+    // the person gets it in person, and so does every caller for what is public already.
+    const readsContent = caller.inPerson || caller.has(READ_WORD);
     const sinceDays = Number.parseInt(String(req.query.since_days ?? ''), 10);
     const opts = {
       ownerGhii, sinceDays: Number.isFinite(sinceDays) ? sinceDays : undefined, labelPolicy: config.aiLabelPublic, config,
@@ -414,13 +426,23 @@ export function aiTransparencyRouter(config: AimeatConfig, storage: Storage): Ro
       storage.listAiProvenance({ ownerGhii, limit: 25 }),
       listUnlabelledPublic(storage, { ...opts, limit: 25 }),
     ]);
+    // Which of the rows anyone can read now: read once, because the label a row owes depends on it.
+    const open = readsContent ? await publiclyResolvableWithShares(storage, config, recent.items.map(r => r.id)) : new Set<string>();
     res.json(success(config.nodeId, {
       ...report,
-      recent: { total: recent.total, shown: recent.items.length, items: recent.items.map(serveRow) },
+      recent: readsContent
+        ? { total: recent.total, shown: recent.items.length, items: recent.items.map(r => serveRow(r, open.has(r.id), config)) }
+        : {
+          total: recent.total, shown: 0, items: [],
+          withheld: {
+            reason: `The newest records name private content, so this list needs ${READ_WORD}. The counts are complete.`,
+            ...allowAddressFor(config.baseUrl, caller.principal, [READ_WORD]),
+          },
+        },
       unlabelled_detail: {
         total: unlabelled.total,
         shown: unlabelled.items.length,
-        items: unlabelled.items.map(serveRow),
+        items: unlabelled.items.map(r => serveRow(r, true, config)),
       },
     }, [
       { description: 'What this server logs about a model call, and for how long', method: 'GET', url: '/v1/ai-transparency/logging-policy' },
@@ -441,8 +463,15 @@ export function aiTransparencyRouter(config: AimeatConfig, storage: Storage): Ro
   return router;
 }
 
-/** One provenance row as this surface serves it: enough to act on, and a link to the whole record. */
-function serveRow(row: AiProvenanceRecordRow): Record<string, unknown> {
+/** The word an app or an agent needs for the list of the account's newest records. */
+const READ_WORD = 'memory:read';
+
+/**
+ * One provenance row as this surface serves it: enough to act on, and a link to the whole record.
+ * Whether a label is owed is decided for the content as it is now, as the counts beside the row and
+ * every page that serves the content decide it; the flag stored at mint is about the surface then.
+ */
+function serveRow(row: AiProvenanceRecordRow, isPublic: boolean, config: AimeatConfig): Record<string, unknown> {
   return {
     id: row.id,
     principal: row.principal,
@@ -450,7 +479,7 @@ function serveRow(row: AiProvenanceRecordRow): Record<string, unknown> {
     generated_at: row.generatedAt,
     level: row.record.level,
     human_involvement: row.record.humanInvolvement,
-    disclosure_required: row.record.disclosure?.required ?? false,
+    disclosure_required: servedDisclosure(row.record, { visibility: isPublic ? 'public' : 'private' }, config.aiLabelPublic).required,
     pipeline: row.record.generator?.pipeline ?? null,
     model: row.record.generator?.model ?? null,
     record_url: row.record.attestation?.recordUrl ?? null,

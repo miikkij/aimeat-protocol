@@ -18,17 +18,21 @@
  *   const out = await deliverWork({ storage, config }, { workId, owner, principal, scopes, output, note, ... });
  *   if (!out.ok) → answer out.status with out.code and out.message (a 402 with `challenge` carries x402)
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The provenance record is built before the claim and the charge, and a store
+ *     that fails after the charge returns it and opens the work again (security review portion 38,
+ *     F-0b0ffc752b).
  *   v1.0.0 — 2026-12-16 — Moved out of routes/exchange-agent-work.ts and mcp/exchange-run.ts; the REST
  *     delivery now books the split and strips `_revenue` as the MCP tool did (security review portion 17, C3).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { AiProvenanceRecordRow, Storage } from '../../storage/interface.js';
 import { readEntitlementForCall } from '../metered/entitlements.js';
 import { authoriseMeteredCall } from '../metered/access.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { takeDesignations } from '../../commerce/beneficiary-designation.js';
 import { type AgentWork, getWork, putWork, claimWorkForDelivery, releaseWorkClaim } from './work.js';
-import { provenanceForWrite, provenanceDeclarationRefusal, type DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
+import { logger } from '../../utils/logger.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -76,19 +80,16 @@ export async function deliverWork({ storage, config }: Deps, input: DeliverInput
   });
   if (provenanceRefused) return refuse(403, provenanceRefused.code, provenanceRefused.message);
 
-  // Claimed before anything settles: of two deliveries at the same moment, the second is refused here
-  // and charges nothing. A refusal below that settles nothing puts it back to open.
-  if (!await claimWorkForDelivery(storage, w.workId)) {
-    return refuse(409, 'WORK_NOT_OPEN', 'This work is being delivered or was delivered already, so it cannot be changed now. Open it to see where it got to.');
-  }
-
   // The delivering provider may name who shares this task's revenue, the same way a capability does:
   // it is their own cut either way, and the pool size stays their config. The block is taken out of
   // what the buyer receives on every branch.
   const shared = takeDesignations(input.output ?? null);
   const note = input.note ?? '';
   // The hash covers the output as STORED plus the note, which is exactly what the buyer receives and reads.
-  const stamp = (): Promise<string | undefined> => provenanceForWrite(storage, {
+  // Built and checked in full before the claim and the charge, and stored with the answer: a statement
+  // the record refuses stops the delivery while nobody has paid for it.
+  const held: AiProvenanceRecordRow[] = [];
+  const aiProvenanceId = await provenanceForWrite(storage, {
     principal: input.principal, scopes: [...input.scopes],
     content: `${JSON.stringify(shared.result ?? null)}\n\n${note}`,
     declaredId: input.declaredId, declared: input.declared,
@@ -99,14 +100,35 @@ export async function deliverWork({ storage, config }: Deps, input: DeliverInput
     nodeId: config.nodeId,
     baseUrl: config.baseUrl,
     enabled: config.aiProvenance,
+    held,
   });
-  const store = async (charged: number): Promise<string | undefined> => {
-    const aiProvenanceId = await stamp();
-    w.state = 'delivered'; w.output = shared.result ?? null; w.chargedUnits = charged; w.deliveredAt = new Date().toISOString();
-    if (aiProvenanceId) w.aiProvenanceId = aiProvenanceId;
-    if (note) w.note = note.slice(0, 2000);
-    await putWork(storage, w);
-    return aiProvenanceId;
+
+  // Claimed before anything settles: of two deliveries at the same moment, the second is refused here
+  // and charges nothing. A refusal below that settles nothing puts it back to open.
+  if (!await claimWorkForDelivery(storage, w.workId)) {
+    return refuse(409, 'WORK_NOT_OPEN', 'This work is being delivered or was delivered already, so it cannot be changed now. Open it to see where it got to.');
+  }
+
+  /**
+   * Store the answer, or put everything back: the charge is returned (`undo`) and the work is open
+   * again, so a store that fails never leaves a buyer paying for work nobody can deliver or cancel.
+   */
+  const store = async (charged: number, undo?: () => Promise<void>): Promise<{ work: AgentWork } | { failed: DeliverOutcome }> => {
+    const work: AgentWork = {
+      ...w, state: 'delivered', output: shared.result ?? null, chargedUnits: charged, deliveredAt: new Date().toISOString(),
+      ...(aiProvenanceId ? { aiProvenanceId } : {}),
+      ...(note ? { note: note.slice(0, 2000) } : {}),
+    };
+    try {
+      await putWork(storage, work);
+      await storeHeldProvenance(storage, held);
+      return { work };
+    } catch (err) {
+      logger.error('exchange work: the delivery could not be stored, so the charge is returned', { workId: w.workId, error: String(err) });
+      await undo?.();
+      await releaseWorkClaim(storage, w);
+      return { failed: refuse(500, 'DELIVERY_FAILED', 'The delivery could not be stored, so nothing was charged for it and the work is open again. Deliver it once more.') };
+    }
   };
 
   // WORK PAID UP FRONT SETTLES ONCE, AND IT ALREADY HAS. A buyer from another node holds no contract
@@ -115,8 +137,9 @@ export async function deliverWork({ storage, config }: Deps, input: DeliverInput
   // written by that endpoint and neither can be produced through POST /v1/exchange/work, which always
   // stamps `consumerOwner` from the caller; `chargedUnits` is 0 until something settles.
   if (w.consumerOwner === '' && w.chargedUnits > 0) {
-    const aiProvenanceId = await store(w.chargedUnits);
-    return { ok: true, work: w, ...(aiProvenanceId ? { aiProvenanceId } : {}), settledLocally: false };
+    const stored = await store(w.chargedUnits);
+    if ('failed' in stored) return stored.failed;
+    return { ok: true, work: stored.work, ...(aiProvenanceId ? { aiProvenanceId } : {}), settledLocally: false };
   }
   // Work the A2A endpoint opened and nobody has paid for yet settles only through its own x402
   // payment, never against a local contract: the consumer named on it is the stranger's own claim
@@ -144,8 +167,9 @@ export async function deliverWork({ storage, config }: Deps, input: DeliverInput
   }
   const after = await readEntitlementForCall(storage, w.consumerGaii, w.ext, w.action);
   const charged = after ? Math.max(0, after.budget.spentUnits - before.budget.spentUnits) : 0;
+  const stored = await store(charged, outcome.kind === 'settled' ? outcome.refund : undefined);
+  if ('failed' in stored) return stored.failed;
   // Delivered → book whoever the provider owes a share of this task, out of their own cut.
   if (outcome.kind === 'settled') await outcome.accrue(shared.designations);
-  const aiProvenanceId = await store(charged);
-  return { ok: true, work: w, ...(aiProvenanceId ? { aiProvenanceId } : {}), settledLocally: true };
+  return { ok: true, work: stored.work, ...(aiProvenanceId ? { aiProvenanceId } : {}), settledLocally: true };
 }

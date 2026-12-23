@@ -12,6 +12,7 @@
  *   before the function runs, so a key the maker may not write costs no model call.
  * @structure runFunctionScheduleJob(storage, config, job, fire)
  * @version-history
+ *   v1.0.6 — 2026-12-23 — The run's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.0.5 — 2026-12-23 — The output replaces a record no AI wrote only when the maker may write it itself, on
  *     the version that was asked about (schedule/ai-job.ts writeScheduleAnswer; security review portion 33, F-2ab1206f01).
  *   v1.0.4 — 2026-12-22 — A schedule made in an app reaches a function bound to that app (security review portion 33, C4).
@@ -79,7 +80,7 @@ export async function runFunctionScheduleJob(storage: Storage, config: AimeatCon
     key: outputKey, value: run.output, visibility, tags: ['scheduler', 'ai-function-output'], ttlHours: null,
     // The word the schedule kind's gate asks (schedule/gate.ts SCHEDULE_KIND_SCOPE function), checked above.
     authorisingScope: 'ai:use', gatePublic: true, ownerScoped: true, pipeline: `schedule:${job.id}`,
-    ...(run.provenanceId ? { declaredProvenanceId: run.provenanceId } : {}),
+    ...(run.provenanceId ? { declaredProvenanceId: run.provenanceId, declaredProvenanceIdFromNode: true } : {}),
   });
   if (!written.ok) throw new Error(`function schedule "${job.id}": ${written.message}`);
   recordMemoryTouch({ ownerGaii: owner, key: outputKey, writerPrincipal: `schedule:${job.id}`, kind: 'write' });

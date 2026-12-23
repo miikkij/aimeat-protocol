@@ -29,6 +29,10 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — provenanceOfCopy: a copy carries what its source says about AI, and nothing when the
+ *     source says nothing (services/ai/provenance-copy.ts; security review portion 38, C3).
+ *   2026-12-23 — declaredProvenanceIdFromNode: a record id the node's own code names is attached as before;
+ *     one a request names is judged by services/ai/provenance-rights.ts (security review portion 38).
  *   2026-12-22 — An AI job's record (`ai.jobs.`) is refused to an agent, an app and a visitor in every
  *     namespace, their own included (security review portion 33, F-c71e16ab30).
  *   2026-12-22 — Near the quota the write and its question are one step, so writes at the same moment do not
@@ -563,7 +567,8 @@ export async function writeMemoryRecord(
     // 5. Provenance names WHO WROTE it, not whose namespace it lands in. A declaration the caller
     //    may not make is a refusal, asked before anything is built or written.
     const declarationRefusal = await provenanceDeclarationRefusal(storage, {
-        principal: caller.principal, declaredId: input.declaredProvenanceId, declared: input.declaredProvenance,
+        principal: caller.principal, declaredId: input.declaredProvenanceId, declaredIdFromNode: input.declaredProvenanceIdFromNode,
+        declared: input.declaredProvenance, ...(input.declaredProvenanceId ? { content: memoryContentBytes(input.value) } : {}),
         enabled: config.aiProvenance, scopes: caller.scopes, baseUrl: config.baseUrl,
     });
     if (declarationRefusal) {
@@ -576,11 +581,13 @@ export async function writeMemoryRecord(
     // A metadata-only edit keeps the statement the stored bytes already have, unless the caller
     // attaches another one.
     const keepsProvenance = input.valueUnchanged && !input.declaredProvenanceId && !input.declaredProvenance;
-    const aiProvenanceId = keepsProvenance ? input.keptProvenanceId : await provenanceForWrite(storage, {
+    const aiProvenanceId = input.provenanceOfCopy ? input.provenanceOfCopy.id
+        : keepsProvenance ? input.keptProvenanceId : await provenanceForWrite(storage, {
         principal: caller.principal,
         scopes: caller.scopes,
         content: memoryContentBytes(input.value),
         declaredId: input.declaredProvenanceId,
+        declaredIdFromNode: input.declaredProvenanceIdFromNode,
         declared: input.declaredProvenance,
         pipeline: input.pipeline,
         mediaKind: mediaKindOfValue(input.value),

@@ -10,6 +10,7 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-23 — MemoryWriteInput.declaredProvenanceIdFromNode and provenanceOfCopy (security review portion 38).
  *   2026-12-17 — The refusal code SCHEMA_PATTERN_UNSAFE: an app tool manifest whose inputSchema holds a
  *     pattern that can take exponential time (secaudit 2026-12, portion 25, F-266b9b6454).
  *   2026-12-14 — MemoryWriteInput.writtenByApp: the app mark of bytes another writer made, for an
@@ -75,7 +76,16 @@ export interface MemoryWriteInput {
     /** Optimistic lock. When set and it does not match the stored version, the write is refused. */
     expectedVersion?: number;
     declaredProvenanceId?: string;
+    /** `declaredProvenanceId` was named by the node's own code: the record the item already keeps, or the
+     *  AI call whose answer this write stores. Never set from a request (services/ai/provenance-rights.ts). */
+    declaredProvenanceIdFromNode?: boolean;
     declaredProvenance?: Parameters<typeof provenanceForWrite>[1]['declared'];
+    /**
+     * This write stores a copy of another record, and this is what a copy says about AI
+     * (services/ai/provenance-copy.ts provenanceForCopy): the id it answered, or none when the source
+     * says nothing. The caller is then not stamped as the writer of what it copied. Never set from a request.
+     */
+    provenanceOfCopy?: { id?: string };
     /**
      * The value is the stored one and only metadata changes (a visibility or tag edit through
      * PUT /v1/memory/:key). No new provenance statement is made about bytes that already have one:

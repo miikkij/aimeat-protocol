@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-23 -- Add e2e-provenance-statement-rights.ts: who may state how content was made, and who reads it.
  *   2026-12-22 -- Add e2e-ai-use-reach.ts: what ai:use alone lets an app and an agent read and replace.
  *   2026-12-22 -- Add e2e-capability-reader-view.ts: what the capability registry answers somebody who does not own an entry.
  *   2026-12-24 -- Add e2e-workspace-published-over-bare.ts: a publish wins over a record from before versions, in every reader and in a workflow's question.
@@ -2803,6 +2804,8 @@ const ALL_SUITES = [
     'test/e2e-ai-image.ts',
     // A record's disclosure decided for the item as it is served, and its words by medium.
     'test/e2e-ai-provenance-served.ts',
+    // Who may state how content was made, and who reads the statement: the person, an app, an agent.
+    'test/e2e-provenance-statement-rights.ts',
     'test/e2e-chat.ts',
     // The other half of e2e-chat: a node that HAS an agent. Runs its own nodes (from 28020)
     // with a fake ACP peer as goose, because AIMEAT_GOOSE_BIN is process-wide configuration.

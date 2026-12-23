@@ -38,6 +38,10 @@
  *   const detail = await listUnlabelledPublic(storage, { sinceDays: 30, config, populations });
  *   res.json(success(config.nodeId, report));
  * @version-history
+ *   v1.4.0 — 2026-12-23 — One decision for "unlabelled" in the count and the list: a model had a part,
+ *     nobody read it, no label is owed. The window is 1 to 3650 days in the report and the list. The
+ *     apps with a disclosure gap are read past the first thousand, and a served page counts as public
+ *     (security review portion 38, F-043f310389, F-d516b3e088, F-696576e5ff, coherence C1).
  *   v1.3.0 — 2026-11-26 — provenancePopulations(): a report and its detail list read the facets and
  *     the share scan once. listUnlabelledPublic reads its rows in one statement, by the fact
  *     combinations the facets counted as unlabelled, and without the count: it read every public
@@ -57,9 +61,13 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, AiProvenanceFacet, AiProvenanceFacts } from '../../storage/interface.js';
 import { sharePublicInScope, SHARE_SCAN_LIMIT } from '../share/provenance.js';
-import { AI_PROVENANCE_SPEC_V1, type AiProvenance } from '../../models/ai-provenance-schemas.js';
+import { servedPageProvenanceIn } from '../served-page-provenance.js';
+import { AI_PROVENANCE_SPEC_V1, levelInvolvesModel, type AiProvenance, type AiProvenanceLevel } from '../../models/ai-provenance-schemas.js';
 import { disclosureFor, type DisclosureLabelPolicy } from './disclosure.js';
 import { servedContext } from './disclosure-served.js';
+
+/** The most rows the storage listing answers at once (AiProvenanceListQuery.limit). */
+const LIST_PAGE = 500;
 
 /** The window the trend is computed over when a caller does not choose one. */
 export const DEFAULT_TREND_DAYS = 30;
@@ -132,12 +140,13 @@ export type ProvenancePopulations = (scope: { ownerGhii?: string; days?: number 
  */
 export function provenancePopulations(storage: Storage, config?: AimeatConfig): ProvenancePopulations {
   const read = new Map<string, Promise<ProvenancePopulation>>();
-  return (scope) => {
+  return (asked) => {
+    const scope = { ownerGhii: asked.ownerGhii, days: windowDays(asked.days) };
     const key = `${scope.ownerGhii ?? ''}|${scope.days ?? 'all'}`;
     let population = read.get(key);
     if (!population) {
       population = (async () => {
-        const since = scope.days ? sinceIso(scope.days) : undefined;
+        const since = scope.days === undefined ? undefined : sinceIso(scope.days);
         const facets = await storage.aiProvenanceFacets({ ownerGhii: scope.ownerGhii, since });
         const shared = config ? await shareOpenedFacts(storage, config, { ownerGhii: scope.ownerGhii, since }) : null;
         return { since, facets, shared };
@@ -154,12 +163,19 @@ type CountedFacts = { humanInvolvement: string; level: string; day: string; medi
 /**
  * The records in scope an open workspace share serves to anyone, as facts the roll-up counts. The
  * facet query counted each of them in `total` as not public, so they are added to the public counts
- * only. `capped` when the share candidates ran past the scan limit.
+ * only. A welcome page and a company's page are served to anyone from an owner-only file, which the
+ * facet query cannot see either, so their records are read here too. `capped` when the candidates of
+ * either kind ran past the scan limit.
  */
 async function shareOpenedFacts(
   storage: Storage, config: AimeatConfig, scope: { ownerGhii?: string; since?: string },
 ): Promise<{ rows: AiProvenanceRecordRow[]; facts: CountedFacts[]; capped: boolean }> {
-  const { ids, capped } = await sharePublicInScope(storage, config, scope);
+  const [shared, pages] = await Promise.all([
+    sharePublicInScope(storage, config, scope),
+    servedPageProvenanceIn(storage, config, { scan: scope }),
+  ]);
+  const ids = new Set([...shared.ids, ...pages.ids]);
+  const capped = shared.capped || pages.capped;
   const rows = ids.size ? await storage.getAiProvenanceMany([...ids]) : [];
   const facts = rows.map(r => ({
     humanInvolvement: r.record.humanInvolvement ?? 'unstated', level: r.record.level ?? 'unstated',
@@ -168,8 +184,30 @@ async function shareOpenedFacts(
   return { rows, facts, capped };
 }
 
+/** The longest window a caller may ask for: ten years. */
+const MAX_WINDOW_DAYS = 3650;
+
+/** The window every reader of these numbers uses, 1 to 3650 days; absent stays absent, every record. */
+function windowDays(days: number | undefined): number | undefined {
+  return days === undefined || Number.isNaN(days) ? undefined : Math.min(Math.max(days, 1), MAX_WINDOW_DAYS);
+}
+
 function sinceIso(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
+/** Did nobody read the substance? The population the storage query `unreviewedPublicOnly` lists. */
+const unreviewed = (humanInvolvement: string): boolean => humanInvolvement === 'none' || humanInvolvement === 'light-review';
+
+/**
+ * Is a PUBLIC record with these facts an item a visitor reads without being told a model made it?
+ * Asked by the count and by the list, so the number and the rows under it are one population. Three
+ * things at once: a model had a part in it, nobody read the substance, and no label is owed as it is
+ * served now. What a person wrote alone (`original`) or a program produced (`machine`) has no model
+ * to disclose. A level the record does not state counts, because nobody said there was no model.
+ */
+function isUnlabelled(f: CountedFacts | AiProvenanceFacet, policy: DisclosureLabelPolicy): boolean {
+  return unreviewed(f.humanInvolvement) && levelInvolvesModel(f.level as AiProvenanceLevel) && !owedWhenPublic(f, policy);
 }
 
 /**
@@ -201,7 +239,7 @@ function owedWhenPublic(
 export async function buildAiTransparencyReport(
   storage: Storage, opts: ReportOptions = {},
 ): Promise<AiTransparencyReport> {
-  const days = Math.min(Math.max(opts.sinceDays ?? DEFAULT_TREND_DAYS, 1), 3650);
+  const days = opts.sinceDays ?? DEFAULT_TREND_DAYS;
   const population = await (opts.populations ?? provenancePopulations(storage, opts.config))({ ownerGhii: opts.ownerGhii, days });
   const { facets } = population;
   const policy = opts.labelPolicy ?? 'light';
@@ -231,14 +269,11 @@ export async function buildAiTransparencyReport(
       (report.public_by_human_involvement[f.humanInvolvement] ?? 0) + f.count;
     report.public_by_level[f.level] = (report.public_by_level[f.level] ?? 0) + f.count;
 
-    const reviewed = f.humanInvolvement === 'editorial-control' || f.humanInvolvement === 'full-human';
-    // Unlabelled means all three at once: public, unreviewed, and no label owed as it is served now.
-    // A reviewed item without a label is not a failure — Art. 50(4) exempts it — so counting it
+    // A reviewed item without a label is not a failure (Art. 50(4) exempts it), so counting it
     // here would inflate the one number an operator is meant to act on.
-    const owed = owedWhenPublic(f, policy);
-    const unlabelled = !reviewed && !owed ? f.count : 0;
+    const unlabelled = isUnlabelled(f, policy) ? f.count : 0;
     report.unlabelled += unlabelled;
-    if (owed) report.labelled += f.count;
+    if (owedWhenPublic(f, policy)) report.labelled += f.count;
 
     const bucket = byDay.get(f.day) ?? { day: f.day, public: 0, unlabelled: 0 };
     bucket.public += f.count;
@@ -277,9 +312,12 @@ async function appsWithDisclosureGap(
   // The owner's own view sees their parked and operator-hidden apps (viewerGhii); the operator's
   // view sees every app on the node (adminView). Neither may quietly omit a hidden app: a gap on
   // something currently hidden is exactly what has to be fixed BEFORE it goes back up.
-  const { apps } = await storage.listApps(ownerGhii
-    ? { ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: 1000 }
-    : { adminView: true, limit: 1000 });
+  const page = (limit: number) => storage.listApps(ownerGhii
+    ? { ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit }
+    : { adminView: true, limit });
+  const first = await page(1000);
+  // The listing says how many there are: a node with more reads them all, so no gap is left out unsaid.
+  const { apps } = first.total > first.apps.length ? await page(first.total) : first;
   const out: Array<{ owner: string; filename: string; gap: string }> = [];
   for (const app of apps) {
     const posture = app.manifest?.aiPosture;
@@ -304,14 +342,12 @@ export async function listUnlabelledPublic(
   const policy = opts.labelPolicy ?? 'light';
   // No window when the caller names none: every record, as before.
   const population = await (opts.populations ?? provenancePopulations(storage, opts.config))(
-    { ownerGhii: opts.ownerGhii, ...(opts.sinceDays ? { days: opts.sinceDays } : {}) });
+    { ownerGhii: opts.ownerGhii, ...(opts.sinceDays !== undefined ? { days: opts.sinceDays } : {}) });
   const since = population.since;
   // The honest total comes from the facets, which cover the whole population in SQL. When it is
   // zero (the usual case, since every public surface decides its label when it serves) no row is
   // read at all.
-  const unlabelled = population.facets
-    .filter((f) => f.publiclyLinked && (f.humanInvolvement === 'none' || f.humanInvolvement === 'light-review')
-      && !owedWhenPublic(f, policy));
+  const unlabelled = population.facets.filter((f) => f.publiclyLinked && isUnlabelled(f, policy));
   let total = unlabelled.reduce((n, f) => n + f.count, 0);
   const limit = opts.limit ?? 25;
   const items: AiProvenanceRecordRow[] = [];
@@ -325,18 +361,23 @@ export async function listUnlabelledPublic(
       facts.set(JSON.stringify([f.humanInvolvement, f.level, f.mediaKind, f.reason]),
         { humanInvolvement: f.humanInvolvement, level: f.level, mediaKind: f.mediaKind, reason: f.reason });
     }
-    const { items: rows } = await storage.listAiProvenance({
-      ownerGhii: opts.ownerGhii, ...(since ? { since } : {}),
-      unreviewedPublicOnly: true, facts: [...facts.values()], noTotal: true, limit,
-    });
-    items.push(...rows);
+    // One statement for the lists a person reads; a longer list (the sweep) goes on from the last row.
+    for (let page = Math.min(limit, LIST_PAGE); page > 0; page = Math.min(limit - items.length, LIST_PAGE)) {
+      const last = items.at(-1);
+      const { items: rows } = await storage.listAiProvenance({
+        ownerGhii: opts.ownerGhii, ...(since ? { since } : {}),
+        unreviewedPublicOnly: true, facts: [...facts.values()], noTotal: true, limit: page,
+        ...(last ? { before: { generatedAt: last.generatedAt, id: last.id } } : {}),
+      });
+      items.push(...rows);
+      if (rows.length < page) break;
+    }
   }
   // What an open workspace share serves to anyone, which the SQL population above cannot see.
   const shared = population.shared;
   if (shared) {
     shared.facts.forEach((f, i) => {
-      if (f.humanInvolvement !== 'none' && f.humanInvolvement !== 'light-review') return;
-      if (owedWhenPublic(f, policy)) return;
+      if (!isUnlabelled(f, policy)) return;
       total += 1;
       if (items.length < limit) items.push(shared.rows[i]!);
     });

@@ -23,9 +23,17 @@
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-8).
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: an archive marked while every slot is in use answers
  *     503 BUSY instead of being unpacked (archive.ts archiveSlot).
+ *   v1.2.0 — 2026-12-23 — The marked file carries a provenance record on the node too, and is stored as
+ *     an upload by the caller is: the publish gate and the page keys' own rule are asked, and a file
+ *     shared with a group keeps its group (security review portion 38).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
+import type { AiProvenanceLevel } from '../../models/ai-provenance-schemas.js';
+import type { CallerContext } from '../caller-context.js';
+import { provenanceForCopy } from '../ai/provenance-copy.js';
+import { storeHeldProvenance } from '../ai/provenance.js';
+import type { FilePublishFiled } from '../stored-files/publish.js';
 import { buildXmp, type EmbedFacts } from './xmp.js';
 import { markPng, markJpeg } from './raster.js';
 import { markPdf } from './pdf.js';
@@ -39,6 +47,9 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 export const EMBED_LIMITS = { maxRecords: 500 } as const;
 
 const COMPOSITE = iptcComposite();
+
+/** How much of the content a model made, least first: a work made from several parts says the most of them. */
+const LEVEL_STRENGTH: readonly AiProvenanceLevel[] = ['original', 'machine', 'assisted', 'synthesized', 'ai-generated'];
 
 type Format = 'png' | 'jpeg' | 'pdf' | 'zip';
 
@@ -64,8 +75,18 @@ function markedKey(key: string): string {
 export async function embedProvenance(
   deps: { storage: Storage; config: AimeatConfig },
   /** `principal`: whose storage the file is in (the caller: a person, an app as its owner, an agent). */
-  args: { principal: string; storageKey: string; provenanceIds: string[]; outputKey?: string; composite?: boolean },
-): Promise<{ storageKey: string; mime: string; size: number; format: Format; digitalSourceType: string; records: number; pages?: number; visibility: string }> {
+  args: {
+    principal: string; storageKey: string; provenanceIds: string[]; outputKey?: string; composite?: boolean;
+    /** Who asks, and the app it is: what the copy may be stored as is asked of them. */
+    caller?: CallerContext; app?: string;
+  },
+): Promise<{
+  storageKey: string; mime: string; size: number; format: Format; digitalSourceType: string; records: number; pages?: number; visibility: string;
+  /** The record the marked file carries. */
+  aiProvenanceId?: string;
+  /** The question the owner got, when the copy would be public and the node asks them first. */
+  publishRequest?: Extract<FilePublishFiled, { ok: true }>['publishRequest'];
+}> {
   const { storage, config } = deps;
   // Records belong to the account; an agent's pictures were minted for its owner's account.
   const account = ownerGhiiOf(args.principal);
@@ -119,10 +140,29 @@ export async function embedProvenance(
   }
 
   const key = args.outputKey || markedKey(args.storageKey);
+  // The marked file states on the node what it states inside: the source file's own record when it has
+  // one, else the strongest of the records it was made from, and every record's id beside it.
+  const held: AiProvenanceRecordRow[] = [];
+  const strongest = records.reduce((a, b) => (LEVEL_STRENGTH.indexOf(b.record.level) > LEVEL_STRENGTH.indexOf(a.record.level) ? b : a));
+  const aiProvenanceId = await provenanceForCopy(storage, config, {
+    sourceId: file.aiProvenanceId ?? strongest.id, principal: args.principal, content: data, unchanged: false,
+    pipeline: 'provenance.embed', visibility: file.visibility, derivedFrom: ids,
+    notes: 'The marked copy of a file: its bytes hold the provenance records named here.', held,
+  });
+  // The copy is a new file of the caller's, so it asks what an upload of it would ask: the publish gate
+  // when it would be public, and the rule of a key a page is served from (services/stored-files/write.ts).
   const written = await writeStorageFile({ storage, config }, args.principal, {
     key, data, mimeType: file.mimeType, visibility: file.visibility,
+    ...(file.groupId ? { groupId: file.groupId } : {}),
     ...(file.workspaceRef ? { workspaceRef: file.workspaceRef } : {}),
+    ...(aiProvenanceId ? { aiProvenanceId } : {}),
+    ...(args.caller ? { publishGate: { caller: args.caller, ...(args.app ? { app: args.app } : {}) } } : {}),
   });
   if (!written.ok) throw new EmbedError(written.code, written.status, written.message);
-  return { storageKey: key, mime: file.mimeType, size: data.length, format, digitalSourceType, records: records.length, ...(pages !== undefined ? { pages } : {}), visibility: file.visibility };
+  await storeHeldProvenance(storage, held);
+  return {
+    storageKey: key, mime: file.mimeType, size: data.length, format, digitalSourceType, records: records.length,
+    ...(pages !== undefined ? { pages } : {}), visibility: written.file.visibility,
+    ...(aiProvenanceId ? { aiProvenanceId } : {}), ...(written.publishRequest ? { publishRequest: written.publishRequest } : {}),
+  };
 }

@@ -30,6 +30,10 @@
  * @usage
  *   const visible = await publiclyResolvableWithShares(storage, config, [row.id]);
  * @version-history
+ *   v1.4.1 — 2026-12-23 — findShareOpenedProvenanceByHash also finds the record of a served welcome page or
+ *     company front page (servedPageProvenanceIn; security review portion 38, coherence remark 9). A lookup
+ *     reads the candidate pages by their keys, not every published page of their workspaces, stops when
+ *     the page of answers is full, and says when there are more.
  *   v1.4.0 — 2026-11-26 — A workspace whose share hands nothing to anyone is not read (openedBy asks
  *     shareOpensSomething), and a report's scan asks for candidates in the workspaces with such a
  *     share only (openShares). The scan took candidates across the node and listed every space of
@@ -60,7 +64,7 @@ import { createPublicCollectors } from '../workspace/public-collectors.js';
 import { readerFor } from '../classification/reader.js';
 import { shareIsOpen, shareOpensSomething, isDocPublicAt, readShareMetaOf, resolveShare } from '../workspace/share.js';
 import { workspaceMetaReader } from '../workspace/meta-read.js';
-import { servedPageProvenanceIds } from '../served-page-provenance.js';
+import { servedPageProvenanceIds, servedPageProvenanceIn } from '../served-page-provenance.js';
 import { spacePrefixesOf, spaceRowAt } from '../workspace/record-key.js';
 import type { ResolvedShare, ShareMeta } from '../../routes/organisms/share-types.js';
 
@@ -72,6 +76,9 @@ const SHARE_KEY_RE = /^organism\.([^.]+)\.w\.([^.]+)\.meta\.share$/;
 
 /** How many workspaces one candidate scan names (storage takes at most 200 key prefixes). */
 const SCAN_WORKSPACES = 100;
+
+/** How many workspace rows one hash lookup considers; past it the answer says there may be more. */
+const HASH_CANDIDATES = 200;
 
 /** A workspace whose share hands something to anyone now. */
 interface OpenShare { org: string; ws: string; share: ResolvedShare }
@@ -102,29 +109,39 @@ async function openShares(storage: Storage, config: AimeatConfig): Promise<OpenS
   return out;
 }
 
+/** With at most this many candidates in a workspace their keys are read, one read each; with more, its spaces are listed. */
+const KEYED_READS = 5;
+
 /**
  * Of these candidates, the provenance ids an open share link hands out to an anonymous visitor.
- * `known` holds shares the caller already read, by `org/ws`.
+ * `known` holds shares the caller already read, by `org/ws`. `enough` ends the search at that many ids:
+ * anyone may ask this, and one text can be in hundreds of shared workspaces.
  */
 async function openedBy(
-  storage: Storage, config: AimeatConfig, links: WorkspaceProvenanceLink[], known?: ReadonlyMap<string, ResolvedShare>,
+  storage: Storage, config: AimeatConfig, links: WorkspaceProvenanceLink[],
+  opts: { known?: ReadonlyMap<string, ResolvedShare>; enough?: number } = {},
 ): Promise<Set<string>> {
+  const { known, enough = Infinity } = opts;
   const opened = new Set<string>();
   if (links.length === 0) return opened;
-  const byWorkspace = new Map<string, { org: string; ws: string; ids: Set<string> }>();
+  const byWorkspace = new Map<string, { org: string; ws: string; ids: Set<string>; keys: Set<string> }>();
   for (const link of links) {
     const m = WS_KEY_RE.exec(link.key);
     if (!m) continue;
     const at = `${m[1]}/${m[2]}`;
-    const group = byWorkspace.get(at) ?? { org: m[1], ws: m[2], ids: new Set<string>() };
+    const group = byWorkspace.get(at) ?? { org: m[1], ws: m[2], ids: new Set<string>(), keys: new Set<string>() };
     group.ids.add(link.provenanceId);
+    group.keys.add(link.key);
     byWorkspace.set(at, group);
   }
   if (byWorkspace.size === 0) return opened;
   const C = createPublicCollectors(storage, config);
   // The visitor the share serves: no session.
   const anonymous = readerFor({ storage, config }, null);
-  for (const [at, { org, ws, ids }] of byWorkspace) {
+  for (const [at, { org, ws, ids, keys }] of byWorkspace) {
+    if (opened.size >= enough) break;
+    // A record on pages of several workspaces is answered by the first that opens it.
+    if ([...ids].every(id => opened.has(id))) continue;
     if (!(await storage.getOrganism(org))) continue;
     const share = known?.get(at) ?? await readShareMetaOf(storage, config, org, ws);
     // A share that is not open, or is open with nothing switched on, hands nothing to anyone, and a
@@ -134,8 +151,9 @@ async function openedBy(
     if (!shareOpensSomething(share)) continue;
     // The share routes' own collectors, then the classification reader's release: what a visitor
     // to /v1/organisms/:id/workspace/public/documents and .../records would be handed.
-    const docs = await (await C.collectPublicDocs(org, ws, share)).release(anonymous);
-    const records = await (await C.collectPublicRecords(org, ws, share)).release(anonymous);
+    const asked = keys.size <= KEYED_READS ? [...keys] : undefined;
+    const docs = await (await C.collectPublicDocs(org, ws, share, undefined, asked)).release(anonymous);
+    const records = await (await C.collectPublicRecords(org, ws, share, undefined, asked)).release(anonymous);
     for (const item of [...docs, ...records]) {
       if (item.aiProvenanceId && ids.has(item.aiProvenanceId)) opened.add(item.aiProvenanceId);
     }
@@ -172,7 +190,7 @@ export async function sharePublicInScope(
     links.push(...await storage.workspaceProvenanceLinks({ scan: { ...scope, keyPrefixes }, limit: SHARE_SCAN_LIMIT - links.length }));
   }
   const known = new Map(open.map(o => [`${o.org}/${o.ws}`, o.share]));
-  return { ids: await openedBy(storage, config, links, known), capped: links.length >= SHARE_SCAN_LIMIT };
+  return { ids: await openedBy(storage, config, links, { known }), capped: links.length >= SHARE_SCAN_LIMIT };
 }
 
 /**
@@ -190,17 +208,23 @@ export async function publiclyResolvableWithShares(storage: Storage, config: Aim
 }
 
 /**
- * The records with this content hash that an open workspace share serves, for the anonymous
- * detection lookup (GET /v1/provenance/by-hash). `exclude` holds the ids the SQL lookup already
- * returned, so a record is listed once.
+ * The records with this content hash that an open workspace share serves, or that a served welcome
+ * page or company front page carries, for the anonymous detection lookup (GET /v1/provenance/by-hash).
+ * `exclude` holds the ids the SQL lookup already returned, so a record is listed once. `more` says
+ * that this is not all of them: the search ends one past `limit`, or it reached the candidate limit.
  */
 export async function findShareOpenedProvenanceByHash(
   storage: Storage, config: AimeatConfig, contentHash: string, exclude: Set<string>, limit: number,
-): Promise<AiProvenanceRecordRow[]> {
-  if (limit <= 0) return [];
-  const links = (await storage.workspaceProvenanceLinks({ contentHash, limit: 200 })).filter(l => !exclude.has(l.provenanceId));
-  const opened = [...await openedBy(storage, config, links)].slice(0, limit);
-  return opened.length ? storage.getAiProvenanceMany(opened) : [];
+): Promise<{ items: AiProvenanceRecordRow[]; more: boolean }> {
+  if (limit <= 0) return { items: [], more: false };
+  const all = await storage.workspaceProvenanceLinks({ contentHash, limit: HASH_CANDIDATES });
+  const opened = await openedBy(storage, config, all.filter(l => !exclude.has(l.provenanceId)), { enough: limit + 1 });
+  for (const id of (await servedPageProvenanceIn(storage, config, { contentHash })).ids) if (!exclude.has(id)) opened.add(id);
+  const page = [...opened].slice(0, limit);
+  return {
+    items: page.length ? await storage.getAiProvenanceMany(page) : [],
+    more: opened.size > limit || all.length >= HASH_CANDIDATES,
+  };
 }
 
 /**

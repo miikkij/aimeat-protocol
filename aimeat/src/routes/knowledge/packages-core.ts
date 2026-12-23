@@ -6,6 +6,7 @@
  *   (create/list/delete/broken-links). Extracted from src/routes/knowledge.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-23 — A link keeps the manifest's own record as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   2026-12-15 — GET /v1/knowledge/:id/entries: a package of the caller's own account with its entries and
  *     their values, through services/knowledge/package-read.ts, the read aimeat_knowledge_get answers. The
  *     CLI dispatch had only the manifest of GET /v1/knowledge/:id.
@@ -276,7 +277,7 @@ export function registerPackagesCoreRoutes(
         ...(current.groupId ? { groupId: current.groupId } : {}),
         ...(current.workspaceRef ? { workspaceRef: current.workspaceRef } : {}),
         // A link added is not new writing in the package: its record of how it was made stays.
-        ...(current.aiProvenanceId ? { declaredProvenanceId: current.aiProvenanceId } : {}),
+        ...(current.aiProvenanceId ? { declaredProvenanceId: current.aiProvenanceId, declaredProvenanceIdFromNode: true } : {}),
         expectedVersion: current.version, pipeline: 'rest.knowledge_link', ownerScoped: true,
       });
       if (out.ok) { written = true; break; }

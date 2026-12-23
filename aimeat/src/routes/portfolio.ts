@@ -9,6 +9,8 @@
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
  *   (both in services/portfolio/config.ts, re-exported here)
  * @version-history
+ *   2026-12-23 — GET /v1/portfolio/data/:username decides the AI label of a page that opens for anyone as
+ *     public (serve-portfolio.ts pageSurface; security review portion 38, coherence C1).
  *   2026-11-13 — portfolioStandaloneUrl moves unchanged to services/portfolio/standalone-url.ts and is
  *     re-exported here, so the home state service no longer imports a route file (structure
  *     programme 2026-11, unit 4).
@@ -98,6 +100,7 @@ import { readerFor } from '../services/classification/reader.js';
 import { presentMemories } from '../services/classification/present-memory.js';
 import { fileTarget } from '../services/classification/labels.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';
+import { pageSurface } from './serve-portfolio.js';
 import { resolveIdentity, isForeignPrincipal } from '../utils/gaii.js';
 import { isNodeAccount } from '../services/audience.js';
 import { parsePageAccessInput, pageAccessOf, pageNeedsSignIn, mayOpenPage } from '../services/page/access.js';
@@ -481,7 +484,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
       has_html: !!resolved.html,
       portfolio_html: resolved.html,
       // How the page was made (`ai_provenance`), when it names a record, so a viewer can show the label.
-      ...provenanceItemBlock(await loadServedProvenance(storage, config, resolved.aiProvenanceId)),
+      ...provenanceItemBlock(await loadServedProvenance(storage, config, resolved.aiProvenanceId, pageSurface(config, access))),
       viewer_authenticated: isAuthenticated,
       viewer_is_owner: isOwner,
       // Whether the viewer's fetch bridge reads records for the page with the viewer's session. False for

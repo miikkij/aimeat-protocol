@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-23 — A record an open share serves to anyone names the label it owes in the MCP read, as in
+ *     the REST read (security review portion 38, coherence C1).
  *   2026-12-24 — readWorkspaceOp answers with a record's `.latest` before its copy from before versions
  *     (the key without a suffix), whatever their version numbers. The two were compared by version, so a
  *     record with 45 old writes hid every publish made after versions began.
@@ -203,6 +205,7 @@ import { workflowSpaceRefusal } from './workflow-space.js';
 import { findWorkspaceRecord, writeWorkspaceRecord } from './write.js';
 import { fileDocumentInSection, isRefusal } from './member-changes.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../ai/provenance-result.js';
+import { sharedPublishedProvenanceIds } from '../share/provenance.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, stampAutonomousOutput, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes, documentContentBytes } from '../../utils/memory-content.js';
@@ -368,7 +371,10 @@ export async function readWorkspaceOp(
         const opened = await got.hydrate(asks.flatMap(a => (a.hit ? [a.hit.slot.latest, a.hit.slot.draft].filter((r): r is MemoryRecord => !!r) : [])));
         const whole = new Map(opened.map(r => [`${r.ownerGaii}\u0000${r.key}`, r]));
         const wholeOf = (r: MemoryRecord | undefined) => (r ? whole.get(`${r.ownerGaii}\u0000${r.key}`) : undefined);
-        const provFor = await readProvenanceMany(storage, config, opened.map(r => r.aiProvenanceId));
+        // What an open share serves to anyone owes its label here too, as the REST read decides it.
+        const provFor = await readProvenanceMany(storage, config, opened.map(r => r.aiProvenanceId), {
+            alsoPublic: await sharedPublishedProvenanceIds(storage, config, organismId, ws, manifest as Record<string, unknown>, opened),
+        });
         const found: Array<Record<string, unknown>> = [];
         const missing: string[] = [];
         const shown: MemoryRecord[] = [];

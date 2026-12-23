@@ -19,6 +19,8 @@
  * @usage
  *   ...(await provenanceWriteEcho(storage, config, { storedId: record.aiProvenanceId, declared, declaredId }))
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The reason of an id that was not attached names the attach rule
+ *     (provenance-rights.ts attachableProvenance; security review portion 38).
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/ai-provenance-echo.ts to src/services/ai/provenance-echo.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-08 — Initial (aiprov E7, E8, E12).
  */
@@ -26,6 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { DeclaredProvenance } from './provenance.js';
 import { loadServedProvenance } from './provenance-marks.js';
+import { PROVENANCE_WRITE_SCOPE } from './provenance-rights.js';
 
 /**
  * `{ ai_provenance: echo }` when the caller declared something or named an id, `{}` when it said
@@ -42,7 +45,8 @@ export async function provenanceWriteEcho(
       ai_provenance: {
         recorded: false,
         declared: { ai_provenance_id: input.declaredId },
-        reason: `Record ${input.declaredId} was NOT attached: only a record of your own account can be attached. `
+        reason: `Record ${input.declaredId} was NOT attached: only a record of your own account can be attached, `
+          + `and an app or an agent without ${PROVENANCE_WRITE_SCOPE} attaches only a record of its own AI call or one about exactly these bytes. `
           + (input.storedId ? `The write has the node's own record ${input.storedId} instead.` : 'The write has no record.'),
       },
     };

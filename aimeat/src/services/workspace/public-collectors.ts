@@ -14,6 +14,8 @@
  *   // … the share gate …
  *   const docs = await found.release(readerFor({ storage, config }, req.auth));
  * @version-history
+ *   v1.7.0 — 2026-12-23 — The public collectors take the record keys to read (`keys`), so a lookup of one
+ *     page's provenance does not read every published page of its workspace (security review portion 38).
  *   v1.6.1 — 2026-12-13 — The page asked for by id is served only when its key is a page of the space
  *     it is asked from, as the listing reads it: an id with a dot reached a page of an unshared space
  *     whose namespace is nested under the shared one (F-be8672829d).
@@ -88,8 +90,16 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
    * later pages, and a share of a workspace read many times what it served (measured 2026-11-26:
    * 17.7 MB read for 5.3 MB of published rows in the open shares of one node).
    */
-  const publishedRows = (nsPrefix: string): Promise<MemoryRecord[]> =>
-    storage.listAllMemoryByKeyShape(nsPrefix, '.latest', { limit: PUBLISHED_ROWS });
+  const publishedRows = async (nsPrefix: string, keys?: readonly string[]): Promise<MemoryRecord[]> => {
+    if (!keys) return storage.listAllMemoryByKeyShape(nsPrefix, '.latest', { limit: PUBLISHED_ROWS });
+    // Named keys only: a question about one page does not read the space it is in.
+    const found: MemoryRecord[] = [];
+    for (const key of keys) {
+      if (!key.startsWith(nsPrefix) || !key.endsWith('.latest')) continue;
+      found.push(...(await storage.listAllMemory({ prefix: key, limit: 20 })).items.filter(r => r.key === key));
+    }
+    return found;
+  };
 
   /** Read a workspace's manifest value, the copy that counts whoever holds it (public path — no auth). */
   const readWsManifestValue = async (id: string, ws: string): Promise<Record<string, unknown> | null> =>
@@ -118,9 +128,10 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
   });
 
   /** Collect the PUBLISHED (.latest) document-space pages that the share meta marks public. An optional
-   *  filter narrows to one space, or to one {type,id}. Drafts/versions are never included. */
+   *  filter narrows to one space, or to one {type,id}; `keys` reads those record keys instead of
+   *  listing the spaces. Drafts/versions are never included. */
   const collectPublicDocs = async (
-    id: string, ws: string, share: ResolvedShare, filter?: { type: string; id?: string },
+    id: string, ws: string, share: ResolvedShare, filter?: { type: string; id?: string }, keys?: readonly string[],
   ): Promise<SharePending<PublicDoc>> => {
     const manifest = await readWsManifestValue(id, ws);
     if (!manifest) return pending([], id, ws, (f: { doc: PublicDoc; rec: MemoryRecord }) => f.doc);
@@ -149,7 +160,7 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
         continue;
       }
       const nsPrefix = `${root}.${namespace}.`;
-      for (const r of await publishedRows(nsPrefix)) {
+      for (const r of await publishedRows(nsPrefix, keys)) {
         // The id is read from the end of the key, so a page whose id holds a dot is served under
         // its whole id (secaudit2026oct31w2 round 10b).
         const row = spaceRowAt(r.key, nsPrefix, prefixes);
@@ -167,7 +178,7 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
    *  through the share meta (docs[type/id] > spaces[type] > public), so a workspace opts a records
    *  space into anonymous read the same way it opts a document space in. */
   const collectWsRecordsWithSource = async (
-    id: string, ws: string, filter?: { space?: string },
+    id: string, ws: string, filter?: { space?: string }, keys?: readonly string[],
   ): Promise<Array<{ out: PublicRecord; rec: MemoryRecord }>> => {
     const manifest = await readWsManifestValue(id, ws);
     if (!manifest) return [];
@@ -181,7 +192,7 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
       if (!name || !namespace || ot.mode !== 'records') continue;
       if (filter?.space && filter.space !== name) continue;
       const nsPrefix = `${root}.${namespace}.`;
-      for (const r of await publishedRows(nsPrefix)) {
+      for (const r of await publishedRows(nsPrefix, keys)) {
         const row = spaceRowAt(r.key, nsPrefix, prefixes);
         if (row?.copy !== 'latest') continue;   // only published
         out.push({ rec: r, out: { type: name, id: row.id, value: r.value ?? null, aiProvenanceId: r.aiProvenanceId ?? null } });
@@ -198,9 +209,9 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
 
   /** The public read: what the share opens; `release` then passes what the reader may see and what may leave. */
   const collectPublicRecords = async (
-    id: string, ws: string, share: ResolvedShare, filter?: { space?: string },
+    id: string, ws: string, share: ResolvedShare, filter?: { space?: string }, keys?: readonly string[],
   ): Promise<SharePending<PublicRecord>> =>
-    pending((await collectWsRecordsWithSource(id, ws, filter)).filter(f => isDocPublic(share, f.out.type, f.out.id)), id, ws, f => f.out);
+    pending((await collectWsRecordsWithSource(id, ws, filter, keys)).filter(f => isDocPublic(share, f.out.type, f.out.id)), id, ws, f => f.out);
 
   /**
    * Render a list of public docs as a single markdown document (for ?format=md). `noteOf` gives a

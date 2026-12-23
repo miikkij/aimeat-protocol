@@ -43,6 +43,8 @@
  *   const refused = await uploadPrincipalRefusal(storage, verified);
  *   if (refused) return res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: refused });
  * @version-history
+ *   v1.3.0 — 2026-12-23 — An upload an app asked for names the app's grant in the request context, so a
+ *     provenance declaration on it is asked of the app (security review portion 38, F-716234f5ea).
  *   v1.2.0 — 2026-12-13 — An app space token asks the app owner's account, the app, the writer's right
  *     to the side and app:write. Before, the space's name was looked up as an account, nothing held
  *     it, and every upload address of an app space was refused
@@ -60,6 +62,7 @@ import { credentialIdsRevoked } from '../../auth/credential-revoked.js';
 import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 import { parseAppSpaceOwner } from '../../utils/app-id.js';
+import { noteAppGrant } from '../../utils/request-context.js';
 import { principalWritesSpace } from '../app-space/access.js';
 
 /** The answer a refused upload carries: what happened and what to do, in plain words. */
@@ -146,5 +149,9 @@ export async function uploadPrincipalRefusal(
     if (verified.credential && await credentialIdsRevoked(verified.credential)) return SIGNED_OUT;
     const words = space ? SPACE_WORDS : UPLOAD_WORDS[verified.utype];
     if (verified.actorIsAgent && words && !(await agentHoldsWordNow(storage, actor, words))) return wordGone(words);
+    // The PUT carries no bearer, so the request is told which app asked for the URL: what the app may
+    // state about the bytes is asked of its grant as it is now (services/ai/provenance-rights.ts).
+    const grant = verified.credential?.app_grant ? await storage.getAppGrant(verified.credential.app_grant) : null;
+    if (grant) noteAppGrant({ owner: grant.owner, scopes: grant.scopes, app: grant.app });
     return null;
 }

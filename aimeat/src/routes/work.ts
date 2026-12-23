@@ -12,6 +12,8 @@
  *   - Routes: POST /v1/work[/request|/batch], GET inbox/sent/:tc, POST :tc/{accept,progress,reject,deliver,rate}
  *
  * @version-history
+ *   2026-12-23 — The party that made the output gets its provenance record whole, as over MCP (security
+ *     review portion 38, C6).
  *   2026-12-15 — A refused delivery carries its `details` (AGREEMENT_CAP, federation phase 5.4).
  *   2026-12-15 — Work with an agent of another server (federation phase 5.3): a request is held here and
  *     sent there signed (no `forwarded` answer any more), start and reject go to the requester's home first,
@@ -92,7 +94,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { MailboxNotificationService } from '../services/mailbox-notification.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
-import { isOwnerInPerson, mayActOnAgent, resolveIdentity } from '../utils/gaii.js';
+import { isOwnerInPerson, mayActOnAgent, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
 import { success, error } from '../middleware/envelope.js';
 import { presentWorkCost } from '../services/morsel.js';
 import { createWorkTabService } from '../services/db/work-tab-db-service.js';
@@ -126,9 +128,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   /** The caller is this party of the work item, or acts for it (actsFor). */
   const isParty = (auth: Request['auth'], partyGaii: string): boolean =>
     partyGaii === resolveIdentity(auth!, config.nodeId) || actsFor(auth)(partyGaii);
-  /** A work item's output record, for its two parties: the id and the record itself. */
-  const outputProvenance = async (id: string | undefined) => (id
-    ? { ai_provenance_id: id, ...provenanceItemBlock(await loadServedProvenance(storage, config, id)) }
+  /** A work item's output record, for its two parties: the id and the record itself, whole for the account that made it. */
+  const outputProvenance = async (req: Request, id: string | undefined) => (id
+    ? { ai_provenance_id: id, ...provenanceItemBlock(await loadServedProvenance(storage, config, id, { fullFor: ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId)) })) }
     : {});
 
   // POST /v1/work/request — submit a work request (spec path)
@@ -312,7 +314,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       ...workServerFields(work),
       // How the output was made, with the record itself: it is private, and the requester could
       // not resolve the id at /v1/provenance/:id (aiprov D8).
-      ...(await outputProvenance(work.aiProvenanceId)),
+      ...(await outputProvenance(req, work.aiProvenanceId)),
     }));
   });
 
@@ -445,7 +447,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       status: delivered.work.status,
       output: delivered.work.output,
       ...(delivered.work.deliveryMetadata !== undefined ? { metadata: delivered.work.deliveryMetadata } : {}),
-      ...(await outputProvenance(delivered.work.aiProvenanceId)),
+      ...(await outputProvenance(req, delivered.work.aiProvenanceId)),
     }, [
       { description: 'Rate this delivery', method: 'POST', url: `/v1/work/${tc}/rate` },
     ]));

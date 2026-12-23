@@ -25,6 +25,8 @@
  *   - setOwnerGenRules() — owner writes; an agent proposes and confirms
  *   - genRulesView() — what GET /v1/ai/gen-rules and the MCP tool show
  * @version-history
+ *   v1.2.1 — 2026-12-23 — An owner's exception for an app covers a picture that app brings in, and the
+ *     mark says `bypassed` as it does for one the app has made (security review portion 38, C7).
  *   v1.2.0 — 2026-12-22 — A confirmed proposal does not replace rules the owner changed after it: the
  *     answer is a new proposal with `refused` (settings-proposal.ts; security review portion 31, F-f37e6fda39).
  *   v1.1.0 — 2026-11-19 — An applied change writes the ai_settings_changed account event, naming the
@@ -34,7 +36,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AiMediaKind } from '../../models/ai-provenance-schemas.js';
-import { isGEAI, parseGAII } from '../../utils/gaii.js';
+import { currentAppGrant } from '../../utils/request-context.js';
+import { principalCaller } from '../caller-facts.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord } from '../record-cas.js';
@@ -100,16 +103,19 @@ export async function genRulesForCall(
 /**
  * The marks for an image or a video a writer brought in (made elsewhere): each rule in force is
  * `declared` when the writer said it followed it, `unknown` otherwise, `bypassed` under an exception
- * of the owner's for that agent. Undefined for any other medium, or when no rule is in force.
+ * of the owner's for that agent or app. Undefined for any other medium, or when no rule is in force.
  */
 export async function arrivalGenRuleMarks(
   storage: Storage, input: { ownerGhii: string; principal: string; mediaKind?: AiMediaKind; rulesFollowed?: readonly string[] },
 ): Promise<GenRuleMark[] | undefined> {
   if (!isGenRuleMedia(input.mediaKind)) return undefined;
-  const agent = isGEAI(input.principal) ? undefined : parseGAII(input.principal)?.agent;
+  // The same names a generation call gives (caller-context.ts): the owner's exception for an agent, an
+  // ecosystem app or a published app covers what that caller brings in as it covers what it has made.
+  const { agent, ecoApp } = principalCaller(input.principal).payer;
+  const app = ecoApp ?? currentAppGrant()?.app;
   const decision = resolveGenRules({
     medium: input.mediaKind, nodeModes: nodeGenRuleModes(), owner: await readOwnerGenRulesRecord(storage, input.ownerGhii),
-    caller: { ownerInPerson: false, ...(agent ? { agent } : {}) },
+    caller: { ownerInPerson: false, ...(agent ? { agent } : {}), ...(app ? { app } : {}) },
   });
   const marks = arrivalMarks(decision, input.rulesFollowed);
   return marks.length ? marks : undefined;

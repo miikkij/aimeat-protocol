@@ -17,6 +17,10 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.12.0 — 2026-12-23 — findAiProvenanceByHash orders by what the node observed and by its own creation
+ *     time, gives each account a share of the page, and answers the total. fileProvenanceIds(): the
+ *     candidates for the record of a served page (security review portion 38, F-74c14f4119). No
+ *     migration: the lookups read the contentHash and the StorageFile aiProvenanceId indexes.
  *   v1.12.0 — 2026-12-23 — aiProvenanceActivity counts an agent's own run statistics as not public
  *     (RUN_STATISTICS): they made every agent one that publishes.
  *   v1.11.1 — 2026-11-28 — aiProvenanceFacets and aiProvenanceActivity build their statement inside
@@ -66,11 +70,11 @@ import type {
   AiProvenanceFacet, AiProvenanceFacetQuery, AiProvenanceListQuery, AiProvenanceFacts, AiProvenanceActivity,
 } from '../../../interface.js';
 import type { AiProvenance as AiProvenanceDoc } from '../../../../models/ai-provenance-schemas.js';
-import type { WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
+import { AI_PROVENANCE_HASH_SHARE, type WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
 import type { AiProvenance as AiProvenanceRow, Json } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
-import { likePrefix } from '../../../key-prefix.js';
+import { likePrefix, likeShape } from '../../../key-prefix.js';
 
 /** The most key prefixes one scan names (workspaceProvenanceLinks); the caller asks in groups. */
 const SCAN_PREFIXES = 200;
@@ -139,6 +143,8 @@ const HUMAN_INVOLVEMENT = sql<string | null>`p."record"->>'humanInvolvement'`;
 const LEVEL = sql<string | null>`p."record"->>'level'`;
 /** COALESCE, because an ABSENT disclosure block means no label was computed as required. */
 const DISCLOSURE_REQUIRED = sql<boolean>`COALESCE((p."record"->'disclosure'->>'required')::boolean, false)`;
+/** The node watched the generation (attestation.observed), rather than being told about it. */
+const OBSERVED = sql<boolean>`COALESCE((p."record"->'attestation'->>'observed')::boolean, false)`;
 const REASON = sql<string | null>`p."record"->'disclosure'->>'reason'`;
 const MEDIA_KIND = sql<string | null>`p."record"->>'mediaKind'`;
 const PIPELINE = sql<string | null>`p."record"->'generator'->>'pipeline'`;
@@ -185,19 +191,27 @@ export const aiProvenanceMethods = {
 
   async findAiProvenanceByHash(
     this: PostgresKyselyStorage, contentHash: string, query?: AiProvenanceHashQuery,
-  ): Promise<AiProvenanceRecordRow[]> {
+  ): Promise<{ items: AiProvenanceRecordRow[]; total: number }> {
     const limit = Math.min(Math.max(query?.limit ?? 20, 1), 100);
     const owner = query?.ownerGhii;
-    const isPublic = publiclyLinked('"AiProvenance"."id"');
-    const rows = await this.db.selectFrom('AiProvenance').selectAll()
-      .where('contentHash', '=', contentHash)
-      .where((eb) => (owner
-        ? eb.or([eb(isPublic, '=', true), eb('ownerGhii', '=', owner)])
-        : eb(isPublic, '=', true)))
-      .orderBy('generatedAt', 'desc')
-      .limit(limit)
-      .execute();
-    return rows.map(toRecord);
+    // The order of the page (AiProvenanceRepository.findAiProvenanceByHash says why): each account's
+    // newest AI_PROVENANCE_HASH_SHARE rows before anybody's further rows, what the node observed before
+    // what somebody declared, then the node's own creation time. `generatedAt` is the declarer's word.
+    const { rows } = await sql<Selectable<AiProvenanceRow> & { total: string }>`
+      WITH hit AS (
+        SELECT p.*, ${OBSERVED} AS obs
+          FROM "AiProvenance" p
+         WHERE p."contentHash" = ${contentHash}
+           AND (${publiclyLinked('p."id"')}${owner ? sql` OR p."ownerGhii" = ${owner}` : sql``})
+      ), ranked AS (
+        SELECT hit.*, COUNT(*) OVER () AS total,
+               ROW_NUMBER() OVER (PARTITION BY "ownerGhii" ORDER BY obs DESC, "createdAt" DESC, "id" DESC) AS nth
+          FROM hit
+      )
+      SELECT * FROM ranked
+       ORDER BY CASE WHEN nth <= ${AI_PROVENANCE_HASH_SHARE} THEN 0 ELSE 1 END, obs DESC, "createdAt" DESC, "id" DESC
+       LIMIT ${limit}`.execute(this.db);
+    return { items: rows.map(toRecord), total: rows.length ? Number(rows[0].total) : 0 };
   },
 
   async publiclyLinkedProvenanceIds(this: PostgresKyselyStorage, ids: string[]): Promise<string[]> {
@@ -344,6 +358,29 @@ export const aiProvenanceMethods = {
     // A scan evaluates the public test over a report's whole population; ids and a hash read a few rows.
     const rows = await (scan ? withoutJit(this, read) : read());
     return rows.rows;
+  },
+
+  // ── Served page candidates, kept apart from publiclyLinked for the same reason: whether the page is
+  //    served now is decided in services/served-page-provenance.ts. ──
+  async fileProvenanceIds(
+    this: PostgresKyselyStorage,
+    query: { keys: Array<{ prefix: string; suffix: string }>; contentHash?: string; limit?: number; scan?: { ownerGhii?: string; since?: string } },
+  ): Promise<string[]> {
+    if (query.keys.length === 0) return [];
+    const limit = Math.min(Math.max(query.limit ?? 200, 1), 5000);
+    const match = sql<boolean>`(${sql.join([
+      ...(query.contentHash ? [sql`p."contentHash" = ${query.contentHash}`] : []),
+      ...(query.scan?.ownerGhii ? [sql`p."ownerGhii" = ${query.scan.ownerGhii}`] : []),
+      ...(query.scan?.since ? [sql`p."generatedAt" >= ${query.scan.since}`] : []),
+      sql`(${sql.join(query.keys.map(k => sql`sf."key" LIKE ${likeShape(k.prefix, k.suffix)}`), sql` OR `)})`,
+    ], sql` AND `)})`;
+    const read = () => sql<{ id: string }>`
+      SELECT DISTINCT p."id", p."createdAt"
+        FROM "AiProvenance" p JOIN "StorageFile" sf ON sf."aiProvenanceId" = p."id"
+       WHERE ${match} AND sf."visibility" <> 'public' AND NOT (${publiclyLinked('p."id"')})
+       ORDER BY p."createdAt" DESC, p."id" DESC LIMIT ${limit}`.execute(this.db);
+    const { rows } = await (query.scan ? withoutJit(this, read) : read());
+    return rows.map((r) => r.id);
   },
 };
 

@@ -28,6 +28,9 @@
  * @usage
  *   return jsonContent({ ...payload, ...(await readProvenance(storage, config, rec.aiProvenanceId)) });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The read helpers take the serve options: aimeat_memory_read gives the caller's
+ *     own record whole, as REST does, and a workspace read names what an open share serves (security
+ *     review portion 38, C1 and C6).
  *   v1.1.2 — 2026-11-05 — Moved unchanged from src/services/ai-provenance-result.ts to src/services/ai/provenance-result.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.1.1 — 2026-11-04 — Moved unchanged from src/mcp/ to src/services/, because a service imports
  *     it and a service may not import from src/mcp/ (codebase analysis 2026-11-03, item D-b).
@@ -41,7 +44,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import {
   loadServedProvenance, loadServedProvenanceMany, provenanceItemBlock,
-  type AiProvenanceItemBlock,
+  type AiProvenanceItemBlock, type ServeOptions,
 } from './provenance-marks.js';
 
 /** The `ai_provenance` value on a tool result: the id, the document, and where it resolves. */
@@ -71,11 +74,15 @@ export async function writeProvenanceEcho(
   return provenanceResultBlock(await loadServedProvenance(storage, config, provenanceId, { full: true }));
 }
 
-/** One item's block, for a tool that returns a single record. */
+/**
+ * One item's block, for a tool that returns a single record. `opts.fullFor` names the caller's own
+ * account, whose records it gets whole, as GET /v1/memory/:key gives them; `alsoPublic` names records
+ * the tool knows an open share serves to anyone (services/ai/provenance-marks.ts ServeOptions).
+ */
 export async function readProvenance(
-  storage: Storage, config: AimeatConfig, provenanceId: string | null | undefined,
+  storage: Storage, config: AimeatConfig, provenanceId: string | null | undefined, opts?: ServeOptions,
 ): Promise<AiProvenanceResultBlock | Record<string, never>> {
-  return provenanceResultBlock(await loadServedProvenance(storage, config, provenanceId));
+  return provenanceResultBlock(await loadServedProvenance(storage, config, provenanceId, opts));
 }
 
 /**
@@ -85,8 +92,8 @@ export async function readProvenance(
  * which is precisely the shape a read tool over a busy workspace produces.
  */
 export async function readProvenanceMany(
-  storage: Storage, config: AimeatConfig, provenanceIds: readonly (string | null | undefined)[],
+  storage: Storage, config: AimeatConfig, provenanceIds: readonly (string | null | undefined)[], opts?: ServeOptions,
 ): Promise<(id: string | null | undefined) => AiProvenanceResultBlock | Record<string, never>> {
-  const byId = await loadServedProvenanceMany(storage, config, provenanceIds);
+  const byId = await loadServedProvenanceMany(storage, config, provenanceIds, opts);
   return (id) => provenanceResultBlock(id ? byId.get(id) : undefined);
 }

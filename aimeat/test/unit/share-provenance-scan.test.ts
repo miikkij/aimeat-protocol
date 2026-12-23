@@ -18,6 +18,8 @@
  *   stopped serving its later pages.
  * @usage cd aimeat && pnpm exec vitest run test/unit/share-provenance-scan.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The lookup by content hash reads the candidate pages only and stops when the
+ *     page of answers is full (security review portion 38).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -25,7 +27,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { AiProvenance } from '../../src/models/ai-provenance-schemas.js';
-import { sharePublicInScope, shareOpenedProvenanceIds, SHARE_SCAN_LIMIT } from '../../src/services/share/provenance.js';
+import { sharePublicInScope, shareOpenedProvenanceIds, findShareOpenedProvenanceByHash, SHARE_SCAN_LIMIT } from '../../src/services/share/provenance.js';
 import { createPublicCollectors } from '../../src/services/workspace/public-collectors.js';
 import { readShareMetaOf } from '../../src/services/workspace/share.js';
 import { readerFor } from '../../src/services/classification/reader.js';
@@ -148,6 +150,42 @@ describe('one record asked by id', () => {
     expect([...opened]).toEqual([openIds[0]]);
     const content = listedPrefixes().filter(p => /^organism\.org-(none|password|off)\.w\.ws\.(doc|rec)\./.test(p));
     expect(content).toEqual([]);
+  });
+});
+
+describe('the records about one text that shared workspaces hold', () => {
+  const HASH = `sha256:${'c'.repeat(64)}`;
+  const OPEN = 8;
+
+  /** A page with the text, and nine others, in a workspace of its own. */
+  async function withText(org: string, share: Record<string, unknown>): Promise<string> {
+    await workspace(org, share);
+    for (let i = 0; i < 9; i++) await aiPage(org, `other${i}`);
+    const id = `prov-text-${org}`;
+    const record = { spec: 'aimeat.provenance/v1', level: 'ai-generated', humanInvolvement: 'none', generatedAt: AT } as unknown as AiProvenance;
+    await real.createAiProvenance({ id, ownerGhii: GHII, principal: `writer#${GHII}`, contentHash: HASH, generatedAt: AT, createdAt: AT, record });
+    await put(`organism.${org}.w.ws.doc.text.latest`, { title: 'text', markdown: 'one text' }, id);
+    return id;
+  }
+
+  it('are found without reading the other pages, up to the page of answers, and the answer says when there are more', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < OPEN; i++) ids.push(await withText(`org-text-${i}`, { public: false, spaces: { docs: true }, docs: {}, access: 'open' }));
+    // Its share opens one page, and that is another one.
+    const closed = await withText('org-text-closed', { public: false, spaces: {}, docs: { 'docs/other0': true }, access: 'open' });
+
+    calls.clear();
+    const all = await findShareOpenedProvenanceByHash(storage, CONFIG, HASH, new Set(), 20);
+    expect(all.items.map(r => r.id).sort()).toEqual([...ids].sort());
+    expect(all.more).toBe(false);
+    expect(all.items.map(r => r.id)).not.toContain(closed);
+    expect(listedPrefixes().filter(p => p.endsWith('.doc.')), 'a space was listed').toEqual([]);
+
+    calls.clear();
+    const some = await findShareOpenedProvenanceByHash(storage, CONFIG, HASH, new Set(), 3);
+    expect(some.items).toHaveLength(3);
+    expect(some.more).toBe(true);
+    expect((calls.get('getOrganism') ?? []).length, 'the search ends when the page is full').toBeLessThanOrEqual(5);
   });
 });
 

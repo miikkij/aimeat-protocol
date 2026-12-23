@@ -17,6 +17,10 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.12.0 — 2026-12-23 — findAiProvenanceByHash orders by what the node observed and by its own creation
+ *     time, gives each account a share of the page, and answers the total. fileProvenanceIds(): the
+ *     candidates for the record of a served page. Mirrors the Postgres provider (security review
+ *     portion 38, F-74c14f4119).
  *   v1.12.0 — 2026-12-23 — aiProvenanceActivity counts an agent's own run statistics as not public
  *     (RUN_STATISTICS). Mirrors the Postgres provider.
  *   v1.11.0 — 2026-11-26 — listAiProvenance({ before }): a keyset page, ordered by generatedAt and then
@@ -60,9 +64,9 @@ import type {
   AiProvenanceFacet, AiProvenanceFacetQuery, AiProvenanceListQuery, AiProvenanceActivity,
 } from '../../../interface.js';
 import type { AiProvenance } from '../../../../models/ai-provenance-schemas.js';
-import type { WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
+import { AI_PROVENANCE_HASH_SHARE, type WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
 import type { SqliteStorage } from '../index.js';
-import { globPrefix } from '../../../key-prefix.js';
+import { globPrefix, globShape } from '../../../key-prefix.js';
 
 /** The most key prefixes one scan names (workspaceProvenanceLinks); the caller asks in groups. */
 const SCAN_PREFIXES = 200;
@@ -134,6 +138,8 @@ const HUMAN_INVOLVEMENT = "json_extract(p.record, '$.humanInvolvement')";
 const LEVEL = "json_extract(p.record, '$.level')";
 /** SQLite reads a JSON `true` as the integer 1. */
 const DISCLOSURE_REQUIRED = "json_extract(p.record, '$.disclosure.required') = 1";
+/** The node watched the generation (attestation.observed), rather than being told about it. */
+const OBSERVED = "json_extract(p.record, '$.attestation.observed') = 1";
 const REASON = "json_extract(p.record, '$.disclosure.reason')";
 const MEDIA_KIND = "json_extract(p.record, '$.mediaKind')";
 const PIPELINE = "json_extract(p.record, '$.generator.pipeline')";
@@ -176,18 +182,26 @@ export const aiProvenanceMethods = {
 
   async findAiProvenanceByHash(
     this: SqliteStorage, contentHash: string, query?: AiProvenanceHashQuery,
-  ): Promise<AiProvenanceRecordRow[]> {
+  ): Promise<{ items: AiProvenanceRecordRow[]; total: number }> {
     const limit = Math.min(Math.max(query?.limit ?? 20, 1), 100);
-    const rows = query?.ownerGhii
-      ? this.db.prepare(
-        `SELECT p.* FROM ai_provenance p WHERE p.contentHash = ? AND (${PUBLICLY_LINKED} OR p.ownerGhii = ?)
-         ORDER BY p.generatedAt DESC LIMIT ?`
-      ).all(contentHash, query.ownerGhii, limit) as Record<string, unknown>[]
-      : this.db.prepare(
-        `SELECT p.* FROM ai_provenance p WHERE p.contentHash = ? AND ${PUBLICLY_LINKED}
-         ORDER BY p.generatedAt DESC LIMIT ?`
-      ).all(contentHash, limit) as Record<string, unknown>[];
-    return rows.map(deserialize);
+    const owner = query?.ownerGhii;
+    // The order of the page (AiProvenanceRepository.findAiProvenanceByHash says why): each account's
+    // newest AI_PROVENANCE_HASH_SHARE rows before anybody's further rows, what the node observed before
+    // what somebody declared, then the node's own creation time. `generatedAt` is the declarer's word.
+    const rows = this.db.prepare(
+      `WITH hit AS (
+         SELECT p.*, CASE WHEN ${OBSERVED} THEN 1 ELSE 0 END AS obs
+           FROM ai_provenance p
+          WHERE p.contentHash = ? AND (${PUBLICLY_LINKED}${owner ? ' OR p.ownerGhii = ?' : ''})
+       ), ranked AS (
+         SELECT hit.*, COUNT(*) OVER () AS total,
+                ROW_NUMBER() OVER (PARTITION BY ownerGhii ORDER BY obs DESC, createdAt DESC, id DESC) AS nth
+           FROM hit
+       )
+       SELECT * FROM ranked
+        ORDER BY CASE WHEN nth <= ? THEN 0 ELSE 1 END, obs DESC, createdAt DESC, id DESC LIMIT ?`
+    ).all(contentHash, ...(owner ? [owner] : []), AI_PROVENANCE_HASH_SHARE, limit) as Record<string, unknown>[];
+    return { items: rows.map(deserialize), total: rows.length ? Number(rows[0].total) : 0 };
   },
 
   async publiclyLinkedProvenanceIds(this: SqliteStorage, ids: string[]): Promise<string[]> {
@@ -317,5 +331,29 @@ export const aiProvenanceMethods = {
           AND m.key LIKE 'organism.%.w.%.latest'
         LIMIT ?`
     ).all(...params, limit) as WorkspaceProvenanceLink[];
+  },
+
+  // ── Served page candidates, kept apart from PUBLICLY_LINKED for the same reason: whether the page is
+  //    served now is decided in services/served-page-provenance.ts. ──
+  async fileProvenanceIds(
+    this: SqliteStorage,
+    query: { keys: Array<{ prefix: string; suffix: string }>; contentHash?: string; limit?: number; scan?: { ownerGhii?: string; since?: string } },
+  ): Promise<string[]> {
+    if (query.keys.length === 0) return [];
+    const limit = Math.min(Math.max(query.limit ?? 200, 1), 5000);
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (query.contentHash) { where.push('p.contentHash = ?'); params.push(query.contentHash); }
+    if (query.scan?.ownerGhii) { where.push('p.ownerGhii = ?'); params.push(query.scan.ownerGhii); }
+    if (query.scan?.since) { where.push('p.generatedAt >= ?'); params.push(query.scan.since); }
+    where.push(`(${query.keys.map(() => 'sf.key GLOB ?').join(' OR ')})`);
+    params.push(...query.keys.map(k => globShape(k.prefix, k.suffix)));
+    const rows = this.db.prepare(
+      `SELECT DISTINCT p.id, p.createdAt
+         FROM ai_provenance p JOIN storage_files sf ON sf.aiProvenanceId = p.id
+        WHERE ${where.join(' AND ')} AND sf.visibility <> 'public' AND NOT (${PUBLICLY_LINKED})
+        ORDER BY p.createdAt DESC, p.id DESC LIMIT ?`
+    ).all(...params, limit) as { id: string }[];
+    return rows.map((r) => r.id);
   },
 };

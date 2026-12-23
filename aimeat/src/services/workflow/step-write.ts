@@ -36,6 +36,7 @@
  *   await writeStepValue(deps, ownerGhii, run, { key, value, visibility: 'private', tags: ['workflow-extension-result'],
  *     authorisingScope: 'ext:invoke', pipeline: `workflow:${run.workflowId}/${stepId}` });
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The step's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, r66).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -151,7 +152,7 @@ export async function writeStepValue(
     // ecosystem push or automation recipe.
     noTriggers: true,
     pipeline: w.pipeline,
-    ...(w.provenanceId ? { declaredProvenanceId: w.provenanceId } : {}),
+    ...(w.provenanceId ? { declaredProvenanceId: w.provenanceId, declaredProvenanceIdFromNode: true } : {}),
   });
   if (!out.ok) {
     throw new StepWriteRefused(out.code, out.status, `"${w.key}" was not written for ${writer.principal}: ${out.message}`);

@@ -18,6 +18,9 @@
  * @structure AiProvenanceBlockSchema · AiProvenanceBodyFields
  * @usage import { AiProvenanceBlockSchema } from '../ai-provenance-schema.js';
  * @version-history
+ *   v1.5.0 — 2026-12-23 — model, provider, notes and a source's title, role and retrieved_at have the
+ *     stored record's own limits, so an accepted block is always mintable (security review portion 38,
+ *     F-0b0ffc752b).
  *   v1.4.0 — 2026-11-07 — `level` names `machine` (a program, no model) in its description.
  *   v1.3.0 — 2026-10-31 — Optional `rules_followed`: the generation rules a declarer followed for an
  *     image or a video it made elsewhere (services/ai/gen-rules.ts).
@@ -35,15 +38,24 @@ import {
   AI_MEDIA_KINDS, AI_RESEMBLES_REAL, MEDIA_TYPE_PATTERN,
 } from '../models/ai-provenance-schemas.js';
 
+/**
+ * The longest name the stored record keeps (models/ai-provenance-schemas.ts `shortText`). A block
+ * this schema accepts is always a record the mint accepts, so a wrong declaration is a 400 with the
+ * field's name before the write, never an error from inside it. A blank field reads as left out.
+ */
+export const RECORD_SHORT_TEXT = 400;
+
 const sourceInput = z.object({
   // The SAME scheme rule the stored record enforces, applied at the door. This field used to be a
   // bare `z.string()`: a declaration could carry `javascript:…`, the mint would then throw deep in
   // the service, and an author publishing an app got an opaque failure for an input the tool had
   // just accepted. One rule, stated once, refused where the caller can see it.
   url: AiSourceUrlSchema.describe('Where the material came from. Must be an http or https address.'),
-  title: z.string().max(INPUT_LIMITS.title).optional(),
-  retrieved_at: z.string().max(INPUT_LIMITS.id).optional().describe('ISO 8601 timestamp of when you fetched it.'),
-  role: z.string().max(INPUT_LIMITS.title).optional().describe("How it was used, e.g. 'primary' or 'background'."),
+  title: z.string().trim().max(RECORD_SHORT_TEXT).optional(),
+  retrieved_at: z.string().trim().max(40)
+    .refine((s) => s === '' || !Number.isNaN(Date.parse(s)), 'retrieved_at must be an ISO 8601 date-time')
+    .optional().describe('ISO 8601 timestamp of when you fetched it.'),
+  role: z.string().trim().max(RECORD_SHORT_TEXT).optional().describe("How it was used, e.g. 'primary' or 'background'."),
 });
 
 /** The declaration block. */
@@ -60,11 +72,11 @@ export const AiProvenanceBlockSchema = z.object({
     'Whether a person examined what the model produced. Only a step where someone reads the '
     + 'SUBSTANCE and can reject it counts: a skim, a spell-check or clicking publish is '
     + "'light-review' at most. Omitted means 'none'."),
-  model: z.string().max(INPUT_LIMITS.title).optional().describe(
+  model: z.string().trim().max(RECORD_SHORT_TEXT).optional().describe(
     "The model that produced it, as the provider names it, e.g. 'anthropic/claude-opus-5'. "
     + 'When you made it, this is YOUR OWN model id: self-identify from your own configuration, never '
     + 'ask the person. Without it the record says only who served the model, never which one.'),
-  provider: z.string().max(INPUT_LIMITS.title).optional().describe(
+  provider: z.string().trim().max(RECORD_SHORT_TEXT).optional().describe(
     "Who served the model, when that is not obvious from its name — e.g. 'openrouter' in front of "
     + "someone else's model. Say it when you route through an intermediary, because 'which model' "
     + 'and "who ran it" are different questions and a reader tracing an output needs both.'),
@@ -85,7 +97,7 @@ export const AiProvenanceBlockSchema = z.object({
     + 'A rule in force you do not name is recorded as unknown.'),
   sources: z.array(sourceInput).max(100).optional().describe(
     'For synthesized content: where the material came from.'),
-  notes: z.string().max(1_000).optional().describe(
+  notes: z.string().trim().max(1_000).optional().describe(
     'Anything a reader would need to interpret the above. Never prompt text or anything private — '
     + 'the record is publishable alongside the content.'),
 });

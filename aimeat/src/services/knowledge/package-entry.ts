@@ -36,6 +36,8 @@
  *   const out = await addKnowledgePackageEntry({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — The manifest's own record id is marked as the node's (declaredProvenanceIdFromNode), so it stays
+ *     when the contributor may not declare provenance (security review portion 38).
  *   2026-12-13 — The memory:write-as-owner refusal hands an agent the address where its person allows it
  *     with one press, in place of the settings path.
  *   2026-12-13 — An agent finds the package to add to as aimeat_knowledge_list shows it: its own, else
@@ -263,7 +265,7 @@ export async function addKnowledgePackageEntry(
             // An index line added is not new writing in the package: the record of how the package
             // was made stays on its manifest. Without this the rewrite dropped it, or replaced it with
             // a stamp about the contributor (aiprov E10).
-            ...(current.aiProvenanceId ? { declaredProvenanceId: current.aiProvenanceId } : {}),
+            ...(current.aiProvenanceId ? { declaredProvenanceId: current.aiProvenanceId, declaredProvenanceIdFromNode: true } : {}),
             expectedVersion: current.version,
             pipeline: input.pipeline,
             ownerScoped: true,

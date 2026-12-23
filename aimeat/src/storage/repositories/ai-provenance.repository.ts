@@ -17,9 +17,14 @@
  *   - listAiProvenance(query)                  -- the records themselves, newest first
  *   - workspaceProvenanceLinks(query)          -- published workspace records carrying a record:
  *                                                 the candidates a share link may open
+ *   - fileProvenanceIds(query)                 -- records of owner-only files with a named key shape:
+ *                                                 the candidates a served page may open
  * @usage
  *   import type { AiProvenanceRepository } from './repositories/ai-provenance.repository.js';
  * @version-history
+ *   v1.8.0 — 2026-12-23 — findAiProvenanceByHash answers `{ items, total }` in an order no declarer decides,
+ *     with a share of the page per account (security review portion 38, F-74c14f4119). fileProvenanceIds():
+ *     the candidates for a record a served page carries. No migration.
  *   v1.7.0 — 2026-11-26 — aiProvenanceActivity(): counts by principal, pipeline, model, public and
  *     reviewed, for the register draft, which read pages of the newest records. No migration.
  *   v1.6.0 — 2026-11-26 — workspaceProvenanceLinks({ scan: { keyPrefixes } }): a scan of the named
@@ -42,6 +47,9 @@ import type {
   AiProvenanceRecordRow, AiProvenanceHashQuery,
   AiProvenanceFacet, AiProvenanceFacetQuery, AiProvenanceListQuery, AiProvenanceActivity,
 } from '../interface.js';
+
+/** How many records of one account come before anybody's further ones on a by-hash page. */
+export const AI_PROVENANCE_HASH_SHARE = 5;
 
 export interface AiProvenanceRepository {
   createAiProvenance(row: AiProvenanceRecordRow): Promise<void>;
@@ -68,8 +76,15 @@ export interface AiProvenanceRepository {
    * The hash-keyed detection lookup: "did this node produce these exact bytes?". Filtering happens
    * in SQL — publicly linked records always, plus the caller's own when `query.ownerGhii` is given —
    * so a third party's non-public row never reaches the process at all.
+   *
+   * THE ORDER OF THE PAGE is what keeps the answer useful when many records name the same bytes,
+   * because anybody can publish somebody else's text and declare whatever they like about it. Each
+   * account has a share of the page: its first AI_PROVENANCE_HASH_SHARE records come before anybody's
+   * further ones. Inside that, a record the node observed comes before a declared one, and then the
+   * newest by `createdAt`, the node's own clock; `generatedAt` is the declarer's word and orders
+   * nothing here. `total` counts every matching record, so a cut page is seen to be one.
    */
-  findAiProvenanceByHash(contentHash: string, query?: AiProvenanceHashQuery): Promise<AiProvenanceRecordRow[]>;
+  findAiProvenanceByHash(contentHash: string, query?: AiProvenanceHashQuery): Promise<{ items: AiProvenanceRecordRow[]; total: number }>;
 
   /**
    * THE visibility rule, in one query: of these provenance ids, which describe content that ANY
@@ -138,6 +153,20 @@ export interface AiProvenanceRepository {
     ids?: string[]; contentHash?: string; limit?: number;
     scan?: { ownerGhii?: string; since?: string; keyPrefixes?: string[] };
   }): Promise<WorkspaceProvenanceLink[]>;
+
+  /**
+   * The CANDIDATES for the served-page half of the visibility rule: the records carried by a stored
+   * file that is not public itself and whose key has one of these shapes (it starts with `prefix` and
+   * ends with `suffix`), and that the SQL rule above does not count public. A welcome page is such a
+   * file: owner-only, and served to anyone while its switch is on, which is decided in
+   * services/served-page-provenance.ts. With `contentHash` only records about those bytes; with `scan`
+   * only a report's population. Applies no authorization: a candidate is not an answer. At most
+   * `limit` ids (default 200, at most 5000), newest first.
+   */
+  fileProvenanceIds(query: {
+    keys: Array<{ prefix: string; suffix: string }>; contentHash?: string; limit?: number;
+    scan?: { ownerGhii?: string; since?: string };
+  }): Promise<string[]>;
 }
 
 /** One published workspace record that carries a provenance record (workspaceProvenanceLinks). */

@@ -11,6 +11,8 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-23 — aimeat_memory_read gives the provenance record of the caller's own account whole on a node
+ *     that serves a short one to others, as GET /v1/memory/:key does (security review portion 38, C6).
  *   2026-12-23 — aimeat_discover takes scope "all" (own, shared and public in one answer).
  *   2026-12-22 — aimeat_memory_read and aimeat_discover read with the session's permissions, so a notice
  *     of a direct message is whole for an agent that may read the owner's messages (security review
@@ -552,7 +554,7 @@ export function registerCoreTools(
                 // can say which of them a model wrote. Absence means UNSTATED, never "a person wrote
                 // it". The caller has already passed the read gate above; provenance travels with the
                 // content it describes.
-                ...(await readProvenance(storage, config, record.aiProvenanceId)),
+                ...(await readProvenance(storage, config, record.aiProvenanceId, { fullFor: ownerGhiiOf(agentGaii) })),
                 // TARGET-082 V4: a warning-classified value travels with its warning.
                 ...(classificationWarningOf(record) ? { classification_warning: classificationWarningOf(record) } : {}),
                 ...(risk ? { content_risk: risk } : {}),

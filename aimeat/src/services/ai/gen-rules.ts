@@ -31,6 +31,8 @@
  *   - resolveGenRules() — which rules a call or an arrival meets, and why
  *   - directiveText() — the instruction appended to a prompt
  * @version-history
+ *   v1.1.2 — 2026-12-23 — readOwnerGenRules keeps the owner's valid entries when one does not parse, and
+ *     a mark's reason stays inside the record's limit (security review portion 38).
  *   v1.1.1 — 2026-11-20 — The refusal names an app as `<owner>/<app>`; the inputs resolve it to the
  *     app's file before this check (services/app/app-ref-inputs.ts).
  *   v1.1.0 — 2026-11-02 — An owner's exception may name an ecosystem app, `eco:<name>`, now that its
@@ -134,10 +136,27 @@ const APP_ADDRESS = /^[a-z0-9][a-z0-9._-]{0,99}\/[a-z0-9][a-z0-9._-]{0,150}\.htm
 const ECO_APP = /^eco:[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/;
 const AGENT_NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
 
-/** Read a stored record leniently: what does not parse is left out, never thrown over. */
+/**
+ * Read a stored record leniently: the entries that do not parse are left out one by one, and every
+ * other choice of the owner stays in force. A record is written whole through normaliseOwnerGenRules,
+ * so an entry that does not parse names a rule this version no longer has, or was written past it.
+ */
 export function readOwnerGenRules(value: unknown): OwnerGenRules {
-  const r = normaliseOwnerGenRules(value);
-  return 'problems' in r ? EMPTY_OWNER_GEN_RULES : r.record;
+  const whole = normaliseOwnerGenRules(value);
+  if (!('problems' in whole)) return whole.record;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return EMPTY_OWNER_GEN_RULES;
+  const v = value as Record<string, unknown>;
+  const one = (part: Record<string, unknown>): OwnerGenRules => {
+    const r = normaliseOwnerGenRules(part);
+    return 'problems' in r ? EMPTY_OWNER_GEN_RULES : r.record;
+  };
+  const rules = v.rules && typeof v.rules === 'object' && !Array.isArray(v.rules) ? Object.entries(v.rules as Record<string, unknown>) : [];
+  const exceptions = Array.isArray(v.exceptions) ? v.exceptions : [];
+  return {
+    rules: Object.assign({}, ...rules.map(([id, on]) => one({ rules: { [id]: on } }).rules)) as Record<string, boolean>,
+    exceptions: exceptions.slice(0, MAX_EXCEPTIONS).flatMap(e => one({ exceptions: [e] }).exceptions),
+    ...(typeof v.updatedAt === 'string' ? { updatedAt: v.updatedAt } : {}),
+  };
 }
 
 /**
@@ -247,6 +266,10 @@ export function ruleStanding(rule: GenRule, nodeModes: Record<string, NodeGenRul
   return { on: own ?? mode === 'on', required: false };
 }
 
+/** A mark's reason within the record's own limit (AiGenRuleMarkSchema): a long app address and a long
+ *  reason together pass it, and the record would refuse the picture they describe. */
+const markReason = (reason: string): string => reason.slice(0, 400).trim();
+
 /**
  * The rules a call meets. A required rule is always given; a bypass of it is refused. Otherwise an
  * owner's exception for the app or the agent, then the owner's own bypass, lifts the rule, and the
@@ -285,8 +308,8 @@ export function resolveGenRules(input: {
     if (!standing.required) {
       const ex = owner.exceptions.find(e => e.rule === rule.id
         && ((e.app && caller.app && e.app.toLowerCase() === caller.app.toLowerCase()) || (e.agent && e.agent === caller.agent)));
-      if (ex) { marks.push({ ...base, state: 'bypassed', reason: `Owner's exception for ${ex.app ? `app ${ex.app}` : `agent ${ex.agent}`}: ${ex.reason}` }); continue; }
-      if (bypass?.rules.includes(rule.id)) { marks.push({ ...base, state: 'bypassed', reason: `Owner in person: ${bypass.reason.trim()}` }); continue; }
+      if (ex) { marks.push({ ...base, state: 'bypassed', reason: markReason(`Owner's exception for ${ex.app ? `app ${ex.app}` : `agent ${ex.agent}`}: ${ex.reason}`) }); continue; }
+      if (bypass?.rules.includes(rule.id)) { marks.push({ ...base, state: 'bypassed', reason: markReason(`Owner in person: ${bypass.reason.trim()}`) }); continue; }
     }
     marks.push({ ...base, state: 'applied' });
     given.push(rule);

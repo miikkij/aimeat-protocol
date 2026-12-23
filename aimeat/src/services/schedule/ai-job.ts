@@ -15,6 +15,7 @@
  * @structure answerWriteRefusal() · writeScheduleAnswer(deps, by, answer) · runAiJob(storage, config, job, run)
  * @usage scheduler.registerKindExecutor('ai', (job, run) => runAiJob(storage, config, job, run));
  * @version-history
+ *   v1.4.8 -- 2026-12-23 -- The call's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.4.7 -- 2026-12-22 -- The answer replaces a record no AI wrote only when the maker may write it itself,
  *     asked before the model call and before the write (ai-read.ts aiScheduleAnswerRefusal), and the write
  *     is on the version that was asked about (writeScheduleAnswer; security review portion 33, F-2ab1206f01).
@@ -303,7 +304,7 @@ async function runAiJobNow(storage: Storage, config: AimeatConfig, stored: Sched
     gatePublic: true,
     ownerScoped: true,
     pipeline: `schedule:${job.id}`,
-    ...(result.provenance ? { declaredProvenanceId: result.provenance.id } : {}),
+    ...(result.provenance ? { declaredProvenanceId: result.provenance.id, declaredProvenanceIdFromNode: true } : {}),
   });
   if (!written.ok) throw new Error(`AI job "${job.id}": ${written.message}`);
 

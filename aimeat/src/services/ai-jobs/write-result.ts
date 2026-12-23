@@ -8,6 +8,7 @@
  * @structure isJobAnswer · writeJobResult
  * @usage const written = await writeJobResult({ storage, config }, job, answer, parseJson, provenanceId);
  * @version-history
+ *   v1.2.1 -- 2026-12-23 -- The call's record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.2.0 -- 2026-12-22 -- isJobAnswer: a record deleted and made again under the same version number is
  *     not the job's answer (security review portion 33, u008 lead).
  *   v1.1.0 -- 2026-12-22 -- The record the answer replaces is asked as the start asked it, on the version
@@ -91,7 +92,7 @@ export async function writeJobResult(
             // TARGET-058: the completion already minted an observed record — the node watched the
             // model produce these exact bytes — so it is CARRIED here rather than re-derived. Nobody
             // read the substance on this path, so `humanInvolvement: 'none'` stands untouched.
-            ...(provenanceId ? { declaredProvenanceId: provenanceId } : {}),
+            ...(provenanceId ? { declaredProvenanceId: provenanceId, declaredProvenanceIdFromNode: true } : {}),
         });
         if (written.ok) {
             return {

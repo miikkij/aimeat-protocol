@@ -15,9 +15,13 @@
  *   can fix it, and on this node most publishing is done by accounts rather than by the operator.
  *   The operator's view of the same population is GET /v1/admin/ai-transparency-report.
  *
- *   IT DOES NOT NAG. One notification per owner per sweep, carrying the count and the newest few,
- *   and only for items first seen since the previous sweep — a notification that arrives every hour
- *   about the same twelve items is one a person turns off, and then the mechanism is gone.
+ *   ONE NOTIFICATION PER OWNER PER SWEEP, carrying the count and the newest few. A sweep reads the
+ *   whole window (SWEEP_WINDOW_DAYS), not only what is new since the last one: the sweep runs every six
+ *   hours, so an item nobody deals with is named again until it is two days old.
+ *
+ *   EVERY OWNER IN THE WINDOW IS REACHED. The rows are read a page at a time up to SWEEP_LIMIT, so one
+ *   account that published hundreds of items does not take the place of the others, and a window
+ *   with more than the limit is written to the log with both numbers.
  *
  *   IT NEVER LABELS ANYTHING ITSELF. Deciding, silently and after the fact, that some content
  *   needed a label would be the node asserting something it did not observe. It reports; a person
@@ -26,6 +30,9 @@
  *   - sweepUndisclosedPublicContent(storage, config) → { scanned, owners, notified }
  * @usage started from server-bootstrap/service-init.ts on a low-frequency timer
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A sweep reads up to 5000 items instead of the newest 200 of the node, so an
+ *     owner is not left out because another published more, and says so when it reaches the limit
+ *     (security review portion 38, F-a1a99faa04).
  *   v1.0.4 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.ai_disclosure_gap, ai_disclosure_gap_many).
  *   v1.0.3 — 2026-11-05 — Moved unchanged from src/services/ai-disclosure-sweep.ts to src/services/ai/disclosure-sweep.ts (codebase analysis 2026-11-03, item D-h).
@@ -51,8 +58,8 @@ export interface DisclosureSweepResult {
 /** How far back a sweep looks. Comfortably wider than the interval, so a restart cannot skip a gap. */
 const SWEEP_WINDOW_DAYS = 2;
 
-/** Rows pulled per sweep. The notification carries a count and a few examples, never a full list. */
-const SWEEP_LIMIT = 200;
+/** The most rows one sweep reads, over the whole node. Reaching it is logged, because owners may be missing. */
+const SWEEP_LIMIT = 5000;
 
 /** Examples named in one notification. Enough to recognise the pattern, few enough to read. */
 const EXAMPLES_PER_OWNER = 3;
@@ -81,6 +88,10 @@ export async function sweepUndisclosedPublicContent(
   }
   out.scanned = found.items.length;
   if (found.items.length === 0) return out;
+  if (found.total > found.items.length) {
+    logger.warn('ai-disclosure sweep: more unlabelled items than one sweep reads, so some owners are not told this round',
+      { read: found.items.length, total: found.total, limit: SWEEP_LIMIT });
+  }
 
   const byOwner = new Map<string, AiProvenanceRecordRow[]>();
   for (const row of found.items) {

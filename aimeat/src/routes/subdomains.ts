@@ -15,6 +15,8 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-23 — A served welcome page and company page hand portfolioMarks who may open them, so the page
+ *     anyone reads carries its AI label again (security review portion 38, coherence C1).
  *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
  *     review portion 37, C9).
  *   2026-12-22 — Security review portion 30: an app without an address of its own is served with an origin
@@ -569,7 +571,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       // The label is the account name, which an erased account releases: the origin clears its
       // visitors' storage once when its holder changed (routes/origin-owner-cookie.ts; secaudit2026oct26 round 8c).
       await markOriginOwner(req, res, storage, config, { ownerName: sub });
-      servePortfolio(res, ownerTagsIntoHtml(resolved.html, await ownerTagsFor(storage, config, `${sub}@${config.nodeId}`)), resolved.portfolioConfig.showBadge !== false && servedBadgeOn(config), csp, await portfolioMarks(storage, config, resolved.aiProvenanceId, req.headers['accept-language']),
+      servePortfolio(res, ownerTagsIntoHtml(resolved.html, await ownerTagsFor(storage, config, `${sub}@${config.nodeId}`)), resolved.portfolioConfig.showBadge !== false && servedBadgeOn(config), csp, await portfolioMarks(storage, config, resolved.aiProvenanceId, req.headers['accept-language'], resolved.portfolioConfig.access),
         { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
       return;
     }
@@ -610,7 +612,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
         if (!page) return companyNotFound();
         countVisit(storage, config, { ownerGaii: company.ownerGhii, target: `company:${sub}`, ...visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) });
         await markCompanyOwner();
-        servePortfolio(res, ownerTagsIntoHtml(page.html, await ownerTagsFor(storage, config, company.ownerGhii)), servedBadgeOn(config), csp, await portfolioMarks(storage, config, page.aiProvenanceId, req.headers['accept-language']),
+        servePortfolio(res, ownerTagsIntoHtml(page.html, await ownerTagsFor(storage, config, company.ownerGhii)), servedBadgeOn(config), csp, await portfolioMarks(storage, config, page.aiProvenanceId, req.headers['accept-language'], company.frontPageAccess),
           { baseUrl: config.baseUrl, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
         return;
       }

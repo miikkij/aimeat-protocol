@@ -10,6 +10,8 @@
  *   catalog entries).
  * @structure registerAccountRightsTools(mcp, storage, config, caller)
  * @version-history
+ *   2026-12-23 — aimeat_provenance_embed names its caller, so the marked copy asks the publish gate, and
+ *     answers `ai_provenance_id` and, when the owner is asked, `publish_request` (security review portion 38).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-3, A-5, A-8).
@@ -50,9 +52,9 @@ export function registerAccountRightsTools(mcp: McpServer, storage: Storage, con
       try {
         const r = await embedProvenance({ storage, config }, {
           principal: caller().principal, storageKey: storage_key, provenanceIds: [...provenance_ids],
-          ...(output_key ? { outputKey: output_key } : {}), ...(composite !== undefined ? { composite } : {}),
+          ...(output_key ? { outputKey: output_key } : {}), ...(composite !== undefined ? { composite } : {}), caller: caller(),
         });
-        return text({ storage_key: r.storageKey, mime_type: r.mime, size: r.size, format: r.format, visibility: r.visibility,
+        return text({ ...(r.publishRequest ? { publish_request: r.publishRequest } : {}), ...(r.aiProvenanceId ? { ai_provenance_id: r.aiProvenanceId } : {}), storage_key: r.storageKey, mime_type: r.mime, size: r.size, format: r.format, visibility: r.visibility,
           digital_source_type: r.digitalSourceType, records: r.records, ...(r.pages !== undefined ? { pages: r.pages } : {}) });
       } catch (e) {
         if (e instanceof EmbedError) return toolError(e.code, e.message);

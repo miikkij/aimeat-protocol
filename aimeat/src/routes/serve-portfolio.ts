@@ -6,9 +6,12 @@
  *   page) on its isolated origin, with the auth bridge and the optional badge. Moved unchanged out of
  *   routes/subdomains.ts when that file reached the line ceiling; the caller now passes the badge
  *   decision, because services/app/marks.ts imported from here closes an import cycle.
- * @structure injectHeadSnippet · servePortfolio
+ * @structure pageSurface · portfolioMarks · injectHeadSnippet · servePortfolio
  * @usage servePortfolio(res, html, portfolioConfig.showBadge !== false && servedBadgeOn(config), csp, marks, site);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — portfolioMarks takes the page's access: a page that opens for anyone is decided
+ *     as public (pageSurface). Since the page files became owner-only its AI label was gone (security
+ *     review portion 38, coherence C1).
  *   v1.2.1 — 2026-12-16 — The head snippet goes in through injectIntoHead (utils/html-inject.ts): the
  *     first `</head>` outside raw text and comments, not the first match anywhere.
  *   v1.2.0 — 2026-11-28 — `site` (this AIMEAT's address and the visitor's language): the badge names
@@ -23,21 +26,29 @@ import type { Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { applyServeMarks } from '../services/app/serve-marks.js';
-import { loadServedProvenance, setProvenanceHeaders, type ServedProvenance } from '../services/ai/provenance-marks.js';
+import { loadServedProvenance, setProvenanceHeaders, type ServedProvenance, type ServeOptions } from '../services/ai/provenance-marks.js';
+import { pageNeedsSignIn } from '../services/page/access.js';
 import { detectLocale, type Locale } from '../i18n.js';
 import { injectIntoHead } from '../utils/html-inject.js';
+
+/** What a served page's label is decided against: public when it opens for anyone; else the stored visibility. */
+export function pageSurface(config: AimeatConfig, access: unknown): ServeOptions | undefined {
+  return pageNeedsSignIn(config, access) ? undefined : { surface: { visibility: 'public' } };
+}
 
 /** A page's AI-provenance record as served, and what the visible label needs to render. */
 export interface PortfolioMarks { provenance: ServedProvenance; config: AimeatConfig; locale: Locale }
 
 /**
- * The marks for a page that names a record, or undefined (no record, or provenance off). The page is
- * public, so the visitor gets the record as AIMEAT_AI_PROVENANCE_DETAIL allows a public surface.
+ * The marks for a page that names a record, or undefined (no record, or provenance off). The visitor
+ * gets the record as AIMEAT_AI_PROVENANCE_DETAIL allows a public surface. `access` is who may open the
+ * page, as stored: a page that opens for anyone is decided as public, because its stored file is
+ * owner-only and the lookup of the file's visibility answers "private" for a page anyone reads.
  */
 export async function portfolioMarks(
-  storage: Storage, config: AimeatConfig, aiProvenanceId: string | undefined, acceptLanguage: string | undefined,
+  storage: Storage, config: AimeatConfig, aiProvenanceId: string | undefined, acceptLanguage: string | undefined, access: unknown,
 ): Promise<PortfolioMarks | undefined> {
-  const provenance = await loadServedProvenance(storage, config, aiProvenanceId);
+  const provenance = await loadServedProvenance(storage, config, aiProvenanceId, pageSurface(config, access));
   return provenance ? { provenance, config, locale: detectLocale(acceptLanguage) } : undefined;
 }
 

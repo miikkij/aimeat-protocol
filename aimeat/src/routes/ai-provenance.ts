@@ -36,6 +36,11 @@
  *   import { aiProvenanceRouter } from './routes/ai-provenance.js';
  *   app.use(aiProvenanceRouter(config, storage));
  * @version-history
+ *   2026-12-23 — Security review portion 38. An app or an agent sees the account's private records only when
+ *     its session may read content or state provenance (F-01b277922b). An attach asks memory:write and the
+ *     key rules of an ordinary write, is held to the stored content, and stores its record only once it has
+ *     landed (F-b4d869dc8a). The by-hash answer says `total` and `truncated`, and generatedAt may not be
+ *     later than now (F-74c14f4119).
  *   2026-12-16 — The limit of POST /v1/provenance and /v1/provenance/embed is named ('provenance.declare'),
  *     so aimeat_provenance_embed counts in it over MCP (security review portion 17, F-d0224e6276).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
@@ -72,7 +77,7 @@
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 1.
  */
 import { Router } from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../models/input-limits.js';
 import type { AimeatConfig } from '../config.js';
@@ -87,7 +92,10 @@ import {
   AiProvenanceSourceSchema, CONTENT_HASH_PATTERN, aiProvenanceJsonSchema, AI_PROVENANCE_SCHEMA_PATH,
   AI_MEDIA_KINDS, AI_RESEMBLES_REAL, MEDIA_TYPE_PATTERN,
 } from '../models/ai-provenance-schemas.js';
-import { mintProvenance, projectForDetail } from '../services/ai/provenance.js';
+import { mintProvenance, projectForDetail, storeHeldProvenance, PROVENANCE_WRITE_SCOPE } from '../services/ai/provenance.js';
+import { attachKeyRefusal, attachRecordToKey, type AttachRefusal } from '../services/ai/provenance-attach.js';
+import { callerOf } from '../middleware/caller.js';
+import type { CallerContext } from '../services/caller-context.js';
 import { servedDisclosure } from '../services/ai/provenance-marks.js';
 import { publiclyResolvableWithShares, findShareOpenedProvenanceByHash } from '../services/share/provenance.js';
 import { prefersHtmlPage } from '../services/markdown-negotiation.js';
@@ -96,8 +104,11 @@ import { detectLocale } from '../i18n.js';
 import { embedProvenance, EmbedError } from '../services/provenance-embed/index.js';
 import type { SurfaceContext } from '../services/ai/disclosure.js';
 
-/** How many times POST /v1/provenance reads the attached record again after another write of it. */
-const ATTACH_ATTEMPTS = 10;
+/** How many records one by-hash answer lists. */
+const HASH_PAGE = 20;
+
+/** How far a declarer's clock may be ahead of the node's before `generatedAt` reads as a time that has not come. */
+const CLOCK_MARGIN_MS = 5 * 60_000;
 
 /**
  * What a principal may DECLARE about content it produced elsewhere. Note what is absent: `spec`,
@@ -161,7 +172,6 @@ function sendProvenanceHtml(res: Response, html: string): void {
 
 export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
-  const resolve = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
 
   // Both read endpoints are unauthenticated, so they are keyed by IP, not by GAII: anonymous mode
   // injects ONE shared identity for every visitor, which would collapse a GAII-keyed limiter into a
@@ -176,13 +186,29 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
   // Named, so aimeat_provenance_embed counts in the same store (mcp/area-rate-limit.ts ROUTE_LIMIT_OF_TOOL).
   const declareRateLimit = rateLimit(config.rateLimits.memory, undefined, 'provenance.declare');
 
-  /** What this caller (if any) may see beyond public records. Never trusts a client-supplied id. */
-  function callerOwner(req: Request): string | undefined {
+  /** The signed-in caller, or undefined for a visitor without a session. */
+  function signedIn(req: Request): CallerContext | undefined {
     // optionalAuth() injects a shared anonymous identity, so `req.auth` is truthy even for an
     // anonymous caller — checking `!req.auth` here would hand every visitor the same owner scope.
-    if (!req.auth || isAnonymousPrincipal(req.auth)) return undefined;
-    return ownerGhiiOf(resolve(req));
+    if (!req.auth || req.auth.anonymous || isAnonymousPrincipal(req.auth)) return undefined;
+    return callerOf(req, config.nodeId, storage);
   }
+
+  /**
+   * The account whose private records this caller sees, beside the public ones. Never trusts a
+   * client-supplied id. A record says which model wrote what, for whom and from which sources, so it is
+   * content of the account: the person sees it in person, and an app or an agent of theirs when its
+   * session may read their content (`memory:read`) or states provenance for them (`provenance:write`).
+   * Any other token is answered as a visitor is.
+   */
+  function callerOwner(caller: CallerContext | undefined): string | undefined {
+    if (!caller) return undefined;
+    return caller.inPerson || caller.has('memory:read') || caller.has(PROVENANCE_WRITE_SCOPE) ? ownerGhiiOf(caller.principal) : undefined;
+  }
+
+  /** An agent's own record: it made the statement itself, so it may read it back whatever it holds. */
+  const isOwnStatement = (caller: CallerContext | undefined, row: AiProvenanceRecordRow): boolean =>
+    !!caller && !caller.roles.includes('app') && row.principal === caller.principal;
 
   /**
    * Serve a record, projected to what this surface is allowed to show, with its disclosure decided
@@ -229,12 +255,14 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
         'Expected a SHA-256 digest as 64 lower-case hex characters, with or without the `sha256:` prefix.'));
     }
 
-    const owner = callerOwner(req);
-    const found = await storage.findAiProvenanceByHash(hash, owner ? { ownerGhii: owner } : undefined);
-    // The records an open workspace share serves to anyone, which the SQL rule cannot see
-    // (services/share/provenance.ts, aiprov E1). Up to the same page size, listed once.
-    const shared = await findShareOpenedProvenanceByHash(storage, config, hash, new Set(found.map(r => r.id)), 20 - found.length);
-    const rows = [...found, ...shared];
+    const owner = callerOwner(signedIn(req));
+    const found = await storage.findAiProvenanceByHash(hash, { limit: HASH_PAGE, ...(owner ? { ownerGhii: owner } : {}) });
+    // The records an open workspace share or a served page hands to anyone, which the SQL rule cannot
+    // see (services/share/provenance.ts, aiprov E1). Up to the same page size, listed once. They are
+    // looked up on a full page too, so the answer says how much there is.
+    const shared = await findShareOpenedProvenanceByHash(storage, config, hash, new Set(found.items.map(r => r.id)), HASH_PAGE);
+    const rows = [...found.items, ...shared.items].slice(0, HASH_PAGE);
+    const total = found.total + shared.items.length;
     // An anonymous caller only ever receives public rows; an owner's own may be private. The answer
     // is also the surface each disclosure is decided against, and a share counts as public.
     const pub = owner ? await publiclyResolvableWithShares(storage, config, rows.map((r) => r.id)) : undefined;
@@ -243,6 +271,10 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
       // An empty list is a real, useful answer here: "this node has no statement about these bytes".
       // It is NOT "a human wrote it" — absence is unstated, and the caller must read it that way.
       count: rows.length,
+      // How many this lookup found, and whether this page leaves some out: a page that is full of one
+      // party's statements must not read as the whole answer.
+      total,
+      truncated: total > rows.length || shared.more,
       records: rows.map((r) => serve(r, !!owner && r.ownerGhii === owner, pub ? pub.has(r.id) : true)),
     }, [
       { description: 'The record schema', method: 'GET', url: AI_PROVENANCE_SCHEMA_PATH },
@@ -252,8 +284,8 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
   // ── GET /v1/provenance/:id ──
   router.get('/v1/provenance/:id', resolveRateLimit, async (req: Request, res: Response) => {
     const row = await storage.getAiProvenance(String(req.params.id ?? ''));
-    const owner = callerOwner(req);
-    const isOwner = !!row && !!owner && row.ownerGhii === owner;
+    const caller = signedIn(req);
+    const isOwner = !!row && (row.ownerGhii === callerOwner(caller) || isOwnStatement(caller, row));
 
     // VISIBILITY FOLLOWS THE CONTENT. Not a flag on the record — a live question about whether
     // anything public points at it. Publishing the content makes this resolve; unpublishing takes
@@ -326,8 +358,11 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
           provenanceIds: body.provenance_ids.filter((x): x is string => typeof x === 'string'),
           ...(typeof body.output_key === 'string' && body.output_key ? { outputKey: body.output_key } : {}),
           ...(typeof body.composite === 'boolean' ? { composite: body.composite } : {}),
+          caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}),
         });
         return res.json(success(config.nodeId, {
+          ...(r.publishRequest ? { publish_request: r.publishRequest } : {}),
+          ...(r.aiProvenanceId ? { ai_provenance_id: r.aiProvenanceId } : {}),
           storage_key: r.storageKey, mime_type: r.mime, size: r.size, format: r.format, visibility: r.visibility,
           digital_source_type: r.digitalSourceType, records: r.records, ...(r.pages !== undefined ? { pages: r.pages } : {}),
         }, [{ description: 'Download the marked file', method: 'GET', url: `/v1/storage/${r.storageKey.split('/').map(encodeURIComponent).join('/')}` }]));
@@ -343,8 +378,15 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
   // ── POST /v1/provenance ──
   // Declare provenance for content produced elsewhere. Scope-gated (owner sessions bypass scopes,
   // as everywhere), rate-limited, and confined to the caller's own namespace by construction.
+  // Attaching the record to a memory key changes that memory record, so it asks the word an ordinary
+  // write of the key asks, through the same middleware and with the same one-press address.
+  const attachNeedsWrite = requireScope('memory:write');
   router.post('/v1/provenance',
     requireAuth(), requireScope('provenance:write'), declareRateLimit,
+    (req: Request, res: Response, next: NextFunction) => {
+      if ((req.body as { attachToMemoryKey?: unknown } | undefined)?.attachToMemoryKey) attachNeedsWrite(req, res, next);
+      else next();
+    },
     async (req: Request, res: Response) => {
       const parsed = DeclareProvenanceSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -360,11 +402,16 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
       if (input.generatedAt && Number.isNaN(Date.parse(input.generatedAt))) {
         return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'generatedAt must be an ISO 8601 date-time.'));
       }
+      if (input.generatedAt && Date.parse(input.generatedAt) > Date.now() + CLOCK_MARGIN_MS) {
+        return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'generatedAt is later than now. Say when the content was made, or leave the field out.'));
+      }
 
       // The acting principal (GAII/GEAI/GHII) is what we attribute to; the OWNER is what we
       // authorize against. Both come from the resolved identity — never from the request body.
-      const principal = resolve(req);
+      const caller = callerOf(req, config.nodeId, storage);
+      const principal = caller.principal;
       const ownerGhii = ownerGhiiOf(principal);
+      const refuse = (r: AttachRefusal) => res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details as Record<string, unknown> | undefined));
 
       // Attaching is confined to the caller's own namespace because the key is looked up IN that
       // namespace. There is no request shape that names another owner's record.
@@ -381,10 +428,13 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
           return res.status(404).json(error(config.nodeId, 'NOT_FOUND',
             `No memory record "${input.attachToMemoryKey}" in your namespace.`));
         }
+        const refused = await attachKeyRefusal({ storage, config }, caller, existing);
+        if (refused) return refuse(refused);
         attachTo = input.attachToMemoryKey;
         surface = { visibility: existing.visibility, humanAudience: true };
       }
 
+      const held: AiProvenanceRecordRow[] = [];
       const row = await mintProvenance(storage, {
         stampedBy: 'principal',
         ownerGhii,
@@ -407,16 +457,15 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
         labelPolicy: config.aiLabelPublic,
         nodeId: config.nodeId,
         baseUrl: config.baseUrl,
-      });
+      }, held);
 
-      // The attach is written on the version that was read, so a value written to the key meanwhile
-      // is read again and kept, and only the record id is added to it.
-      for (let attempt = 0; attachTo && attempt < ATTACH_ATTEMPTS; attempt++) {
-        const existing = await storage.getMemory(principal, attachTo);
-        if (!existing) break;
-        const attached = { ...existing, key: attachTo, aiProvenanceId: row.id, updatedAt: new Date().toISOString() };
-        if (await storage.setMemoryIfVersion(attached, existing.version)) break;
+      // The record is held until the attach has landed: the store is append-only, so one minted for
+      // an attach that is refused could not be taken back (services/ai/provenance-attach.ts).
+      if (attachTo) {
+        const refused = await attachRecordToKey(storage, caller, attachTo, row, input.content);
+        if (refused) return refuse(refused);
       }
+      await storeHeldProvenance(storage, held);
 
       res.status(201).json(success(config.nodeId, serve(row, true, surface.visibility === 'public'), [
         { description: 'Resolve this record', method: 'GET', url: `/v1/provenance/${row.id}` },

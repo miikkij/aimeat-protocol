@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-23 — A private app's fork takes its statement from services/ai/provenance-copy.ts, which also
+ *     keeps the provider, the medium and the rules (security review portion 38, coherence C3).
  *   2026-12-23 — forkApp names the new app "<name> (copy)" in its owner's language; it said "(fork)"
  *     to everyone.
  *   2026-12-17 — forkApp takes its exposure from publish-gate.ts firstStoreExposure and stores the
@@ -135,7 +137,8 @@ import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js
 import { displayPrefsFor } from '../display-prefs.js';
 import { publishApp, type PublishAppRefusal, type PublishAppResult } from './publish.js';
 import { decideBundledCrews } from './bundled-crews.js';
-import { mintProvenance, type DeclaredProvenance } from '../ai/provenance.js';
+import type { DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceForCopy } from '../ai/provenance-copy.js';
 import { refreshAppDependencies, forgetDependencies, appRef as depAppRef } from '../dependency-map.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { appDisplayVersionRefusal } from './display-version.js';
@@ -500,20 +503,11 @@ async function forkProvenance(
   if (!source.aiProvenanceId) return undefined;
   const servedToAnyone = !source.parked && !source.operatorHidden && !source.accessCode;
   if (servedToAnyone || source.ownerGaii === callerGhii || config.aiProvenance === false) return source.aiProvenanceId;
-  const row = await storage.getAiProvenance(source.aiProvenanceId);
-  if (!row) return undefined;
-  const rec = row.record;
-  const copy = await mintProvenance(storage, {
-    stampedBy: 'node', observed: false, ownerGhii: callerGhii, principal: callerGhii,
-    level: rec.level, humanInvolvement: rec.humanInvolvement, method: rec.method,
-    content: Buffer.from(source.data),
-    generator: { ...(rec.generator?.model ? { model: rec.generator.model } : {}), pipeline: 'app.fork' },
-    derivedFrom: [row.id],
+  return provenanceForCopy(storage, config, {
+    sourceId: source.aiProvenanceId, principal: callerGhii, content: Buffer.from(source.data), unchanged: true,
+    pipeline: 'app.fork', visibility: 'public',
     notes: 'Copied when a private app was forked: the bytes are the source app\'s, and this states what its record said about them.',
-    surface: { visibility: 'public', humanAudience: true },
-    labelPolicy: config.aiLabelPublic, nodeId: config.nodeId, baseUrl: config.baseUrl,
   });
-  return copy.id;
 }
 
 /** The word after a copied app's name, by the language of the account that made the copy. */

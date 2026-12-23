@@ -25,6 +25,8 @@
  *   const out = await writePackageRecords({ storage, config }, writer, [{ key, value, visibility, tags }, ...]);
  *   if (!out.ok) return out;
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A record may be a copy that carries its source's statement about AI
+ *     (provenanceOfCopy; security review portion 38, C3).
  *   v1.0.0 — 2026-11-28 — Initial (secaudit2026nov26 F1).
  */
 import type { MemoryRecord } from '../../storage/interface.js';
@@ -32,7 +34,7 @@ import { memoryCeilings } from '../memory/ceilings.js';
 import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteFanout, type MemoryWriteInput } from '../memory/write.js';
 
 /** One record of the package, as writeMemoryRecord takes it, less what every record shares. */
-export type PackageRecord = Pick<MemoryWriteInput, 'key' | 'value' | 'visibility' | 'tags' | 'declaredProvenance'>;
+export type PackageRecord = Pick<MemoryWriteInput, 'key' | 'value' | 'visibility' | 'tags' | 'declaredProvenance' | 'provenanceOfCopy'>;
 
 export type PackageWriteResult =
     | { ok: true; records: MemoryRecord[] }
