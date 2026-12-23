@@ -14,6 +14,9 @@
  * @structure OWNER_FIELDS · AGENT_FIELDS · BACKUP_OMITTED · backupOwner · backupAgent · backupMemories ·
  *   BACKUP_WITHHELD_NOTE · readableBackupMemories
  * @version-history
+ *   v1.1.2 — 2026-12-23 — The agent fields that limit an agent travel in a backup: approvedByPat,
+ *     taskStartFloor, taskStartAppWaits, credentialsValidAfter, pqPublicKey and pqPinnedAt (security
+ *     review portion 45, F-12eda29527).
  *   v1.1.1 — 2026-12-05 — Agent.managedBy and managedGroups travel in a backup (migration 0150).
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: readableBackupMemories reads a delegated caller's backup
  *     records through the classification reader and names the ones it left behind.
@@ -41,6 +44,10 @@ const AGENT_FIELDS = [
   // The bound of an agent an organisation's identity provider connected: without it a restored
   // agent would keep its permissions and lose the groups' set that holds them.
   'managedBy', 'managedGroups',
+  // The rest of what holds an agent back, for the same reason (security review portion 45,
+  // F-12eda29527): the access token whose approval it stands on, its task-start settings, when its
+  // old credentials stopped counting, and its pinned ML-DSA-65 key, which is a public key.
+  'approvedByPat', 'taskStartFloor', 'taskStartAppWaits', 'credentialsValidAfter', 'pqPublicKey', 'pqPinnedAt',
 ] as const;
 
 /** What the backup leaves out, said in the backup itself so a restore knows what to set again. */

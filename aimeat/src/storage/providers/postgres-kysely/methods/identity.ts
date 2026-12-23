@@ -7,6 +7,8 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy; createAgent writes
+ *     credentialsValidAfter, pqPublicKey and pqPinnedAt (security review portion 45, F-685a2a8653, C5).
  *   2026-12-22 — deleteAgent locks the boards it changes first (board-threads.ts) (security review portion 32).
  *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), LIMIT in the query (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed: the agents of given names in one filtered query (security review
@@ -157,6 +159,7 @@ export const identityMethods = {
     const [row] = await this.db.insertInto('Owner').values({
       name: owner.name, displayName: owner.displayName ?? null, publicKey: owner.publicKey,
       roles: owner.roles ?? [], createdAt: new Date(owner.createdAt),
+      disabledAt: owner.disabledAt ? new Date(owner.disabledAt) : null, disabledBy: owner.disabledBy ?? null, managedBy: owner.managedBy ?? null,
     }).returningAll().execute();
     return toOwnerRecord(row);
   },
@@ -248,7 +251,8 @@ export const identityMethods = {
       taskStartFloor: a.taskStartFloor?.length ? JSON.stringify(a.taskStartFloor) : null,
       taskStartAppWaits: a.taskStartAppWaits ? true : null,
       managedBy: a.managedBy ?? null, managedGroups: a.managedBy ? JSON.stringify(a.managedGroups ?? []) : null,
-      approvedByPat: a.approvedByPat ?? null,
+      approvedByPat: a.approvedByPat ?? null, credentialsValidAfter: a.credentialsValidAfter ?? null,
+      pqPublicKey: a.pqPublicKey ?? null, pqPinnedAt: a.pqPinnedAt ?? null,
       tags: a.tags ?? [], createdAt: new Date(a.createdAt), lastSeen: new Date(a.lastSeen),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();

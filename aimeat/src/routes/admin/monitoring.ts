@@ -13,6 +13,12 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2026-12-23 — A join of another node and a trust advisory write the operator's usage line with the
+ *     principal that asked (security review portion 45, F-8c3448485b).
+ *   2026-12-23 — The operator role is given and taken by services/operators.ts changeOperatorRole, one
+ *     change at a time, and a deactivated operator is not the one who stays; POST /v1/admin/restore
+ *     hands the caller's permission words to restoreBackup (security review portion 45, F-f51b8df1aa,
+ *     F-0787340b79).
  *   2026-12-22 — POST /v1/admin/federation/join runs services/federation/join.ts, which the MCP tool
  *     aimeat_admin_federation_join runs too: it signs with the node's own key and names its target (every node
  *     from 3.27.0 refused the join without), takes `tier` and `url` (genesis_url still read), and every refusal
@@ -65,7 +71,7 @@
  *     self-revoke and the last operator so the node keeps at least one administrator.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
@@ -74,11 +80,12 @@ import { RoleGrantSchema, validateBody } from '../../models/schemas.js';
 import { randomBytes } from 'node:crypto';
 import { emitChange } from '../../services/event-bus.js';
 
-import { isOperatorAccount } from '../../utils/operator-account.js';
+import { changeOperatorRole, type OperatorRoleChange } from '../../services/operators.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { joinNode } from '../../services/federation/join.js';
-import { recordOperatorAction, recordOperatorAccess } from '../../services/operator/access-audit.js';
+import { recordOperatorAction, recordOperatorAccess, recordOperatorNodeAct, recordFederationJoin, operatorActor } from '../../services/operator/access-audit.js';
 import { resolveIdentity, ownerGhiiOf, isOwnerInPerson } from '../../utils/gaii.js';
+import { callerOf } from '../../middleware/caller.js';
 import { readerFor } from '../../services/classification/reader.js';
 import type { VerifiedToken } from '../../auth/jwt.js';
 import { ROOMS } from '../../services/home/rooms.js';
@@ -102,6 +109,22 @@ export function adminMonitoringRouter(
             operatorGhii: ownerGhiiOf(actorGaii), actorGaii, ownerOf: `${owner}@${config.nodeId}`,
             area: 'role', action, subject: 'operator',
         });
+    };
+
+    /** Answers a role change that was not made (services/operators.ts); false when it was made. */
+    const refuseRoleChange = (res: Response, owner: string, outcome: OperatorRoleChange): boolean => {
+        if (outcome === 'changed') return false;
+        if (outcome === 'no-account') {
+            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${owner}`));
+            return true;
+        }
+        res.status(409).json(error(config.nodeId, 'CONFLICT', {
+            'has-role': `Owner "${owner}" already has operator role`,
+            'lacks-role': `Owner "${owner}" does not have operator role`,
+            'last-operator': 'The last operator cannot be revoked',
+            'own-role': 'You cannot revoke your own operator role',
+        }[outcome]));
+        return true;
     };
 
     // GET /v1/admin/work — list all work items (operator only)
@@ -153,6 +176,7 @@ export function adminMonitoringRouter(
         const { genesis_url, url, role, tier } = req.body ?? {};
         const out = await joinNode({ config, storage, peers }, { url: url ?? genesis_url, role, tier });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        recordFederationJoin(resolveIdentity(req.auth!, config.nodeId), out.body);
         res.json(success(config.nodeId, out.body));
     });
 
@@ -355,9 +379,11 @@ export function adminMonitoringRouter(
         }
         // The restoring actor: the operator trail per person written into, and the clearance bound
         // for the operator's agent (services/node-admin/restore.ts; secaudit2026oct26).
-        const actorGaii = resolveIdentity(req.auth!, config.nodeId);
+        const caller = callerOf(req, config.nodeId, storage);
         const outcome = await restoreBackup(storage, body, {
-            config, operatorGhii: ownerGhiiOf(actorGaii), actorGaii, inPerson: isOwnerInPerson(req.auth),
+            config, operatorGhii: caller.ownerGhii, actorGaii: caller.principal, inPerson: caller.inPerson,
+            // An agent restores no permission word it does not hold (security review portion 45, F-0787340b79).
+            auth: caller.auth,
         });
         res.json(success(config.nodeId, outcome));
         emitChange('config');
@@ -366,19 +392,7 @@ export function adminMonitoringRouter(
     // POST /v1/admin/roles/grant — grant operator role (operator only)
     router.post('/v1/admin/roles/grant', requireAuth(), requireOperator(storage), validateBody(RoleGrantSchema, config.nodeId), async (req, res) => {
         const { owner } = req.body ?? {};
-
-        const ownerRecord = await storage.getOwner(owner);
-        if (!ownerRecord) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${owner}`));
-            return;
-        }
-
-        if (isOperatorAccount(ownerRecord)) {
-            res.status(409).json(error(config.nodeId, 'CONFLICT', `Owner "${owner}" already has operator role`));
-            return;
-        }
-
-        await storage.updateOwner(owner, { roles: [...ownerRecord.roles, 'operator'] });
+        if (refuseRoleChange(res, owner, await changeOperatorRole(storage, 'grant', owner, req.auth!.owner))) return;
         // The largest privilege change on a node leaves a record: the operator's usage row, a log
         // line and a line on the person's feed (QA audit S1-02).
         await recordRoleChange(req.auth!, owner, 'grant');
@@ -394,35 +408,8 @@ export function adminMonitoringRouter(
     // POST /v1/admin/roles/revoke — take the operator role away (operator only)
     router.post('/v1/admin/roles/revoke', requireAuth(), requireOperator(storage), validateBody(RoleGrantSchema, config.nodeId), async (req, res) => {
         const { owner } = req.body ?? {};
-
-        const ownerRecord = await storage.getOwner(owner);
-        if (!ownerRecord) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${owner}`));
-            return;
-        }
-
-        if (!isOperatorAccount(ownerRecord)) {
-            res.status(409).json(error(config.nodeId, 'CONFLICT', `Owner "${owner}" does not have operator role`));
-            return;
-        }
-
-        // Two doors that would lock the node out of its own administration. The last-operator
-        // check goes first: the caller's account holds the role (requireOperator, which reads the
-        // account live; the operator's agent with operator:admin acts for that account), so when the
-        // target is the only operator the target IS the caller's account, and "last operator"
-        // is the reason that matters. Behind the self-revoke check it could never be reached.
-        const operators = (await storage.listOwners()).filter(isOperatorAccount);
-        if (operators.length <= 1) {
-            res.status(409).json(error(config.nodeId, 'CONFLICT', 'The last operator cannot be revoked'));
-            return;
-        }
-
-        if (req.auth!.owner === owner) {
-            res.status(409).json(error(config.nodeId, 'CONFLICT', 'You cannot revoke your own operator role'));
-            return;
-        }
-
-        await storage.updateOwner(owner, { roles: ownerRecord.roles.filter(r => r !== 'operator') });
+        // The last operator and the caller's own role stay, so the node keeps an administrator.
+        if (refuseRoleChange(res, owner, await changeOperatorRole(storage, 'revoke', owner, req.auth!.owner))) return;
         await recordRoleChange(req.auth!, owner, 'revoke');
 
         res.json(success(config.nodeId, {
@@ -492,6 +479,10 @@ export function adminMonitoringRouter(
         const accepted = notices.filter(n => n.accepted).map(n => n.node);
         advisoryRecord.sent_to = accepted;
         await store(2);
+        recordOperatorNodeAct({
+            ...operatorActor(resolveIdentity(req.auth!, config.nodeId)), area: 'federation', action: 'trust-advisory',
+            meta: { advisory: advisoryRecord.id as string, target: target_node, type: advisory_type, reason, sent_to: accepted.length },
+        });
 
         res.status(201).json(success(config.nodeId, {
             advisory: advisoryRecord,

@@ -9,6 +9,8 @@
  * @structure operatorTokenFrom() · runBackup() · runRestore()
  * @usage const code = await runBackup({ baseUrl, token, outFile }); process.exit(code);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — `aimeat restore` prints `left_out`: the permissions a row came back without
+ *     (security review portion 45, F-0787340b79).
  *   v1.0.0 — 2026-10-16 — Initial. The two commands sent `Bearer operator:<admin password>`, which no
  *     auth path reads, never read the status, wrote the 401 answer to the backup file and logged
  *     success (QA audit P6-07, F19b-01).
@@ -120,11 +122,17 @@ export async function runRestore(opts: { baseUrl: string; token: string; inFile:
   const d = r.body.data as {
     restored?: boolean; imported?: Record<string, number>; skipped_duplicates?: Record<string, number>;
     failed?: Record<string, number>; failures?: Array<{ kind: string; key: string; error: string }>;
+    left_out?: Array<{ kind: string; key: string; words: string[] }>;
   };
   const counts = (c: Record<string, number> | undefined) =>
     Object.entries(c ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(', ') || 'none';
   console.log(`Imported: ${counts(d.imported)}.`);
   console.log(`Already on this node, skipped: ${counts(d.skipped_duplicates)}.`);
+  // Only when the token is an agent's: its restore gives no permission the agent does not hold.
+  if (d.left_out?.length) {
+    console.log('Came back without these permissions, which the restoring agent does not hold. Grant them in the admin pages, or restore with a token of the operator:');
+    for (const l of d.left_out) console.log(`  ${l.kind} ${l.key}: ${l.words.join(', ')}`);
+  }
   if (d.restored !== true) {
     console.error(`Restore incomplete. Not imported because of an error: ${counts(d.failed)}.`);
     for (const f of d.failures ?? []) console.error(`  ${f.kind} ${f.key}: ${f.error}`);

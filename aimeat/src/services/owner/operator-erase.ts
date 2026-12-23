@@ -2,24 +2,27 @@
  * @file src/services/owner/operator-erase.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The operator's erase of another person's account, after deactivation. One service
- *   function, called by the route DELETE /v1/admin/owners/:name and the MCP tool
- *   aimeat_admin_owner_delete, so both refuse the same cases with the same codes.
+ * @description The operator's erase of another person's account. One service function, called by the
+ *   route DELETE /v1/admin/owners/:name, the MCP tool aimeat_admin_owner_delete and the operator half
+ *   of DELETE /v1/owners/:name, so all three refuse the same cases with the same codes.
  *
  *   TWO STEPS, ON PURPOSE. The operator first deactivates the account (lifecycle.ts), which stops
  *   every credential and keeps the data, and only then erases it. An active account is refused with
- *   ACCOUNT_ACTIVE, so this route, the MCP tool and the admin pages never remove the account of a
- *   person who is still using it. DELETE /v1/owners/:name is unchanged: the person erases their own
- *   account in one step there, and its operator half still erases any account in one call.
+ *   ACCOUNT_ACTIVE, so the admin route, the MCP tool and the admin pages never remove the account of a
+ *   person who is still using it. DELETE /v1/owners/:name keeps its operator half, which erases any
+ *   account in one call: it passes `activeToo`.
  *
- *   THE PERSON'S CHOICES ARE NOT MADE FOR THEM. Each app follows its other users (the default of
- *   eraseOwner), and where the node keeps legal records only with the person's confirmation
- *   (apps.legal_records "export-and-consent"), the operator cannot give that confirmation: the erase
- *   answers LEGAL_RECORDS_CONSENT_REQUIRED and erases nothing.
+ *   THE PERSON'S CONFIRMATION IS NOT GIVEN FOR THEM. Where the node keeps legal records only with the
+ *   person's confirmation (apps.legal_records "export-and-consent"), the operator cannot give it: the
+ *   erase answers LEGAL_RECORDS_CONSENT_REQUIRED and erases nothing. Each app follows its other users
+ *   (the default of eraseOwner) unless the caller passes a choice for it.
  *
- * @structure eraseOwnerByOperator(storage, config, target, by, actorGaii) → OperatorEraseResult
+ * @structure eraseOwnerByOperator(storage, config, target, by, actorGaii, opts?) → OperatorEraseResult
  * @usage const r = await eraseOwnerByOperator(storage, config, 'alice', 'operator-bob', 'operator-bob@node');
  * @version-history
+ *   v1.1.0 — 2026-12-23 — `opts`: the operator half of DELETE /v1/owners/:name runs through here, so it
+ *     no longer stores a confirmation in the person's name from the operator's request (security review
+ *     portion 45, coherence C1).
  *   v1.0.0 — 2026-12-13 — Initial: an operator could only deactivate an account from the admin page
  *     and over MCP; erasing one needed a hand-made REST call.
  */
@@ -27,6 +30,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { eraseOwner } from './erasure.js';
 import { LegalRecordsConsentRequired } from '../app/transfer/erasure-apps.js';
+import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 
@@ -36,17 +40,19 @@ export type OperatorEraseResult =
 
 /**
  * Erase `target` for the operator `by` (account name). `actorGaii` is the exact principal that
- * asked (the operator in person or their agent), for the operator trail.
+ * asked (the operator in person or their agent), for the operator trail. `opts.activeToo` erases an
+ * account that was not deactivated first, and `opts.apps` is a choice per app file name.
  */
 export async function eraseOwnerByOperator(
   storage: Storage, config: AimeatConfig, target: string, by: string, actorGaii: string,
+  opts: { activeToo?: boolean; apps?: Record<string, ErasureChoice> } = {},
 ): Promise<OperatorEraseResult> {
   if (target === by) {
     return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'You cannot erase your own account here. Delete it from your own account page.' };
   }
   const owner = await storage.getOwner(target);
   if (!owner) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Owner not found: ${target}` };
-  if (!owner.disabledAt) {
+  if (!owner.disabledAt && !opts.activeToo) {
     return {
       ok: false, status: 409, code: 'ACCOUNT_ACTIVE',
       message: `The account ${target} is active. Deactivate it first (aimeat_admin_owner_disable or POST /v1/admin/owners/${target}/disable), then erase it.`,
@@ -61,7 +67,7 @@ export async function eraseOwnerByOperator(
   });
 
   try {
-    const { agentsDeleted, deletionLog } = await eraseOwner(storage, config.nodeId, target, config, { apps: {}, legalConsent: null });
+    const { agentsDeleted, deletionLog } = await eraseOwner(storage, config.nodeId, target, config, { apps: opts.apps ?? {}, legalConsent: null });
     await announceOperatorServices(storage, config);
     return { ok: true, agentsDeleted, deletionLog };
   } catch (err) {

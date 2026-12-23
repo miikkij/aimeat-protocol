@@ -14,6 +14,8 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-23 — The privacy, terms and connect pages escape every plain value they fill in, and only
+ *     the page's own scripts and styles get the nonce (security review portion 45, F-721dffe9dc).
  *   2026-12-23 — A language copy of privacy, terms and connect keeps its own title and description;
  *     it was served as "AIMEAT" with the English text.
  *   2026-12-17 — The privacy pages fill in the usage watch's state, retention and address precision
@@ -145,6 +147,7 @@ import { mcpInstallLink } from '../services/mcp/install.js';
 // static-files.ts have imported them from here since before the split.
 import { PROCESS_BUILD_ID, serveSpa, resolvePublicFile } from './portal-spa.js';
 import { localAccountName } from '../utils/gaii.js';
+import { escapeHtml } from '../utils/html-escape.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
 import { appNeedsSignIn } from '../services/app/access.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
@@ -180,6 +183,8 @@ import { signedInOnly } from '../config/visibility.js';
  *  - claudeCodeConfigUrl / vscodeConfigUrl -- the downloadable config file
  *    (GET /v1/connect/mcp.json), for the clients with no install link
  *  - operator* -- privacy-page legal fields from `config.operator`
+ *
+ * Every value is plain text, which serveStaticPage escapes, but those named in HTML_TEMPLATE_VARS.
  */
 function templateVars(config: AimeatConfig, locale: Locale): Record<string, string> {
   // Derive nodeName from baseUrl host (e.g. "https://aimeat.io" -> "aimeat.io").
@@ -263,6 +268,15 @@ function templateVars(config: AimeatConfig, locale: Locale): Record<string, stri
   };
 }
 
+
+/**
+ * The template values that are markup: the postal address parts (services/operator/place.ts), and
+ * the paragraphs on account holders' analytics and on the AI region. Each escapes the settings it
+ * holds.
+ */
+const HTML_TEMPLATE_VARS: ReadonlySet<string> = new Set([
+  'operatorAddressBlock', 'operatorAddressContact', 'operatorAddressClause', 'ownerAnalyticsNotice', 'aiRegionNotice',
+]);
 
 /* ──────────────────────────────────────────────────────────
    Platform Registry — known AI platforms and their capabilities
@@ -761,9 +775,23 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
 
     let html = readFileSync(htmlPath, 'utf-8');
 
+    // The nonce goes on the template's own script and style tags, before any value is filled in, so
+    // only markup of the page itself gets it (security review portion 45, F-721dffe9dc).
+    const nonce = res.locals.cspNonce as string || '';
+    if (nonce) {
+      html = html.replace(/<script(?=[ >])/g, `<script nonce="${nonce}"`);
+      html = html.replace(/<style(?=[ >])/g, `<style nonce="${nonce}"`);
+    }
+
+    // Every value is text and is escaped here, once; the few that are markup by design are named
+    // in HTML_TEMPLATE_VARS and escape their own parts.
     if (isPrivacyPage || isTermsPage || isConnectPage) {
       const vars = templateVars(config, locale);
-      html = html.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => vars[key] ?? `{{${key}}}`);
+      html = html.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => {
+        const value = vars[key];
+        if (value === undefined) return `{{${key}}}`;
+        return HTML_TEMPLATE_VARS.has(key) ? value : escapeHtml(value);
+      });
     }
 
     // Markdown for Agents: these are public info pages — serve a markdown rendering of
@@ -778,27 +806,18 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     // does not run scripts leaves them with no route to the glossary or the machine-readable docs.
     html = injectAgentFooter(html, config.baseUrl);
 
-    const nonce = res.locals.cspNonce as string || '';
     // Same head treatment the SPA routes get. These pages ship a canonical and a lang of their own
     // but no og:*, no alternate link and no structured data, which left them describing themselves
-    // to a person and to nothing else.
-    //
-    // No nonce attribute is passed on this path, unlike serveSpa: here the nonce regex below runs
-    // AFTER the injection and stamps every script tag, so passing one too would write the
-    // attribute twice.
+    // to a person and to nothing else. The scripts it adds carry the nonce themselves, as in serveSpa.
+    const nonceAttr = nonce ? ` nonce="${nonce}"` : '';
     const infoPage = routePath ? findPublicPage(routePath) : undefined;
     if (servedTag) {
       // A language copy keeps the title and description written in its own language; the registry
       // describes the English page only.
-      html = injectStaticPageHead(html, `/v1/${served.replace(/\.html$/, '').replace('.', '/')}`, undefined, config);
+      html = injectStaticPageHead(html, `/v1/${served.replace(/\.html$/, '').replace('.', '/')}`, undefined, config, nonceAttr);
     } else {
-      html = injectSiteHead(html, config);
-      if (infoPage) html = injectPageHead(html, infoPage, config, '');
-    }
-
-    if (nonce) {
-      html = html.replace(/<script(?=[ >])/g, `<script nonce="${nonce}"`);
-      html = html.replace(/<style(?=[ >])/g, `<style nonce="${nonce}"`);
+      html = injectSiteHead(html, config, nonceAttr);
+      if (infoPage) html = injectPageHead(html, infoPage, config, nonceAttr);
     }
     res.type('text/html').send(html);
   };

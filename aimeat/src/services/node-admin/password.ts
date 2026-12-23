@@ -28,6 +28,8 @@
  *   if (pw.kind === 'limited') { res.setHeader('Retry-After', String(pw.retryAfterSec)); ... 429 }
  *   if (pw.kind !== 'ok') { ... 401 }
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The count is kept under ipRateKey, one count per IPv6 network (security
+ *     review portion 45, F-0d0348377e).
  *   v1.2.0 — 2026-11-08 — checkAdminPasswordOnNode reserves the count before it compares, so wrong
  *     passwords sent together are compared only up to the count (secaudit2026nov08 round 14).
  *   v1.1.0 — 2026-11-04 — checkAdminPasswordOnNode: the count in the node's storage, and the routes ask
@@ -40,6 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import { getStats } from '../stats.js';
 import { getPromMetrics } from '../prometheus.js';
 import { windowCounter } from '../ephemeral-claims.js';
+import { ipRateKey } from '../../middleware/rate-limit.js';
 import type { EphemeralCount } from '../../storage/repositories/ephemeral-claim.repository.js';
 
 /** What one check answers. `missing`: no password was sent, which is not counted as a guess. */
@@ -52,7 +55,8 @@ export type AdminPasswordCheck =
 /**
  * Wrong passwords per address, in the current window: a window counter (services/ephemeral-claims.ts)
  * that every process of the node shares through checkAdminPasswordOnNode. The synchronous
- * checkAdminPassword counts in this process's memory only.
+ * checkAdminPassword counts in this process's memory only. The key is ipRateKey, as in the request
+ * limiters: the whole network (/64) for an IPv6 address, because one customer holds all of it.
  */
 const misses = windowCounter('admin-password-miss');
 
@@ -90,9 +94,10 @@ const missCount = (config: AdminPasswordConfig, now: number) => ({ now, windowMs
  */
 export function checkAdminPassword(config: AdminPasswordConfig, address: string, input: unknown): AdminPasswordCheck {
   const now = Date.now();
-  const answer = decide(config, input, typeof input === 'string' && input ? misses.here.read(address) : null, now);
+  const key = ipRateKey(address);
+  const answer = decide(config, input, typeof input === 'string' && input ? misses.here.read(key) : null, now);
   if (answer) return answer;
-  misses.here.bump(address, missCount(config, now));
+  misses.here.bump(key, missCount(config, now));
   return { kind: 'wrong' };
 }
 
@@ -106,16 +111,17 @@ export async function checkAdminPasswordOnNode(config: AdminPasswordConfig, addr
   // count stays the number of wrong passwords, as before. A request that finds the count full takes
   // its count back too and tries again after a short wait: a right password sent together with others
   // finds their counts taken back by then, and a wrong one keeps its count, so the limit holds.
+  const key = ipRateKey(address);
   for (let attempt = 0; ; attempt++) {
     const now = Date.now();
-    const reserved = await misses.bump(address, missCount(config, now));
+    const reserved = await misses.bump(key, missCount(config, now));
     if (reserved.count <= config.adminAuthRateLimitMax) {
       const answer = decide(config, input, null, now);
       if (!answer) return { kind: 'wrong' };
-      await misses.release(address, now);
+      await misses.release(key, now);
       return answer;
     }
-    await misses.release(address, now);
+    await misses.release(key, now);
     if (attempt >= FULL_COUNT_RETRIES) {
       return decide(config, input, { count: reserved.count - 1, expiresAt: reserved.expiresAt }, now) ?? { kind: 'wrong' };
     }

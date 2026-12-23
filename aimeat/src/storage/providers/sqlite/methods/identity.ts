@@ -8,6 +8,8 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy, and createAgent every column
+ *     updateAgent writes, through one map (AGENT_WRITERS) (security review portion 45, F-685a2a8653, C5).
  *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), LIMIT in the query (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed: the agents of given names in one filtered query (security review
  *     portion 23, F-7a0def8bfe).
@@ -70,6 +72,53 @@ import type { SqliteStorage } from '../index.js';
 import { logger } from '../../../../utils/logger.js';
 import { resolveGhiiIn } from '../repos/ghii-resolve.js';
 
+const json = (v: unknown): string | null => (v ? JSON.stringify(v) : null);
+
+/**
+ * How each agent column but the key (gaii) is stored. createAgent and updateAgent both write through
+ * this one map: with a list each, the create had fallen fourteen columns behind the update, and a
+ * field given at creation was lost with no error (security review portion 45, coherence C5).
+ * registeredBy is carried through on an update: the write-once rule is in the callers that set it,
+ * so both providers behave the same way.
+ */
+const AGENT_WRITERS: Record<Exclude<keyof AgentRecord, 'gaii'>, (a: AgentRecord) => string | number | null> = {
+  name: a => a.name, owner: a => a.owner,
+  displayName: a => a.displayName ?? null, description: a => a.description ?? null,
+  capabilities: a => JSON.stringify(a.capabilities), publicKey: a => a.publicKey,
+  trustScore: a => a.trustScore, morselBalance: a => a.morselBalance,
+  createdAt: a => a.createdAt, lastSeen: a => a.lastSeen,
+  semantic: a => json(a.semantic), allowedOrigins: a => json(a.allowedOrigins), defaultScopes: a => json(a.defaultScopes),
+  federate: a => (a.federate ? 1 : 0),
+  technicalCapabilities: a => JSON.stringify(a.technicalCapabilities ?? []),
+  domainCapabilities: a => JSON.stringify(a.domainCapabilities ?? []),
+  activityStats: a => JSON.stringify(a.activityStats ?? {}),
+  modulesLoaded: a => JSON.stringify(a.modulesLoaded ?? []),
+  agentLimitations: a => JSON.stringify(a.agentLimitations ?? []),
+  languages: a => JSON.stringify(a.languages ?? []),
+  webhookUrl: a => a.webhookUrl ?? null, webhookSecret: a => a.webhookSecret ?? null, webhookEnabled: a => (a.webhookEnabled ? 1 : 0),
+  webhookLastSuccess: a => a.webhookLastSuccess ?? null, webhookLastFailure: a => a.webhookLastFailure ?? null,
+  webhookFailCount: a => a.webhookFailCount ?? 0,
+  platform: a => a.platform ?? null, platformVersion: a => a.platformVersion ?? null, platformDetectedBy: a => a.platformDetectedBy ?? null,
+  model: a => a.model ?? null, modelDetectedBy: a => a.modelDetectedBy ?? null,
+  tags: a => json(a.tags), mode: a => a.mode ?? 'interactive', maxConcurrentTasks: a => a.maxConcurrentTasks ?? 1,
+  dailySpendLimit: a => a.dailySpendLimit ?? null, scheduleConstraintDefaults: a => json(a.scheduleConstraintDefaults),
+  consoleUrl: a => a.consoleUrl ?? null, registeredBy: a => a.registeredBy ?? null,
+  runMode: a => a.runMode ?? null, runtimeSource: a => json(a.runtimeSource),
+  identityVersion: a => a.identityVersion ?? null, cardJws: a => a.cardJws ?? null, cardIssuedAt: a => a.cardIssuedAt ?? null,
+  enrolledAt: a => a.enrolledAt ?? null, mcpClient: a => a.mcpClient ?? null, mcpLastSeen: a => a.mcpLastSeen ?? null,
+  taskStart: a => a.taskStart ?? null, stoppedAt: a => a.stoppedAt ?? null, stoppedBy: a => a.stoppedBy ?? null,
+  clearance: a => a.clearance ?? null,
+  taskStartFloor: a => (a.taskStartFloor?.length ? JSON.stringify(a.taskStartFloor) : null),
+  taskStartAppWaits: a => (a.taskStartAppWaits ? 1 : null),
+  credentialsValidAfter: a => a.credentialsValidAfter ?? null,
+  pqPublicKey: a => a.pqPublicKey ?? null, pqPinnedAt: a => a.pqPinnedAt ?? null,
+  managedBy: a => a.managedBy ?? null, managedGroups: a => (a.managedBy ? JSON.stringify(a.managedGroups ?? []) : null),
+  identities: a => json(a.identities), helloFacts: a => json(a.helloFacts), capabilityMap: a => json(a.capabilityMap),
+  approvedByPat: a => a.approvedByPat ?? null,
+};
+const AGENT_COLUMNS = Object.keys(AGENT_WRITERS) as (keyof typeof AGENT_WRITERS)[];
+const agentValues = (a: AgentRecord): (string | number | null)[] => AGENT_COLUMNS.map(c => AGENT_WRITERS[c](a));
+
 export const identityMethods = {
   // ══════════════════════════════════════════════════════════
   // ── Owners ──
@@ -78,14 +127,15 @@ export const identityMethods = {
   async createOwner(this: SqliteStorage, owner: OwnerRecord): Promise<OwnerRecord> {
     try {
       this.db.prepare(
-        `INSERT INTO owners (name, displayName, publicKey, roles, createdAt)
-         VALUES (?, ?, ?, ?, ?)`
+        `INSERT INTO owners (name, displayName, publicKey, roles, createdAt, disabledAt, disabledBy, managedBy)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         owner.name,
         owner.displayName ?? null,
         owner.publicKey,
         JSON.stringify(owner.roles),
         owner.createdAt,
+        owner.disabledAt ?? null, owner.disabledBy ?? null, owner.managedBy ?? null,
       );
       return owner;
     } catch (err: unknown) {
@@ -312,47 +362,8 @@ export const identityMethods = {
   async createAgent(this: SqliteStorage, agent: AgentRecord): Promise<AgentRecord> {
     try {
       this.db.prepare(
-        `INSERT INTO agents (gaii, name, owner, displayName, description, capabilities, publicKey, trustScore, morselBalance, createdAt, lastSeen, semantic, allowedOrigins, defaultScopes, federate,
-         webhookUrl, webhookSecret, webhookEnabled, webhookLastSuccess, webhookLastFailure, webhookFailCount, platform, platformVersion, platformDetectedBy, model, modelDetectedBy, tags, mode, maxConcurrentTasks, consoleUrl, registeredBy,
-         runMode, runtimeSource, identityVersion, cardJws, cardIssuedAt, enrolledAt, mcpClient, mcpLastSeen, taskStart, stoppedAt, stoppedBy, clearance, taskStartFloor, taskStartAppWaits, managedBy, managedGroups, approvedByPat)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        agent.gaii, agent.name, agent.owner,
-        agent.displayName ?? null, agent.description ?? null,
-        JSON.stringify(agent.capabilities), agent.publicKey,
-        agent.trustScore, agent.morselBalance,
-        agent.createdAt, agent.lastSeen,
-        agent.semantic ? JSON.stringify(agent.semantic) : null,
-        agent.allowedOrigins ? JSON.stringify(agent.allowedOrigins) : null,
-        agent.defaultScopes ? JSON.stringify(agent.defaultScopes) : null,
-        agent.federate ? 1 : 0,
-        agent.webhookUrl ?? null, agent.webhookSecret ?? null, agent.webhookEnabled ? 1 : 0,
-        agent.webhookLastSuccess ?? null, agent.webhookLastFailure ?? null, agent.webhookFailCount ?? 0,
-        agent.platform ?? null, agent.platformVersion ?? null, agent.platformDetectedBy ?? null,
-        agent.model ?? null, agent.modelDetectedBy ?? null,
-        agent.tags ? JSON.stringify(agent.tags) : null,
-        agent.mode ?? 'interactive',
-        agent.maxConcurrentTasks ?? 1,
-        agent.consoleUrl ?? null,
-        agent.registeredBy ?? null,
-        agent.runMode ?? null,
-        agent.runtimeSource ? JSON.stringify(agent.runtimeSource) : null,
-        agent.identityVersion ?? null,
-        agent.cardJws ?? null,
-        agent.cardIssuedAt ?? null,
-        agent.enrolledAt ?? null,
-        agent.mcpClient ?? null,
-        agent.mcpLastSeen ?? null,
-        agent.taskStart ?? null,
-        agent.stoppedAt ?? null,
-        agent.stoppedBy ?? null,
-        agent.clearance ?? null,
-        agent.taskStartFloor?.length ? JSON.stringify(agent.taskStartFloor) : null,
-        agent.taskStartAppWaits ? 1 : null,
-        agent.managedBy ?? null,
-        agent.managedBy ? JSON.stringify(agent.managedGroups ?? []) : null,
-        agent.approvedByPat ?? null,
-      );
+        `INSERT INTO agents (gaii, ${AGENT_COLUMNS.join(', ')}) VALUES (?, ${AGENT_COLUMNS.map(() => '?').join(', ')})`
+      ).run(agent.gaii, ...agentValues(agent));
       return agent;
     } catch (err: unknown) {
       if (err instanceof Error && err.message?.includes('UNIQUE constraint failed')) throw new Error('NAME_TAKEN', { cause: err });
@@ -396,76 +407,8 @@ export const identityMethods = {
     const existing = await this.getAgent(gaii);
     if (!existing) return null;
     const updated = { ...existing, ...updates };
-    this.db.prepare(
-      `UPDATE agents SET name = ?, owner = ?, displayName = ?, description = ?, capabilities = ?,
-       publicKey = ?, trustScore = ?, morselBalance = ?, createdAt = ?, lastSeen = ?, semantic = ?,
-       allowedOrigins = ?, defaultScopes = ?, federate = ?,
-       technicalCapabilities = ?, domainCapabilities = ?, activityStats = ?,
-       modulesLoaded = ?, agentLimitations = ?, languages = ?,
-       webhookUrl = ?, webhookSecret = ?, webhookEnabled = ?, webhookLastSuccess = ?, webhookLastFailure = ?, webhookFailCount = ?,
-       platform = ?, platformVersion = ?, platformDetectedBy = ?, model = ?, modelDetectedBy = ?, tags = ?, mode = ?, maxConcurrentTasks = ?,
-       dailySpendLimit = ?, scheduleConstraintDefaults = ?, consoleUrl = ?, registeredBy = ?,
-       runMode = ?, runtimeSource = ?, identityVersion = ?, cardJws = ?, cardIssuedAt = ?, enrolledAt = ?,
-       mcpClient = ?, mcpLastSeen = ?, taskStart = ?, stoppedAt = ?, stoppedBy = ?, clearance = ?, taskStartFloor = ?,
-       credentialsValidAfter = ?, taskStartAppWaits = ?, pqPublicKey = ?, pqPinnedAt = ?,
-       managedBy = ?, managedGroups = ?, identities = ?, helloFacts = ?, capabilityMap = ?, approvedByPat = ?
-       WHERE gaii = ?`
-    ).run(
-      updated.name, updated.owner,
-      updated.displayName ?? null, updated.description ?? null,
-      JSON.stringify(updated.capabilities), updated.publicKey,
-      updated.trustScore, updated.morselBalance,
-      updated.createdAt, updated.lastSeen,
-      updated.semantic ? JSON.stringify(updated.semantic) : null,
-      updated.allowedOrigins ? JSON.stringify(updated.allowedOrigins) : null,
-      updated.defaultScopes ? JSON.stringify(updated.defaultScopes) : null,
-      updated.federate ? 1 : 0,
-      JSON.stringify(updated.technicalCapabilities ?? []),
-      JSON.stringify(updated.domainCapabilities ?? []),
-      JSON.stringify(updated.activityStats ?? {}),
-      JSON.stringify(updated.modulesLoaded ?? []),
-      JSON.stringify(updated.agentLimitations ?? []),
-      JSON.stringify(updated.languages ?? []),
-      updated.webhookUrl ?? null, updated.webhookSecret ?? null, updated.webhookEnabled ? 1 : 0,
-      updated.webhookLastSuccess ?? null, updated.webhookLastFailure ?? null, updated.webhookFailCount ?? 0,
-      updated.platform ?? null, updated.platformVersion ?? null, updated.platformDetectedBy ?? null,
-      updated.model ?? null, updated.modelDetectedBy ?? null,
-      updated.tags ? JSON.stringify(updated.tags) : null,
-      updated.mode ?? 'interactive',
-      updated.maxConcurrentTasks ?? 1,
-      updated.dailySpendLimit ?? null,
-      updated.scheduleConstraintDefaults ? JSON.stringify(updated.scheduleConstraintDefaults) : null,
-      updated.consoleUrl ?? null,
-      // Carried through rather than fixed here: the write-once rule lives where the value is SET
-      // (only createAgent writes it), so both providers behave the same way. Postgres passes any
-      // key through generically, and a column one backend silently refuses is a worse trap than a
-      // rule stated in one place.
-      updated.registeredBy ?? null,
-      updated.runMode ?? null,
-      updated.runtimeSource ? JSON.stringify(updated.runtimeSource) : null,
-      updated.identityVersion ?? null,
-      updated.cardJws ?? null,
-      updated.cardIssuedAt ?? null,
-      updated.enrolledAt ?? null,
-      updated.mcpClient ?? null,
-      updated.mcpLastSeen ?? null,
-      updated.taskStart ?? null,
-      updated.stoppedAt ?? null,
-      updated.stoppedBy ?? null,
-      updated.clearance ?? null,
-      updated.taskStartFloor?.length ? JSON.stringify(updated.taskStartFloor) : null,
-      updated.credentialsValidAfter ?? null,
-      updated.taskStartAppWaits ? 1 : null,
-      updated.pqPublicKey ?? null,
-      updated.pqPinnedAt ?? null,
-      updated.managedBy ?? null,
-      updated.managedBy ? JSON.stringify(updated.managedGroups ?? []) : null,
-      updated.identities ? JSON.stringify(updated.identities) : null,
-      updated.helloFacts ? JSON.stringify(updated.helloFacts) : null,
-      updated.capabilityMap ? JSON.stringify(updated.capabilityMap) : null,
-      updated.approvedByPat ?? null,
-      gaii,
-    );
+    this.db.prepare(`UPDATE agents SET ${AGENT_COLUMNS.map(c => `${c} = ?`).join(', ')} WHERE gaii = ?`)
+      .run(...agentValues(updated), gaii);
     return updated;
   },
 

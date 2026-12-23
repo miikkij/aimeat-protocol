@@ -40,7 +40,7 @@
  *   fromNodeMachine also answers false for an in-process request.
  * @structure LOOPBACK_PASS_HEADER · mintLoopbackPass(bearer) · revokeLoopbackPass(pass) ·
  *   loopbackPassCovers(pass, bearer, remoteAddress) · isLoopbackAddress(addr) · SELF_REQUEST_HEADER ·
- *   fromNodeMachine(req)
+ *   fromNodeMachine(req) · arrivedFromNodeMachine(req)
  * @usage
  *   const pass = mintLoopbackPass(bearer);
  *   try { await fetch(`http://127.0.0.1:${port}/v1/...`, { headers: { Authorization, [LOOPBACK_PASS_HEADER]: pass } }); }
@@ -48,6 +48,9 @@
  *   // auth/mcp-token-on-rest.ts:
  *   if (loopbackPassCovers(req.header(LOOPBACK_PASS_HEADER), token, req.socket.remoteAddress)) accept();
  * @version-history
+ *   2026-12-23 — fromNodeMachine answers false for a request a browser marks as another site's page
+ *     (Origin, Sec-Fetch-Site); arrivedFromNodeMachine is the transport half, for https-sign-in.ts
+ *     (security review portion 45, F-08237601af).
  *   2026-11-04 — fromNodeMachine answers false for a request the node dispatched to itself in process
  *     (auth/injected-request.ts), which replaces the loopback fetch with the pass for the three tools
  *     (codebase analysis 2026-11-03, item D-j).
@@ -134,14 +137,52 @@ function loopbackHost(host: string | undefined): boolean {
  * tunnel client or reverse proxy on the same machine hands on (secaudit2026oct26,
  * loopback-socket-behind-local-proxy). Local development, the E2E runner and `pnpm sandbox`
  * (http://localhost or 127.0.0.1, no forwarder) still pass.
+ *
+ * A browser on this machine also sends the requests of pages that other sites serve, so a request a
+ * browser marks as another site's is not the person at the machine and is asked for the code
+ * (security review portion 45, F-08237601af). The wizard page, curl, the desktop app, the sandbox and
+ * the E2E runner send none of those marks.
  */
-export function fromNodeMachine(req: { socket?: { remoteAddress?: string | null } | null; headers: Record<string, unknown> }): boolean {
+export function fromNodeMachine(req: MachineRequest): boolean {
+  return arrivedFromNodeMachine(req) && !fromAnotherSitesPage(req);
+}
+
+/** The request fields the two questions about the node's own machine read. */
+type MachineRequest = { socket?: { remoteAddress?: string | null } | null; headers: Record<string, unknown> };
+
+/**
+ * True when the request reached the node from its own machine, whatever page sent it: the transport
+ * half of fromNodeMachine. middleware/https-sign-in.ts asks this one, because its question is whether
+ * the sign-in crossed a network over plain http, and a loopback request did not.
+ */
+export function arrivedFromNodeMachine(req: MachineRequest): boolean {
   if (isInjectedRequest(req)) return false;
   if (!isLoopbackAddress(req.socket?.remoteAddress)) return false;
   if (req.headers[SELF_REQUEST_HEADER] !== undefined || req.headers[LOOPBACK_PASS_HEADER] !== undefined) return false;
   if (FORWARDING_HEADERS.some(h => req.headers[h] !== undefined)) return false;
-  const host = req.headers.host;
-  return loopbackHost(typeof host === 'string' ? host : Array.isArray(host) && typeof host[0] === 'string' ? host[0] : undefined);
+  return loopbackHost(headerText(req.headers.host));
+}
+
+function headerText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined;
+}
+
+/**
+ * Whether a browser says this request comes from a page of another site. Sec-Fetch-Site `same-origin`
+ * and `none` are the node's own page and the address bar; a page cannot set that header. Otherwise the
+ * Origin decides: the request's own host, or localhost, 127.x or ::1, is this machine. Another name
+ * under .localhost is not, because each app a local node serves has one, and neither is `null`.
+ * Without either header the caller is not a browser.
+ */
+function fromAnotherSitesPage(req: MachineRequest): boolean {
+  const site = headerText(req.headers['sec-fetch-site']);
+  if (site === 'same-origin' || site === 'none') return false;
+  const origin = headerText(req.headers.origin);
+  if (origin === undefined) return site !== undefined;
+  const host = /^https?:\/\/([^/]+)$/i.exec(origin.trim())?.[1]?.toLowerCase();
+  if (!host) return true;
+  if (host === headerText(req.headers.host)?.trim().toLowerCase()) return false;
+  return host.includes('.localhost') || !loopbackHost(host);
 }
 
 /**

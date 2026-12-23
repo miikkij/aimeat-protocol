@@ -11,6 +11,9 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-23 — The operator half of DELETE /v1/owners/:name calls eraseOwnerByOperator, the erase of
+ *     the admin route and the MCP tool: the operator's request no longer counts as the person's
+ *     confirmation about legal records (security review portion 45, coherence C1).
  *   2026-12-15 — The EMAIL_REQUIRED message is a plain sentence; the route and field to use are in
  *     `details` and a hint (check:plain-language).
  *   2026-12-15 — POST /v1/owners counts against the registration limiter its two sibling routes share,
@@ -76,18 +79,19 @@ import { fromNodeMachine } from '../auth/loopback-pass.js';
 import { requireAuth, requireOwnerPrincipal, requireLocalSession } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { validateOwnerName, isForeignPrincipal } from '../utils/gaii.js';
+import { validateOwnerName, isForeignPrincipal, resolveIdentity } from '../utils/gaii.js';
 import { calculateTrustScore } from '../services/trust.js';
 import { OwnerRegistrationSchema, validateBody } from '../models/schemas.js';
 import { registrationRefusal, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, createAccountRows, SetupCodeRefusedError } from '../services/owner/provisioning.js';
 import { registrationLimit } from './owners/registration-limit.js';
 import { emitChange } from '../services/event-bus.js';
 import { eraseOwner } from '../services/owner/erasure.js';
+import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { logger } from '../utils/logger.js';
 import { registerOwnerExportRoute } from './owners/export.js';
 import { registerOwnerExportJobRoutes } from './owners/exports.js';
 import { registerApprovalsExportRoutes } from './owners/approvals-export.js';
-import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
+import { isOperatorCaller } from '../services/operator/override.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 
 export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
@@ -346,9 +350,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   // 2026-09-13; the same question is answered the same way in routes/contacts.ts.
   router.delete('/v1/owners/:name', requireAuth(), requireLocalSession(), requireOwnerPrincipal(), async (req, res) => {
     const name = req.params.name as string;
-    // The operator half asks isOperatorCaller, as the MCP tools do. The operator trail
-    // (operatorOverride) is written once the account is known to exist, so a mistyped name leaves
-    // no row in a feed that a later account of that name would inherit.
+    // The operator half asks isOperatorCaller, as the MCP tools do.
     const own = req.auth!.owner === name;
     if (!own && !(await isOperatorCaller(storage, req.auth))) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You can only delete your own account'));
@@ -358,10 +360,6 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     const owner = await storage.getOwner(name);
     if (!owner) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${name}`));
-      return;
-    }
-    if (!own && !(await operatorOverride(storage, config, req.auth, { ownerOf: name, area: 'account', action: 'delete', subject: name }))) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You can only delete your own account'));
       return;
     }
 
@@ -375,6 +373,25 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', choices));
       return;
     }
+    const answer = (agentsDeleted: number, deletionLog: string[]): void => {
+      res.json(success(config.nodeId, {
+        deleted: true,
+        owner: name,
+        agents_deleted: agentsDeleted,
+        deletion_log: deletionLog,
+      }));
+      emitChange('owners');
+    };
+
+    // The operator's request is the operator's erase, which writes the operator trail and never takes
+    // the person's confirmation from the operator's body (services/owner/operator-erase.ts, coherence C1).
+    if (!own) {
+      const r = await eraseOwnerByOperator(storage, config, name, req.auth!.owner, resolveIdentity(req.auth!, config.nodeId), { activeToo: true, apps: choices });
+      if (r.ok) answer(r.agentsDeleted, r.deletionLog);
+      else res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
+      return;
+    }
+
     const c = body.legal_records_consent as { exported?: unknown; accepts_duty?: unknown } | undefined;
     const legalConsent = c && typeof c === 'object' ? { exported: c.exported === true, accepts_duty: c.accepts_duty === true } : null;
     let erased: Awaited<ReturnType<typeof eraseOwner>>;
@@ -387,15 +404,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       }
       throw err;
     }
-    const { agentsDeleted, deletionLog } = erased;
-
-    res.json(success(config.nodeId, {
-      deleted: true,
-      owner: name,
-      agents_deleted: agentsDeleted,
-      deletion_log: deletionLog,
-    }));
-    emitChange('owners');
+    answer(erased.agentsDeleted, erased.deletionLog);
   });
 
   return router;

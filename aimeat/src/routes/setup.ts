@@ -15,6 +15,11 @@
  *   - POST /v1/setup/settings: save the server settings to a new .env and restart the node
  *
  * @version-history
+ *   2026-12-23 -- POST /v1/setup/init writes the account through createAccountRows: of two requests at
+ *     once one makes the operator and the other is answered ALREADY_CONFIGURED, the welcome bonus is
+ *     the person's and not the app agent's, and the account has its first feed row. Its token belongs
+ *     to a session, so ending the sessions ends it (security review portion 45, F-c8ab87e0bc,
+ *     F-703ca6199d, C3). The setup code is asked of another site's page (F-08237601af).
  *   2026-12-16 -- A settings save and a first account exclude each other (services/setup-code.ts
  *     beginRestart, beginFirstAccount): an init whose password was being hashed when the settings were
  *     saved is refused 409 SETTINGS_NOT_APPLIED instead of writing the account on the old node id,
@@ -70,10 +75,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { Storage, OwnerRecord } from '../storage/interface.js';
 import { generateKeyPair } from '../auth/keypair.js';
 import { fromNodeMachine } from '../auth/loopback-pass.js';
-import { issueJWT } from '../auth/jwt.js';
+import { issueJWT, generateSessionId } from '../auth/jwt.js';
+import { createAccountRows, recordAccountCreated, OperatorExistsError, SetupCodeRefusedError } from '../services/owner/provisioning.js';
 import { success, error } from '../middleware/envelope.js';
 import { validateOwnerName, buildGAII } from '../utils/gaii.js';
 import { hashPassword } from '../services/password.js';
@@ -106,6 +112,9 @@ function resolvePublicFile(filename: string): string | null {
     }
     return null;
 }
+
+/** What the setup answers once the node has its first account. */
+const ALREADY_CONFIGURED_MESSAGE = 'This node is already configured. Setup can only run once.';
 
 /** Callback to invalidate the first-run cache when setup completes. */
 export type SetupCompleteCallback = () => void;
@@ -182,7 +191,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
     router.post('/v1/setup/settings', (req, res, next) => { if (checkSetupIp(req, res)) next(); }, validateBody(SetupSettingsBody, config.nodeId), async (req, res) => {
         try {
             if ((await storage.operatorAccountState()).anyOwner) {
-                res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', 'This node is already configured. Setup can only run once.'));
+                res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', ALREADY_CONFIGURED_MESSAGE));
                 return;
             }
             const codeRefusal = setupCodeRefusal(config, req.body?.setupCode, fromNodeMachine(req));
@@ -255,7 +264,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             if ((await storage.operatorAccountState()).anyOwner) {
                 // The code stays: while the node has no operator, the self-heal that makes the next
                 // account or sign-in the operator still needs it (services/owner/provisioning.ts).
-                res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', 'This node is already configured. Setup can only run once.'));
+                res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', ALREADY_CONFIGURED_MESSAGE));
                 return;
             }
 
@@ -356,33 +365,21 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             const now = new Date().toISOString();
             const ghii = `${username}@${config.nodeId}`;
             const passwordHash = await hashPassword(password);
-            // The code is used here, checked and taken in one synchronous step, so of two requests
-            // carrying it (this route or a registration route, services/owner/provisioning.ts) only
-            // one creates the first owner. Taken from the gate itself rather than through
-            // claimOperatorSetupCode, because this route makes an operator whatever the owner count
-            // says by now. It waits again if the owner cannot be created.
-            // Checked again here, in the same synchronous step as the code: a settings save that came
-            // in while the password was hashed restarts the node on another id, and the account must
-            // not be written on the old one. The mark also makes a settings save wait for this account.
-            if (!codeGate.beginFirstAccount()) {
-                res.status(409).json(error(config.nodeId, 'SETTINGS_NOT_APPLIED', RESTART_PENDING_MESSAGE));
-                return;
-            }
-            const codeNeeded = setupCodeRequired(config, fromLoopback);
-            if (codeNeeded && !codeGate.take(req.body?.setupCode)) {
-                codeGate.endFirstAccount();
-                res.status(403).json(error(config.nodeId, 'SETUP_CODE_INVALID', SETUP_CODE_USED_MESSAGE));
-                return;
-            }
-            const ownerRecord = await storage.transaction(async () => {
-                const created = await storage.createOwner({
+            // createAccountRows (services/owner/provisioning.ts), the writer every account goes
+            // through, takes the code in one synchronous step, so of two requests carrying it only
+            // one creates the first owner, and gives it back when the owner cannot be created. In
+            // the same step it asks whether a settings save came in while the password was hashed:
+            // that save restarts the node on another id, and the account must not be written on the
+            // old one. 'first-only' writes nothing when another request made the operator meanwhile.
+            let ownerRecord: OwnerRecord;
+            try {
+                ({ owner: ownerRecord } = await createAccountRows(storage, config, {
                     name: username,
                     displayName: resolvedDisplayName,
                     publicKey: ownerPublicKey,
                     roles: ['owner', 'operator'],
                     createdAt: now,
-                });
-                await storage.createGHII({
+                }, {
                     username,
                     nodeId: config.nodeId,
                     ghii,
@@ -390,19 +387,28 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                     locale,
                     passwordHash,
                     verificationLevel: 0,
-                    ownerName: created.name,
                     totpEnabled: false,
+                    morselBalance: config.welcomeBonus,
                     createdAt: now,
                     updatedAt: now,
-                });
-                return created;
-            }).catch((err: unknown) => {
-                if (codeNeeded) codeGate.release();
-                codeGate.endFirstAccount();
+                }, { setupCode: req.body?.setupCode, fromLoopback, operator: 'first-only' }));
+            } catch (err) {
+                if (err instanceof OperatorExistsError) {
+                    res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', ALREADY_CONFIGURED_MESSAGE));
+                    return;
+                }
+                if (err instanceof SetupCodeRefusedError) {
+                    if (err.code === 'SETTINGS_NOT_APPLIED') {
+                        res.status(409).json(error(config.nodeId, err.code, err.message));
+                        return;
+                    }
+                    // This request's code was right when it was checked above, so another one used it.
+                    res.status(403).json(error(config.nodeId, 'SETUP_CODE_INVALID', SETUP_CODE_USED_MESSAGE));
+                    return;
+                }
                 throw err;
-            });
-            if (codeNeeded) codeGate.commit();
-            codeGate.endFirstAccount();
+            }
+            recordAccountCreated(storage, config, ghii);
 
             // 4. Create a default agent for the owner
             const agentKeyPair = await generateKeyPair();
@@ -416,7 +422,8 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 capabilities: [],
                 publicKey: agentKeyPair.publicKey,
                 trustScore: 50,
-                morselBalance: config.welcomeBonus,
+                // The balance is the person's; an agent row always holds 0 (services/morsel.ts).
+                morselBalance: 0,
                 createdAt: now,
                 lastSeen: now,
                 // Tagged `unlisted` when new agents are listed nowhere (visibility.agent_listed_default, plan V5.8).
@@ -440,12 +447,19 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             //    The roles are the OWNER RECORD's own, read rather than assembled: the first owner of
             //    a node really is its operator, and saying so from the record means this line cannot
             //    drift from what the account is.
+            //
+            //    The token names a session (security review portion 45, F-703ca6199d), as
+            //    POST /v1/admin/setup/token's does: without one, signing out everywhere and a
+            //    password change left it valid until it expired.
+            const sessionId = generateSessionId();
+            const expiresAt = new Date(Date.now() + config.jwtTtlSeconds * 1000).toISOString();
             const token = await issueJWT({
                 sub: username,
                 owner: username,
                 node: config.nodeId,
                 roles: ownerRecord.roles,
-            }, config.jwtTtlSeconds);
+            }, config.jwtTtlSeconds, sessionId);
+            await storage.createSession({ sessionId, gaii: username, owner: username, issuedAt: new Date().toISOString(), expiresAt });
 
             // 7. Invalidate first-run cache
             if (onSetupComplete) {
@@ -463,7 +477,7 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                     name: agentRecord.name,
                 },
                 token,
-                expires_at: new Date(Date.now() + config.jwtTtlSeconds * 1000).toISOString(),
+                expires_at: expiresAt,
                 message: setupMessage(settings),
                 settings,
                 restart_required: settings.some(o => o.restart_required),

@@ -33,6 +33,8 @@
  *   configureAuthAudit(config);                       // once, at boot
  *   recordAuthFailure(ctx, { status: 401, code: 'AUTH_REQUIRED', reason: 'no credential' });
  * @version-history
+ *   2026-12-23 — The path of a refused request is cut to PATH_MAX characters, as the user agent is
+ *     (security review portion 45, F-4e159f2ed2).
  *   2026-12-17 — The address is cut to security.ip_precision_v4 / _v6 before the line is written or
  *     sent, and onAuthFailureRecorded tells the usage watch of every refusal
  *     (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-). The file and its ceiling are
@@ -201,6 +203,9 @@ function rotateIfNeeded(path: string): void {
   renameSync(path, `${path}.1`);
 }
 
+/** The most characters of a path in the log; the longest path of this node's own routes is far shorter. */
+const PATH_MAX = 1000;
+
 /**
  * Record one refusal. Fire and forget: this never throws and never changes the response.
  *
@@ -220,7 +225,7 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
       method: ctx.method,
       // The path only. A query string on a refused request is caller-controlled text, and copying
       // it into a file an operator later opens is how a log becomes an injection surface.
-      path: ctx.path,
+      path: ctx.path.slice(0, PATH_MAX),
       // Cut to the operator's precision before it is kept or sent anywhere (utils/ip-precision.ts).
       ip: precisionFrom ? truncateIp(ctx.ip, { v4: precisionFrom.ipPrecisionV4, v6: precisionFrom.ipPrecisionV6 }) : ctx.ip,
       host: ctx.host,

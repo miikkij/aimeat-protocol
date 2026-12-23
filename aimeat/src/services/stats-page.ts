@@ -22,11 +22,14 @@
  *     - DERIVED blocks (consent_permissions, workflows) are counted off storage right now, also
  *       regardless of the range.
  * @structure
- *   - buildStatsSnapshot(config, storage, stats, range?) — the whole payload, either shape
+ *   - buildStatsSnapshot(config, storage, stats, range?, opts?) — the whole payload, either shape
  * @usage
  *   import { buildStatsSnapshot } from '../services/stats-page.js';
  *   const data = await buildStatsSnapshot(config, storage, stats, { from, to });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — `opts.shared`: the figures counted off storage come from one read a minute
+ *     that all such callers share, and the consent rules are read 200 accounts to a query, not one
+ *     (security review portion 45, F-56b90a7b7a).
  *   v1.0.0 — 2026-09-12 — Pure extraction from routes/stats.ts, so the MCP tool can make the same
  *     read the page makes.
  */
@@ -35,7 +38,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { StatsCollector } from './stats.js';
 import { readActiveRuns, readEventTriggers } from './workflow/lifecycle.js';
-import { cacheStats } from './cache.js';
+import { cached, cacheStats, TTL } from './cache.js';
 import { logger } from '../utils/logger.js';
 
 /** A period, as two inclusive ISO dates. Absent means the node's whole life. */
@@ -44,23 +47,21 @@ export interface StatsRange {
   to: string;
 }
 
-/**
- * Every consent rule on this node, grouped by the kind of recipient it names.
- *
- * One query per owner, which is why this is the expensive half of the read. Left as it was: a
- * cheaper shape is a storage change, and this extraction changes nothing.
- */
+/** How many accounts' consent rules one query reads. */
+const CONSENT_READ_CHUNK = 200;
+
+/** Every consent rule on this node, grouped by the kind of recipient it names. */
 async function consentBreakdown(config: AimeatConfig, storage: Storage, owners: unknown[]) {
   const perm = {
     active_rules: 0, by_gaii: 0, by_ghii: 0, by_organism: 0,
     by_domain: 0, by_node: 0, by_wildcard: 0,
     unique_patterns: new Set<string>(),
   };
-  for (const o of owners) {
-    const gaii = (o as { gaii?: string }).gaii || `${(o as { name?: string }).name || ''}@${config.nodeId}`;
+  const holders = owners.map(o => (o as { gaii?: string }).gaii || `${(o as { name?: string }).name || ''}@${config.nodeId}`);
+  for (let i = 0; i < holders.length; i += CONSENT_READ_CHUNK) {
     try {
-      const consents = await storage.listConsents(gaii, { status: 'active' });
-      for (const c of consents) {
+      const byHolder = await storage.listConsentsForAgents(holders.slice(i, i + CONSENT_READ_CHUNK), { status: 'active' });
+      for (const c of Object.values(byHolder).flat()) {
         perm.active_rules++;
         const r = c.recipient || '';
         if (r === '*') perm.by_wildcard++;
@@ -71,7 +72,7 @@ async function consentBreakdown(config: AimeatConfig, storage: Storage, owners: 
         else perm.by_gaii++;
         perm.unique_patterns.add(c.dataPattern);
       }
-    } catch (err) { logger.warn('gaii: skip owners without consents', { error: String(err) }); }
+    } catch (err) { logger.warn('stats: the consent rules of some accounts were not read', { error: String(err) }); }
   }
   return {
     active_rules: perm.active_rules,
@@ -85,8 +86,36 @@ async function consentBreakdown(config: AimeatConfig, storage: Storage, owners: 
   };
 }
 
+/** The figures counted off storage: the accounts, the agents, the workflows and the consent rules. */
+async function storageFigures(config: AimeatConfig, storage: Storage) {
+  const owners = await storage.listOwners();
+  const agents = await storage.listAgents();
+
+  // Agent Workflows — node-global gauges, cheaply read from the system-namespace indexes
+  // (in-flight runs + registered event triggers). Best-effort: never block the stats response.
+  let workflows = { runs_active: 0, event_triggers: 0 };
+  try {
+    const [activeRuns, eventTriggers] = await Promise.all([
+      readActiveRuns(storage, config.nodeId),
+      readEventTriggers(storage, config.nodeId),
+    ]);
+    workflows = { runs_active: activeRuns.length, event_triggers: eventTriggers.length };
+    // eslint-disable-next-line aimeat/no-silent-catch -- indexes absent / unreadable — leave zeros
+  } catch { /* indexes absent / unreadable — leave zeros */ }
+
+  return {
+    active_owners: owners.length,
+    active_agents: agents.length,
+    workflows,
+    consent_permissions: await consentBreakdown(config, storage, owners),
+  };
+}
+
 /**
  * The Statistics payload, in whichever of its two shapes the caller asked for.
+ *
+ * `opts.shared` answers the figures counted off storage from one read a minute that all such callers
+ * share: GET /v1/stats is open to everybody on most nodes, and those reads grow with the node.
  *
  * A range returns the same FLAT field names as the lifetime read, so a surface renders one shape
  * either way. Every counter is zeroed first and then overwritten from the range's day tallies, so
@@ -98,32 +127,22 @@ export async function buildStatsSnapshot(
   storage: Storage,
   stats: StatsCollector,
   range?: StatsRange,
+  opts: { shared?: boolean } = {},
 ): Promise<Record<string, unknown>> {
   const snap = stats.snapshot();
-  const owners = await storage.listOwners();
-  const agents = await storage.listAgents();
-
-  // Agent Workflows — node-global gauges, cheaply read from the system-namespace indexes
-  // (in-flight runs + registered event triggers). Best-effort: never block the stats response.
-  let workflowStats = { runs_active: 0, event_triggers: 0 };
-  try {
-    const [activeRuns, eventTriggers] = await Promise.all([
-      readActiveRuns(storage, config.nodeId),
-      readEventTriggers(storage, config.nodeId),
-    ]);
-    workflowStats = { runs_active: activeRuns.length, event_triggers: eventTriggers.length };
-    // eslint-disable-next-line aimeat/no-silent-catch -- indexes absent / unreadable — leave zeros
-  } catch { /* indexes absent / unreadable — leave zeros */ }
+  const figures = opts.shared
+    ? await cached(`stats-page:storage:${config.nodeId}`, TTL.dashboard, () => storageFigures(config, storage))
+    : await storageFigures(config, storage);
 
   const shared = {
-    active_owners: owners.length,
-    active_agents: agents.length,
-    workflows: workflowStats,
+    active_owners: figures.active_owners,
+    active_agents: figures.active_agents,
+    workflows: figures.workflows,
     push_notifications: {
       enabled: config.pushEnabled && !!config.vapidPublicKey,
       personal_node_support: config.personalNodesEnabled,
     },
-    consent_permissions: await consentBreakdown(config, storage, owners),
+    consent_permissions: figures.consent_permissions,
   };
 
   // Point-in-time gauges (always from the current snapshot, never summed over a period).

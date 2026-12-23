@@ -13,8 +13,8 @@
  *   visitor was signed in to the account of whoever planted it.
  *
  *   PLAIN HTTP is a request that is not https (cookieSecure: the socket's TLS, or X-Forwarded-Proto
- *   https from the proxy), and that is not a person on the node's own machine (fromNodeMachine: a
- *   loopback socket, no forwarding header, a loopback Host). A local node (base URL http) is never
+ *   https from the proxy), and that did not come from the node's own machine (arrivedFromNodeMachine:
+ *   a loopback socket, no forwarding header, a loopback Host). A local node (base URL http) is never
  *   refused, and neither is an https request, a request through a proxy that says https, or loopback.
  *
  *   WHAT IS REFUSED: every route that sets the refresh cookie, listed once in SIGN_IN_PATHS. The
@@ -27,19 +27,22 @@
  * @structure plainHttpSignInRefusal(req, config) · SIGN_IN_PATHS · isSignInPath(path) · httpsSignInOnly(config)
  * @usage app.use(httpsSignInOnly(config));   // before the routes
  * @version-history
+ *   2026-12-23 — Asks arrivedFromNodeMachine, the transport half of fromNodeMachine, which now also
+ *     reads which page sent the request; the answer here is unchanged (security review portion 45,
+ *     F-08237601af).
  *   2026-12-15 — Initial (security audit lead u008, the old refresh cookie name).
  */
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { cookieSecure } from '../utils/cookies.js';
-import { fromNodeMachine } from '../auth/loopback-pass.js';
+import { arrivedFromNodeMachine } from '../auth/loopback-pass.js';
 import { error } from './envelope.js';
 
 /** The refusal of a sign-in over plain http. */
 export interface HttpsSignInRefusal { status: 403; code: 'HTTPS_REQUIRED'; message: string }
 
 /** The request fields the question reads. */
-type SignInRequest = Parameters<typeof cookieSecure>[0] & Parameters<typeof fromNodeMachine>[0];
+type SignInRequest = Parameters<typeof cookieSecure>[0] & Parameters<typeof arrivedFromNodeMachine>[0];
 
 /**
  * Why this request may not get a sign-in session here, or null when it may: the base URL is https and
@@ -48,7 +51,7 @@ type SignInRequest = Parameters<typeof cookieSecure>[0] & Parameters<typeof from
 export function plainHttpSignInRefusal(req: SignInRequest, config: Pick<AimeatConfig, 'baseUrl'>): HttpsSignInRefusal | null {
   const base = (config.baseUrl ?? '').trim();
   if (!/^https:\/\//i.test(base)) return null;
-  if (cookieSecure(req) || fromNodeMachine(req)) return null;
+  if (cookieSecure(req) || arrivedFromNodeMachine(req)) return null;
   const origin = /^https:\/\/[^/?#]+/i.exec(base)?.[0] ?? base;
   return {
     status: 403, code: 'HTTPS_REQUIRED',

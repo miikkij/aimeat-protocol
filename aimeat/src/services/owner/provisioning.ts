@@ -10,6 +10,10 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-23 — createAccountRows writes the first operator of the setup wizard and of the
+ *     admin-password registration too: `operator: 'first-only'` refuses with OperatorExistsError,
+ *     inside the transaction, when another request made one meanwhile. recordAccountCreated is the
+ *     account's first feed row (security review portion 45, F-dad731cc0a, F-c8ab87e0bc, C3).
  *   2026-12-17 — createAccountRows tells the usage watch of every account it creates, with the way it
  *     came (services/usage-watch/watch.ts watchSignal; wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-16 — claimOperatorSetupCode holds the setup gate's first-account mark for every first
@@ -128,6 +132,13 @@ export class RegistrationHookRefusedError extends RegistrationClosedError {
 export class SetupCodeRefusedError extends RegistrationClosedError {
   override readonly code: string;
   constructor(code: string, message: string) { super(message); this.name = 'SetupCodeRefusedError'; this.code = code; }
+}
+
+/** Thrown by createAccountRows with `operator: 'first-only'` when the node got its operator while the
+ *  request was being handled. Nothing is written. The route answers what it answers for a node that
+ *  already had one. */
+export class OperatorExistsError extends Error {
+  constructor() { super('This node already has an operator'); this.name = 'OperatorExistsError'; }
 }
 
 /**
@@ -277,25 +288,31 @@ export async function creditWelcomeBonus(
  * Asked here, before the transaction, so no route that creates an account through this function can
  * make an operator without it; inside the transaction the operator role is decided again
  * (rolesAtWrite), so a role list computed before another request made the operator loses it.
+ *
+ * `opts.operator` is for the two routes whose account IS the operator (routes/setup.ts,
+ * routes/admin/setup-register.ts), where an account without the role is not what was asked for:
+ * 'first-only' writes nothing when an operator exists by now, 'as-given' writes the roles as they are
+ * (AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR, a node that registers several operators). Without it the role is dropped.
+ * `opts.existingProfile` keeps a profile row that is already there under this name, without a bonus.
  * @throws SetupCodeRefusedError before any row exists, when that code is missing or wrong
+ * @throws OperatorExistsError with 'first-only', when another request made the operator first
  */
 export async function createAccountRows(
   storage: Storage,
   config: AimeatConfig,
   ownerRow: OwnerRecord,
   profileRow: Omit<GHIIRecord, 'ownerName'>,
-  opts: { setupCode?: unknown; fromLoopback?: boolean; noWelcomeBonus?: boolean; via?: RegistrationVia } = {},
+  opts: { setupCode?: unknown; fromLoopback?: boolean; noWelcomeBonus?: boolean; via?: RegistrationVia; operator?: 'first-only' | 'as-given'; existingProfile?: GHIIRecord } = {},
 ): Promise<ProvisionedOwner> {
   const claim = await claimOperatorSetupCode(storage, config, ownerRow.roles, opts.setupCode, opts.fromLoopback === true);
   try {
     const rows = await storage.transaction(async () => {
-      let owner = await storage.createOwner({ ...ownerRow, roles: await rolesAtWrite(storage, ownerRow.roles, claim) });
-      // createOwner writes no manager on either backend; the column is set as an SSO connection sets
-      // it (services/scim-users.ts), in the same transaction, so no account is ever unmanaged here.
-      if (ownerRow.managedBy) {
-        await storage.updateOwner(owner.name, { managedBy: ownerRow.managedBy });
-        owner = { ...owner, managedBy: ownerRow.managedBy };
-      }
+      // The claim form of the read, so of two such requests at once the second waits and then sees
+      // the first one's operator (security review portion 45, F-dad731cc0a, F-c8ab87e0bc).
+      if (opts.operator === 'first-only' && (await storage.operatorAccountState({ claim: true })).anyOperator) throw new OperatorExistsError();
+      const roles = opts.operator ? [...ownerRow.roles] : await rolesAtWrite(storage, ownerRow.roles, claim);
+      const owner = await storage.createOwner({ ...ownerRow, roles });
+      if (opts.existingProfile) return { owner, ghii: opts.existingProfile };
       const ghii = await storage.createGHII({ ...profileRow, ownerName: owner.name } as GHIIRecord);
       if (!opts.noWelcomeBonus) await creditWelcomeBonus(storage, config, ghii.ghii, profileRow.createdAt);
       return { owner, ghii };
@@ -313,6 +330,18 @@ export async function createAccountRows(
     claim.release();
     throw err;
   }
+}
+
+/**
+ * The first row of a new account's feed. An empty feed reads as broken on the first screen (coherence
+ * C1). Fire-and-forget: a feed row never fails an account.
+ */
+export function recordAccountCreated(storage: Storage, config: AimeatConfig, ghii: string): void {
+  void import('../account/events.js')
+    .then(m => m.recordAccountEvent(storage, {
+      ownerGhii: ghii, kind: 'account_created', actorGaii: ghii, link: '/v1/home',
+    }, config))
+    .catch(err => logger.warn('provisioning: first feed row failed', { error: String(err) }));
 }
 
 export interface ProvisionOwnerOpts {
@@ -465,12 +494,8 @@ export async function provisionOwner(
   // (routes/ghii/register-login.ts, routes/ghii/web-verify.ts, routes/owners.ts), which create their
   // rows without this function, so each account gets one. An account made here (an invitation, an
   // identity provider sign-up, a code key, SCIM, an install set, a member account) opened an empty
-  // feed, which reads as broken on the first screen (coherence C1). Fire-and-forget, as above.
-  void import('../account/events.js')
-    .then(m => m.recordAccountEvent(storage, {
-      ownerGhii: ghii, kind: 'account_created', actorGaii: ghii, link: '/v1/home',
-    }, config))
-    .catch(err => logger.warn('provisionOwner: first feed row failed', { error: String(err) }));
+  // feed, which reads as broken on the first screen (coherence C1).
+  recordAccountCreated(storage, config, ghii);
 
   // The operator's welcome, so the mailbox is not empty on day one. Fire-and-forget for the same
   // reason as the marker above: a greeting must never be able to turn a signup into a 500.

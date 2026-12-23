@@ -28,9 +28,11 @@
  * @structure
  *   - eraseTotp(storage, ghii): what "the factor is gone" means, for BOTH removal doors
  *   - TotpResetResult: ok, or the refusal with the status the door should answer
- *   - resetTotpByOperator(storage, target, byOwner, byGaii): the act, its refusals, and the record
- * @usage const r = await resetTotpByOperator(storage, 'alice', req.auth!.owner, identity);
+ *   - resetTotpByOperator(storage, target, byOwner, byGaii, config): the act, its refusals, and the record
+ * @usage const r = await resetTotpByOperator(storage, 'alice', req.auth!.owner, identity, config);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — resetTotpByOperator also writes the operator's usage row and the monitoring
+ *     event, as the other acts in a person's account do (security review portion 45).
  *   v1.0.1 — 2026-10-31 — eraseTotp also clears the wrong-code count record and the lock it now
  *     carries (password-check.ts clearTotpAttempts), so a factor armed again starts with no count
  *     (secaudit2026oct31w2 round 10, W2-10).
@@ -40,6 +42,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { clearTotpAttempts } from './password-check.js';
 import { recordAccountEvent } from './account/events.js';
+import { operatorActor, recordOperatorAction } from './operator/access-audit.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -74,7 +77,7 @@ export async function resetTotpByOperator(
   target: string,
   byOwner: string,
   byGaii: string,
-  config?: Pick<AimeatConfig, 'accountEventWindow'>,
+  config: Pick<AimeatConfig, 'accountEventWindow'>,
 ): Promise<TotpResetResult> {
   if (target === byOwner) {
     return {
@@ -107,6 +110,11 @@ export async function resetTotpByOperator(
     link: '/v1/profile?tab=security',
     subject: 'two-factor',
   }, config);
+  // The operator's own usage history and the monitoring export, as deactivating an account writes; the
+  // person reads the event above.
+  await recordOperatorAction(storage, config, {
+    ...operatorActor(byGaii), ownerOf: ghiiRecord.ghii, area: 'account', action: 'totp-reset', subject: target, ownEvent: true,
+  });
 
   return { ok: true, ghii: ghiiRecord.ghii };
 }

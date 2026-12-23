@@ -15,8 +15,14 @@
  * @structure
  *   - listOperatorGhiis() — every operator's GHII on this node
  *   - findOperatorGhii() — the first, for a single-recipient notification
+ *   - activeOperators(owners) / oldestActiveOperator(owners) — the same rule over account rows
+ *   - changeOperatorRole() — gives or takes the role, one change at a time
  * @usage const operators = await listOperatorGhiis(storage, config);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — activeOperators and oldestActiveOperator, for a caller that holds the account
+ *     rows (coherence C2), and changeOperatorRole, which reads the operators and writes the role in one
+ *     transaction: two operators who revoked each other at once left the node with none (security review
+ *     portion 45, F-f51b8df1aa).
  *   v1.0.2 — 2026-12-22 — A deactivated operator account is not listed (security review portion 32,
  *     F-fdc0ad2e38).
  *   v1.0.1 — 2026-10-05 — The operator accounts are found with isOperatorAccount (secaudit 2026-10, C2).
@@ -24,19 +30,65 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { isOperatorAccount } from '../utils/operator-account.js';
+import { isOperatorAccount, oldestOperatorAccount } from '../utils/operator-account.js';
+
+/** What the rule reads of an account row. */
+interface OperatorRow { name: string; createdAt?: string | null; roles?: readonly string[] | null; disabledAt?: string | null }
 
 /**
- * Every operator's GHII on this node, in owner-name order so the list is stable between calls.
+ * The accounts that run this node now, of the rows given.
  *
  * `anonymous` is excluded: it is the placeholder account for unauthenticated activity, and if it
  * ever holds the role, addressing mail to it is not what anyone meant. A deactivated account is
  * excluded too: its owner cannot sign in, so an alert or a support message there reaches nobody.
  */
+export function activeOperators<T extends OperatorRow>(owners: readonly T[]): T[] {
+  return owners.filter(o => o.name !== 'anonymous' && !o.disabledAt && isOperatorAccount(o));
+}
+
+/** The same accounts, read from the store now. */
+const activeOperatorAccounts = async (storage: Storage) => activeOperators(await storage.listOwners());
+
+/** The oldest of them (utils/operator-account.ts oldestOperatorAccount), or null when there is none. */
+export function oldestActiveOperator<T extends OperatorRow>(owners: readonly T[]): T | null {
+  return oldestOperatorAccount(activeOperators(owners));
+}
+
+/** What changeOperatorRole answers: done, or why the account keeps the role it has. */
+export type OperatorRoleChange = 'changed' | 'no-account' | 'has-role' | 'lacks-role' | 'last-operator' | 'own-role';
+
+/**
+ * Give the operator role to `owner` or take it from them, asked by the account `caller`.
+ *
+ * The rows are read and the role is written in one transaction that holds the operator claim
+ * (operatorAccountState), so of two such changes at once the second reads what the first wrote. A
+ * revoke needs another active operator to remain. That is asked before "your own role": when the
+ * target is the only operator, the caller is that account, and "the last operator" is the reason
+ * that matters.
+ */
+export async function changeOperatorRole(
+  storage: Storage, action: 'grant' | 'revoke', owner: string, caller: string,
+): Promise<OperatorRoleChange> {
+  return storage.transaction(async () => {
+    await storage.operatorAccountState({ claim: true });
+    const record = await storage.getOwner(owner);
+    if (!record) return 'no-account';
+    if (action === 'grant') {
+      if (isOperatorAccount(record)) return 'has-role';
+      await storage.updateOwner(owner, { roles: [...record.roles, 'operator'] });
+      return 'changed';
+    }
+    if (!isOperatorAccount(record)) return 'lacks-role';
+    if (!(await activeOperatorAccounts(storage)).some(o => o.name !== owner)) return 'last-operator';
+    if (caller === owner) return 'own-role';
+    await storage.updateOwner(owner, { roles: record.roles.filter(r => r !== 'operator') });
+    return 'changed';
+  });
+}
+
+/** Every operator's GHII on this node, in owner-name order so the list is stable between calls. */
 export async function listOperatorGhiis(storage: Storage, config: AimeatConfig): Promise<string[]> {
-  const owners = await storage.listOwners();
-  return owners
-    .filter(o => o.name !== 'anonymous' && !o.disabledAt && isOperatorAccount(o))
+  return (await activeOperatorAccounts(storage))
     .map(o => o.name)
     .sort()
     .map(name => `${name}@${config.nodeId}`);

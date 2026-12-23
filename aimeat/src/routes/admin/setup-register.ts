@@ -11,7 +11,7 @@
  *   code the start log prints while the node has no operator (services/setup-code.ts). This route
  *   asked only for the admin password, so on a node others can reach, whoever held that password
  *   before the operator existed took the role without the code (IT adoption review, 2026-11-01;
- *   Jouni, 2026-11-02). It now asks for the code the same way, through claimOperatorSetupCode: not
+ *   Jouni, 2026-11-02). It now asks for the code the same way, through createAccountRows: not
  *   from this machine to a loopback node (local development, the E2E runner, `pnpm sandbox`), and not
  *   once an operator exists. The code is checked and taken before any write, spent when the operator
  *   is written, and put back when the write fails. A provisioner that sets up a node from outside reads
@@ -19,6 +19,10 @@
  * @structure registerSetupRegisterRoute(router, deps) — the route, with the admin check passed in
  * @usage registerSetupRegisterRoute(router, { config, storage, rateLimiter: adminAuthLimit, admitAdmin });
  * @version-history
+ *   2026-12-23 -- The account is written through createAccountRows: of two registrations at once one
+ *     makes the operator and the other is answered 410 SETUP_CLOSED, an error before the write leaves
+ *     the setup code unused, and the account has its first feed row (security review portion 45,
+ *     F-dad731cc0a, F-4d5370eb80, C3).
  *   v1.2.2 -- 2026-12-23 -- A taken name, an invalid name and a weak password carry a `code`, so the setup
  *     page says them in the reader's language. The `error` text is as before.
  *   v1.2.1 -- 2026-11-04 -- admitAdmin is async: the wrong-password count is kept in the node's storage
@@ -32,7 +36,6 @@
  *   v1.0.0 -- 2026-11-02 -- Moved from routes/admin.ts unchanged.
  */
 import type { Router, Request, Response, RequestHandler } from 'express';
-import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { error } from '../../middleware/envelope.js';
@@ -44,7 +47,7 @@ import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { logger } from '../../utils/logger.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { adminSetupSecretDir, removeAdminSetupSecretFile } from '../../services/node-admin/setup-secret.js';
-import { claimOperatorSetupCode, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
+import { createAccountRows, recordAccountCreated, OperatorExistsError, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { requestFromThisMachine } from '../../services/setup-code.js';
 
 export interface SetupRegisterDeps {
@@ -58,6 +61,12 @@ export interface SetupRegisterDeps {
 
 export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDeps): void {
     const { config, storage, rateLimiter, admitAdmin } = deps;
+    const refuseClosed = (res: Response): void => {
+        res.status(410).json(error(config.nodeId, 'SETUP_CLOSED',
+            'This node already has an operator, so setup registration is closed. '
+            + 'The new person creates an ordinary account (POST /v1/ghii), and an operator grants it the operator role '
+            + 'on the admin page Accounts and operators (/v1/admin?tab=owners, Grant operator) or with POST /v1/admin/roles/grant.'));
+    };
 
     // POST /v1/admin/setup/register — register owner (password-protected, no auth)
     router.post('/v1/admin/setup/register', rateLimiter, async (req, res) => {
@@ -71,10 +80,7 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
         // Refused before any write. The setting keeps the old behaviour for test nodes, whose
         // suites register several operators with the password.
         if (!config.adminSetupOpenAfterFirstOperator && (await storage.listOwners()).some(isOperatorAccount)) {
-            res.status(410).json(error(config.nodeId, 'SETUP_CLOSED',
-                'This node already has an operator, so setup registration is closed. '
-                + 'The new person creates an ordinary account (POST /v1/ghii), and an operator grants it the operator role '
-                + 'on the admin page Accounts and operators (/v1/admin?tab=owners, Grant operator) or with POST /v1/admin/roles/grant.'));
+            refuseClosed(res);
             return;
         }
 
@@ -111,79 +117,52 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
             return;
         }
 
-        // Setup wizard is admin-password-protected — always grant operator
-        const roles = ['owner', 'operator'];
+        // Everything that can fail before the write comes before createAccountRows, which takes the
+        // setup code: an error here leaves no code taken (security review portion 45, F-4d5370eb80).
+        const keyPair = await generateKeyPair();
+        const ghii = `${name}@${config.nodeId}`;
+        const now = new Date().toISOString();
+        const existingGhii = await storage.getGHIIByOwner(name);
+        const passwordHash = existingGhii ? undefined : await hashPassword(password);
 
-        // The one-time setup code, as on every other route that makes the first operator: checked and
-        // taken here, before any write (header above).
-        let claim;
+        // createAccountRows (services/owner/provisioning.ts) asks for the one-time setup code before
+        // any write (header above), and writes the owner row, the GHII profile and the welcome bonus
+        // together or not at all (QA audit E6-02). The account is an operator: 'first-only' writes
+        // nothing when another request made the operator while the password was hashed.
+        let owner;
         try {
-            claim = await claimOperatorSetupCode(storage, config, roles, req.body?.setupCode, requestFromThisMachine(req));
+            ({ owner } = await createAccountRows(storage, config, {
+                name,
+                displayName: display_name,
+                publicKey: keyPair.publicKey,
+                roles: ['owner', 'operator'],
+                createdAt: now,
+            }, {
+                username: name,
+                nodeId: config.nodeId,
+                ghii,
+                displayName: display_name ?? name,
+                passwordHash,
+                verificationLevel: 0,
+                totpEnabled: false,
+                morselBalance: config.welcomeBonus,
+                createdAt: now,
+                updatedAt: now,
+            }, {
+                setupCode: req.body?.setupCode, fromLoopback: requestFromThisMachine(req),
+                operator: config.adminSetupOpenAfterFirstOperator ? 'as-given' : 'first-only',
+                ...(existingGhii ? { existingProfile: existingGhii } : {}),
+            }));
         } catch (err) {
             if (err instanceof SetupCodeRefusedError) {
                 res.status(403).json(error(config.nodeId, err.code, err.message));
                 return;
             }
+            if (err instanceof OperatorExistsError) { refuseClosed(res); return; }
             throw err;
         }
-
-        const keyPair = await generateKeyPair();
-
-        // Always create GHII profile (required for single-balance economy)
-        let hasPassword = false;
-        const ghii = `${name}@${config.nodeId}`;
-        const now = new Date().toISOString();
-        const existingGhii = await storage.getGHIIByOwner(name);
-        let passwordHash: string | undefined;
-        if (!existingGhii && password && typeof password === 'string') {
-            passwordHash = await hashPassword(password);
-        }
-        // The owner row, the GHII profile and the welcome bonus commit together or not at all. The
-        // profile write had its error swallowed, so a failure left an operator account with no
-        // profile and no password (QA audit E6-02); now the whole request fails and can be retried.
-        let owner;
-        try {
-            owner = await storage.transaction(async () => {
-                const created = await storage.createOwner({
-                    name,
-                    displayName: display_name,
-                    publicKey: keyPair.publicKey,
-                    roles,
-                    createdAt: now,
-                });
-                if (!existingGhii) {
-                    if (passwordHash) hasPassword = true;
-                    await storage.createGHII({
-                        username: name,
-                        nodeId: config.nodeId,
-                        ghii,
-                        displayName: display_name ?? name,
-                        passwordHash,
-                        verificationLevel: 0,
-                        ownerName: name,
-                        totpEnabled: false,
-                        morselBalance: config.welcomeBonus,
-                        createdAt: now,
-                        updatedAt: now,
-                    });
-                    // Record welcome bonus transaction
-                    await storage.addTransaction({
-                        id: `tx-${randomUUID()}`,
-                        gaii: ghii,
-                        type: 'welcome_bonus',
-                        amount: config.welcomeBonus,
-                        timestamp: now,
-                    });
-                } else {
-                    hasPassword = !!existingGhii.passwordHash;
-                }
-                return created;
-            });
-        } catch (err) {
-            claim.release();
-            throw err;
-        }
-        claim.commit();
+        if (!existingGhii) recordAccountCreated(storage, config, ghii);
+        const hasPassword = !!(existingGhii ? existingGhii.passwordHash : passwordHash);
 
         // The node has an owner now, so the boot's secret file has done its job (services/node-admin/setup-secret.ts).
         try {

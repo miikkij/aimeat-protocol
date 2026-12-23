@@ -6,9 +6,15 @@
  *   agents' memory records and wallet transactions of an `aimeat backup` file, and reports per kind
  *   how many were imported, how many were skipped because the record already exists, and how many
  *   failed for any other reason. `restored` is true only when nothing failed.
- * @structure restoreBackup(storage, body) · RestoreOutcome
- * @usage const outcome = await restoreBackup(storage, req.body);
+ * @structure restoreBackup(storage, body, actor?) · RestoreActor · RestoreOutcome
+ * @usage const outcome = await restoreBackup(storage, req.body, actor);
  * @version-history
+ *   2026-12-23 — Security review portion 45. The operator's agent restores every owner and agent row
+ *     without the operator role and without a permission word it does not hold (`left_out` names them,
+ *     F-0787340b79), and a memory record only into the agent whose list it stands in and never a key
+ *     the memory routes refuse (F-7b640bdae0). A row with no permission list gets none, not `*`. The
+ *     restore itself is in the operator history, and the per-person line counts actions, boards and
+ *     transactions too (F-fa24170d53). The operator in person restores a file as it is.
  *   2026-10-27 — secaudit2026oct26: with the restoring actor, one operator-trail line per person the
  *     restore wrote into, and an agent the operator's agent restores gets no looser a clearance than
  *     the restoring agent's own (clearanceBoundByApprover). The operator in person restores as before.
@@ -22,16 +28,26 @@ import type { Storage, MemoryRecord, WalletTransaction } from '../../storage/int
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { recordOperatorAction } from '../operator/access-audit.js';
+import { recordOperatorAction, recordOperatorNodeAct } from '../operator/access-audit.js';
 import { clearanceBoundByApprover } from '../agent/clearance.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
+import { uncoveredScopes } from '../../utils/scope-coverage.js';
+import { writtenKeyRefusal } from '../../utils/reserved-keys.js';
+import { isSecretRecordKey, isWorkspaceShareKey } from '../secret/records.js';
 
 type Kind = 'owners' | 'agents' | 'actions' | 'boards' | 'memories' | 'transactions';
 type Counts = Record<Kind, number>;
+/** What a person's own line counts. `records` is the word the feed sentence uses for memories. */
+type Tallied = 'records' | 'agents' | 'actions' | 'boards' | 'transactions';
 
 /** The most failure lines the answer carries; the log has every one. */
 const MAX_FAILURE_LINES = 20;
 
 export interface RestoreFailure { kind: Kind; key: string; error: string }
+
+/** What a restored row came back without, when the operator's agent restored it: the operator role of
+ *  an account, or the permission words of an agent that the restoring agent does not hold itself. */
+export interface RestoreLeftOut { kind: 'owners' | 'agents'; key: string; words: string[] }
 
 export interface RestoreOutcome {
   /** True only when every record was imported or already existed. */
@@ -43,6 +59,9 @@ export interface RestoreOutcome {
   failed: Counts;
   /** The first failures, with the record's key and the storage error. */
   failures: RestoreFailure[];
+  /** Imported rows that came back without the operator role or some permission words. Empty when the
+   *  operator restores in person. */
+  left_out: RestoreLeftOut[];
 }
 
 const zero = (): Counts => ({ owners: 0, agents: 0, actions: 0, boards: 0, memories: 0, transactions: 0 });
@@ -73,6 +92,27 @@ export interface RestoreActor {
   actorGaii: string;
   /** True for the operator in person; false for the operator's agent. */
   inPerson: boolean;
+  /** The roles and the permission words the caller holds now (callerOf(req).auth). Read only for the
+   *  operator's agent; absent means none. */
+  auth?: { roles: string[]; scopes: string[] };
+}
+
+/**
+ * Why the operator's agent may not write this memory record, or null. A backup carries records of the
+ * node's agents, each in the list of the agent that holds it, and no credential. So the record must
+ * name the agent whose list it stands in, and its key must be one the memory routes accept from an
+ * agent: a record elsewhere, such as an account's AI address or its payout settings, is one the node
+ * acts on (security review portion 45, F-7b640bdae0).
+ */
+async function agentRecordRefusal(storage: Storage, listOf: string, m: MemoryRecord, actor: RestoreActor): Promise<string | null> {
+  // First, because a failure line keeps 300 characters.
+  const inPerson = 'Only the operator in person restores this record.';
+  if (m?.ownerGaii !== listOf) return `${inPerson} It belongs to ${String(m?.ownerGaii ?? 'nobody')}, not to the agent whose list it is in.`;
+  if (!await storage.getAgent(listOf)) return `${inPerson} ${listOf} is not an agent on this node.`;
+  const key = String(m.key ?? '');
+  if (isSecretRecordKey(key) || isWorkspaceShareKey(key)) return `${inPerson} "${key}" holds a credential, which no backup carries.`;
+  const refused = writtenKeyRefusal(key, actor.auth ?? { roles: [] });
+  return refused ? `${inPerson} ${refused.message}` : null;
 }
 
 /**
@@ -81,19 +121,25 @@ export interface RestoreActor {
  * are written with setMemory (an existing key is replaced, as before) and transactions appended.
  *
  * With `actor` (POST /v1/admin/restore), two more things happen (secaudit2026oct26,
- * restoreBackup:raw-cross-account-writes-without-guard-or-trail). Each person whose records or agents
- * the restore wrote reads one line in their account feed naming the operator and the counts
- * (operator-access-audit.ts recordOperatorAction; the operator's own account gets none). And when
- * the operator's AGENT restores, an agent row it creates gets no looser a clearance than the
- * restoring agent's own, as an agent an agent approves does (agent-clearance.ts
- * clearanceBoundByApprover): the backup export reads through that clearance for the same agent.
+ * restoreBackup:raw-cross-account-writes-without-guard-or-trail). Each person whose data the restore
+ * wrote reads one line in their account feed naming the operator and the counts
+ * (operator-access-audit.ts recordOperatorAction; the operator's own account gets none), and the
+ * restore itself is one act in the operator history, with the counts and the names of the accounts it
+ * brought back as operators. And when the operator's AGENT restores, a row it creates gets no looser a
+ * clearance than the restoring agent's own (agent-clearance.ts clearanceBoundByApprover), no
+ * permission word that agent does not hold (scope-coverage.ts, the rule of an approval by an agent) and
+ * no operator role: the caller writes the whole body, so a row would otherwise give it more than the
+ * operator ticked. `left_out` names what a row lost; the operator ticks it afterwards or restores the
+ * file in person.
  */
 export async function restoreBackup(storage: Storage, body: unknown, actor?: RestoreActor): Promise<RestoreOutcome> {
   const b = (body ?? {}) as {
     owners?: unknown[]; agents?: unknown[]; actions?: unknown[]; boards?: unknown[];
     agent_data?: Record<string, { memories?: MemoryRecord[]; transactions?: WalletTransaction[] }>;
   };
-  const out: RestoreOutcome = { restored: true, imported: zero(), skipped_duplicates: zero(), failed: zero(), failures: [] };
+  const out: RestoreOutcome = { restored: true, imported: zero(), skipped_duplicates: zero(), failed: zero(), failures: [], left_out: [] };
+  /** The words the operator's agent holds; null when nothing is bounded (in person, or no actor). */
+  const held = actor && !actor.inPerson ? actor.auth?.scopes ?? [] : null;
 
   const fail = (kind: Kind, key: string, err: unknown): void => {
     out.failed[kind]++;
@@ -104,10 +150,11 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
 
   /** Create one record; on a throw, ask storage whether the key exists to tell a duplicate apart. */
   const createOne = async <T>(kind: Kind, rec: T, key: string, create: (r: T) => Promise<unknown>,
-    exists: () => Promise<unknown> | null): Promise<void> => {
+    exists: () => Promise<unknown> | null): Promise<boolean> => {
     try {
       await create(rec);
       out.imported[kind]++;
+      return true;
     } catch (err) {
       let present = false;
       try { present = !!(await exists()); } catch (probeErr) {
@@ -115,53 +162,70 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
       }
       if (present) out.skipped_duplicates[kind]++;
       else fail(kind, key, err);
+      return false;
     }
   };
 
-  for (const o of (b.owners ?? []) as Array<{ name?: string }>) {
+  const operatorsRestored: string[] = [];
+  for (const o of (b.owners ?? []) as Array<{ name?: string; roles?: unknown }>) {
     const name = String(o?.name ?? '');
-    await createOne('owners', o as never, name, r => storage.createOwner(r), () => name ? storage.getOwner(name) : null);
+    // The file gives the list, so it is read as a list of words whatever its shape.
+    const roles = (Array.isArray(o?.roles) ? o.roles : o?.roles ? [o.roles] : []).map(String);
+    const operator = isOperatorAccount({ roles });
+    const row = held && o?.roles ? { ...o, roles: roles.filter(r => r !== 'operator') } : o;
+    if (!await createOne('owners', row as never, name, r => storage.createOwner(r), () => name ? storage.getOwner(name) : null)) continue;
+    if (operator && held) out.left_out.push({ kind: 'owners', key: name, words: ['operator'] });
+    else if (operator) operatorsRestored.push(name);
   }
   // The persons the restore wrote into, with what it wrote, for the operator trail.
-  const touched = new Map<string, { records: number; agents: number }>();
-  const tally = (principal: string, kind: 'records' | 'agents'): void => {
+  const touched = new Map<string, Record<Tallied, number>>();
+  const tally = (principal: string, kind: Tallied): void => {
     const ghii = ownerGhiiOf(principal);
-    const t = touched.get(ghii) ?? { records: 0, agents: 0 };
+    const t = touched.get(ghii) ?? { records: 0, agents: 0, actions: 0, boards: 0, transactions: 0 };
     t[kind]++;
     touched.set(ghii, t);
   };
   // The restoring agent's own clearance; null for the operator in person or an agent with none.
   const boundBy = actor && !actor.inPerson ? (await storage.getAgent(actor.actorGaii))?.clearance ?? null : null;
 
-  for (const a of (b.agents ?? []) as Array<{ gaii?: string; clearance?: string | null }>) {
+  for (const a of (b.agents ?? []) as Array<{ gaii?: string; clearance?: string | null; defaultScopes?: string[] }>) {
     const gaii = String(a?.gaii ?? '');
-    const row = boundBy !== null && gaii
-      ? { ...a, clearance: await clearanceBoundByApprover({ storage, config: actor!.config }, ownerGhiiOf(gaii), a.clearance ?? null, boundBy) }
-      : a;
-    const before = out.imported.agents;
-    await createOne('agents', row as never, gaii, r => storage.createAgent(r), () => gaii ? storage.getAgent(gaii) : null);
-    if (out.imported.agents > before) tally(gaii, 'agents');
+    // A backup leaves an empty list out on PostgreSQL, whose createAgent reads a missing one as `*`:
+    // an agent that held nothing would come back holding everything.
+    const wanted = Array.isArray(a?.defaultScopes) ? a.defaultScopes.map(String) : [];
+    const dropped = held ? uncoveredScopes(held, wanted) : [];
+    const row = {
+      ...a, defaultScopes: wanted.filter(w => !dropped.includes(w)),
+      ...(boundBy !== null && gaii
+        ? { clearance: await clearanceBoundByApprover({ storage, config: actor!.config }, ownerGhiiOf(gaii), a.clearance ?? null, boundBy) }
+        : {}),
+    };
+    if (!await createOne('agents', row as never, gaii, r => storage.createAgent(r), () => gaii ? storage.getAgent(gaii) : null)) continue;
+    tally(gaii, 'agents');
+    if (dropped.length) out.left_out.push({ kind: 'agents', key: gaii, words: dropped });
   }
   for (const a of (b.actions ?? []) as Array<{ id?: string; providerGaii?: string }>) {
     const id = String(a?.id ?? '');
     const provider = String(a?.providerGaii ?? '');
-    await createOne('actions', a as never, `${provider}/${id}`, r => storage.createAction(r),
-      () => id && provider ? storage.getAction(id, provider) : null);
+    if (await createOne('actions', a as never, `${provider}/${id}`, r => storage.createAction(r),
+      () => id && provider ? storage.getAction(id, provider) : null)) tally(provider, 'actions');
   }
-  for (const bd of (b.boards ?? []) as Array<{ id?: string }>) {
+  for (const bd of (b.boards ?? []) as Array<{ id?: string; ownerGaii?: string }>) {
     const id = String(bd?.id ?? '');
-    await createOne('boards', bd as never, id, r => storage.createBoard(r), () => id ? storage.getBoard(id) : null);
+    if (await createOne('boards', bd as never, id, r => storage.createBoard(r), () => id ? storage.getBoard(id) : null)) tally(String(bd?.ownerGaii ?? ''), 'boards');
   }
   for (const [gaii, data] of Object.entries(b.agent_data ?? {})) {
     for (const m of data?.memories ?? []) {
       try {
+        const refused = held ? await agentRecordRefusal(storage, gaii, m, actor!) : null;
+        if (refused) { fail('memories', `${gaii}/${m?.key ?? ''}`, refused); continue; }
         await storage.setMemory(m);
         out.imported.memories++;
         tally(String(m?.ownerGaii ?? gaii), 'records');
       } catch (err) { fail('memories', `${gaii}/${m?.key ?? ''}`, err); }
     }
     for (const tx of data?.transactions ?? []) {
-      try { await storage.addTransaction(tx); out.imported.transactions++; } catch (err) {
+      try { await storage.addTransaction(tx); out.imported.transactions++; tally(String(tx?.gaii ?? gaii), 'transactions'); } catch (err) {
         if (isUniqueViolation(err)) out.skipped_duplicates.transactions++;
         else fail('transactions', `${gaii}/${(tx as { id?: string })?.id ?? ''}`, err);
       }
@@ -170,11 +234,22 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
 
   // One line per person, before the answer (recordOperatorAction never throws).
   if (actor) {
+    recordOperatorNodeAct({
+      operatorGhii: actor.operatorGhii, actorGaii: actor.actorGaii, area: 'backup', action: 'restore',
+      meta: {
+        ...out.imported, failed: Object.values(out.failed).reduce((n, c) => n + c, 0),
+        ...(operatorsRestored.length ? { operators: operatorsRestored.slice(0, MAX_FAILURE_LINES).join(', ') } : {}),
+      },
+    });
     for (const [ownerGhii, t] of touched) {
       await recordOperatorAction(storage, actor.config, {
         operatorGhii: actor.operatorGhii, actorGaii: actor.actorGaii, ownerOf: ownerGhii,
         area: 'backup', action: 'restore', subject: 'backup.restore',
-        data: { records: String(t.records), agents: String(t.agents) },
+        data: {
+          records: String(t.records), agents: String(t.agents),
+          ...(t.actions ? { actions: String(t.actions) } : {}), ...(t.boards ? { boards: String(t.boards) } : {}),
+          ...(t.transactions ? { transactions: String(t.transactions) } : {}),
+        },
       });
     }
   }

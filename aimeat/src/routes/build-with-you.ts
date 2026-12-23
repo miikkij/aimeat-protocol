@@ -24,6 +24,8 @@
  *   - POST /v1/operator/notify-owner        one notice to the owners, once per code (operator)
  * @usage app.use(buildWithYouRouter(config, storage));   // server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-23 — A notice is sent with who sends it: the operator, their agent, or the admin password
+ *     (security review portion 45, F-93e2c13678).
  *   v1.3.0 — 2026-11-26 — GET /v1/build-with-you/trail takes ?actor=, ?app= and ?summary=true.
  *   v1.2.1 — 2026-11-04 — The wrong-password count is kept in the node's storage (checkAdminPasswordOnNode;
  *     codebase analysis 2026-11-03, HA stage 2).
@@ -45,7 +47,8 @@ import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
 import { BuildError, operatorHandOp, operatorPendingOp, readOp, submitOp } from '../services/builder/with-you.js';
 import { readOwnTrail, readTrail, TrailError } from '../services/place-trail.js';
-import { NotifyOwnerError, notifyOwnerOnce } from '../services/operator/notify-owner.js';
+import { NotifyOwnerError, notifyOwnerOnce, type NoticeSender } from '../services/operator/notify-owner.js';
+import { ADMIN_PASSWORD_ACTOR } from './admin/owner-connector.js';
 import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../services/node-admin/password.js';
 
 const field = z.string().trim().min(1).max(INPUT_LIMITS.line);
@@ -92,6 +95,9 @@ export function buildWithYouRouter(config: AimeatConfig, storage: Storage): Rout
     } catch (err) { fail(res, err); }
   };
 
+  /** The requests the admin password let in. */
+  const byPassword = new WeakSet<Request>();
+
   // WRONG PASSWORDS ARE COUNTED, per address, in the one count every admin-password route shares
   // (services/node-admin/password.ts). A right one is not, so the fleet service can read a place as often
   // as it needs; while an address is over the count every password is refused, the right one too, so
@@ -100,7 +106,7 @@ export function buildWithYouRouter(config: AimeatConfig, storage: Storage): Rout
   const passwordOr = (gate: (req: Request, res: Response, next: NextFunction) => unknown) => async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const check = await checkAdminPasswordOnNode(config, req.ip ?? '', req.headers['x-admin-password']);
     if (check.kind === 'missing') { void gate(req, res, next); return; }
-    if (check.kind === 'ok') { next(); return; }
+    if (check.kind === 'ok') { byPassword.add(req); next(); return; }
     if (check.kind === 'limited') {
       res.setHeader('Retry-After', String(check.retryAfterSec));
       res.status(429).json(error(config.nodeId, 'RATE_LIMITED', adminPasswordLimitedMessage(check), undefined,
@@ -111,6 +117,15 @@ export function buildWithYouRouter(config: AimeatConfig, storage: Storage): Rout
   };
 
   const fleetOrOperator = [passwordOr(requireOperator(storage))];
+  /** Who sends a notice: the admin password, which the store's fleet service holds, or the signed-in operator or their agent. */
+  const senderOf = (req: Request): NoticeSender => {
+    if (byPassword.has(req)) {
+      const actor = `${ADMIN_PASSWORD_ACTOR}:${config.nodeId}`;
+      return { operatorGhii: actor, principal: actor };
+    }
+    const c = who(req);
+    return { operatorGhii: c.ownerGhii, principal: c.principal };
+  };
 
   // Each route hands its own (req, res) handler to the registration and calls its operation through
   // `send`, as routes/goals.ts does, so the field-reach measurement pairs it with the MCP tool that
@@ -149,7 +164,7 @@ export function buildWithYouRouter(config: AimeatConfig, storage: Storage): Rout
   router.post('/v1/operator/notify-owner', fleetOrOperator, validateBody(NotifyOwnerBody, config.nodeId), async (req: Request, res: Response) => {
     const b = req.body as z.infer<typeof NotifyOwnerBody>;
     try {
-      const r = await notifyOwnerOnce(deps, { code: b.code, title: b.title, body: b.body, owner: b.owner, link: b.link });
+      const r = await notifyOwnerOnce(deps, { code: b.code, title: b.title, body: b.body, owner: b.owner, link: b.link }, senderOf(req));
       // 201 when the owner was told now; 200 when this code was told before and nobody is told again.
       res.status(r.already ? 200 : 201).json(success(config.nodeId, r));
     } catch (err) { fail(res, err); }

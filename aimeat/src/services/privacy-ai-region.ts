@@ -17,6 +17,8 @@
  * @structure aiRegionNotice(config, locale)
  * @usage vars.aiRegionNotice = aiRegionNotice(config, locale)
  * @version-history
+ *   v1.3.2 — 2026-12-23 — The model names are escaped: the paragraph is markup, which the page fills
+ *     in as it is (security review portion 45, F-721dffe9dc).
  *   v1.3.1 — 2026-12-23 — One Spanish verb follows the word the product uses (agrega).
  *   v1.3.0 — 2026-12-16 — ai.privacy_demo_notice: a demonstration server's paragraph says the model and
  *     its provider can change and a server of one's own can use any provider or the EU region.
@@ -30,6 +32,7 @@ import type { AimeatConfig } from '../config.js';
 import { typeAllowed } from './ai/providers.js';
 import { allowedRegions, nodePictureModel, nodeTextModel, regionModeOf, regionSettingsOf, REGION_HOSTS, type OpenRouterRegion, type RegionFallback } from './ai/openrouter-region.js';
 import { nodeOpenRouterKey } from './ai/node-openrouter-key.js';
+import { escapeHtml } from '../utils/html-escape.js';
 
 type Lang = 'en' | 'fi' | 'es';
 
@@ -162,9 +165,9 @@ export function aiRegionNotice(config: AimeatConfig, locale: string): string {
     ? w.choose.replace('{hosts}', hostList) : w.nodeChooses;
   // The model is named when the node sets one (the transparency statement also names eu-only's stand-in).
   const model = nodeTextModel(config);
-  const named = model ? w.model.replace('{model}', model) : '';
+  const named = model ? w.model.replace('{model}', () => escapeHtml(model)) : '';
   const pictureModel = nodePictureModel(config);
-  const picture = pictureModel ? w.picture.replace('{model}', pictureModel) : '';
+  const picture = pictureModel ? w.picture.replace('{model}', () => escapeHtml(pictureModel)) : '';
   const demo = config.aiPrivacyDemoNotice === true ? w.demo : '';
   const sentences = [w.key, w.region[region], fb ? w.fallback[fb] : '', mode === 'eu-only' ? w.euOnly : '', named, picture, demo, choose, w.tail].filter(Boolean);
   return `<p><strong>${w.title}</strong> ${sentences.join(' ')}</p>`;

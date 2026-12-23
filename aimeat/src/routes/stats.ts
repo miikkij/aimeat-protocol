@@ -15,6 +15,8 @@
  *   import { statsRouter } from '../routes/stats.js';
  *   app.use(statsRouter(config, storage, stats, metricsRegistry));
  * @version-history
+ *   v1.4.1 -- 2026-12-23 -- GET /v1/stats answers the figures read off storage from one shared read a
+ *     minute for every caller but the operator (security review portion 45, F-56b90a7b7a).
  *   v1.4.0 -- 2026-10-05 -- Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
  *   v1.3.0 -- 2026-09-14 -- `authenticated` means a signed-in caller on both doors, not merely a
  *     `req.auth`: in anonymous mode this node hands every passer-by one, so the setting showed the
@@ -74,7 +76,9 @@ export function statsRouter(
     const toParam = req.query.to as string | undefined;
     const range = fromParam && toParam ? { from: fromParam, to: toParam } : undefined;
 
-    res.json(success(config.nodeId, await buildStatsSnapshot(config, storage, stats, range)));
+    // The operator reads the storage figures as they are now; everyone else shares one read a minute.
+    const fresh = await isOperatorCaller(storage, req.auth);
+    res.json(success(config.nodeId, await buildStatsSnapshot(config, storage, stats, range, { shared: !fresh })));
   });
 
   router.get('/v1/metrics', async (req, res) => {

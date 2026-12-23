@@ -31,6 +31,9 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   2026-12-23 — repairOrganismOwnership writes the operator trail for each owner the organism had, so
+ *     REST and MCP both record who gave somebody else rights over it (security review portion 45,
+ *     F-419b7b5afd).
  *   2026-12-16 — repairOrganismOwnership: the operator's repair moved out of POST
  *     /v1/admin/organisms/:id/ownership with its log line and its `organisms` event, so
  *     aimeat_admin_organism_owner_add emits the event too (portion 17 coherence remark 21).
@@ -56,6 +59,7 @@ import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
 import { emitChange } from '../event-bus.js';
+import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -286,6 +290,14 @@ export async function repairOrganismOwnership(
     organism: organismId, added: outcome.added, owners: outcome.owners,
     seated: outcome.membershipCreated, by: performedBy,
   });
+  // The people whose organism it was read it on their account feed (security review portion 45, F-419b7b5afd).
+  const actor = operatorActor(performedBy.includes('@') ? performedBy : `${performedBy}@${config.nodeId}`);
+  for (const holder of organismOwners(organism)) {
+    await recordOperatorAction(storage, config, {
+      ...actor, ownerOf: `${holder}@${config.nodeId}`, area: 'organism', action: 'owner-add', subject: organism.name,
+      data: { organism: organismId, added: outcome.added ?? target },
+    });
+  }
   emitChange('organisms');
   return outcome;
 }
