@@ -18,10 +18,28 @@ can do. Two things, in this order:
    separate states. A saved port stays pending until restart. Data is stored in **persistent SQLite**;
    the backup and restore controls include its configuration, private keys and stored files.
 
-Both pages explain themselves. The front page opens with what a person gets, which they can hide. The
-guide ([src/guide.html](src/guide.html)) says what AIMEAT is for, how to begin, what happens where, and
-what the words mean, with figures. A question mark beside a heading or a setting opens the same text in
-a dialog. Every text is written once, in [src/help-strings.js](src/help-strings.js).
+What Desktop is for: working privately on one's own computer, keeping a copy of an online AIMEAT, and
+joining other AIMEATs (Jouni, 2026-12-23). The front page opens with these three, which a person can
+hide, and says what does not work yet: the copy is made by hand, and a home computer without an https
+address of its own cannot join an AIMEAT on the internet.
+
+A menu that stays in view ([src/nav.js](src/nav.js)) leads from every page to the AI tools, the server
+page (with its state and its sections), the Status page, the guide and the Experience Center. The
+Status page ([src/status.html](src/status.html)) checks this computer when it opens and holds Desktop's
+own settings. The guide ([src/guide.html](src/guide.html)) says what AIMEAT is for, how to begin, what
+happens where, and what the words mean, with figures. A question mark beside a heading or a setting
+opens the same text in a dialog. Every text is written once, in
+[src/help-strings.js](src/help-strings.js).
+
+### AI tools and a localhost address
+
+The local server names itself `http://localhost:<port>`, and an AI tool refuses to sign in when that
+name differs from the address it was given. So the address check changes `127.0.0.1` to `localhost`
+and refuses an address the server does not use for itself, such as this computer's address in the home
+network. Sign-in was tried to the end on 2026-12-23 with Claude Code 2.1.353 and Codex 0.177.4. Cursor
+and VS Code are supported by their own documentation and were not tried. Claude Desktop's ordinary chat
+connects from Anthropic's servers, so its row gives `aimeat connect client claude-desktop` instead;
+its Code tab reads Claude Code's settings.
 
 > Everything else a person does with their AIMEAT happens in its own web pages, which the server page opens
 > in the browser (`http://localhost:41050/v1/portal`). The app does not copy them. Until 2026-09-29 it did:
@@ -35,7 +53,7 @@ a dialog. Every text is written once, in [src/help-strings.js](src/help-strings.
 
 ### Desktop controls
 
-**Desktop settings and troubleshooting**, available from either page, contains the local check,
+**Desktop settings and troubleshooting**, on the Status page, contains the local check,
 report preview and startup preferences. The check reads local runtime and connection status and
 checks the loopback model-list endpoints of LM Studio and Ollama. It changes no configuration and
 does not send a report. The support report contains only versions, status codes and counts; inspect
@@ -242,6 +260,8 @@ the app-data folder. To iterate on the **server** itself, run it the normal way 
 |------|---------|
 | [src/index.html](src/index.html) | The Your AI tools page: which AI tools on this computer are attached, and the two verbs |
 | [src/server.html](src/server.html) | The server page: run an AIMEAT on this computer, its AI, its settings and its log |
+| [src/status.html](src/status.html) | The Status page: the check of this computer, Desktop's settings, and the way to the Experience Center |
+| [src/nav.js](src/nav.js) | The menu in the header of every page, and links that open in the browser |
 | [src/guide.html](src/guide.html) | The guide; [src/help.js](src/help.js) draws it, the start of the front page and the question marks from [src/help-strings.js](src/help-strings.js) |
 | [src/img/pallerot.webp](src/img/pallerot.webp) | The picture of the AIMEAT figures, © Jouni Miikki. AI made it, and the page says so |
 | [src/house.css](src/house.css) | The house poster face the pages share: faces, tokens and shapes, as literal values |

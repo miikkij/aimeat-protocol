@@ -171,7 +171,46 @@ async fn check_address(raw: &str) -> Result<ConnectorAddress, String> {
         || descriptor.pointer("/endpoints/mcp").and_then(Value::as_str) != Some("/v1/mcp") {
         return Err("ADDRESS_NOT_AIMEAT".into());
     }
-    Ok(address)
+    let stated = stated_mcp_address(&client, &address).await;
+    address_a_tool_can_sign_in_at(address, stated.as_deref())
+}
+
+/// The MCP address this AIMEAT gives as its own, or None when it does not say. A server older than
+/// the document answers 404, and then the address the person gave stands.
+async fn stated_mcp_address(client: &reqwest::Client, address: &ConnectorAddress) -> Option<String> {
+    let mut response = client.get(format!("{}/.well-known/oauth-protected-resource/v1/mcp", address.base_url))
+        .header("Accept", "application/json").send().await.ok()?;
+    if !response.status().is_success() { return None; }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if body.len() + chunk.len() > 65536 { return None; }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice::<Value>(&body).ok()?.get("resource")?.as_str().map(String::from)
+}
+
+/// An AI tool refuses to sign in when the server names another origin than the tool was given
+/// (Claude Code and Codex both do, RFC 9728 section 3.3). This computer has several names for
+/// itself, so 127.0.0.1 becomes the localhost the server uses. Any other difference is refused with
+/// the address that works; it is never followed, because it could name another machine.
+fn address_a_tool_can_sign_in_at(given: ConnectorAddress, stated: Option<&str>) -> Result<ConnectorAddress, String> {
+    let (Some(stated), Ok(ours)) = (stated.and_then(|s| parse_address(s).ok()), Url::parse(&given.base_url)) else { return Ok(given); };
+    let Ok(theirs) = Url::parse(&stated.base_url) else { return Ok(given); };
+    if ours.origin() == theirs.origin() { return Ok(given); }
+    if loopback(&ours) && loopback(&theirs) && ours.scheme() == theirs.scheme()
+        && ours.port_or_known_default() == theirs.port_or_known_default() { return Ok(stated); }
+    Err(format!("ADDRESS_OTHER_NAME: {}", stated.base_url))
+}
+
+/// Only a bare local address goes into a command to paste: a path could hold a character the
+/// person's shell would act on.
+fn address_is_this_computer(address: &ConnectorAddress) -> bool {
+    Url::parse(&address.base_url).is_ok_and(|url| loopback(&url) && url.path() == "/")
+}
+
+fn loopback(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
+    host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 #[tauri::command]
@@ -276,7 +315,12 @@ pub fn disconnect_connector(id: String, node_url: String, name: String) -> Resul
 pub fn connector_snippet(id: String, node_url: String, name: Option<String>) -> Result<String, String> {
     let s = spec(&id)?;
     let address = parse_address(&node_url)?;
-    if s.method == "cloud" { return Ok(address.mcp_url); }
+    if s.method == "cloud" {
+        if !address_is_this_computer(&address) { return Ok(address.mcp_url); }
+        // Claude Desktop's own chat reaches this computer only through a program that runs here.
+        // AIMEAT's command writes that into Claude Desktop's settings and keeps what was there.
+        return Ok(format!("npm install -g aimeat\naimeat connect client {} --name {} --url {}", s.id, server_name(name), address.base_url));
+    }
     let mut doc = config::Config::parse("", s.key)?;
     doc.put(s.key, &server_name(name), &address.mcp_url, s.with_type);
     Ok(doc.text())

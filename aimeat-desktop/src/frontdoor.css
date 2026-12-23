@@ -16,6 +16,7 @@
 .poster-action { white-space: normal; text-align: left; }
 .environment .hint { margin-top: .8rem; }
 .tool .poster-chip { white-space: normal; }
+.ways { padding-left: 1.2rem; }
 #notice:empty { display: none; }
 .technical { margin-top: .6rem; font-size: .85rem; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .tool .name { flex-basis: 100%; } .acts { gap: .8rem 1.2rem; } }

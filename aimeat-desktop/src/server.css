@@ -6,7 +6,6 @@
  *   2026-12-20: the danger word is in --accent-text, which reads at 5.1:1.
  */
 /* This page's own layout. The faces, the tokens and the shapes are in house.css. */
-.back { margin-bottom: 1.6rem; }
 .state-line { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; font-size: 1.05rem; }
 .service { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .service .name { font-weight: var(--font-poster-strong-weight); flex: 0 0 8rem; }

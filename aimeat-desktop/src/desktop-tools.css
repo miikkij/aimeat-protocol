@@ -3,7 +3,7 @@
  * @description Layout for Desktop preferences and local diagnostic results, using house tokens.
  * @version-history 2026-11-09: shared controls on both Desktop screens.
  */
-.desktop-tools .poster-action, [data-tools-text="toolsLink"] { white-space: normal; text-align: left; max-width: 100%; }
+.desktop-tools .poster-action { white-space: normal; text-align: left; max-width: 100%; }
 .desktop-preferences { border-top: 2px solid var(--text); padding-top: 1rem; }
 .desktop-preferences summary { cursor: pointer; font-weight: 700; min-height: 2.75rem; }
 .desktop-preferences summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
@@ -26,4 +26,3 @@
   max-height: 50dvh; box-sizing: border-box;
 }
 .desktop-tools-dialog .poster-action { white-space: normal; text-align: left; }
-#desktopTools, #settingsSection, #backupSection, #aiSection, #logSection { scroll-margin-top: 1.5rem; }

@@ -30,12 +30,11 @@
   <title>AIMEAT</title>
   <link rel="stylesheet" href="house.css" />
   <link rel="stylesheet" href="server.css" />
-  <link rel="stylesheet" href="desktop-tools.css" />
   <link rel="stylesheet" href="help.css" />
 </head>
-<body>
-  <div class="wrap">
-    <header class="head">
+<body data-page="server">
+  <header class="head">
+    <div class="head-row">
       <a class="wordmark" href="index.html">AIME<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 16 2 12.5 2 8.8 2 6.1 4.1 4 6.8 4c1.7 0 3.3.8 4.2 2.1L12 7.2l1-1.1C13.9 4.8 15.5 4 17.2 4 19.9 4 22 6.1 22 8.8c0 3.7-3 7.2-10 12.2z"/></svg><span class="at">AT</span></a>
       <span class="poster-crumb" id="crumb"></span>
       <span class="spacer"></span>
@@ -45,17 +44,17 @@
         <option value="fi">FI</option>
         <option value="es">ES</option>
       </select>
-    </header>
-
+    </div>
+    <nav id="menu" data-sections="stateSection backupSection aiSection settingsSection federationSection logSection"></nav>
+  </header>
+  <div class="wrap">
     <main>
-      <p class="back"><a class="poster-action" href="index.html" id="t-back"></a></p>
       <h1 class="poster-page-title" id="t-title"></h1>
       <p class="lead" id="t-lead"></p>
       <div id="update" aria-live="polite"></div>
-      <p class="acts below"><a class="poster-action" href="guide.html" data-help-guide></a><a class="poster-action" href="#desktopTools" data-tools-text="toolsLink"></a></p>
 
       <!-- ── Running it ─────────────────────────────────────────────────── -->
-      <section class="poster-section">
+      <section class="poster-section" id="stateSection">
         <h2 class="poster-section-title" id="t-stateTitle" data-help="state"></h2>
         <div class="state-line">
           <span class="poster-chip" id="stateChip"></span>
@@ -204,10 +203,6 @@
         <div class="log" id="log"></div>
       </section>
 
-      <div id="desktopTools"></div>
-      <div class="foot">
-        <a class="poster-action" href="index.html" id="t-footBack"></a>
-      </div>
     </main>
   </div>
 
@@ -246,10 +241,10 @@
 
   <script src="server-strings.js"></script>
   <script src="server.js"></script>
-  <script src="desktop-tools-strings.js"></script>
   <script src="desktop-tools.js"></script>
   <script src="updates.js"></script>
   <script src="help-strings.js"></script>
+  <script src="nav.js"></script>
   <script src="help.js"></script>
 </body>
 </html>

@@ -9,17 +9,19 @@
   <link rel="stylesheet" href="frontdoor.css" />
   <link rel="stylesheet" href="help.css" />
 </head>
-<body>
-  <div class="wrap">
-    <header class="head">
+<body data-page="guide">
+  <header class="head">
+    <div class="head-row">
       <a class="wordmark" href="index.html">AIME<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 16 2 12.5 2 8.8 2 6.1 4.1 4 6.8 4c1.7 0 3.3.8 4.2 2.1L12 7.2l1-1.1C13.9 4.8 15.5 4 17.2 4 19.9 4 22 6.1 22 8.8c0 3.7-3 7.2-10 12.2z"/></svg><span class="at">AT</span></a>
-      <span class="poster-crumb" data-help-ui="guide"></span><span class="spacer"></span>
-      <select class="lang" id="lang" aria-label="Language"><option value="en">EN</option><option value="fi">FI</option><option value="es">ES</option></select>
-    </header>
-    <p class="help-back"><a class="poster-action" href="index.html" data-help-ui="back"></a></p>
+      <span class="spacer"></span>
+      <select class="lang" id="lang" data-help-language aria-label="Language"><option value="en">EN</option><option value="fi">FI</option><option value="es">ES</option></select>
+    </div>
+    <nav id="menu"></nav>
+  </header>
+  <div class="wrap">
     <main id="guide"></main>
-    <div class="foot acts"><a class="poster-action" href="index.html" data-help-ui="back"></a><a class="poster-action" href="server.html" data-help-ui="own"></a></div>
   </div>
-  <script src="help-strings.js"></script><script src="help.js"></script>
+  <script src="desktop-tools.js"></script>
+  <script src="help-strings.js"></script><script src="nav.js"></script><script src="help.js"></script>
 </body>
 </html>

@@ -5,25 +5,32 @@
  *   written once and shown both in the guide and behind its question mark.
  *   Each language is composed on its own; the facts are the same in all three.
  *   A figure is data: `flow` is boxes with arrows, `hub` is many boxes around one, `rings` is one
- *   inside another, `table` compares. The words in a figure are ordinary text, so they translate.
+ *   inside another, `table` compares. `link` is one address outside the app, opened in the browser. The words in a figure are ordinary text, so they translate.
  * @version-history 2026-12-23: first version.
  */
 const DESKTOP_HELP = {
   en: {
     ui: {
-      guide: 'Guide', openGuide: 'Read the guide', close: 'Close', explain: 'What is this? {title}', more: 'More in the guide',
-      hide: 'Hide the introduction', show: 'What is AIMEAT for?', back: '← Your AI tools', own: 'Your own AIMEAT on this computer', copy: 'Copy the prompt', copied: 'Copied.',
+      openGuide: 'Read the guide', close: 'Close', explain: 'What is this? {title}', more: 'More in the guide',
+      hide: 'Hide the introduction', show: 'What is AIMEAT for?', copy: 'Copy the prompt', copied: 'Copied.',
       copyFailed: 'Select the text and copy it.', example: 'Example', pictureNote: 'AI made the picture.', language: 'Language', contents: 'In this guide',
+      statusTitle: 'Status', statusLead: 'What works on this computer now. Desktop checks it every time you open this page.',
+    },
+    nav: {
+      label: 'Places in Desktop', tools: 'Your AI tools', own: 'Your own AIMEAT', status: 'Status', guide: 'Guide',
+      centre: 'Experience Center', centreUrl: 'https://experience-center.apps.aimeat.io/', sectionsLabel: 'Sections of this page',
+      states: { ready: 'ready', starting: 'starting', stopping: 'stopping', failed: 'needs attention', stopped: 'stopped' },
+      sections: { stateSection: 'Start and stop', backupSection: 'Backup', aiSection: 'AI', settingsSection: 'Settings', federationSection: 'Federation', logSection: 'Log' },
     },
     start: {
       title: 'Your AI tools, working together',
-      lead: 'You already use one or more AI tools. AIMEAT gives them one place in common, and the place is yours. What you do with one is there for the next.',
+      lead: 'You already use one or more AI tools. AIMEAT gives them one place in common, and the place is yours: one AI saves its work there, and another continues from it. Your AIMEAT can be on this computer, at aimeat.io, or both.',
       cards: [
-        ['No more starting over', 'Ask one AI to save something. Another AI finds it, so you do not explain the same thing twice.'],
-        ['What you make stays with you', 'Notes, research and small apps are kept in your AIMEAT. They do not disappear with a chat or when you change to another AI.'],
-        ['You decide what an AI may do', 'Each AI gets its own permissions. You see them, and you can take them back at any time.'],
+        ['Work privately on this computer', 'Your notes, research and small apps are stored on this computer, not in an online service. When the AI runs on this computer too, your texts stay here. Otherwise the AI’s maker gets the texts that the AI reads.'],
+        ['Keep a copy of your online AIMEAT', 'Download everything you have at aimeat.io and keep it on this computer. The guide also shows how to bring your notes into your own AIMEAT here.'],
+        ['Join other AIMEATs', 'The people of joined AIMEATs can work together, each with their own account. This is called federation. An ordinary home computer cannot yet join an AIMEAT on the internet.'],
       ],
-      connect: 'Connect your AI tools',
+      connect: 'Connect your AI tools', own: 'Start your own AIMEAT',
     },
     guideTitle: 'Guide',
     guideLead: 'What AIMEAT gives you, how to begin, and what happens where. You do not need to know the technology.',
@@ -32,6 +39,11 @@ const DESKTOP_HELP = {
         id: 'benefit', title: 'What you get',
         text: ['Each AI tool normally keeps its own chats and its own notes. When you change tools, you start from the beginning. AIMEAT is the place between them: your AI tools read from it and save to it, and you open the same things in your browser.'],
         figure: { type: 'hub', caption: 'Every AI uses the same AIMEAT. You see the same content in the browser.', around: ['Claude Code', 'Cursor', 'VS Code', 'Codex'], centre: ['Your AIMEAT', 'Memory, apps and shared places'], below: ['You', 'in the browser'] },
+        list: [
+          ['No more starting over', 'Ask one AI to save something. Another AI finds it, so you do not explain the same thing twice.'],
+          ['What you make stays with you', 'Notes, research and small apps are kept in your AIMEAT. They do not disappear with a chat or when you change to another AI.'],
+          ['You decide what an AI may do', 'Each AI gets its own permissions. You see them, and you can take them back at any time.'],
+        ],
       },
       {
         id: 'uses', title: 'What you can do with it',
@@ -46,21 +58,32 @@ const DESKTOP_HELP = {
       {
         id: 'begin', title: 'How to begin',
         text: ['You do this once for each AI tool. This app, AIMEAT Desktop, only writes your AIMEAT’s address into the tool’s settings. You type your password on your AIMEAT’s own sign-in page, so the AI tool never sees it.'],
-        figure: { type: 'flow', caption: 'From the first click to the first answer.', items: [['1. Add', 'Desktop writes the address into the AI tool'], ['2. Sign in', 'The AI tool opens a page in your browser'], ['3. Allow', 'You see what the AI asks for, and decide'], ['4. Try', 'Paste the first prompt and read the answer']] },
+        figure: { type: 'flow', caption: 'From the first click to the first answer.', items: [['1. Add', 'Desktop writes the address into the AI tool'], ['2. Sign in', 'The AI tool opens a page in your browser'], ['3. Allow', 'Give the AI a name, see what it asks for, and decide'], ['4. Try', 'Copy the first prompt from this app, paste it into the AI tool and read the answer']] },
       },
       {
         id: 'where', title: 'aimeat.io or your own computer?',
         text: ['Desktop connects your AI tools to either one. If you are not sure, begin with aimeat.io: there is nothing to keep running. Choose your own computer when you want your content to be stored at home.'],
-        figure: { type: 'table', caption: 'The same AIMEAT in two places.', head: ['', 'aimeat.io', 'This computer'], rows: [
+        figure: { type: 'table', caption: 'How the two differ.', head: ['', 'aimeat.io', 'This computer'], rows: [
           ['Where your content is stored', 'On the aimeat.io server', 'On this computer'],
           ['When it works', 'Also when your computer is off', 'When this computer and AIMEAT are on'],
           ['Where you reach it from', 'Any device with internet', 'This computer, or your home network if you allow it'],
-          ['Does it work in Claude Desktop', 'Yes', 'No. Claude connects from the internet and cannot reach your computer'],
+          ['Which AI tools can use it', 'Also Claude, ChatGPT and others in the browser', 'The tools that run on this computer. The next section lists them'],
           ['Who looks after it', 'The people who run aimeat.io', 'You. You also make the backups'],
         ] },
       },
+      { id: 'local', title: 'AI tools and an AIMEAT on this computer', topics: ['local'] },
       { id: 'privacy', title: 'What leaves your computer', topics: ['privacy'] },
       { id: 'own', title: 'Your own AIMEAT on this computer', topics: ['state', 'ai', 'backup'] },
+      {
+        id: 'copy', title: 'A copy of your online AIMEAT',
+        text: ['You can bring what you have at aimeat.io to this computer in two ways. The copy does not update by itself. Make a new one when you want the latest content.'],
+        list: [
+          ['Download everything', 'On the Data Wallet page at aimeat.io, find “Download all your data” and choose “Start the export”. You get everything as ZIP files. You can read them, but you cannot restore them into the AIMEAT on this computer.'],
+          ['Copy notes into your own AIMEAT', 'Connect the same AI tool to aimeat.io and to the AIMEAT on this computer, and give it the prompt below. The AI reads the notes when it copies them, so they also go to its maker if it runs on its maker’s servers.'],
+        ],
+        prompts: [['Copy notes from aimeat.io to this computer', 'You have two AIMEATs connected: aimeat.io and one on this computer. Copy my notes about [topic] from aimeat.io to the one on this computer. First show me a list of what you would copy and wait for my yes. Change nothing at aimeat.io.']],
+        link: ['https://aimeat.io/v1/profile?tab=dataWallet', 'Open the Data Wallet page'],
+      },
       { id: 'settings', title: 'The settings, explained', topics: ['identifier', 'port', 'access', 'log'] },
       { id: 'federation', title: 'Joining other AIMEATs', topics: ['federation'] },
       { id: 'connections', title: 'Connections and permissions', topics: ['environment', 'permissions'] },
@@ -68,14 +91,30 @@ const DESKTOP_HELP = {
         id: 'problems', title: 'When something does not work',
         list: [
           ['The AI does not find AIMEAT', 'Restart the AI tool and sign in there. If your AIMEAT is on this computer, check that its state is “ready”.'],
-          ['AIMEAT stopped when I closed the window', 'That is the normal setting. Turn on “Keep Desktop running when I close the window” under Desktop settings and troubleshooting.'],
+          ['AIMEAT stopped when I closed the window', 'That is the normal setting. Turn on “Keep Desktop running when I close the window” on the Status page.'],
           ['The address does not answer', 'Check the address for typing errors. An AIMEAT on this computer has to be started first.'],
-          ['I do not know what is wrong', 'Press “Check this computer”. It changes nothing, and it tells you what to look at.'],
+          ['The AI tool cannot sign in to an AIMEAT on this computer', 'The address must begin with http://localhost, not http://127.0.0.1. Choose the environment “On this computer” and add the address to the tool again.'],
+          ['I do not know what is wrong', 'Open the Status page. Its check changes nothing, and it tells you what to look at. “Check this computer” does it again.'],
         ],
+      },
+      {
+        id: 'learn', title: 'Learn more about AIMEAT',
+        text: ['Experience Center is a website where you get to know AIMEAT. It has short lessons and examples of what you can do with AIMEAT.'],
+        link: ['https://experience-center.apps.aimeat.io/', 'Open the Experience Center'],
       },
       { id: 'terms', title: 'Words', terms: true },
     ],
     topics: {
+      local: { title: 'AI tools and an AIMEAT on this computer', what: 'Only an AI tool that runs on this computer can use an AIMEAT at a localhost address. An AI in the browser runs on its maker’s servers and cannot reach it.',
+        figure: { type: 'table', caption: 'Which AI tools can use the AIMEAT on this computer.', head: ['', 'Works', 'How'], rows: [
+          ['Claude Code', 'Yes', 'Add the address in this app. Then write /mcp in Claude Code and sign in.'],
+          ['Codex', 'Yes', 'Add the address in this app. Then run the sign-in command that this app shows in the Codex row.'],
+          ['Cursor and VS Code', 'Yes', 'Add the address in this app. Then sign in from the tool’s list of MCP servers.'],
+          ['Claude Desktop, Code tab', 'Yes', 'It has the same settings as Claude Code. Add the address to Claude Code.'],
+          ['Claude Desktop, ordinary chat', 'Yes, with commands', 'You need two commands on the command line. This app shows them in the Claude Desktop row.'],
+          ['Claude, ChatGPT or Gemini in the browser', 'No', 'Use aimeat.io with them.'],
+        ] },
+        points: [['localhost or 127.0.0.1?', 'Both mean this computer, but AI tools can sign in only when the address says localhost. If you write 127.0.0.1, this app changes it to localhost when you check the address.'], ['Another computer at home', 'If you allow the local network in the settings, you can open your AIMEAT in the browser there too. AI tools on that computer cannot use it.']] },
       privacy: { title: 'What leaves your computer', what: 'It depends on the AI, not only on where AIMEAT is. An AI such as Claude runs on its maker’s servers. When it reads something from your AIMEAT, that text goes to the maker of the AI, also when your AIMEAT is on this computer. An AI that runs on this computer, such as Ollama or LM Studio, handles the text here.',
         figure: { type: 'flow', caption: 'When you ask an AI that runs on its maker’s servers.', items: [['Your AIMEAT', 'everything you have saved'], ['The AI tool', 'reads only what it needs and may read'], ['The AI’s maker', 'gets your question and what was read']] },
         tip: 'Limit what an AI may read with its permissions.' },
@@ -123,19 +162,26 @@ const DESKTOP_HELP = {
   },
   fi: {
     ui: {
-      guide: 'Opas', openGuide: 'Lue opas', close: 'Sulje', explain: 'Mikä tämä on? {title}', more: 'Lue lisää oppaasta',
-      hide: 'Piilota esittely', show: 'Mihin AIMEATia käytetään?', back: '← Tekoälysi', own: 'Oma AIMEAT tällä koneella', copy: 'Kopioi kehote', copied: 'Kopioitu.',
+      openGuide: 'Lue opas', close: 'Sulje', explain: 'Mikä tämä on? {title}', more: 'Lue lisää oppaasta',
+      hide: 'Piilota esittely', show: 'Mihin AIMEATia käytetään?', copy: 'Kopioi kehote', copied: 'Kopioitu.',
       copyFailed: 'Valitse teksti ja kopioi se.', example: 'Esimerkki', pictureNote: 'Kuvan on tehnyt tekoäly.', language: 'Kieli', contents: 'Oppaan sisältö',
+      statusTitle: 'Tila', statusLead: 'Tästä näet, mikä tällä koneella toimii juuri nyt. Desktop tarkistaa sen aina, kun avaat sivun.',
+    },
+    nav: {
+      label: 'Desktopin sivut', tools: 'Tekoälysi', own: 'Oma AIMEAT', status: 'Tila', guide: 'Opas',
+      centre: 'Experience Center', centreUrl: 'https://experience-center.apps.aimeat.io/', sectionsLabel: 'Tämän sivun osat',
+      states: { ready: 'valmis', starting: 'käynnistyy', stopping: 'pysähtyy', failed: 'vaatii tarkistuksen', stopped: 'pysäytetty' },
+      sections: { stateSection: 'Käynnistys', backupSection: 'Varmuuskopio', aiSection: 'Tekoäly', settingsSection: 'Asetukset', federationSection: 'Federaatio', logSection: 'Loki' },
     },
     start: {
       title: 'Tekoälysi samaan paikkaan',
-      lead: 'Käytät jo yhtä tai useampaa tekoälyä. AIMEATissa niillä on yhteinen paikka, jonka omistat sinä. Ne tallentavat sinne työsi tulokset ja hakevat ne sieltä, joten voit aloittaa työn yhdellä tekoälyllä ja jatkaa toisella.',
+      lead: 'Käytät jo yhtä tai useampaa tekoälyä. AIMEAT on niiden yhteinen paikka, jonka omistat sinä: yksi tekoäly tallentaa sinne työnsä tuloksen, ja toinen jatkaa siitä. AIMEATisi voi olla tällä koneella, palvelussa aimeat.io tai molemmissa.',
       cards: [
-        ['Et aloita alusta', 'Pyydä yhtä tekoälyä tallentamaan asia. Toinen löytää sen, joten sinun ei tarvitse selittää samaa kahdesti.'],
-        ['Työsi jää sinulle', 'Muistiinpanot, selvitykset ja pienet sovellukset säilyvät AIMEATissasi. Ne ovat tallessa, vaikka poistaisit keskustelun tai vaihtaisit tekoälyä.'],
-        ['Sinä päätät, mitä tekoäly saa tehdä', 'Jokainen tekoäly saa omat oikeutensa. Näet oikeudet ja voit perua ne milloin tahansa.'],
+        ['Tee töitä yksityisesti omalla koneella', 'Muistiinpanosi, selvityksesi ja pienet sovelluksesi tallentuvat tälle koneelle, eivät verkkopalveluun. Kun myös tekoäly toimii tällä koneella, tekstisi pysyvät täällä. Muuten tekoälyn valmistaja saa ne tekstit, jotka tekoäly lukee.'],
+        ['Pidä kopio verkossa olevasta AIMEATistasi', 'Lataa kaikki tietosi palvelusta aimeat.io ja säilytä ne tällä koneella. Oppaassa kerrotaan myös, miten kopioit muistiinpanosi tämän koneen AIMEATiin.'],
+        ['Liity muihin AIMEATeihin', 'AIMEATit voi liittää toisiinsa. Silloin niiden käyttäjät voivat tehdä töitä yhdessä, kukin omalla tilillään. Tätä kutsutaan federaatioksi. Internetissä olevaan AIMEATiin et voi vielä liittyä tavalliselta kotikoneelta.'],
       ],
-      connect: 'Yhdistä tekoälysi',
+      connect: 'Yhdistä tekoälysi', own: 'Käynnistä oma AIMEAT',
     },
     guideTitle: 'Opas',
     guideLead: 'Mitä hyötyä AIMEATista on, miten aloitat ja mitä missäkin tapahtuu. Tekniikkaa ei tarvitse tuntea.',
@@ -144,6 +190,11 @@ const DESKTOP_HELP = {
         id: 'benefit', title: 'Mitä saat',
         text: ['Tavallisesti jokainen tekoälyohjelma säilyttää omat keskustelunsa ja muistiinpanonsa. Kun vaihdat ohjelmaa, aloitat alusta. AIMEAT on ohjelmien yhteinen paikka: tekoälysi hakevat sieltä tietoa ja tallentavat sinne uutta, ja sinä näet saman selaimessa.'],
         figure: { type: 'hub', caption: 'Kaikki tekoälyt käyttävät samaa AIMEATia. Sinä näet saman sisällön selaimessa.', around: ['Claude Code', 'Cursor', 'VS Code', 'Codex'], centre: ['AIMEATisi','Muisti, sovellukset ja yhteiset paikat'], below: ['Sinä', 'selaimessa'] },
+        list: [
+          ['Et aloita alusta', 'Pyydä yhtä tekoälyä tallentamaan asia. Toinen löytää sen, joten sinun ei tarvitse selittää samaa kahdesti.'],
+          ['Työsi jää sinulle', 'Muistiinpanot, selvitykset ja pienet sovellukset säilyvät AIMEATissasi. Ne ovat tallessa, vaikka poistaisit keskustelun tai vaihtaisit tekoälyä.'],
+          ['Sinä päätät, mitä tekoäly saa tehdä', 'Jokainen tekoäly saa omat oikeutensa. Näet oikeudet ja voit perua ne milloin tahansa.'],
+        ],
       },
       {
         id: 'uses', title: 'Mitä voit tehdä',
@@ -158,36 +209,63 @@ const DESKTOP_HELP = {
       {
         id: 'begin', title: 'Näin aloitat',
         text: ['Teet tämän kerran jokaiselle tekoälyohjelmalle. Tämä sovellus, AIMEAT Desktop, lisää tekoälyohjelman asetuksiin vain AIMEATisi osoitteen. Salasanan kirjoitat AIMEATin omalle kirjautumissivulle, joten tekoälyohjelma ei näe sitä.'],
-        figure: { type: 'flow', caption: 'Yhdistät tekoälyohjelman neljässä vaiheessa.', items: [['1. Lisää osoite', 'Desktop kirjoittaa sen tekoälyohjelman asetuksiin'], ['2. Kirjaudu', 'Tekoälyohjelma avaa sivun selaimeesi'], ['3. Hyväksy', 'Näet, mitä oikeuksia tekoäly pyytää, ja päätät, hyväksytkö ne'], ['4. Kokeile', 'Liitä ensimmäinen kehote ja lue vastaus']] },
+        figure: { type: 'flow', caption: 'Yhdistät tekoälyohjelman neljässä vaiheessa.', items: [['1. Lisää osoite', 'Desktop kirjoittaa sen tekoälyohjelman asetuksiin'], ['2. Kirjaudu', 'Tekoälyohjelma avaa sivun selaimeesi'], ['3. Hyväksy', 'Anna tekoälylle nimi, katso, mitä oikeuksia se pyytää, ja päätä, hyväksytkö ne'], ['4. Kokeile', 'Kopioi ensimmäinen kehote tästä sovelluksesta, liitä se tekoälyohjelmaan ja lue vastaus']] },
       },
       {
         id: 'where', title: 'aimeat.io vai oma kone?',
         text: ['Desktop yhdistää tekoälysi kumpaan tahansa. Jos et ole varma, aloita palvelusta aimeat.io: sitä ei tarvitse itse pitää käynnissä. Valitse oma kone, jos haluat pitää sisältösi omalla koneellasi.'],
-        figure: { type: 'table', caption: 'Sama AIMEAT kahdessa paikassa.', head: ['', 'aimeat.io', 'Tämä kone'], rows: [
+        figure: { type: 'table', caption: 'Näin vaihtoehdot eroavat toisistaan.', head: ['', 'aimeat.io', 'Tämä kone'], rows: [
           ['Missä sisältösi on', 'Palvelun omalla palvelimella', 'Tällä koneella'],
           ['Milloin se toimii', 'Myös silloin, kun koneesi on kiinni','Kun kone ja AIMEAT ovat päällä'],
           ['Mistä pääset siihen', 'Kaikilta laitteilta, joissa on internet', 'Tältä koneelta ja, jos sallit sen, myös kotiverkosta'],
-          ['Toimiiko se Claude Desktopissa', 'Kyllä', 'Ei, koska Claude ottaa yhteyden internetistä eikä pääse koneellesi'],
+          ['Mitkä tekoälyt voivat käyttää sitä', 'Myös selaimessa toimivat, kuten Claude ja ChatGPT', 'Tällä koneella toimivat tekoälyohjelmat. Ne luetellaan seuraavassa osassa'],
           ['Kuka siitä huolehtii', 'Palvelun ylläpito','Sinä. Teet myös varmuuskopiot'],
         ] },
       },
+      { id: 'local', title: 'Tekoälyohjelmat ja tämän koneen AIMEAT', topics: ['local'] },
       { id: 'privacy', title: 'Mitä koneeltasi lähtee', topics: ['privacy'] },
       { id: 'own', title: 'Oma AIMEAT tällä koneella', topics: ['state', 'ai', 'backup'] },
+      {
+        id: 'copy', title: 'Kopio verkossa olevasta AIMEATistasi',
+        text: ['Voit tuoda palvelussa aimeat.io olevat tietosi tälle koneelle kahdella tavalla. Kopio ei päivity itsestään. Tee uusi, kun haluat ajantasaiset tiedot.'],
+        list: [
+          ['Lataa kaikki', 'Avaa palvelussa aimeat.io Tietolompakko-sivu, jolla hallitset tietojasi. Etsi kohta ”Lataa kaikki tietosi” ja valitse ”Aloita vienti”. Saat kaikki tietosi ZIP-tiedostoina. Voit lukea tiedostoja, mutta et voi palauttaa niitä tämän koneen AIMEATiin.'],
+          ['Kopioi muistiinpanot omaan AIMEATiisi', 'Yhdistä sama tekoälyohjelma sekä palveluun aimeat.io että tämän koneen AIMEATiin, ja anna sille alla oleva kehote. Tekoäly lukee muistiinpanot, kun se kopioi ne. Jos se toimii valmistajansa palvelimilla, muistiinpanot käyvät myös siellä.'],
+        ],
+        prompts: [['Kopioi muistiinpanot palvelusta aimeat.io tälle koneelle', 'Sinulla on yhteys kahteen AIMEATiin: palveluun aimeat.io ja tämän koneen AIMEATiin. Kopioi muistiinpanoni aiheesta [aihe] palvelusta aimeat.io tämän koneen AIMEATiin. Näytä ensin luettelo siitä, mitä kopioisit, ja odota lupaani. Älä muuta palvelussa aimeat.io mitään.']],
+        link: ['https://aimeat.io/v1/profile?tab=dataWallet', 'Avaa Tietolompakko-sivu'],
+      },
       { id: 'settings', title: 'Mitä asetukset tarkoittavat', topics: ['identifier', 'port', 'access', 'log'] },
       { id: 'federation', title: 'Liittyminen muihin AIMEATeihin', topics: ['federation'] },
       { id: 'connections', title: 'Yhteydet ja oikeudet', topics: ['environment', 'permissions'] },
       {
         id: 'problems', title: 'Kun jokin ei toimi',
         list: [
-          ['Tekoäly ei löydä AIMEATia', 'Käynnistä tekoälyohjelma uudelleen ja kirjaudu siinä. Jos AIMEATisi on tällä koneella, tarkista, että sen tila on ”valmis”.'],
-          ['AIMEAT pysähtyi, kun suljin ikkunan', 'Tällä koneella oleva AIMEAT pysähtyy ikkunan mukana, ellet muuta asetusta. Valitse Desktopin asetuksista ”Jätä Desktop käyntiin, kun suljen ikkunan”.'],
+          ['Tekoäly ei löydä AIMEATia', 'Käynnistä tekoälyohjelma uudelleen ja kirjaudu siitä AIMEATiin. Jos AIMEATisi on tällä koneella, tarkista, että sen tila on ”valmis”.'],
+          ['AIMEAT pysähtyi, kun suljin ikkunan', 'Kun suljet ikkunan, myös tämän koneen AIMEAT pysähtyy. Jos haluat pitää sen käynnissä, valitse Tila-sivulla ”Jätä Desktop käyntiin, kun suljen ikkunan”.'],
           ['Osoite ei vastaa', 'Tarkista, että osoite on kirjoitettu oikein. Tällä koneella oleva AIMEAT pitää ensin käynnistää.'],
-          ['En tiedä, mikä on vialla', 'Paina ”Tarkista tämä kone”. Tarkistus ei muuta mitään, ja se kertoo, mitä kannattaa katsoa.'],
+          ['Tekoälyohjelma ei pysty kirjautumaan tämän koneen AIMEATiin', 'Osoitteen alussa pitää olla http://localhost, ei http://127.0.0.1. Valitse ympäristö ”Tällä koneella” ja lisää osoite ohjelmaan uudelleen.'],
+          ['En tiedä, mikä on vialla', 'Avaa Tila-sivu. Sen tarkistus ei muuta mitään, ja se kertoo, mitä kannattaa katsoa. Voit toistaa tarkistuksen painamalla ”Tarkista tämä kone”.'],
         ],
+      },
+      {
+        id: 'learn', title: 'Tutustu AIMEATiin lisää',
+        text: ['Experience Center on verkkosivusto, jolla voit tutustua AIMEATiin. Siellä on lyhyitä oppitunteja ja esimerkkejä siitä, mitä AIMEATilla voi tehdä.'],
+        link: ['https://experience-center.apps.aimeat.io/', 'Avaa Experience Center'],
       },
       { id: 'terms', title: 'Sanasto', terms: true },
     ],
     topics: {
+      local: { title: 'Tekoälyohjelmat ja tämän koneen AIMEAT', what: 'Tämän koneen AIMEATia voivat käyttää vain ne tekoälyohjelmat, jotka toimivat tällä koneella. Selaimessa käytettävä tekoäly toimii valmistajansa palvelimilla eikä pääse koneellesi.',
+        figure: { type: 'table', caption: 'Mitkä tekoälyt voivat käyttää tämän koneen AIMEATia.', head: ['', 'Toimiiko', 'Näin yhdistät'], rows: [
+          ['Claude Code', 'Kyllä', 'Lisää osoite tässä sovelluksessa. Kirjoita sitten Claude Codessa /mcp ja kirjaudu.'],
+          ['Codex', 'Kyllä', 'Lisää osoite tässä sovelluksessa. Suorita sitten kirjautumiskomento, jonka sovellus näyttää Codexin kohdalla.'],
+          ['Cursor ja VS Code', 'Kyllä', 'Lisää osoite tässä sovelluksessa. Kirjaudu sitten ohjelman MCP-palvelinten luettelosta.'],
+          ['Claude Desktopin Code-välilehti', 'Kyllä', 'Siinä on samat asetukset kuin Claude Codessa. Lisää osoite Claude Codeen.'],
+          ['Claude Desktopin tavallinen keskustelu', 'Kyllä, komennoilla', 'Tarvitset kaksi komentoa komentorivillä. Tämä sovellus näyttää ne Claude Desktopin kohdalla.'],
+          ['Claude, ChatGPT tai Gemini selaimessa', 'Ei', 'Käytä niiden kanssa palvelua aimeat.io.'],
+        ] },
+        points: [['localhost vai 127.0.0.1?', 'Molemmat tarkoittavat tätä konetta, mutta tekoälyohjelma voi kirjautua vain, kun osoitteessa lukee localhost. Jos kirjoitat 127.0.0.1, tämä sovellus vaihtaa sen tilalle localhost, kun tarkistat osoitteen.'], ['Toinen kone kotona', 'Jos sallit asetuksissa yhteydet lähiverkosta, voit avata AIMEATisi myös toisen koneen selaimessa. Toisen koneen tekoälyohjelmat eivät kuitenkaan voi käyttää sitä.']] },
       privacy: { title: 'Mitä koneeltasi lähtee', what: 'Koneeltasi voi lähteä tekstiä, vaikka AIMEATisi olisi tällä koneella. Ratkaisevaa on, missä tekoäly toimii. Esimerkiksi Claude toimii valmistajansa palvelimilla. Kun se lukee jotain AIMEATistasi, teksti menee tekoälyn valmistajalle. Omalla koneella toimiva tekoäly, kuten Ollama tai LM Studio, käsittelee tekstin täällä.',
         figure: { type: 'flow', caption: 'Kun kysyt jotain tekoälyltä, joka toimii valmistajansa palvelimilla.', items: [['AIMEATisi', 'kaikki, mitä olet tallentanut'], ['Tekoälyohjelma', 'lukee vain sen, mitä se tarvitsee ja saa lukea'], ['Tekoälyn valmistaja', 'saa kysymyksesi ja luetun tekstin']] },
         tip: 'Voit rajata oikeuksilla, mitä tekoäly saa lukea.' },
@@ -235,19 +313,26 @@ const DESKTOP_HELP = {
   },
   es: {
     ui: {
-      guide: 'Guía', openGuide: 'Leer la guía', close: 'Cerrar', explain: '¿Qué es esto? {title}', more: 'Más en la guía',
-      hide: 'Ocultar la presentación', show: '¿Para qué sirve AIMEAT?', back: '← Tus herramientas de IA', own: 'Tu propio AIMEAT en esta computadora', copy: 'Copiar el prompt', copied: 'Copiado.',
+      openGuide: 'Leer la guía', close: 'Cerrar', explain: '¿Qué es esto? {title}', more: 'Más en la guía',
+      hide: 'Ocultar la presentación', show: '¿Para qué sirve AIMEAT?', copy: 'Copiar el prompt', copied: 'Copiado.',
       copyFailed: 'Selecciona el texto y cópialo.', example: 'Ejemplo', pictureNote: 'La imagen la hizo una IA.', language: 'Idioma', contents: 'En esta guía',
+      statusTitle: 'Estado', statusLead: 'Aquí ves qué funciona ahora en esta computadora. Desktop lo comprueba cada vez que abres la página.',
+    },
+    nav: {
+      label: 'Páginas de Desktop', tools: 'Tus IA', own: 'Tu propio AIMEAT', status: 'Estado', guide: 'Guía',
+      centre: 'Experience Center', centreUrl: 'https://experience-center.apps.aimeat.io/', sectionsLabel: 'Partes de esta página',
+      states: { ready: 'listo', starting: 'iniciando', stopping: 'deteniéndose', failed: 'necesita revisión', stopped: 'detenido' },
+      sections: { stateSection: 'Iniciar y detener', backupSection: 'Copia de seguridad', aiSection: 'IA', settingsSection: 'Ajustes', federationSection: 'Federación', logSection: 'Registro' },
     },
     start: {
       title: 'Todas tus IA en un mismo lugar',
-      lead: 'Ya usas una o varias IA. AIMEAT es el lugar que comparten, y es tuyo. Lo que haces con una, lo puedes continuar con otra.',
+      lead: 'Ya usas una o varias IA. AIMEAT es el lugar que comparten, y es tuyo: una IA guarda ahí su trabajo y otra continúa desde ahí. Tu AIMEAT puede estar en esta computadora, en aimeat.io o en los dos.',
       cards: [
-        ['No empiezas de cero', 'Pídele a una IA que guarde algo. Otra lo encuentra, así que no explicas lo mismo dos veces.'],
-        ['Lo que haces se queda contigo', 'Las notas, las investigaciones y las apps pequeñas se guardan en tu AIMEAT. No desaparecen con un chat ni cuando cambias de IA.'],
-        ['Tú decides qué puede hacer una IA', 'Cada IA recibe sus propios permisos. Los ves y los puedes retirar cuando quieras.'],
+        ['Trabaja en privado en tu computadora', 'Tus notas, investigaciones y apps pequeñas se guardan en esta computadora, no en un servicio en línea. Cuando la IA también funciona aquí, tus textos se quedan aquí. Si no, el fabricante de la IA recibe los textos que la IA lee.'],
+        ['Guarda una copia de tu AIMEAT en línea', 'Descarga todo lo que tienes en aimeat.io y guárdalo en esta computadora. La guía también explica cómo pasar tus notas al AIMEAT de esta computadora.'],
+        ['Únete a otros AIMEAT', 'Las personas de los AIMEAT unidos pueden trabajar juntas, cada una con su propia cuenta. Esto se llama federación. Una computadora común en casa todavía no puede unirse a un AIMEAT en internet.'],
       ],
-      connect: 'Conecta tus IA',
+      connect: 'Conecta tus IA', own: 'Inicia tu propio AIMEAT',
     },
     guideTitle: 'Guía',
     guideLead: 'Qué te da AIMEAT, cómo empezar y qué pasa en cada lugar. No hace falta saber de tecnología.',
@@ -256,6 +341,11 @@ const DESKTOP_HELP = {
         id: 'benefit', title: 'Qué obtienes',
         text: ['Normalmente cada herramienta de IA guarda sus propios chats y sus propias notas. Cuando cambias de herramienta, empiezas de cero. AIMEAT está entre ellas: tus IA leen de ahí y guardan ahí, y tú abres lo mismo en el navegador.'],
         figure: { type: 'hub', caption: 'Todas las IA usan el mismo AIMEAT. Tú ves el mismo contenido en el navegador.', around: ['Claude Code', 'Cursor', 'VS Code', 'Codex'], centre: ['Tu AIMEAT', 'Memoria, apps y lugares compartidos'], below: ['Tú', 'en el navegador'] },
+        list: [
+          ['No empiezas de cero', 'Pídele a una IA que guarde algo. Otra lo encuentra, así que no explicas lo mismo dos veces.'],
+          ['Lo que haces se queda contigo', 'Las notas, las investigaciones y las apps pequeñas se guardan en tu AIMEAT. No desaparecen con un chat ni cuando cambias de IA.'],
+          ['Tú decides qué puede hacer una IA', 'Cada IA recibe sus propios permisos. Los ves y los puedes retirar cuando quieras.'],
+        ],
       },
       {
         id: 'uses', title: 'Qué puedes hacer',
@@ -270,21 +360,32 @@ const DESKTOP_HELP = {
       {
         id: 'begin', title: 'Cómo empezar',
         text: ['Esto se hace una vez por cada herramienta de IA. Esta app, AIMEAT Desktop, solo escribe la dirección de tu AIMEAT en la configuración de la herramienta. La contraseña la escribes en la página de inicio de sesión de tu AIMEAT, así que la herramienta de IA nunca la ve.'],
-        figure: { type: 'flow', caption: 'Del primer clic a la primera respuesta.', items: [['1. Agrega', 'Desktop escribe la dirección en la herramienta de IA'], ['2. Inicia sesión', 'La herramienta abre una página en tu navegador'], ['3. Acepta', 'Ves los permisos que pide la IA y decides si los aceptas'], ['4. Prueba', 'Pega el primer prompt y lee la respuesta']] },
+        figure: { type: 'flow', caption: 'Del primer clic a la primera respuesta.', items: [['1. Agrega', 'Desktop escribe la dirección en la herramienta de IA'], ['2. Inicia sesión', 'La herramienta abre una página en tu navegador'], ['3. Acepta', 'Dale un nombre a la IA, mira los permisos que pide y decide si los aceptas'], ['4. Prueba', 'Copia el primer prompt de esta app, pégalo en la herramienta de IA y lee la respuesta']] },
       },
       {
         id: 'where', title: '¿aimeat.io o tu computadora?',
         text: ['Desktop conecta tus IA con cualquiera de los dos. Si no sabes cuál elegir, empieza con aimeat.io: no tienes que mantener nada encendido. Elige tu computadora cuando quieras que tu contenido se guarde en tu casa.'],
-        figure: { type: 'table', caption: 'El mismo AIMEAT en dos lugares.', head: ['', 'aimeat.io', 'Esta computadora'], rows: [
+        figure: { type: 'table', caption: 'En qué se diferencian.', head: ['', 'aimeat.io', 'Esta computadora'], rows: [
           ['Dónde se guarda tu contenido', 'En el servidor de aimeat.io', 'En esta computadora'],
           ['Cuándo funciona', 'También cuando tu computadora está apagada','Cuando la computadora y AIMEAT están encendidos'],
           ['Desde dónde llegas', 'Desde cualquier dispositivo con internet', 'Desde esta computadora, y desde la red de tu casa si lo permites'],
-          ['Si funciona en Claude Desktop', 'Sí', 'No. Claude se conecta desde internet y no llega a tu computadora'],
+          ['Qué IA lo pueden usar', 'También las del navegador, como Claude y ChatGPT', 'Las que funcionan en esta computadora. La parte siguiente las enumera'],
           ['Quién se ocupa', 'Quienes administran aimeat.io', 'Tú. También haces las copias de seguridad'],
         ] },
       },
+      { id: 'local', title: 'Las IA y el AIMEAT de esta computadora', topics: ['local'] },
       { id: 'privacy', title: 'Qué sale de tu computadora', topics: ['privacy'] },
       { id: 'own', title: 'Tu propio AIMEAT en esta computadora', topics: ['state', 'ai', 'backup'] },
+      {
+        id: 'copy', title: 'Una copia de tu AIMEAT en línea',
+        text: ['Hay dos formas de traer a esta computadora lo que tienes en aimeat.io. La copia no se actualiza sola. Haz una nueva cuando quieras el contenido más reciente.'],
+        list: [
+          ['Descarga todo', 'En la página Billetera de datos de aimeat.io, busca “Descargar todos tus datos” y elige “Empezar la exportación”. Recibes todo en archivos ZIP. Los puedes leer, pero no los puedes restaurar en el AIMEAT de esta computadora.'],
+          ['Copia notas a tu propio AIMEAT', 'Conecta la misma herramienta de IA con aimeat.io y con el AIMEAT de esta computadora, y dale el prompt de abajo. La IA lee las notas al copiarlas. Si funciona en los servidores de su fabricante, las notas también pasan por ahí.'],
+        ],
+        prompts: [['Copia notas de aimeat.io a esta computadora', 'Tienes conexión con dos AIMEAT: aimeat.io y uno en esta computadora. Copia mis notas sobre [tema] de aimeat.io al de esta computadora. Primero muéstrame una lista de lo que copiarías y espera a que te diga que sí. No cambies nada en aimeat.io.']],
+        link: ['https://aimeat.io/v1/profile?tab=dataWallet', 'Abrir la página Billetera de datos'],
+      },
       { id: 'settings', title: 'Qué significan los ajustes', topics: ['identifier', 'port', 'access', 'log'] },
       { id: 'federation', title: 'Unirte a otros AIMEAT', topics: ['federation'] },
       { id: 'connections', title: 'Conexiones y permisos', topics: ['environment', 'permissions'] },
@@ -292,14 +393,30 @@ const DESKTOP_HELP = {
         id: 'problems', title: 'Cuando algo no funciona',
         list: [
           ['La IA no encuentra AIMEAT', 'Reinicia la herramienta de IA e inicia sesión en ella. Si tu AIMEAT está en esta computadora, revisa que su estado sea “listo”.'],
-          ['AIMEAT se detuvo cuando cerré la ventana', 'Así funciona al principio. En los ajustes de Desktop, activa “Mantener Desktop abierto cuando cierre la ventana”.'],
+          ['AIMEAT se detuvo cuando cerré la ventana', 'Así funciona al principio. En la página Estado, activa “Mantener Desktop abierto cuando cierre la ventana”.'],
           ['La dirección no responde', 'Revisa que esté bien escrita. Un AIMEAT de esta computadora hay que iniciarlo primero.'],
-          ['No sé qué pasa', 'Presiona “Comprobar esta computadora”. La comprobación no cambia nada y te dice qué revisar.'],
+          ['La herramienta de IA no puede iniciar sesión en el AIMEAT de esta computadora', 'La dirección tiene que empezar con http://localhost, no con http://127.0.0.1. Elige el entorno “En esta computadora” y agrega la dirección de nuevo a la herramienta.'],
+          ['No sé qué pasa', 'Abre la página Estado. Su comprobación no cambia nada y te dice qué revisar. Para repetirla, presiona “Comprobar esta computadora”.'],
         ],
+      },
+      {
+        id: 'learn', title: 'Conoce más de AIMEAT',
+        text: ['Experience Center es un sitio web para conocer AIMEAT. Tiene lecciones cortas y ejemplos de lo que puedes hacer con AIMEAT.'],
+        link: ['https://experience-center.apps.aimeat.io/', 'Abrir Experience Center'],
       },
       { id: 'terms', title: 'Palabras', terms: true },
     ],
     topics: {
+      local: { title: 'Las IA y el AIMEAT de esta computadora', what: 'Solo las herramientas de IA que funcionan en esta computadora pueden usar su AIMEAT. Una IA que usas en el navegador funciona en los servidores de su fabricante y no llega hasta aquí.',
+        figure: { type: 'table', caption: 'Qué IA pueden usar el AIMEAT de esta computadora.', head: ['', 'Funciona', 'Cómo'], rows: [
+          ['Claude Code', 'Sí', 'Agrega la dirección en esta app. Después escribe /mcp en Claude Code e inicia sesión.'],
+          ['Codex', 'Sí', 'Agrega la dirección en esta app. Después ejecuta el comando de inicio de sesión que esta app muestra en la fila de Codex.'],
+          ['Cursor y VS Code', 'Sí', 'Agrega la dirección en esta app. Después inicia sesión desde la lista de servidores MCP de la herramienta.'],
+          ['Claude Desktop, pestaña Code', 'Sí', 'Tiene la misma configuración que Claude Code. Agrega la dirección a Claude Code.'],
+          ['Claude Desktop, chat normal', 'Sí, con comandos', 'Necesitas dos comandos en la línea de comandos. Esta app los muestra en la fila de Claude Desktop.'],
+          ['Claude, ChatGPT o Gemini en el navegador', 'No', 'Con ellas usa aimeat.io.'],
+        ] },
+        points: [['¿localhost o 127.0.0.1?', 'Los dos significan esta computadora, pero las herramientas de IA solo pueden iniciar sesión cuando la dirección dice localhost. Si escribes 127.0.0.1, esta app lo cambia por localhost cuando compruebas la dirección.'], ['Otra computadora en casa', 'Si permites la red local en los ajustes, también puedes abrir tu AIMEAT en el navegador de esa computadora. Sus herramientas de IA no lo pueden usar.']] },
       privacy: { title: 'Qué sale de tu computadora', what: 'Depende de la IA, no solo de dónde está AIMEAT. Una IA como Claude funciona en los servidores de su fabricante. Cuando lee algo de tu AIMEAT, ese texto llega al fabricante de la IA, aunque tu AIMEAT esté en esta computadora. Una IA que funciona en esta computadora, como Ollama o LM Studio, procesa el texto aquí.',
         figure: { type: 'flow', caption: 'Cuando le preguntas a una IA que funciona en los servidores de su fabricante.', items: [['Tu AIMEAT', 'todo lo que guardaste'], ['La herramienta de IA', 'lee solo lo que necesita y tiene permitido'], ['El fabricante de la IA', 'recibe tu pregunta y lo que se leyó']] },
         tip: 'Con los permisos puedes limitar lo que una IA lee.' },

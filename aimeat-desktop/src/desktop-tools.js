@@ -1,16 +1,25 @@
 /**
  * @file desktop-tools.js
- * @description Shared Desktop preferences and explicit, local diagnostics on both screens.
+ * @description Desktop preferences and local diagnostics, drawn on the Status page (#desktopTools).
+ *   On the other pages it only reads the preferences and saves the language.
  * @version-history 2026-11-09: background use, startup choices and preview-before-copy support reports.
  *   2026-12-21: Spanish is saved as the Desktop language too, so the tray and dialogs follow it.
+ *   2026-12-23: the controls are on the Status page only, where the check starts by itself.
  */
 (() => {
   'use strict';
   const host = document.getElementById('desktopTools');
-  if (!host) return;
   const invoke = window.__TAURI__?.core?.invoke;
   const $ = id => document.getElementById(id);
   let settings = null;
+  window.DesktopTools = { preferences: () => settings?.preferences || null };
+  if (!host) {
+    if (!invoke) return;
+    const keepLanguage = () => invoke('set_desktop_language', { language: savedLanguage() }).catch(() => {});
+    document.addEventListener('desktop-language-change', keepLanguage);
+    invoke('get_desktop_preferences').then((read) => { settings = read; document.dispatchEvent(new CustomEvent('desktop-preferences-change')); }).catch(() => {}).then(keepLanguage);
+    return;
+  }
   let report = null;
   let saving = false;
   let checking = false;
@@ -18,7 +27,7 @@
   let checkMessage = null;
   let reportMessage = null;
   // The Rust side accepts exactly these; any other screen language is saved as English.
-  const savedLanguage = () => (['fi', 'es'].includes(document.documentElement.lang) ? document.documentElement.lang : 'en');
+  function savedLanguage() { return ['fi', 'es'].includes(document.documentElement.lang) ? document.documentElement.lang : 'en'; }
   function t(key, vars = {}) {
     const words = DESKTOP_TOOLS_STRINGS[document.documentElement.lang] || DESKTOP_TOOLS_STRINGS.en;
     return Object.entries(vars).reduce((value, [name, replacement]) => value.split('{' + name + '}').join(String(replacement)), words[key] || DESKTOP_TOOLS_STRINGS.en[key] || key);
@@ -198,8 +207,8 @@
     try { await invoke('set_desktop_language', { language: savedLanguage() }); }
     catch { /* Screen language remains usable when Desktop preferences cannot be saved. */ }
   }
-  window.DesktopTools = { preferences: () => settings?.preferences || null };
   document.addEventListener('desktop-language-change', saveLanguage);
   paint();
   loadPreferences().then(saveLanguage);
+  if ('checkNow' in host.dataset) checkComputer();
 })();

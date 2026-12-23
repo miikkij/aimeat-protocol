@@ -240,6 +240,49 @@ fn reachability_refuses_redirects_and_oversized_responses() {
     }
 }
 
+/// Claude Code and Codex refuse a server that names another address than the one they were given, so
+/// an address like that must not be written into their settings as if it worked.
+#[test]
+fn an_address_is_accepted_only_under_the_name_the_server_gives_itself() {
+    let at = |given: &str, stated: Option<&str>| address_a_tool_can_sign_in_at(parse_address(given).unwrap(), stated).map(|a| a.base_url);
+    let local = Some("http://localhost:41050/v1/mcp");
+    assert_eq!(at("http://localhost:41050", local).unwrap(), "http://localhost:41050");
+    assert_eq!(at("http://127.0.0.1:41050", local).unwrap(), "http://localhost:41050");
+    assert_eq!(at("http://[::1]:41050", local).unwrap(), "http://localhost:41050");
+    assert_eq!(at("http://192.168.1.20:41050", local).unwrap_err(), "ADDRESS_OTHER_NAME: http://localhost:41050");
+    // Another port is another program, and another host is another machine: never followed.
+    assert!(at("http://127.0.0.1:41050", Some("http://localhost:9999/v1/mcp")).unwrap_err().starts_with("ADDRESS_OTHER_NAME"));
+    assert!(at("https://aimeat.io", Some("https://elsewhere.example/v1/mcp")).unwrap_err().starts_with("ADDRESS_OTHER_NAME"));
+    // A server that does not say, or says something unreadable, leaves the given address.
+    assert_eq!(at("https://aimeat.io", None).unwrap(), "https://aimeat.io");
+    assert_eq!(at("https://aimeat.io", Some("not an address at all")).unwrap(), "https://aimeat.io");
+}
+
+#[test]
+fn the_check_reads_the_name_the_server_gives_itself() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || for body in [
+        json!({"data":{"protocol":"aimeat","node_id":"test-node","endpoints":{"mcp":"/v1/mcp"}}}).to_string(),
+        json!({"resource": format!("http://localhost:{}/v1/mcp", port)}).to_string(),
+    ] {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut bytes = [0; 4096]; let _ = stream.read(&mut bytes).unwrap();
+        let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).as_bytes());
+    });
+    let checked = tauri::async_runtime::block_on(check_address(&format!("http://127.0.0.1:{}", port))).unwrap();
+    assert_eq!(checked.base_url, format!("http://localhost:{}", port));
+    server.join().unwrap();
+}
+
+#[test]
+fn claude_desktop_gets_commands_only_for_a_bare_address_on_this_computer() {
+    let text = |url: &str| connector_snippet("claude-desktop".into(), url.into(), Some("aimeat-Oma kone".into())).unwrap();
+    assert_eq!(text("http://localhost:41050"), "npm install -g aimeat\naimeat connect client claude-desktop --name aimeat-oma-kone --url http://localhost:41050");
+    assert_eq!(text("http://localhost:41050/a&calc"), "http://localhost:41050/a&calc/v1/mcp");
+    assert_eq!(text("http://192.168.1.20:41050"), "http://192.168.1.20:41050/v1/mcp");
+}
+
 #[test]
 fn snippets_are_valid_for_the_clients_and_escape_toml_values() {
     let vscode = connector_snippet("vscode".into(), "aimeat.io".into(), None).unwrap();

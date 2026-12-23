@@ -7,7 +7,6 @@
  */
 const STRINGS = {
   en: {
-    back: '← Your AI tools',
     title: 'Your AIMEAT on this computer',
     lead: 'Run your own AIMEAT here. It stores your data on this computer. When you choose a remote AI service, that service receives the requests you send to it.',
     stateTitle: 'AIMEAT status',
@@ -129,7 +128,6 @@ const STRINGS = {
     logClear: 'Clear the log',
     logEmpty: 'Nothing here yet. Start it to see what it writes.',
     logCleared: 'The log is empty.',
-    footBack: '← Your AI tools',
     saved: 'Saved.',
     aiSaved: 'Model {model} was saved and passed the connection test. Routing settings still determine which service a request uses.',
     aiSavedForNode: 'Saved for the next start. Restart your AIMEAT, then choose this model again to test the connection. It has not passed a test yet.',
@@ -145,7 +143,6 @@ const STRINGS = {
     noBackend: 'This page is open in a plain browser, so it cannot run anything on this computer.',
   },
   fi: {
-    back: '← Tekoälysi',
     title: 'Oma AIMEAT tällä koneella',
     lead: 'Aja omaa AIMEATia tällä koneella. Se tallentaa tietosi tälle koneelle. Jos valitset etäpalvelun tekoälyn käyttöön, palvelu saa sille lähettämäsi pyynnöt.',
     stateTitle: 'AIMEATin tila',
@@ -267,7 +264,6 @@ const STRINGS = {
     logClear: 'Tyhjennä loki',
     logEmpty: 'Täällä ei ole vielä mitään. Käynnistä se, niin näet mitä se kirjoittaa.',
     logCleared: 'Loki on tyhjä.',
-    footBack: '← Tekoälysi',
     saved: 'Tallennettu.',
     aiSaved: 'Malli {model} tallennettiin ja yhteystesti onnistui. Reititysasetukset määräävät edelleen, mitä palvelua pyyntö käyttää.',
     aiSavedForNode: 'Tallennettu seuraavaa käynnistystä varten. Käynnistä AIMEAT uudelleen ja valitse malli uudelleen, niin yhteys testataan. Testi ei ole vielä onnistunut.',
@@ -283,7 +279,6 @@ const STRINGS = {
     noBackend: 'Tämä sivu on auki tavallisessa selaimessa, joten se ei voi ajaa mitään tällä koneella.',
   },
   es: {
-    back: '← Tus herramientas de IA',
     title: 'Tu propio AIMEAT en esta computadora',
     lead: 'Ejecuta aquí tu propio AIMEAT. Guarda tus datos en esta computadora. Si eliges un servicio de IA remoto, ese servicio recibe las solicitudes que le envíes.',
     stateTitle: 'Estado de AIMEAT',
@@ -405,7 +400,6 @@ const STRINGS = {
     logClear: 'Vaciar el registro',
     logEmpty: 'Todavía no hay nada aquí. Inícialo para ver lo que escribe.',
     logCleared: 'El registro está vacío.',
-    footBack: '← Tus herramientas de IA',
     saved: 'Guardado.',
     aiSaved: 'El modelo {model} se guardó y superó la prueba de conexión. Tus ajustes de enrutamiento siguen decidiendo qué servicio usa cada solicitud.',
     aiSavedForNode: 'Guardado para el próximo inicio. Reinicia tu AIMEAT y vuelve a elegir este modelo para probar la conexión. Todavía no ha superado ninguna prueba.',

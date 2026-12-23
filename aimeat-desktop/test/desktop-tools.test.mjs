@@ -3,6 +3,7 @@
  * @description Every language covers every diagnostic code and preserves each message's substitutions.
  * @version-history 2026-11-09: the Rust diagnostic contract must be readable on both Desktop screens.
  *   2026-12-21: Spanish joins English and Finnish in both checks.
+ *   2026-12-23: a page without the controls still saves the language and reads the preferences.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -38,4 +39,18 @@ test('each backend diagnostic result has a readable message and next action', ()
       for (const lang of languages) assert.ok(words[lang][renderedKey], lang + ': ' + name + ': ' + key);
     }
   }
+});
+
+test('a page without the controls saves the language and passes on the preferences', async () => {
+  const calls = [], events = {}, seen = [];
+  const document = { documentElement: { lang: 'fi' }, getElementById: () => null, addEventListener(name, fn) { events[name] = fn; }, dispatchEvent(event) { seen.push(event.type); } };
+  const invoke = async (name, args) => { calls.push([name, args?.language]); return name === 'get_desktop_preferences' ? { preferences: { backup_reminder_days: 30 } } : null; };
+  const window = { __TAURI__: { core: { invoke } } };
+  vm.runInNewContext(readFileSync(new URL('../src/desktop-tools.js', import.meta.url), 'utf8'), { document, window, CustomEvent: class { constructor(type) { this.type = type; } } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(window.DesktopTools.preferences().backup_reminder_days, 30);
+  assert.deepEqual(seen, ['desktop-preferences-change']);
+  document.documentElement.lang = 'es';
+  events['desktop-language-change']();
+  assert.deepEqual(calls.filter(([name]) => name === 'set_desktop_language').map(([, language]) => language), ['fi', 'es']);
 });

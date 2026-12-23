@@ -14,7 +14,6 @@
 .help-intro .lead { font-size: 1.1rem; }
 .help-picture img { display: block; width: 100%; height: auto; border: 2px solid var(--text); }
 .help-picture .hint { color: var(--text-dim); font-size: .8rem; margin-top: .3rem; }
-.help-back { margin-bottom: 1.6rem; }
 .help-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; margin-top: 1.8rem; }
 .help-card { border-top: 6px solid var(--sun); padding-top: .8rem; }
 .help-title {

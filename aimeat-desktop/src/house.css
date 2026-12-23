@@ -2,9 +2,8 @@
  * @file house.css
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The house poster face for the desktop app's two pages: the front door
- *   (index.html) and the machine room (server.html). One copy here instead of one per page, so a
- *   value changes once for the whole app.
+ * @description The house poster face for every page of the desktop app, and the header and menu
+ *   they share. One copy here instead of one per page, so a value changes once for the whole app.
  *
  *   THE VALUES ARE LITERAL, and that is on purpose. The app runs outside the node and cannot read
  *   aimeat/public/css/theme.css or poster.css, so skill `aimeat-design-language` says such code
@@ -15,6 +14,7 @@
  *   the app may fetch a font, the content security policy refuses one, and it has to look right
  *   offline.
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The header stays in view and holds the menu (nav.js).
  *   v1.0.2 — 2026-12-20 — --accent-text (#C13A2E light, the bright coral dark) for the small coral words: the label, the crumb, a hovered action; the coral read at 3.4:1 (ACCESSIBILITY.md).
  *   v1.0.1 — 2026-12-20 — A focused field also shows a ring, not only the coral line (ACCESSIBILITY.md).
  *   v1.0.0 — 2026-09-29 — Extracted from index.html's inline sheet when the machine room was
@@ -173,15 +173,38 @@ body {
   letter-spacing: 0; text-transform: none; color: var(--accent-text);
 }
 
-/* ── What both pages lay out the same way ── */
-.head { display: flex; align-items: center; gap: 1rem; margin-bottom: 2.5rem; flex-wrap: wrap; }
+/* ── What every page lays out the same way ── */
+/* The header stays in view. Its background fills the window; its content keeps the page's width. */
+html { scroll-padding-top: 7.5rem; }
+html:has(.menu-sections) { scroll-padding-top: 10rem; }
+.head {
+  position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 2px solid var(--text);
+  padding: .9rem max(1.5rem, calc(50% - 440px + 1.5rem)) 0;
+}
+.head-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+#menu ul { display: flex; gap: 0 1.5rem; list-style: none; overflow-x: auto; scrollbar-width: none; }
+#menu li { flex: none; }
+#menu a {
+  display: inline-flex; align-items: center; gap: .45rem; padding: .7rem 0 .5rem; border-bottom: 4px solid transparent;
+  color: var(--text); text-decoration: none; font-weight: 800; font-size: .88rem;
+}
+#menu a:hover { color: var(--accent-text); border-color: var(--accent); }
+#menu a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#menu a[aria-current] { border-color: var(--sun); }
+#menu .menu-sections { border-top: 1px solid var(--border); }
+#menu .menu-sections a { font-weight: 500; font-size: .82rem; padding: .4rem 0 .3rem; border-bottom-width: 3px; }
+.menu-state { font-family: var(--font-mono); font-weight: 400; font-size: .7rem; color: var(--text-dim); }
+.menu-state::before { content: ''; display: inline-block; width: .55rem; height: .55rem; border: 2px solid currentColor; border-radius: 50%; margin-right: .3rem; }
+.menu-state--on { color: var(--success-fg); }
+.menu-state--on::before { background: currentColor; }
+.menu-state--bad { color: var(--accent-text); }
 .wordmark {
   font-family: var(--font-wordmark); font-size: 1.15rem; letter-spacing: -.01em;
   color: var(--text); display: inline-flex; align-items: center; gap: .1em; text-decoration: none;
 }
 .wordmark .at { color: var(--accent); }
 .wordmark svg { width: .85em; height: .85em; fill: var(--accent); }
-.head .spacer { flex: 1; }
+.head-row .spacer { flex: 1; }
 .version { font-family: var(--font-mono); font-size: .72rem; color: var(--text-dim); }
 .lang {
   font-family: var(--font-mono); font-size: .75rem; color: var(--text);
@@ -214,7 +237,6 @@ body {
 .acts { display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
 .below { margin-top: 1.4rem; }
 .dim { color: var(--text-dim); }
-.foot { margin-top: 3.5rem; border-top: 1px solid var(--border); padding-top: 1.5rem; }
 
 @media (max-width: 560px) {
   .poster-page-title { font-size: 2.2rem; }

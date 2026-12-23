@@ -90,7 +90,7 @@ test('the first prompt is in the language of the page and stays read-only in eac
 });
 
 test('every Desktop screen offers every language the dictionaries have', () => {
-  for (const page of ['index.html', 'server.html', 'guide.html']) {
+  for (const page of ['index.html', 'server.html', 'status.html', 'guide.html']) {
     const html = fs.readFileSync(path.join(__dirname, '../src/' + page), 'utf8');
     const select = html.match(/<select class="lang" id="lang"[^>]*>([\s\S]*?)<\/select>/);
     assert.ok(select, page);

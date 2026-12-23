@@ -6,7 +6,7 @@
  */
 const DESKTOP_TOOLS_STRINGS = {
   en: {
-    toolsLink: 'Desktop settings and troubleshooting', title: 'Desktop settings and troubleshooting',
+    title: 'Desktop settings and troubleshooting',
     lead: 'Check this computer’s AIMEAT and AI tools. The check makes no changes and sends no report.',
     check: 'Check this computer', checking: 'Checking…', checkFailed: 'The check did not finish. Try again.',
     checked: 'Check complete. Problems: {error}. Warnings: {warning}.',
@@ -57,7 +57,7 @@ const DESKTOP_TOOLS_STRINGS = {
     open_ai: 'Open the local AI service, load a model and check again.', retryAction: 'Run the check again.',
   },
   fi: {
-    toolsLink: 'Desktopin asetukset ja vianetsintä', title: 'Desktopin asetukset ja vianetsintä',
+    title: 'Desktopin asetukset ja vianetsintä',
     lead: 'Tarkista tämän koneen AIMEAT ja tekoälyohjelmat. Tarkistus ei muuta asetuksia eikä lähetä raporttia.',
     check: 'Tarkista tämä kone', checking: 'Tarkistetaan…', checkFailed: 'Tarkistus ei valmistunut. Yritä uudelleen.',
     checked: 'Tarkistus valmis. Ongelmia: {error}. Varoituksia: {warning}.',
@@ -108,7 +108,7 @@ const DESKTOP_TOOLS_STRINGS = {
     open_ai: 'Avaa paikallinen tekoälypalvelu, lataa malli ja tarkista uudelleen.', retryAction: 'Tee tarkistus uudelleen.',
   },
   es: {
-    toolsLink: 'Ajustes de Desktop y solución de problemas', title: 'Ajustes de Desktop y solución de problemas',
+    title: 'Ajustes de Desktop y solución de problemas',
     lead: 'Comprueba el AIMEAT y las herramientas de IA de esta computadora. La comprobación no cambia nada ni envía ningún informe.',
     check: 'Comprobar esta computadora', checking: 'Comprobando…', checkFailed: 'La comprobación no terminó. Inténtalo de nuevo.',
     checked: 'Comprobación terminada. Problemas: {error}. Advertencias: {warning}.',

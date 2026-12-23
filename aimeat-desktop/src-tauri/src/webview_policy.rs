@@ -8,10 +8,11 @@
 use serde_json::Value;
 
 const CONF: &str = include_str!("../tauri.conf.json");
-const PAGES: [(&str, &str); 3] = [
+const PAGES: [(&str, &str); 4] = [
     ("guide.html", include_str!("../../src/guide.html")),
     ("index.html", include_str!("../../src/index.html")),
     ("server.html", include_str!("../../src/server.html")),
+    ("status.html", include_str!("../../src/status.html")),
 ];
 
 fn security() -> Value {

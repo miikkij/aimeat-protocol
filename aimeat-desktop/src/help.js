@@ -1,7 +1,7 @@
 /**
  * @file help.js
  * @description Draws the words of help-strings.js: the start of the front page (#helpStart), the
- *   guide (#guide), and a question mark after every element with data-help="<topic>", which opens
+ *   guide (#guide), the way to learn more (#learn), and a question mark after every element with data-help="<topic>", which opens
  *   the topic in a dialog. Figures are ordinary elements, so they wrap, translate and are read
  *   aloud. Text enters through textContent only.
  * @version-history 2026-12-23: first version.
@@ -11,11 +11,15 @@
   const HIDDEN_KEY = 'aimeat.desktop.introHidden';
   const guide = document.getElementById('guide');
   const start = document.getElementById('helpStart');
+  const learn = document.getElementById('learn');
   const words = () => DESKTOP_HELP[document.documentElement.lang] || DESKTOP_HELP.en;
   const el = (tag, className = '', text = '') => { const e = document.createElement(tag); if (className) e.className = className; if (text) e.textContent = text; return e; };
   const saved = (key) => { try { return localStorage.getItem(key); } catch (_) { return null; } };
   const save = (key, value) => { try { localStorage.setItem(key, value); } catch (_) { /* The page works without storage. */ } };
   const link = (href, text, className = 'poster-action') => { const a = el('a', className, text); a.href = href; return a; };
+
+  /** A link that leaves the app: nav.js opens it in the person's browser. */
+  function outside([href, text]) { const p = el('p', 'below'), a = link(href, text + ' ↗'); a.dataset.external = ''; p.append(a); return p; }
 
   function box(tag, [name, text], className = '') {
     const item = el(tag, 'figure-box ' + className); item.append(el('strong', '', name));
@@ -100,7 +104,7 @@
     if (hidden) { acts.append(toggle, link('guide.html', w.ui.openGuide)); start.replaceChildren(acts); return; }
     const cards = el('div', 'help-cards');
     for (const [name, text] of w.start.cards) { const card = el('div', 'help-card'); card.append(el('p', 'help-title', name), el('p', '', text)); cards.append(card); }
-    acts.append(link('#connect', w.start.connect, 'poster-slab'), link('guide.html', w.ui.openGuide), link('server.html', w.ui.own), toggle);
+    acts.append(link('#connect', w.start.connect, 'poster-slab'), link('server.html', w.start.own), link('guide.html', w.ui.openGuide), toggle);
     start.replaceChildren(intro('p', 'help-hero', w.start.title, w.start.lead), cards, figure(w.sections[0].figure), acts);
   }
 
@@ -119,27 +123,32 @@
       const section = el('section', 'poster-section'); section.id = s.id; section.append(el('h2', 'poster-section-title', s.title));
       for (const text of s.text || []) section.append(el('p', '', text));
       if (s.figure) section.append(figure(s.figure));
+      if (s.list) section.append(pairs(s.list));
       for (const prompt of s.prompts || []) section.append(promptBlock(prompt));
+      if (s.link) section.append(outside(s.link));
       for (const id of s.topics || []) {
         const part = el('div', 'help-topic'); part.id = 'topic-' + id;
         if (s.topics.length > 1) part.append(el('h3', 'help-title', w.topics[id].title));
         part.append(...topicBody(w.topics[id])); section.append(part);
       }
-      if (s.list) section.append(pairs(s.list));
       if (s.terms) section.append(pairs(w.terms));
       return section;
     });
     guide.replaceChildren(intro('h1', 'help-hero', w.guideTitle, w.guideLead), contents, ...sections);
-    for (const target of document.querySelectorAll('[data-help-ui]')) target.textContent = w.ui[target.dataset.helpUi];
     document.title = 'AIMEAT · ' + w.guideTitle;
   }
 
-  function draw() { if (guide) drawGuide(); if (start) drawStart(); marks(); for (const a of document.querySelectorAll('[data-help-guide]')) a.textContent = words().ui.guide; }
-  if (guide) {
-    // The other two pages set the language themselves; here it is this script's.
-    const select = document.getElementById('lang'), known = Object.keys(DESKTOP_HELP);
+  function drawLearn() { const s = words().sections.find((x) => x.id === 'learn'); learn.replaceChildren(el('h2', 'poster-section-title', s.title), el('p', 'lead', s.text[0]), outside(s.link)); }
+  function draw() {
+    if (guide) drawGuide(); if (start) drawStart(); if (learn) drawLearn(); marks();
+    for (const target of document.querySelectorAll('[data-help-ui]')) target.textContent = words().ui[target.dataset.helpUi];
+  }
+  const select = document.querySelector('[data-help-language]');
+  if (select) {
+    // The front page and the server page set the language themselves; here it is this script's.
+    const known = Object.keys(DESKTOP_HELP);
     const wanted = saved('aimeat.lang') || (navigator.language || 'en').slice(0, 2);
-    const use = (lang) => { document.documentElement.lang = select.value = known.includes(lang) ? lang : 'en'; select.setAttribute('aria-label', words().ui.language); draw(); };
+    const use = (lang) => { document.documentElement.lang = select.value = known.includes(lang) ? lang : 'en'; select.setAttribute('aria-label', words().ui.language); draw(); document.dispatchEvent(new CustomEvent('desktop-language-change')); };
     select.addEventListener('change', () => { save('aimeat.lang', select.value); use(select.value); });
     use(wanted);
     if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();

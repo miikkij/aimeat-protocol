@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- AIMEAT Desktop: what works now, and Desktop's own settings. The check starts when the page opens. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AIMEAT</title>
+  <link rel="stylesheet" href="house.css" />
+  <link rel="stylesheet" href="frontdoor.css" />
+  <link rel="stylesheet" href="desktop-tools.css" />
+  <link rel="stylesheet" href="help.css" />
+</head>
+<body data-page="status">
+  <header class="head">
+    <div class="head-row">
+      <a class="wordmark" href="index.html">AIME<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 16 2 12.5 2 8.8 2 6.1 4.1 4 6.8 4c1.7 0 3.3.8 4.2 2.1L12 7.2l1-1.1C13.9 4.8 15.5 4 17.2 4 19.9 4 22 6.1 22 8.8c0 3.7-3 7.2-10 12.2z"/></svg><span class="at">AT</span></a>
+      <span class="spacer"></span>
+      <select class="lang" id="lang" data-help-language aria-label="Language"><option value="en">EN</option><option value="fi">FI</option><option value="es">ES</option></select>
+    </div>
+    <nav id="menu"></nav>
+  </header>
+  <div class="wrap">
+    <main>
+      <h1 class="poster-page-title" data-help-ui="statusTitle"></h1>
+      <p class="lead" data-help-ui="statusLead"></p>
+      <div id="update"></div>
+      <div id="desktopTools" data-check-now></div>
+      <section class="poster-section" id="learn"></section>
+    </main>
+  </div>
+  <script src="updates.js"></script>
+  <script src="desktop-tools-strings.js"></script><script src="desktop-tools.js"></script>
+  <script src="help-strings.js"></script><script src="nav.js"></script><script src="help.js"></script>
+</body>
+</html>
