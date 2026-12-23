@@ -16,6 +16,8 @@
  *   const sendMail = createMailSender(transporter, { config, storage });
  *   const ok = await sendMail({ from, to, subject, html, text, type: 'notification' });
  * @version-history
+ *   2026-12-23 -- The sender takes anything that sends (services/email/live-transport.ts), so a retry goes
+ *     through the mail server the node uses by then (security review portion 50, C3).
  *   2026-12-23 -- A failed attempt hands its recipient to transport-health.ts, which tells one refused
  *     address from a transport that is down (security review portion 45, F-8a7c9dd474).
  *   v1.1.1 -- 2026-12-22 -- The log lines carry the mail's type in place of its subject, and the error
@@ -26,7 +28,7 @@
  *     2026-11-03, decision 4a of 2026-11-05).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, HA stage 1 item 1.5).
  */
-import type { Transporter } from 'nodemailer';
+import type { SendMailOptions } from 'nodemailer';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
@@ -72,7 +74,7 @@ export const contextOf = (id: string) => `outbox:mail:${id}`;
  * without it (a service made for one request) they run in memory.
  */
 export function createMailSender(
-    transporter: Transporter, deps: { config: AimeatConfig; storage?: Storage | null },
+    transporter: { sendMail(message: SendMailOptions): Promise<unknown> }, deps: { config: AimeatConfig; storage?: Storage | null },
 ): (mail: MailPayload) => Promise<boolean> {
     const key = getEncryptionKey(deps.config);
     registerOutboxHandler<MailPayload>('mail', {

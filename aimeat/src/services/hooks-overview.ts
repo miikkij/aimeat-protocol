@@ -35,6 +35,8 @@
  * @usage
  *   const overview = await buildHooksOverview(config, storage);
  * @version-history
+ *   2026-12-23 — setHookActions writes through storeHookRow, and a cleared event is cleared on the node's
+ *     other processes too (security review portion 50, C4).
  *   v1.8.1 — 2026-12-23 — A binding is stored before the running node takes it, and a change that stops after
  *     the actions still writes its line (change-prover, security review portion 45).
  *   v1.8.0 — 2026-12-23 — setHookBinding takes the principal that asked and writes the operator's usage
@@ -76,6 +78,7 @@ import type { ActionRecord } from '../storage/types/commerce.js';
 import { HOOK_NAMES, hookKind, HOOK_TIMEOUT_MS, indexActionRefs, resolveHookRef, qualifiedRef, isBareRef, type HookKind } from './hooks.js';
 import { readHookRuns, recordHookRun, HOOK_RUNS_KEPT, type HookRun } from './hook-log.js';
 import { whenMissingOf, whenMissingRefusal, setHookWhenMissing } from './hooks/when-missing.js';
+import { storeHookRow } from './hooks/stored-row.js';
 import type { HookWhenMissing } from '../config-types.js';
 import { operatorActor, recordOperatorNodeAct } from './operator/access-audit.js';
 import { logger } from '../utils/logger.js';
@@ -281,8 +284,7 @@ export async function setHookActions(
   const typed = (actions as string[]).map((a) => a.trim());
 
   if (typed.length === 0) {
-    await storage.deleteConfigValue(`hooks.${name}`);
-    config.extensionHooks[name] = [];
+    await storeHookRow(config, storage, `hooks.${name}`, null, () => { config.extensionHooks[name] = []; });
     return {
       ok: true, hook: name, actions: [], cleared: true, unknown: [],
       note: 'Nothing is bound to this event any more. It no longer calls out.',
@@ -320,8 +322,7 @@ export async function setHookActions(
   // Every reference names one published action now, and is stored as that action's id#provider.
   const list = typed.map((ref) => qualifiedRef(byRef.get(ref)!));
 
-  await storage.setConfigValue(`hooks.${name}`, JSON.stringify(list));
-  config.extensionHooks[name] = list;
+  await storeHookRow(config, storage, `hooks.${name}`, JSON.stringify(list), () => { config.extensionHooks[name] = list; });
 
   const note = hookKind(name) === 'gate'
     ? `Bound. This event now waits for ${list.length === 1 ? 'this address' : 'these addresses'} before it lets anything through, and refuses when one does not answer within ${HOOK_TIMEOUT_MS / 1000} seconds.`

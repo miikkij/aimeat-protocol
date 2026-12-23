@@ -1,0 +1,26 @@
+/**
+ * @file src/services/hooks/stored-row.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The one write of a hook's stored row (`hooks.<name>`, `hooks.<name>.when_missing`). The
+ *   row is saved first and the running node takes the value only then, so a save that fails changes
+ *   nothing. The node's other processes follow the row on the `config` event the caller sends
+ *   (services/config/reload.ts), where a binding without a row is an event nothing is bound to.
+ * @structure storeHookRow(config, storage, key, raw, take)
+ * @usage await storeHookRow(config, storage, `hooks.${name}`, JSON.stringify(list), () => { config.extensionHooks[name] = list; });
+ * @version-history
+ *   v1.0.0 — 2026-12-23 — Initial: the binding and its choice for a missing action had a write each
+ *     (security review portion 50, C4).
+ */
+import type { AimeatConfig } from '../../config-types.js';
+import type { Storage } from '../../storage/interface.js';
+import { storeConfigValue } from '../config/apply.js';
+
+/** Save `raw` under `key`, or remove the row when it is null, and then let the running node take it. */
+export async function storeHookRow(
+  config: AimeatConfig, storage: Pick<Storage, 'setConfigValue' | 'deleteConfigValue'>, key: string, raw: string | null, take: () => void,
+): Promise<void> {
+  if (raw === null) await storage.deleteConfigValue(key);
+  else await storeConfigValue(storage, config, key, raw);
+  take();
+}

@@ -12,6 +12,7 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2026-12-23 — The email status answers what the mail service itself says (security review portion 50, C3).
  *   2026-12-23 — DELETE /v1/admin/ghii/:ghii refuses the caller's own profile (security review portion
  *     45, F-9e3ba591e4). An MSM or an origin list changed in another person's account writes the operator
  *     trail (F-326d00fd1e); the group mail, the mail and push templates and the genesis peers write the
@@ -262,7 +263,7 @@ export function adminFeaturesRouter(
         const reach = await emailReach(storage);
         res.json(success(config.nodeId, {
             // The service as it runs: a Graph setting that could not be read leaves it off although configured.
-            enabled: config.emailEnabled && services.emailService.enabled,
+            enabled: services.emailService.enabled,
             ...mailTransportStatus(config),
             smtp_host: config.smtpHost,
             smtp_port: config.smtpPort,

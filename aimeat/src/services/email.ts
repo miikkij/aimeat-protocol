@@ -17,6 +17,9 @@
  *   const email = createEmailService(config);
  *   await email.sendVerificationCode(to, code, 'en');
  * @version-history
+ *   2026-12-23 -- The service follows the running mail settings: a mail server saved on the Config page is
+ *     used from the next mail on, and turning mail off or on applies at once (services/email/live-transport.ts;
+ *     security review portion 50, C3).
  *   v1.0.0 -- 2026-04-10 -- Initial email service with SMTP transport
  *   v1.1.0 -- 2026-05-01 -- Add retry logic, match suggestion emails, raw send
  *   v1.2.0 -- 2026-05-21 -- Add stats counter instrumentation (email_sent, email_failed, email_retried)
@@ -56,15 +59,15 @@
  *     name, and a name that ends in a backslash broke the address (security review portion 37).
  */
 
-import type { Transporter } from 'nodemailer';
 import type { AimeatConfig } from '../config.js';
-import { addressOf, createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
-import { noteMailFailure } from './email/transport-health.js';
+import { addressOf, nodeFromAddress } from './email/node-transport.js';
+import { liveTransport } from './email/live-transport.js';
+import { noteMailServer } from './email/server-notice.js';
 import { logger } from '../utils/logger.js';
 import { nodeContext, provideNodeService } from './node/context.js';
 import type { Storage } from '../storage/interface.js';
 import { setNodeEmailFooter } from './email/templates.js';
-import { createMailSender } from './email/outbox.js';
+import { createMailSender, type MailPayload } from './email/outbox.js';
 import {
   emailText,
   verificationEmailHtml,
@@ -109,26 +112,6 @@ export function getActiveEmailService(): EmailService | null { return nodeContex
 // outbox (services/email/outbox.ts) when the service has storage and the node an encryption key, so
 // a restart inside the 13 s resumes them; otherwise in memory as before.
 
-// ── Disabled service (returned when SMTP is not configured) ──
-
-function createDisabledService(): EmailService {
-  const warn = (method: string) => {
-    logger.warn(`Email service disabled: ${method} called but no mail transport is configured`);
-    return Promise.resolve(false);
-  };
-  return {
-    enabled: false,
-    sendVerificationCode: () => warn('sendVerificationCode'),
-    sendMagicLink: () => warn('sendMagicLink'),
-    sendNotification: () => warn('sendNotification'),
-    sendInvite: () => warn('sendInvite'),
-    sendKeyInvite: () => warn('sendKeyInvite'),
-    sendKeyCredentials: () => warn('sendKeyCredentials'),
-    sendRaw: () => warn('sendRaw'),
-    sendWithAttachments: () => warn('sendWithAttachments'),
-  };
-}
-
 // ── Transport options ────────────────────────────────────
 // The SMTP options and the Graph transport are built in services/email/node-transport.ts. Re-exported
 // for the callers that import it here.
@@ -139,35 +122,30 @@ export { smtpTransportOptions } from './email/node-transport.js';
 export function createEmailService(config: AimeatConfig, storage?: Storage | null): EmailService {
   // The operator's own mail foot, read from the live config at each render (operator.email_footer).
   setNodeEmailFooter(() => config.operator?.emailFooter ?? '');
-  // Graph chosen with a setting missing is not "mail is off": it is a mistake the Email page names,
-  // so createNodeTransport() is asked and its refusal recorded below.
-  const graphIncomplete = config.emailTransport === 'graph' && graphSettingsMissing(config).length > 0;
-  if (!config.emailEnabled && !graphIncomplete) {
-    logger.info('Email service disabled (no mail transport configured)');
-    return createDisabledService();
-  }
+  // The operators are told when the server the mail password goes to is another one (services/email/server-notice.ts).
+  const transport = liveTransport(config, () => { if (storage) void noteMailServer(storage, config); });
 
-  let transporter: Transporter;
-  try {
-    transporter = createNodeTransport(config).transporter;
-  } catch (err) {
-    const f = noteMailFailure(err);
-    logger.error(`Email service disabled: ${f.code}: ${f.message}`);
-    return createDisabledService();
-  }
-  logger.info(`Email service sends through ${config.emailTransport === 'graph' ? 'Microsoft Graph' : 'SMTP'}`);
-
-  const from = nodeFromAddress(config);
-
-  // One attempt, its retries and their log lines and counters (services/email/outbox.ts).
-  const sendMail = createMailSender(transporter, { config, storage });
+  // One attempt, its retries and their log lines and counters (services/email/outbox.ts). Made when the
+  // node first has a transport, so a node without one leaves the stored retries of another process alone.
+  let sender: ReturnType<typeof createMailSender> | null = null;
+  const enabled = (): boolean => {
+    if (!transport.current()) return false;
+    sender ??= createMailSender(transport, { config, storage });
+    return true;
+  };
+  const sendMail = async (mail: MailPayload): Promise<boolean> => {
+    if (enabled()) return sender!(mail);
+    logger.warn(`Email service disabled: a mail of the type ${mail.type} was not sent, because no mail transport is configured`);
+    return false;
+  };
+  enabled();
 
   async function send(to: string, subject: string, html: string, text: string, type: string, replyTo?: string | null): Promise<boolean> {
-    return sendMail({ from, to, subject, html, text, type, ...(replyTo ? { replyTo } : {}) });
+    return sendMail({ from: nodeFromAddress(config), to, subject, html, text, type, ...(replyTo ? { replyTo } : {}) });
   }
 
   return {
-    enabled: true,
+    get enabled() { return enabled(); },
 
     async sendVerificationCode(to: string, code: string, locale?: string): Promise<boolean> {
       const { html, text } = verificationEmailHtml(code, locale);
@@ -212,6 +190,7 @@ export function createEmailService(config: AimeatConfig, storage?: Storage | nul
     async sendWithAttachments(to: string, subject: string, html: string, text: string, attachments: EmailAttachment[], opts?: { replyTo?: string; fromName?: string; headers?: Record<string, string> }): Promise<boolean> {
       // The caller's name with the node's own address, as two fields: the mail library quotes the name.
       // The configured From can carry a name of its own ("AIMEAT <noreply@...>"), so only its address is used.
+      const from = nodeFromAddress(config);
       const fromField = opts?.fromName ? { name: opts.fromName, address: addressOf(from) } : from;
       return sendMail({
         from: fromField, to, subject, html, text, type: 'outbound',

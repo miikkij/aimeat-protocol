@@ -27,6 +27,7 @@
  *   if (whenMissingOf(config, hookName) === 'refuse') return refuse();
  *   void tellOperatorsActionMissing(config, storage, hookName, ref, 'pass');
  * @version-history
+ *   2026-12-23 — The row is written by storeHookRow, as the binding is (security review portion 50, C4).
  *   v1.1.0 — 2026-11-19 — Moved from services/hook-when-missing.ts; the row is written through
  *     storeConfigValue (services/config/apply.ts), the one place a setting row is written.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 2.4).
@@ -36,7 +37,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
-import { storeConfigValue } from '../config/apply.js';
+import { storeHookRow } from './stored-row.js';
 
 export const HOOK_WHEN_MISSING_VALUES: readonly HookWhenMissing[] = ['pass', 'refuse'];
 
@@ -91,8 +92,9 @@ export async function setHookWhenMissing(
   const mode = value as HookWhenMissing;
   // Written as a row in both cases: the reload on another process applies a changed row and ignores a
   // removed one (services/config/reload.ts), so a removal would not reach it.
-  await storeConfigValue(storage, config, hookWhenMissingKey(name), mode);
-  config.extensionHookWhenMissing = { ...config.extensionHookWhenMissing, [name]: mode };
+  await storeHookRow(config, storage, hookWhenMissingKey(name), mode, () => {
+    config.extensionHookWhenMissing = { ...config.extensionHookWhenMissing, [name]: mode };
+  });
   return {
     ok: true, hook: name, when_missing: mode,
     note: mode === 'refuse'

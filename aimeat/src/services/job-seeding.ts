@@ -13,6 +13,8 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-23 — The two jobs that send mail are seeded on every node, because the operator may set the mail
+ *     server while the node runs; each does nothing while mail is off (security review portion 50, C3).
  *   2026-12-22 — Seed core:capability-log-prune (nightly, 03:28): the capability call log past its retention.
  *   2026-12-23 — Seed core:compliance-report-mail (daily 05:45): the compliance report by email.
  *   2026-12-23 — Seed core:app-error-retention (daily 04:37; wish-appivirheiden-kuittaus-yll-pit-j-n-listalta).
@@ -159,14 +161,12 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     jobs.push({ id: 'core:mailbox-cleanup', name: 'Mailbox Cleanup', coreHandler: 'mailbox-cleanup', cron: '*/10 * * * *' });
   }
 
-  if (config.emailEnabled) {
-    // Onboarding rescue: hourly pass over day-old accounts with no MCP session (UX-remake v3, P3).
-    jobs.push({ id: 'core:mcp-onboarding-rescue', name: 'MCP Onboarding Rescue', coreHandler: 'mcp-onboarding-rescue', cron: '15 * * * *' });
-    // Once a day is the most this may ever run: the work is a fortnight-scale comparison, and a
-    // more frequent pass buys nothing while multiplying the chance of a mistake reaching an inbox.
-    // A changed cron reaches every node whose job nobody changed (seedStamped below).
-    jobs.push({ id: 'core:inactivity-nudge', name: 'Inactivity Nudge', coreHandler: 'inactivity-nudge', cron: '40 9 * * *' });
-  }
+  // Onboarding rescue: hourly pass over day-old accounts with no MCP session (UX-remake v3, P3).
+  jobs.push({ id: 'core:mcp-onboarding-rescue', name: 'MCP Onboarding Rescue', coreHandler: 'mcp-onboarding-rescue', cron: '15 * * * *' });
+  // Once a day is the most this may ever run: the work is a fortnight-scale comparison, and a
+  // more frequent pass buys nothing while multiplying the chance of a mistake reaching an inbox.
+  // A changed cron reaches every node whose job nobody changed (seedStamped below).
+  jobs.push({ id: 'core:inactivity-nudge', name: 'Inactivity Nudge', coreHandler: 'inactivity-nudge', cron: '40 9 * * *' });
 
   jobs.push({ id: 'core:capability-aggregation', name: 'Capability Aggregation', coreHandler: 'capability-aggregation', cron: '*/5 * * * *' });
 

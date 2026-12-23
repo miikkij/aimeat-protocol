@@ -6,11 +6,15 @@
  *   account must confirm its address. A pure move out of config.ts (max-file-lines), unchanged: the
  *   spread stands where the nine lines stood.
  * @structure EmailTransportKind · isValidTenantId · isValidClientId · EMAIL_TRANSPORTS · graphSettingsComplete() ·
- *   smtpDefaults()
+ *   smtpDefaults() · mailServerReady() · mailIsOn() · followMailServer()
  * @usage
  *   import { smtpDefaults } from './smtp.js';
  *   const config = { ...smtpDefaults(), ... };
  * @version-history
+ *   v1.5.0 — 2026-12-23 — mailIsOn(): whether the node sends mail is decided here, from the switch
+ *     (AIMEAT_EMAIL_ENABLED, email.enabled) and the mail server, whichever source gave them. The switch
+ *     had no effect from the environment, and a server saved on the Config page left mail off
+ *     (security review portion 50, C3).
  *   v1.4.0 — 2026-12-09 — The transport choice (AIMEAT_EMAIL_TRANSPORT smtp | graph, default smtp) and
  *     the Microsoft Graph settings: AIMEAT_EMAIL_ENTRA_TENANT_ID, _CLIENT_ID, _CLIENT_SECRET,
  *     _CERTIFICATE_PATH, _AUTHORITY, AIMEAT_EMAIL_GRAPH_MAILBOX and AIMEAT_EMAIL_GRAPH_URL. With graph,
@@ -85,15 +89,48 @@ export function graphSettingsComplete(g: Pick<SmtpConfig, 'entraTenantId' | 'ent
   return !!(g.entraTenantId && g.entraClientId && g.graphMailbox && (g.entraClientSecret || g.entraCertificatePath));
 }
 
+type MailServerSettings = Pick<SmtpConfig, 'emailTransport' | 'smtpHost' | 'entraTenantId' | 'entraClientId' | 'graphMailbox' | 'entraClientSecret' | 'entraCertificatePath'>;
+
+/** True when the chosen transport has its settings: a server named for smtp, the Graph settings for graph. */
+export function mailServerReady(c: MailServerSettings): boolean {
+  return c.emailTransport === 'graph' ? graphSettingsComplete(c) : !!c.smtpHost;
+}
+
+/** Whether this node sends mail: the switch is on and the transport has its settings. Every reader asks this. */
+export function mailIsOn(c: MailServerSettings & Pick<SmtpConfig, 'emailEnabled'>): boolean {
+  return c.emailEnabled && mailServerReady(c);
+}
+
 /**
- * The outgoing mail settings, from the environment. `emailEnabled` is true when the chosen transport
- * has its settings: a server named for smtp, the Graph settings for graph.
+ * An `email.enabled` nobody set follows the mail server on the running config, so a server that arrives
+ * later (the database, Consul, the Config page) turns mail on as one in the environment does. A value
+ * written to it from any of them is the operator's choice, and stands from then on.
+ */
+export function followMailServer(config: SmtpConfig): void {
+  let chosen = switchFromEnv();
+  Object.defineProperty(config, 'emailEnabled', {
+    enumerable: true, configurable: true,
+    get: () => chosen ?? mailServerReady(config),
+    set: (v: boolean | null) => { chosen = v; },
+  });
+}
+
+/** AIMEAT_EMAIL_ENABLED, or null when it is unset. The start wrote the clear spellings as true or false (config/start-check.ts). */
+function switchFromEnv(): boolean | null {
+  const v = process.env.AIMEAT_EMAIL_ENABLED?.trim();
+  return v ? v === 'true' : null;
+}
+
+/**
+ * The outgoing mail settings, from the environment. `emailEnabled` is the switch, and what
+ * mailServerReady says of these settings when the switch is unset.
  */
 export function smtpDefaults() {
   const graph = graphDefaults();
+  const smtpHost = process.env.AIMEAT_SMTP_HOST || null;
   return {
     ...graph,
-    smtpHost: process.env.AIMEAT_SMTP_HOST || null,
+    smtpHost,
     smtpPort: parseInt(process.env.AIMEAT_SMTP_PORT ?? '587', 10),
     smtpUser: process.env.AIMEAT_SMTP_USER ?? null,
     smtpPass: process.env.AIMEAT_SMTP_PASS ?? null,
@@ -110,6 +147,6 @@ export function smtpDefaults() {
     smtpConnectTimeoutMs: timeoutMs(process.env.AIMEAT_SMTP_CONNECT_TIMEOUT_MS, 10_000),
     smtpSocketTimeoutMs: timeoutMs(process.env.AIMEAT_SMTP_SOCKET_TIMEOUT_MS, 60_000),
     emailConfirmationRequired: process.env.AIMEAT_EMAIL_CONFIRMATION_REQUIRED === 'true',
-    emailEnabled: graph.emailTransport === 'graph' ? graphSettingsComplete(graph) : !!(process.env.AIMEAT_SMTP_HOST),
+    emailEnabled: switchFromEnv() ?? mailServerReady({ ...graph, smtpHost }),
   };
 }

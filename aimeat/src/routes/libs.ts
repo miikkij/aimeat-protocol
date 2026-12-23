@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * 2026-12-23 - The sign-in link by email is offered when mailIsOn() says the node sends mail (config/smtp.ts; security review portion 50, C3).
  * v2.27.0 - 2026-12-21 - The aimeat-auth prelude says whether the node refuses sign-in from an app's own address (appSignInRefused, auth.app_origin_sign_in_refuse), which the library follows (auth/app-sign-in.js).
  * v2.26.0 - 2026-12-20 - aimeat-picture.js joins SDK_LIB_NAMES: a picture picked or taken, made smaller with its location data dropped, and stored (AIMEAT.picture).
  * v2.25.0 - 2026-12-20 - aimeat-datafile.js joins SDK_LIB_NAMES: a person's data out as JSON or CSV, and a file back in, checked before it is saved (AIMEAT.datafile).
@@ -199,6 +200,7 @@
  */
 import { Router, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
+import { mailIsOn } from '../config/smtp.js';
 import type { Storage } from '../storage/interface.js';
 import { sdkLibSource, configPrelude, headerPrelude, readSdkBundle } from './libs/sdk-serve.js';
 import { listEnabledProviderMeta } from '../services/oidc-providers.js';
@@ -332,7 +334,7 @@ export function libsRouter(config: AimeatConfig, _storage: Storage): Router {
       emailRequired: config.emailConfirmationRequired === true,
       // Whether this node sends mail. The modal offers "Email me a sign-in link" only then: on a
       // node without SMTP the request would answer 200 and nothing would ever arrive.
-      emailLogin: config.emailEnabled === true,
+      emailLogin: mailIsOn(config),
       // A node bought from the store (site.purchase_plan): its buyer has no password and was promised
       // none, so the sign-in dialog opens on the emailed link (v28 #7).
       linkFirst: !!(config.siteLinks.purchasePlan ?? '').trim(),
