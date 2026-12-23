@@ -18,7 +18,9 @@
  * @version-history
  *   v0.12.0 — 2026-12-23 — With a query the skill manifests of the caller's scope are read beside the
  *     full-text hits and matched by purpose, before the same read filters: a skill's description
- *     competed with every note that shares a word with it. textOf gives the whole shown value.
+ *     competed with every note that shares a word with it. textOf gives the whole shown value. The
+ *     node's log of what was published is left out: an event named the app beside the app itself. A
+ *     skill is one entry: its files and version snapshots were entries named "md" and "0".
  *   2026-12-22 — A notice that quotes a direct message is an entry only for a caller who may read the
  *     owner's messages (security review portion 32, F-70a23f8c4b).
  *   2026-12-16 — The public scope leaves out the workspace links of another account's app behind an
@@ -87,8 +89,9 @@ import { withheldFrom } from '../../notifications/withheld.js';
 import { appIdFromToolsKey } from '../../../models/app-tool-schemas.js';
 import type { DiscoveryPlace } from '../types.js';
 import { withoutFlagHiddenMemory } from '../../moderation-flags.js';
+import { isPublicActivityRecord } from '../../public-activity.js';
 import { withoutHiddenToolManifests } from '../../app/tools-manifest-reach.js';
-import { MANIFEST_KEY_RE, WS_MANIFEST_KEY_RE } from '../../skill/refs.js';
+import { MANIFEST_KEY_RE, WS_MANIFEST_KEY_RE, manifestKeyOfPart } from '../../skill/refs.js';
 import { manifestsAcrossOwners } from '../../skill/records.js';
 import { pickByPurpose } from '../purpose-match.js';
 
@@ -130,8 +133,9 @@ interface MemHit {
 }
 
 const WS_ANY = /^organism\.([^.]+)\.w\.([^.]+)\.([^.]+)/;
-/** A workspace record that is a copy of another (a version, the history) or the workspace's own meta. */
+/** A record that is a copy of another (a version, the history), a part of a skill, or a workspace's own meta. */
 function isCopyOrMeta(key: string): boolean {
+  if (manifestKeyOfPart(key) !== null) return true;
   const m = WS_ANY.exec(key);
   if (!m) return false;
   return m[3] === 'meta' || key.includes('.version.') || key.includes('.history.');
@@ -186,13 +190,26 @@ function skillText(rec: MemoryRecord): { name: string; lead: string } {
 }
 
 /**
- * The full-text hits, then the best skill manifests among `skills` that are not among them. The
- * caller's read filters run on the joined list, so a manifest gets no reach a hit does not have.
+ * The full-text hits, then the best skill manifests among `skills` that are not among them. A hit on
+ * a skill's file or version snapshot becomes a hit on its manifest, so a skill is listed once and by
+ * its name. The caller's read filters run on the joined list, so a manifest gets no reach a hit does
+ * not have.
  */
 function withSkills(raw: Array<{ record: MemoryRecord; score: number }>, skills: MemoryRecord[], q: string, limit: number): Array<{ record: MemoryRecord; score: number }> {
-  const have = new Set(raw.map(r => `${r.record.ownerGaii}|${r.record.key}`));
-  const more = pickByPurpose(skills, q, skillText, limit).filter(p => !have.has(`${p.item.ownerGaii}|${p.item.key}`));
-  return [...raw, ...more.map(p => ({ record: p.item, score: 0 }))];
+  const idOf = (ownerGaii: string, key: string) => `${ownerGaii}|${key}`;
+  const manifests = new Map(skills.map(s => [idOf(s.ownerGaii, s.key), s]));
+  const out = new Map<string, { record: MemoryRecord; score: number }>();
+  const add = (record: MemoryRecord, score: number) => {
+    const id = idOf(record.ownerGaii, record.key);
+    if (!out.has(id)) out.set(id, { record, score });
+  };
+  for (const { record, score } of raw) {
+    const manifest = manifestKeyOfPart(record.key);
+    const shown = manifest === null ? record : manifests.get(idOf(record.ownerGaii, manifest));
+    if (shown) add(shown, score);
+  }
+  for (const p of pickByPurpose(skills, q, skillText, limit)) add(p.item, 0);
+  return [...out.values()];
 }
 
 /** Plain searchable text of a value (string leaves joined) — for a fallback description. */
@@ -333,9 +350,7 @@ async function enumerateShared(storage: Storage, config: AimeatConfig, ctx: Disc
       const m = WS_KEY.exec(rec.key);
       if (!m) continue;
       const ws = m[2];
-      const space = m[3];
-      if (space === 'meta') continue;          // skip manifests / workspace meta / comments
-      if (rec.key.includes('.history.') || rec.key.includes('.version.')) continue; // one row per document
+      if (isCopyOrMeta(rec.key)) continue;     // one row per document and per skill; no workspace meta
 
       const gk = `${orgId}|${ws}`;
       let allowed = gateCache.get(gk);
@@ -401,7 +416,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       // stops counting (moderation-flags.ts withoutFlagHiddenMemory, W2-9). Every scope reads it.
       hits = await withoutFlagHiddenMemory({ storage, config }, hits);
 
-      let candidates = hits.filter(h => !isOwnedElsewhere(h.key, h.tags) && !isCopyOrMeta(h.key));
+      let candidates = hits.filter(h => !isOwnedElsewhere(h.key, h.tags) && !isCopyOrMeta(h.key) && !isPublicActivityRecord(h, config.nodeId));
       // The owner's identity set holds more than this caller may read. The owner in person, an app
       // grant and an agent holding memory:read-as-owner see every record; any other same-owner
       // caller sees its own plus the owner-, members- and public-visibility ones

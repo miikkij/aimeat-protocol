@@ -11,6 +11,7 @@
  *   readNodeSkillBody, key helpers and regexes, bindingOwner / assertSkillBinding
  * @usage import { parseSkillRef, manifestKey } from './refs.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- manifestKeyOfPart: the skill a file or a version snapshot belongs to.
  *   v1.1.0 -- 2026-10-09 -- bindingOwner and assertSkillBinding: a user-scope skill may bind only to
  *     an app of its own publisher, refused at publish with BAD_FIELD (the shape check moved here too).
  *   v1.0.0 -- 2026-09-03 -- Extracted from services/skills.ts (pure move).
@@ -135,3 +136,10 @@ export const wsFileKey = (org: string, ws: string, name: string, path: string): 
 
 export const MANIFEST_KEY_RE = /^skills\.([a-z0-9-]+)\.manifest$/;
 export const WS_MANIFEST_KEY_RE = /^organism\.([^.]+)\.w\.([^.]+)\.skills\.([a-z0-9-]+)\.manifest$/;
+
+const PART_KEY_RE = /^((?:organism\.[^.]+\.w\.[^.]+\.)?skills\.[a-z0-9-]+)\.(?:files|versions)\./;
+/** The manifest key of the skill whose file or version snapshot this key holds; null for any other key. */
+export function manifestKeyOfPart(key: string): string | null {
+  const m = PART_KEY_RE.exec(key);
+  return m ? `${m[1]}.manifest` : null;
+}

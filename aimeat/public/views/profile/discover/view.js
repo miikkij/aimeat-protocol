@@ -15,6 +15,8 @@
  * @structure renderDiscoverView · renderCover · secKinds · secRecent · secPlaces · secBookkeeping · renderResults · renderKind · renderPlace
  * @usage import { renderDiscoverView } from './discover/view.js';
  * @version-history
+ *   v1.17.0 -- 2026-12-23 -- The kinds of a result stand in the order of their best hit. They had a
+ *     fixed order that put memory first, so the app a sentence found came after the notes.
  *   v1.16.0 -- 2026-11-27 -- One count per scope (frame.js countOf) in the head's tag, the scope
  *     rail and the picker: the rail said "Own 162" (every entry) and the tag "132 items" (without the
  *     bookkeeping). The node's built-in tools are left out of the own and shared kinds and counts.
@@ -61,7 +63,7 @@ import { Card, CardGrid } from '/components/Card.js';
 import { Tabs } from '/components/Tabs.js';
 import { Note } from '/components/Note.js';
 import { Action, Actions } from '/components/Action.js';
-import { c, num, kindName, kindSub, HUMAN_TYPES, desk, entryRows, crumb, renderPage, rel, bookOf, builtInOf, countOf } from './frame.js';
+import { c, num, kindName, kindSub, desk, entryRows, crumb, renderPage, rel, bookOf, builtInOf, countOf } from './frame.js';
 import { Hint } from '/components/Hint.js';
 import { PageStart } from '/components/PageStart.js';
 
@@ -221,7 +223,8 @@ function renderResults(ctx) {
   const book = entries.length - human.length;
   const groups = new Map();
   for (const e of human) { if (!groups.has(e.type)) groups.set(e.type, []); groups.get(e.type).push(e); }
-  const order = [...groups.keys()].sort((a, b) => HUMAN_TYPES.indexOf(a) - HUMAN_TYPES.indexOf(b));
+  // The answer comes best first, so the kind that holds the best hit is the first group.
+  const order = [...groups.keys()];
   const marks = [
     { label: r ? c('hitsN', { n: num(human.length) }) : '…', tone: 'sun' },
     ...order.map(k => ({ label: `${kindName(k)} ${groups.get(k).length}` })),

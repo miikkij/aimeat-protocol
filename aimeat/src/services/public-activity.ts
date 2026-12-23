@@ -25,6 +25,7 @@
  *   void recordPublicActivity(storage, config, { category, actor, summary, detail, link })
  *     .catch(err => logger.error('recordPublicActivity failed', { error: String(err) }));
  * @version-history
+ *   2026-12-23 — isPublicActivityRecord: the directory leaves the events out of its answers.
  *   2026-12-22 — PUBLIC_ACTIVITY_CACHE_TAG: the feed keeps one answer per category, and an erasure drops it at
  *     once (security review portion 32, F-6ac320e51a).
  *   v1.0.0 — 2026-06-16 — Initial: public landing activity feed (events + SSE).
@@ -54,6 +55,11 @@ const MAX_AGE_MS = 30 * 24 * 3600 * 1000;   // 30 days
 const TTL_HOURS = 30 * 24;                  // honest metadata (system@ isn't TTL-swept)
 
 const systemGhiiFor = (nodeId: string): string => `system@${nodeId}`;
+
+/** Is this record one event of the feed? An account's own record under the same prefix is not. */
+export function isPublicActivityRecord(rec: { key: string; ownerGaii: string }, nodeId: string): boolean {
+  return rec.key.startsWith(KEY_PREFIX) && rec.ownerGaii === systemGhiiFor(nodeId);
+}
 
 /** Reduce a GAII/GHII to its display name segment — never leak a full private path. */
 function nameSegment(identity: string): string {

@@ -24,6 +24,7 @@ import { purposeQuery, rankByPurpose } from '../../src/services/discovery/purpos
 import { searchNodeCapabilities } from '../../src/services/node/capabilities.js';
 import { createCapability, updateCapability, deleteCapability } from '../../src/services/capabilities/record.js';
 import { skillsBySituation } from '../../src/services/skills-by-situation.js';
+import { recordPublicActivity } from '../../src/services/public-activity.js';
 
 const NODE = 'aimeat-local-001-dev';
 const ALICE = `alice@${NODE}`;
@@ -137,6 +138,28 @@ describe('a sentence finds the thing that does the job', () => {
   it('the name itself still comes first', async () => {
     expect(isApp((await find(ctx({ q: 'Venture Lab', types: ['app'] })))[0]!)).toBe(true);
     expect((await find(ctx({ q: 'aimeat_memory_write' })))[0]?.id).toBe('aimeat_memory_write');
+  });
+
+  it('the node\'s log of what was published is no hit beside the thing itself', async () => {
+    await recordPublicActivity(storage, config, { category: 'apps', actor: ALICE, summary: 'App Venture Lab published (v1)', detail: 'Researches a company', link: '/v1/apps/alice/venture-lab.html' });
+    await remember(ALICE, 'activity/my-own-list', { title: 'Company research diary' }, 'public');
+    for (const q of ['Venture Lab', undefined]) {
+      const ids = (await find(ctx({ q, scope: 'public', types: ['memory'], limit: 100 }))).map(e => e.id);
+      expect(ids.filter(id => id.startsWith('activity/apps/')), String(q)).toEqual([]);
+    }
+    expect((await find(ctx({ q: 'company research diary', scope: 'public', types: ['memory'] }))).map(e => e.id)).toContain('activity/my-own-list');
+  });
+
+  it('a skill is one hit, whichever of its records holds the words', async () => {
+    await remember(ALICE, 'skills.trip-costs.manifest', skill('trip-costs', 'Travel claims from receipts'), 'public', ['skill']);
+    await remember(ALICE, 'skills.trip-costs.files.SKILL.md', 'Ask for the per diem in Tampere before the totals.', 'public', ['skill']);
+    await remember(ALICE, 'skills.trip-costs.versions.1.0.0', { files: { 'SKILL.md': 'Ask for the per diem in Tampere before the totals.' } }, 'public', ['skill']);
+    for (const scope of ['own', 'public'] as const) {
+      for (const q of ['travel claims', 'per diem Tampere', undefined]) {
+        const ids = (await find(ctx({ q, scope, limit: 100 }))).map(e => e.id).filter(id => id.startsWith('skills.trip-costs.'));
+        expect(ids, `${scope}: ${q}`).toEqual(['skills.trip-costs.manifest']);
+      }
+    }
   });
 
   it('a query about nothing here finds no app', async () => {
