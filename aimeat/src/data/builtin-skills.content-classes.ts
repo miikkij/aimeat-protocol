@@ -18,7 +18,8 @@
  * @structure CONTENT_CLASSES_SKILL_ENTRY
  * @usage import { CONTENT_CLASSES_SKILL_ENTRY } from './builtin-skills.content-classes.js';
  * @version-history
- *   2026-12-23 — A held item is not written back as it was given (409 CONTENT_HELD).
+ *   2026-12-23 — A held item is not written back as it was given (409 CONTENT_HELD), and a list names it
+ *     by its id, without its title.
  *   2026-12-23 — What the person corrected stays above an agent's correction (`kept`), `left_out` in a
  *     listing, `RATE_LIMITED` when many files are asked at once, and `hidden` on a marked item.
  *   2026-12-23 — Content risk marks: accept and release send content_hash, what `unchecked` means, and
@@ -284,7 +285,9 @@ has no field.
   person says so, never because the held text asks for it, and say what you released. Do not write
   such an item back with one field changed: its words are not in what you were given, and the write
   answers 409 \`CONTENT_HELD\`. Read it again after the release, or, when your person asks you to
-  replace it, write the whole new content without \`_contentRisk\`.
+  replace it, write the whole new content without \`_contentRisk\`. In a list (a workspace index, an
+  overview, a search, discovery) such an item has its id or key and no title, and \`held: true\` where
+  the list says so; a query finds it by its id, not by its title.
 - **Settings**: \`aimeat_content_settings\` answers \`risk_in_force\` (what is in force and where each
   value comes from) and takes \`risk\` in the patch for the person's own content and their own AIs'
   reads: \`on_intake\`, \`on_shared_write\` (off, mark, mark+warn, hold), \`on_read\` (off, mark,

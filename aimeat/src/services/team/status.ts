@@ -16,6 +16,8 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   2026-12-23 — A team context held from an AI reader for its content risk marks is given by its key,
+ *     `held`, with no summary and no core (security review portion 41).
  *   v1.7.0 — 2026-12-23 — `work`: what the members handed to each other, as counts without names.
  *   v1.6.2 — 2026-12-23 — An open invitation is shown as a lead's only while it still makes one (leads.ts
  *     leadInvitationHolds; security review portion 37).
@@ -29,7 +31,7 @@
  *   v1.1.0 — 2026-11-14 — The team's last day, its dependencies, and for a lead each temporary member's day.
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T5, T13).
  */
-import type { Storage, OrganismRecord } from '../../storage/interface.js';
+import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isOrganismOwner, organismOwners } from '../organism/ownership.js';
 import { leadInvitationHolds } from './leads.js';
@@ -38,6 +40,8 @@ import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { teamWorkDigest, type TeamWorkDigest } from '../matters/work.js';
+import { riskReaderOfContent } from '../content/risk-read.js';
+import { heldRecords } from '../content/risk-titles.js';
 import { teamWeekRecords } from './weekly-report.js';
 import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 
@@ -62,7 +66,8 @@ export interface TeamStatus {
     ai_connected: number;
     workspaces: TeamRecord['workspaces'];
     skill: string | null;
-    context: { key: string; summary: string; core: string; updated_at: string | null } | null;
+    /** `held`: kept back from this AI reader for its content risk marks; the summary and the core are then empty. */
+    context: { key: string; summary: string; core: string; updated_at: string | null; held?: true } | null;
     invitations?: { who: string; lead: boolean; sent_at: string }[];
     /** The team's last day (a project team), when it has one. */
     ends_on: string | null;
@@ -112,8 +117,17 @@ export async function listTeamsOf(storage: Storage, owner: string, limit = MAX_T
     return out;
 }
 
+/** The record each listed context is from: one hold question for all the teams of the answer (withoutHeldContexts). */
+type ContextRecords = Map<TeamStatus, MemoryRecord>;
+
+/** The answer as this reader gets it: a context held from an AI for its content risk marks has no words. */
+async function withoutHeldContexts(storage: Storage, config: AimeatConfig, reader: ContentReader, teams: TeamStatus[], records: ContextRecords): Promise<TeamStatus[]> {
+    const held = await heldRecords({ storage, config }, riskReaderOfContent(reader), [...records.values()]);
+    return teams.map(t => (t.context && held.has(records.get(t)!) ? { ...t, context: { ...t.context, summary: '', core: '', held: true as const } } : t));
+}
+
 /** The team context the reader may see: it passes the caller's classification reader, as any content does. */
-async function contextOf(storage: Storage, reader: ContentReader, orgId: string, team: TeamRecord): Promise<TeamStatus['context']> {
+async function contextOf(storage: Storage, reader: ContentReader, orgId: string, team: TeamRecord): Promise<{ context: NonNullable<TeamStatus['context']>; rec: MemoryRecord } | null> {
     const key = teamContextKey(orgId, team.workspaces.shared);
     const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
     // The context is a document of the shared workspace, and a workspace read shows the freshest copy
@@ -123,10 +137,11 @@ async function contextOf(storage: Storage, reader: ContentReader, orgId: string,
     const rec = shown.reduce<(typeof shown)[number] | undefined>((best, r) => (!best || String(r.updatedAt) > String(best.updatedAt) ? r : best), undefined);
     if (!rec || !rec.value || typeof rec.value !== 'object') return null;
     const v = rec.value as { summary?: unknown; core?: unknown };
-    return { key, summary: typeof v.summary === 'string' ? v.summary : '', core: typeof v.core === 'string' ? v.core : '', updated_at: rec.updatedAt ?? null };
+    return { rec, context: { key, summary: typeof v.summary === 'string' ? v.summary : '', core: typeof v.core === 'string' ? v.core : '', updated_at: rec.updatedAt ?? null } };
 }
 
-async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentReader, organism: OrganismRecord, team: TeamRecord, caller: string, locale: string | null): Promise<TeamStatus> {
+async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentReader, organism: OrganismRecord, team: TeamRecord, caller: string, locale: string | null, records: ContextRecords): Promise<TeamStatus> {
+    const context = await contextOf(storage, reader, organism.id, team);
     const memberships = (await storage.listMembers(organism.id)).filter(m => m.status === 'active');
     const accounts = memberships.map(m => m.ghii);
     const agentsBy = accounts.length ? await storage.getAgentsByOwners(accounts) : {};
@@ -148,7 +163,7 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
         ai_connected: members.filter(m => m.ai.connected).length,
         workspaces: team.workspaces,
         skill: team.skill?.ref ?? null,
-        context: await contextOf(storage, reader, organism.id, team),
+        context: context?.context ?? null,
         ends_on: team.endsOn ?? null,
         depends_on: team.dependsOn ?? [],
         week: { decided: counts.decided.length, open: counts.open, waiting: counts.waiting },
@@ -173,6 +188,7 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
             .map(m => ({ who: m.ghii, lead: pendingLead.has(`name:${m.id}`) && leadInvitationHolds(organism, { sender: m.invitedBy, role: m.role }), sent_at: m.joinedAt }));
         status.invitations = [...byEmail, ...byName];
     }
+    if (context) records.set(status, context.rec);
     return status;
 }
 
@@ -181,18 +197,19 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
  * caller is an active member of, which the doors report as NOT_FOUND.
  */
 export async function teamStatusFor(storage: Storage, config: AimeatConfig, reader: ContentReader, owner: string, locale: string | null, orgId?: string | null): Promise<TeamStatus[] | null> {
+    const records: ContextRecords = new Map();
     if (orgId) {
         const membership = await storage.getMembership(orgId, owner);
         const organism = membership?.status === 'active' ? await storage.getOrganism(orgId) : null;
         const team = organism && !organism.archived ? await readTeamRecord(storage, orgId) : null;
         if (!organism || !team) return null;
-        const status = await statusOf(storage, config, reader, organism, team, owner, locale);
+        const status = await statusOf(storage, config, reader, organism, team, owner, locale, records);
         // The members are account names; a shared matter names its people by their full identity.
         const people = status.members.map(m => localAccountOf(m.account)).filter(a => a !== null).map(a => `${a}@${config.nodeId}`);
-        return [{ ...status, work: await teamWorkDigest(storage, people) }];
+        return withoutHeldContexts(storage, config, reader, [{ ...status, work: await teamWorkDigest(storage, people) }], records);
     }
     const teams = await listTeamsOf(storage, owner);
     const out: TeamStatus[] = [];
-    for (const { organism, team } of teams) out.push(await statusOf(storage, config, reader, organism, team, owner, locale));
-    return out;
+    for (const { organism, team } of teams) out.push(await statusOf(storage, config, reader, organism, team, owner, locale, records));
+    return withoutHeldContexts(storage, config, reader, out, records);
 }

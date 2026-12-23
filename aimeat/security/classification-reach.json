@@ -3267,9 +3267,9 @@
     },
     "src/services/memory/write.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 4
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update, shadow-copy existence and version-conflict reads."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update, shadow-copy existence and version-conflict reads. 2026-12-23 (security review portion 42): the fourth asks whether a live record is there before a write goes over an expired row; its value is not read."
     },
     "src/services/message/attachment-grant.ts": {
       "reads": {
@@ -4207,11 +4207,11 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: File existence and ownership check before delete. 2026-10-26: the second read is the same check under the account's own extension file key; none hands content to a caller. 2026-10-30: the delete check reads metadata, not the bytes. 2026-11-04: both reads sit in heldFile(), which the delete and the visibility change share; the change uses it to know which key it names and whether the file has a group."
     },
-    "src/services/structure/overview.ts": {
+    "src/services/structure/workspace-list.ts": {
       "reads": {
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
+      "why": "The node's own read, moved from structure/overview.ts unchanged on 2026-12-23: the workspace registry of an organism (organism.{id}.meta.workspaces), read for each workspace's id, name and archived mark. No record content is read; whether a caller may read a workspace is decided by the callers."
     },
     "src/services/surface-layout/service.ts": {
       "reads": {
@@ -4629,9 +4629,10 @@
     },
     "src/services/workspace/public-collectors.ts": {
       "reads": {
-        "listAllMemoryByKeyShape": 1
+        "listAllMemoryByKeyShape": 1,
+        "listAllMemory": 1
       },
-      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors."
+      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors. 2026-12-23: the second read (listAllMemory) loads the same rows by their exact keys when the caller names them, and they pass the same reader."
     },
     "src/services/workspace/records-delete-op.ts": {
       "reads": {

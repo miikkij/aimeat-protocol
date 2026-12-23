@@ -24,6 +24,7 @@
  * @structure setWorkplace · clearWorkplace · shareFinishedWork
  * @usage await setWorkplace({ config, storage }, caller, 'morning-news', { organismId, workspaceId });
  * @version-history
+ *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts; no behaviour change.
  *   2026-12-16 — shareFinishedWork shares nothing into a place whose agents' work a lead stopped
  *     (placeStopOf); the result stays private (security review portion 19, F-fa772c5099).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
@@ -36,7 +37,7 @@ import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
 import { buildGAII, ownerGhiiOf, localAccountName, isValidAgentName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { listWorkspaces } from '../structure/overview.js';
+import { listWorkspaces } from '../structure/workspace-list.js';
 import { placeStopOf } from './stop-rules.js';
 import {
   readWorkplace, workplaceKey, WORKPLACE_SPEC, WORKPLACE_TAG, type WorkplaceRecord,

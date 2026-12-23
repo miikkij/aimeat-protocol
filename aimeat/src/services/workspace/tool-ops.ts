@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-23 — The index names an entry held from an AI reader by its id, with `held` and no title, and
+ *     `q` does not find it by its title (content/risk-titles.ts; security review portion 41).
  *   2026-12-23 — writeWorkspaceDraftsOp refuses a held item written back without its words (409
  *     CONTENT_HELD, the whole batch), and never stores the read's `_contentRisk` (content/risk-echo.ts;
  *     security review portion 41).
@@ -223,6 +225,7 @@ import { logger } from '../../utils/logger.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
 import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
 import { heldEchoRefusal, withoutRiskMark } from '../content/risk-echo.js';
+import { heldRecords } from '../content/risk-titles.js';
 import { isPageStale } from './opened.js';
 import { directiveFields } from '../organism/directives.js';
 import { pageIndex, pageLimitOf, decodeCursor, type BoundedRead } from './read-page.js';
@@ -488,12 +491,24 @@ export async function readWorkspaceOp(
     }
     const counts: Record<string, number> = {};
     const opened = ((await metaReader.pick(ws, 'meta.opened', items))?.value ?? {}) as Record<string, string>;
+    // A title is words of the item. An entry held from an AI reader has its id and its hold instead, one
+    // question for the whole index, and the title filter below then finds it by its id only.
+    const currentOf = (slot: Slot): MemoryRecord => slot.latest ?? slot.draft!;
+    const all = [...spaces.values()].flatMap(s => [...s.inst.values()].map(currentOf));
+    const held = [...await heldRecords(deps, riskReaderOf(caller), all)];
+    const holds = held.length ? (await riskForRead(deps, riskReaderOf(caller), held.map(recordRiskItem))).items : [];
+    const holdOf = new Map(held.map((r, i) => [r, holds[i]]));
+    const titleOf = (cur: MemoryRecord, id: string) => {
+        if (!holdOf.has(cur)) return { title: entryTitle(cur.value, id) };
+        const risk = holdOf.get(cur);
+        return { title: null, held: true as const, ...(risk ? { content_risk: { kinds: risk.kinds, held: risk.held, ...(risk.ref ? { ref: risk.ref } : {}) } } : {}) };
+    };
     const listed = [...spaces].map(([name, s]) => {
         const isDocSpace = s.ot.mode === 'document' || (!s.ot.mode && s.ot.kind === 'document');
         const entries = [...s.inst.entries()]
             .map(([id, slot]) => {
-                const cur = slot.latest ?? slot.draft!;
-                return { id, title: entryTitle(cur.value, id), updated: cur.updatedAt, version: slot.latest?.version ?? 0, bytes: byteLen(cur.value), published: !!slot.latest, has_draft: !!slot.draft, ...warningFieldSnake(cur), ...(isDocSpace ? pageLifeOf(cur, opened[`${name}/${id}`]) : {}) };
+                const cur = currentOf(slot);
+                return { id, ...titleOf(cur, id), updated: cur.updatedAt, version: slot.latest?.version ?? 0, bytes: byteLen(cur.value), published: !!slot.latest, has_draft: !!slot.draft, ...warningFieldSnake(cur), ...(isDocSpace ? pageLifeOf(cur, opened[`${name}/${id}`]) : {}) };
             })
             .sort((a, b) => (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : a.id < b.id ? -1 : 1));
         counts[name] = entries.length;
@@ -527,6 +542,7 @@ export async function readWorkspaceOp(
         ...(Object.keys(rowSpaces).length ? { row_spaces: rowSpaces } : {}),
     };
     const hint = 'Titles only. Open the ones you need with aimeat_workspace_read(ids:["<id>", ...]) to get their full values.'
+        + (held.length ? ' An entry with `held` is kept back from an AI for its content risk marks, its title too: its owner or the workspace admin releases it with aimeat_content_risk { action: "release" }.' : '')
         + (Object.keys(schemas).length ? ' `schemas` is what is locked on each records space now — edit that map and send it back through aimeat_workspace_update, which REPLACES it.' : '')
         + (Object.keys(rowSpaces).length ? ' Row spaces show a count and a span here; read their rows with aimeat_workspace_rows_read.' : '');
 

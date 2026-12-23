@@ -25,6 +25,8 @@
  * @usage
  *   const { index, page } = pageIndex(spaces, { limit, cursor, q, only, budgetChars });
  * @version-history
+ *   2026-12-23 — An entry held from the reader has no title, so `q` finds it by its id only and never
+ *     tells that a hidden title matches (security review portion 41).
  *   2026-11-24 — Initial.
  */
 import { ANSWER_PAGE_DEFAULT, ANSWER_PAGE_MAX } from '../../models/answer-budget.js';
@@ -39,8 +41,8 @@ export interface BoundedRead {
     q?: string;
 }
 
-/** One index entry, as far as paging reads it. */
-export interface PageEntry { id: string; title: string; updated: string }
+/** One index entry, as far as paging reads it. `title` is null when the item is held from the reader. */
+export interface PageEntry { id: string; title: string | null; updated: string }
 
 interface CursorAt { updated: string; id: string }
 
@@ -118,7 +120,7 @@ export function pageIndex<E extends PageEntry>(
     for (const s of spaces) {
         if (opts.only && s.name !== opts.only) continue;
         let rest = needle
-            ? s.entries.filter(e => e.title.toLowerCase().includes(needle) || e.id.toLowerCase().includes(needle))
+            ? s.entries.filter(e => e.title?.toLowerCase().includes(needle) || e.id.toLowerCase().includes(needle))
             : s.entries;
         if (page.matched) page.matched[s.name] = rest.length;
         if (opts.cursor && opts.only) rest = rest.filter(e => isAfter(e, opts.cursor!));

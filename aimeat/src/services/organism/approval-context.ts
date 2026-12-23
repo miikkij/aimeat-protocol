@@ -21,6 +21,8 @@
  *   const approvals = await describeApprovals({ storage, config }, { ...caller, sub }, organism, listed);
  *   const n = cleanApprovalNote(req.body?.note); if (!n.ok) → 400 INVALID_INPUT n.message
  * @version-history
+ *   2026-12-23 — An item held from an AI reader for its content risk marks is named by its id, with the
+ *     number of changed lines and no title, heading or field name (security review portion 41).
  *   v1.2.0 — 2026-12-12 — An agent's structure change is described from what it stored when it was filed
  *     (`arguments.change`, services/organism/manifest-change.ts): the spaces, objectives and AI rules it
  *     adds, removes or changes. The stored copy is given as `context.change` to a reader who may read
@@ -41,6 +43,9 @@ import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from './names
 import { AGENT_POLICY_ACTION_PREFIX } from './agent-policy.js';
 import { TEAM_GATE_ACTIONS } from '../team/action-gate.js';
 import { isManifestChange, type ManifestChange } from './manifest-change.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
+import { riskReaderOf } from '../content/risk-read.js';
+import { heldRecords } from '../content/risk-titles.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -90,6 +95,8 @@ export interface ApprovalItemContext {
     sections_removed?: string[];
     /** Record fields whose value is new, changed or gone. */
     fields_changed?: string[];
+    /** Held from this AI reader for its content risk marks: the title is the id, and nothing of the words is named. */
+    held?: true;
 }
 
 export interface ApprovalContext {
@@ -313,6 +320,8 @@ export async function describeApprovals(
         return readable.get(ws)!;
     };
     const places = new Map<string, Promise<{ name: string; spaces: SpaceOf[] } | null>>();
+    /** Every described item with the records its words are from: one hold question for the listing, below. */
+    const shown: Array<{ item: ApprovalItemContext; from: MemoryRecord[] }> = [];
     let described = 0;
     const out: Array<PendingApprovalRecord & { context?: ApprovalContext }> = [];
     for (const raw of approvals) {
@@ -379,9 +388,22 @@ export async function describeApprovals(
         for (const id of ids.slice(0, ITEMS_SHOWN)) {
             const base = `${root}${space.namespace}.${id}`;
             const [draft, latest] = await Promise.all([findWorkspaceRecord(deps.storage, `${base}.draft`), findWorkspaceRecord(deps.storage, `${base}.latest`)]);
-            items.push(itemOf(id, space.mode, act, draft, latest));
+            const item = itemOf(id, space.mode, act, draft, latest);
+            items.push(item);
+            shown.push({ item, from: [draft, latest].filter((r): r is MemoryRecord => !!r) });
         }
         out.push({ ...a, context: { act, workspace, space, items, more: Math.max(0, total - items.length) } });
+    }
+    // A title, a heading and a field name are words of the draft or of the published version.
+    const reader = riskReaderOf({ principal: caller.principal, ownerGhii: ownerGhiiOf(caller.principal), roles: caller.roles, extension: caller.extension });
+    const held = await heldRecords(deps, reader, shown.flatMap(s => s.from));
+    for (const { item, from } of shown) {
+        if (!from.some(r => held.has(r))) continue;
+        item.title = item.id;
+        item.held = true;
+        delete item.sections_changed;
+        delete item.sections_removed;
+        delete item.fields_changed;
     }
     return out;
 }

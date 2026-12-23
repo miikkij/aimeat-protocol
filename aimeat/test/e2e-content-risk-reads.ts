@@ -8,6 +8,9 @@
  *   words. e2e-content-risk.ts holds the marks, the comments and the layers.
  *     Reads: C's agent gets the document held through the workspace read, the organism search (REST, MCP
  *       and the CLI handler) and with C's own on_read off; C in person and A read it whole.
+ *     Titles: the workspace index (REST, MCP and the CLI handler), the overview and discovery name the
+ *       held document by its id for C's agent, and a title filter does not find it; no frame address of
+ *       a held HTML page. C, A and B in person get the title and the page.
  *     Export: C's agent's export has neither the published copy nor its version copy, and names both;
  *       after the release it has both.
  *     Rows: B's row is held from C's agent, and B in person and A read it.
@@ -20,11 +23,14 @@
  *       such words, read over REST, MCP and the CLI handler with its marks; a list with values.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk-reads
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The title of a held document in the lists, and the frame address of a held page
+ *     (security review portion 41).
  *   v1.1.0 — 2026-12-23 — The round trip of a held document, and the readme (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { hostRequest } from './helpers/host-request.js';
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 import { unzipBuffer } from '../src/services/workspace/import.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
@@ -146,6 +152,66 @@ await test('Search: the hit of a held document names it by its id, with no title
     const own = await call(path, { token: C.token });
     const mine = (own.body.data?.results as Body[] | undefined)?.find(x => x.id === 'report');
     assert(mine?.title === 'Zebra budget' && mine.snippet.length > 0 && mine.content_risk === undefined, `C in person: ${JSON.stringify(mine)}`);
+});
+
+/** The entry of `report` in the workspace index, and how many entries of the space `q` matched. */
+const indexOf = async (token: string, q?: string): Promise<{ entry?: Body; matched?: number; text: string }> => {
+    const r = await call(`/v1/organisms/${orgId}/workspace/index?ws=${WS}&limit=50${q ? `&q=${q}` : ''}`, { token });
+    assert(r.status === 200, `index: ${show(r)}`);
+    return { entry: (r.body.data.index.notes as Body[] | undefined)?.find(x => x.id === 'report'), matched: r.body.data.page?.matched?.notes, text: r.text };
+};
+
+await test('Titles: the workspace index gives C\'s agent the held document by its id, held and with no title, on REST, MCP and the CLI handler, and a title filter does not find it; people in person get the title', async () => {
+    const args = { organism_id: orgId, ws: WS };
+    const mcp = await callTool(await openSession(BASE, agentC.token), 'aimeat_workspace_read', args);
+    assert(!mcp.isError, `MCP index: ${mcp.text.slice(0, 300)}`);
+    const cli = await onCli(agentC.token, 'aimeat_workspace_read', args);
+    const rest = await indexOf(agentC.token);
+    const inIndex = (data: Body) => (data?.index?.notes as Body[] | undefined)?.find(x => x.id === 'report');
+    for (const [where, entry, text] of [['REST', rest.entry, rest.text], ['MCP', inIndex(mcp.data), mcp.text], ['CLI', inIndex(cli.data ?? cli), JSON.stringify(cli)]] as const) {
+        assert(entry?.title === null && entry.held === true && !!entry.content_risk?.held && entry.published === true, `${where} entry: ${JSON.stringify(entry ?? text).slice(0, 400)}`);
+        assert(!text.includes('Zebra'), `${where} gave the title of the held document`);
+    }
+    const byTitle = await indexOf(agentC.token, 'zebra');
+    assert(byTitle.entry === undefined && byTitle.matched === 0, `the title filter: ${byTitle.text.slice(0, 400)}`);
+    const byId = await indexOf(agentC.token, 'report');
+    assert(byId.entry?.held === true && byId.matched === 1, `the id filter: ${byId.text.slice(0, 400)}`);
+    for (const p of [C, A, B]) {
+        const own = await indexOf(p.token, 'zebra');
+        assert(own.entry?.title === 'Zebra budget' && own.entry.held === undefined && own.matched === 1, `${p.name} in person: ${JSON.stringify(own.entry)}`);
+    }
+});
+
+await test('Titles: the workspace overview and discovery name the held document by its id for C\'s agent, and give C in person its title', async () => {
+    const overview = (token: string) => call(`/v1/organisms/${orgId}/workspace/overview?ws=${WS}`, { token });
+    const seen = await overview(agentC.token);
+    assert(seen.status === 200 && seen.text.includes('report') && !seen.text.includes('Zebra'), `the agent's overview: ${show(seen)}`);
+    assert((await overview(C.token)).text.includes('Zebra budget'), 'C in person lost the title from the overview');
+    const found = async (token: string) => {
+        const r = await call('/v1/discover?scope=shared&per_page=100', { token });
+        assert(r.status === 200, `discover: ${show(r)}`);
+        return { text: r.text, entry: (r.body.data.entries as Body[]).find(e => String(e.id).endsWith('notes.report.latest')) };
+    };
+    const ai = await found(agentC.token);
+    assert(ai.entry?.title === 'report' && ai.entry.description === '' && ai.entry.held === true && !ai.text.includes('Zebra'), `the agent's discovery: ${JSON.stringify(ai.entry)}`);
+    const own = await found(C.token);
+    assert(own.entry?.title === 'Zebra budget' && own.entry.held === undefined, `C in person: ${JSON.stringify(own.entry)}`);
+});
+
+await test('Titles: no frame address of a held HTML page for C\'s agent (CONTENT_HELD); C in person gets one', async () => {
+    const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, { token: B.token, body: { ws: WS, space: 'notes', id: 'page', value: { title: 'Zebra page', html: `<!doctype html><html><body><p>${WORDS}</p></body></html>` } } });
+    assert(d.status === 200, `page draft: ${show(d)}`);
+    const p = await call(`/v1/organisms/${orgId}/publish`, { token: B.token, body: { ws: WS, namespace: 'shared.notes', id: 'page' } });
+    assert(p.status === 200, `page publish: ${show(p)}`);
+    assert(await heldItem('page.latest'), 'the page is not on A\'s list of held items');
+    const frame = (token: string) => call(`/v1/organisms/${orgId}/workspace/documents/notes/page/frame?ws=${WS}`, { token, body: { version: 'latest' } });
+    expectRefusal(await frame(agentC.token), 409, 'CONTENT_HELD');
+    const own = await frame(C.token);
+    assert(own.status === 200 && typeof own.body.data.frame_url === 'string', `C in person: ${show(own)}`);
+    // The page host serves the page into a frame only, on its own host name (run-e2e-server.ts).
+    const at = new URL(own.body.data.frame_url as string);
+    const shown = await hostRequest(BASE, `${at.pathname}index.html`, at.host, { headers: { 'sec-fetch-dest': 'iframe' } });
+    assert(shown.status === 200 && shown.body.includes(PHRASE), `the page at the address C got: ${shown.status}`);
 });
 
 await test('C\'s own on_read off turns off C\'s marks, never A\'s hold', async () => {
@@ -286,6 +352,8 @@ await test('Decision: a release of words that changed is refused with CONTENT_CH
     assert(ok.status === 200 && ok.body.data.released === true, `release: ${show(ok)}`);
     const after = await docOf(agentC.token);
     assert(after.doc?.markdown === EDITED && after.doc._contentRisk?.marked === true && !after.doc._contentRisk.held, `after the release: ${JSON.stringify(after.doc)}`);
+    const listed = await indexOf(agentC.token, 'zebra');
+    assert(listed.entry?.title === 'Zebra budget' && listed.entry.held === undefined, `the index after the release: ${JSON.stringify(listed.entry)}`);
     // The version copy of the released words goes with them.
     const byC = await exported(agentC.token);
     assert(byC.all.includes('zebra budget is 5822') && !byC.leftOut.some(k => k.includes(wsKey('report.latest')) || k.includes(wsKey('report.version.2'))),

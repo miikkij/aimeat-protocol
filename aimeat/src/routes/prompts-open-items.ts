@@ -23,6 +23,7 @@
  * @structure registerOpenItemsPrompt(router, config, storage)
  * @usage registerOpenItemsPrompt(router, config, storage);
  * @version-history
+ *   2026-12-23 - listWorkspaces comes from structure/workspace-list.ts; no behaviour change.
  *   2026-10-21 — The display name asks isAnonymousPrincipal (secaudit 2026-10, anonymous-claim-not-signed).
  *   v1.0.0 — 2026-08-09 — Extracted from routes/prompts.ts on the 800-line limit.
  *   v1.1.0 — 2026-08-09 — ai-instructions: a route to buildInstructionBlocks(), which had been
@@ -37,7 +38,7 @@ import { optionalAuth } from '../auth/middleware.js';
 import { buildOpenItemsPrompt, OPEN_ITEMS_SKILL } from '../services/open-items-prompt.js';
 import { buildWelcomeMatPrompt } from '../services/welcome/mat-prompt.js';
 import { buildInstructionBlocks } from '../services/hello-mcp.js';
-import { listWorkspaces } from '../services/structure/overview.js';
+import { listWorkspaces } from '../services/structure/workspace-list.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { error } from '../middleware/envelope.js';
 import type { Storage } from '../storage/interface.js';

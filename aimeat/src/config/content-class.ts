@@ -24,6 +24,8 @@
  *   import { contentClassDefaults } from './content-class.js';
  *   const config = { ...contentClassDefaults(), ... };
  * @version-history
+ *   v1.5.2 — 2026-12-23 — riskKindsOr also reads the value the operator saved, and a list of commas only
+ *     is empty: every kind (security review portion 41).
  *   v1.5.1 — 2026-12-15 — CONTENT_RISK_KIND_NAMES names the seventh kind, `secret`.
  *   v1.5.0 — 2026-11-21 — contentRiskAccept (content_risk.accept): whether a marked item may be accepted
  *     (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
@@ -117,11 +119,15 @@ function behaviourOr(v: unknown, fallback: ContentRiskBehaviour, read = false): 
   return typeof v === 'string' && ok.includes(v.trim()) ? (v.trim() as ContentRiskBehaviour) : fallback;
 }
 
-/** A comma list of kinds as configured, unknown names dropped; empty or absent: every kind. */
+/**
+ * A comma list of kinds as configured, unknown names dropped; empty (no name at all) or absent: every
+ * kind. The one reading of the setting: of the environment here, and of the value the operator saved in
+ * nodeRiskLayer (services/content/risk-settings.ts).
+ */
 export function riskKindsOr(v: unknown): string {
-  if (typeof v !== 'string') return CONTENT_RISK_KIND_NAMES.join(',');
-  const names = v.split(',').map((s) => s.trim()).filter((s) => (CONTENT_RISK_KIND_NAMES as readonly string[]).includes(s));
-  return v.trim() === '' ? CONTENT_RISK_KIND_NAMES.join(',') : [...new Set(names)].join(',');
+  const given = typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  if (!given.length) return CONTENT_RISK_KIND_NAMES.join(',');
+  return [...new Set(given.filter((s) => (CONTENT_RISK_KIND_NAMES as readonly string[]).includes(s)))].join(',');
 }
 
 /** A whole number 0 or above from the environment, else `fallback`. */

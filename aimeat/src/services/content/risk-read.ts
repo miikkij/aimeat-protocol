@@ -39,6 +39,8 @@
  *   agentMessageRiskItems · boardRiskItems · heldFromReader · heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
+ *   2026-12-23 — heldFromReaderMany reads the words only of an item that can be held: the lists of titles
+ *     ask it for all their items (risk-titles.ts; security review portion 41).
  *   2026-12-23 — Hands the hold question to the write paths (risk-echo.ts setHeldFromWriter), which refuse
  *     a held item written back without its words (security review portion 41).
  *   v1.2.0 — 2026-12-23 — Security review portion 41: the hold is asked with on_read off too, and an item
@@ -139,9 +141,11 @@ export function riskRefOf(subject: RiskSubject, readerOwner: string): string | u
 }
 
 /** What every read decision needs about the items of one answer: where each lives, its rules, its entry, its writer. */
-interface Prepared { places: ItemPlace[]; rules: ResolvedRisk[]; stored: Array<RiskMarks | null>; from: Array<string | null | undefined> }
+interface Homes { places: ItemPlace[]; rules: ResolvedRisk[]; stored: Array<RiskMarks | null> }
+interface Prepared extends Homes { from: Array<string | null | undefined> }
 
-async function prepare(deps: Deps, reader: RiskReader, items: readonly ReadItem[]): Promise<Prepared> {
+/** Where each item lives, its rules and its entry. Reads no words. */
+async function homesOf(deps: Deps, reader: RiskReader, items: readonly ReadItem[]): Promise<Homes> {
   const places = items.map((it) => placeOfItem(it.subject));
   const resolved = new Map<string, ResolvedRisk>();
   for (const { home } of places) {
@@ -149,14 +153,19 @@ async function prepare(deps: Deps, reader: RiskReader, items: readonly ReadItem[
     if (!resolved.has(k)) resolved.set(k, await resolveForHome(deps, home, reader.ownerGhii));
   }
   const stored = await getRiskMarksMany(deps, places.map((p) => p.subject));
-  // The writer of an item that names no `from`: its provenance record's principal, one query for the answer.
+  return { places, rules: places.map((p) => resolved.get(homeKey(p.home))!), stored };
+}
+
+/** The writer of each item: its `from`, or its provenance record's principal, one query for all of them. */
+async function writersOf(deps: Deps, items: readonly ReadItem[]): Promise<Prepared['from']> {
   const provIds = items.filter((it) => !it.from && it.provenanceId).map((it) => it.provenanceId!);
   const writerByProv = new Map<string, string>();
   if (provIds.length) for (const row of await deps.storage.getAiProvenanceMany([...new Set(provIds)])) writerByProv.set(row.id, row.principal);
-  return {
-    places, rules: places.map((p) => resolved.get(homeKey(p.home))!), stored,
-    from: items.map((it) => it.from ?? (it.provenanceId ? writerByProv.get(it.provenanceId) : undefined)),
-  };
+  return items.map((it) => it.from ?? (it.provenanceId ? writerByProv.get(it.provenanceId) : undefined));
+}
+
+async function prepare(deps: Deps, reader: RiskReader, items: readonly ReadItem[]): Promise<Prepared> {
+  return { ...await homesOf(deps, reader, items), from: await writersOf(deps, items) };
 }
 
 /** Keep what a read found on an item that has no entry for these words, off the request path. */
@@ -343,19 +352,24 @@ export async function heldFromReader(deps: Deps, reader: RiskReader, subject: Ri
  * heldFromReader for many items of one answer at once, in their order, with their words in hand: one
  * read of the stored marks and one approver question per home. For a read that hands out content with
  * no field beside it (a workspace or organism export), whose caller leaves the held items out and names
- * them.
+ * them, and for a list of titles (risk-titles.ts). An item with no entry, in a place whose rules hold
+ * nothing, is held from nobody (risk-held.ts decide), so its words are not read: a list can have
+ * thousands of items.
  */
 export async function heldFromReaderMany(deps: Deps, reader: RiskReader, items: readonly ReadItem[]): Promise<boolean[]> {
   if (deps.config.contentRiskMode === 'off' || reader.inPerson || !items.length) return items.map(() => false);
-  const { places, rules, stored, from } = await prepare(deps, reader, items);
+  const { places, rules, stored } = await homesOf(deps, reader, items);
+  const out = items.map(() => false);
+  const asked = items.map((_, i) => i).filter((i) => stored[i] || (!places[i]!.version && (rules[i]!.on_intake === 'hold' || rules[i]!.on_shared_write === 'hold')));
+  const from = await writersOf(deps, asked.map((i) => items[i]!));
   const holds = new HoldRead(deps, reader);
-  const out: boolean[] = [];
-  for (let i = 0; i < items.length; i++) {
+  for (const [n, i] of asked.entries()) {
     const it = items[i]!;
-    const hash = it.hash ?? hashText(it.text);
-    const hold = await holds.decide({ place: places[i]!, stored: stored[i] ?? null, text: it.text, hash, resolved: rules[i]!, from: from[i] });
+    const { text } = it;
+    const hash = it.hash ?? hashText(text);
+    const hold = await holds.decide({ place: places[i]!, stored: stored[i] ?? null, text, hash, resolved: rules[i]!, from: from[n] });
     if (hold.arrived) keepFound(deps, places[i]!, it, hash, rules[i]!, hold);
-    out.push(hold.since !== null);
+    out[i] = hold.since !== null;
   }
   return out;
 }

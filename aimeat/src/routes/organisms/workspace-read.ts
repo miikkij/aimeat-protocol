@@ -127,7 +127,8 @@ import { canAccessWorkspaceComments, addComment, listComments, commentPrefix, ty
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
 import { withoutRiskMark } from '../../services/content/risk-echo.js';
 import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/comments.js';
-import { buildOrganismOverview, buildWorkspaceOverview, listWorkspaces, collectWorkspaceSummary } from '../../services/structure/overview.js';
+import { buildOrganismOverview, buildWorkspaceOverview, collectWorkspaceSummary } from '../../services/structure/overview.js';
+import { listWorkspaces } from '../../services/structure/workspace-list.js';
 import { buildInstructionBlocks } from '../../services/hello-mcp.js';
 import { collectOrganismGraph, collectWorkspaceGraph } from '../../services/structure/graph.js';
 import { updateOrganismStructure, structureKey, readStructureRecord } from '../../services/structure/snapshot.js';

@@ -19,6 +19,8 @@
  * @structure ShareTarget · shareTeamDecision
  * @usage const out = await shareTeamDecision(deps, caller, { organismId, decisionId, to, withdraw, dryRun });
  * @version-history
+ *   2026-12-23 — A decision held from the AI that asks is not shared: 409 CONTENT_HELD, and nothing is
+ *     written (security review portion 41).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T19).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
@@ -31,6 +33,7 @@ import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { emitChange } from '../event-bus.js';
 import { readTeamRecord, teamDisplayName } from './record.js';
 import type { TeamDoorFailure } from './prompt.js';
+import { heldRecords } from '../content/risk-titles.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -49,12 +52,12 @@ export interface ShareTarget {
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const SAFE_ID = /^[A-Za-z0-9_-]{1,120}$/;
 
-/** The value of one decision, `.latest` over `.draft`, or null. */
-function decisionValue(rows: MemoryRecord[], prefix: string, id: string): Record<string, unknown> | null {
+/** The record of one decision, `.latest` over `.draft`, or null. */
+function decisionRecord(rows: MemoryRecord[], prefix: string, id: string): MemoryRecord | null {
     const latest = rows.find(r => r.key === `${prefix}${id}.latest`);
     const draft = rows.find(r => r.key === `${prefix}${id}.draft`);
-    const v = (latest ?? draft)?.value;
-    return v && typeof v === 'object' ? v as Record<string, unknown> : null;
+    const rec = latest ?? draft;
+    return rec?.value && typeof rec.value === 'object' ? rec : null;
 }
 
 /** The share in the fields every team's Decisions schema has: id, title, decision, why, date, by. */
@@ -92,8 +95,13 @@ export async function shareTeamDecision(deps: Deps, caller: CallerContext, args:
     if (!got.ok) return { ok: false, status: got.status ?? 403, code: got.code ?? 'ACCESS_DENIED', message: got.message ?? 'The team\'s Decisions cannot be read' };
     // The Decisions workspace's `decision` space keeps its records under the namespace shared.decisions (data/team-kit.ts).
     const prefix = `organism.${args.organismId}.w.${source.workspaces.decisions}.shared.decisions.`;
-    const decision = decisionValue(got.items, prefix, args.decisionId);
-    if (!decision) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No decision with that id in the team\'s Decisions that you can read' };
+    const record = decisionRecord(got.items, prefix, args.decisionId);
+    if (!record) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No decision with that id in the team\'s Decisions that you can read' };
+    // A share gives the decision's title back and copies its words into another team.
+    if ((await heldRecords(deps, caller, [record])).has(record)) {
+        return { ok: false, status: 409, code: 'CONTENT_HELD', message: 'This decision is held for its content risk marks, so an AI does not share it. A lead of the team releases it (aimeat_content_risk { action: "release" }), or your person shares it.' };
+    }
+    const decision = record.value as Record<string, unknown>;
     if (decision.from && !args.withdraw) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'This decision is itself a copy shared from another team; share the original from that team' };
     }

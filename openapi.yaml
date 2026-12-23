@@ -1388,7 +1388,7 @@ components:
           description: Your ids (`[A-Za-z0-9_.-]{1,64}`) to questions. Ask everything in one call. Required unless `rule` is given.
         subject: { type: string, description: "What the decision is about (a memory key, a record id)." }
         gates: { type: string, description: What the answer decides. }
-        thresholds: { type: object, description: "The thresholds the caller will apply, recorded with the decision." }
+        thresholds: { type: object, description: "The thresholds the caller will apply, recorded with the decision. At most 16 kB." }
         names: { type: array, items: { type: string }, description: Extra person names to scrub. }
         public_content: { type: boolean, description: Skip scrubbing for public content; honoured per the owner's policy. }
         cache: { type: boolean, default: true, description: Reuse an identical earlier decision. }
@@ -24767,7 +24767,10 @@ paths:
             Nothing was written. CONTENT_HELD: the value is an organism item as a read gave it without its
             words (it has `_contentRisk` with `held`, or only its `id`), and writing it back would replace
             the words the node holds. The writer's own whole new content without `_contentRisk` is written
-            as before; `_contentRisk` is a field of the read and is never stored.
+            as before; `_contentRisk` is a field of the read and is never stored. VERSION_CONFLICT: the
+            record is not at `expected_version`. Without `expected_version` only a write that waits for the
+            owner's answer (a level of `public`, or a value the owner is asked about) can answer it: such a
+            write keeps what the record had, and the record changed at each of four attempts.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -28337,7 +28340,9 @@ paths:
           description: >
             `INVALID_REQUEST` (limits; `details.violations` lists each), `PROVIDER_CANNOT_CARRY`
             (the chosen provider's own limits; `details.provider` and `details.violations`),
-            `UNKNOWN_PROVIDER`, `NO_API_KEY` (the message says what to set and where),
+            `UNKNOWN_PROVIDER`, `NO_API_KEY` (the message says what to set and where; with
+            `details.reason: KEY_HELD` a key is saved, and it is not sent because the provider's
+            address changed after it was saved: `details.given_for` and `details.sends_to`),
             `RULE_FIXES_QUESTIONS` (also for a `provider` beside a rule that names another) or
             `STATE_OUTSIDE_RULE`.
           content:
@@ -28543,6 +28548,11 @@ paths:
         kept only as a hash unless the owner's policy says to keep the scrubbed copy.
 
 
+        The owner in person, an app grant and an agent holding `memory:read-as-owner` see every
+        decision of the owner. Any other caller sees the decisions it asked for itself. One decision
+        whose id is known is read with `GET /v1/ai/decisions/{id}` by any of them.
+
+
         Requires an owner session or a token with `ai:use`.
       tags: [Memory]
       security:
@@ -28558,9 +28568,13 @@ paths:
       responses:
         '200':
           description: >
-            `data` is `{ decisions, total }`. Each decision row has `rule`, `ruleVersion`,
-            `outcome`, `keyScope`, `provider` and `providerKind` beside its `record`. Rows written
-            before providers existed read as `typesafe`, `hosted`.
+            `data` is `{ decisions, total }`, and `omitted` (how many decisions of the filter were
+            left out) with `note` (the permission that shows them) when the caller sees only its
+            own. Each decision row has `rule`, `ruleVersion`, `outcome`, `keyScope`, `provider` and
+            `providerKind` beside its `record`. Rows written before providers existed read as
+            `typesafe`, `hosted`. `record.optionNames` gives, for a choice whose option names were
+            scrubbed, the placeholder that was sent for each name. `record.review` is the verdict in
+            force, with the other verdicts in `history`.
           content:
             application/json:
               schema:
@@ -28579,7 +28593,8 @@ paths:
         `{ key, decisions, outcomes: { act, ask, stop }, gateStops, overridden, confirmed, costUsd,
         lastAt }`. Grouped by rule, decisions that named no rule are left out, and so is the owner's
         try of a rule on its sample. Grouped by provider, rows from before providers count as
-        `typesafe`.
+        `typesafe`. A caller that sees only its own decisions (as on `GET /v1/ai/decisions`) gets the
+        numbers of those, with `omitted` and `note`.
 
 
         Requires an owner session or a token with `ai:use`.
@@ -28984,7 +28999,9 @@ paths:
         `ai:use`. The principal that asked for the decision cannot review it (403 OWN_DECISION)
         unless it is the owner in person; the owner, or another of their agents, reviews it. The
         review's `by` names the principal that recorded it: the owner's GHII, an agent's GAII, or
-        an app's GEAI.
+        an app's GEAI. A verdict the owner recorded in person stays the one in force: a later verdict
+        of an agent or an app goes to `record.review.history`, and a later one of the owner replaces
+        it. `history` keeps the last ten verdicts that are not in force.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -29000,7 +29017,7 @@ paths:
               properties:
                 outcome: { type: string, enum: [confirmed, overridden] }
                 note: { type: string, maxLength: 2000 }
-                override: { description: 'What the person decided instead, stored as sent: any JSON value (a class name, an object).' }
+                override: { description: 'What the person decided instead, stored as sent: any JSON value (a class name, an object) of at most 4 kB.' }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -29035,6 +29052,15 @@ paths:
         does, NOT_FOUND with a note that names the permission.
 
 
+        The record of the run holds the state of every one of `items`, so it has a largest size
+        (`decide.max_run_kb`, 0 for none) and counts in the owner's storage: a larger run is refused
+        with 413 RUN_TOO_LARGE, and one that does not fit in the storage with 413 QUOTA_EXCEEDED.
+        `keys` and `prefix` store only the names. The nightly cleanup takes the states of the decided
+        items, and `names`, out of a run that ended more than a day ago; its results and their
+        `decision_id`s stay, and so does the state of an item that is still open. A run nothing was
+        written to for `decide.retention_days` is deleted, as its decisions are.
+
+
         Requires an owner session or a token with `ai:use`.
       tags: [Memory]
       security:
@@ -29059,13 +29085,15 @@ paths:
                           state: {}
                     keys: { type: array, items: { type: string }, maxItems: 1000 }
                     prefix: { type: string }
-                    fields: { type: array, items: { type: string }, description: Keep only these top-level fields of each state. }
+                    fields: { type: array, items: { type: string }, description: 'Keep only these top-level fields of each state; of a state that is a list, the fields of each of its rows. A state with no fields to choose from (a text, a number) answers its item with FIELDS_NOT_APPLICABLE and is not sent.' }
       responses:
         '202':
           $ref: '#/components/responses/AimeatSuccess'
         '400':
           $ref: '#/components/responses/AimeatError'
         '403':
+          $ref: '#/components/responses/AimeatError'
+        '413':
           $ref: '#/components/responses/AimeatError'
         '429':
           $ref: '#/components/responses/RateLimited'
@@ -29091,7 +29119,9 @@ paths:
       operationId: getDecideRun
       summary: One run with its per-item results
       description: >
-        A run this process is no longer working on reads as `interrupted` and can be resumed.
+        A run this process is no longer working on reads as `interrupted` and can be resumed. A run
+        whose starter lost its connection or its `ai:use` stops, and `stop_reason` says why and who
+        can resume it. `principal_removed` is true when the agent that started it was removed.
         `classification_warnings` (ClassificationWarnings) names the warning-classified records the
         run sent to the decision model; the list and the start, stop and resume answers include it too.
       tags: [Memory]
@@ -35624,7 +35654,9 @@ paths:
         `memory:read-as-owner` see private records of the other identities, every other caller sees
         its own records plus the owner-, members- and public-visibility ones, and an answer with
         records left out includes `omitted` and a `note` naming the permission. scope=public needs no
-        scope.
+        scope. A record held from an AI caller for its content risk marks is a hit only when the query
+        is in its key: it then has `held` true, the last part of its key as `title` and an empty
+        `snippet`.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -35689,7 +35721,9 @@ paths:
         each, and answers what they found under `other_servers`: `entries` (each naming its `node`),
         `servers` (each node asked and its total) and `unreached` (the nodes that did not answer or
         refused, with the code and, for a missing consent, `allow_url`). A call a home node forwarded
-        here asks no further.
+        here asks no further. A memory record held from an AI caller for its content risk marks has
+        `held` true, the last part of its key as `title` and an empty `description`, and a `q` finds it
+        only when the query is in its key.
       tags: [Catalogue]
       security:
         - BearerAuth: []
@@ -65755,6 +65789,10 @@ paths:
         tool answer (the setting mcp.tool_answer_chars, default 250 000 characters) and lists the
         ids it did not open in `not_opened`. The
         first record asked for is always opened. Without these parameters the read is whole.
+        An entry held from an AI caller for its content risk marks has `title` null, `held` true and
+        `content_risk` ({ kinds, held: { since, release_with }, ref? }), with its id, version and size,
+        and `q` finds it by its id only. A person in the browser, the item's own writer and a caller
+        who decides about it get the title.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -65881,7 +65919,9 @@ paths:
         `cursor`, or `q` to find one by its title). The ids let the next targeted read
         (`GET /v1/organisms/{id}/workspace?ws=` or the memory API) go straight to the record. Same
         workspace-level read gate as `GET /v1/organisms/{id}/workspace`: the manifest is the single
-        gate — without read access the body says so and lists nothing.
+        gate — without read access the body says so and lists nothing. An entry held from an AI
+        caller for its content risk marks is listed by its id, with the words that it is held in
+        place of its title.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -66042,7 +66082,8 @@ paths:
         workspace. It surfaces findings only; it NEVER blocks a write (the anomaly-watch / flag-don't-gate
         pattern). Optional `?ws=<id>` limits the scan to one workspace; otherwise every registered
         workspace the caller can read. Same membership + manifest read gate as
-        `GET /v1/organisms/{id}/workspace`.
+        `GET /v1/organisms/{id}/workspace`. A record held from an AI caller for its content risk marks
+        is left out: its title and its references are its words.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -67306,6 +67347,8 @@ paths:
         membership. Agents use the MCP workspace_read surface instead. `?space=` limits to one records
         space. Returns 404 (no disclosure) for a missing organism/workspace AND for an unauthorized
         caller. An entry with a provenance record includes it as `ai_provenance` (AiProvenanceItemBlock).
+        For an AI caller an entry with content risk marks has them as `content_risk`, and one that is
+        held from it has `value` null.
       tags: [Organisms]
       security: [{ bearerAuth: [] }]
       parameters:
@@ -67313,7 +67356,7 @@ paths:
         - { name: ws, in: query, required: true, schema: { type: string }, description: Workspace id }
         - { name: space, in: query, required: false, schema: { type: string }, description: Limit to one records-space (objectType name) }
       responses:
-        '200': { description: "The workspace's published records as an array of { type, id, value }" }
+        '200': { description: "The workspace's published records as an array of { type, id, value, content_risk? }" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Missing organism:read scope (app/agent sessions) }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -67629,7 +67672,8 @@ paths:
         at the end of that section, before the next heading at the same level or higher. A heading
         that matches nothing, or matches twice, is refused with both line numbers named — guessing
         which one the caller meant is how an edit goes to the wrong half of a long document.
-        Headings inside fenced code blocks are not headings.
+        Headings inside fenced code blocks are not headings. For a document held from an AI caller for
+        its content risk marks the refusal keeps its code and names no heading (`details.held` true).
 
         The edit targets the `.draft`, seeding it from the published `.latest` when a published
         document has no draft yet. The live `.latest` stays live until somebody publishes.
@@ -67702,6 +67746,7 @@ paths:
         '400': { description: No `ws` }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: 'The caller cannot read the workspace, there is no such document space, or NOT_AN_HTML_PAGE: no HTML page in that copy' }
+        '409': { description: 'CONTENT_HELD: the page is held from this AI caller for its content risk marks, so no address is made. A person in the browser gets one' }
 
   /v1/organisms/{id}/workspace/documents/{space}/{docId}/opened:
     post:
@@ -67744,7 +67789,8 @@ paths:
         A section runs to the next heading at the same level or higher, so replacing `## Tests` takes
         its `### Unit` subsection with it. `section` is matched on heading TEXT, exactly; two matches
         is a refusal naming both with their line numbers. Headings inside fenced code blocks are not
-        headings.
+        headings. For a document held from an AI caller for its content risk marks the refusal keeps
+        its code and names no heading (`details.held` true).
 
         Same compare-and-swap and the same draft/publish behaviour as the append above.
       tags: [Organisms]
@@ -68470,6 +68516,8 @@ paths:
         `id`, `title`, `state` new, changed or no_draft, `published_version`, and for a publish
         `lines_added` and `lines_removed`, `sections_changed` and `sections_removed` for a document
         that is already published, `fields_changed` for a record) and `more`, the items beyond those.
+        An item held from an AI caller for its content risk marks has `held` true, its id as `title`,
+        and no section or field names.
         A pending delete in a workspace (the AI rules' `agent-policy:delete` or the team's
         `team:delete`) carries `context` too, with `act` delete: each item's `state` is published,
         draft (only a draft is stored) or missing, with `published_version`; a delete of the whole
@@ -75421,7 +75469,9 @@ paths:
       summary: What waits for the caller across their teams
       description: >-
         The open records of each team's "Waiting for you" workspace that name the caller, or name
-        nobody when the caller leads the team, and the team approvals the caller may decide.
+        nobody when the caller leads the team, and the team approvals the caller may decide. A record
+        held from an AI caller for its content risk marks has `held` true, its id as `title` and an
+        empty `detail`.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -75752,7 +75802,8 @@ paths:
         `shared_at`. With `withdraw: true` a new record marked withdrawn is written instead; nothing
         is deleted, because Decisions only takes new records. A team the caller is not in comes back
         `refused` with the reason. The source decision is read with the caller's own read rule, so a
-        decision the caller cannot read cannot be shared, and a copy cannot be shared on. A dry run
+        decision the caller cannot read cannot be shared, and a copy cannot be shared on. One held from
+        an AI caller for its content risk marks is not shared by it (409 CONTENT_HELD). A dry run
         (the default) answers what would be written. The MCP twin is aimeat_team_decision_share.
       tags: [Organisms]
       security:
@@ -75777,6 +75828,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'CONTENT_HELD: the decision is held from this AI caller for its content risk marks. Nothing was shared' }
 
   /v1/teams/status:
     get:
@@ -75790,7 +75842,8 @@ paths:
         active member of is NOT_FOUND. With organism_id, `work` counts the work the members handed to
         each other in the last 30 days (handed, taken, returned, waiting, and the reasons of the
         returns), without names; it is null until three members have handed over five pieces of work
-        in all, and in the list of every team.
+        in all, and in the list of every team. A context held from an AI caller for its content
+        risk marks has `held` true and no words.
       tags: [Organisms]
       security:
         - BearerAuth: []

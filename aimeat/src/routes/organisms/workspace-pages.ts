@@ -15,6 +15,7 @@
  * @structure registerOrganismWorkspacePageRoutes(router, config, storage, H)
  * @usage registerOrganismWorkspacePageRoutes(router, config, storage, H) in routes/organisms.ts
  * @version-history
+ *   2026-12-23 - No frame address of a page held from the AI caller, 409 CONTENT_HELD (security review portion 41).
  *   2026-12-11 - The frame answer says app_frame: true when an app of this node may frame frame_url
  *     (the node has a page host and an app host), so an app can tell a node that allows it.
  *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
@@ -39,6 +40,8 @@ import { frameUrlFor } from '../../services/page/frame.js';
 import { PAGE_FRAME_TTL_SECONDS } from '../../services/page/frame-token.js';
 import { markPageOpened } from '../../services/workspace/opened.js';
 import { canReadWorkspaceRecords } from '../../services/workspace/access.js';
+import { heldRecords } from '../../services/content/risk-titles.js';
+import { callerOf } from '../../middleware/caller.js';
 import type { OrganismHelpers } from './shared.js';
 
 export function registerOrganismWorkspacePageRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
@@ -76,6 +79,13 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
             if (!page) return;
             if (!page.rec || !isHtmlPageValue(page.rec.value)) {
                 res.status(404).json(error(config.nodeId, 'NOT_AN_HTML_PAGE', `There is no HTML page here as a ${role === 'draft' ? 'draft' : 'published page'}.`));
+                return;
+            }
+            // The frame address carries no reader, so the page is asked about before one is made: an AI
+            // caller gets no address to a page whose words are held from it.
+            if ((await heldRecords({ storage, config }, callerOf(req, config.nodeId, storage), [page.rec])).size) {
+                res.status(409).json(error(config.nodeId, 'CONTENT_HELD',
+                    'This page is held for its content risk marks, so an AI gets no address to it. Its owner or the workspace admin releases it (aimeat_content_risk { action: "release" }).'));
                 return;
             }
             const orgId = req.params.id as string, space = req.params.space as string, docId = req.params.docId as string;

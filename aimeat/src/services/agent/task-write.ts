@@ -43,6 +43,8 @@
  *   const r = await createTask({ storage, config, webhook }, { agent, agentGaii, agentName, creator, body, actor });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-23 — recordTaskEvent asks whether the named record is held from the agent, and then gives
+ *     its key without its title (security review portion 41).
  *   2026-12-21 — createTask refuses a connector's anchor 409 AGENT_IS_ANCHOR before anything is
  *     written (services/agent/anchor.ts).
  *   2026-12-16 — recordTaskEvent, applyProposedPlan and setTodoStatus write the task only from the
@@ -106,6 +108,8 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 import { authorizeRead } from '../access-guard.js';
+import { heldRecords } from '../content/risk-titles.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { isAnchor, anchorRefusal } from './anchor.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
@@ -383,7 +387,8 @@ export async function recordTaskEvent(
     // principals (services/agent/task-event-item.ts). Additive: every field the agent sent stays,
     // and only `item` is the node's own.
     const item = await taskEventItem(storage, task, input.type, input.details, async (rec) =>
-        (await authorizeRead(storage, config, { ...rec, accessorGaii: task.agentGaii, resourceKey: rec.key, action: 'read' })).allowed);
+        (await authorizeRead(storage, config, { ...rec, accessorGaii: task.agentGaii, resourceKey: rec.key, action: 'read' })).allowed,
+    async (rec) => (await heldRecords({ storage, config }, { principal: task.agentGaii, ownerGhii: ownerGhiiOf(task.agentGaii), inPerson: false }, [rec])).size > 0);
     // `item` is the node's field only: an agent's own `item` is dropped whether or not the node names
     // one, or the owner's activity log would show the agent's title as the node's reading (F-4a0dc47169).
     const agentDetails: Record<string, unknown> = { ...(input.details ?? {}) };

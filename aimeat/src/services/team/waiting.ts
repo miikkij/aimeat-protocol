@@ -16,6 +16,8 @@
  * @structure WaitingItem · WaitingApproval · teamWaitingFor
  * @usage const out = await teamWaitingFor(deps, caller);
  * @version-history
+ *   2026-12-23 — A record held from an AI reader for its content risk marks is listed by its id, `held`,
+ *     with no title and no detail (security review portion 41).
  *   v1.1.0 — 2026-11-15 — decide_url opens the team's Waiting for you workspace, where its approvals are decided (T7).
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T6).
  */
@@ -27,6 +29,7 @@ import { loadWorkspaceContent } from '../workspace/content.js';
 import { isOrganismOwner } from '../organism/ownership.js';
 import { listTeamsOf } from './status.js';
 import { teamDisplayName } from './record.js';
+import { heldRecords } from '../content/risk-titles.js';
 
 export interface WaitingItem {
     organism_id: string;
@@ -39,23 +42,25 @@ export interface WaitingItem {
     for: string;
     by: string;
     status: string;
+    /** Held from this AI reader for its content risk marks: the title is the id and the detail is empty. */
+    held?: true;
 }
 export interface WaitingApproval { organism_id: string; team: string; id: string; action: string; prompt: string; decide_url: string }
 
 const WAITING_SPACE = 'shared.waiting';
 
-/** The newest value of each record in a space: `.latest` over `.draft` over the bare key. */
-function recordsOf(rows: MemoryRecord[], prefix: string): Map<string, Record<string, unknown>> {
+/** The copy that counts of each record in a space: `.latest` over `.draft` over the bare key. */
+function recordsOf(rows: MemoryRecord[], prefix: string): Map<string, MemoryRecord> {
     const rank = (key: string) => key.endsWith('.latest') ? 3 : key.endsWith('.draft') ? 2 : 1;
-    const best = new Map<string, { rank: number; value: Record<string, unknown> }>();
+    const best = new Map<string, { rank: number; rec: MemoryRecord }>();
     for (const r of rows) {
         if (!r.key.startsWith(prefix) || !r.value || typeof r.value !== 'object') continue;
         const id = r.key.slice(prefix.length).replace(/\.(latest|draft)$/, '');
         if (!id || id.includes('.')) continue;
         const k = rank(r.key);
-        if ((best.get(id)?.rank ?? 0) < k) best.set(id, { rank: k, value: r.value as Record<string, unknown> });
+        if ((best.get(id)?.rank ?? 0) < k) best.set(id, { rank: k, rec: r });
     }
-    return new Map([...best].map(([id, v]) => [id, v.value]));
+    return new Map([...best].map(([id, v]) => [id, v.rec]));
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -69,6 +74,8 @@ export async function teamWaitingFor(
     const reader = readerFor(deps, caller.auth);
     const locale = (await storage.getGHIIByOwner(owner))?.locale ?? null;
     const items: WaitingItem[] = [];
+    /** The record of each item, in the same order: one hold question for all the teams, below. */
+    const from: MemoryRecord[] = [];
     const approvals: WaitingApproval[] = [];
     for (const { organism, team } of await listTeamsOf(storage, owner)) {
         const name = teamDisplayName(team, locale, organism.name);
@@ -76,11 +83,13 @@ export async function teamWaitingFor(
         const got = await loadWorkspaceContent(deps, reader, { sub: caller.principal, ownerName: owner, accessorGaii: caller.ownerGhii }, { organismId: organism.id, ws: team.workspaces.waiting });
         if (got.ok) {
             const prefix = `organism.${organism.id}.w.${team.workspaces.waiting}.${WAITING_SPACE}.`;
-            for (const [id, v] of recordsOf(got.items, prefix)) {
+            for (const [id, rec] of recordsOf(got.items, prefix)) {
+                const v = rec.value as Record<string, unknown>;
                 const status = str(v.status) || 'open';
                 const forWhom = str(v.for);
                 if (status !== 'open') continue;
                 if (forWhom ? forWhom !== owner : !lead) continue;
+                from.push(rec);
                 items.push({
                     organism_id: organism.id, team: name, workspace: team.workspaces.waiting, id,
                     title: str(v.title), kind: str(v.kind) || 'other', detail: str(v.detail), for: forWhom, by: str(v.by), status,
@@ -100,5 +109,6 @@ export async function teamWaitingFor(
             });
         }
     }
-    return { items, approvals };
+    const held = await heldRecords(deps, caller, from);
+    return { items: items.map((i, n) => (held.has(from[n]!) ? { ...i, title: i.id, detail: '', held: true as const } : i)), approvals };
 }

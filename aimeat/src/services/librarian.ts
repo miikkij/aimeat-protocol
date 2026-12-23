@@ -16,6 +16,9 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-23 — A record held from the reader for its content risk marks is no hit, unless the query is in
+ *     its key: then it is named by its key, `held`, with no snippet. `riskReader` for a caller whose
+ *     hits go to a model (security review portion 41).
  *   2026-12-22 — A notice that quotes a direct message is a hit only for a reader who may read the owner's
  *     messages (presentHits; security review portion 32, F-70a23f8c4b).
  *   v1.0.0 — 2026-06-19 — Initial: fan-across-organisms full-text librarian over searchText().
@@ -56,6 +59,8 @@ import { organismKeysCarried } from './group-shares-classification.js';
 import { ownerScopeView } from './owner/scope-read.js';
 import { organismReadableRecords, type OrganismListCaller } from './organism/namespace-access.js';
 import { withoutFlagHiddenMemory } from './moderation-flags.js';
+import { riskReaderOfContent, type RiskReader } from './content/risk-read.js';
+import { heldRecords, keyHasQuery } from './content/risk-titles.js';
 
 export interface LibrarianHit {
   key: string;
@@ -77,6 +82,8 @@ export interface LibrarianHit {
   packageId?: string;
   /** Knowledge content type (kind==='knowledge'), if present on the manifest. */
   contentType?: string;
+  /** Held from this AI reader for its content risk marks: the title is the key's name, the snippet is empty. */
+  held?: true;
 }
 
 const ORG_KEY = /^organism\.([^.]+)(?:\.w\.([^.]+)\.([^.]+))?/;
@@ -181,6 +188,8 @@ export async function librarianSearch(
     ownerName: string; fanOutOwner: boolean; readsAll: boolean; viewerGaii: string; query: string; limit?: number; keyPrefix?: string; scope?: 'own' | 'public'; reader: ContentReader;
     /** The session asking, for the organism read rule on the own scope. A route passes callerOf(req). */
     organismCaller?: OrganismListCaller;
+    /** Who reads the hits, for the content risk hold, when it is not `reader` (a job that hands them to a model). */
+    riskReader?: RiskReader;
   },
 ): Promise<{ hits: LibrarianHit[]; ownersSearched: number; omitted: number }> {
   const tokens = queryTokens(opts.query);
@@ -242,16 +251,21 @@ export async function librarianSearch(
     candidates = candidates.filter(h => shown.has(h.record));
   }
   // The one presentation of memory values (classification reader + credential mask, TARGET-082).
-  const scoreOf = new Map(candidates.map(h => [`${h.record.ownerGaii}\u0000${h.record.key}`, h.score]));
-  const presented = await presentHits(opts.reader, candidates.map(h => h.record));
-  const hits: LibrarianHit[] = presented.map(record => ({ record, score: scoreOf.get(`${record.ownerGaii}\u0000${record.key}`) ?? 0 })).map(({ record, score }) => {
+  const idOf = (r: { ownerGaii: string; key: string }): string => `${r.ownerGaii}\u0000${r.key}`;
+  const scoreOf = new Map(candidates.map(h => [idOf(h.record), h.score]));
+  // Asked on the stored values: a presented one may be masked, and the marks are of the stored words.
+  const heldIds = new Set([...await heldRecords({ storage, config }, opts.riskReader ?? riskReaderOfContent(opts.reader), candidates.map(h => h.record))].map(idOf));
+  const presented = (await presentHits(opts.reader, candidates.map(h => h.record)))
+    .filter(r => !heldIds.has(idOf(r)) || keyHasQuery(opts.query, r.key));
+  const hits: LibrarianHit[] = presented.map(record => ({ record, score: scoreOf.get(idOf(record)) ?? 0 })).map(({ record, score }) => {
     const m = ORG_KEY.exec(record.key);
     const pkg = PKG_KEY.exec(record.key);
-    const v = (record.value && typeof record.value === 'object') ? record.value as Record<string, unknown> : null;
+    const held = heldIds.has(idOf(record));
+    const v = (!held && record.value && typeof record.value === 'object') ? record.value as Record<string, unknown> : null;
     const isManifest = record.key.endsWith('/manifest') && !!pkg;
     const kind: LibrarianHit['kind'] = pkg ? 'knowledge' : m ? 'document' : 'memory';
     // A presented record: a credential's value is already its redacted form.
-    const shown = record.value;
+    const shown = held ? null : record.value;
     const text = flatten(shown);
     return {
       key: record.key,
@@ -269,6 +283,7 @@ export async function librarianSearch(
       kind,
       packageId: pkg?.[1],
       contentType: isManifest && typeof v?.content_type === 'string' ? v.content_type : undefined,
+      ...(held ? { held: true as const } : {}),
     };
   });
 

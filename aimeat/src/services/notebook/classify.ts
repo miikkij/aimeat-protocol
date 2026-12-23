@@ -14,6 +14,7 @@
  *   - classifyNote() — resolve model → build context → prompt → chokepoint → parse → suggestion
  * @usage const result = await classifyNote(storage, config, { gaii, ownerName, text });
  * @version-history
+ *   2026-12-23 — An overview entry held from the reader has no title and is no example (structure/overview.ts).
  *   v1.4.0 — 2026-11-08 — classifyNote and distributeNote take `who` (the agent or outside app that
  *     asked), passed to resolveOwnerModel with the owner GHII as `gaii` (secaudit2026nov08 round 14).
  *   v1.3.0 — 2026-08-01 — TARGET-058 Phase 8b: classify and distribute run through the completion
@@ -102,7 +103,7 @@ export async function buildPlacementContext(
       const documentSpaces = summary.spaces
         .filter(s => s.mode === 'document')
         .map(s => {
-          const examples = s.recent.slice(0, 3).map(e => e.title).filter(Boolean);
+          const examples = s.recent.slice(0, 3).map(e => e.title).filter((t): t is string => !!t);
           return examples.length ? { namespace: s.namespace, name: s.name, examples } : { namespace: s.namespace, name: s.name };
         });
       workspaces.push({ id: w.id, name: summary.name, documentSpaces });

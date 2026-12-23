@@ -34,6 +34,8 @@
  *   const res = await appendToDocument({ storage, config }, caller,
  *     { organismId, wsId, space: 'notes', id: 'doc-x', markdown: '## Found\n\n…' });
  * @version-history
+ *   2026-12-23 — A section refusal names no heading of a document held from the caller (security review
+ *     portion 41).
  *   2026-12-22 — The write takes its room before it lands (services/quota/room.ts).
  *   2026-12-13 — The memory ceilings are measured for the identity the draft is stored under, not for
  *     the editor (security audit 2026-12-13, F-4b1d9dd599). The agent policy reads the act from the key,
@@ -63,7 +65,9 @@
  *   v1.0.0 — 2026-09-02 — Initial (wish-workspace-append-ja-osiomuokkaus).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
+import type { Storage, AiProvenanceRecordRow, MemoryRecord } from '../../storage/interface.js';
+import { riskReaderOf } from '../content/risk-read.js';
+import { heldRecords } from '../content/risk-titles.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { readWorkspaceManifest } from './meta.js';
 import { resolveSpace, type WriteObjectType } from './write-items.js';
@@ -213,6 +217,21 @@ function requireMarkdown(markdown: unknown): string {
 }
 
 /**
+ * A section refusal lists the document's headings. For a document whose words are held from this
+ * caller for its content risk marks it keeps its code and names no heading.
+ */
+async function withoutHeldHeadings(
+    deps: DocEditDeps, caller: DocEditCaller, source: MemoryRecord, refusal: WorkspaceDocError,
+): Promise<WorkspaceDocError> {
+    const reader = riskReaderOf({ principal: caller.principal, ownerGhii: `${caller.owner}@${deps.config.nodeId}`, roles: caller.roles });
+    if (!(await heldRecords(deps, reader, [source])).size) return refusal;
+    return new WorkspaceDocError(refusal.code, refusal.statusCode,
+        'The named section is not one heading of this document. The document is held for its content risk marks, so its headings are not listed. '
+        + 'Its owner or the workspace admin releases it (aimeat_content_risk { action: "release" }); without `section` an append goes to the end of the document.',
+        { error: refusal.code, held: true });
+}
+
+/**
  * The gates, the read, the compute and the compare-and-swap that both operations share.
  *
  * THE ORDER IS THE DESIGN, and it is "refuse before you write":
@@ -310,7 +329,12 @@ async function editDocument(
 
         // 5. The edit. A missing or ambiguous section throws from here and is NOT retried: reading
         //    the document again would not make the heading appear or the collision go away.
-        const edited = apply(current);
+        let edited: { markdown: string; section?: string };
+        try {
+            edited = apply(current);
+        } catch (err) {
+            throw err instanceof WorkspaceDocError ? await withoutHeldHeadings(deps, caller, source, err) : err;
+        }
         const next = { ...doc, id: target.id, markdown: edited.markdown };
 
         // 6. The schema and the ceilings, on the value that would be stored.

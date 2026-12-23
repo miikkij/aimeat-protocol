@@ -28,9 +28,12 @@
  *   strictestBehaviour
  * @usage const r = resolveRisk(config, [{ level: 'person', layer, by }], { homeOwner });
  * @version-history
+ *   2026-12-23 — An emptied content_risk.kinds is every kind, as the setting says; it turned every mark
+ *     off (config/content-class.ts riskKindsOr; security review portion 41).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
 import type { AimeatConfig } from '../../config.js';
+import { riskKindsOr } from '../../config/content-class.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import {
   BEHAVIOURS, READ_BEHAVIOURS, RISK_KINDS, behaviourRank,
@@ -130,9 +133,10 @@ export function nodeRiskLayer(given: Partial<RiskConfig>): { mode: 'on' | 'off';
     contentRiskOnIntake: given.contentRiskOnIntake ?? 'mark', contentRiskOnSharedWrite: given.contentRiskOnSharedWrite ?? 'mark',
     contentRiskOnRead: given.contentRiskOnRead ?? 'mark+warn', contentRiskFloorIntake: given.contentRiskFloorIntake ?? 'off',
     contentRiskFloorSharedWrite: given.contentRiskFloorSharedWrite ?? 'off', contentRiskFloorRead: given.contentRiskFloorRead ?? 'off',
-    contentRiskKinds: given.contentRiskKinds ?? RISK_KINDS.join(','),
+    // Empty is every kind, also when the operator cleared the field on the Config tab.
+    contentRiskKinds: riskKindsOr(given.contentRiskKinds),
   };
-  const kinds = config.contentRiskKinds.split(',').map((s) => s.trim()).filter((s): s is RiskKind => (RISK_KINDS as readonly string[]).includes(s));
+  const kinds = config.contentRiskKinds.split(',').filter((s): s is RiskKind => (RISK_KINDS as readonly string[]).includes(s));
   const from = { enabled: 'node', detect: 'node', on_intake: 'node', on_shared_write: 'node', on_read: 'node', kinds: 'node' } as const;
   return {
     mode: config.contentRiskMode,

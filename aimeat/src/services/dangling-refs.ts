@@ -22,6 +22,8 @@
  *   import { scanOrganismDanglingRefs } from '../services/dangling-refs.js';
  *   const { findings } = await scanOrganismDanglingRefs(storage, config, organism, readerFor({ storage, config }, req.auth), ws);
  * @version-history
+ *   2026-12-23 -- A record held from an AI reader for its content risk marks gives no finding: the
+ *     title and the references of a finding are words of it (security review portion 41).
  *   2026-12-05 -- The read gate asks readsAsWorkspaceCreator, so the creator of a workspace the
  *     organism holds itself reads it (services/workspace/meta-read.ts).
  *   2026-11-01 -- resolveRecord reads a record's id from the end of its key (recordRowAt), so a record
@@ -47,6 +49,8 @@ import { readsAsWorkspaceCreator } from './workspace/meta-read.js';
 import { memoryTarget } from './classification/labels.js';
 import type { ContentReader } from './classification/reader.js';
 import { recordRowAt } from './workspace/record-key.js';
+import { riskReaderOfContent } from './content/risk-read.js';
+import { heldRecords } from './content/risk-titles.js';
 
 export interface DanglingRefFinding {
   ws: string;
@@ -236,7 +240,9 @@ async function scanWorkspace(
   }
 
   // A finding carries the source record's title, so only the records this reader may see are scanned.
-  const sources = await reader.show([...current.values()], s => memoryTarget(s.rec.ownerGaii, s.rec.key));
+  const seen = await reader.show([...current.values()], s => memoryTarget(s.rec.ownerGaii, s.rec.key));
+  const held = await heldRecords({ storage, config }, riskReaderOfContent(reader), seen.map(s => s.rec));
+  const sources = seen.filter(s => !held.has(s.rec));
   for (const src of sources) {
     if (budget.left <= 0) break;
     const value = src.rec.value;

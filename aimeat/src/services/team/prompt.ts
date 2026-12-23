@@ -16,6 +16,8 @@
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   2026-12-23 — A decision or an open matter held from an AI reader for its content risk marks is not in
+ *     the prompt that reader gets (security review portion 41).
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T9).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
@@ -28,6 +30,7 @@ import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
 import { teamStatusFor } from './status.js';
 import { teamWaitingFor } from './waiting.js';
+import { heldRecords } from '../content/risk-titles.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 export type TeamDoorFailure = { ok: false; status: number; code: string; message: string };
@@ -50,19 +53,20 @@ const FRAME: Record<TeamLang, { intro: (team: string) => string; context: string
     },
 };
 
-/** The newest value of each record under `prefix` (`.latest` over `.draft` over the bare key), newest first. */
-function latestRecords(rows: MemoryRecord[], prefix: string): Record<string, unknown>[] {
+/** The copy that counts of each record under `prefix` (`.latest` over `.draft` over the bare key), newest first. */
+function latestRecords(rows: MemoryRecord[], prefix: string): MemoryRecord[] {
     const rank = (key: string) => key.endsWith('.latest') ? 3 : key.endsWith('.draft') ? 2 : 1;
-    const best = new Map<string, { rank: number; at: string; value: Record<string, unknown> }>();
+    const best = new Map<string, { rank: number; at: string; rec: MemoryRecord }>();
     for (const r of rows) {
         if (!r.key.startsWith(prefix) || !r.value || typeof r.value !== 'object') continue;
         const id = r.key.slice(prefix.length).replace(/\.(latest|draft)$/, '');
         if (!id || id.includes('.')) continue;
         const k = rank(r.key);
-        if ((best.get(id)?.rank ?? 0) < k) best.set(id, { rank: k, at: r.updatedAt ?? '', value: r.value as Record<string, unknown> });
+        if ((best.get(id)?.rank ?? 0) < k) best.set(id, { rank: k, at: r.updatedAt ?? '', rec: r });
     }
-    return [...best.values()].sort((a, b) => b.at.localeCompare(a.at)).map(v => v.value);
+    return [...best.values()].sort((a, b) => b.at.localeCompare(a.at)).map(v => v.rec);
 }
+const valueOf = (r: MemoryRecord) => r.value as Record<string, unknown>;
 
 const line = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
 
@@ -78,8 +82,12 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const who = { sub: caller.principal, ownerName: caller.owner, accessorGaii: caller.ownerGhii };
     const decisionsWs = await loadWorkspaceContent(deps, reader, who, { organismId: orgId, ws: team.workspaces.decisions });
     const sharedWs = await loadWorkspaceContent(deps, reader, who, { organismId: orgId, ws: team.workspaces.shared });
-    const decisions = decisionsWs.ok ? latestRecords(decisionsWs.items, `organism.${orgId}.w.${team.workspaces.decisions}.shared.decisions.`).slice(0, 10) : [];
-    const open = sharedWs.ok ? latestRecords(sharedWs.items, `organism.${orgId}.w.${team.workspaces.shared}.shared.items.`).filter(v => (v.status ?? 'open') === 'open').slice(0, 15) : [];
+    const decisionRecords = decisionsWs.ok ? latestRecords(decisionsWs.items, `organism.${orgId}.w.${team.workspaces.decisions}.shared.decisions.`).slice(0, 10) : [];
+    const openRecords = sharedWs.ok ? latestRecords(sharedWs.items, `organism.${orgId}.w.${team.workspaces.shared}.shared.items.`).filter(r => (valueOf(r).status ?? 'open') === 'open').slice(0, 15) : [];
+    const held = await heldRecords(deps, caller, [...decisionRecords, ...openRecords]);
+    const given = (records: MemoryRecord[]) => records.filter(r => !held.has(r)).map(valueOf);
+    const decisions = given(decisionRecords);
+    const open = given(openRecords);
     const waiting = (await teamWaitingFor(deps, caller)).items.filter(i => i.organism_id === orgId);
     const f = FRAME[lang];
     const list = (rows: string[]) => (rows.length ? rows.map(r => `- ${r}`).join('\n') : f.none);

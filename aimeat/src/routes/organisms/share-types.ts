@@ -9,6 +9,7 @@
  * @structure ShareAccess · ShareMeta · ResolvedShare · PublicDoc · PublicRecord
  * @usage import type { ResolvedShare } from './share-types.js';
  * @version-history
+ *   v1.5.0 — 2026-12-23 — PublicRecord carries `content_risk` on the member read (security review portion 41).
  *   v1.4.0 — 2026-10-17 — ShareAccess 'organism': the members of the workspace's own organism (V3.4).
  *   v1.3.0 — 2026-10-16 — `until` on the share (end dates); `kind`, `namespace` and `html` on a public
  *     document that is an HTML page.
@@ -16,6 +17,7 @@
  *   v1.1.0 — 2026-10-08 — PublicDoc and PublicRecord carry the row's aiProvenanceId (aiprov E1).
  *   v1.0.0 — 2026-09-29 — Moved from routes/organisms/shared.ts (TARGET-082 V1).
  */
+import type { ContentRisk } from '../../services/content/risk-types.js';
 
 /** open: anyone with the link · password · account: any account of this node · organism: the members
  *  of the workspace's own organism (plan doc-mvcn6c7e4e5q V3.4). */
@@ -41,4 +43,5 @@ export type PublicDoc = {
   type: string; id: string; title: string; markdown: string; aiProvenanceId?: string | null;
   kind?: 'html'; namespace?: string; html?: string;
 };
-export type PublicRecord = { type: string; id: string; value: unknown; aiProvenanceId?: string | null };
+/** `content_risk`: a record's risk marks, on the member read of an AI; `value` is null when it is held. */
+export type PublicRecord = { type: string; id: string; value: unknown; aiProvenanceId?: string | null; content_risk?: ContentRisk };

@@ -23,6 +23,8 @@
  *   import { buildOrganismOverview, buildWorkspaceOverview } from './overview.js';
  *   const md = await buildOrganismOverview(storage, config, { orgId, viewerGaii });
  * @version-history
+ *   2026-12-23 — A document or record held from an AI reader for its content risk marks is listed by its
+ *     id with `held` and no title (security review portion 41). listWorkspaces moved to workspace-list.ts.
  *   2026-12-15 — "N archived" counts archived records and documents as aimeat_workspace_read with
  *     archived:'only' lists them (archivedRecordCount), for a viewer who may read the workspace; it
  *     counted archived storage rows, version history and drafts included
@@ -76,6 +78,9 @@ import { localAccountOf } from '../../utils/gaii.js';
 import { isMemoryBackedSpace } from '../workspace/meta.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
 import type { ContentReader } from '../classification/reader.js';
+import { riskReaderOfContent } from '../content/risk-read.js';
+import { heldRecords } from '../content/risk-titles.js';
+import { listWorkspaces } from './workspace-list.js';
 import { isRecordsSource, evaluateRecordsKpi, type RecordsKpiSource } from '../kpi-rollup.js';
 import { readOrganismMetaValue } from '../organism/record-helpers.js';
 import { spacePrefixesOf, spaceRowAt } from '../workspace/record-key.js';
@@ -85,7 +90,8 @@ import { ANSWER_PAGE_DEFAULT } from '../../models/answer-budget.js';
 /** Recent entries listed per space in either overview. The total is always reported alongside. */
 export const MAX_ITEMS = 10;
 
-interface SpaceEntry { id: string; title: string; updatedAt: string }
+/** `held`: kept back from this AI reader until it is released; the title is then null (content/risk-titles.ts). */
+interface SpaceEntry { id: string; title: string | null; updatedAt: string; held?: true }
 interface SpaceSummary {
   name: string;
   namespace: string;
@@ -371,6 +377,8 @@ export async function collectWorkspaceSummary(
   const items = got.items;
   opts.onItems?.(items, manifest?.objectTypes ?? [], root);
   const prefixes = spacePrefixesOf(root, manifest?.objectTypes);
+  /** Each listed entry with the record its title is from: one hold question below, for all the spaces. */
+  const listed: Array<{ entry: SpaceEntry; record: MemoryRecord }> = [];
 
   for (const ot of manifest?.objectTypes ?? []) {
     const name = typeof ot.name === 'string' ? ot.name : undefined;
@@ -397,7 +405,9 @@ export async function collectWorkspaceSummary(
       .map(([id, r]) => ({ id, title: entryTitle(r.value, id), updatedAt: r.updatedAt }))
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.id < b.id ? -1 : 1));
 
-    summary.spaces.push({ name, namespace, mode, total: entries.length, recent: entries.slice(0, itemLimit) });
+    const recent = entries.slice(0, itemLimit);
+    listed.push(...recent.map(entry => ({ entry, record: current.get(entry.id)! })));
+    summary.spaces.push({ name, namespace, mode, total: entries.length, recent });
     if (mode === 'document') summary.totalDocuments += entries.length; else summary.totalRecords += entries.length;
     const newest = entries[0]?.updatedAt;
     if (newest && (!summary.lastActivity || newest > summary.lastActivity)) summary.lastActivity = newest;
@@ -415,6 +425,9 @@ export async function collectWorkspaceSummary(
     const prev = freshestSkill.get(r.key);
     if (!prev || String(r.updatedAt) > String(prev.updatedAt)) freshestSkill.set(r.key, r);
   }
+  // A title is words of the item, so the title of an item held from an AI reader is left out.
+  const held = await heldRecords({ storage, config }, riskReaderOfContent(opts.reader), listed.map(l => l.record));
+  for (const { entry, record } of listed) if (held.has(record)) { entry.title = null; entry.held = true; }
   summary.skills = [...freshestSkill.values()]
     .map(r => {
       const v = r.value as { name?: unknown; description?: unknown; version?: unknown } | null;
@@ -433,21 +446,6 @@ export async function collectWorkspaceSummary(
   const objectTypes = manifest?.objectTypes ?? [];
   summary.objectives = summarizeObjectives(manifest?.objectives, source => evaluateRecordsKpi(items, objectTypes, root, source));
   return summary;
-}
-
-/** Read the organism's workspace registry, aggregated across every member's record (a workspace is
- *  registered under its creator's own GHII), deduped by id. */
-export async function listWorkspaces(storage: Storage, orgId: string): Promise<Array<{ id: string; name?: string; archived: boolean }>> {
-  const regKey = `organism.${orgId}.meta.workspaces`;
-  // `include` so an archived organism's registry (cascade-archived with it) is still listable here.
-  const { items } = await storage.listAllMemory({ prefix: regKey, limit: 1000, archived: 'include' });
-  const seen = new Map<string, { id: string; name?: string; archived: boolean }>();
-  for (const rec of items) {
-    if (rec.key !== regKey) continue;
-    const list = (rec.value as { workspaces?: Array<{ id?: string; name?: string; archived?: boolean }> } | null)?.workspaces ?? [];
-    for (const w of list) if (typeof w?.id === 'string' && !seen.has(w.id)) seen.set(w.id, { id: w.id, name: w.name, archived: w.archived === true });
-  }
-  return [...seen.values()];
 }
 
 function fm(lines: Record<string, string | number>): string {
@@ -531,7 +529,7 @@ function spaceLines(sp: SpaceSummary, hashes: string): string[] {
   const lines = [`${hashes} ${sp.name} (${sp.mode}) — ${sp.total}`, ''];
   if (sp.total === 0) { lines.push('_empty_', ''); return lines; }
   lines.push('| Title | ID | Updated |', '|---|---|---|');
-  for (const e of sp.recent) lines.push(`| **${cell(e.title)}** | \`${e.id}\` | ${date(e.updatedAt)} |`);
+  for (const e of sp.recent) lines.push(`| ${e.title === null ? '_held until its owner or the workspace admin releases it_' : `**${cell(e.title)}**`} | \`${e.id}\` | ${date(e.updatedAt)} |`);
   lines.push('');
   if (sp.total > sp.recent.length) lines.push(`_… ${sp.recent.length} of ${sp.total} shown — open the space for the rest_`, '');
   return lines;

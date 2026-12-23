@@ -29,6 +29,9 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — A write that waits for the owner's answer stores the level and the values it kept on the
+ *     version it read, and is made again when the record changed meanwhile: an owner's change in between
+ *     was put back (security review portion 42).
  *   2026-12-23 — An organism key refuses a held item written back without its words (409 CONTENT_HELD), and
  *     the read's `_contentRisk` is not stored (content/risk-echo.ts; security review portion 41).
  *   2026-12-23 — A crew's model choice (crews.llm.*) passes the crew route's check of its key variable
@@ -268,12 +271,34 @@ export type {
     AfterMemoryWriteReport, MemoryWriteResult,
 } from './write-types.js';
 
+/** How many times a write that keeps values of the stored record reads it again when it changed meanwhile. */
+const KEPT_VALUES_ATTEMPTS = 4;
+
 /**
- * Write one memory record. The order matters and is the same order the REST route has always used:
+ * Write one memory record (writeOnVersionRead has the sequence).
+ *
+ * A write that waits for the owner's answer stores the level or the values the record had, so it is
+ * stored on the version it read: another write in between would be put back by it. A caller that named
+ * no version then gets the whole sequence again, on what is stored now, and 409 VERSION_CONFLICT only
+ * when the record changed at every attempt.
+ */
+export async function writeMemoryRecord(
+    deps: MemoryWriteFanout,
+    caller: MemoryWriteCaller,
+    requested: MemoryWriteInput,
+): Promise<MemoryWriteResult> {
+    for (let attempt = 1; ; attempt++) {
+        const out = await writeOnVersionRead(deps, caller, requested);
+        if (out.ok || out.code !== 'VERSION_CONFLICT' || requested.expectedVersion !== undefined || attempt === KEPT_VALUES_ATTEMPTS) return out;
+    }
+}
+
+/**
+ * One memory write, once. The order matters and is the same order the REST route has always used:
  * refuse before validating, validate before reading, read before deciding the version, and stamp
  * provenance last so it describes what is actually being stored.
  */
-export async function writeMemoryRecord(
+async function writeOnVersionRead(
     deps: MemoryWriteFanout,
     caller: MemoryWriteCaller,
     requested: MemoryWriteInput,
@@ -484,6 +509,10 @@ export async function writeMemoryRecord(
     const asks = input.gatePublic ? await memoryWriteAsks({ storage, config }, caller, input.key, input.value) : null;
     if (asks && 'refused' in asks) return { ok: false, status: asks.refused.status, code: 'PUBLISH_NOT_ALLOWED', message: asks.refused.message };
     if (asks?.asks.length) input = { ...input, value: asks.value };
+    // The kept level and values are those of the version read above, so they are stored on that version:
+    // an owner's change made since then is never put back. `existing` is read before the questions read
+    // the record, so its version is never newer than what they kept.
+    const onVersion = input.expectedVersion ?? (publishAsk || asks?.asks.length ? existing?.version ?? 0 : undefined);
     if (input.key.startsWith('organism.')) {
         const guard = await isKeyArchived(storage, input.key);
         if (guard.archived) {
@@ -676,12 +705,17 @@ export async function writeMemoryRecord(
     const room = memoryRoom({ storage, config }, caller.targetGaii, ceiling.measured.addedBytes, caller, heldWhenMeasured(ceiling.measured, measuredAt));
     const stored = await writeInRoom({ storage, config }, room, () => storage.transaction(async () => {
         let landed: MemoryRecord | null;
-        if (input.expectedVersion === undefined) {
+        if (onVersion === undefined) {
             landed = await storage.setMemory(prepared);
-        } else if (input.expectedVersion === 0) {
+        } else if (onVersion === 0) {
             landed = await storage.createMemoryIfAbsent(prepared);
+            // A record past its time to live is absent to every read, and its row takes the key until it
+            // is removed. The caller named no version and nothing is there to put back: write over it.
+            if (!landed && input.expectedVersion === undefined && !(await storage.getMemory(caller.targetGaii, input.key))) {
+                landed = await storage.setMemory(prepared);
+            }
         } else {
-            landed = await storage.setMemoryIfVersion(prepared, input.expectedVersion);
+            landed = await storage.setMemoryIfVersion(prepared, onVersion);
         }
         if (landed) await storeHeldProvenance(storage, held);
         return landed;
@@ -696,8 +730,8 @@ export async function writeMemoryRecord(
         const current = (await storage.getMemory(caller.targetGaii, input.key))?.version ?? 0;
         return {
             ok: false, status: 409, code: 'VERSION_CONFLICT',
-            message: `Key "${input.key}" is at version ${current}, and this write expected ${input.expectedVersion}. Read it again and retry.`,
-            details: { key: input.key, currentVersion: current, expectedVersion: input.expectedVersion },
+            message: `Key "${input.key}" is at version ${current}, and this write ${input.expectedVersion === undefined ? 'was checked against' : 'expected'} ${onVersion}. Read it again and retry.`,
+            details: { key: input.key, currentVersion: current, expectedVersion: onVersion },
         };
     }
 

@@ -19,11 +19,13 @@
  *   v1.0.0 — 2026-06-22 — Initial: organism + workspace graph for the interactive mindmap (Osa C).
  *   v1.0.1 — 2026-09-26 — bareOwner takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.1.0 — 2026-09-29 — Both graphs take the caller's classification reader (TARGET-082).
+ *   2026-12-23 — listWorkspaces comes from workspace-list.ts (moved there; an import cycle).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { collectWorkspaceSummary, listWorkspaces, type WorkspaceSummary } from './overview.js';
+import { collectWorkspaceSummary, type WorkspaceSummary } from './overview.js';
+import { listWorkspaces } from './workspace-list.js';
 import type { ContentReader } from '../classification/reader.js';
 
 export interface SpaceNode {

@@ -26,6 +26,7 @@
  *   readWatchableSpaces · readWorkplace · placeNames · workplaceKey
  * @usage const ties = await readAgentTies({ config, storage }, owner);
  * @version-history
+ *   2026-12-23 — listWorkspaces comes from structure/workspace-list.ts (an import cycle closed through overview.ts).
  *   v1.4.0 — 2026-12-14 — readTieChoices with `tools` answers `tools_left_out` when the owner's apps
  *     publish more callable tools than one answer lists (OWN_TOOLS_CAP, 5000; it was 500, unsaid).
  *   v1.3.3 — 2026-12-07 — The tool names pass the node's content access (listOwnerAppToolNames).
@@ -54,7 +55,7 @@ import type { MemoryRecord } from '../../storage/types/commerce.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import { resolveAppUrls } from '../app/urls.js';
 import { appDataMapId } from '../app/app-ref.js';
-import { listWorkspaces } from '../structure/overview.js';
+import { listWorkspaces } from '../structure/workspace-list.js';
 import { listOwnerAppToolNames, type OwnerAppToolName } from '../../commerce/app-tool-catalog.js';
 import { decideWorkspaceRead } from '../workspace/access.js';
 import { isMemoryBackedSpace, type WorkspaceManifest } from '../workspace/meta.js';

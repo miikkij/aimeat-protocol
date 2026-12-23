@@ -14,6 +14,8 @@
  *   // … the share gate …
  *   const docs = await found.release(readerFor({ storage, config }, req.auth));
  * @version-history
+ *   2026-12-23 — The member read gives an AI reader each record's risk marks, and a held record with no
+ *     value, as the workspace read does (security review portion 41).
  *   v1.7.0 — 2026-12-23 — The public collectors take the record keys to read (`keys`), so a lookup of one
  *     page's provenance does not read every published page of its workspace (security review portion 38).
  *   v1.6.1 — 2026-12-13 — The page asked for by id is served only when its key is a page of the space
@@ -46,6 +48,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { readWorkspaceMetaRecord } from './meta.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
+import { recordsForReader, riskReaderOfContent } from '../content/risk-read.js';
 import { leftOutOf } from '../classification-exits.js';
 import { logger } from '../../utils/logger.js';
 import { isDocPublicAt } from './share.js';
@@ -201,11 +204,20 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
     return out;
   };
 
-  /** The member read: every published record this reader may see (the caller gates on canReadWs). */
+  /**
+   * The member read: every published record this reader may see (the caller gates on canReadWs). An AI
+   * reader gets the marks of a record as `content_risk`, and no value of one that is held from it.
+   */
   const collectWsRecords = async (
     id: string, ws: string, reader: ContentReader, filter?: { space?: string },
-  ): Promise<PublicRecord[]> =>
-    (await reader.show(await collectWsRecordsWithSource(id, ws, filter), f => memoryTarget(f.rec.ownerGaii, f.rec.key))).map(f => f.out);
+  ): Promise<PublicRecord[]> => {
+    const shown = await reader.show(await collectWsRecordsWithSource(id, ws, filter), f => memoryTarget(f.rec.ownerGaii, f.rec.key));
+    const { records } = await recordsForReader({ storage, config }, riskReaderOfContent(reader), shown.map(f => f.rec));
+    return shown.map((f, i) => {
+      const { risk } = records[i]!;
+      return risk ? { ...f.out, ...(risk.held ? { value: null } : {}), content_risk: risk } : f.out;
+    });
+  };
 
   /** The public read: what the share opens; `release` then passes what the reader may see and what may leave. */
   const collectPublicRecords = async (

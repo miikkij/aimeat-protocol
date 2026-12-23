@@ -15,6 +15,7 @@
  * @usage
  *   import type { DiscoverySource, DiscoveryEntry } from '../discovery/types.js';
  * @version-history
+ *   2026-12-23 — DiscoveryEntry.held (security review portion 41).
  *   v0.9.0 — 2026-12-23 — +'agent' (sources/agents-source.ts); DiscoverySource.textOf, what a row is
  *     matched on; `score` is the answer to the query on one scale for every source (run.ts).
  *   v0.8.1 — 2026-11-01 — DiscoveryDataset.freshness (plan doc-mvwxcas3dom3, D6.1).
@@ -125,6 +126,8 @@ export interface DiscoveryEntry {
   provenance?: string;
   /** Present on a `dataset` entry: the package's audience, size, freshness and addresses. */
   dataset?: DiscoveryDataset;
+  /** Held from this AI reader for its content risk marks: the title is the record's id, the description is empty. */
+  held?: true;
 }
 
 /** Filters parsed from the query string; all optional. */

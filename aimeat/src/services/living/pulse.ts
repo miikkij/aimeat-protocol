@@ -25,6 +25,8 @@
  *   members- and public-visibility ones (services/owner/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-23 — A record held from the holder's AIs for its content risk marks is not gathered: the hits
+ *     go to a model (security review portion 41).
  *   2026-12-22 — A pulse's calls are held against what is really spent today, so the owner's calls in
  *     flight neither refuse them nor stop the loop of the owners (ai/budget-hold.ts; portion 31, round 5).
  *   2026-12-22 — A pulse whose account is erased meanwhile stops: no further section, no ledger line and
@@ -92,7 +94,7 @@ import type { Locale } from '../../i18n.js';
 import { calendarDayText } from '../../utils/calendar-day.js';
 import { recipientLocale } from '../notifications/recipient-words.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountName, isGEAI, parseGAII } from '../../utils/gaii.js';
+import { localAccountName, isGEAI, ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { readsAsOwner, ownerScopeView } from '../owner/scope-read.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../caller-context.js';
@@ -511,12 +513,14 @@ export async function pulseInstanceServer(
           query: `${sec.section} ${charter.scope || ''}`.trim(), limit: 5, scope: 'own',
           // The pulse runs with no caller; what it hands the model passes useForAi at the model.
           reader: systemReader({ storage, config }, ownerGaii),
+          // The model is an AI of the holder's: what is held from those is held from it.
+          riskReader: { principal: reader, ownerGhii: ownerGhiiOf(reader), inPerson: false },
           organismCaller,
         });
         const { items } = await storage.listAllMemory({ prefix: `${wsRoot(loc)}.living-src.${loc.docId}__`, limit: 500 });
         const seen = new Set(items.map(i => (i.value as { origin?: string })?.origin).filter(Boolean));
         for (const h of hits) {
-          if (h.key === configKey(loc) || seen.has(h.key)) continue;
+          if (h.held || h.key === configKey(loc) || seen.has(h.key)) continue;
           const key = await addSrc(storage, ownerGaii, loc, slot, { text: h.snippet || h.title || h.key, origin: h.key, producer: h.producer || null });
           copies.push({ key, sources: [memoryTarget(h.ownerGaii, h.key)] });
         }

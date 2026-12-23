@@ -16,6 +16,8 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-23 — A record held from the caller for its content risk marks is listed by its id, `held`,
+ *     with no title and no description, and a query finds it only by its key (security review portion 41).
  *   v0.12.0 — 2026-12-23 — With a query the skill manifests of the caller's scope are read beside the
  *     full-text hits and matched by purpose, before the same read filters: a skill's description
  *     competed with every note that shares a word with it. textOf gives the whole shown value. The
@@ -94,6 +96,8 @@ import { withoutHiddenToolManifests } from '../../app/tools-manifest-reach.js';
 import { MANIFEST_KEY_RE, WS_MANIFEST_KEY_RE, manifestKeyOfPart } from '../../skill/refs.js';
 import { manifestsAcrossOwners } from '../../skill/records.js';
 import { pickByPurpose } from '../purpose-match.js';
+import { riskReaderOfContent } from '../../content/risk-read.js';
+import { heldRecords, keyHasQuery, nameOfHeld } from '../../content/risk-titles.js';
 
 export const MEMORY_SOURCE_ID = 'memory-fts';
 const MAX_LIMIT = 100;
@@ -130,6 +134,9 @@ interface MemHit {
   flagCount: number;
   contentType?: string;
   place?: DiscoveryPlace;
+  aiProvenanceId?: string;
+  /** Held from the caller: the entry gives no word of the value. */
+  held?: true;
 }
 
 const WS_ANY = /^organism\.([^.]+)\.w\.([^.]+)\.([^.]+)/;
@@ -248,6 +255,7 @@ function toMemHit(rec: {
   tags: string[];
   updatedAt: string;
   flagCount?: number;
+  aiProvenanceId?: string | null;
 }, score: number): MemHit {
   return {
     key: rec.key,
@@ -259,7 +267,19 @@ function toMemHit(rec: {
     score,
     flagCount: rec.flagCount ?? 0,
     contentType: contentTypeOf(rec.key, rec.value),
+    aiProvenanceId: rec.aiProvenanceId ?? undefined,
   };
+}
+
+/**
+ * The hits as this caller may read them (content/risk-titles.ts): a held one is marked, and it is no
+ * hit when the caller's query is not in its key, because the match alone says what the held words are.
+ */
+async function markHeld(storage: Storage, config: AimeatConfig, ctx: DiscoveryContext, hits: MemHit[]): Promise<MemHit[]> {
+  const held = await heldRecords({ storage, config }, riskReaderOfContent(ctx.reader), hits);
+  for (const h of held) h.held = true;
+  const q = ctx.filters.q?.trim();
+  return q ? hits.filter(h => !h.held || keyHasQuery(q, h.key)) : hits;
 }
 
 /**
@@ -377,7 +397,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
     async enumerate(ctx: DiscoveryContext): Promise<RawHit[]> {
       // Every hit passes the caller's classification reader (TARGET-082), in both branches.
       if (ctx.scope === 'shared') {
-        const shared = await ctx.reader.show(await enumerateShared(storage, config, ctx), h => memoryTarget(h.ownerGaii, h.key));
+        const shared = await markHeld(storage, config, ctx, await ctx.reader.show(await enumerateShared(storage, config, ctx), h => memoryTarget(h.ownerGaii, h.key)));
         return shared.map(h => ({ sourceId: MEMORY_SOURCE_ID, record: h, score: h.score }));
       }
 
@@ -441,7 +461,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       if (!ownerGaiis) candidates = await withoutHiddenToolManifests(storage, candidates, ctx.caller.ownerName || null);
       // A notice that quotes a message this caller may not read is not a hit (services/notifications/withheld.ts).
       candidates = candidates.filter(h => !withheldFrom(ctx.reader, { key: h.key, value: parsed(h.value) }));
-      const kept = await ctx.reader.show(candidates, h => memoryTarget(h.ownerGaii, h.key));
+      const kept = await markHeld(storage, config, ctx, await ctx.reader.show(candidates, h => memoryTarget(h.ownerGaii, h.key)));
       await attachPlaces(storage, config.nodeId, kept);
       return kept.map(h => ({ sourceId: MEMORY_SOURCE_ID, record: h, score: h.score }));
     },
@@ -460,13 +480,13 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       const { type, segment } = classifyMemoryKey(h.key, { tags: h.tags, contentType: h.contentType });
       // The title and the description quote the value, so they are built from what the generic
       // memory routes show of it: a credential record reads as { configured: true }.
-      const value = shownMemoryValue(h.key, parsed(h.value));
+      const value = h.held ? null : shownMemoryValue(h.key, parsed(h.value));
       const description = clip(plain(bestDescription(value) || flattenText(value)), 240);
       return {
         type,
         segment,
         id: h.key,
-        title: bestTitle(value, h.key.split('.').pop() || h.key),
+        title: h.held ? nameOfHeld(h.key) : bestTitle(value, h.key.split('.').pop() || h.key),
         description,
         tags: normalizeTags({ tags: h.tags }),
         visibility: normalizeVisibility(h.visibility),
@@ -476,6 +496,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
         updatedAt: h.updatedAt,
         href: `/v1/memory/${encodeURIComponent(h.key)}`,
         ...(h.place ? { place: h.place } : {}),
+        ...(h.held ? { held: true as const } : {}),
       };
     },
   };

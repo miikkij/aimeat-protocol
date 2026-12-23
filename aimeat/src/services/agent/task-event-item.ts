@@ -13,11 +13,13 @@
  * @structure titleOfValue(value) · taskEventItem(storage, task, type, details) → TaskEventItem | null
  * @usage const item = await taskEventItem(storage, task, input.type, input.details);
  * @version-history
+ *   2026-12-23 -- A record held from the agent for its content risk marks gives its key and no title
+ *     (security review portion 41).
  *   2026-11-27 -- Initial: the activity line names the record or app an agent wrote by its title. A
  *     record in the owner's namespace gives its title only when the agent may read it
  *     (`agentMayRead`, the caller's authorizeRead); otherwise the event keeps the key alone.
  */
-import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
+import type { Storage, AgentTaskRecord, MemoryRecord } from '../../storage/interface.js';
 import { appDisplayName, htmlFilenameOf } from '../app/app-ref.js';
 
 /** What the event changed: a memory record by its key, or an app by its filename, with its title when there is one. */
@@ -71,6 +73,8 @@ export async function taskEventItem(
     type: string,
     details: Record<string, unknown> | undefined,
     agentMayRead?: (rec: { ownerGaii: string; key: string; visibility: string; groupId?: string; workspaceRef?: string }) => Promise<boolean>,
+    /** Whether the record's words are held from the agent for its content risk marks (content/risk-titles.ts). */
+    heldFromAgent?: (rec: MemoryRecord) => Promise<boolean>,
 ): Promise<TaskEventItem | null> {
     const principals = [task.agentGaii, task.ownerGaii].filter((p, i, all) => !!p && all.indexOf(p) === i);
     if (type === 'memory_write') {
@@ -90,6 +94,7 @@ export async function taskEventItem(
             }
             if (rec) {
                 const title = titleOfValue(rec.value);
+                if (title && heldFromAgent && await heldFromAgent(rec)) return { kind: 'memory', key };
                 return { kind: 'memory', key, ...(title ? { title } : {}) };
             }
         }
