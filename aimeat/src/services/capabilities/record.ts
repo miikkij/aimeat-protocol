@@ -35,6 +35,7 @@
  *   const out = await createCapability({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-23 — A person may change and delete a capability their own agent registered (mayManageCapability).
  *   2026-12-16 — The publishing policy holds a capability for a network or a tag as it holds a public one: moderated waits for review, self_only refuses (federation phase C.2).
  *   v1.0.0 — 2026-08-11 — Extracted after the copied-logic check found the pair.
  *   v1.1.0 — 2026-08-11 — The whole write moves here (August 2026 audit step 8): create, update,
@@ -476,7 +477,7 @@ export async function updateCapability(
             return requested;
         });
     }
-    if (cap.ownerGhii !== caller.gaii && !caller.isOperator) {
+    if (!mayManageCapability(cap, caller)) {
         return refuse(403, 'FORBIDDEN', 'Not the owner');
     }
 
@@ -596,7 +597,7 @@ export async function deleteCapability(
         const removed = await deleteFunctionCapability(deps, caller, cap);
         return removed.ok ? { ok: true, value: { id } } : removed;
     }
-    if (cap.ownerGhii !== caller.gaii && !caller.isOperator) {
+    if (!mayManageCapability(cap, caller)) {
         return refuse(403, 'FORBIDDEN', 'Not the owner');
     }
     if (cap.source.type !== 'manual') {
@@ -605,6 +606,19 @@ export async function deleteCapability(
 
     await storage.deleteCapability(id);
     return { ok: true, value: { id } };
+}
+
+/**
+ * Who may change or delete a capability: the identity that registered it, the person whose agent
+ * registered it, and the operator. ONE DIRECTION, as everywhere a person meets what their own agents
+ * hold: an agent does not manage what the person or a sibling agent registered. The MCP tool stores
+ * the agent's GAII as the registrant, so until 2026-12-23 the person was refused their own agent's
+ * capability.
+ */
+function mayManageCapability(cap: Pick<CapabilityRecord, 'ownerGhii'>, caller: CapabilityCaller): boolean {
+    if (cap.ownerGhii === caller.gaii || caller.isOperator) return true;
+    const callerIsPerson = caller.gaii.includes('@') && !caller.gaii.includes('#');
+    return callerIsPerson && voucherGhiiOf(cap.ownerGhii) === caller.gaii;
 }
 
 /** The human behind a principal: an agent's vouch is its owner's vouch — one person, one vote. */

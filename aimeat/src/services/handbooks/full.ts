@@ -8,6 +8,7 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-23) aimeat_discover finds by what the person wants done, and scope "all" looks everywhere.
  *   (2026-12-23) ADDITIVE: Data products: a collected history for a trend, and the search of a period.
  *   (2026-12-22) ADDITIVE: Data products: a run that would change the readers' columns, and an overview
  *     app built on one data product per app.
@@ -178,10 +179,12 @@ card. Their subscriptions to plans extensions offer are \`aimeat_subscription_li
 (capabilities, workflows, knowledge, documents, apps, skills, datasets, memory and more); a
 \`dataset\` entry is a published table with its row count and the addresses to read it from. \`mode: "map"\`
 is a cheap count of WHAT exists by type and tag; \`mode: "find"\` with \`q\`, \`type\` or \`tags\`
-returns the entries. It looks in one scope at a time: \`scope: "own"\` (the default) is the
-person's own content, \`"shared"\` is what the organisms they belong to share with them, and
-\`"public"\` is what anyone can read. Something a colleague or a club wrote down is under
-\`"shared"\`, and no memory search will find it. Use the narrower tools once you know the domain.
+returns the entries. When the person says what they want done and names nothing, put that sentence in
+\`q\`, in their words and in English, with \`scope: "all"\`: the app, skill, tool or agent that does it
+comes first. \`scope: "own"\` (the default) is the person's own content, \`"shared"\` is what the
+organisms they belong to share with them, \`"public"\` is what anyone can read, and \`"all"\` is the
+three together. Something a colleague or a club wrote down is under \`"shared"\`, and no memory search
+will find it. Use the narrower tools once you know the domain.
 
 ${NEW_AGENT_MD}
 

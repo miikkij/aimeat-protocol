@@ -27,6 +27,7 @@
  * @structure createDatasetSource(storage, config) → DiscoverySource · DATASET_SOURCE_ID
  * @usage registry.register(createDatasetSource(storage, config));
  * @version-history
+ *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.2.0 — 2026-11-02 — The candidates are services/datapackage/visible.ts visiblePackages, the one
  *     function every listing of data packages calls: the audience is the service's record, not the
  *     manifest's, and a visitor's named shares count as shared (WP11).
@@ -43,6 +44,7 @@ import { readPointer } from '../../datapackage/version-audience.js';
 import type { LatestPointer } from '../../datapackage/contract.js';
 import { packageFreshness } from '../../datapackage/freshness-read.js';
 import { freshnessBrief, type Freshness } from '../../datapackage/freshness.js';
+import { pickByPurpose, type PurposeText } from '../purpose-match.js';
 
 export const DATASET_SOURCE_ID = 'datasets';
 const MAX_LIMIT = 100;
@@ -59,13 +61,12 @@ function visibilityOf(audience: string): CanonicalVisibility {
 /** The level word of an audience, for the entry's segment: public, members, organism or private. */
 const levelOf = (audience: string): string => (audience.startsWith('organism:') ? 'organism' : audience);
 
-/** Every word of the query appears in the package's title, description, name, keywords, resource names or owner. */
-function matches(f: DatasetFacts, q: string | undefined): boolean {
-  const words = (q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const text = [f.title, f.description ?? '', f.name, f.owner, ...f.keywords, ...f.resources.map(r => `${r.name} ${r.title ?? ''}`)]
-    .join(' ').toLowerCase();
-  return words.every(w => text.includes(w));
+/** What a package is found by: its title and name, its keywords, its description, its tables and its owner. */
+function textOf(f: DatasetFacts): PurposeText {
+  return {
+    name: `${f.title} ${f.name}`, tags: f.keywords, lead: f.description ?? '',
+    body: [...f.resources.map(r => `${r.name} ${r.title ?? ''}`), f.owner].join(' '),
+  };
 }
 
 export function createDatasetSource(storage: Storage, config: AimeatConfig): DiscoverySource {
@@ -86,8 +87,8 @@ export function createDatasetSource(storage: Storage, config: AimeatConfig): Dis
       // with the caller's roles and scopes, and the classification reader.
       const viewer = viewerOf(config, reader ?? null);
       const visible = await visiblePackages(deps, viewer, ctx.scope === 'own' ? 'own' : ctx.scope === 'shared' ? 'shared' : 'public');
-      const shown = visible.map(v => ({ ...v.facts, audience: v.audience })).filter(f => matches(f, ctx.filters.q));
-      const page = shown.slice(0, limit);
+      const shown = visible.map(v => ({ ...v.facts, audience: v.audience }));
+      const page = pickByPurpose(shown, ctx.filters.q, textOf, limit).map(p => p.item);
       const hits = await Promise.all(page.map(async (facts): Promise<DatasetHit> => {
         const pointer = await readPointer(deps, facts.ownerGhii, facts.name);
         // Against the producer's promise, from the pointer read here and the manifest's schedule (D6.1).
@@ -101,6 +102,8 @@ export function createDatasetSource(storage: Storage, config: AimeatConfig): Dis
         .filter(h => h.pointer?.status !== 'withdrawn')
         .map(record => ({ sourceId: DATASET_SOURCE_ID, record, score: 0 }));
     },
+
+    textOf: (raw: RawHit) => textOf((raw.record as DatasetHit).facts),
 
     toEntry(raw: RawHit): DiscoveryEntry {
       const { facts: f, pointer, freshness } = raw.record as DatasetHit;

@@ -103,9 +103,10 @@ export function registerCapabilitiesTools(
      *
      * The identity stays the agent's own GAII: it is what this door has always stored in `ownerGhii`
      * and what its ownership checks have always compared against. The HTTP door stores the owner's
-     * GHII there instead, so one person's capability lands under two different ids depending on
-     * which door made it. That is an ownership decision rather than a copied line, so it is reported
-     * in the August 2026 audit and left exactly as it stands.
+     * GHII there instead, so the record names which of the person's principals registered it. Who may
+     * change or delete it is one rule for both surfaces, mayManageCapability
+     * (services/capabilities/record.ts): the registrar, the person whose agent registered it, and the
+     * operator. An agent does not manage what its owner or a sibling agent registered.
      *
      * Operator-ness is asked of THIS AGENT (services/operator/principal.ts): an operator account's
      * agent holding operator:admin. The role lives on the human, and reading it off the owner record

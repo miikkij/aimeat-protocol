@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-23 — aimeat_discover takes scope "all" (own, shared and public in one answer).
  *   2026-12-22 — aimeat_memory_read and aimeat_discover read with the session's permissions, so a notice
  *     of a direct message is whole for an agent that may read the owner's messages (security review
  *     portion 32, F-70a23f8c4b).
@@ -227,7 +228,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse, jsonContent, structuredResult } from '../tool-catalog/shape.js';
 import { walletStanding } from '../services/wallet/wallet-standing.js';
 import { agentProfileNow } from '../services/agent/profile-read.js';
-import { buildDiscoveryRegistry, runDiscovery, computeFacets, discoveryCaller, DISCOVERY_TYPES, type DiscoveryType } from '../services/discovery/index.js';
+import { buildDiscoveryRegistry, runDiscovery, computeFacets, leftOutOf, discoveryCaller, DISCOVERY_TYPES, type DiscoveryRequest, type DiscoveryType } from '../services/discovery/index.js';
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
 import { getOwnerScopeMemory } from '../services/owner/memory.js';
 import { notInYourNamespace, OWNER_SCOPE_LIST_NOTE } from './memory-namespace-hints.js';
@@ -401,7 +402,8 @@ export function registerCoreTools(
                 caller: discoveryCaller(caller()),
                 organismCaller: caller(),   // the organism read rule on the own scope (secaudit 2026-10, v57 shape)
                 readerAuth: caller().auth,  // the data package audience rule (sources/dataset-source.ts)
-                scope: (scope ?? 'own') as 'own' | 'public' | 'shared',
+                scope: (scope ?? 'own') as DiscoveryRequest['scope'],
+                withShared: scopeIsCovered(sessionScopes, 'organism:read'),   // scope "all" (run.ts)
                 reader: readerForAgent({ storage, config }, agentGaii, caller().scopes),
                 filters: {
                     q: q?.trim() || undefined,
@@ -414,9 +416,9 @@ export function registerCoreTools(
             };
             const entries = await runDiscovery(discoveryRegistry, ctx);
             if (mode === 'map') {
-                return jsonContent({ scope: ctx.scope, total: entries.length, ...computeFacets(entries) });
+                return jsonContent({ scope: ctx.scope, ...leftOutOf(ctx), total: entries.length, ...computeFacets(entries) });
             }
-            const payload = { entries: entries.slice(0, lim), total: entries.length, scope: ctx.scope, facets: computeFacets(entries) };
+            const payload = { entries: entries.slice(0, lim), total: entries.length, scope: ctx.scope, ...leftOutOf(ctx), facets: computeFacets(entries) };
             return jsonContent(shapeResponse('aimeat_discover', response_format, payload));
         },
     );

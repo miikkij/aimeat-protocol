@@ -21975,7 +21975,8 @@
       "template": "Template",
       "skill": "Skill",
       "memory": "Memory",
-      "dataset": "Data package"
+      "dataset": "Data package",
+      "agent": "Agent"
     }
   },
   "fleet": {
@@ -33188,6 +33189,7 @@
   "discover.cover.kindSub.organism": "your shared places",
   "discover.cover.kindSub.memory": "your own records",
   "discover.cover.kindSub.dataset": "data packages you share or sell",
+  "discover.cover.kindSub.agent": "your agents and what they do",
   "discover.cover.secRecent": "Recent changes",
   "discover.cover.secRecentSub": "without system records",
   "discover.cover.allKinds": "All types",

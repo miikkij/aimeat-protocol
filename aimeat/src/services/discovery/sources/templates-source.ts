@@ -12,6 +12,7 @@
  * @structure createTemplatesSource(storage, config) → DiscoverySource
  * @usage registry.register(createTemplatesSource(storage, config));
  * @version-history
+ *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.1.0 — 2026-08-30 — A query narrows the proposals to the ones whose title, description or tags
  *     carry the words; they used to answer every search.
  *   v1.0.0 — 2026-07-19 — initial (AppDev KB Phase 6).
@@ -22,6 +23,7 @@ import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '
 import { normalizeVisibility, toFullOwner } from '../normalize.js';
 import { TEMPLATE_PROPOSAL_KEY_RE } from '../../app/template-proposals.js';
 import type { TemplateProposalManifest } from '../../app/template-proposals.js';
+import { pickByPurpose } from '../purpose-match.js';
 
 export const TEMPLATES_SOURCE_ID = 'templates';
 const PREFIX = 'template.catalog.';
@@ -48,18 +50,12 @@ export function createTemplatesSource(storage: Storage, config: AimeatConfig): D
         return []; // shared scope: proposals are not workspace records
       }
 
-      const words = (ctx.filters.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-      const matches = (r: MemoryRecord) => {
-        if (!words.length) return true;
+      const textOf = (r: MemoryRecord) => {
         const m = (r.value ?? {}) as Partial<TemplateProposalManifest>;
-        const hay = `${m.title ?? ''} ${m.description ?? ''} ${(m.tags ?? []).join(' ')} ${m.id ?? ''}`.toLowerCase();
-        return words.every(w => hay.includes(w));
+        return { name: `${m.title ?? ''} ${m.id ?? ''}`, tags: m.tags ?? [], lead: m.description ?? '' };
       };
-      return records
-        .filter(r => TEMPLATE_PROPOSAL_KEY_RE.test(r.key))
-        .filter(matches)
-        .slice(0, limit)
-        .map(record => ({ sourceId: TEMPLATES_SOURCE_ID, record, score: 0 }));
+      return pickByPurpose(records.filter(r => TEMPLATE_PROPOSAL_KEY_RE.test(r.key)), ctx.filters.q, textOf, limit)
+        .map(({ item, score }) => ({ sourceId: TEMPLATES_SOURCE_ID, record: item, score }));
     },
 
     toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry {

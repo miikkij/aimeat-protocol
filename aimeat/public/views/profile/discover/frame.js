@@ -56,7 +56,7 @@ export const dayLabel = (d) => fmtDate(d, { weekday: 'short', day: 'numeric', mo
 export const rel = (iso) => { if (!iso) return ''; const d = new Date(iso); return Date.now() - d.getTime() > 30 * 864e5 ? dayLabel(d) : formatRelativeTime(iso); };
 
 /** The kinds a person reads; `memory` is the raw store and is shown on its own terms. */
-export const HUMAN_TYPES = ['document', 'knowledge', 'decision', 'skill', 'app', 'offering', 'workflow', 'company', 'template', 'designbook', 'material', 'capability', 'research', 'organism'];
+export const HUMAN_TYPES = ['document', 'knowledge', 'decision', 'skill', 'app', 'agent', 'offering', 'workflow', 'company', 'template', 'designbook', 'material', 'capability', 'research', 'organism'];
 // t() answers the key itself for a word it does not have: a kind with no word is shown as the node
 // sent it, and has no line under it, never the key ("discover.type.dataset" stood on a row).
 const has = (key) => { const v = t(key); return v && v !== key ? v : ''; };

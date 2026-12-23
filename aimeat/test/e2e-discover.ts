@@ -7,6 +7,7 @@
  *   → 401, scope=shared → 501); and the ratified agent read-scope rule (§11.3) — an agent WITHOUT
  *   `memory:read` does NOT see the owner's private content, an agent WITH it does.
  * @version-history
+ *   v0.5.0 — 2026-12-23 — A sentence that names nothing finds the app, the skill and the agent; scope=all and its left_out.
  *   v0.4.3 — 2026-12-08 — The workflow definition is saved with PUT /v1/workflows/:id, as no memory route writes a
  *     `workflows.` key any more (security review of workflow pipelines L2); what discovery is asserted to do is unchanged.
  *   v0.4.2 — 2026-11-15 — Audit L044: after approval the shared facet counts the document.
@@ -584,6 +585,66 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
             const ms = await callTool(await openSession(BASE, ok.token), 'aimeat_discover', { scope: 'shared', q: 'Collab', limit: 100, response_format: 'concise' });
             assert(!ms.isError && ms.text.includes(SHARED_KEY), `MCP shared with ${scopes.join(' ')}: ${ms.text.replace(/\s+/g, ' ').slice(0, 300)}`);
         }
+    });
+
+    // ── What does the job, from a sentence that names nothing ──
+    const ASK = 'valmistele asiakkaalle tarjous, prepare an offer for a customer';
+    const OFFER_APP = `tarjoukset${stamp}.html`;
+    const SKILL_NAME = `offer-writing-${stamp}`;
+
+    await test('a sentence of what should get done finds the app, the skill and the agent (REST and MCP)', async () => {
+        const app = await json('/v1/apps', {
+            method: 'POST', headers: auth(sB.token), body: JSON.stringify({
+                filename: OFFER_APP, content: Buffer.from('<!doctype html><title>T</title><h1>x</h1>').toString('base64'),
+                mime_type: 'text/html', name: 'Myyntipöytä', description: 'Prepares offers for customers from a price list and sends them.',
+                version: '1.0.0', category: 'tools', tags: ['sales'],
+            }),
+        });
+        assert(app.status === 200 || app.status === 201, `app ${app.status}: ${JSON.stringify(app.body.error)}`);
+        const skill = await json('/v1/skills', { method: 'POST', headers: auth(sB.token), body: JSON.stringify({
+            scope: 'user', skill_md: `---\nname: ${SKILL_NAME}\ndescription: Prepare an offer for a customer from the price list.\n---\n\n# Offers\n\nRead the price list first.\n`,
+        }) });
+        assert(skill.status === 200 || skill.status === 201, `skill ${skill.status}: ${JSON.stringify(skill.body.error)}`);
+
+        const r = await discover(`scope=all&per_page=10&q=${encodeURIComponent(ASK)}`, sB.token);
+        assert(r.status === 200, `status ${r.status}: ${JSON.stringify(r.body.error)}`);
+        const got = (r.body.data.entries as any[]).map(e => `${e.type}:${e.id}`);
+        assert(got.slice(0, 5).some(x => x.includes(OFFER_APP)), `the app is in the first five: ${JSON.stringify(got)}`);
+        assert(got.slice(0, 5).some(x => x.startsWith('skill:') && x.includes(SKILL_NAME)), `the skill is in the first five: ${JSON.stringify(got)}`);
+        assert(r.body.data.left_out === undefined, 'the owner in person is told nothing was left out');
+
+        const ag = await makeAgent(BASE, sB, ['memory:read', 'organism:read'], `tarjousagentti${stamp}`);
+        const agents = await discover(`scope=own&type=agent&q=tarjousagentti${stamp}`, sB.token);
+        assert(hasId(agents.body.data.entries, ag.gaii), `the person's agent is found: ${JSON.stringify(agents.body.data.entries.map((e: any) => e.id))}`);
+        const m = await callTool(await openSession(BASE, ag.token), 'aimeat_discover', { scope: 'all', q: ASK, limit: 10 });
+        assert(!m.isError && m.text.includes(OFFER_APP) && m.text.includes(SKILL_NAME), `MCP scope all: ${m.text.slice(0, 400)}`);
+        assert(JSON.parse(m.text).left_out === undefined, 'an agent with organism:read is told nothing was left out');
+    });
+
+    await test('scope=all carries shared content only with organism:read, says what it left out, and gives another person nothing private', async () => {
+        const q = encodeURIComponent('Collab task');
+        const full = await discover(`scope=all&per_page=100&q=${q}`, sB.token);
+        assert(hasId(full.body.data.entries, SHARED_KEY), 'the member finds the shared record with scope=all');
+        const narrow = await makeAgent(BASE, sB, ['memory:read']);
+        const r = await discover(`scope=all&per_page=100&q=${q}`, narrow.token);
+        assert(r.status === 200 && !hasId(r.body.data.entries, SHARED_KEY), `an agent without organism:read got shared content: ${r.status}`);
+        assert(r.body.data.left_out?.[0]?.scope === 'shared' && r.body.data.left_out[0].needs === 'organism:read', `left_out: ${JSON.stringify(r.body.data.left_out)}`);
+        const f = await json(`/v1/discover/facets?scope=all&q=${q}`, { headers: auth(narrow.token) });
+        assert(f.status === 200 && f.body.data.left_out?.[0]?.scope === 'shared', `facets left_out: ${JSON.stringify(f.body.data?.left_out ?? f.body.error)}`);
+        // The same call twice: with organism:read the record is among the first ten, without it it is absent.
+        const wide = await makeAgent(BASE, sB, ['memory:read', 'organism:read']);
+        const ask = { scope: 'all', q: 'Collab task', limit: 10 };
+        const w = await callTool(await openSession(BASE, wide.token), 'aimeat_discover', ask);
+        assert(!w.isError && w.text.includes(SHARED_KEY), `MCP scope all with organism:read: ${w.text.slice(0, 300)}`);
+        const m = await callTool(await openSession(BASE, narrow.token), 'aimeat_discover', ask);
+        assert(!m.isError && !m.text.includes(SHARED_KEY), `MCP scope all without organism:read: ${m.text.slice(0, 300)}`);
+        assert(JSON.parse(m.text).left_out?.[0]?.needs === 'organism:read', `MCP left_out: ${JSON.stringify(JSON.parse(m.text).left_out)}`);
+        const outsider = await discover(`scope=all&per_page=100&q=${q}`, sC.token);
+        assert(!hasId(outsider.body.data.entries, SHARED_KEY), 'a non-member finds no shared record with scope=all');
+        const secret = await discover(`scope=all&per_page=100&q=${encodeURIComponent('Secret plan')}`, sC.token);
+        assert(!hasId(secret.body.data.entries, K_PRIV), 'another person finds no private record with scope=all');
+        const anon = await discover('scope=all');
+        assert(anon.status === 401 || (anon.status === 200 && !hasId(anon.body.data.entries, SHARED_KEY)), `anonymous scope=all: ${anon.status}`);
     });
 
     await test('scope=shared requires auth', async () => {

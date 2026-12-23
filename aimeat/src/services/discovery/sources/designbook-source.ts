@@ -12,6 +12,7 @@
  * @structure createDesignbookSource(storage, config) → DiscoverySource
  * @usage registry.register(createDesignbookSource(storage, config));
  * @version-history
+ *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.2.1 — 2026-10-30 — Newest parts first before the limit: the seeded shelf (23 ornaments among
  *     it) is past one page, and Postgres storage order put a fresh proposal beyond it.
  *   v1.2.0 — 2026-09-26 — A component that no longer passes the bench is left out, as the Book's own
@@ -27,6 +28,7 @@ import { normalizeVisibility, toFullOwner } from '../normalize.js';
 import { systemGhiiFor } from '../../compliance/register.js';
 import { PART_KEY_PREFIX, PART_KEY_RE, type DesignBookPart } from '../../design-book/service.js';
 import { componentBench } from '../../design-book/component.js';
+import { pickByPurpose } from '../purpose-match.js';
 
 export const DESIGNBOOK_SOURCE_ID = 'designbook';
 const MAX_LIMIT = 100;
@@ -53,15 +55,10 @@ export function createDesignbookSource(storage: Storage, config: AimeatConfig): 
       // the storage address is the system's, not the proposer's.
       const records = await storage.listMemory(systemGhiiFor(config.nodeId), { prefix: PART_KEY_PREFIX, tags: ['designbook'] });
       const ownerGhii = ctx.caller.ownerName ? `${ctx.caller.ownerName}@${config.nodeId}` : null;
-      const words = (ctx.filters.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-      const matches = (r: MemoryRecord) => {
-        if (!words.length) return true;
-        let part: Partial<DesignBookPart>;
-        try { part = (typeof r.value === 'string' ? JSON.parse(r.value) : r.value) as Partial<DesignBookPart>; }
-        // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable part carries no words to match; the service refuses it with words on a direct read
-        catch { return false; }
-        const hay = `${part.title ?? ''} ${part.summary ?? ''} ${(part.tags ?? []).join(' ')} ${part.id ?? ''}`.toLowerCase();
-        return words.every(w => hay.includes(w));
+      // An unreadable part carries no words, so a query never meets it.
+      const textOf = (r: MemoryRecord) => {
+        const part = storedPartOf(r);
+        return { name: `${part?.title ?? ''} ${part?.id ?? ''}`, tags: part?.tags ?? [], lead: part?.summary ?? '' };
       };
       // A component that no longer passes the bench cannot be taken, so no search offers it. An
       // unreadable part stays listed by its address, as toEntry lists it.
@@ -70,10 +67,9 @@ export function createDesignbookSource(storage: Storage, config: AimeatConfig): 
         return part?.kind !== 'component' || componentBench(part.body).passes;
       };
       // Newest first before the limit, as the Book's own list does: the seeded shelf is past one page.
-      return records
+      const listed = records
         .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
         .filter((r) => PART_KEY_RE.test(r.key))
-        .filter(matches)
         .filter(takeable)
         .filter((r) => {
           if (ctx.scope === 'public') return true;
@@ -83,9 +79,9 @@ export function createDesignbookSource(storage: Storage, config: AimeatConfig): 
             return part.proposed_by_owner === ownerGhii;
           // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable part belongs to nobody's own scope
           } catch { return false; }
-        })
-        .slice(0, limit)
-        .map((record) => ({ sourceId: DESIGNBOOK_SOURCE_ID, record, score: 0 }));
+        });
+      return pickByPurpose(listed, ctx.filters.q, textOf, limit)
+        .map(({ item, score }) => ({ sourceId: DESIGNBOOK_SOURCE_ID, record: item, score }));
     },
 
     toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry {

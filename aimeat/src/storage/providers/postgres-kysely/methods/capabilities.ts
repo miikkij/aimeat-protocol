@@ -8,6 +8,7 @@
  *   cost/examples/tags JSON columns) are stored as JSONB, so the increment/trust mutators are
  *   read-modify-write on the JSON blob — identical semantics to the Prisma (Mongo/PG) implementation.
  * @version-history
+ *   2026-12-23 — listCapabilities: ownerSideOf lists what the person and their agents registered.
  *   2026-12-16 — listCapabilities: alsoVisibilities opens active entries of the network words a caller reaches (federation phase C.2), and networkVisible lists only entries for a network (C.3).
  *   v1.3.0 — 2026-11-13 — updateCapability writes named columns only, the set the SQLite provider
  *     writes. It passed every key of `updates` to set(), so a key was used as a column name.
@@ -21,7 +22,7 @@
  *   v1.0.0 — 2026-07-15 — Phase 5: capability layer on Postgres+Kysely.
  */
 import { randomUUID } from 'node:crypto';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { CapabilityRecord, CapabilityLogEntry, CapabilityOverride, CapabilityTrust, CapabilityFilter } from '../../../interface.js';
 import type { Capability } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
@@ -141,6 +142,14 @@ export const capabilityMethods = {
     const perPage = filters.perPage || 20;
     let base = this.db.selectFrom('Capability');
     if (filters.ownerGhii) base = base.where('ownerGhii', '=', filters.ownerGhii);
+    if (filters.ownerSideOf) {
+      // Compared as an ending, not with LIKE: an account name may hold a LIKE wildcard ("_").
+      const agentEnding = `#${filters.ownerSideOf}`;
+      base = base.where(eb => eb.or([
+        eb('ownerGhii', '=', filters.ownerSideOf!),
+        sql<boolean>`right("ownerGhii", ${agentEnding.length}::int) = ${agentEnding}`,
+      ]));
+    }
     // The network words a caller reaches (federation phase C.2) open active entries beside the filter.
     const also = (filters.alsoVisibilities ?? []).slice(0, 50);
     if (filters.visibility) {

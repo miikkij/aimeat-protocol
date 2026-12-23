@@ -22754,7 +22754,8 @@
       "template": "Pohja",
       "skill": "Taito",
       "memory": "Muisti",
-      "dataset": "Datapaketti"
+      "dataset": "Datapaketti",
+      "agent": "Agentti"
     }
   },
   "fleet": {
@@ -34123,6 +34124,7 @@
   "discover.cover.kindSub.organism": "omat yhteiset paikkasi",
   "discover.cover.kindSub.memory": "omat tietueesi",
   "discover.cover.kindSub.dataset": "jakamasi tai myymäsi datapaketit",
+  "discover.cover.kindSub.agent": "omat agenttisi ja mitä ne tekevät",
   "discover.cover.secRecent": "Viimeisimmät muutokset",
   "discover.cover.secRecentSub": "ilman järjestelmän tietueita",
   "discover.cover.allKinds": "Kaikki tyypit",

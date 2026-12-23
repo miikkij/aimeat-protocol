@@ -15,6 +15,7 @@
  *   import { instructionsFor } from './instructions.js';
  *   new McpServer({ name, version }, { capabilities, instructions: instructionsFor(role, { guidance }) });
  * @version-history
+ *   v1.11.0 — 2026-12-23 — The discover paragraph starts from what the person wants done, with scope "all".
  *   v1.10.0 — 2026-12-14 — The memory ground names owner_scope true for the person's memory and says
  *     where a write without it lands: a chat's first write went to its own agent memory. The list
  *     tool's clause moved to DETAIL with what owner_scope does on reads, so CORE stays inside the cut.
@@ -121,7 +122,7 @@ Three areas hold most of the work:
 - Apps are single-file web apps published on this node. aimeat_app_list gives each one a \`url\`, which is the address to give the person when they want to open it.${KEEP_SENTENCE}
 - Organisms and workspaces are how the person shares knowledge with others. Skills (aimeat_skill_list, aimeat_skill_get) are the operating guide for one named capability.
 
-When you do not know where something is, or what the person can reach, aimeat_discover searches every kind of content in one call, one reach at a time: scope "own" is their own content, "shared" is what the organisms they belong to share with them, "public" is what anyone can read.
+When the person says what they want done and names nothing, or you cannot find something, ask aimeat_discover: q is their sentence, in their words and in English; scope "all" covers their own content, what is shared with them and what is public.
 
 When something does not work, act on what the error says. When that does not get there, or a decision is a human's to make, send it to \`support@operators\` with aimeat_dm_send: it reaches the people who run this node in one thread they answer in. Say what you were doing and what happened instead.
 

@@ -8,6 +8,7 @@
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
  *   2026-12-23 — The Extensions page section for one key for everyone is quoted by its new name.
+ *   2026-12-23 — Discover: agents are found too, and a sentence of what should get done is a query.
  *   2026-12-23 — Data products: what the rows are (content), a collected history, and the search of a period.
  *   2026-12-22 — Data products: a run that would change the readers' columns (SHAPE_CHANGED), consumers, reads.
  *   2026-12-16 — Their own nodes: aimeat_own_node (federation phase C.1); what the networks offer (C.3).
@@ -757,8 +758,9 @@ first; to keep it read-only instead, use \`aimeat_organism_archive\`.
 4. **Leave a one-line note when you update a record:** an optional \`_meta\` key inside the record value — \`{ why, value:{ metric, amount, unit }, log:[{ at, by, note }] }\`. This lets a later analysis judge whether the content is actually working (distinct from version history, which only says *that* it changed). One line per meaningful update. Full guide: the skill \`aimeat-workspace-contracts\`, section 11.
 
 **Discover.** \`aimeat_discover\` is the **master directory — start here**: one faceted query across
-EVERY domain (capabilities, workflows, knowledge, decisions, research, produced material, companies +
-offerings, documents, apps, datasets, memory). When no tool does a job, \`type: "capability"\` also
+EVERY domain (agents, capabilities, workflows, knowledge, decisions, research, produced material,
+companies + offerings, documents, apps, skills, datasets, memory). When you know what should get done
+and not what does it, put that sentence in \`q\` with \`scope: "all"\`. When no tool does a job, \`type: "capability"\` also
 finds the node's REST routes (id \`route:<METHOD> <path>\`, tag \`route\`); \`POST /v1/invoke\` (and the
 invoke tool of the full and primitives tool sets) runs one as you with \`input: { path, query, body }\`,
 and the route itself decides whether it allows you. A \`dataset\` is a published data package (a table):

@@ -98,12 +98,14 @@ describe('what a caller finds', () => {
 
   it('ranks a name match above a description match', async () => {
     const storage = new SqliteStorage(':memory:');
-    await storage.createMcpServer(server());
+    const base = server();
+    // The other tool's description mentions the word; the tool named by it still comes first.
+    await storage.createMcpServer({ ...base, toolCache: base.toolCache.map(t => (
+      t.name === 'create_issue' ? { ...t, description: `${t.description} Search first.` } : t)) });
 
-    const src = createRemoteMcpSource(storage, config);
-    const hits = await src.enumerate(ctx({ filters: { q: 'search' } } as never));
+    const found = await run(storage, ctx({ filters: { q: 'search' } } as never));
     // Somebody typing a tool's name means that tool.
-    expect(hits[0].score).toBe(2);
+    expect(found.map(e => e.id)).toEqual(['jira__search_wiki', 'jira__create_issue']);
   });
 
   it('says where a tool came from, because that changes what to expect', async () => {

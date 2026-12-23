@@ -16,6 +16,9 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   v0.12.0 — 2026-12-23 — With a query the skill manifests of the caller's scope are read beside the
+ *     full-text hits and matched by purpose, before the same read filters: a skill's description
+ *     competed with every note that shares a word with it. textOf gives the whole shown value.
  *   2026-12-22 — A notice that quotes a direct message is an entry only for a caller who may read the
  *     owner's messages (security review portion 32, F-70a23f8c4b).
  *   2026-12-16 — The public scope leaves out the workspace links of another account's app behind an
@@ -85,9 +88,14 @@ import { appIdFromToolsKey } from '../../../models/app-tool-schemas.js';
 import type { DiscoveryPlace } from '../types.js';
 import { withoutFlagHiddenMemory } from '../../moderation-flags.js';
 import { withoutHiddenToolManifests } from '../../app/tools-manifest-reach.js';
+import { MANIFEST_KEY_RE, WS_MANIFEST_KEY_RE } from '../../skill/refs.js';
+import { manifestsAcrossOwners } from '../../skill/records.js';
+import { pickByPurpose } from '../purpose-match.js';
 
 export const MEMORY_SOURCE_ID = 'memory-fts';
 const MAX_LIMIT = 100;
+/** A query reads at least this many full-text hits: the read filters and the ranking come after it. */
+const MIN_HITS = 50;
 
 /** Memory-backed domains that have their OWN DiscoverySource own their records — exclude them here so a
  *  record is surfaced once, with its canonical type, not also as a generic 'memory' hit. (Secretary P5 / S-D:
@@ -169,6 +177,22 @@ async function attachPlaces(storage: Storage, nodeId: string, hits: MemHit[]): P
     const [organism, workspace] = await Promise.all([orgName(m[1]), wsName(m[1], m[2])]);
     h.place = { organismId: m[1], organism, workspaceId: m[2], workspace };
   }));
+}
+
+/** What a skill manifest is matched on: its name and the whole of its description. */
+function skillText(rec: MemoryRecord): { name: string; lead: string } {
+  const v = (parsed(rec.value) ?? {}) as { name?: unknown; description?: unknown };
+  return { name: typeof v.name === 'string' ? v.name : rec.key, lead: typeof v.description === 'string' ? v.description : '' };
+}
+
+/**
+ * The full-text hits, then the best skill manifests among `skills` that are not among them. The
+ * caller's read filters run on the joined list, so a manifest gets no reach a hit does not have.
+ */
+function withSkills(raw: Array<{ record: MemoryRecord; score: number }>, skills: MemoryRecord[], q: string, limit: number): Array<{ record: MemoryRecord; score: number }> {
+  const have = new Set(raw.map(r => `${r.record.ownerGaii}|${r.record.key}`));
+  const more = pickByPurpose(skills, q, skillText, limit).filter(p => !have.has(`${p.item.ownerGaii}|${p.item.key}`));
+  return [...raw, ...more.map(p => ({ record: p.item, score: 0 }))];
 }
 
 /** Plain searchable text of a value (string leaves joined) — for a fallback description. */
@@ -280,8 +304,8 @@ const WS_KEY = /^organism\.([^.]+)\.w\.([^.]+)\.([^.]+)/; // organism.{id}.w.{ws
  */
 async function enumerateShared(storage: Storage, config: AimeatConfig, ctx: DiscoveryContext): Promise<MemHit[]> {
   if (!ctx.caller.ownerName) return [];
-  const limit = Math.min(ctx.filters.limit ?? 50, MAX_LIMIT);
   const q = ctx.filters.q?.trim();
+  const limit = Math.min(Math.max(ctx.filters.limit ?? MIN_HITS, q ? MIN_HITS : 1), MAX_LIMIT);
   const memberships = (await storage.listMembershipsByGhii(ctx.caller.ownerName)).filter(m => m.status === 'active');
   if (memberships.length === 0) return [];
 
@@ -295,7 +319,8 @@ async function enumerateShared(storage: Storage, config: AimeatConfig, ctx: Disc
     let pairs: Array<{ rec: MemoryRecord; score: number }>;
     if (q) {
       const raw = await storage.searchText(q, { keyPrefix: prefix, limit });
-      pairs = raw.map(r => ({ rec: r.record, score: r.score }));
+      const skills = await manifestsAcrossOwners(storage, prefix, WS_MANIFEST_KEY_RE, { infix: '.skills.' });
+      pairs = withSkills(raw, skills, q, limit).map(r => ({ rec: r.record, score: r.score }));
     } else {
       const { items } = await storage.listAllMemory({ prefix, limit });
       pairs = items.map(rec => ({ rec, score: 0 }));
@@ -341,8 +366,8 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
         return shared.map(h => ({ sourceId: MEMORY_SOURCE_ID, record: h, score: h.score }));
       }
 
-      const limit = Math.min(ctx.filters.limit ?? 50, MAX_LIMIT);
       const q = ctx.filters.q?.trim();
+      const limit = Math.min(Math.max(ctx.filters.limit ?? MIN_HITS, q ? MIN_HITS : 1), MAX_LIMIT);
       const ownerGaiis = await resolveOwnerSet(storage, config, ctx);
       // An EMPTY owner set means this caller may read no owner record. It is not the public branch,
       // and it is not "no filter": handing [] to searchText or to a listing would answer with the
@@ -357,7 +382,10 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
           visibility: ownerGaiis ? undefined : 'public',
           limit,
         });
-        hits = raw.map(({ record, score }) => toMemHit(record, score));
+        const owners = ownerGaiis ? new Set(ownerGaiis) : null;
+        const skills = (await manifestsAcrossOwners(storage, 'skills.', MANIFEST_KEY_RE))
+          .filter(r => (owners ? owners.has(r.ownerGaii) : r.visibility === 'public'));
+        hits = withSkills(raw, skills, q, limit).map(({ record, score }) => toMemHit(record, score));
       } else if (ownerGaiis) {
         // No-query own scope: list each identity's memory, merge, slice.
         const lists = await Promise.all(
@@ -401,6 +429,15 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       const kept = await ctx.reader.show(candidates, h => memoryTarget(h.ownerGaii, h.key));
       await attachPlaces(storage, config.nodeId, kept);
       return kept.map(h => ({ sourceId: MEMORY_SOURCE_ID, record: h, score: h.score }));
+    },
+
+    // From the shown value, never the stored one: a score that answered for a masked field would say
+    // whether a guess at it is right (storage/search-text.ts searchableValue).
+    textOf(raw: RawHit) {
+      const h = raw.record as MemHit;
+      const value = shownMemoryValue(h.key, parsed(h.value));
+      const lead = bestDescription(value) ?? '';
+      return { name: `${bestTitle(value, '')} ${h.key}`, tags: h.tags, lead, body: flattenText(value) };
     },
 
     toEntry(raw: RawHit, _ctx: DiscoveryContext): DiscoveryEntry {

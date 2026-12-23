@@ -37,6 +37,8 @@
  * @usage
  *   import { searchNodeCapabilities } from './capabilities.js';
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The search is discovery/purpose-match.ts, the match every other source uses;
+ *     the newest answer is kept, because one search over every scope asks for it three times.
  *   v1.1.0 — 2026-11-14 — Route capabilities: the catalogue lists the REST routes beside the tools,
  *     and a tool outranks a route at the same search score.
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V2: discover + invoke).
@@ -44,6 +46,7 @@
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../../tool-catalog/definitions.js';
 import { CONNECT_CLI_TOOLS } from '../../tool-dispatch/index.js';
 import type { ToolInputField } from '../../tool-catalog/definitions/types.js';
+import { pickByPurpose, prepareText, type PreparedText, type PurposeText } from '../discovery/purpose-match.js';
 import { listRouteCapabilities, findRouteCapability, type RouteCapability } from '../invoke/route-capabilities.js';
 
 /** One capability, as a caller sees it: enough to decide, and enough to call. */
@@ -110,13 +113,25 @@ export function listNodeCapabilities(): NodeCapability[] {
 }
 
 // process-local: the tool catalog and openapi.yaml read once per process; every process builds the same list.
-let allCache: { caps: NodeCapability[]; text: Array<{ id: string; text: string }> } | null = null;
+let allCache: { caps: NodeCapability[]; text: Map<NodeCapability, PreparedText> } | null = null;
+// process-local: the newest search over that static list; every process works out the same answer.
+let lastSearch: { asked: string; found: NodeCapability[] } | null = null;
 
-/** The tools, then the routes, with the lowercased text a search reads, built once. */
+/**
+ * What a capability is matched on. The id alone is the name. The first sentence says what it does;
+ * the rest of a long description mentions everything near it, so it weighs less.
+ */
+export function nodeCapabilityText(c: Pick<NodeCapability, 'id' | 'description'>): PurposeText {
+  const end = c.description.search(/[.!?](\s|$)/);
+  const lead = end > 0 ? c.description.slice(0, end + 1) : c.description;
+  return { name: c.id, lead, body: c.description.slice(lead.length) };
+}
+
+/** The tools, then the routes, with the words a search reads, built once. */
 function allIndexed(): NonNullable<typeof allCache> {
   if (allCache) return allCache;
   const caps: NodeCapability[] = [...listNodeCapabilities(), ...listRouteCapabilities()];
-  allCache = { caps, text: caps.map(c => ({ id: c.id.toLowerCase(), text: `${c.id} ${c.description}`.toLowerCase() })) };
+  allCache = { caps, text: new Map(caps.map(c => [c, prepareText(nodeCapabilityText(c))])) };
   return allCache;
 }
 
@@ -139,27 +154,21 @@ export function asRouteCapability(cap: NodeCapability): RouteCapability | undefi
 /**
  * The capabilities matching a free-text query, best first.
  *
- * Deliberately a plain substring score and not an index: the catalogue is a few hundred entries of
- * static text in memory, and an index would be a second thing to keep in step with the catalog for
- * no measurable gain. An id match outranks a description match, because somebody typing `memory
- * write` means the tool and not every sentence mentioning it. At the same score a tool comes before a
- * route: the tool was written for an agent, the route for whoever calls it.
+ * The match is the directory's own (discovery/purpose-match.ts), over words built once. An id match
+ * outranks a description match, because somebody typing `memory write` means the tool and not every
+ * sentence mentioning it. At the same score a tool comes before a route: the tool was written for an
+ * agent, the route for whoever calls it.
+ *
+ * The answer depends on nothing but the arguments, and one search over every scope asks it once per
+ * scope, so the newest answer is kept.
  */
 export function searchNodeCapabilities(q: string | undefined, segment?: string, limit = 20): NodeCapability[] {
-  const { caps, text } = allIndexed();
-  const indexes = caps.map((_, i) => i).filter(i => !segment || caps[i].segment === segment);
-  const needle = (q ?? '').trim().toLowerCase();
-  if (!needle) return indexes.slice(0, limit).map(i => caps[i]);
-  const words = needle.split(/\s+/).filter(Boolean);
-  const rank = (c: NodeCapability): number => (c.kind === 'tool' ? 0 : 1);
-  const scored = indexes.map(i => {
-    let score = 0;
-    for (const w of words) {
-      if (text[i].id.includes(w)) score += 10;
-      else if (text[i].text.includes(w)) score += 1;
-    }
-    return { c: caps[i], score };
-  }).filter(x => x.score > 0);
-  scored.sort((a, b) => b.score - a.score || rank(a.c) - rank(b.c) || a.c.id.localeCompare(b.c.id));
-  return scored.slice(0, limit).map(x => x.c);
+  const asked = JSON.stringify([q ?? null, segment ?? null, limit]);
+  if (lastSearch?.asked !== asked) {
+    const { caps, text } = allIndexed();
+    // `caps` holds the tools first, each half by id, and the ranking keeps that order at equal scores.
+    const inSegment = segment ? caps.filter(c => c.segment === segment) : caps;
+    lastSearch = { asked, found: pickByPurpose(inSegment, q, c => text.get(c)!, limit).map(p => p.item) };
+  }
+  return [...lastSearch.found];
 }

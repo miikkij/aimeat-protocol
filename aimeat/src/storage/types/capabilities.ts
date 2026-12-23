@@ -136,6 +136,8 @@ export interface CapabilityLogEntry {
 
 export interface CapabilityFilter {
   ownerGhii?: string;
+  /** A GHII: the entries this person registered and the ones their agents did (`claude#<this>`). */
+  ownerSideOf?: string;
   visibility?: string;
   /** When set to a GHII, restricts results to `(visibility='public' AND status='active') OR
    *  ownerGhii=<this>`: other owners' published capabilities plus the caller's OWN (any visibility,

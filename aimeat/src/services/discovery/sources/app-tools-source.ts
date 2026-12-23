@@ -24,6 +24,7 @@
  * @structure createAppToolsSource(storage, config) → DiscoverySource
  * @usage registry.register(createAppToolsSource(storage, config));
  * @version-history
+ *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.0.0 — 2026-08-31 — Initial: `tool` becomes a first-class discovery type.
  *   v1.0.1 — 2026-10-11 — A tool reads as priced only with a money price; its pacing amount is not a price.
  */
@@ -31,16 +32,10 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../types.js';
 import { listPublicAppTools, type PricedAppTool } from '../../../commerce/app-tool-catalog.js';
+import { pickByPurpose } from '../purpose-match.js';
 
 export const APP_TOOLS_SOURCE_ID = 'app-tools';
 const MAX_LIMIT = 100;
-
-/** A tool matches a query when every word of it appears in its name, its app, or its description. */
-function matchesQuery(tool: PricedAppTool, words: string[]): boolean {
-  if (!words.length) return true;
-  const hay = `${tool.name} ${tool.app} ${tool.description}`.toLowerCase();
-  return words.every(w => hay.includes(w));
-}
 
 export function createAppToolsSource(storage: Storage, config: AimeatConfig): DiscoverySource {
   return {
@@ -62,11 +57,8 @@ export function createAppToolsSource(storage: Storage, config: AimeatConfig): Di
         ? tools.filter(t => t.ownerName === ctx.caller.ownerName)
         : tools;
 
-      const words = (ctx.filters.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-      return mine
-        .filter(t => matchesQuery(t, words))
-        .slice(0, limit)
-        .map(tool => ({ sourceId: APP_TOOLS_SOURCE_ID, record: tool, score: 0 }));
+      return pickByPurpose(mine, ctx.filters.q, t => ({ name: `${t.name} ${t.app}`, lead: t.description }), limit)
+        .map(({ item, score }) => ({ sourceId: APP_TOOLS_SOURCE_ID, record: item, score }));
     },
 
     toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry {

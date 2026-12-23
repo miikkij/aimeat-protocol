@@ -22754,7 +22754,8 @@
       "template": "Plantilla",
       "skill": "Habilidad",
       "memory": "Memoria",
-      "dataset": "Paquete de datos"
+      "dataset": "Paquete de datos",
+      "agent": "Agente"
     }
   },
   "fleet": {
@@ -34123,6 +34124,7 @@
   "discover.cover.kindSub.organism": "tus lugares compartidos",
   "discover.cover.kindSub.memory": "tus propios registros",
   "discover.cover.kindSub.dataset": "paquetes de datos que compartes o vendes",
+  "discover.cover.kindSub.agent": "tus agentes y lo que hacen",
   "discover.cover.secRecent": "Cambios recientes",
   "discover.cover.secRecentSub": "sin registros del sistema",
   "discover.cover.allKinds": "Todos los tipos",

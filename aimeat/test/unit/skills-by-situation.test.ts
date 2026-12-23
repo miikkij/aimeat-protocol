@@ -6,6 +6,8 @@
  *   built from the registry, it lists entry points only, and it is one line per skill.
  * @usage cd aimeat && pnpm exec vitest run test/unit/skills-by-situation.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The mocked registry answers by scope, as the real one does: the section now
+ *     lists the person's own skills too (their test: discovery-by-purpose.test.ts).
  *   v1.1.0 — 2026-11-08 — An entry point named after another skill is listed (metadata.entry_point),
  *     proved on the shipped app-builder texts.
  *   v1.0.0 — 2026-09-18 — Initial.
@@ -19,7 +21,8 @@ const summaries = [
     { name: 'tinki-agent', description: 'Operate the Tinki app.', scope: 'node', binding: 'app:someone/tinki.html' },
     { name: 'old-guide', description: 'The old way.', scope: 'node', supersededBy: 'aimeat-open-items' },
 ];
-vi.mock('../../src/services/skills.js', () => ({ listSkills: vi.fn(async () => summaries) }));
+// The registry answers one scope at a time; alice has no skill of her own here.
+vi.mock('../../src/services/skills.js', () => ({ listSkills: vi.fn(async (_s: unknown, _c: unknown, scope: string) => (scope === 'node' ? summaries : [])) }));
 
 const { skillsBySituation, firstSentence } = await import('../../src/services/skills-by-situation.js');
 

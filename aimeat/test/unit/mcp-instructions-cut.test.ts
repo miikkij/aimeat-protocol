@@ -8,6 +8,7 @@
  *   every surface and with every optional part switched on, because each of those pushes text down.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-instructions-cut.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-23 — Holds the discover sentence (a job nobody named, scope "all") inside the cut.
  *   v1.3.0 — 2026-10-03 — Holds a short surface line inside the measured cut, directly after the
  *     core; the new-agent paragraph follows it rather than sitting under a fixed bound.
  *   v1.2.0 — 2026-10-02 —Holds the rule for a new agent (propose it here, never elsewhere) ahead of
@@ -34,6 +35,7 @@ const MUST_SURVIVE: Array<[string, RegExp]> = [
     // Measured 2026-10-01: Sonnet 5.5 took "remember this for me" to mean its client's own memory
     // in 3 of 3 runs and never called the node. The instructions are all it had read.
     ['that remember means this node\'s memory', /remember[^.]*aimeat_memory_write[^.]*not[^.]*client/],
+    ['how to find what does a job nobody named', /names nothing[^.]*aimeat_discover[^.]*scope "all"/],
     ['to act on an error before asking', /act on what the error says/],
     ['where to ask', /support@operators/],
     ['the person\'s own language', /their own language/],

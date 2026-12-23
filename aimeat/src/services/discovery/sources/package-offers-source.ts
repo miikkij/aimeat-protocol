@@ -11,12 +11,14 @@
  * @structure createPackageOffersSource(storage, config) → DiscoverySource
  * @usage registry.register(createPackageOffersSource(storage, config));
  * @version-history
+ *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 5).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../types.js';
 import { readCatalogue, type CatalogueEntry } from '../../packages/sale/package-sale-catalogue.js';
+import { pickByPurpose } from '../purpose-match.js';
 
 export const PACKAGE_OFFERS_SOURCE_ID = 'package-offers';
 const MAX_LIMIT = 100;
@@ -31,12 +33,9 @@ export function createPackageOffersSource(storage: Storage, config: AimeatConfig
     async enumerate(ctx: DiscoveryContext): Promise<RawHit[]> {
       if (ctx.scope === 'shared') return [];
       const limit = Math.min(ctx.filters.limit ?? 50, MAX_LIMIT);
-      const words = (ctx.filters.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-      return (await readCatalogue(storage))
-        .filter(e => e.state === 'on_sale')
-        .filter(e => words.every(w => `${e.title ?? ''} ${e.group_id}`.toLowerCase().includes(w)))
-        .slice(0, limit)
-        .map(record => ({ sourceId: PACKAGE_OFFERS_SOURCE_ID, record, score: 0 }));
+      const onSale = (await readCatalogue(storage)).filter(e => e.state === 'on_sale');
+      return pickByPurpose(onSale, ctx.filters.q, e => ({ name: `${e.title ?? ''} ${e.group_id}` }), limit)
+        .map(({ item, score }) => ({ sourceId: PACKAGE_OFFERS_SOURCE_ID, record: item, score }));
     },
 
     toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry {

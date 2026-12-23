@@ -35230,8 +35230,8 @@ paths:
       operationId: discover
       summary: Master directory — unified cross-domain discovery (entry mode)
       description: >
-        One faceted surface over every content domain (capabilities, workflows, knowledge, decisions,
-        research, produced material, companies + offerings, live documents, memory) so agents, the
+        One faceted surface over every content domain (agents, apps, skills, capabilities, workflows,
+        knowledge, decisions, research, produced material, companies + offerings, live documents, memory) so agents, the
         Secretary, and humans can find "what exists here that I can use?". Returns ranked, paginated,
         normalized `DiscoveryEntry` items plus inline facet counts. The handler is domain-agnostic — it
         fans across a registry of source adapters (design doc 2026-06-23). Scopes: `own` (caller's own
@@ -35260,13 +35260,21 @@ paths:
         - name: q
           in: query
           schema: { type: string }
-          description: Free-text query (FTS). Omit to browse/list by filters only.
+          description: >
+            What the caller wants to get done, as a plain sentence, or any words of the thing. Not every
+            word has to match: every source is ranked by the same rule (rare words count more than
+            common ones, a name more than a description), so the entry that does the job comes first. A
+            query of four words or more leaves out what shares only one of them. The query is not
+            translated: put the sentence in the person's language and in English in the same `q`. Omit
+            it to browse by filters only.
         - name: type
           in: query
           schema: { type: string }
           description: >
             CSV of types to include (capability, workflow, knowledge, decision, research, material,
-            company, offering, document, organism, app, tool, template, skill, designbook, dataset, memory).
+            company, offering, document, organism, app, tool, template, skill, designbook, dataset, agent, memory).
+            An `agent` entry is one agent: `own` lists the agents of the caller's account, `public` the
+            agents their owners list in the node's agent directory.
             A `tool` entry is one published app tool, listed per tool rather than per app; its id is
             `owner/appId#tool` and its href is that app's WebMCP listing. A `dataset` entry is one data
             package: its id is `pkg:{owner}/{name}`, its segment the audience level (public, members,
@@ -35302,12 +35310,14 @@ paths:
           in: query
           schema:
             type: string
-            enum: [own, public, shared]
+            enum: [own, public, shared, all]
           description: >
             `own` (default when authenticated) = the caller's reachable content; `public` (default when
             anonymous) = public-visibility content node-wide; `shared` = readable content across the
-            organisms the caller is a member of (per-workspace gated). `own`/`shared` require auth;
-            `shared` also requires `organism:read` of every caller but the owner in person.
+            organisms the caller is a member of (per-workspace gated); `all` = the three together, each
+            entry once. `own`, `shared` and `all` require auth; `shared` also requires `organism:read`
+            of every caller but the owner in person. `all` without that permission answers own and
+            public and names the missing part in `left_out` (`[{ scope: shared, needs: organism:read }]`).
         - name: page
           in: query
           schema: { type: integer, minimum: 1, default: 1 }
@@ -35362,7 +35372,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [own, public, shared]
+            enum: [own, public, shared, all]
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'

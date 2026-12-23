@@ -15,6 +15,8 @@
  * @usage
  *   import type { DiscoverySource, DiscoveryEntry } from '../discovery/types.js';
  * @version-history
+ *   v0.9.0 — 2026-12-23 — +'agent' (sources/agents-source.ts); DiscoverySource.textOf, what a row is
+ *     matched on; `score` is the answer to the query on one scale for every source (run.ts).
  *   v0.8.1 — 2026-11-01 — DiscoveryDataset.freshness (plan doc-mvwxcas3dom3, D6.1).
  *   v0.8.0 — 2026-11-01 — +'dataset' (a data package, plan doc-mvwxcas3dom3 D1.1) with the entry's
  *     `dataset` block, DiscoveryContext.readerAuth for the package audience rule, and DISCOVERY_TYPES,
@@ -41,6 +43,7 @@
  */
 import type { ContentReader } from '../classification/reader.js';
 import type { OrganismListCaller } from '../organism/namespace-access.js';
+import type { PurposeText } from './purpose-match.js';
 
 /** The taxonomy an LLM filters on. Extend here + add an llms.txt word when a new kind ships (§7.3). */
 export type DiscoveryType =
@@ -60,12 +63,13 @@ export type DiscoveryType =
   | 'skill'
   | 'designbook'
   | 'dataset'
+  | 'agent'
   | 'memory';
 
 /** Every word of DiscoveryType: the REST type filter and the MCP tool read this one list. */
 export const DISCOVERY_TYPES: readonly DiscoveryType[] = [
   'capability', 'workflow', 'knowledge', 'decision', 'research', 'material',
-  'company', 'offering', 'document', 'organism', 'app', 'tool', 'template', 'skill', 'designbook', 'dataset', 'memory',
+  'company', 'offering', 'document', 'organism', 'app', 'tool', 'template', 'skill', 'designbook', 'dataset', 'agent', 'memory',
 ];
 
 /** What a `dataset` entry carries beside the common fields: enough to decide and to read it. */
@@ -109,7 +113,7 @@ export interface DiscoveryEntry {
   owner: string;
   /** Origin node id (self in v1; federation later). */
   node: string;
-  /** FTS rank for memory hits; recency-derived or 0 for table hits. */
+  /** With a query, how well the entry answers it, comparable across types; else the source's own rank or 0. */
   score: number;
   updatedAt: string;
   /** Canonical fetch URL for the full record. */
@@ -201,6 +205,12 @@ export interface DiscoverySource {
   enumerate(ctx: DiscoveryContext): Promise<RawHit[]>;
   /** Map one raw row → a normalized DiscoveryEntry. */
   toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry;
+  /**
+   * What the row is matched on when there is a query (purpose-match.ts). Absent: the entry's own
+   * title, id, tags and description. A source whose entry shortens its description gives the whole
+   * text here. It holds only what the caller may read of the row, because the score answers for it.
+   */
+  textOf?(raw: RawHit, ctx: DiscoveryContext): PurposeText;
   /** Default gating requirement for hits from this source. */
   gating: GatingKind;
 }

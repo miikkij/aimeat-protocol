@@ -29,6 +29,7 @@
  * @structure createRemoteMcpSource(storage, config) → DiscoverySource
  * @usage registry.register(createRemoteMcpSource(storage, config));
  * @version-history
+ *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   2026-10-15 — The servers are resolved for the caller's account (ownerGhiiOf), so an agent finds its
  *     owner's attached tools; a group's server is left out until a route can call it (feature-list audit 16).
  *   v1.0.0 — 2026-09-16 — Phase 6 of the MCP proxy.
@@ -40,6 +41,7 @@ import type { McpServerRecord, RemoteToolSnapshot } from '../../../models/mcp-se
 import { listUsableServers, requireUsableServer } from '../../mcp-client/registry.js';
 import { logger } from '../../../utils/logger.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
+import { pickByPurpose } from '../purpose-match.js';
 
 export const REMOTE_MCP_SOURCE_ID = 'remote-mcp';
 const MAX_LIMIT = 100;
@@ -66,7 +68,6 @@ export function createRemoteMcpSource(storage: Storage, config: AimeatConfig): D
       if (ctx.scope !== 'own') return [];
 
       const limit = Math.min(ctx.filters.limit ?? 20, MAX_LIMIT);
-      const q = (ctx.filters.q ?? '').trim().toLowerCase();
 
       // The servers are the account's: an agent reaches its owner's attached servers, as every other
       // door resolves them (mcp-proxy.ts, routes/mcp-servers.ts). The agent's own GAII owns none, so
@@ -85,9 +86,8 @@ export function createRemoteMcpSource(storage: Storage, config: AimeatConfig): D
         return [];
       }
 
-      const hits: RawHit[] = [];
+      const tools: RemoteToolHit[] = [];
       for (const pub of reachable) {
-        if (hits.length >= limit) break;
         // listUsableServers returns the PUBLIC projection, which deliberately holds no tool list.
         // requireUsableServer re-resolves the row through the same access rule, so this loop cannot
         // see a server the listing would not have shown.
@@ -97,20 +97,11 @@ export function createRemoteMcpSource(storage: Storage, config: AimeatConfig): D
         // does not offer what the caller cannot use (feature-list audit 16).
         if (server.ownership === 'organism') continue;
 
-        for (const tool of server.toolCache) {
-          if (hits.length >= limit) break;
-          if (q && !`${tool.name} ${tool.description} ${server.slug} ${server.title}`
-            .toLowerCase().includes(q)) continue;
-          hits.push({
-            sourceId: REMOTE_MCP_SOURCE_ID,
-            record: { server, tool } satisfies RemoteToolHit,
-            // An exact name match ranks above a description mention, which is what somebody
-            // searching for a tool by name expects.
-            score: q && tool.name.toLowerCase().includes(q) ? 2 : 1,
-          });
-        }
+        for (const tool of server.toolCache) tools.push({ server, tool });
       }
-      return hits;
+      return pickByPurpose(tools, ctx.filters.q, t => ({
+        name: `${t.tool.name} ${t.server.slug} ${t.server.title}`, lead: t.tool.description,
+      }), limit).map(({ item, score }) => ({ sourceId: REMOTE_MCP_SOURCE_ID, record: item, score }));
     },
 
     toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry {

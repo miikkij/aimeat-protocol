@@ -8,6 +8,7 @@
  * @structure capabilityMethods
  * @usage Object.assign(SqliteStorage.prototype, capabilityMethods) in ../index.ts
  * @version-history
+ *   2026-12-23 — listCapabilities: ownerSideOf lists what the person and their agents registered.
  *   2026-12-16 — listCapabilities: alsoVisibilities opens active entries of the network words a caller reaches (federation phase C.2), and networkVisible lists only entries for a network (C.3).
  *   v1.2.0 — 2026-11-13 — updateCapability merges the named fields only and answers the stored row,
  *     as the PostgreSQL provider does. It merged every key of `updates` and answered the merged
@@ -175,6 +176,8 @@ export const capabilityMethods = {
     const params: unknown[] = [];
 
     if (filters.ownerGhii) { query += ' AND ownerGhii = ?'; params.push(filters.ownerGhii); }
+    // Compared as an ending, not with LIKE: an account name may hold a LIKE wildcard ("_").
+    if (filters.ownerSideOf) { query += ' AND (ownerGhii = ? OR substr(ownerGhii, -length(?)) = ?)'; params.push(filters.ownerSideOf, `#${filters.ownerSideOf}`, `#${filters.ownerSideOf}`); }
     // The network words a caller reaches (federation phase C.2) open active entries beside the filter.
     const also = (filters.alsoVisibilities ?? []).slice(0, 50);
     const alsoSql = also.length ? ` OR (visibility IN (${also.map(() => '?').join(', ')}) AND status = 'active')` : '';

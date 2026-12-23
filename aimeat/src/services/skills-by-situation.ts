@@ -30,6 +30,7 @@
  * @usage
  *   const section = await skillsBySituation(storage, config, ownerName);
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The person's own skills are listed too, and the text names the search by purpose.
  *   v1.3.0 — 2026-11-29 — entryPointSkills(): the rule as its own function, so the MCP Skills extension
  *     lists the same entry points (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  *   v1.2.0 — 2026-11-14 — A skill whose `metadata.requires_config` switch is off on this node is left out.
@@ -70,13 +71,34 @@ export function entryPointSkills(all: readonly SkillSummary[], config: AimeatCon
     return entries.filter(s => isEntryPoint(s.metadata) || !isPartOfAnother(s.name)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** How many of the person's own skills the handbook names; the rest are one call away. */
+const OWN_MAX = 30;
+
+/**
+ * The person's own skills, the newest changed first. One bound to an app stays in, unlike a node
+ * skill's: the person published it for their own work, and nothing else in the handbook says that
+ * their app has a guide.
+ */
+function ownSkillLines(own: readonly SkillSummary[], config: AimeatConfig): string[] {
+    const usable = own.filter(s => !s.supersededBy && !skillFeatureOff(config, s.metadata))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name));
+    const lines = usable.slice(0, OWN_MAX).map(s => `- \`${s.ref}\`: ${firstSentence(s.description)}`);
+    if (usable.length > OWN_MAX) lines.push(`- and ${usable.length - OWN_MAX} more in \`aimeat_skill_list\``);
+    return lines;
+}
+
 /**
  * Markdown for the handbook, or '' when the node has no skill this caller may read. `ownerName`
  * is the person the agent acts for; node-scope skills with visibility `members` need one.
  */
 export async function skillsBySituation(storage: Storage, config: AimeatConfig, ownerName: string | null): Promise<string> {
-    const listed = entryPointSkills(await listSkills(storage, config, 'node', { ownerName }), config);
-    if (listed.length === 0) return '';
+    const [node, own] = await Promise.all([
+        listSkills(storage, config, 'node', { ownerName }),
+        ownerName ? listSkills(storage, config, 'user', { ownerName }) : Promise.resolve([]),
+    ]);
+    const listed = entryPointSkills(node, config);
+    const mine = ownSkillLines(own, config);
+    if (listed.length === 0 && mine.length === 0) return '';
 
     return [
         '## A skill may already cover this',
@@ -88,6 +110,14 @@ export async function skillsBySituation(storage: Storage, config: AimeatConfig, 
         '',
         ...listed.map(s => `- \`${s.name}\`: ${firstSentence(s.description)}`),
         '',
-        'The person\'s own skills and their workspaces\' skills are in `aimeat_skill_list`.',
+        ...(mine.length ? [
+            'The person\'s own skills. Load one with `aimeat_skill_get` and its whole `ref`:',
+            '',
+            ...mine,
+            '',
+        ] : []),
+        'Their workspaces\' skills are in `aimeat_skill_list`. When no line fits, say what the person',
+        'wants to get done to `aimeat_discover` (`q`, with `scope: "all"`): it finds the app, the skill,',
+        'the tool or the agent that does it, without a name.',
     ].join('\n');
 }

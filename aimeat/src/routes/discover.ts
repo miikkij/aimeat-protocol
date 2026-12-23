@@ -25,6 +25,8 @@
  *     principal but the owner in person, as every other workspace read door does: 403 SCOPE_DENIED
  *     names the word (secaudit2026oct22, discover-shared-scope-skips-organism-read).
  *   2026-10-21 — The organism caller asks isAnonymousPrincipal (secaudit 2026-10, anonymous-claim-not-signed).
+ *   v0.7.0 — 2026-12-23 — scope=all: own, shared and public in one answer, best first; left_out names
+ *     the shared part when the caller has no organism:read.
  *   v0.6.0 — 2026-10-20 — buildContext carries the caller for the organism read rule
  *     (organismCaller), so the own scope gives an agent no record of an organism that does not admit
  *     it (secaudit 2026-10, the v57 shape).
@@ -51,9 +53,10 @@ import {
   buildDiscoveryRegistry,
   runDiscovery,
   computeFacets,
+  leftOutOf,
   DISCOVERY_TYPES,
   discoveryCaller,
-  type DiscoveryContext,
+  type DiscoveryRequest,
   type DiscoveryFilters,
   type DiscoveryType,
 } from '../services/discovery/index.js';
@@ -110,20 +113,20 @@ function buildContext(
   req: { auth?: { sub: string; owner: string; roles: string[]; scopes?: string[]; anonymous?: boolean; federated?: boolean }; query: Record<string, unknown> },
   config: AimeatConfig,
   storage: Storage,
-): { ctx: DiscoveryContext } | { errCode: string; errMsg: string; status: number } {
+): { ctx: DiscoveryRequest } | { errCode: string; errMsg: string; status: number } {
   const requested = typeof req.query.scope === 'string' ? req.query.scope : undefined;
   const scope = requested ?? (req.auth ? 'own' : 'public');
 
-  if (scope !== 'own' && scope !== 'public' && scope !== 'shared') {
-    return { errCode: 'INVALID_INPUT', errMsg: 'scope must be one of: own, public, shared', status: 400 };
+  if (scope !== 'own' && scope !== 'public' && scope !== 'shared' && scope !== 'all') {
+    return { errCode: 'INVALID_INPUT', errMsg: 'scope must be one of: own, public, shared, all', status: 400 };
   }
-  if ((scope === 'own' || scope === 'shared') && !req.auth) {
+  if (scope !== 'public' && !req.auth) {
     return { errCode: 'UNAUTHORIZED', errMsg: `scope=${scope} requires authentication`, status: 401 };
   }
 
   const filters = parseFilters(req.query);
   const who = req.auth ? callerFromAuth({ ...req.auth, scopes: req.auth.scopes ?? [] }, config.nodeId, storage) : null;
-  const ctx: DiscoveryContext = {
+  const ctx: DiscoveryRequest = {
     // The account, identity, principal kind and the token's permissions, built where aimeat_discover
     // builds them (services/discovery/caller.ts). The kind matters before a source narrows anybody
     // to "their own records": for an app grant that is the owner's whole personal memory, and an
@@ -136,6 +139,9 @@ function buildContext(
     // The data package audience rule asks the caller's roles and scopes (sources/dataset-source.ts).
     ...(req.auth ? { readerAuth: { ...req.auth, scopes: req.auth.scopes ?? [] } } : {}),
     scope,
+    // The same word scope=shared is refused without (sharedScopeNeedsOrganismRead): with scope=all
+    // the shared part is left out of the answer, which says so (left_out).
+    withShared: who !== null && who.has('organism:read'),
     filters,
     nodeId: config.nodeId,
     reader: readerFor({ storage, config }, req.auth),
@@ -190,6 +196,7 @@ export function discoverRouter(config: AimeatConfig, storage: Storage): Router {
       page,
       per_page: perPage,
       scope: built.ctx.scope,
+      ...leftOutOf(built.ctx),
       facets: computeFacets(entries),
       ...(other ? { other_servers: other } : {}),
     }, [
@@ -207,6 +214,7 @@ export function discoverRouter(config: AimeatConfig, storage: Storage): Router {
     const entries = await runDiscovery(registry, built.ctx);
     res.json(success(config.nodeId, {
       scope: built.ctx.scope,
+      ...leftOutOf(built.ctx),
       total: entries.length,
       ...computeFacets(entries),
     }, [
