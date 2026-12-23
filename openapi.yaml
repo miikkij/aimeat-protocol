@@ -81473,7 +81473,8 @@ paths:
         and makes nothing twice. `new_install_name` installs the set a second time, separately, under that
         name: a record of its own, and its own packages, organisms and copies of the packages they name;
         installing again with the same name continues that install. A set with a problem is refused with 409 CANNOT_INSTALL_SET and its
-        `problems`, and nothing is made; the dry run lists them.
+        `problems`, and nothing is made; the dry run lists them. A set's dry run gives each entry of `packages`
+        its `capabilities`, also for a package it would pull, and answers the set's own `source`.
       tags: [Instances]
       security:
         - BearerAuth: []

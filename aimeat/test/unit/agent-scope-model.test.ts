@@ -243,7 +243,10 @@ describe('"Full, without payments" as the preselected level', () => {
     it('is the wildcard less exactly WORK_EXCLUDED', () => {
         const wild = wildcardScopes();
         expect(new Set(SCOPE_TEMPLATES.work)).toEqual(new Set([...wild].filter(s => !WORK_EXCLUDED.includes(s))));
-        for (const s of ['commerce:buy', 'commerce:sell', 'exchange:write', 'agent:write', 'agent:delete']) {
+        for (const s of ['commerce:buy', 'commerce:sell', 'exchange:write', 'agent:write', 'agent:delete',
+            // An agent at this level asks before it installs a package's code (package-approvals.ts).
+            'packages:install-code']) {
+            expect(wild.has(s)).toBe(true);
             expect(SCOPE_TEMPLATES.work).not.toContain(s);
         }
         for (const s of ['memory:write', 'exchange:invoke', 'work:request', 'notifications:send', 'agent:read']) {

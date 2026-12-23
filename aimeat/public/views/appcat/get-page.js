@@ -41,6 +41,8 @@
  *   2026-12-06 -- A package that makes a shared place (`places`): the part "The install makes" says the
  *     place, its workspaces and their lists with the example rows, and the install's question says the
  *     same and asks the name of the reader's place (profile/packages/places.js).
+ *   2026-12-23 -- InstallDialog says who published the package, whether its server's signature was checked,
+ *     and what its code and apps can do, read before Install can be pressed.
  *   2026-12-05 -- InstallDialog: the install asks first what it makes and where, what it brings first,
  *     what the apps get, which agents wait, and that it can be removed (Jouni, 2026-12-05).
  *   2026-12-05 -- New packages are got only here (the Packages page redesign): one of this AIMEAT's own
@@ -92,6 +94,7 @@ import { packagePart } from '/js/services/seeded-text.js';
 import { SpecsPart } from '/views/appcat/get-specs.js';
 import { Check } from '/components/Check.js';
 import { sheetRows, appApprovalBlock } from '/views/profile/packages/sheet.js';
+import { capabilityRows, permissionLines, sourceRow } from '/views/profile/packages/capabilities.js';
 import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
 import { placesBlock, placeNameField } from '/views/profile/packages/places.js';
 
@@ -285,6 +288,9 @@ function choiceDialog(get, e, entries) {
  * The question before an install (Jouni, 2026-12-05): what it makes for the person and on which page,
  * the packages it brings first, what its apps get, the agents that wait for approval, and that it can
  * be removed. Cancel or Install.
+ *
+ * Who made it and what it can do come from the node's dry run (get-state.js loadPreview), and Install
+ * waits for that answer: nobody approves code they were not told about.
  */
 function InstallDialog({ get, e, entries }) {
   const name = nameOf(e);
@@ -295,18 +301,27 @@ function InstallDialog({ get, e, entries }) {
   const agents = get.sheets?.[e.group_id]?.agents ?? [];
   // A package that makes a shared place: what it makes, and the name the reader gives the place.
   const place = e.places?.[0];
+  const p = get.previews?.[e.group_id] ?? { loading: true };
+  const read = !!p.caps;
+  const perms = read ? permissionLines(p.caps) : null;
+  const when = get.grantApps[e.group_id] ? x('cat.ins.permsNow') : x('cat.ins.permsLater');
   const footer = html`
     <${Action} soft onClick=${() => get.cancelInstall()}>${t('common.cancel')}<//>
-    <${Loud} control onClick=${() => get.confirmInstall(e)}>${x('install')}<//>`;
-  return html`<${Modal} open size="sm" title=${x('cat.ins.title', { name })} onClose=${() => get.cancelInstall()} footer=${footer}>
+    <${Loud} control disabled=${!read} onClick=${() => get.confirmInstall(e)}>${x('install')}<//>`;
+  return html`<${Modal} open size="md" title=${x('cat.ins.title', { name })} onClose=${() => get.cancelInstall()} footer=${footer}>
+    ${p.loading ? html`<${Note} kind="loading">${x('cap.reading')}<//>` : null}
+    ${p.error ? html`<${Note} kind="message" error>${x('cap.failed', { reason: p.error })}<//><${Actions}><${Action} small onClick=${() => get.loadPreview(e)}>${x('cap.again')}<//><//>` : null}
     <${Facts} rows=${[
+      read && sourceRow(p.source),
+      ...(read ? capabilityRows(p.caps) : []),
+      read && p.unread.length && { k: x('cap.unreadK'), v: p.unread.join(', '), sub: x('cap.unreadSub') },
       ...placesBlock(e.places),
       place && { k: x('place.nameK'), v: placeNameField(place, get.placeNames?.[e.group_id] ?? '', (v) => get.setPlaceName(e.group_id, v)), sub: x('place.installSub', { name: place.name }) },
       (e.includes ?? []).length
         ? { k: x('cat.ins.setK'), v: lines(e.includes.map(nameOfGroup)), sub: x('cat.ins.setSub') }
         : parts.length && { k: x('cat.ins.partsK'), v: lines(parts), sub: x('cat.ins.partsSub') },
       first.length && { k: x('cat.ins.firstK'), v: lines(first.map(nameOfGroup)), sub: x('cat.ins.firstSub') },
-      hasApps(e) && { k: x('cat.ins.permsK'), v: get.grantApps[e.group_id] ? x('cat.ins.permsNow') : x('cat.ins.permsLater') },
+      (perms || hasApps(e)) && { k: x('cat.ins.permsK'), v: perms || when, sub: perms ? when : undefined },
       agents.length && { k: x('cat.ins.agentsK'), v: lines(agents.map((a) => a.name)), sub: x('cat.ins.agentsSub') },
     ]} />
     <${Note} kind="quiet">${x('cat.ins.undo')}<//>

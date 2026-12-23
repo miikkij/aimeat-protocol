@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Admin Packages page in the poster face (design canvas "AIMEAT Admin Packages").
- *   Six numbered sections instead of four sub-tabs: what is here, the packages with what is inside
- *   each one, the instances, the store listings, the review board, and re-seeding the examples.
+ *   Seven numbered sections instead of four sub-tabs: what is here, the packages with what is inside
+ *   each one, the instances, the store listings, the review board, re-seeding the examples, and the sales.
  *   Every count comes from the response's `total` rather than the length of the page fetched.
  *   Drawn only from library components: the page passes data and writes no class.
  *
@@ -14,7 +14,11 @@
  *   - Suspend: a reason field opened on the listing's own row
  *   - ReviewBoard lives in packages-tab.review.js
  *
+ *   - SaleBoard (packages-tab.sale.js): what this node sells to other AIMEATs
+ *
  * @version-history
+ *   v3.2.0 — 2026-12-23 — Section 07: the packages this node sells to other AIMEATs, their review, the
+ *     requests that wait and who it sells as (packages-tab.sale.js).
  *   v3.1.1 — 2026-12-23 — A bundled package's description and title are shown in the page's language
  *     (js/services/seeded-text.js).
  *   v3.1.0 — 2026-12-05 — A package that makes a shared place and a workspace for the person who
@@ -65,6 +69,7 @@ import { packageSummary, packageText } from '/js/services/seeded-text.js';
 import { seedExamples, listPendingTemplates, suspendTemplate, relistTemplate } from '/js/services/admin.js';
 import { swallowed } from '/js/swallowed.js';
 import { ReviewBoard } from './packages-tab.review.js';
+import { SaleBoard } from './packages-tab.sale.js';
 import { placeMarks } from '../profile/packages/places.js';
 
 const P = (key, vars) => t('dashboard.pkgPage.' + key, vars);
@@ -364,6 +369,8 @@ export default function PackagesAdminTab() {
         <//>
         ${said && html`<${Note} kind="message" error=${!said.ok}>${said.msg}<//>`}
       <//>
+
+      <${Section} num="07" title=${P('sale')}><${SaleBoard} /><//>
 
       <${ConfirmUI} />
     <//>

@@ -56,7 +56,7 @@ describe('token presets', () => {
         expect(tokenScopeFamilies(['*'], true).map((f) => f.family)).toContain('operator');
         const narrow = tokenScopeFamilies(['memory:read', 'packages:*'], false);
         expect(narrow.map((f) => f.family)).toEqual(['memory', 'packages']);
-        expect(narrow.find((f) => f.family === 'packages')!.words.map((w) => w.word)).toEqual(['packages:read', 'packages:publish', 'packages:write']);
+        expect(narrow.find((f) => f.family === 'packages')!.words.map((w) => w.word)).toEqual(['packages:read', 'packages:publish', 'packages:write', 'packages:install-code']);
     });
 });
 

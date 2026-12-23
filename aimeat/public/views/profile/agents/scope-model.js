@@ -20,6 +20,7 @@
  * @version-history
  *   2026-12-05 — packages:publish, split out of packages:write: publishing packages without installing them.
  *   2026-12-04 — skills:write, split out of memory:write: publishing skills without all of memory.
+ *   2026-12-23 — packages:install-code has a row; WORK_EXCLUDED keeps it out of the preselected level.
  *   2026-12-02 — SCOPE_TEMPLATES.work ("Full, without payments"): the wildcard less WORK_EXCLUDED (moving
  *     money, making or re-permitting or deleting agents); workAccessFor() and defaultPresetFor(): the
  *     consent screens preselect it, and Full only for an agent that already holds it (Jouni,
@@ -374,7 +375,10 @@ export const SCOPE_DOMAINS = [
   //   2026-12-05, which still covers it (utils/scope-coverage.ts): publishing changes nothing in the
   //   owner's account, while installing registers code and scheduled jobs in it, so a release key
   //   needs no install right.
-  { key: 'packages', permissions: ['read', 'publish', 'write'] },
+  // packages:install-code — install a package that brings code without a request to the owner
+  //   (services/packages/install/package-approvals.ts). Inside the wildcard, so "Full access" carries it;
+  //   the preselected level leaves it out (WORK_EXCLUDED), so such an agent's install waits for the owner.
+  { key: 'packages', permissions: ['read', 'publish', 'write', 'install-code'] },
   // skills:write — publish, update and delete skills (instructions for an AI). Split out of memory:write
   //   on 2026-12-04, which still covers it (utils/scope-coverage.ts), so a publishing key needs no word
   //   that opens all memory.
@@ -482,7 +486,8 @@ export const SCOPE_DOMAINS = [
 
 /**
  * What the preselected level leaves out of Full access: moving money (buying, selling in the owner's
- * name, opening a paid contract, granting one, payouts) and making, re-permitting or deleting agents.
+ * name, opening a paid contract, granting one, payouts), making, re-permitting or deleting agents, and
+ * installing a package's code without asking (2026-12-23, as before the word had a row here).
  * Each stays one choice away, under Full access or a tick of its own. The Solo purchase walk of
  * 2026-12-02 found a buyer's AI approved with payments and agent creation because Full was preselected
  * and the page did not say so. Declared before SCOPE_TEMPLATES, which reads it.
@@ -491,6 +496,7 @@ export const WORK_EXCLUDED = [
   'commerce:buy', 'commerce:sell',
   'exchange:write', 'exchange:grant', 'exchange:beneficiary',
   'agent:write', 'agent:permissions', 'agent:permissions-add', 'agent:delete',
+  'packages:install-code',
 ];
 
 export const SCOPE_TEMPLATES = {

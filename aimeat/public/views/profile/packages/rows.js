@@ -12,6 +12,8 @@
  * @structure packageNameOf · installNameOf · sourceOf · instanceRow · ownRow · loadingRow · partList
  * @usage import { instanceRow, ownRow } from './rows.js';
  * @version-history
+ *   2026-12-23 -- A copy pulled from another server names that server on its row, and the opened install
+ *     says whether the server's signature was checked.
  *   2026-12-23 -- A bundled package's name, description, parts and default install name are shown in the
  *     page's language (js/services/seeded-text.js); the texts for an AI stay as stored.
  *   2026-12-05 -- The redesign after the cold review (Jouni, 2026-12-05): the offer rows are gone (new
@@ -90,6 +92,7 @@ import { packagePart, packageSummary, packageText } from '/js/services/seeded-te
 import { pick, versionWhen } from '/views/appcat/get-state.js';
 import { x, partWord, partTab, partCounts, categoryWord, listingWord, dateWord, versionDate, agentTextFor, openTab } from './frame.js';
 import { ownSaleRows, ownSaleWord } from './sale.js';
+import { sourceHost, sourceWords } from './capabilities.js';
 
 /** The kinds of part a package carries, as tags under its description ("app", "extension ×2"). */
 const partTags = (list) => partCounts(list).map(([type, n]) => `${partWord(type)}${n > 1 ? ` ×${n}` : ''}`);
@@ -165,7 +168,9 @@ export function instanceRow(ctx, inst, update = false) {
   // The package's own page: one's own publication opens in its row here, any other in Get apps.
   const toPackage = own ? { onClick: () => ctx.jumpTo(inst.packageGroupId) } : { href: `/v1/appcat?view=get&entry=${encodeURIComponent(pulled?.upstream?.groupId || inst.packageGroupId)}` };
   const toggle = () => ctx.toggle('i:' + inst.id, inst);
-  const who = source ? (own ? x('ownPublication') : pulled ? x('byAuthor', { author: String(pulled.upstream.authorGhii || pulled.upstream.node).split('@')[0] }) : source.system ? x('bySystem') : x('byAuthor', { author: source.author })) : x('packageGone');
+  const from = pulled ? x('cap.fromHost', { host: sourceHost(pulled.upstream) }) : '';
+  const maker = source ? (own ? x('ownPublication') : pulled ? x('byAuthor', { author: String(pulled.upstream.authorGhii || pulled.upstream.node).split('@')[0] }) : source.system ? x('bySystem') : x('byAuthor', { author: source.author })) : x('packageGone');
+  const who = [maker, from].filter(Boolean).join(' · ');
   return html`
     <${Row} key=${inst.id} open=${open}>
       <${Name} dot=${running ? 'active' : 'inactive'} tag=${versionDate(inst.packageVersion)}
@@ -212,6 +217,7 @@ function instanceOpen(ctx, inst, comps, app, source) {
           <//>`)}
       <//>
       <${Facts} rows=${[
+        source?.upstream && { k: x('cap.sourceK'), v: sourceHost(source.upstream), sub: sourceWords(source.upstream) },
         {
           k: x('updateK'),
           v: upd?.checking ? x('updateChecking') : upd?.ended ? x('updatesEnded') : upd?.error ? upd.error

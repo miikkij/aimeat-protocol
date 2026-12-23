@@ -42,6 +42,8 @@
  *   2026-12-20 -- languagesOf, inReaderLanguage, languagesWord, languagesRow: the languages of an entry's own
  *     screens on its card and its page, a set's the ones its packages share, and a line when the reader's
  *     language is not among them (wish-app-catalogue-cards-show-the-app-s-languages).
+ *   2026-12-23 -- The install's question reads first what the package can do and who made it (preview,
+ *     loadPreview: the pull, then a dry run), and the install takes the version that was read.
  *   2026-12-12 -- placeSilence: the seller refused this AIMEAT or did not answer, and why.
  *   2026-12-12 -- Automatic renewal: Buy and Renew send the reader's choice (autoRenew, setAutoRenewChoice), and
  *     setPlaceAutoRenew stops it or turns it on again (POST /v1/package-catalogue/auto-renew); placeRenewsAuto,
@@ -67,7 +69,7 @@
  *   v1.0.0 — 2026-12-04 — Initial: moved from views/profile/packages/catalogue.js when Get apps left
  *     Settings & Controls for the Apps page, each entry with a page of its own (Jouni's review of B3).
  */
-import { useState, useEffect, useCallback } from 'preact/hooks';
+import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { getLocale } from '/js/i18n.js';
 import { money as fmtMoney, date as fmtDate, calendar } from '/js/format.js';
 import { api, apiGet, apiPost } from '/js/api.js';
@@ -78,6 +80,7 @@ import * as pkgService from '/js/services/packages.js';
 import { packageName, packagePart, packageSummary } from '/js/services/seeded-text.js';
 import { x } from '/views/profile/packages/frame.js';
 import { choicesOf } from '/views/appcat/choice-dialog.js';
+import { previewOf } from '/views/profile/packages/capabilities.js';
 
 /** A catalogue text in the page's language, else English. */
 export function pick(texts) {
@@ -398,7 +401,7 @@ export function useGetApps({ active, me, say }) {
     try {
       let a = asks[e.group_id];
       if (!a) {
-        const local = await pull(e);
+        const local = previews[e.group_id]?.local || await pull(e);
         const needs = await apiGet(`/v1/packages/${encodeURIComponent(local)}/config-needs`);
         a = { local, bundle: !!needs?.data?.bundle, questions: needs?.data?.questions ?? [] };
         // Asked only when the install cannot do without an answer; otherwise each part keeps its default.
@@ -418,7 +421,8 @@ export function useGetApps({ active, me, say }) {
       const place = e.places?.[0];
       const placeName = place ? String(placeNames[e.group_id] ?? '').trim() : '';
       const r = await pkgService.installPackage(a.local, { label: storedNameOf(e), ...(Object.keys(config).length ? { config } : {}), ...(grantApps[e.group_id] ? { grant_apps: true } : {}),
-        ...(placeName ? { organism_names: { [place.key]: placeName } } : {}), ...extra });
+        ...(placeName ? { organism_names: { [place.key]: placeName } } : {}),
+        ...(previews[e.group_id]?.version ? { version: previews[e.group_id].version } : {}), ...extra });
       if (!r?.ok) { if (!askChoice(r, e, 'install')) fail(r); return; }
       const d = r.data || {};
       const agents = (d.agents_proposed ?? []).length;
@@ -441,8 +445,38 @@ export function useGetApps({ active, me, say }) {
   // a leap (Jouni, 2026-12-05). `confirming` is the group whose dialog is open. A second press after
   // the install's questions were shown was confirmed already, so it installs.
   const [confirming, setConfirming] = useState(null);
-  const askInstall = (e) => { if (asks[e.group_id]) install(e); else setConfirming(e.group_id); };
-  const cancelInstall = () => setConfirming(null);
+  // group → { loading } | { error } | { local, version, source, caps, unread }: what the dialog shows of
+  // the package itself. Read at every opening, because a newer version may be out.
+  const [previews, setPreviews] = useState({});
+  const previewRun = useRef(0);
+  /**
+   * Read what the package can do before the person decides: fetch it (nothing is installed by that), then
+   * a dry run. A package it brings with it that is still on the repository is fetched too and asked
+   * again, because the shared part is often where the code is.
+   */
+  const loadPreview = async (e) => {
+    const run = ++previewRun.current;
+    const put = (p) => { if (run === previewRun.current) setPreviews((m) => ({ ...m, [e.group_id]: p })); };
+    put({ loading: true });
+    try {
+      const local = await pull(e);
+      const fetched = new Set();
+      for (;;) {
+        const r = await pkgService.installPackage(local, { dry_run: true });
+        if (!r?.ok) throw r;
+        const p = previewOf(r.data);
+        const more = e.source === 'here' ? [] : p.toPull.filter((g) => !fetched.has(g));
+        if (!more.length) { put({ local, ...p }); return; }
+        for (const g of more) {
+          fetched.add(g);
+          // One that cannot be fetched stays in `unread`, by its name.
+          try { await pkgService.pullPackage({ group_id: g, repository: true }); } catch (err) { swallowed('get apps: preview of a used package', err); }
+        }
+      }
+    } catch (err) { put({ error: refusalMessage(err, x('cat.failed')) }); }
+  };
+  const askInstall = (e) => { if (asks[e.group_id]) { install(e); return; } setConfirming(e.group_id); loadPreview(e); };
+  const cancelInstall = () => { previewRun.current++; setConfirming(null); };
   const confirmInstall = (e) => { setConfirming(null); install(e); };
 
   // The update asks first in its own dialog (get-page.js UpdateDialog): which version the reader has,
@@ -603,7 +637,7 @@ export function useGetApps({ active, me, say }) {
   };
 
   return {
-    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming, placeNames, autoRenew,
+    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming, previews, loadPreview, placeNames, autoRenew,
     setPlaceName: (group, v) => setPlaceNames((m) => ({ ...m, [group]: v })),
     setAutoRenewChoice: (group, on) => setAutoRenewChoices((m) => ({ ...m, [group]: on })), setPlaceAutoRenew,
     refresh, install, askInstall, cancelInstall, confirmInstall, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, buyHere, renewHere, loadSheet,

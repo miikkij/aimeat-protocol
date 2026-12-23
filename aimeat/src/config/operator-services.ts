@@ -256,6 +256,7 @@ export const NEVER_IN_OPERATOR_SERVICE: Readonly<Record<string, string>> = {
   'party:manage': 'makes outside parties and gives them keys',
   'account:security': 'makes personal access tokens and revokes ecosystem apps (requireOwnerPrincipal)',
   'packages:write': 'installs a package, which registers its app, cortex, extension and scheduled work under the person',
+  'packages:install-code': 'installs a package\'s code without the person\'s approval',
   'secrets:manage': 'sets the credentials the person\'s extensions call out with',
   'secrets:share': 'hands secrets to other principals',
   'connections:write': 'starts and attaches connected accounts (an outside credential) and delegates them to other principals (POST /v1/connections/start, /attach, /:id/delegations)',

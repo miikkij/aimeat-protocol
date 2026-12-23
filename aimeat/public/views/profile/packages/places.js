@@ -17,6 +17,8 @@
  * @structure placeMarks · placesBlock · placeNameField · setRow · removalWords · fillPrompt
  * @usage import { placeMarks, placesBlock, setRow } from './places.js';
  * @version-history
+ *   2026-12-23 — An installed set fetched from another server names its author and that server; it said the
+ *     package was no longer on offer.
  *   v1.1.1 — 2026-12-23 — The package's title is shown in the page's language (js/services/seeded-text.js).
  *   v1.1.0 — 2026-12-06 — Before the install the words are in Get apps, where new packages are got now:
  *     placeNameField is the name field of the install's question there, without a button of its own.
@@ -33,6 +35,7 @@ import { TextField } from '/components/TextField.js';
 import { Row, Name, Desc, Who, Doors, Panel } from '/components/List.js';
 import { packageText } from '/js/services/seeded-text.js';
 import { x, dateWord } from './frame.js';
+import { sourceHost } from './capabilities.js';
 
 const p = (key, vars) => x('place.' + key, vars);
 /** A count with its noun, in the page's language ("1 example row", "4 example rows"): `<key>_one` beside `<key>`. */
@@ -131,7 +134,10 @@ export function setRow(ctx, s) {
   const first = places[0];
   const gone = places.length === 0;
   const words = fillWords(s);
+  const pulled = ctx.pulledByGroup?.[s.group_id]?.upstream || null;
   const source = ctx.offerByGroup[s.group_id] || ctx.ownByGroup[s.group_id] || null;
+  const who = pulled ? `${x('byAuthor', { author: String(pulled.authorGhii || pulled.node).split('@')[0] })} · ${x('cap.fromHost', { host: sourceHost(pulled) })}`
+    : source?.system ? x('bySystem') : source ? x('byAuthor', { author: source.author }) : x('packageGone');
   const toggle = () => ctx.toggle(key, s);
   const wsCount = workspacesOf(places).filter((w) => w.exists).length;
   return html`
@@ -141,7 +147,7 @@ export function setRow(ctx, s) {
       <${Desc} lines=${4} marks=${gone ? null : [places.length === 1 ? p('markPlace') : p('markPlaces', { n: places.length }), wsCount === 1 ? p('markWorkspace') : p('markWorkspaces', { n: wsCount })]}>
         ${gone ? p('gone') : p('rowDesc', { place: placeNames(s), state: words.long })}
       <//>
-      <${Who} sub=${source?.system ? x('bySystem') : source ? x('byAuthor', { author: source.author }) : x('packageGone')}>
+      <${Who} sub=${who}>
         ${x('fromPackage')} <${Action} tone="link" onClick=${() => ctx.jumpTo(s.group_id)}>${packageText(s.group_id, 'title', source?.title) || s.name}<//>
       <//>
       <${Doors}>

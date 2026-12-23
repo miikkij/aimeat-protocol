@@ -59,6 +59,8 @@
  *   v1.2.0 — 2026-10-10 — The record's applied_by is the owner's GHII, and the set's pulls no longer
  *     say they are an install set's, so with package federation off an owner's set install cannot pull
  *     from a peer (secaudit 2026-10-10, I18).
+ *   2026-12-23 — The plan names what each package can do (`capabilities`) and where the set comes from
+ *     (`source`), as a package's own dry run does.
  *   v1.1.1 — 2026-10-05 — The owner test is isOwnerInPerson (utils/gaii.ts; secaudit 2026-10, C4).
  *   v1.1.0 — 2026-10-04 — `grantApps` passes to each package's install, whose answer the record keeps
  *     in `app_grants`; the plan names each package's apps and whether the install approves them.
@@ -70,6 +72,8 @@ import { bundleForOwner } from './set-texts.js';
 import { getPackageFor } from '../packages/compose/package-read.js';
 import { installOrRequest, type PackageActCaller } from '../packages/install/package-install-requests.js';
 import { installPackage } from '../packages/install/package-install.js';
+import { packageCapabilities } from '../packages/install/package-capabilities.js';
+import { packageSourceOf } from '../packages/install/package-approvals.js';
 import { listOrganismWorkspaceEntries } from '../workspace/meta.js';
 import { checkWorkspaceManifest } from '../workspace/provision.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -118,13 +122,13 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
  * `authorGroup` is the bundle's group at its author (the upstream group of a copy), whose author part
  * says who wrote the bundle.
  */
-export async function bundleInstallOf(deps: ApplyDeps, groupId: string, owner: string): Promise<{ bundle: InstallBundle; remote: string | null; authorGroup: string } | { error: string } | null> {
+export async function bundleInstallOf(deps: ApplyDeps, groupId: string, owner: string): Promise<{ bundle: InstallBundle; remote: string | null; authorGroup: string; source: ReturnType<typeof packageSourceOf> } | { error: string } | null> {
     const pkg = await getPackageFor(deps.storage, groupId, owner);
     if (!pkg) return null;
     const parsed = bundleOfComponents(pkg.components);
     if (!parsed) return null;
     if (!parsed.ok) return { error: parsed.message };
-    return { bundle: parsed.value, remote: pkg.upstream?.node ?? null, authorGroup: pkg.upstream?.groupId ?? pkg.packageGroupId };
+    return { bundle: parsed.value, remote: pkg.upstream?.node ?? null, authorGroup: pkg.upstream?.groupId ?? pkg.packageGroupId, source: packageSourceOf(pkg, deps.config.nodeId) };
 }
 
 /**
@@ -208,7 +212,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
 
     const problems: string[] = [];
     const toMembers: SkillForMembers[] = [];
-    const planned: Array<{ group_id: string; local_group_id: string; result: string; apps?: unknown; app_approval?: unknown }> = [];
+    const planned: Array<{ group_id: string; local_group_id: string; result: string; capabilities?: unknown; apps?: unknown; app_approval?: unknown }> = [];
     for (const org of bundle.organisms) {
         for (const ws of org.workspaces) {
             const why = await checkWorkspaceManifest(storage, 'set-install-check', ws.name, ws.manifest);
@@ -248,7 +252,10 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         toMembers.push(...skillsForMembers(pkg.groupId, got.components, bundle, names));
         const cfg = configOf(pkg.groupId, pkg.config, got.components);
         problems.push(...cfg.problems);
-        if (!got.local) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'would_pull' }); continue; }
+        // What the package can do, also for one that is fetched only by the real install: the person sees
+        // the whole set's code before they install it.
+        const { capabilities } = packageCapabilities(got.components, deps.config, owner);
+        if (!got.local) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'would_pull', capabilities }); continue; }
         const dry = await installPackage(deps, caller, { groupId: local, mode: pkg.mode, config: cfg.config, dryRun: true, setInstall: key });
         if (!dry.ok) problems.push(`${pkg.groupId}: ${dry.code}: ${dry.message}`);
         else if (dry.kind === 'dry-run') {
@@ -260,13 +267,14 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         // What each app will ask for, and whether the install approves it by itself: what the person
         // decides on with `grant_apps`.
         const preview = dry.ok && dry.kind === 'dry-run' ? dry.preview : null;
-        planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'would_install',
+        planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'would_install', capabilities,
             ...(preview?.app_approval ? { apps: preview.capabilities.apps, app_approval: preview.app_approval } : {}) });
     }
     if (input.dryRun) {
         return {
             ok: true, kind: 'set-plan', plan: {
                 bundle: { group_id: input.groupId, name: bundle.name },
+                source: found.source,
                 ...(installName ? { install_name: installName } : {}),
                 packages: planned,
                 organisms: bundle.organisms.map(o => ({ key: o.key, name: typeof names[o.key] === 'string' ? names[o.key] : o.name, workspaces: o.workspaces.map(w => w.key) })),

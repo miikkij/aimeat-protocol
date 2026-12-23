@@ -4,6 +4,28 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-see-what-a-package-can-do",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "See what a package can do before you install it",
+        "fi": "Näet ennen asennusta, mitä paketti voi tehdä"
+      },
+      "body": {
+        "en": "The install shows who published the package, whether its signature was checked, and whether its code uses the internet, AI, email or payments. An operator manages package sales to other AIMEATs on the Packages page.",
+        "fi": "Asennus kertoo, kuka paketin julkaisi, onko sen allekirjoitus tarkistettu ja käyttääkö sen koodi internetiä, tekoälyä, sähköpostia tai maksuja. Ylläpitäjä hoitaa pakettien myynnin muille AIMEATeille Paketit-sivulla."
+      },
+      "summary": {
+        "en": "Before you install a package, you see who published it and what its code may do.",
+        "fi": "Ennen asennusta näet, kuka paketin julkaisi ja mitä sen koodi voi tehdä."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-book-a-receipt-in-chat",
       "highlight": false,
       "audience": [
