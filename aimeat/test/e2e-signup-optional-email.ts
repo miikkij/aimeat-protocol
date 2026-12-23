@@ -16,12 +16,15 @@
  *   - the served dialog carries the optional field and its words in en, fi and es;
  *   - another account cannot confirm the address with its verification id and code (hidden as
  *     missing), cannot read the identity credential (403), does not see the address on the public
- *     profile, and changes only its own address; the person then confirms with the same code.
+ *     profile, and changes only its own address; the person then confirms with the same code;
+ *   - the dialog's code field is a verification code for a new account and a reset code for a
+ *     forgotten password.
  *
  *   The mailed code cannot be read here (no SMTP on the runner's server), so the right-code leg
  *   confirms a code the suite writes the way the node writes one (helpers/verified-email.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=signup-optional-email
  * @version-history
+ *   2026-12-23 — Test 7: the two code fields of the dialog have a label each, in en, fi and es.
  *   2026-12-15 — Test 6: a second account is refused the first account's address (check:denial-coverage).
  *   2026-12-15 — Test 4: a taken address is answered as a fresh one, on the developer's decision of
  *     that day (F-fb2e87eb74).
@@ -162,6 +165,24 @@ const me = async (token: string) => (await json('/v1/ghii/me', { headers: { Auth
     assert(right.status === 200, `alice confirms: ${right.status} ${JSON.stringify(right.body?.error)}`);
     const after = await me(aliceToken);
     assert(after.verification_level >= 1 && after.notification_email === email, `alice confirmed: level ${after.verification_level} ${after.notification_email}`);
+  });
+
+  await test('7. the served dialog names the emailed code of a new account a verification code, and the reset\'s a reset code', async () => {
+    const lib = await (await fetch(`${BASE}/v1/libs/aimeat-auth.js`)).text();
+    // The word each field is drawn with: field(i.<key>||"<English>",'<input id="<id>" …').
+    const keyOf = (id: string) => new RegExp(`\\.(\\w+)\\s*\\|\\|\\s*["'][^"']*["'],\\s*["'\`]<input id=\\\\?"${id}`).exec(lib)?.[1];
+    assert(keyOf('aimeat-fpw-code') === 'codeLabel', `the reset field reads modal.${keyOf('aimeat-fpw-code')}`);
+    assert(keyOf('aimeat-em-code') === 'verificationCodeLabel', `the verification field reads modal.${keyOf('aimeat-em-code')}`);
+    const words: Record<string, [string, string]> = {
+      en: ['Reset code', 'Verification code'],
+      fi: ['Palautuskoodi', 'Vahvistuskoodi'],
+      es: ['Código de restablecimiento', 'Código de verificación'],
+    };
+    for (const [lang, [reset, verification]] of Object.entries(words)) {
+      const modal = (await (await fetch(`${BASE}/locales/${lang}.json`)).json() as any).modal ?? {};
+      assert(modal.codeLabel === reset, `${lang} reset label: ${modal.codeLabel}`);
+      assert(modal.verificationCodeLabel === verification, `${lang} verification label: ${modal.verificationCodeLabel}`);
+    }
   });
 
   finish();

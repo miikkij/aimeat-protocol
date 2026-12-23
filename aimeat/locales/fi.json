@@ -25806,6 +25806,7 @@
     "usageWatchNote": "Tämä palvelin valvoo käyttöään löytääkseen hyökkäykset ja haitallisen käytön.",
     "usageWatchLink": "Tietoa käytön valvonnasta",
     "codeLabel": "Palautuskoodi",
+    "verificationCodeLabel": "Vahvistuskoodi",
     "newPasswordLabel": "Uusi salasana",
     "newPasswordPlaceholder": "Uusi salasana (vähintään 8 merkkiä)",
     "errPassWeak": "Salasanan tulee olla vähintään 8 merkkiä",

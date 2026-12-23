@@ -15,6 +15,8 @@
  *   and { forgotPw, forgotUser } each with keep() and resume(state)
  * @usage import { recoveryViewsHtml, wireRecoveryViews } from './modal-recovery-views.js';
  * @version-history
+ *   v1.6.2 -- 2026-12-23 -- The email verification's code field has a label of its own
+ *     (modal.verificationCodeLabel); it read the password reset's, so a new account saw "Reset code".
  *   v1.6.1 -- 2026-12-02 -- The reset field's label is the sign-in's "Username or email": the reset takes
  *     an email address as the sign-in does.
  *   v1.6.0 -- 2026-11-28 -- The reset view ends with resetHelpHtml(): for an account without an email, the
@@ -120,7 +122,7 @@ export function recoveryViewsHtml(i, field) {
     + '<form id="aimeat-em-step2" class="aimeat-form" novalidate style="display:none">'
     + '<h3 class="aimeat-sub-title">' + escHtml(i.enterCodeTitle || 'Enter Verification Code') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.enterCodeDesc || 'We sent a 6-digit code to your email. Enter it below to finish and sign in.') + '</p>'
-    + field(i.codeLabel || 'Verification Code', '<input id="aimeat-em-code" class="aimeat-inp" placeholder="' + escHtml(i.codePlaceholder || '6 digits') + '" maxlength="6" inputmode="numeric" autocomplete="one-time-code">')
+    + field(i.verificationCodeLabel || 'Verification Code','<input id="aimeat-em-code" class="aimeat-inp" placeholder="' + escHtml(i.codePlaceholder || '6 digits') + '" maxlength="6" inputmode="numeric" autocomplete="one-time-code">')
     + '<div class="aimeat-actions">'
     + '<button type="submit" id="aimeat-em-confirm" class="aimeat-go">' + escHtml(i.confirmAndSignIn || 'Confirm & Sign In') + '</button>'
     // Only for an address given by choice at sign-up (modal-email-step.js shows it): sign in now.

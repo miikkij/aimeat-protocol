@@ -25806,6 +25806,7 @@
     "usageWatchNote": "Este servidor supervisa cómo se usa, para detectar ataques y usos dañinos.",
     "usageWatchLink": "Información sobre la supervisión del uso",
     "codeLabel": "Código de restablecimiento",
+    "verificationCodeLabel": "Código de verificación",
     "newPasswordLabel": "Nueva contraseña",
     "newPasswordPlaceholder": "Nueva contraseña (mínimo 8 caracteres)",
     "errPassWeak": "La contraseña debe tener al menos 8 caracteres",

@@ -98,7 +98,7 @@
  *   (POST /v1/ghii/login/attach-email), enter the code (POST /v1/ghii/verify-email), then it re-runs the
  *   password login for a normal owner session. New modal i18n keys: completeAccountTitle/Desc/DescResend,
  *   sendVerificationCode, enterCodeTitle/Desc, confirmAndSignIn, emailVerifiedSigningIn, errEmailInvalid,
- *   errCodeRequired. Fixes legacy pre-email-mandate accounts being locked out with no way to add an email.
+ *   errCodeRequired (and verificationCodeLabel since 2026-12-23). Fixes legacy pre-email-mandate accounts being locked out with no way to add an email.
  * v1.31.0 - 2026-07-07 - New library aimeat-live.js (TARGET-012): a served, app-facing realtime
  *   helper wrapping the node SSE transport (POST /v1/events/ticket -> GET /v1/events) behind
  *   AIMEAT.live.subscribe(domains, fn) — one shared owner-scoped connection, selective re-fetch,

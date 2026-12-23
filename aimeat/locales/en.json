@@ -24877,6 +24877,7 @@
     "usageWatchNote": "This server watches how it is used, to find attacks and harmful use.",
     "usageWatchLink": "About usage monitoring",
     "codeLabel": "Reset code",
+    "verificationCodeLabel": "Verification code",
     "newPasswordLabel": "New password",
     "newPasswordPlaceholder": "New password (min 8 chars)",
     "errPassWeak": "Password must be at least 8 characters",
