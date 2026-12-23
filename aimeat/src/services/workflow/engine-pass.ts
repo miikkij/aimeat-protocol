@@ -34,7 +34,7 @@ import type { WorkflowRun, WorkflowStep } from '../../models/workflow-schemas.js
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { buildEvalCtx } from './eval-context.js';
-import { holdForDoer, tellWaitingDoer } from './team-doer.js';
+import { holdForDailyLimit, holdForDoer, tellWaitingDoer } from './team-doer.js';
 import { evalSignal, keyFailure, recordProgress, type Observed } from './engine-observe.js';
 import { template } from './engine-util.js';
 import { dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, type StepDeps, type OnPushTerminal } from './engine-steps.js';
@@ -169,6 +169,12 @@ export async function runPass(p: PassDeps, ownerGhii: string, run: WorkflowRun, 
     if (await gate.waits()) { paused = true; return false; }
     // Gone, or short of a word this step costs, and the step is not dispatched: the run ends refused.
     if (await gate.refuses(step, now)) { refused = true; mutated = true; return false; }
+    // The member's own daily limit on the step: its starts are counted now that its list is read (team-daily-limit.ts).
+    const full = await holdForDailyLimit(costs, run, step, now);
+    if (full) {
+      if (full.first) { mutated = true; await tellWaitingDoer(costs, ownerGhii, run, step, full); }
+      return false;
+    }
     // An ai step spends the owner's AI. Under maxCostUsd it starts only when what it is expected to
     // cost fits beside what the run has spent and what its open model calls hold; otherwise it
     // stays pending, and after the pass the run stops if no call is open (run-cost.ts).
@@ -180,7 +186,7 @@ export async function runPass(p: PassDeps, ownerGhii: string, run: WorkflowRun, 
       if (CALL_KINDS.has(step.action!.kind)) markCallOpen(rs);
       defer({ step, call: callIdOf(rs), start: async () => { await dispatchStep(p.stepDeps(), ownerGhii, run, step, r, p.onAnswer); } });
     } else taskIds = await dispatchStep(p.stepDeps(), ownerGhii, run, step, r, p.onAnswer);
-    rs.state = 'dispatched'; rs.taskIds = taskIds; rs.startedAt = now; rs.notBefore = undefined;
+    rs.state = 'dispatched'; rs.taskIds = taskIds; rs.startedAt = now; rs.notBefore = undefined; delete rs.startCounted;
     dispatchedAny = true; mutated = true;
     // Heads-up if we just dispatched to an offline agent (the sweep fails it after the grace).
     await maybeAlertAgentOffline(p.stepDeps(), ownerGhii, run, step);

@@ -479,7 +479,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_workflow_consents',
-        description: 'The steps of workspace workflows that are given to the owner, across every workspace, and where the owner\'s consent to each stands. A workspace workflow belongs to a workspace and each step is done by the member it names; an agent step gives work to that member\'s agent and an ai step runs on that member\'s AI account, so the step waits until the member allows it. Each entry has the organism and ws, the workflow, the step and its description, the kind (agent or ai), `state` (allowed, waiting, declined, withdrawn, expired, or changed when the published step is no longer the one allowed), `current` (false when the installed version no longer gives this step to the owner), who published it, and the dates. Use it when the owner asks what their workspaces\' workflows may do in their name; change one with aimeat_workflow_consent_set.',
+        description: 'The steps of workspace workflows that are given to the owner, across every workspace, and where the owner\'s consent to each stands. A workspace workflow belongs to a workspace and each step is done by the member it names; an agent step gives work to that member\'s agent and an ai step runs on that member\'s AI account, so the step waits until the member allows it. Each entry has the organism and ws, the workflow, the step and its description, the kind (agent or ai), `state` (allowed, waiting, declined, withdrawn, expired, or changed when the published step is no longer the one allowed), `current` (false when the installed version no longer gives this step to the owner), who published it, and the dates. An entry with a daily limit has per_day and used_today. Use it when the owner asks what their workspaces\' workflows may do in their name; change one with aimeat_workflow_consent_set.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Workflow Step Consents', readOnlyHint: true },
@@ -489,7 +489,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_workflow_consent_set',
-        description: 'Allow, decline or take back the owner\'s consent to one step of a workspace workflow that is given to them. A workspace workflow belongs to a workspace and each step is done by the member it names: an agent step gives work to that member\'s agent and an ai step spends that member\'s AI account, so it runs only after that member allows it. decision "allow" lets the step run in the owner\'s name (days sets when the consent ends; without it, it does not end), "decline" answers a waiting request with no, "withdraw" takes an earlier consent back from the next step on. Only the member the step names decides (NOT_YOURS otherwise), and you need the permission the step spends: work:request for an agent step, ai:use for an ai step (SCOPE_DENIED otherwise). A question step needs no consent (INVALID_INPUT). Act only on the owner\'s own decision, and say what the step will do before you allow it.',
+        description: 'Allow, decline or take back the owner\'s consent to one step of a workspace workflow that is given to them. A workspace workflow belongs to a workspace and each step is done by the member it names: an agent step gives work to that member\'s agent and an ai step spends that member\'s AI account, so it runs only after that member allows it. decision "allow" lets the step run in the owner\'s name (days sets when the consent ends; without it, it does not end), and per_day sets the most times a day the step starts, a list step counted once per item; when the day is full the step waits until the next UTC day. On a step already allowed, per_day alone changes only the limit. "decline" answers a waiting request with no, "withdraw" takes an earlier consent back from the next step on. Only the member the step names decides (NOT_YOURS otherwise), and you need the permission the step spends: work:request for an agent step, ai:use for an ai step (SCOPE_DENIED otherwise). A question step needs no consent (INVALID_INPUT). Act only on the owner\'s own decision, and say what the step will do before you allow it.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Set Workflow Step Consent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -501,6 +501,7 @@ export const schedulesTasksMemoryTools = [
             ...WORKSPACE_WORKFLOW_REQUIRED,
             decision: { type: 'string', required: true, description: 'allow | decline | withdraw', enum: ['allow', 'decline', 'withdraw'] },
             days: { type: 'number', description: 'With allow: the consent ends after this many days (1 to 3650). Leave it out for a consent that does not end.' },
+            per_day: { type: 'number', description: 'With allow: the most times a day the step starts in the owner\'s name (1 to 100000); 0 takes the limit off. Leave it out to keep the limit as it is; there is none until one is set.' },
         },
     },
     {

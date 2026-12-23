@@ -11,6 +11,7 @@
  *   consentBoxes · secMyConsents · questionExtras · secEvents · secCosts · waitingDoerWhy
  * @usage import { scopeFilter, secDoers } from './team.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- An allowed step in "My consents" shows its daily limit, and the person sets it or takes it off there (limitBox).
  *   v1.3.0 -- 2026-12-23 -- A workflow whose publisher no longer reads the workspace is shown stopped, with the way to take it into use again; the publish names the draft that is shown; a waiting question names the members who could not be asked (security review portion 40).
  *   v1.2.0 -- 2026-12-05 -- A doer may be a group of the organism (groupName, sharedDoerWords), and a workspace workflow names its owner (ownerOf): the head shows the owner, and the owner sees Publish beside the managers.
  *   v1.1.0 -- 2026-12-05 -- The doers section has "Change the doers", which opens the form on its section "Who does which step".
@@ -25,6 +26,7 @@ import { Box } from '/components/Box.js';
 import { Facts } from '/components/Facts.js';
 import { List, Row, Desc, Cell, When, Doors, Filters, Filter } from '/components/List.js';
 import { Action, Loud } from '/components/Action.js';
+import { TextField } from '/components/TextField.js';
 import { Note } from '/components/Note.js';
 import { Hint } from '/components/Hint.js';
 import { Stack } from '/components/Layout.js';
@@ -224,11 +226,34 @@ export function consentBoxes(ctx) {
     <//>`);
 }
 
+const consentId = (cn) => [cn.organism, cn.ws, cn.workflow, cn.step].join('/');
+
+/** The daily limit of one allowed step: how many times a day it starts in the person's name. */
+function limitBox(ctx, cn) {
+  const value = ctx.folds.limitValue ?? '';
+  const n = Number(value);
+  const ok = Number.isInteger(n) && n >= 1 && n <= 100000;
+  return html`
+    <${Box} name=${T('limitTitle', { step: stepTitle({ description: cn.step_description, id: cn.step }) })}>
+      <${Stack}>
+        <${TextField} id="wp-consent-limit" type="number" size="short" label=${T('limitField')} value=${value} onInput=${v => ctx.setFold('limitValue', v)} />
+        <${Note}>${T('limitDoes')}<//>
+        <${Doors}>
+          <${Loud} control disabled=${ctx.cancelling || !ok} onClick=${() => ctx.handleConsent(cn, 'allow', undefined, n)}>${T('limitSave')}<//>
+          ${cn.per_day ? html`<${Action} small row disabled=${ctx.cancelling} onClick=${() => ctx.handleConsent(cn, 'allow', undefined, 0)}>${T('limitRemove')}<//>` : null}
+          <${Action} small row soft onClick=${() => ctx.setFold('limitFor', null)}>${T('limitCancel')}<//>
+        <//>
+      <//>
+    <//>`;
+}
+
 /** The fold "My consents": what the person allowed, declined or took back, with the way to change it. */
 export function secMyConsents(ctx, num) {
   const list = ctx.consents.filter(cn => cn.current && cn.state !== 'waiting');
   if (!list.length) return null;
   const open = !!ctx.folds.consents;
+  const limited = list.find(cn => cn.state === 'allowed' && consentId(cn) === ctx.folds.limitFor);
+  const editLimit = (cn) => { ctx.setFold('limitValue', cn.per_day ? String(cn.per_day) : ''); ctx.setFold('limitFor', consentId(cn)); };
   return html`
     <${FoldSection} id="wp-consents" num=${num} title=${T('secMyConsents')} sub=${T('secMyConsentsSub', { n: list.length })} open=${open} onToggle=${() => ctx.setFold('consents', !open)}>
       <${List} cols="kind-name-who-doors" head=${[T('colWorkflow'), T('colStep'), T('colConsent'), '']}>
@@ -236,14 +261,16 @@ export function secMyConsents(ctx, num) {
           <${Row} key=${cn.organism + cn.ws + cn.workflow + cn.step}>
             <${Cell} meta>${loc(cn.workflow_title) || cn.workflow}<//>
             <${Desc} sub=${cn.kind === 'agent' ? T('actsAgentNamed', { agent: cn.agent || '' }) : T('actsAi')}>${stepTitle({ description: cn.step_description, id: cn.step })}<//>
-            <${Cell}>${runTint(w.tone, w.word)}<//>
+            <${Cell}>${runTint(w.tone, w.word)}${cn.per_day ? html` <span>${T('limitRow', { n: cn.per_day, used: cn.used_today || 0 })}</span>` : null}<//>
             <${Doors}>
               ${cn.state === 'allowed'
-                ? html`<${Action} small row soft disabled=${ctx.cancelling} onClick=${() => ctx.handleConsent(cn, 'withdraw')}>${T('withdraw')}<//>`
+                ? html`<${Action} small row onClick=${() => editLimit(cn)}>${T('limit')}<//>
+                  <${Action} small row soft disabled=${ctx.cancelling} onClick=${() => ctx.handleConsent(cn, 'withdraw')}>${T('withdraw')}<//>`
                 : html`<${Action} small row disabled=${ctx.cancelling} onClick=${() => ctx.handleConsent(cn, 'allow')}>${T('allow')}<//>`}
             <//>
           <//>`; })}
       <//>
+      ${limited ? limitBox(ctx, limited) : null}
       <${Hint}>${T('myConsentsHint')}<//>
     <//>`;
 }

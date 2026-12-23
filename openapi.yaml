@@ -9590,8 +9590,10 @@ components:
                   On a `waiting-doer` step of a workspace workflow: why its doer does not do it now, and since when.
                   `not-reader`: the question goes to nobody who reads the workspace. `holder-left`: the member who
                   published the workflow no longer reads the workspace, and the run goes on when they do again.
+                  `daily-limit`: the member's own daily limit on the step is full, and the step starts the next UTC
+                  day or when the member raises it.
                 properties:
-                  reason: { type: string, enum: [not-allowed, declined, withdrawn, expired, changed, not-member, not-reader, nobody, group-empty, holder-left] }
+                  reason: { type: string, enum: [not-allowed, declined, withdrawn, expired, changed, not-member, not-reader, nobody, group-empty, holder-left, daily-limit] }
                   owner: { type: string }
                   group: { type: string }
                   since: { type: string, format: date-time }
@@ -87135,7 +87137,8 @@ paths:
         (`allowed`, `waiting`, `declined`, `withdrawn`, `expired`, or `changed` when the installed
         version no longer has the step as it was allowed), `current`, `workflow_title`,
         `step_description`, `published_by`, and the dates that apply (`allowed_at`, `expires`,
-        `asked_at` with `request_id`, `declined_at`, `withdrawn_at`). Requires `workflow:read`.
+        `asked_at` with `request_id`, `declined_at`, `withdrawn_at`), and with a daily limit `per_day`
+        and `used_today`. Requires `workflow:read`.
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -87173,10 +87176,15 @@ paths:
         holding the permission the step spends (`work:request` for an agent step, `ai:use` for an ai
         step). `allow` answers the request the publish filed (the same request `GET
         /v1/publish-requests` lists) or, with no request waiting, allows the step directly; `days`
-        gives the consent an end date. `decline` answers that request with no. `withdraw` takes an
+        gives the consent an end date, and `per_day` the most times a day the step starts in the
+        member's name. There is no daily limit until the member sets one. Each start counts: a new
+        attempt again, and a step that goes through a list once per item. When the UTC day is full the
+        step waits with the reason `daily-limit`. On a step already allowed, `per_day` alone changes only
+        the limit, and the limit stays when a new version asks again. `decline` answers that request
+        with no. `withdraw` takes an
         allowed consent back, and holds from the next step on: a step already given to the agent is
         not recalled. The consent is bound to the step as it was asked, so a published version that
-        changes what is done in the member's name asks again. `data` is `{ step, state, expires }`.
+        changes what is done in the member's name asks again. `data` is `{ step, state, expires, per_day, used_today }`.
         Requires `workflow:write`.
       tags: [Workflows]
       security:
@@ -87191,6 +87199,7 @@ paths:
               properties:
                 decision: { type: string, enum: [allow, decline, withdraw] }
                 days: { type: integer, minimum: 1, maximum: 3650, description: 'With `allow`: the consent ends after this many days.' }
+                per_day: { type: integer, minimum: 0, maximum: 100000, description: 'With `allow`: the most starts of the step in one UTC day; 0 takes the limit off.' }
       responses:
         '200':
           description: Where the consent stands now

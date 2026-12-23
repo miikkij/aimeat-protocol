@@ -198,9 +198,9 @@ export async function listConsents() {
   return apiGet('/v1/workflows/consents');
 }
 
-/** Allow, decline or take back the consent to a step given to this person: { step, state, expires }. */
-export async function setConsent(where, id, stepId, decision, days) {
-  return apiPost(at(`/v1/workflows/${enc(id)}/steps/${enc(stepId)}/consent`, where), { decision, ...(days ? { days } : {}) });
+/** Allow, decline or take back the consent to a step given to this person, or set its daily limit (0 takes it off): { step, state, expires, per_day }. */
+export async function setConsent(where, id, stepId, decision, days, perDay) {
+  return apiPost(at(`/v1/workflows/${enc(id)}/steps/${enc(stepId)}/consent`, where), { decision, ...(days ? { days } : {}), ...(perDay === undefined ? {} : { per_day: perDay }) });
 }
 
 /**

@@ -226,6 +226,7 @@ e2e-workflow-cost-guards
 e2e-workflow-loops
 e2e-workflow-run-log
 e2e-workflow-subflows
+e2e-workflows-daily-limit
 e2e-workflows-save-rights
 e2e-workflows-team-holder
 e2e-workflows-team-mcp

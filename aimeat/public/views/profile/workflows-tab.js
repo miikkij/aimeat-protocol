@@ -383,15 +383,16 @@ export default function WorkflowsTab({ showToast }) {
     });
   }
   /** `cn` names the workspace, the workflow and the step; `all` (optional) more steps of the same doer. */
-  async function handleConsent(cn, decision, days) {
+  async function handleConsent(cn, decision, days, perDay) {
     setCancelling(true);
     try {
       const where = { organism: cn.organism, ws: cn.ws };
       for (const step of cn.all?.length ? cn.all : [cn.step]) {
-        const r = await wf.setConsent(where, cn.workflow, step, decision, days);
+        const r = await wf.setConsent(where, cn.workflow, step, decision, days, perDay);
         if (r.ok === false) throw r;
       }
-      showToast?.(c(decision === 'allow' ? 'team.allowed' : decision === 'decline' ? 'team.declined' : 'team.withdrawn'));
+      if (perDay !== undefined) setFolds(f => ({ ...f, limitFor: null }));
+      showToast?.(c(perDay !== undefined ? (perDay ? 'team.limitSet' : 'team.limitOff') : decision === 'allow' ? 'team.allowed' : decision === 'decline' ? 'team.declined' : 'team.withdrawn'));
       await loadAll({ showSpinner: false });
       if (view.kind === 'detail') loadDetail(view.id);
     } catch (e) { fail(e); }

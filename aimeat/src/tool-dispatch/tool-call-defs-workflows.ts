@@ -401,12 +401,15 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             ws: { type: 'string', required: true, description: 'The workspace that holds the workflow.' },
             decision: { type: 'string', required: true, description: 'allow | decline | withdraw' },
             days: { type: 'number', description: 'With allow: the consent ends after this many days.' },
+            per_day: { type: 'number', description: 'With allow: the most times a day the step starts in the owner\'s name; 0 takes the limit off.' },
         },
         handler: ({ client }, input) => {
             const days = optionalNumber(input, 'days');
+            const perDay = optionalNumber(input, 'per_day');
             return client.post(`/v1/workflows/${wfId(input)}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/consent${query(input)}`, {
                 decision: requiredString(input, 'decision'),
                 ...(days === undefined ? {} : { days }),
+                ...(perDay === undefined ? {} : { per_day: perDay }),
             });
         },
     },

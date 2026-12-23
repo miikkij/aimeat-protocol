@@ -984,7 +984,9 @@ metadata:
    \`waitingDoer.reason\` says why: \`not-allowed\` (the member has not allowed their agent or AI
    account for this step yet), \`declined\`, \`withdrawn\`, \`expired\` (the consent ran out),
    \`changed\` (a new published version changed what the step does in the member's name, so the
-   member is asked again), \`not-member\` (the member left the organism), \`not-reader\` (the member a
+   member is asked again), \`daily-limit\` (the member set how many times a day the step may start in
+   their name, and today's are used: the step starts the next UTC day, or when the member raises
+   \`per_day\`), \`not-member\` (the member left the organism), \`not-reader\` (the member a
    question names may not read the workspace), \`nobody\` (nobody holds the
    role a question names) or \`group-empty\` (no member of the group is an active member who reads the
    workspace). The workflow's owner is told once per reason. The fix is the member's consent

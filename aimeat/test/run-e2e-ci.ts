@@ -2932,6 +2932,8 @@ const ALL_SUITES = [
     // The record a question is about, a paused timer after a save, the activity rows of an agent's MCP calls,
     // and a sub-workflow of a workspace the saver does not read.
     'test/e2e-workflows-save-rights.ts',
+    // The daily limit a member may put on their consent to a step: a full day waits, and only the member sets it.
+    'test/e2e-workflows-daily-limit.ts',
     // The workflow tools over the node MCP answer as their REST routes do; a read-only agent changes nothing.
     'test/e2e-workflows-mcp-tools.ts',
     // Owns its node on 28521 and boots one database three times: a run is a row of the run table and

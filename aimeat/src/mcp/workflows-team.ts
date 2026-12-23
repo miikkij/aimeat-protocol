@@ -180,7 +180,7 @@ export function workflowTeamTools(
   tool('aimeat_workflow_consent_set', async (a) => {
     const where = whereOf(a);
     if (where === null || where === 'invalid') return invalidWhere();
-    const out = await decideStepConsent(deps, caller(), where, str(a.id), str(a.step_id), { decision: a.decision, days: a.days });
+    const out = await decideStepConsent(deps, caller(), where, str(a.id), str(a.step_id), { decision: a.decision, days: a.days, per_day: a.per_day });
     if (!out.ok) return refused(out);
     emitChange('workflows');
     return text(out.data);

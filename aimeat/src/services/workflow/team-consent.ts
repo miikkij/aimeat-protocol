@@ -14,9 +14,11 @@
  *   before every dispatch (team-doer.ts), so a withdrawal holds from the next step on.
  * @structure consentStateOf · readStepConsents · stepConsentOf · completeOldConsents · allowStepDirect · requestStepConsent ·
  *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · dropWorkflowConsents ·
- *   forgetAgentStepConsents · listMyStepConsents
+ *   forgetAgentStepConsents · listMyStepConsents · setDailyLimit · countStepStarts
  * @usage import { stepConsentOf, requestStepConsent } from './team-consent.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-23 -- A consent may carry the member's daily limit and the day's count (team-daily-limit.ts). Both
+ *     stay when the step is asked about, allowed or declined again, so a new version does not take the limit off.
  *   v1.4.0 -- 2026-12-23 -- A consent also holds for the loops around the step, its feedback records and the workflow
  *     description an agent gets (team-rules.ts consentFingerprint); the request says the rounds. A consent stored before
  *     stays valid, and the next publish completes it (completeOldConsents). Security review portion 40, F-a273fb73b7.
@@ -57,6 +59,10 @@ export interface StepConsent {
   withdrawnAt?: string;
   /** Who published the version that asked. */
   requestedBy?: string;
+  /** The most starts of this step in one UTC day, as the member set it (team-daily-limit.ts); absent means no limit. */
+  perDay?: number;
+  /** The starts counted on the last day the step started under a limit. */
+  used?: { day: string; count: number };
 }
 
 interface ConsentRecord { type: string; organism: string; ws: string; workflow: string; steps: Record<string, StepConsent> }
@@ -137,6 +143,10 @@ const entryFor = (def: WorkflowDef, step: WorkflowStep): Pick<StepConsent, 'fing
   ...(typeof step.agent === 'string' && consentKindOf(step) === 'agent' ? { agent: step.agent } : {}),
 });
 
+/** What the member chose that outlives one answer: the daily limit, with the day's count. */
+const limitOf = (c: StepConsent | undefined): Pick<StepConsent, 'perDay' | 'used'> =>
+  (c?.perDay ? { perDay: c.perDay, ...(c.used ? { used: c.used } : {}) } : {});
+
 const expiryOf = (days: number | undefined): { expires?: string } =>
   (days && days > 0 ? { expires: new Date(Date.now() + days * 86_400_000).toISOString() } : {});
 
@@ -147,7 +157,7 @@ const expiryOf = (days: number | undefined): { expires?: string } =>
 export async function allowStepDirect(ctx: Ctx, owner: string, def: WorkflowDef, scope: WorkflowScope, step: WorkflowStep, opts: { days?: number } = {}): Promise<void> {
   const now = new Date().toISOString();
   await write(ctx, owner, scope, scope.id, cur => ({
-    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(def, step), allowedAt: now, ...expiryOf(opts.days) } },
+    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(def, step), ...limitOf(cur.steps[step.id]), allowedAt: now, ...expiryOf(opts.days) } },
   }));
 }
 
@@ -225,7 +235,7 @@ export async function requestStepConsent(
   }
   const requestId = filed.request.id;
   await write(ctx, owner, scope, scope.id, cur => ({
-    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(def, step), waiting: { requestId, at: new Date().toISOString() }, requestedBy: who } },
+    ...cur, steps: { ...cur.steps, [step.id]: { ...entryFor(def, step), ...limitOf(cur.steps[step.id]), waiting: { requestId, at: new Date().toISOString() }, requestedBy: who } },
   }));
   return { state: 'waiting', requestId };
 }
@@ -248,7 +258,7 @@ export async function allowRequestedStep(ctx: Ctx, ownerGhii: string, request: P
     const c = cur.steps[t.step];
     if (!c || !coversStep(t.fingerprint, c.fingerprint) || c.waiting?.requestId !== request.id) return UNCHANGED;
     changed = true;
-    const next: StepConsent = { fingerprint: c.fingerprint, kind: c.kind, ...(c.agent ? { agent: c.agent } : {}), ...(c.requestedBy ? { requestedBy: c.requestedBy } : {}), allowedAt: new Date().toISOString() };
+    const next: StepConsent = { fingerprint: c.fingerprint, kind: c.kind, ...(c.agent ? { agent: c.agent } : {}), ...(c.requestedBy ? { requestedBy: c.requestedBy } : {}), ...limitOf(c), allowedAt: new Date().toISOString() };
     return { ...cur, steps: { ...cur.steps, [t.step]: next } };
   });
   return changed;
@@ -281,7 +291,7 @@ export async function declineRequestedStep(ctx: Ctx, ownerGhii: string, request:
   await write(ctx, localAccountName(ownerGhii), t, t.workflow, cur => {
     const c = cur.steps[t.step];
     if (!c || c.waiting?.requestId !== request.id) return UNCHANGED;
-    const next: StepConsent = { fingerprint: c.fingerprint, kind: c.kind, ...(c.agent ? { agent: c.agent } : {}), ...(c.requestedBy ? { requestedBy: c.requestedBy } : {}), declinedAt: new Date().toISOString() };
+    const next: StepConsent = { fingerprint: c.fingerprint, kind: c.kind, ...(c.agent ? { agent: c.agent } : {}), ...(c.requestedBy ? { requestedBy: c.requestedBy } : {}), ...limitOf(c), declinedAt: new Date().toISOString() };
     return { ...cur, steps: { ...cur.steps, [t.step]: next } };
   });
 }
@@ -305,6 +315,36 @@ export async function setConsentExpiry(ctx: Ctx, owner: string, where: TeamWhere
     if (!c?.allowedAt) return UNCHANGED;
     return { ...cur, steps: { ...cur.steps, [stepId]: { ...c, ...expiryOf(days) } } };
   });
+}
+
+/** Set the member's daily limit on a step they were asked about or allowed; 0 takes it off. The day's count stays. */
+export async function setDailyLimit(ctx: Ctx, owner: string, where: TeamWhere, workflow: string, stepId: string, perDay: number): Promise<void> {
+  await write(ctx, owner, where, workflow, cur => {
+    const c = cur.steps[stepId];
+    if (!c) return UNCHANGED;
+    const next: StepConsent = { ...c };
+    if (perDay > 0) next.perDay = perDay;
+    else { delete next.perDay; delete next.used; }
+    return { ...cur, steps: { ...cur.steps, [stepId]: next } };
+  });
+}
+
+/**
+ * Count starts of a step on the member's consent, on the record's version. `next` answers the day's new
+ * count, `full` when the day has no room, or null when there is no limit; only a count writes.
+ */
+export async function countStepStarts(
+  ctx: Ctx, owner: string, scope: WorkflowScope, stepId: string, next: (c: StepConsent) => NonNullable<StepConsent['used']> | 'full' | null,
+): Promise<'counted' | 'full' | 'no-limit'> {
+  let out: 'counted' | 'full' | 'no-limit' = 'no-limit';
+  await write(ctx, owner, scope, scope.id, cur => {
+    const c = cur.steps[stepId];
+    const used = c ? next(c) : null;
+    if (!c || !used || used === 'full') { out = used === 'full' ? 'full' : 'no-limit'; return UNCHANGED; }
+    out = 'counted';
+    return { ...cur, steps: { ...cur.steps, [stepId]: { ...c, used } } };
+  });
+  return out;
 }
 
 /**

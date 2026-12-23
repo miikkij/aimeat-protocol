@@ -22,9 +22,10 @@ import { getWorkflow } from './store.js';
 import { readTeamEntry, readAllTeamEntries, readTeamDrafts } from './team-registry.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 import { consentFingerprint, consentKindOf, type TeamWhere } from './team-rules.js';
+import { DAILY_STARTS_MAX, usedToday } from './team-daily-limit.js';
 import {
-  listMyStepConsents, readStepConsents, consentStateOf, coversStep, allowStepDirect, withdrawStepConsent, setConsentExpiry,
-  stepAllowedNotice, type ConsentState,
+  listMyStepConsents, readStepConsents, consentStateOf, coversStep, allowStepDirect, withdrawStepConsent, setConsentExpiry, setDailyLimit,
+  stepAllowedNotice, type ConsentState, type StepConsent,
 } from './team-consent.js';
 import { teamStanding, mayWriteWorkspace, type TeamRefusal, type TeamResult } from './team-store.js';
 
@@ -119,7 +120,12 @@ export interface ConsentListItem {
   workflow_title: unknown; step_description: unknown; published_by: string | null;
   allowed_at?: string; expires?: string; request_id?: string; asked_at?: string;
   declined_at?: string; withdrawn_at?: string; requested_by?: string;
+  /** The member's daily limit on the step and the starts counted today; absent without a limit. */
+  per_day?: number; used_today?: number;
 }
+
+const limitView = (c: StepConsent | undefined): { per_day?: number; used_today?: number } =>
+  (c?.perDay ? { per_day: c.perDay, used_today: usedToday(c, new Date().toISOString()) } : {});
 
 /** What the caller's account allowed, was asked to allow, declined or took back, across workspaces. */
 export async function listConsentsOf(deps: Deps, who: CallerContext): Promise<ConsentListItem[]> {
@@ -142,6 +148,7 @@ export async function listConsentsOf(deps: Deps, who: CallerContext): Promise<Co
       ...(c.waiting ? { request_id: c.waiting.requestId, asked_at: c.waiting.at } : {}),
       ...(c.declinedAt ? { declined_at: c.declinedAt } : {}), ...(c.withdrawnAt ? { withdrawn_at: c.withdrawnAt } : {}),
       ...(c.requestedBy ? { requested_by: c.requestedBy } : {}),
+      ...limitView(c),
     });
   }
   return out;
@@ -155,8 +162,8 @@ export async function listConsentsOf(deps: Deps, who: CallerContext): Promise<Co
  * the engine in this process (team-consent.ts stepAllowedNotice), so a run that waited goes on.
  */
 export async function decideStepConsent(
-  deps: Deps, who: CallerContext, where: TeamWhere, id: string, stepId: string, input: { decision?: unknown; days?: unknown },
-): Promise<TeamResult<{ step: string; state: ConsentState; expires?: string; changed?: boolean }>> {
+  deps: Deps, who: CallerContext, where: TeamWhere, id: string, stepId: string, input: { decision?: unknown; days?: unknown; per_day?: unknown },
+): Promise<TeamResult<{ step: string; state: ConsentState; expires?: string; changed?: boolean; per_day?: number; used_today?: number }>> {
   const { storage, config } = deps;
   const stood = await teamStanding(deps, who, where);
   if (!stood.ok) return stood;
@@ -169,6 +176,13 @@ export async function decideStepConsent(
   if (step.by?.owner !== who.owner) return refuse(403, 'NOT_YOURS', `This step is given to ${step.by?.owner ?? 'nobody'}, and only that member allows it.`);
   const decision = input.decision;
   if (decision !== 'allow' && decision !== 'decline' && decision !== 'withdraw') return refuse(400, 'INVALID_INPUT', 'decision is "allow", "decline" or "withdraw".');
+  const perDay = input.per_day;
+  if (perDay !== undefined) {
+    if (decision !== 'allow') return refuse(400, 'INVALID_INPUT', 'per_day goes with decision "allow".');
+    if (typeof perDay !== 'number' || !Number.isInteger(perDay) || perDay < 0 || perDay > DAILY_STARTS_MAX) {
+      return refuse(400, 'INVALID_INPUT', `per_day is a whole number from 1 to ${DAILY_STARTS_MAX}, or 0 to take the limit off.`);
+    }
+  }
   const days = typeof input.days === 'number' && Number.isInteger(input.days) && input.days > 0 && input.days <= 3650 ? input.days : undefined;
   const spends = kind === 'ai' ? 'ai:use' : 'work:request';
   const mayDecide = who.inPerson || who.has(spends);
@@ -181,17 +195,27 @@ export async function decideStepConsent(
     const changed = await withdrawStepConsent(deps, who.owner, where, id, stepId);
     return { ok: true, data: { step: stepId, state: changed ? 'withdrawn' : consentStateOf(current, fingerprint), changed } };
   }
+  // The limit is set before the consent, so no start slips in between the two; a caller who may not decide sets none.
+  const limit = async (): Promise<void> => { if (typeof perDay === 'number') await setDailyLimit(deps, who.owner, where, id, stepId, perDay); };
   if (asked) {
+    if (perDay !== undefined && !mayDecide) return refuse(403, 'SCOPE_DENIED', `Allowing this step needs ${spends}, or the account holder in person.`);
+    await limit();
     const out = await decidePublishRequest(deps, { caller: who }, asked, decision === 'allow' ? 'approve' : 'decline');
     if (!out.ok) return refuse(out.status, out.code, out.message);
   } else {
     if (!mayDecide) return refuse(403, 'SCOPE_DENIED', `Allowing this step needs ${spends}, or the account holder in person.`);
-    await allowStepDirect(deps, who.owner, def, def.scope, step);
+    // A new limit on a step that is allowed changes the limit alone: the consent keeps its date and its end.
+    const limitOnly = perDay !== undefined && !days && consentStateOf(current, fingerprint) === 'allowed';
+    await limit();
+    if (!limitOnly) {
+      await allowStepDirect(deps, who.owner, def, def.scope, step);
+      if (!current) await limit();
+    }
   }
   if (decision === 'allow') {
     if (days) await setConsentExpiry(deps, who.owner, where, id, stepId, days);
     stepAllowedNotice({ ...where, workflow: id });
   }
   const now = (await readStepConsents(storage, config.nodeId, where, id, who.owner))[stepId];
-  return { ok: true, data: { step: stepId, state: consentStateOf(now, fingerprint), ...(now?.expires ? { expires: now.expires } : {}) } };
+  return { ok: true, data: { step: stepId, state: consentStateOf(now, fingerprint), ...(now?.expires ? { expires: now.expires } : {}), ...limitView(now) } };
 }

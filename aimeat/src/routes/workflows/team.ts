@@ -209,7 +209,7 @@ export function teamWorkflowRoutes(config: AimeatConfig, storage: Storage, sched
    * declines it or takes the consent back (team-ops.ts decideStepConsent).
    */
   const consent = async (req: Request, res: Response, where: TeamWhere): Promise<void> => {
-    const out = await decideStepConsent(deps, whoOf(req), where, req.params.id as string, req.params.stepId as string, { decision: req.body?.decision, days: req.body?.days });
+    const out = await decideStepConsent(deps, whoOf(req), where, req.params.id as string, req.params.stepId as string, { decision: req.body?.decision, days: req.body?.days, per_day: req.body?.per_day });
     if (!out.ok) { refused(res, out); return; }
     emitChange('workflows');
     res.json(success(config.nodeId, out.data));

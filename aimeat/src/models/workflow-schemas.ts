@@ -636,7 +636,9 @@ export interface WorkflowRunStep {
   /** A workspace workflow's step: the member it was given to (and that member's agent, for an agent step). */
   doer?: { owner: string; agent?: string };
   /** Why the step waits for a doer, since when, and which member's answer it waits for. */
-  waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'not-reader' | 'nobody' | 'group-empty' | 'holder-left'; owner?: string; group?: string; since: string };
+  waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'not-reader' | 'nobody' | 'group-empty' | 'holder-left' | 'daily-limit'; owner?: string; group?: string; since: string };
+  /** The step's starts are counted on its member's daily limit and it is not dispatched yet (team-daily-limit.ts). */
+  startCounted?: boolean;
   /**
    * What this step's own model calls cost, in US dollars, as the node recorded them: an ai step's
    * completions, a retry's added on, and a call that answered after the step was moved on. The run's

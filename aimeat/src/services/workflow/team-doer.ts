@@ -11,9 +11,11 @@
  *   lines, which are what the members read of a run, and the people a question is put to.
  *   A question holds the workspace's records, so it is put only to members who read the workspace; the
  *   same rule (team-groups.ts memberReadsWorkspace) decides whom it goes to, who sees it and who answers.
- * @structure teamScopeOf · doerOwnerOf · doerStanding · holdForDoer · tellWaitingDoer · tellAskees · askees · notAsked · mayAnswer · pushRunEvent
+ * @structure teamScopeOf · doerOwnerOf · doerStanding · holdForDoer · holdForDailyLimit · tellWaitingDoer · tellAskees · askees · notAsked · mayAnswer · pushRunEvent
  * @usage import { holdForDoer, askees } from './team-doer.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-23 -- A step waits with the reason daily-limit when the day of its member's consent is full
+ *     (holdForDailyLimit, team-daily-limit.ts).
  *   v1.3.0 -- 2026-12-23 -- A member who does not read the workspace gets no question of it and answers none
  *     (F-c0afb3d73c); no step starts while the holder of the installed copy no longer reads the workspace
  *     (F-37fd79ebfb). roleHolders and teamLink moved to team-groups.ts. Security review portion 40.
@@ -29,6 +31,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunEvent, WorkflowRunStep, WorkflowScope, WorkflowStep, StepDoer } from '../../models/workflow-schemas.js';
 import { doerNeedsConsent } from './team-rules.js';
 import { stepConsentOf } from './team-consent.js';
+import { hasRoom, startsNeeded, takeDailyStarts } from './team-daily-limit.js';
 import { groupAskees, memberReadsWorkspace, noticeRecipient, roleHolders, roleMembers, teamLink } from './team-groups.js';
 import { holderReads, holderStopped } from './team-holder.js';
 import { readTeamEntry } from './team-registry.js';
@@ -61,8 +64,8 @@ type WaitReason = NonNullable<WorkflowRunStep['waitingDoer']>['reason'];
 const activeMember = async (storage: Storage, organism: string, owner: string): Promise<boolean> =>
   (await storage.getMembership(organism, owner))?.status === 'active';
 
-/** Whether the member a step names may do it now, and if not, why. */
-export async function doerStanding(deps: Deps, def: WorkflowDef, scope: WorkflowScope, step: WorkflowStep): Promise<{ ok: true; owner?: string } | { ok: false; reason: WaitReason; owner?: string; group?: string }> {
+/** Whether the member a step names may do it now, and if not, why. `starts` is how many starts it takes from the member's day. */
+export async function doerStanding(deps: Deps, def: WorkflowDef, scope: WorkflowScope, step: WorkflowStep, starts = 0, nowIso = new Date().toISOString()): Promise<{ ok: true; owner?: string } | { ok: false; reason: WaitReason; owner?: string; group?: string }> {
   const owner = step.by?.owner;
   // A question put to a group: somebody in the group has to be an active member who reads the workspace.
   if (step.by?.group) {
@@ -76,8 +79,8 @@ export async function doerStanding(deps: Deps, def: WorkflowDef, scope: Workflow
   if (!(await activeMember(deps.storage, scope.organism, owner))) return { ok: false, reason: 'not-member', owner };
   // A question shows the workspace's records to the member it is put to.
   if (!doerNeedsConsent(step)) return (await memberReadsWorkspace(deps, scope, owner)) ? { ok: true, owner } : { ok: false, reason: 'not-reader', owner };
-  const { state } = await stepConsentOf(deps.storage, deps.config.nodeId, def, step);
-  if (state === 'allowed') return { ok: true, owner };
+  const { state, consent } = await stepConsentOf(deps.storage, deps.config.nodeId, def, step);
+  if (state === 'allowed') return hasRoom(consent, starts, nowIso) ? { ok: true, owner } : { ok: false, reason: 'daily-limit', owner };
   const reason: WaitReason = state === 'declined' ? 'declined' : state === 'withdrawn' ? 'withdrawn' : state === 'expired' ? 'expired' : state === 'changed' ? 'changed' : 'not-allowed';
   return { ok: false, reason, owner };
 }
@@ -94,7 +97,7 @@ export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowSt
   // The run reads and writes in the name of the member who holds the installed copy (team-holder.ts).
   const st = (await holderReads(deps, scope.publishedBy, scope))
     // A sub-workflow step has no doer of its own: the workflow it runs names its doers (engine-child.ts).
-    ? (step.action?.kind === 'workflow' ? { ok: true as const } : await doerStanding(deps, run.defSnapshot, scope, step))
+    ? (step.action?.kind === 'workflow' ? { ok: true as const } : await doerStanding(deps, run.defSnapshot, scope, step, startsNeeded(rs), nowIso))
     : { ok: false as const, reason: 'holder-left' as const, owner: localAccountName(scope.publishedBy) };
   if (st.ok) {
     // The step is ready again; the run's journal writes its line from the state change (team-run.ts).
@@ -103,13 +106,26 @@ export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowSt
     if ('owner' in st && st.owner) rs.doer = { owner: st.owner, ...(typeof step.agent === 'string' && !step.action ? { agent: step.agent } : {}) };
     return null;
   }
-  const first = rs.state !== 'waiting-doer' || rs.waitingDoer?.reason !== st.reason;
-  const group = 'group' in st ? st.group : undefined;
+  return waitForDoer(rs, { reason: st.reason, ...(st.owner ? { owner: st.owner } : {}), ...('group' in st && st.group ? { group: st.group } : {}) }, nowIso);
+}
+
+/** Put the step to waiting for its doer. `first` is true when it did not wait for this reason before. */
+function waitForDoer(rs: WorkflowRunStep, why: { reason: WaitReason; owner?: string; group?: string }, nowIso: string): { first: boolean; reason: WaitReason; owner?: string; group?: string } {
+  const first = rs.state !== 'waiting-doer' || rs.waitingDoer?.reason !== why.reason;
   if (first) {
     rs.state = 'waiting-doer';
-    rs.waitingDoer = { reason: st.reason, since: nowIso, ...(st.owner ? { owner: st.owner } : {}), ...(group ? { group } : {}) };
+    rs.waitingDoer = { ...why, since: nowIso };
   }
-  return { first, reason: st.reason, ...(st.owner ? { owner: st.owner } : {}), ...(group ? { group } : {}) };
+  return { first, ...why };
+}
+
+/**
+ * Called last before a step is dispatched, when its list is read: take its starts from the member's day.
+ * Returns null when they fit or the member set no limit, or what changed when the step waits.
+ */
+export async function holdForDailyLimit(deps: Deps, run: WorkflowRun, step: WorkflowStep, nowIso: string): Promise<null | { first: boolean; reason: WaitReason; owner?: string; group?: string }> {
+  if (await takeDailyStarts(deps, run, step, nowIso)) return null;
+  return waitForDoer(run.steps[step.id], { reason: 'daily-limit', ...(step.by?.owner ? { owner: step.by.owner } : {}) }, nowIso);
 }
 
 const locOf = (v: unknown): string => (typeof v === 'string' ? v

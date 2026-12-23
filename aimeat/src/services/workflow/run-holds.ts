@@ -33,7 +33,7 @@ export const RUN_STEP_HOLDS = {
   startedAt: 'open', endedAt: 'open', notBefore: 'open', progress: 'open',
   // The question's text (a list's item can be in it), the person's answer, and why an earlier one was refused.
   human: 'content',
-  reportedCostUsd: 'open', callModel: 'open', callBase: 'open', doer: 'open', waitingDoer: 'open',
+  reportedCostUsd: 'open', callModel: 'open', callBase: 'open', doer: 'open', waitingDoer: 'open', startCounted: 'open',
   costUsd: 'open', attemptMaxUsd: 'open', estimateUsd: 'open', openCalls: 'open',
   // The items of the list, and what each branch's failure quotes.
   branches: 'content',
