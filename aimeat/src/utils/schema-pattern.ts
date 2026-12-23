@@ -52,6 +52,8 @@
  *   try { ok = withPatternBudget(() => validate(value)); }
  *   catch (err) { if (!(err instanceof SchemaPatternUndecided)) throw err; const { path, message } = undecidedPatternRefusal(err, value); … }
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A match that reached its time limit while the thread got no processor time is
+ *     tried again: on a machine at full load a long ordinary text was refused as undecided.
  *   v1.1.0 — 2026-12-17 — A match past its time limit or past the budget throws SchemaPatternUndecided
  *     instead of answering "does not match": under `not`, `anyOf`, `oneOf` or `if` that answer let a
  *     forbidden value through once a few long strings had spent the budget (security review portion 25,
@@ -73,6 +75,13 @@ const PLAIN_STEPS = 50_000;
 const PLAIN_MAX = 4096;
 /** The time limit of one timed match, in milliseconds. */
 const MATCH_LIMIT_MS = 25;
+/** How many times one match may run when it reached the limit without getting that CPU time. */
+const STARVED_TRIES = 4;
+/**
+ * The share of the limit, as CPU time, at which a match counts as having used it. Windows counts a
+ * thread's time in steps of 15.6 ms, so one step (0.63 of the limit) says nothing about the match.
+ */
+const USED_SHARE = 0.8;
 /** The timed matching one validation may do, in milliseconds. */
 const VALUE_BUDGET_MS = 100;
 /** The timed matching one turn of the event loop may do, in milliseconds, whatever validations it runs. */
@@ -309,13 +318,22 @@ export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
       }
       // The budget is charged with this thread's CPU time, not the wall clock: a busy machine must
       // not spend a caller's budget on time the thread did not run (check:load-dependent-timing).
-      const started = process.threadCpuUsage();
-      let hit: boolean | null;
-      try {
-        hit = testWithin(re, s, Math.min(MATCH_LIMIT_MS, left));
-      } finally {
-        const used = process.threadCpuUsage(started);
-        charge((used.user + used.system) / 1000);
+      // testWithin's limit is the wall clock, so a match that reached it without using that much CPU
+      // time was not slow: the machine gave the thread no turn. It is tried again, STARVED_TRIES at most.
+      const limit = Math.min(MATCH_LIMIT_MS, left);
+      let hit: boolean | null = null;
+      let spent = 0;
+      for (let tries = 0; hit === null && tries < STARVED_TRIES && spent < limit * USED_SHARE; tries++) {
+        const started = process.threadCpuUsage();
+        try {
+          // A longer wall limit each time, so a turn of the thread is likely to fall inside it.
+          hit = testWithin(re, s, limit * 2 ** tries);
+        } finally {
+          const used = process.threadCpuUsage(started);
+          const ms = (used.user + used.system) / 1000;
+          spent += ms;
+          charge(ms);
+        }
       }
       if (hit === null) {
         noteOnce(pattern, 'a match reached its time limit; the value is refused', { length: s.length, limitMs: MATCH_LIMIT_MS });
