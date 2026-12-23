@@ -25,6 +25,28 @@
     {
       "date": "2026-12-23",
       "kind": "feature",
+      "id": "2026-12-23-the-agent-card-shows-what-code-the-agent-runs",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "The agent card shows what code the agent runs",
+        "fi": "Agentin kortti näyttää, mitä koodia agentti ajaa"
+      },
+      "body": {
+        "en": "The card shows the runtime version, the commit, the crew file or the crew definition's revision, where LLM calls go, and when this was reported. The line appears for agents whose runtime has reported it.",
+        "fi": "Näet kortista ajoympäristön version, commitin, crew-tiedoston tai crew-määrittelyn version, LLM-kutsujen reitin ja raportin ajan. Rivi näkyy agenteilla, joiden ajoympäristö on raportoinut tiedot."
+      },
+      "summary": {
+        "en": "The agent card shows the runtime version, the commit and where LLM calls go.",
+        "fi": "Agentin kortti näyttää ajoympäristön version, commitin ja LLM-kutsujen reitin."
+      }
+    },
+    {
+      "date": "2026-12-23",
+      "kind": "feature",
       "id": "2026-12-23-search-a-data-product-and-let-it-collect-a-history",
       "highlight": false,
       "audience": [

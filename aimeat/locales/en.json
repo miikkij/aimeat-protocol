@@ -28720,6 +28720,21 @@
         "byAgent": "your agent {name}",
         "byApp": "the app {name}"
       },
+      "runtimeSource": {
+        "label": "Code version",
+        "commit": "Commit",
+        "python": "Python crew",
+        "crewDef": "Crew definition",
+        "crewDefRevision": "Crew definition, revision {rev}",
+        "sha256": "Checksum (SHA-256)",
+        "llm": {
+          "node": "LLM calls through this server",
+          "machine": "LLM calls with the key on the machine that runs the agent",
+          "local": "LLM calls to a local model"
+        },
+        "reported": "Reported {when}",
+        "copy": "Copy {value}"
+      },
       "clearance": {
         "label": "Highest readable classification",
         "none": "no limit",

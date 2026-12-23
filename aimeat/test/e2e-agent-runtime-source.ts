@@ -15,6 +15,8 @@
 // back, and refuses another owner.
 //
 // @version-history
+//   2026-12-23 — 8b: every field the agent page shows is read on the owner's row, and none of it on
+//     the public profile.
 //   2026-12-15 — Rule 2b: the agent's self-set run mode, the reported and cleared runtime source,
 //     and each refusal are read on the owner's GET /v1/agents row.
 
@@ -216,6 +218,28 @@ await test('8. A JSON crew answers the same question with a revision', async () 
   assert(set.body.data.runtime_source.file === undefined, 'the previous file is gone, not merged');
   const stored = (await storedRow())?.runtime_source;
   assert(stored?.definitionRevision === 7 && stored?.file === undefined, `stored: ${JSON.stringify(stored)}`);
+});
+
+// The agent page draws its Code version line from the owner's row, so every field it shows is read
+// there; and a visitor's page must have nothing to draw it from.
+await test('8b. A full crew-def report reads back on the owner\'s row, and a visitor gets none of it', async () => {
+  const src = {
+    kind: 'crew-def', commit: '071c558cff41da5af5d462f064613a9114b61004',
+    runtime: 'crewaimeat 0.10.1', definition_revision: 1, llm: 'node',
+  };
+  const set = await json(`/v1/agents/webresearcher/runtime-source`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${codeBackedTok}` }, body: JSON.stringify({ runtime_source: src }),
+  });
+  assert(set.status === 200, `report: ${set.status} ${JSON.stringify(set.body)}`);
+  const stored = (await storedRow())?.runtime_source;
+  assert(stored?.commit === src.commit && stored?.runtime === src.runtime && stored?.llm === 'node'
+    && stored?.definitionRevision === 1 && !Number.isNaN(Date.parse(stored?.reportedAt)), `stored: ${JSON.stringify(stored)}`);
+  assert(stored.file === undefined && stored.sha256 === undefined, `a crew-def has no file: ${JSON.stringify(stored)}`);
+
+  const visitor = await json(`/v1/agents/${encodeURIComponent(codeBacked)}`);
+  assert(visitor.status === 200, `the public profile answers: ${visitor.status}`);
+  assert(!JSON.stringify(visitor.body).includes(src.commit) && !JSON.stringify(visitor.body).includes('runtime_source'),
+    'the public profile carries what code the agent runs');
 });
 
 await test('9. null clears it', async () => {

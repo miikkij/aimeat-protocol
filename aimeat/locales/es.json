@@ -29649,6 +29649,21 @@
         "byAgent": "tu agente {name}",
         "byApp": "la aplicación {name}"
       },
+      "runtimeSource": {
+        "label": "Versión del código",
+        "commit": "Commit",
+        "python": "Crew de Python",
+        "crewDef": "Definición del crew",
+        "crewDefRevision": "Definición del crew, revisión {rev}",
+        "sha256": "Suma de comprobación (SHA-256)",
+        "llm": {
+          "node": "Llamadas al LLM a través de este servidor",
+          "machine": "Llamadas al LLM con la clave de la máquina donde se ejecuta el agente",
+          "local": "Llamadas al LLM a un modelo local"
+        },
+        "reported": "Informado {when}",
+        "copy": "Copiar {value}"
+      },
       "clearance": {
         "label": "Clasificación máxima de lectura",
         "none": "sin límite",

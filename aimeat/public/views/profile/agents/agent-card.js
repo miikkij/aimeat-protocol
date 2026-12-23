@@ -5,6 +5,8 @@
  * @description Agent card component with collapsed/expanded states,
  *   Two-Zone Header (identity + state-dependent status), and tab bar.
  * @version-history
+ *   v2.38.0 -- 2026-12-23 -- The open card's Code version line (agent-runtime-source.js): what code the
+ *     agent runs, as its runtime last reported it (`runtime_source` of GET /v1/agents).
  *   v2.37.0 -- 2026-12-20 -- The Crew tab is shown only where a crew runtime (crewaimeat) runs the
  *     agent (`crew_runtime` of GET /v1/agents). An agent none runs shows it only when it already holds a
  *     definition, and the tab then opens read-only (tab-crew.js); an agent in a chat client no longer
@@ -186,6 +188,7 @@ import { GaiiChip } from './gaii-chip.js';
 import { deliveryLabel, renderPlatformBadge, renderModelBadge, renderOperatorBadge, renderManagedBadge, renderReadinessBadge, stepTone } from './agent-card-badges.js';
 import { RunModeSwitch } from './agent-card-run-mode.js';
 import { FactsLine, LastTaskLine, PurchaseLimitLine, AutonomyLine, StoppedLine, WildcardLine } from './agent-card-autonomy.js';
+import { RuntimeSourceLine } from './agent-runtime-source.js';
 import { RefusalNote, AccessLine, InvitesLine, hasRefusals } from './agent-card-access.js';
 import { agentNeedsAttention, SIGN_IN_ATTENTION } from '/js/services/agents.js';
 import { ClearanceLine } from './agent-card-clearance.js';
@@ -507,6 +510,8 @@ export default function AgentCard({ agent, onboarding, expanded, onToggle, sessi
       <//>
       ${/* Where it runs, what it thinks with, who pays, and whether it starts work by itself. */''}
       <${FactsLine} agent=${agent} />
+      ${/* What code it runs, as its runtime last reported; no line for an agent that never did. */''}
+      <${RuntimeSourceLine} agent=${agent} />
       <${LastTaskLine} agent=${agent} />
       <${PurchaseLimitLine} agent=${agent} showToast=${showToast} />
       ${/* A required operator service's agent: stopping, the task-start setting, narrowing and a lower

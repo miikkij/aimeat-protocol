@@ -29649,6 +29649,21 @@
         "byAgent": "agenttisi {name}",
         "byApp": "sovellus {name}"
       },
+      "runtimeSource": {
+        "label": "Koodiversio",
+        "commit": "Commit",
+        "python": "Python-crew",
+        "crewDef": "Crew-määrittely",
+        "crewDefRevision": "Crew-määrittely, versio {rev}",
+        "sha256": "Tarkistussumma (SHA-256)",
+        "llm": {
+          "node": "LLM-kutsut tämän palvelimen kautta",
+          "machine": "LLM-kutsut sen koneen avaimella, jolla agentti toimii",
+          "local": "LLM-kutsut paikalliselle mallille"
+        },
+        "reported": "Ilmoitettu {when}",
+        "copy": "Kopioi {value}"
+      },
       "clearance": {
         "label": "Korkein luettava luokitus",
         "none": "ei rajaa",
