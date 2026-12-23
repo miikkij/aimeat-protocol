@@ -36,6 +36,9 @@
  *   const words = await appAllowanceWords(storage, 'alice/notes.html');
  *   const asked = withAllowance(requested, words);
  * @version-history
+ *   2026-12-23 — keepWorkingAppsOnce writes the live grants before the allowance and once more after it:
+ *     a start that stopped between the two left the signed-in people without the words, because the next
+ *     start skipped the app (change prover, security review portion 33).
  *   2026-12-21 — Removing a word the app's published version declares leaves every grant holding it;
  *     the answer counts the grants changed and kept and says why (`note`). It took the word off every
  *     member, so an app that followed the meaning text answered 403 SCOPE_DENIED to each one
@@ -151,25 +154,34 @@ export async function keepWorkingAppsOnce(
       if (!missing.length) continue;
       const evidence = (opts.rules ? needs.needs.filter(ruled) : needs.evidence).filter(e => missing.includes(e.word))
         .map(e => ({ word: e.word, source: e.source, evidence: e.evidence.slice(0, 240) }));
+      const changedGrants = new Set<string>();
+      let narrowedLeft = 0;
+      const giveToGrants = async (): Promise<void> => {
+        narrowedLeft = 0;
+        for (const grant of await liveGrantsOf(storage, appId)) {
+          // A grant its holder narrowed by hand (scopesFixedAt) keeps what the holder left it, as the
+          // vocabulary migration and the own-app consent treat it; the holder's next sign-in asks for the
+          // allowance words once (secaudit2026oct26, keep-step-ignores-grant-scopesFixedAt).
+          if (grant.scopesFixedAt) { narrowedLeft++; continue; }
+          // Written on the list that was read, so a refresh or the owner's edit meanwhile is kept.
+          const changed = await changeScopeList(storage, { kind: 'app-grant', id: grant.grantId }, grant.scopes, held => {
+            const add = missing.filter(w => !held.includes(w));
+            return add.length ? [...held, ...add] : null;
+          });
+          if (changed) changedGrants.add(grant.grantId);
+        }
+      };
+      // The grants come first: an app with the allowance counts as done at the next start, so a start
+      // that stops between the two leaves the app to the next one. They come once more after it, because
+      // a refresh before the allowance was written cuts a grant to the words the app asks for.
+      await giveToGrants();
       await writeAllowance(storage, {
         spec: SPEC, appId, words: [...(had?.words ?? []), ...missing], removed: had?.removed ?? [],
         evidence: [...(had?.evidence ?? []), ...evidence],
         at: new Date().toISOString(),
       });
-      let grants = 0;
-      let narrowedLeft = 0;
-      for (const grant of await liveGrantsOf(storage, appId)) {
-        // A grant its holder narrowed by hand (scopesFixedAt) keeps what the holder left it, as the
-        // vocabulary migration and the own-app consent treat it; the holder's next sign-in asks for the
-        // allowance words once (secaudit2026oct26, keep-step-ignores-grant-scopesFixedAt).
-        if (grant.scopesFixedAt) { narrowedLeft++; continue; }
-        // Written on the list that was read, so a refresh or the owner's edit meanwhile is kept.
-        const changed = await changeScopeList(storage, { kind: 'app-grant', id: grant.grantId }, grant.scopes, held => {
-          const add = missing.filter(w => !held.includes(w));
-          return add.length ? [...held, ...add] : null;
-        });
-        if (changed) grants++;
-      }
+      await giveToGrants();
+      const grants = changedGrants.size;
       await recordAppAudit(storage, {
         ownerGhii: app.ownerGaii, filename: app.filename, by: `system@${config.nodeId}`, action: 'scope_allowance.kept',
         detail: { words: missing.join(', '), grants, reason, ...(narrowedLeft ? { narrowed_grants_left: narrowedLeft } : {}) },

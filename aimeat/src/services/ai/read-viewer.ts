@@ -110,7 +110,7 @@ export function withoutWordRule(viewer: AiReadViewer | undefined): AiReadViewer 
  */
 export async function fileWordError(
   storage: Pick<Storage, 'getAiProvenance'>, viewer: AiReadViewer | undefined, key: string,
-  file: { aiProvenanceId?: string; tags?: string[] } | null | undefined,
+  file: { aiProvenanceId?: string } | null | undefined,
 ): Promise<AiInputHiddenError | null> {
   const lacks = viewer?.lacks;
   if (!lacks) return null;

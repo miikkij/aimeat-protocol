@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A generated picture the account paid for is stored whatever its size, and the app or agent
- *   that made a picture uses and redraws it with ai:use alone, also on a node that keeps no provenance records.
+ *   that made a picture uses and redraws it with ai:use alone.
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (change prover, security review portion 33).
  */
@@ -57,8 +57,8 @@ describe('a picture', () => {
         const file = await node.storage.getStorageFile(node.owner, 'poster.png');
         expect({ answer, stored: file?.data.length ?? 0 }).toEqual({ answer: '200 ok', stored: bytes.length });
     });
-    it.each([true, false])('an app made is its own reference picture and its own to draw again (AIMEAT_AI_PROVENANCE=%s)', async (aiProvenance) => {
-        await start({ aiProvenance });
+    it('an app made is its own reference picture and its own to draw again', async () => {
+        await start();
         auth = { ...APP, sub: node.owner };
         draws(PNG);
         expect(await image({ prompt: 'a hero', storage_key: 'comic/hero.png', app_id: 'comic' })).toBe('200 ok');

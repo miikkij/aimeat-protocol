@@ -33,8 +33,7 @@
  *   const refusal = await aiRecordReplaceRefusal(deps, actor, ownerGhii, key, existing);
  *   if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message, undefined, refusal.details);
  * @version-history
- *   v1.0.1 -- 2026-12-23 -- aiMakerTag: the maker of a picture on a node that keeps no provenance records
- *     (change prover, portion 33).
+
  *   v1.0.0 -- 2026-12-22 -- Initial (security review portion 33).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -108,31 +107,22 @@ export function aiUseRefusal(actor: AiUseActor, word: string, what: string, base
   };
 }
 
-/**
- * The tag that names the maker of a picture on a node that keeps no provenance records
- * (AIMEAT_AI_PROVENANCE=false). Only the node writes it on a picture it generated. A writer that may
- * write files may set it on a file of its own, which gives away nothing the writer could not read.
- */
-export function aiMakerTag(actor: AiUseActor): string | null {
-  const maker = isAppGrant(actor) ? actor.app : actor.principal;
-  return maker ? `ai-picture-by:${maker}` : null;
-}
 
 /**
  * Whether the same app or agent made this file with an AI call: the file names a provenance record this
  * node stamped when it watched the model answer (services/ai/settlement.ts), and that record names the
  * app (`generator.pipeline`, the app the grant named) or the agent (`principal`). A statement the writer
- * made itself (`stampedBy: 'principal'`) proves nothing here. A file with no record: aiMakerTag above.
+ * made itself (`stampedBy: 'principal'`) proves nothing here. A node that keeps no provenance records
+ * (AIMEAT_AI_PROVENANCE=false, a local node only) knows no maker, and asks the word: a tag on the file
+ * would not do, because a caller that may write files writes its tags.
  */
 export async function madeBySameCaller(
-  storage: Pick<Storage, 'getAiProvenance'>, file: { aiProvenanceId?: string; tags?: string[] }, actor: AiUseActor,
+  storage: Pick<Storage, 'getAiProvenance'>, file: { aiProvenanceId?: string }, actor: AiUseActor,
 ): Promise<boolean> {
-  if (!file.aiProvenanceId) {
-    const mark = aiMakerTag(actor);
-    return !!mark && !!file.tags?.includes(mark);
-  }
+  if (!file.aiProvenanceId) return false;
   const row = await storage.getAiProvenance(file.aiProvenanceId);
-  if (row?.record.attestation?.stampedBy !== 'node') return false;
+  // The node also stamps an undeclared write and a copy, where it watched no model.
+  if (row?.record.attestation?.stampedBy !== 'node' || row.record.attestation.observed !== true) return false;
   return isAppGrant(actor) ? !!actor.app && row.record.generator?.pipeline === actor.app : row.principal === actor.principal;
 }
 
