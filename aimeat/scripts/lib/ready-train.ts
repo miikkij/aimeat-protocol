@@ -38,6 +38,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.14.0 — 2026-12-24 — A unit stage runs the change's own unit files, those the last run was red for
+ *     and at most UNIT_CAP others, the closest ones (scripts/lib/unit-use.ts); CI runs the rest.
  *   v1.13.0 — 2026-12-23 — The two unit stages are one function. A unit file that a record proves green on
  *     the same code is not run again (scripts/lib/unit-green.ts), a first run and a run after a red alike;
  *     the PostgreSQL files run four at a time, each on its own database, and only a red one is
@@ -96,6 +98,7 @@ import { rankSuites } from './ready-reach.js';
 import { changedFiles, readyScope } from './ready-scope.js';
 import { postgresUnitFiles } from './postgres-unit-files.js';
 import { PG_UNIT_WORKERS, pgUnitEnv, unitFilesReached, writeUnitFiles } from './ready-pg-unit.js';
+import { closestUnitFiles, importGraph } from './unit-use.js';
 import { pruneGreen, selectUnproven } from './unit-green.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
 import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-ports.js';
@@ -396,12 +399,13 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
         return reached.files;
     };
 
-    // The unit files the change reaches, without those a record proves green on the same code already
+    // Of the unit files the change reaches: its own, what the last run was red for (`red`) and the closest
+    // others, UNIT_CAP at most (scripts/lib/unit-use.ts; Jouni, 2026-12-24), without those a record proves green on the same code already
     // (scripts/lib/unit-green.ts; Jouni, 2026-12-23), unless --full asked for all of them (`all`). --fresh
     // (`passed` null) skips none. CI and the nightly run every unit file.
     // `pg`: the ones with a PostgreSQL half, run against the batch's server, each file on a database of its
     // own. CI's job for them runs only after the push.
-    const unitStage = (passed: PassedStore | null, o: { all?: boolean; pg?: boolean } = {}): Stage => {
+    const unitStage = (passed: PassedStore | null, o: { all?: boolean; pg?: boolean; changed?: string[]; red?: string[] } = {}): Stage => {
         const name = o.pg ? 'the unit files with a PostgreSQL half, on PostgreSQL' : 'the unit suite';
         const key = o.pg ? 'pg-unit' : 'unit';
         return { name, run: async (): Promise<StageResult> => {
@@ -410,15 +414,21 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const env: Record<string, string> = o.pg ? { ...pgUnitEnv(pgAccountOf(aimeat)!.url), AIMEAT_VITEST_NO_LOCK: '1' } : {};
             if (!o.all) {
                 let chosen: { run: string[]; proven: string[] };
+                let left: number;
+                let all: number;
                 try {
                     const pgFiles = o.pg ? new Set(postgresUnitFiles(aimeat)) : null;
-                    const files = unitReach().filter(f => !pgFiles || pgFiles.has(f));
+                    const reach = unitReach().filter(f => !pgFiles || pgFiles.has(f));
+                    const near = closestUnitFiles({ files: reach, changed: o.changed ?? [], graph: importGraph(aimeat), always: o.red ?? [] });
+                    const files = near.run;
+                    left = near.left.length;
+                    all = reach.length;
                     chosen = passed ? selectUnproven({ aimeat, files, kind: o.pg ? 'pg' : 'unit' }) : { run: files, proven: [] };
                 } catch (e) {
                     return { ok: false, detail: `could not list the unit files the change reaches: ${e instanceof Error ? e.message : String(e)}`, probe: async () => true };
                 }
                 const { run, proven } = chosen;
-                cfg.say(`${name}: the change reaches ${run.length + proven.length} file(s); ${proven.length} green on the same code already, ${run.length} to run`);
+                cfg.say(`${name}: the change reaches ${all} file(s)${left ? `, and CI runs the ${left} farthest from it after the push` : ''}; ${proven.length} green on the same code already, ${run.length} to run`);
                 if (run.length === 0) { passed?.add(key); return { ok: true }; }
                 env.AIMEAT_UNIT_FILES = writeUnitFiles(run);
             }
@@ -576,9 +586,13 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             }
             // Words only, quoted by no suite, checked: nothing it changed can be tested here.
             const textNothing = scope.code.length === 0 && scope.suites.length === 0 && checked && !red.suites.length && !red.unit.length;
-            if (!textNothing) stages.push(unitStage(passed));
+            const unitOf = (pg: boolean): { changed: string[]; red: string[] } => ({
+                changed: changedAll.filter(f => f.startsWith('aimeat/')).map(f => f.slice('aimeat/'.length)),
+                red: red.unit.filter(f => f.startsWith('postgres:') === pg).map(f => f.replace(/^postgres:/, '')),
+            });
+            if (!textNothing) stages.push(unitStage(passed, unitOf(false)));
             // A change to code or tests: its unit files with a PostgreSQL half, on PostgreSQL too.
-            if (!textNothing && scope.code.length > 0 && postgres) stages.push(unitStage(passed, { pg: true }));
+            if (!textNothing && scope.code.length > 0 && postgres) stages.push(unitStage(passed, { pg: true, ...unitOf(true) }));
             if (pgSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`));
             if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
             cfg.say([

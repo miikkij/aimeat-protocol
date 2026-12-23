@@ -63,7 +63,7 @@
  *   (test/run-e2e-retry.ts). Red again, the run is red. Green alone, it does not stop the merge, and the
  *   verdict carries it with the [e2e-flaky] mark: record each as an incident on Lifecycle Central.
  *
- *   A UNIT FILE RED FOR TIMING. The unit suite runs whole, in parallel. A file red there runs once more
+ *   A UNIT FILE RED FOR TIMING. The unit files run in parallel. A file red there runs once more
  *   alone (scripts/lib/unit-rerun.ts, the rule pnpm gate has had since 2026-11-14). Red again, the run
  *   is red. Green alone, it does not stop the merge, and the verdict carries it with the [unit-flaky]
  *   mark: record these as one incident on Lifecycle Central.
@@ -82,7 +82,8 @@
  *   cd aimeat && pnpm ready --fresh                            # run every step, also one green on this tree
  *   cd aimeat && pnpm ready --workers=6                        # the sweep's lanes by hand (1 to 16), when this run drives
  *
- *   HOW MUCH OF THE SWEEP. A candidate that reaches code runs the unit files it reaches and at most
+ *   HOW MUCH OF THE SWEEP. A candidate that reaches code runs its own unit files, at most UNIT_CAP
+ *   others of those it reaches, the closest ones (scripts/lib/unit-use.ts; Jouni, 2026-12-24), and at most
  *   MAX_SUITES of the E2E suites it reaches, those that use the changed code most (vitest --changed,
  *   scripts/lib/ready-reach.ts, scripts/lib/ready-train.ts capSuites; Jouni, 2026-12-23); the full sweep
  *   only with --full; the nightly runs everything (Jouni, 2026-11-24). A change of words only
@@ -93,6 +94,7 @@
  *   changed since it was green on this machine, in this run or in a session's own
  *   (scripts/lib/unit-green.ts; Jouni, 2026-12-23). --fresh and --full skip none, and CI runs them all.
  * @version-history
+ *   v3.8.0 — 2026-12-24 — At most 50 unit files beside the change's own, the closest ones; CI runs the rest.
  *   v3.7.0 — 2026-12-23 — Unit files green on the same code are skipped, and a refused run is continued
  *     after an amended commit too, not only after an added one.
  *   v3.6.1 — 2026-12-23 — The header states the backend and the number of suites as they are now.
