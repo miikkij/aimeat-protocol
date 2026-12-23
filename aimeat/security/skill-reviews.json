@@ -199,7 +199,7 @@
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:c46821aecc0afef426a1e661",
+      "digest": "sha256:e801d8a15e7f21ef2d8c83b3",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -553,7 +553,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:88848b8c370549b0293cef6a"
+      "digest": "sha256:4afef266fc0f5dc010367f31"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-23",
@@ -1087,7 +1087,7 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "07deb82d97a6b45a",
-      "aimeat/src/services/organism/lifecycle.ts": "3e4889d6f0edfb5c",
+      "aimeat/src/services/organism/lifecycle.ts": "cdae1eab4ddfc25d",
       "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-workspace-contracts": {
@@ -1149,7 +1149,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/services/workspace-rows/row-service.ts": "826f4334e84c7a10",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
-      "aimeat/src/routes/outbound.ts": "1ee7372c35f66f71"
+      "aimeat/src/routes/outbound.ts": "4dbaec63da8bc58a"
     },
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",

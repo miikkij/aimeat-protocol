@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:d03beb56e641f6a3d5bc67db"
+      "digest": "sha256:4a416763912615e1f91e06bd"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-23",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:97fce733118062a8cc47d9af"
+      "digest": "sha256:c43028594b9177be8dbc79fd"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-23",
@@ -1183,8 +1183,8 @@
       "aimeat/src/routes/ui-components.ts": "8ba4dc12f62fea0a"
     },
     "12. Messages, contacts and email": {
-      "aimeat/src/routes/outbound.ts": "1ee7372c35f66f71",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "e6468379215d5503",
+      "aimeat/src/routes/outbound.ts": "4dbaec63da8bc58a",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "410d6b678b8286f6",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "778c59ff13f4258e",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
       "aimeat/src/tool-catalog/definitions/connections.ts": "6a81c4add227d5d5",
