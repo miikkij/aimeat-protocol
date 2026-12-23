@@ -25,6 +25,8 @@
  *   pageKeepsSigned · growableLists
  * @usage const sigs = extractPdfSignatures(buffer);
  * @version-history
+ *   2026-12-23 — A later signature explains an update only when it is one the report lists: a repeated
+ *     /ByteRange of a signature already there is none (security review portion 51).
  *   2026-11-01 — Around a real later signature, a rewritten Catalog keeps every entry but its form,
  *     validation data, extensions, metadata, permissions and optional content; a rewritten page keeps
  *     every entry but its annotation list, which only grows, and its tab order; a page-tree node stays
@@ -211,15 +213,29 @@ export function pdfDateToIso(value: string | null): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
 
-/** An all-zero /ByteRange is an unsigned signature field's placeholder, not a signature. */
-const isPlaceholder = (m: RegExpMatchArray) => m[2] === '0' && m[3] === '0' && m[4] === '0';
+/**
+ * The /ByteRanges of `text` that are signatures, each once, by its four numbers: what the report lists and
+ * what explains an update. The same numbers name the same signature however they are written, and an
+ * all-zero range is an unsigned field's placeholder.
+ */
+function* signatureRanges(text: string): Generator<{ key: string; at: number; range: [number, number, number, number] }> {
+  const seen = new Set<string>();
+  for (const m of text.matchAll(BYTE_RANGE_RE)) {
+    const range = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])] as [number, number, number, number];
+    const key = range.join(',');
+    if (seen.has(key) || (!range[1] && !range[2] && !range[3])) continue;
+    seen.add(key);
+    yield { key, at: m.index, range };
+  }
+}
 
 /**
  * What an incremental update appended. Object types are read from `/Type /X` declarations; a
  * signature revision normally adds a Sig dictionary, a signature field (an Annot with /FT /Sig),
  * an updated AcroForm and catalog, and an xref. Anything else is a change of content.
  *
- * A later signature counts only when its /ByteRange is not the all-zero placeholder, and validation
+ * A later signature counts only when its /ByteRange is not the all-zero placeholder and not the one of a
+ * signature that was there before, which extractPdfSignatures reports once. Validation
  * data only when an updated Catalog names a /DSS or the signed revision's /DSS is rewritten; an
  * object the signed revision already had, rewritten as anything but what scanAppendedObjects allows,
  * is a change whatever else the update holds (secaudit2026oct31w2 round 11).
@@ -228,7 +244,8 @@ export function classifyAppended(text: string, from: number, objects: PdfObjects
   const tail = text.slice(from);
   const types = new Set<string>();
   for (const m of tail.matchAll(/\/Type\s*\/([A-Za-z]+)/g)) types.add(m[1]!);
-  const laterSignatures = [...tail.matchAll(BYTE_RANGE_RE)].filter((m) => !isPlaceholder(m)).length;
+  const earlier = new Set([...signatureRanges(text.slice(0, from))].map((s) => s.key));
+  const laterSignatures = [...signatureRanges(tail)].filter((s) => !earlier.has(s.key)).length;
   const scan = scanAppendedObjects(text, from, objects, laterSignatures > 0);
   const validationData = scan.validationData;
   // A signature revision rewrites the catalog, the AcroForm, the page carrying the widget, and adds
@@ -463,29 +480,19 @@ export function extractPdfSignatures(pdf: Buffer, opts: { maxFields?: number } =
   // Each field is checked on its own, so the count is bounded before any of them is read
   // (docsign.max_signatures; 0 or absent is no limit; secaudit2026oct26).
   const max = opts.maxFields ?? 0;
-  if (max > 0) {
-    const distinct = new Set<string>();
-    for (const m of text.matchAll(BYTE_RANGE_RE)) {
-      if (m[2] === '0' && m[3] === '0' && m[4] === '0') continue;
-      distinct.add(`${m[1]},${m[2]},${m[3]},${m[4]}`);
-      if (distinct.size > max) {
-        throw new PdfExtractError('TOO_MANY_SIGNATURES',
-          `The file has more than ${max} signatures, and this server checks at most ${max} in one file. The operator sets the number with the setting docsign.max_signatures.`);
-      }
+  let count = 0;
+  const ranges = signatureRanges(text);
+  while (max > 0 && !ranges.next().done) {
+    if (++count > max) {
+      throw new PdfExtractError('TOO_MANY_SIGNATURES',
+        `The file has more than ${max} signatures, and this server checks at most ${max} in one file. The operator sets the number with the setting docsign.max_signatures.`);
     }
   }
   const out: PdfSignatureField[] = [];
-  const seen = new Set<string>();
   // One object read per file, shared by every signature's classification.
   let objects: PdfObjects | null = null;
-  for (const m of text.matchAll(BYTE_RANGE_RE)) {
-    const br = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])] as [number, number, number, number];
-    const key = br.join(',');
-    if (seen.has(key)) continue; // the same field referenced twice
-    seen.add(key);
+  for (const { range: br, at } of signatureRanges(text)) {
     const [a, b, c, d] = br;
-    // A placeholder (all zeros) is an unsigned signature field.
-    if (b === 0 && c === 0 && d === 0) continue;
     if (a !== 0 || b <= 0 || c <= a + b || d < 0 || c + d > pdf.length) {
       out.push(malformed(out.length, br, pdf));
       continue;
@@ -496,7 +503,7 @@ export function extractPdfSignatures(pdf: Buffer, opts: { maxFields?: number } =
     let cms = Buffer.from(hex[1]!.replace(/\s+/g, ''), 'hex');
     const len = derLength(cms);
     if (len && len <= cms.length) cms = cms.subarray(0, len);
-    const dict = enclosingDictionary(text, m.index!, a + b, c);
+    const dict = enclosingDictionary(text, at, a + b, c);
     const coversWholeFile = c + d === pdf.length;
     out.push({
       index: out.length,

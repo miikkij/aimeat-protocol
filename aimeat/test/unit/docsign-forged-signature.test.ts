@@ -6,7 +6,8 @@
  *   - a signature or a timestamp whose certificate the node cannot read. Its key verifies the signature,
  *     and every question about trust is then asked of nothing: indeterminate, with a reason;
  *   - a real signature moved to another document, by a second copy of what it covered;
- *   - a certificate made with the key of an ordinary certificate under a trusted authority.
+ *   - a certificate made with the key of an ordinary certificate under a trusted authority;
+ *   - a field laid over the page of a signed PDF, whatever else the update holds.
  * @usage cd aimeat && pnpm exec vitest run test/unit/docsign-forged-signature.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 51).
@@ -22,7 +23,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { validateCmsFile, validatePdf } from '../../src/services/docsign/validate.js';
 import { readCert } from '../../src/services/docsign/x509-info.js';
-import { name, newRsa, pem } from '../fixtures/docsign/pdf-sign.js';
+import { appendSignature, name, newRsa, pem, signPdf } from '../fixtures/docsign/pdf-sign.js';
 import { buildCmsX, docTimestampPdf, makeCertX, timestampToken, EKU_TIMESTAMPING, type CertOpts } from '../fixtures/docsign/trust-fixtures.js';
 
 const config = { docsignOnlineChecks: false, docsignTrustAnchorsPath: '', docsignMaxFetches: 0 } as unknown as AimeatConfig;
@@ -166,5 +167,46 @@ describe('who may issue a certificate', () => {
   it('an old version 1 root in the operator\'s bundle still issues', async () => {
     const old = issue(null, 'Old Root', { version1: true });
     expect(await trustOf(issue(old, 'Alice Example'), [old], old)).toBe(true);
+  });
+});
+
+describe('a field laid over the page of a signed PDF', () => {
+  const signed = signPdf(ordinary, pair.privateKey, [], 'I owe Bob 1 euro.');
+  const range = /\/ByteRange \[0 (\d+) (\d+) (\d+)\]/.exec(signed.toString('latin1'))!;
+
+  /** The PDF with an update that shows another text over the whole page, and `extra` as one more object. */
+  function covered(extra?: string): Buffer {
+    const text = signed.toString('latin1');
+    const page = /3 0 obj\n([\s\S]*?)\nendobj/.exec(text)![1]!.replace('/Annots [5 0 R]', '/Annots [5 0 R 50 0 R]');
+    const show = '1 1 1 rg 0 0 595 842 re f 0 0 0 rg BT /F1 14 Tf 72 760 Td (I owe Bob 1 000 000 euros.) Tj ET';
+    const objects: [number, string][] = [
+      [3, page],
+      [50, '<< /Type /Annot /Subtype /Widget /F 4 /FT /Tx /T (x) /Rect [0 0 595 842] /P 3 0 R /AP << /N 51 0 R >> >>'],
+      [51, `<< /Type /XObject /Subtype /Form /BBox [0 0 595 842] /Length ${show.length} >>\nstream\n${show}\nendstream`],
+      ...(extra ? [[52, extra] as [number, string]] : []),
+    ];
+    return Buffer.concat([signed, Buffer.from(`\n${objects.map(([n, body]) => `${n} 0 obj\n${body}\nendobj\n`).join('')}%%EOF\n`, 'latin1')]);
+  }
+
+  it.each<[string, string | undefined]>([
+    ['alone', undefined],
+    ['with the ByteRange of the signature repeated', `<< /Type /Sig ${range[0]} >>`],
+    ['with the same numbers written another way', `<< /Type /Sig /ByteRange [ 00 ${range.slice(1).map(Number).join(' ')} ] >>`],
+    ['with the placeholder of an unsigned field', '<< /Type /Sig /ByteRange [0 0 0 0] >>'],
+    ['with a placeholder written wide', '<< /Type /Sig /ByteRange [0 0000000000 0000000000 0000000000] >>'],
+    ['with a placeholder that starts elsewhere', '<< /Type /Sig /ByteRange [1 00 0 0] >>'],
+  ])('is content added after signing: %s', async (_what, extra) => {
+    const { signatures } = await validatePdf(config, covered(extra));
+    expect(signatures).toHaveLength(1);
+    expect(signatures[0]!.reasons).toContain('CONTENT_ADDED_AFTER_SIGNING');
+    expect(signatures[0]!.coverage).toMatchObject({ wholeFile: false, laterSignatures: 0, otherContentAdded: true });
+  });
+
+  it('a second signature is still an ordinary addition', async () => {
+    const { signatures } = await validatePdf(config, appendSignature(signed, ordinary, pair.privateKey, []));
+    expect(signatures).toHaveLength(2);
+    expect(signatures[0]!.reasons).toContain('NOT_WHOLE_FILE');
+    expect(signatures[0]!.reasons).not.toContain('CONTENT_ADDED_AFTER_SIGNING');
+    expect(signatures[0]!.coverage).toMatchObject({ laterSignatures: 1, otherContentAdded: false });
   });
 });
