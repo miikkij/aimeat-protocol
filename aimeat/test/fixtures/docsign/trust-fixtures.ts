@@ -20,6 +20,8 @@
  *   crl · trustedList · lotl · signXml · qcStatements
  * @usage const ca = makeCertX({ ... ca: true }); const pdf = signPdfAs('adbe.pkcs7.detached', signer, key, [ca], 'text');
  * @version-history
+ *   2026-12-23 — buildCmsX carries a certificate whose extensions hold any bytes; a certificate without a
+ *     keyUsage or a basicConstraints extension, and one of version 1 (security review portion 51).
  *   2026-10-31 — secaudit2026oct31w2 round 10: makeCertX takes an optional validity period.
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: buildCmsX can carry OCSP responses as an unsigned
  *     adbe-revocationInfoArchival attribute, leave out the signer or the messageDigest attribute;
@@ -76,6 +78,11 @@ export interface CertOpts {
   eku?: string[];
   /** The validity period; default from a day ago to five years ahead. */
   validity?: { notBefore: Date; notAfter: Date };
+  /** Leave the keyUsage or the basicConstraints extension out. */
+  noKeyUsage?: boolean;
+  noBasicConstraints?: boolean;
+  /** An X.509 version 1 certificate: no extensions at all. */
+  version1?: boolean;
 }
 
 export function makeCertX(o: CertOpts): Buffer {
@@ -84,8 +91,8 @@ export function makeCertX(o: CertOpts): Buffer {
   const sigAlg = new AlgorithmIdentifier({ algorithm: SHA256_RSA, parameters: null });
   const ext = (id: string, value: ArrayBuffer, critical = false) => new Extension({ extnID: id, critical, extnValue: new OctetString(value) });
   const extensions = [
-    ext('2.5.29.19', AsnConvert.serialize(new BasicConstraints({ cA: o.ca })), true),
-    ext('2.5.29.15', AsnConvert.serialize(new KeyUsage(o.ca ? KeyUsageFlags.keyCertSign | KeyUsageFlags.cRLSign : KeyUsageFlags.digitalSignature | KeyUsageFlags.nonRepudiation)), true),
+    ...(o.noBasicConstraints ? [] : [ext('2.5.29.19', AsnConvert.serialize(new BasicConstraints({ cA: o.ca })), true)]),
+    ...(o.noKeyUsage ? [] : [ext('2.5.29.15', AsnConvert.serialize(new KeyUsage(o.ca ? KeyUsageFlags.keyCertSign | KeyUsageFlags.cRLSign : KeyUsageFlags.digitalSignature | KeyUsageFlags.nonRepudiation)), true)]),
   ];
   if (o.ocspUrl) {
     extensions.push(ext('1.3.6.1.5.5.7.1.1', AsnConvert.serialize(new AuthorityInfoAccessSyntax([
@@ -100,14 +107,14 @@ export function makeCertX(o: CertOpts): Buffer {
   if (o.qc) extensions.push(ext('1.3.6.1.5.5.7.1.3', qcStatements(o.qc)));
   if (o.eku?.length) extensions.push(ext('2.5.29.37', AsnConvert.serialize(new ExtendedKeyUsage(o.eku)), true));
   const tbs = new TBSCertificate({
-    version: Version.v3,
+    version: o.version1 ? Version.v1 : Version.v3,
     serialNumber: new Uint8Array(o.serial).buffer,
     signature: sigAlg,
     issuer: o.issuer,
     validity: new Validity(o.validity ?? { notBefore: new Date(now - DAY), notAfter: new Date(now + 5 * 365 * DAY) }),
     subject: o.subject,
     subjectPublicKeyInfo: spki,
-    extensions: new Extensions(extensions),
+    ...(o.version1 ? {} : { extensions: new Extensions(extensions) }),
   });
   const tbsDer = Buffer.from(AsnConvert.serialize(tbs));
   const sig = createSign('sha256').update(tbsDer).sign(o.signer);
@@ -150,9 +157,12 @@ function adbeRevocationValue(ocsp: Buffer[]): ArrayBuffer {
   }).toBER();
 }
 
+/** A certificate as it is, whatever its extensions hold: their content is not decoded as elements. */
+const certOf = (der: Buffer): Certificate => AsnConvert.parse(der, Certificate, { berOptions: { parseEmbedded: false } });
+
 /** A CMS SignedData by one RSA signer, SHA-256, with the four signed attributes a PAdES signer writes. */
 export function buildCmsX(content: Buffer, signerCert: Buffer, signerKey: KeyObject, chain: Buffer[], o: CmsOpts = {}): Buffer {
-  const cert = AsnConvert.parse(signerCert, Certificate);
+  const cert = certOf(signerCert);
   const eContentType = o.eContentType ?? DATA;
   const certHash = createHash('sha256').update(signerCert).digest();
   const scv2 = new asn1js.Sequence({ value: [new asn1js.Sequence({ value: [new asn1js.Sequence({ value: [new asn1js.OctetString({ valueHex: certHash })] })] })] });
@@ -184,7 +194,7 @@ export function buildCmsX(content: Buffer, signerCert: Buffer, signerKey: KeyObj
       eContentType,
       ...(o.attached ? { eContent: new EncapsulatedContent({ single: new OctetString(content) }) } : {}),
     }),
-    certificates: new CertificateSet([signerCert, ...chain].map((c) => new CertificateChoices({ certificate: AsnConvert.parse(c, Certificate) }))),
+    certificates: new CertificateSet([signerCert, ...chain].map((c) => new CertificateChoices({ certificate: certOf(c) }))),
     signerInfos: new SignerInfos(o.noSigner ? [] : [si]),
   });
   return Buffer.from(AsnConvert.serialize(new ContentInfo({ contentType: '1.2.840.113549.1.7.2', content: AsnConvert.serialize(sd) })));

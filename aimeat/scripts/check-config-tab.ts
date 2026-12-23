@@ -147,6 +147,7 @@ const READ_ANOTHER_WAY: Record<string, string> = {
   'decide.von_key': 'the provider reads AIMEAT_DECIDE_VON_KEY from the environment by name; the row shows whether it is set',
   'security.owner_key_login': 'routes/auth.ts reads it through ownerKeyLoginAllowed (config/security.ts), which also asks whether the running version removed the sign-in',
   'ai.legacy_settings_routes': 'routes/openrouter.ts reads it through aiLegacySettingsRoutesAllowed (config-ai-models.ts), which also asks whether the running version removed the routes',
+  'docsign.max_mb': 'read through docsignMaxBytes() in config/docsign.ts, which routes/docsign.ts and services/docsign/eudi.ts call: the megabytes held within 1 to 100',
   'security.allow_private_egress': 'utils/blocked-ip.ts and services/decide/providers.ts read AIMEAT_ALLOW_PRIVATE_EGRESS at call time from the environment, which config.ts sets from the security profile at start; the row is immutable, so the two hold the same value',
 };
 const sources: string[] = [];

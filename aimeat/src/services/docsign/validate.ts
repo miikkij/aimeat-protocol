@@ -27,6 +27,8 @@
  * @structure Verdict · SignatureReport · ValidationReport · validatePdf · validateCmsFile · REASONS
  * @usage const report = await validatePdf(config, pdfBuffer);
  * @version-history
+ *   2026-12-23 — A signer's or a timestamp authority's certificate that cannot be read leaves the verdict
+ *     indeterminate: the trust checks ask nothing of it, so the signature was called valid (security review portion 51).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  *   v1.1.0 — 2026-10-10 — A chain that ends at an EU reference wallet test CA: trust source
  *     eudi-test-anchor, reason TEST_TRUST_ANCHOR, level unknown (wish-allekirjoitus-eudi-lompakolla).
@@ -64,7 +66,7 @@ export const REASONS = {
   NO_MESSAGE_DIGEST: 'The signature does not state the digest of the content it signs, so it is not bound to the document.',
   DIGEST_MISMATCH: 'The signed content has changed since it was signed.',
   SIGNATURE_INVALID: 'The signature does not verify with the key in the signer certificate.',
-  SIGNER_CERT_MISSING: 'The signature does not contain the signer certificate.',
+  SIGNER_CERT_MISSING: 'The signature does not contain the signer certificate, or the certificate cannot be read.',
   SIGNING_CERT_ATTR_MISMATCH: 'The signature names a different certificate than the one it contains.',
   ALGORITHM_UNSUPPORTED: 'The signature uses an algorithm this node cannot check.',
   WEAK_DIGEST: 'The signature uses SHA-1, which is no longer considered secure.',
@@ -206,7 +208,10 @@ async function assess(
   // and was not mapped above is a failure, never a pass by default.
   if (verdict === 'valid' && (!cms.integrity || !cms.signatureValid)) fail('SIGNATURE_INVALID');
 
+  // Everything below about trust, force and revocation is asked of a certificate that was read. One that
+  // was not leaves the verdict open: its key can verify a signature and it vouches for nobody.
   const signer = cms.signerCert ? safeRead(cms.signerCert) : null;
+  if (cms.signerCert && !signer) doubt('SIGNER_CERT_MISSING');
   if (signer && signer.keyUsage.length && !signer.keyUsage.includes('digitalSignature') && !signer.keyUsage.includes('nonRepudiation')) fail('KEY_USAGE');
 
   // ── signing time ──
@@ -229,7 +234,9 @@ async function assess(
       // Before trust, the token's signer must be a time-stamping authority in force at genTime.
       if (tsa && !actsAsTsaAt(tsa, signingTime)) {
         reasons.push('TIMESTAMP_NOT_TSA');
-      } else if (tsa) {
+      } else if (!tsa) {
+        reasons.push('TIMESTAMP_UNTRUSTED');
+      } else {
         const tsaChain = await buildChain(config, tsa.der, ts.certificates, online);
         const tsaTrust = online ? await findIssuingService(config, tsaChain.certs, signingTime, ['TSA/QTST', 'TSA', 'CA/QC', 'CA/PKC']) : null;
         if (tsaTrust?.match?.positiveAt) {
@@ -409,7 +416,8 @@ async function assessDocTimestamp(config: AimeatConfig, field: PdfSignatureField
   let match: TrustMatch | null = null;
   let chain: BuiltChain | null = null;
   const actsAsTsa = !!tsa && actsAsTsaAt(tsa, ts.genTime ? new Date(ts.genTime) : null);
-  if (tsa && verdict === 'valid' && !actsAsTsa) { reasons.push('TIMESTAMP_NOT_TSA'); verdict = 'indeterminate'; }
+  if (!tsa && verdict === 'valid') { reasons.push('TIMESTAMP_UNTRUSTED'); verdict = 'indeterminate'; }
+  else if (tsa && verdict === 'valid' && !actsAsTsa) { reasons.push('TIMESTAMP_NOT_TSA'); verdict = 'indeterminate'; }
   else if (tsa && verdict === 'valid') {
     chain = await buildChain(config, tsa.der, ts.certificates, online);
     if (online) match = (await findIssuingService(config, chain.certs, ts.genTime ? new Date(ts.genTime) : new Date(), ['TSA/QTST', 'TSA', 'CA/QC', 'CA/PKC'])).match;

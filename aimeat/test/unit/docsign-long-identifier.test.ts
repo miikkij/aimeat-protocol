@@ -118,8 +118,9 @@ describe('a certificate of another kind beside the signer', () => {
       algorithm, one, el(0x30, at, at), el(0x30, el(0x30, Buffer.from('0603550448', 'hex'), el(0x31, one))));
     const other = el(0xa2, info, algorithm, el(0x03, Buffer.alloc(33)));
     // A signature whose set of certificates is alice's, the root's and this one.
-    const [contentType, body] = asn1js.fromBER(buildCmsX(Buffer.from('hello'), alice, pair.privateKey, [root], { attached: true })).result.valueBlock.value as asn1js.Constructed[];
-    const parts = (body!.valueBlock.value[0] as asn1js.Sequence).valueBlock.value.map((b) => Buffer.from(b.toBER()));
+    const whole = asn1js.fromBER(buildCmsX(Buffer.from('hello'), alice, pair.privateKey, [root], { attached: true })).result as asn1js.Sequence;
+    const [contentType, body] = whole.valueBlock.value as asn1js.Constructed[];
+    const parts: Buffer[] = (body!.valueBlock.value[0] as asn1js.Sequence).valueBlock.value.map((b) => Buffer.from(b.toBER()));
     const certificates = parts.findIndex((b) => b[0] === 0xa0);
     parts[certificates] = el(0xa0, alice, root, other);
     const file = el(0x30, Buffer.from(contentType!.toBER()), el(0xa0, el(0x30, ...parts)));

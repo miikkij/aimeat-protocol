@@ -19,6 +19,8 @@
  * @structure CmsCheck · TimestampCheck · verifyCms · verifyTimestampToken · digestName · OIDs
  * @usage const check = verifyCms(cmsDer, signedBytes);
  * @version-history
+ *   2026-12-23 — One SignerInfo gives both the attributes that are read and the bytes the signature covers.
+ *     They were taken from two places, and a signature could be moved to another document (security review portion 51).
  *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
  *     a real one first: one such file could use all memory of the process (security review portion 51).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
@@ -26,7 +28,7 @@
 import { createHash, createPublicKey, publicDecrypt, verify as cryptoVerify, constants, X509Certificate } from 'node:crypto';
 import * as asn1js from 'asn1js';
 import { AsnConvert } from '@peculiar/asn1-schema';
-import { SignedData, SignerInfo } from '@peculiar/asn1-cms';
+import { Attribute, EncapsulatedContentInfo, SignerInfo } from '@peculiar/asn1-cms';
 import { TSTInfo } from '@peculiar/asn1-tsp';
 import { asType, berRoot, readAs, readBer, type Block } from './ber.js';
 import { readCert } from './x509-info.js';
@@ -132,29 +134,65 @@ function children(b: Block | undefined): Block[] {
   return (b?.valueBlock?.value ?? []) as Block[];
 }
 const raw = (b: Block): Buffer => Buffer.from(b.valueBeforeDecodeView);
-const isContext = (b: Block, n: number) => b.idBlock.tagClass === 3 && b.idBlock.tagNumber === n;
+const isContext = (b: Block | undefined, n: number) => !!b && b.idBlock.tagClass === 3 && b.idBlock.tagNumber === n;
 
-interface RawSignedData {
-  certificates: Buffer[];
-  crls: Buffer[];
-  signerInfos: { signedAttrs: Buffer | null }[];
+/** Tag numbers of the universal types the CMS structure uses. */
+const INTEGER = 2, OCTETS = 4, OBJECT_ID = 6, SEQUENCE = 16, SET = 17;
+const isUniversal = (b: Block | undefined, n: number) => !!b && b.idBlock.tagClass === 1 && b.idBlock.tagNumber === n;
+
+/** One signer: the fields of its SignerInfo and the exact bytes its signature covers, from one element. */
+interface SignerRecord {
+  info: SignerInfo;
+  /** The signed attributes, re-tagged as the SET that was signed; null when the record has none. */
+  signedAttrs: Buffer | null;
+  /** Those same attributes, read from the same element. */
+  signed: Attribute[];
+  unsigned: Attribute[];
 }
 
-function rawSignedData(items: Block[]): RawSignedData {
-  const out: RawSignedData = { certificates: [], crls: [], signerInfos: [] };
-  for (const item of items) {
-    if (isContext(item, 0)) out.certificates = children(item).filter((c) => c.idBlock.tagClass === 1 && c.idBlock.tagNumber === 16).map(raw);
-    else if (isContext(item, 1)) out.crls = children(item).filter((c) => c.idBlock.tagClass === 1).map(raw);
-  }
-  const signerInfos = items[items.length - 1];
-  for (const si of children(signerInfos)) {
-    const attrs = children(si).find((c) => isContext(c, 0));
-    if (!attrs) { out.signerInfos.push({ signedAttrs: null }); continue; }
-    const bytes = raw(attrs);
-    bytes[0] = 0x31; // [0] IMPLICIT → SET OF, which is what was signed
-    out.signerInfos.push({ signedAttrs: bytes });
-  }
-  return out;
+interface ReadSignedData {
+  certificates: Buffer[];
+  crls: Buffer[];
+  content: EncapsulatedContentInfo;
+  signers: Block[];
+}
+
+/**
+ * SignedData (RFC 5652 section 5.1): version, digest algorithms, content, then [0] certificates and [1]
+ * revocation lists when present, and the SET of signer records, which is last and only once. Null for any
+ * other form: a second list beside the first is a second answer to who signed. The certificates and the
+ * lists are given as their own bytes, and each reader (readCert, readCrl) has its own limits.
+ */
+function signedDataIn(body: Block | undefined): ReadSignedData | null {
+  const [version, digests, content, ...rest] = children(body);
+  if (!isUniversal(body, SEQUENCE) || !isUniversal(version, INTEGER) || !isUniversal(digests, SET) || !isUniversal(content, SEQUENCE)) return null;
+  const certificates = isContext(rest[0], 0) ? rest.shift() : undefined;
+  const crls = isContext(rest[0], 1) ? rest.shift() : undefined;
+  if (rest.length !== 1 || !isUniversal(rest[0], SET)) return null;
+  return {
+    certificates: children(certificates).filter((c) => isUniversal(c, SEQUENCE)).map(raw),
+    crls: children(crls).filter((c) => c.idBlock.tagClass === 1).map(raw),
+    content: asType(content!, EncapsulatedContentInfo),
+    signers: children(rest[0]),
+  };
+}
+
+/**
+ * One SignerInfo: version, signer identifier, digest algorithm, [0] signed attributes when present,
+ * signature algorithm, signature, [1] unsigned attributes when present. The elements are taken by place,
+ * because a signer named by its subject key identifier is tagged [0] too. Null when it holds anything else.
+ */
+function readSigner(record: Block): SignerRecord | null {
+  const [version, sid, digest, ...rest] = children(record);
+  if (!isUniversal(record, SEQUENCE) || !isUniversal(version, INTEGER) || !isUniversal(digest, SEQUENCE)) return null;
+  if (!isUniversal(sid, SEQUENCE) && !isContext(sid, 0)) return null;
+  const signed = isContext(rest[0], 0) ? rest.shift() : undefined;
+  const unsigned = isContext(rest[2], 1) ? rest[2] : undefined;
+  if (!isUniversal(rest[0], SEQUENCE) || !isUniversal(rest[1], OCTETS) || rest.length !== (unsigned ? 3 : 2)) return null;
+  const attributes = (set: Block | undefined) => children(set).map((a) => asType(a, Attribute));
+  const signedAttrs = signed ? raw(signed) : null;
+  if (signedAttrs) signedAttrs[0] = 0x31; // [0] IMPLICIT → SET OF, which is what was signed
+  return { info: asType(record, SignerInfo), signedAttrs, signed: attributes(signed), unsigned: attributes(unsigned) };
 }
 
 // ── signature verification ──
@@ -301,21 +339,19 @@ function adbeRevocation(attrValue: ArrayBuffer): { ocsp: Buffer[]; crls: Buffer[
   return out;
 }
 
-/** ContentInfo ::= SEQ { contentType OID, [0] EXPLICIT content }, whose content here is a SignedData. */
-function readSignedData(cms: Buffer): { sd: SignedData; raw: RawSignedData } | 'NOT_SIGNED_DATA' | null {
+/** ContentInfo ::= SEQ { contentType OID, [0] EXPLICIT content }, its content a SignedData, and the first signer. */
+function readSignedData(cms: Buffer): { sd: ReadSignedData; signer: SignerRecord | null } | 'NOT_SIGNED_DATA' | null {
   const read = readBer(cms);
   if ('fault' in read) return null;
-  const [type, explicit] = children(read.root);
-  const body = explicit && isContext(explicit, 0) ? children(explicit)[0] : undefined;
-  if (!type || !body) return null;
+  const [type, explicit, ...more] = children(read.root);
+  const [body, ...beside] = children(explicit);
+  if (!isUniversal(type, OBJECT_ID) || !isContext(explicit, 0) || more.length || beside.length) return null;
+  if ((type as unknown as asn1js.ObjectIdentifier).valueBlock.toString() !== CMS_OID.signedData) return 'NOT_SIGNED_DATA';
   try {
-    if (type.valueBlock.toString() !== CMS_OID.signedData) return 'NOT_SIGNED_DATA';
-    const items = children(body);
-    const raw = rawSignedData(items);
-    // The certificates and the revocation lists are read from their own bytes, each with the limits of its
-    // reader (readCert, readCrl). They are not converted here, where a value of any size may stand.
-    body.valueBlock.value = items.filter((b) => !isContext(b, 0) && !isContext(b, 1));
-    return { sd: asType(body, SignedData), raw };
+    const sd = signedDataIn(body);
+    if (!sd) return null;
+    const signer = sd.signers[0] ? readSigner(sd.signers[0]) : null;
+    return sd.signers.length && !signer ? null : { sd, signer };
   } catch {
     // eslint-disable-next-line aimeat/no-silent-catch -- null is reported as CMS_UNPARSABLE: bytes from an uploaded file that are not a CMS are the finding, not a lost error
     return null;
@@ -335,14 +371,14 @@ export function verifyCms(cms: Buffer, content: Buffer | null): CmsCheck {
   const parsed = readSignedData(cms);
   if (!parsed) { result.problems.push('CMS_UNPARSABLE'); return result; }
   if (parsed === 'NOT_SIGNED_DATA') { result.problems.push(parsed); return result; }
-  const { sd, raw: rawSd } = parsed;
-  result.certificates = rawSd.certificates;
-  result.embeddedCrls = rawSd.crls;
-  const si = sd.signerInfos[0];
-  if (!si) { result.problems.push('NO_SIGNER'); return result; }
-  if (sd.signerInfos.length > 1) result.problems.push('MULTIPLE_SIGNERS');
+  const { sd, signer } = parsed;
+  result.certificates = sd.certificates;
+  result.embeddedCrls = sd.crls;
+  if (!signer) { result.problems.push('NO_SIGNER'); return result; }
+  const si = signer.info;
+  if (sd.signers.length > 1) result.problems.push('MULTIPLE_SIGNERS');
 
-  const eContent = sd.encapContentInfo.eContent?.single?.buffer ?? sd.encapContentInfo.eContent?.any;
+  const eContent = sd.content.eContent?.single?.buffer ?? sd.content.eContent?.any;
   if (eContent) result.encapsulated = Buffer.from(eContent);
   const data = content ?? result.encapsulated;
 
@@ -351,14 +387,13 @@ export function verifyCms(cms: Buffer, content: Buffer | null): CmsCheck {
   if (!digest) { result.problems.push('DIGEST_ALGORITHM_UNSUPPORTED'); return result; }
   if (digest === 'sha1') result.problems.push('WEAK_DIGEST');
 
-  const signerDer = findSignerCert(si, rawSd.certificates);
+  const signerDer = findSignerCert(si, sd.certificates);
   result.signerCert = signerDer;
   if (!signerDer) result.problems.push('SIGNER_CERT_MISSING');
 
-  const rawAttrs = rawSd.signerInfos[0]?.signedAttrs ?? null;
   let signedData: Buffer;
-  if (si.signedAttrs && rawAttrs) {
-    const md = si.signedAttrs.find((a) => a.attrType === CMS_OID.messageDigest);
+  if (signer.signedAttrs) {
+    const md = signer.signed.find((a) => a.attrType === CMS_OID.messageDigest);
     if (!md || !md.attrValues[0]) {
       result.problems.push('NO_MESSAGE_DIGEST');
     } else {
@@ -368,18 +403,18 @@ export function verifyCms(cms: Buffer, content: Buffer | null): CmsCheck {
         if (!result.integrity) result.problems.push('DIGEST_MISMATCH');
       }
     }
-    const st = si.signedAttrs.find((a) => a.attrType === CMS_OID.signingTime);
+    const st = signer.signed.find((a) => a.attrType === CMS_OID.signingTime);
     if (st?.attrValues[0]) {
       const t = berRoot(st.attrValues[0]) as unknown as { toDate?: () => Date };
       if (typeof t.toDate === 'function') result.claimedSigningTime = t.toDate().toISOString();
     }
-    const scv2 = si.signedAttrs.find((a) => a.attrType === CMS_OID.signingCertificateV2);
-    const scv1 = si.signedAttrs.find((a) => a.attrType === CMS_OID.signingCertificate);
+    const scv2 = signer.signed.find((a) => a.attrType === CMS_OID.signingCertificateV2);
+    const scv1 = signer.signed.find((a) => a.attrType === CMS_OID.signingCertificate);
     if (signerDer && (scv2 || scv1)) {
       result.signingCertificateBound = signingCertBinding((scv2 ?? scv1)!.attrValues[0]!, !!scv2, signerDer);
       if (!result.signingCertificateBound) result.problems.push('SIGNING_CERT_ATTR_MISMATCH');
     }
-    signedData = rawAttrs;
+    signedData = signer.signedAttrs;
   } else {
     // No signed attributes: the signature is directly over the content.
     signedData = data ?? Buffer.alloc(0);
@@ -393,15 +428,15 @@ export function verifyCms(cms: Buffer, content: Buffer | null): CmsCheck {
     result.signatureValid = v.ok;
     if (v.problem) result.problems.push(v.problem);
     else if (!v.ok) result.problems.push('SIGNATURE_INVALID');
-    if (!si.signedAttrs) result.integrity = v.ok;
+    if (!signer.signedAttrs) result.integrity = v.ok;
   }
 
-  for (const attr of si.unsignedAttrs ?? []) {
+  for (const attr of signer.unsigned) {
     if (attr.attrType === CMS_OID.signatureTimeStamp && attr.attrValues[0] && !result.timestamp) {
       result.timestamp = verifyTimestampToken(Buffer.from(attr.attrValues[0]), Buffer.from(si.signature.buffer));
     }
   }
-  for (const attr of [...(si.signedAttrs ?? []), ...(si.unsignedAttrs ?? [])]) {
+  for (const attr of [...signer.signed, ...signer.unsigned]) {
     if (attr.attrType === CMS_OID.adbeRevocation && attr.attrValues[0]) {
       const rev = adbeRevocation(attr.attrValues[0]);
       result.embeddedOcsp.push(...rev.ocsp);

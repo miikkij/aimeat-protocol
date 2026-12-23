@@ -14,6 +14,8 @@
  * @structure BuiltChain · buildChain · operatorAnchors · _setCaIssuerFetcher (test seam)
  * @usage const chain = await buildChain(config, signerDer, poolDers);
  * @version-history
+ *   2026-12-23 — An issuer is a certification authority: the holder of an ordinary certificate under a
+ *     trusted one could make further certificates that counted as trusted (security review portion 51).
  *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
  *     a real one first: one such file could use all memory of the process (security review portion 51).
  *   2026-10-27 — A caIssuers fetch takes one from the check's outbound budget (online-budget.ts); when it
@@ -152,7 +154,8 @@ export async function buildChain(config: AimeatConfig, signer: Buffer, pool: Buf
     const anchor = anchors.find((a) => a.sha256 === cur.sha256);
     if (anchor) { out.operatorAnchor = anchor; break; }
     if (cur.selfSigned) { out.reachesRoot = true; break; }
-    let issuer = candidates.find((c) => c.sha256 !== cur.sha256 && cur.x509.checkIssued(c.x509) && safeVerify(cur.x509, c.x509));
+    const issued = (c: CertInfo) => c.sha256 !== cur.sha256 && c.mayIssue && cur.x509.checkIssued(c.x509) && safeVerify(cur.x509, c.x509);
+    let issuer = candidates.find(issued);
     if (!issuer && online) {
       // The certificate's own caIssuers first; then the ones below it in the chain, because some
       // issuers (Belgium's eID among them) put the root's address in the end-entity certificate.
@@ -168,7 +171,7 @@ export async function buildChain(config: AimeatConfig, signer: Buffer, pool: Buf
         } catch (err) {
           logger.debug?.('docsign: caIssuers fetch failed', { url, error: String(err) });
         }
-        issuer = candidates.find((c) => c.sha256 !== cur.sha256 && cur.x509.checkIssued(c.x509) && safeVerify(cur.x509, c.x509));
+        issuer = candidates.find(issued);
         if (issuer) break;
       }
     }

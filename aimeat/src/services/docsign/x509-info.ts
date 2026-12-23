@@ -12,6 +12,7 @@
  * @structure CertInfo · readCert · nameParts · OID
  * @usage const info = readCert(der);
  * @version-history
+ *   2026-12-23 — mayIssue: whether a certificate may stand above another in a chain (security review portion 51).
  *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
  *     a real one first: one such file could use all memory of the process (security review portion 51).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
@@ -19,7 +20,7 @@
 import { X509Certificate, createHash } from 'node:crypto';
 import {
   Certificate, Name, AuthorityInfoAccessSyntax, CRLDistributionPoints, KeyUsage, KeyUsageFlags,
-  SubjectKeyIdentifier, AuthorityKeyIdentifier, BasicConstraints, CertificatePolicies, ExtendedKeyUsage,
+  SubjectKeyIdentifier, AuthorityKeyIdentifier, BasicConstraints, CertificatePolicies, ExtendedKeyUsage, Version,
 } from '@peculiar/asn1-x509';
 import type * as asn1js from 'asn1js';
 import { readAs, readBer } from './ber.js';
@@ -92,6 +93,8 @@ export interface CertInfo {
   sha256: string;
   selfSigned: boolean;
   isCa: boolean;
+  /** May it sign other certificates? See issuesCertificates. */
+  mayIssue: boolean;
   keyUsage: string[];
   extKeyUsage: string[];
   qc: QcInfo;
@@ -185,6 +188,7 @@ export function readCert(der: Buffer): CertInfo {
     sha256: createHash('sha256').update(der).digest('hex'),
     selfSigned: false,
     isCa: false,
+    mayIssue: false,
     keyUsage: [],
     extKeyUsage: [],
     qc: { compliance: false, sscd: false, type: null, present: false },
@@ -254,7 +258,20 @@ export function readCert(der: Buffer): CertInfo {
     }
   }
   info.selfSigned = x509.subject === x509.issuer && safeVerify(x509, x509);
+  info.mayIssue = issuesCertificates(info, tbs.version);
   return info;
+}
+
+/**
+ * RFC 5280 section 6.1.4 k and n: a certificate that signs others says it is a certification authority,
+ * and a keyUsage extension, when there is one, says keyCertSign. OpenSSL's checkIssued compares names and
+ * a present keyUsage only, so the holder of an ordinary certificate would pass it. A self-signed version 1
+ * certificate has no place to say it is an authority; the chain is trusted only where the operator's
+ * bundle or a trusted list names it.
+ */
+function issuesCertificates(c: CertInfo, version: Version): boolean {
+  if (version === Version.v1) return c.selfSigned;
+  return c.isCa && (!c.keyUsage.length || c.keyUsage.includes('keyCertSign'));
 }
 
 /** Did `issuer` sign `cert`? False on any error rather than a throw. */
