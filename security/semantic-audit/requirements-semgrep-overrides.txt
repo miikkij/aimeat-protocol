@@ -25,8 +25,9 @@ opentelemetry-exporter-otlp-proto-http>=1.45.2,<2
 opentelemetry-instrumentation-requests>=0.66b1
 opentelemetry-instrumentation-threading>=0.66b1
 #
-# semgrep 1.178.0 (and 1.186.0, the newest on 2026-11-22) pins wcmatch~=8.3, and every wcmatch up to
-# 11.1 matches a multi-star pattern in polynomial time (GHSA-53pm-wgxf-c6qf, moderate; Dependabot
-# #245). Semgrep matches the repo's own include and exclude globs with it, never a name from outside,
-# and the taint job was run on 12.x before this line went in. Kept below 13.
-wcmatch>=11.2,<13
+# semgrep 1.178.0 (and 1.190.0, the newest on 2026-12-23) pins wcmatch~=8.3, and every wcmatch up to
+# 12.0.4 matches a pattern with several `**` in polynomial time (GHSA-5fhc-4v76-7q52, moderate;
+# Dependabot #286; up to 11.1 also one with several `*`, GHSA-53pm-wgxf-c6qf, #245). Semgrep matches
+# the repo's own include and exclude globs with it, never a name from outside, and the taint job was
+# run on 13.0.2 before this line went in. Kept below 14.
+wcmatch>=13.0,<14
