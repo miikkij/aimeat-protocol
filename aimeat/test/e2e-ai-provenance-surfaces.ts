@@ -394,7 +394,7 @@ const APP_HTML = [
         // Numeric entities, not raw UTF-8: a published app is served without a charset parameter and
         // usually declares none of its own, so raw bytes would render as "TekoÃ¤lyn tuottama".
         assert(html.includes('Teko&#228;lyn tuottama'), 'the Finnish label text is absent for a Finnish reader');
-        assert(html.includes('Miten t&#228;m&#228; on tehty'), 'the Finnish "how this was made" link text is absent');
+        assert(html.includes('Alkuper&#228;tiedot'), 'the Finnish "origin details" link text is absent');
         assert(!/Tekoälyn/.test(html), 'the Finnish text is raw UTF-8 — it will mojibake in a charset-less app document');
     });
 
