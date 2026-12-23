@@ -341,6 +341,7 @@
  *   2026-12-17 -- test/e2e-usage-watch.ts and test/e2e-usage-watch-export.ts join ALL_SUITES (not the guard tier): the usage watch's simulated attacks, investigation and export.
  *   2026-12-15 -- test/e2e-memory-read-back-as-owner.ts joins ALL_SUITES (not the guard tier): an agent reads back the person's memory it wrote, or is told it lacks memory:read-as-owner.
  *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
+ *   2026-12-23 -- test/e2e-usage-watch-limited.ts joins ALL_SUITES (not the guard tier): what a person keeps while a step of the usage watch holds (security review portion 49).
  *   2026-12-23 -- test/e2e-incident-operator-trail.ts joins ALL_SUITES (not the guard tier): incidents, notices and event targets in the operator trail (security review portion 45).
  *   2026-12-19 -- test/e2e-event-targets.ts joins ALL_SUITES (not the guard tier): the node's event targets and the operator alerts.
  *   2026-12-06 -- NextGen 2026-12 E2E coverage joins ALL_SUITES (not the guard tier): e2e-privacy-proof,
@@ -3045,6 +3046,9 @@ const ALL_SUITES = [
     // The usage watch's steps on simulated attacks: a network blocked and slowed, an account limited
     // to reading after approval, an agent stopped, an outside tool's request, and every one lifted.
     'test/e2e-usage-watch-steps.ts',
+    // What a person keeps while a step holds: reading on REST and MCP alike, the export, the erasure of
+    // the account, and the sign-in from a blocked network.
+    'test/e2e-usage-watch-limited.ts',
     // A leaving person's handover: topics, the decision in person, the team's documents, the
     // operator's counts and the topics it cannot open (NextGen 2026-12 #18).
     'test/e2e-handover.ts',

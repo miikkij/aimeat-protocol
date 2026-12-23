@@ -14,6 +14,8 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-23 -- The status sentence names x402 payments on a test network of a public node
+ *     (now.x402_test_network; security review portion 49).
  *   2026-12-21 -- The rate-limit and scope rows read the last seven days with today's count and the
  *     daily mean (counterText); they read a lifetime total labelled "since restart".
  *   2026-12-19 -- The event targets and the operator alerts after the usage watch (security-tab.event-targets.js).
@@ -106,6 +108,9 @@ export function alertLine(ov) {
   // The other test-only settings in force on a public node, named (QA audit D8-01).
   const ts = ov.now.test_switches;
   if (ts?.zone === 'critical' && ts.active?.length) parts.push(S('now.lineTestSwitchesPublic', { names: ts.active.join(', ') }));
+  // Payments in tokens without value: a warning, the payments go on.
+  const net = ov.now.x402_test_network;
+  if (net?.active) parts.push(S('now.lineX402TestNetwork', { network: net.network }));
   const open = ov.now.open_incidents.value;
   if (open === 1) parts.push(S('now.lineOpenOne'));
   else if (open > 1) parts.push(S('now.lineOpenMany', { n: num(open) }));

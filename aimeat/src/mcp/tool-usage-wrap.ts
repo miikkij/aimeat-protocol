@@ -20,6 +20,8 @@
  * @usage
  *   patchable.tool = wrapToolHandler(gatedTool, () => agentGaii);
  * @version-history
+ *   2026-12-23 — What a limited account may call is asked of usage-watch/open-routes.ts, which the REST
+ *     guard asks too (security review portion 49, coherence C3).
  *   2026-12-23 — The request context names the running tool, so an act noted inside it says which tool
  *     did it (utils/request-context.ts currentCall; security review portion 38).
  *   2026-12-17 — A usage watch step that holds the caller refuses the tool before it runs: a limited
@@ -56,16 +58,15 @@ import { noteCurrentTool } from '../utils/request-context.js';
 import type { UsageActorKind } from '../storage/interface.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
 import { answerTextChars } from '../models/answer-budget.js';
-import { accountHold, actionHold, holdMessage, STAYS_OPEN_TOOLS } from '../services/usage-watch/steps-enforce.js';
-import { getAimeatToolDefinition } from '../tool-catalog/definitions.js';
+import { toolOnlyReads } from '../services/usage-watch/open-routes.js';
+import { accountHold, actionHold, holdMessage } from '../services/usage-watch/steps-enforce.js';
 
 /** A usage watch step that holds this caller for this tool, as the refusal's code and words. */
 function watchHoldFor(principal: string, tool: string): { code: string; message: string } | null {
   const account = ownerGhiiOf(principal);
   const act = actionHold(account, principal, tool);
   if (act) return { code: 'ACTION_BLOCKED', message: holdMessage(act) };
-  const readOnly = getAimeatToolDefinition(tool)?.annotations?.readOnlyHint === true;
-  if (readOnly || STAYS_OPEN_TOOLS.has(tool)) return null;
+  if (toolOnlyReads(tool)) return null;
   const hold = accountHold(account);
   return hold ? { code: 'ACCOUNT_LIMITED', message: holdMessage(hold) } : null;
 }

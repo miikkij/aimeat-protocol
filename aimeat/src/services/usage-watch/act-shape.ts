@@ -1,0 +1,66 @@
+/**
+ * @file src/services/usage-watch/act-shape.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description An act of the usage watch without the names in it, for the model's second view
+ *   (model-assist.ts). A refused request's act is its method and the path as it was sent, and a path
+ *   names people and agents (`/v1/owners/<name>/...`) or holds whatever text the caller chose. The model
+ *   reads the route pattern of the contract instead (`/v1/owners/:name/...`); a path no route matches
+ *   gives only its first segment. A coordinate of the usage stream that names an owner, an app or
+ *   another node (`apptool:<owner>/<app>/<tool>`) gives only its kind. The finding on the node keeps the
+ *   act as it was.
+ * @structure actShape(act) · codeShape(code)
+ * @usage lines.push(actShape(e.act));
+ * @version-history
+ *   v1.0.0 — 2026-12-23 — Initial (security review portion 49, F-b14fb0a40f).
+ */
+import { openApiDocument } from '../openapi-file.js';
+import { logger } from '../../utils/logger.js';
+
+interface Pattern { segments: string[]; literals: number; text: string }
+
+// process-local: the contract's path patterns by their number of segments; every process reads the same file.
+let patterns: Map<number, Pattern[]> | null = null;
+
+const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean);
+
+function loaded(): Map<number, Pattern[]> {
+  if (patterns) return patterns;
+  patterns = new Map();
+  try {
+    const doc = openApiDocument<{ paths?: Record<string, unknown> }>();
+    for (const template of Object.keys(doc?.paths ?? {})) {
+      const segments = segmentsOf(template);
+      const p: Pattern = { segments: segments.map(s => s.toLowerCase()), literals: segments.filter(s => !s.includes('{')).length, text: template.replace(/\{([^{}/]*)\}/g, ':$1') };
+      patterns.set(segments.length, [...(patterns.get(segments.length) ?? []), p]);
+    }
+    // The pattern with the most fixed words first, as the router prefers `/v1/apps/validate` to `/v1/apps/:id`.
+    for (const list of patterns.values()) list.sort((a, b) => b.literals - a.literals);
+  } catch (err) {
+    // Without the contract every path gives its first segment only, which names nobody.
+    logger.warn('usage-watch: the contract could not be read; the model gets the first segment of each path', { error: String(err) });
+  }
+  return patterns;
+}
+
+/** The route pattern of a path, or its first segment when no route of the contract matches it. */
+function routeOf(path: string): string {
+  const segments = segmentsOf(path.toLowerCase().replace(/[?#].*$/s, ''));
+  const hit = (loaded().get(segments.length) ?? []).find(p => p.segments.every((s, i) => s === segments[i] || s.includes('{')));
+  if (hit) return hit.text;
+  const [first = ''] = segments;
+  return `/${/^[a-z0-9._-]{1,40}$/.test(first) ? first : '*'}${segments.length > 1 ? '/*' : ''}`;
+}
+
+/** The act with its route pattern in place of a path, and only its kind when it names an owner, an app or a node. */
+export function actShape(act: string): string {
+  const request = /^([A-Z]{3,10}) (\/.*)$/s.exec(act);
+  if (request) return `${request[1]} ${routeOf(request[2])}`;
+  if (!/[/@#\s]/.test(act)) return act;
+  return `${/^[a-z_-]{1,30}:/.exec(act)?.[0] ?? ''}*`;
+}
+
+/** Codes of the node (`OPERATOR_REQUIRED`), or `-` for anything else: an extension's fetch carries a host there. */
+export function codeShape(code: string): string {
+  return /^[A-Za-z0-9_,-]{1,200}$/.test(code) ? code : '-';
+}

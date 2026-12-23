@@ -36,6 +36,8 @@
  * @usage
  *   const out = await stopReach({ storage, config }, caller, { reach: 'own', mode: 'dry_run' });
  * @version-history
+ *   2026-12-23 — A stop-all holds also the agents a usage watch step had stopped, and its start leaves an
+ *     agent such a step holds still to the step (security review portion 49, C2).
  *   v1.0.1 — 2026-12-06 — The node's agents are read a page at a time (nodeAgents), an account's through loadOwnerAgents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
@@ -48,8 +50,8 @@ import { UNCHANGED } from '../record-cas.js';
 import { siemEmit } from '../node-admin/siem-export.js';
 import { recordOperatorNodeAct, recordOperatorAction } from '../operator/access-audit.js';
 import { logger } from '../../utils/logger.js';
-import { setAgentStopped, wakeStartedAgent } from './stop.js';
-import { ownStopped, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
+import { leaveToStopStep, setAgentStopped, wakeStartedAgent } from './stop.js';
+import { ownStopped, stopIsOwners, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
 import { changeStopState } from './stop-state.js';
 import { surveyAgents, surveyPlace, nodeAgents, type StopSurvey } from './stop-survey.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
@@ -212,9 +214,13 @@ export async function stopReach(deps: StopAllDeps, caller: StopCaller, input: St
   let ownList: string[] = [];
   if (reach === 'own') {
     for (const row of survey.agents) {
-      if (row.would !== 'stop') continue;
+      if (row.would === 'already_stopped') {
+        // An agent a usage watch step holds is stopped for the owner too, so it stays stopped after the step.
+        const held = await storage.getAgent(row.gaii);
+        if (!held || !ownStopped(held) || stopIsOwners(held)) continue;
+      } else if (row.would !== 'stop') continue;
       const out = await setAgentStopped(deps, caller.owner, caller.principal, row.gaii, true);
-      if (out.ok && out.changed) ownList.push(row.gaii);
+      if (out.ok && (out.changed || out.tookOver)) ownList.push(row.gaii);
       else if (!out.ok) logger.warn('agent stop: an agent of a stop-all was not stopped', { gaii: row.gaii, code: out.code });
     }
     const before = (prior as OwnStop | null)?.agents ?? [];
@@ -306,6 +312,7 @@ export async function startReach(
     for (const gaii of (prior as OwnStop).agents) {
       const agent = await storage.getAgent(gaii);
       if (!agent || !ownStopped(agent)) continue;   // removed, or the person started it one by one meanwhile
+      if (await leaveToStopStep(deps, gaii)) continue;   // a usage watch step holds it still, and its end starts it
       const out = await setAgentStopped(deps, caller.owner, caller.principal, gaii, false, how === 'person' ? { inPerson: true } : { asNode: true });
       if (out.ok && out.changed) { started++; released += out.released; }
       else if (!out.ok) logger.warn('agent stop: an agent of a stop-all was not started', { gaii, code: out.code });

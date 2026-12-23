@@ -9,9 +9,15 @@
  *   a GHII the next holder of the name receives. Moved out of services/owner/erasure.ts, which calls it
  *   right after the commit, when that file passed the 800-line limit (code-files.md); the move changed
  *   nothing. The history of the sweeps before the move is in that file.
- * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome)
- * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog });
+ * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome, config?)
+ * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-24 — The contacts, the send log and the AI provenance written beside the cascade (security
+ *     review portion 51, change-prover).
+ *   2026-12-23 — The signing requests and the wallet's PDFs written beside the cascade, and the person's open
+ *     wallet sessions (security review portion 51, change-prover).
+ *   2026-12-23 — The usage watch's steps and findings written beside the cascade, and the counts this process
+ *     holds (security review portion 49, F-7f5bf55523).
  *   2026-12-23 — The name is taken out of the waiting questions of other members' open workflow runs
  *     (security review portion 39, change prover round 1).
  *   2026-12-23 — The open child runs others hold of the account's runs are cancelled (security review
@@ -24,7 +30,9 @@
  *   2026-12-22 — The places in group threads and the acceptances of the account (security review portion 32).
  *   2026-12-22 — Moved from erasure.ts.
  */
+import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { sweepSigningAfterErasure } from '../docsign/erasure.js';
 import { logger } from '../../utils/logger.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
@@ -34,6 +42,7 @@ import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
+import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { eraseFromMatters } from '../matters/store.js';
 import { emitChange } from '../event-bus.js';
 import { cancelRunsWithoutParent, forgetAskedInOpenRuns } from '../workflow/erased-holder.js';
@@ -55,8 +64,11 @@ export interface SweepOutcome {
   deletionLog: string[];
 }
 
-/** Run every sweep. A sweep that fails is named in `failed` and never throws; the caller reserves the name. */
-export async function sweepAfterCommit(storage: Storage, account: ErasedAccount, outcome: SweepOutcome): Promise<void> {
+/**
+ * Run every sweep. A sweep that fails is named in `failed` and never throws; the caller reserves the
+ * name. Without `config` the sweep of the signing requests, which removes stored files, does not run.
+ */
+export async function sweepAfterCommit(storage: Storage, account: ErasedAccount, outcome: SweepOutcome, config?: AimeatConfig): Promise<void> {
   const { nodeId, name, ghii, agents } = account;
   const { failed, deletionLog } = outcome;
   // Each sweep below deletes only the rows last written up to a line it reads just before it runs, so a
@@ -166,6 +178,23 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const sent = sentLine ? await endInvitationsSentBy(storage, nodeId, name, sentLine)
     .catch(err => { failed.push('sent_invitations_after_commit'); logger.warn('owner-erasure: the sent invitations were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
   if (sent) deletionLog.push(`sent_invitations_after_commit:${sent}`);
+  //    The outbound mail's address book and send log the same way: a contact saved, or a mail on its way,
+  //    beside the cascade. One stored after this sweep asks for the account again after the write and
+  //    takes the row back (services/outbound/sender-account.ts).
+  const outboundLine = await sweepLine();
+  if (!outboundLine) failed.push('outbound_after_commit');
+  const outbound = outboundLine ? await storage.deleteOutboundRecordsOf(ghii, outboundLine)
+    .catch(err => { failed.push('outbound_after_commit'); logger.warn('owner-erasure: the contacts and the send log were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
+  if (outbound) deletionLog.push(`outbound_after_commit:${outbound}`);
+  //    The signing requests the same way: a request made, or a wallet's PDF stored, beside the cascade.
+  //    The person's open wallet sessions close here, since a rolled back erasure must keep them.
+  if (config) {
+    const signingLine = await sweepLine();
+    if (!signingLine) failed.push('signing_after_commit');
+    const signing = signingLine ? await sweepSigningAfterErasure({ storage, config }, ghii, [ghii, ...agents.map(a => a.gaii)], signingLine)
+      .catch(err => { failed.push('signing_after_commit'); logger.warn('owner-erasure: the signing requests were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
+    if (signing) deletionLog.push(`signing_after_commit:${signing}`);
+  }
   //    The home log the same way: a first homeLogOf that read "no log" before step person_log writes it
   //    after, and still finds the account until the commit, so it keeps the log. It is forgotten here
   //    unless it belongs to the account that holds the name now (made here after that account was
@@ -174,15 +203,25 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const homeLog = await forgetEarlierHomeLog(storage, nodeId, ghii)
     .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the home log was not swept after the commit', { name, error: String(err) }); return false; });
   if (homeLog) deletionLog.push('person_log_after_commit');
-  //    The record of the operator's notices, and the incidents of the Security page: what was written
+  //    The record of the operator's notices, the usage watch, and the incidents of the Security page: what was written
   //    beside the cascade, up to the line, takes the pseudonym. The incidents last, because
   //    the incident of a name this erasure freed loses the name only when no step and no sweep failed.
   if (account.pseudonym) {
+    // The AI provenance stored beside the cascade keeps its statement and loses the name, as the rest did.
+    const statedLine = await sweepLine();
+    if (!statedLine) failed.push('provenance_after_commit');
+    const stated = statedLine ? await storage.pseudonymiseAiProvenance(name, [ghii], account.pseudonym, { storedUpTo: statedLine })
+      .catch(err => { failed.push('provenance_after_commit'); logger.warn('owner-erasure: the AI provenance was not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
+    if (stated) deletionLog.push(`provenance_after_commit:${stated}`);
     const incidentLine = await sweepLine();
     if (!incidentLine) failed.push('incidents_after_commit');
     else {
       await forgetNoticesTo(storage, nodeId, name, account.pseudonym, incidentLine)
         .catch(err => { failed.push('operator_notices_after_commit'); logger.warn('owner-erasure: the operator\'s notices were not swept after the commit', { name, error: String(err) }); });
+      // The usage watch: a step or a finding written beside the cascade, up to the same line.
+      const watched = await forgetPersonInWatch(storage, nodeId, { name, ghii }, account.pseudonym, { line: incidentLine })
+        .catch(err => { failed.push('usage_watch_after_commit'); logger.warn('owner-erasure: the usage watch was not swept after the commit', { name, error: String(err) }); return 0; });
+      if (watched) deletionLog.push(`usage_watch_after_commit:${watched}`);
     }
     const incidents = incidentLine
       ? await forgetPersonInIncidents(storage, { nodeId }, { name, ghii }, account.pseudonym, { line: incidentLine, includeReserved: failed.length === 0 })

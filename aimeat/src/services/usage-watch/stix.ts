@@ -16,10 +16,13 @@
  *   can act on, and nothing else of a person's leaves the node here.
  * @structure stixBundle · TAXII_COLLECTION_ID · taxiiDiscovery · taxiiApiRoot · taxiiCollections
  * @version-history
+ *   v1.0.2 — 2026-12-23 — Only a valid address or network becomes a pattern, and a finding stored without
+ *     tags does not end the bundle (security review portion 49, F-542494f5c9).
  *   v1.0.1 — 2026-12-18 — Ids are UUID version 8 over SHA-256, not version 5 over SHA-1 (code scanning #1895).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
 import { createHash } from 'node:crypto';
+import { isIPv4, isIPv6 } from 'node:net';
 import type { WatchFinding } from './types.js';
 
 export const TAXII_MEDIA = 'application/taxii+json;version=2.1';
@@ -36,12 +39,18 @@ function sid(type: string, name: string): string {
   return `${type}--${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** The STIX pattern of a network: an IPv4 or IPv6 range, or one address. */
+/**
+ * The STIX pattern of a network: an IPv4 or IPv6 range, or one address. Null for anything that is not
+ * one: the text goes into a pattern another organisation's tools run, and a caller can choose the
+ * address behind a proxy that passes a header on.
+ */
 function patternOf(source: string): string | null {
-  const [addr] = source.split('/');
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(addr)) return `[ipv4-addr:value ISSUBSET '${source.includes('/') ? source : `${source}/32`}']`;
-  if (addr.includes(':')) return `[ipv6-addr:value ISSUBSET '${source.includes('/') ? source : `${source}/128`}']`;
-  return null;
+  const m = /^([^/%]+)(?:\/(\d{1,3}))?$/.exec(source);
+  if (!m) return null;
+  const v = isIPv4(m[1]) ? 4 : isIPv6(m[1]) ? 6 : 0;
+  const whole = v === 4 ? 32 : 128;
+  const bits = m[2] === undefined ? whole : Number(m[2]);
+  return v && bits <= whole ? `[ipv${v}-addr:value ISSUBSET '${m[1]}/${bits}']` : null;
 }
 
 /** The node's findings as one STIX 2.1 bundle; a finding without a network is left out. */
@@ -67,7 +76,7 @@ export function stixBundle(findings: readonly WatchFinding[], node: { nodeId: st
       confidence: f.status === 'confirmed' ? 85 : 50,
       external_references: [{ source_name: 'aimeat-usage-watch', external_id: f.id }],
     });
-    for (const tech of f.tags.attack ?? []) {
+    for (const tech of f.tags?.attack ?? []) {
       const ap = sid('attack-pattern', tech);
       if (!patterns.has(tech)) {
         patterns.set(tech, {

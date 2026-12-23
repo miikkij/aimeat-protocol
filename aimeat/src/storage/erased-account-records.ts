@@ -27,11 +27,13 @@
  *   classification audit does, so two identities of one person cannot meet on a unique key such as
  *   FinanceVoucher (ownerGhii, fiscalYearId, voucherNumber).
  * @structure ErasedAccountRecordRule · ERASED_ACCOUNT_RECORDS · ERASED_ACCOUNT_CLEARED ·
- *   threadWithoutAccount(thread, name, ghiis) · erasedIdentities(name, ghiis, actors) ·
+ *   ERASED_COUNTERPARTY_TABLES · threadWithoutAccount(thread, name, ghiis) · erasedIdentities(name, ghiis, actors) ·
  *   RECEIVER_PRINCIPAL_COLUMNS · receiverPrincipalPatterns(name, ghiis)
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.8.0 — 2026-12-23 — ERASED_COUNTERPARTY_TABLES: the usage rows of other accounts name the person by
+ *     the pseudonym (security review portion 49).
  *   v1.7.0 — 2026-12-22 — threadWithoutAccount: the person and their agents leave the member lists and
  *     the invitations of every group thread, and the manager passes on (security review portion 32).
  *   v1.6.0 — 2026-12-06 — ERASED_ACCOUNT_CLEARED: a company that stays pseudonymised loses its own
@@ -138,6 +140,20 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
  */
 export const ERASED_ACCOUNT_CLEARED: readonly { pg: string; sqlite: string; column: string; clear: readonly string[] }[] = [
   { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', clear: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'signatories'] },
+];
+
+/**
+ * The usage tables whose rows of OTHER accounts name the person as the counterparty: the seller of a
+ * call somebody else made, or the account an operator read. The row belongs to the caller and stays; the
+ * counterparty takes the pseudonym, because a provider's report selects on it and would give the erased
+ * person's sales to the next holder of the name. `meta`: the table also keeps the account an operator
+ * read as `meta.inspected`. One statement per table, because no index serves the column. `consumerGhii`
+ * is not here: that decision is in security/storage-owner-relations.json.
+ */
+export const ERASED_COUNTERPARTY_TABLES: ReadonlyArray<{ pg: string; sqlite: string; meta: boolean }> = [
+  { pg: 'UsageCall', sqlite: 'usage_calls', meta: true },
+  { pg: 'UsageCallArchive', sqlite: 'usage_calls_archive', meta: true },
+  { pg: 'UsageRollup', sqlite: 'usage_rollup', meta: false },
 ];
 
 /**

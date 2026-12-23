@@ -10,6 +10,8 @@
  * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseNamedPlacesDb(db, name, ghiis, holderSince)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.0 — 2026-12-23 — eraseCounterpartiesDb: the usage rows of other accounts name the person by the
+ *     pseudonym (security review portion 49).
  *   v1.3.0 — 2026-12-22 — The person leaves the member lists and invitations of every group thread
  *     (threadWithoutAccount), and other people's acceptances of them are deleted (security review
  *     portion 32).
@@ -21,7 +23,7 @@
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
-import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
+import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
 import { partyIdentities } from '../../../erased-party.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
@@ -90,6 +92,26 @@ export async function eraseNamedPlacesDb(db: Kysely<DB>, name: string, ghiis: st
   return await eraseThreadMembershipDb(db, name, ghiis, holderSince) + await eraseAcceptancesDb(db, name, ghiis, holderSince);
 }
 
+/** Name the person by the pseudonym in the usage rows of other accounts (ERASED_COUNTERPARTY_TABLES). */
+async function eraseCounterpartiesDb(db: Kysely<DB>, ids: Array<{ identity: string; replacement: string }>): Promise<number> {
+  const from = ids.map(i => i.identity);
+  const to = ids.map(i => i.replacement);
+  const named = (value: ReturnType<typeof sql>) => sql`(SELECT e.r FROM unnest(${from}::text[], ${to}::text[]) AS e(i, r) WHERE e.i = ${value})`;
+  const party = sql`"counterpartyGhii"`;
+  const inspected = sql`"meta"->>'inspected'`;
+  let touched = 0;
+  for (const t of ERASED_COUNTERPARTY_TABLES) {
+    const setMeta = t.meta
+      ? sql`, "meta" = CASE WHEN ${inspected} = ANY(${from}::text[]) THEN jsonb_set("meta", '{inspected}', to_jsonb(${named(inspected)})) ELSE "meta" END`
+      : sql``;
+    const orMeta = t.meta ? sql`OR ${inspected} = ANY(${from}::text[])` : sql``;
+    const r = await sql`UPDATE ${sql.table(t.pg)} SET "counterpartyGhii" = COALESCE(${named(party)}, "counterpartyGhii") ${setMeta}
+      WHERE "counterpartyGhii" = ANY(${from}::text[]) ${orMeta}`.execute(db);
+    touched += Number(r.numAffectedRows ?? 0);
+  }
+  return touched;
+}
+
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
 export async function eraseAccountRecordsDb(
   db: Kysely<DB>, name: string, ghiis: string[], actors: string[], pseudonym: string,
@@ -116,6 +138,7 @@ export async function eraseAccountRecordsDb(
       touched += Number(r.numAffectedRows ?? 0);
     }
   }
+  touched += await eraseCounterpartiesDb(db, ids);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = await receiverPrincipalsDb(db, name, ghiis);
   const receiverIds = erasedIdentities(name, ghiis, [...actors, ...receivers], pseudonym).slice(ids.length);

@@ -19,6 +19,9 @@
  *   EvidenceLine · WatchFinding · SEVERITY_RANK · CLASSES · SEVERITIES · StepKind · STEP_KINDS ·
  *   NEVER_AUTOMATIC · StepPolicyItem · WatchStep
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A step says why it did not come to hold (`problem`), and a finding why a step was
+ *     not taken (`refused`); a finding says that an erased person was taken out (`forgotten`) and that a
+ *     confirmation is under way (`confirming`) (security review portion 49).
  *   v1.1.0 — 2026-12-17 — The steps (E1): StepKind, StepPolicyItem, WatchStep, and a finding's steps.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
@@ -172,17 +175,21 @@ export interface WatchFinding {
   corrected?: { class: WatchClass; by: string; at: string; note?: string };
   /** The incident a confirmed finding opened (D4). */
   incident?: string;
+  /** When an operator's confirmation started, while its incident is being opened. */
+  confirming?: string;
   /**
    * The steps the step policy names for this finding. In live mode each is a step taken or proposed
    * (its id in `step`); in shadow mode only what would have been done, so a week in shadow mode shows
    * what live mode would do (A6).
    */
-  steps?: Array<{ kind: StepKind; auto: boolean; hours: number; step?: string }>;
+  steps?: Array<{ kind: StepKind; auto: boolean; hours: number; step?: string; /** Why the step was not taken; then `step` is absent. */ refused?: string }>;
   /**
    * A model's second view of the finding (C4), when usage_watch.model_assist is on: the class it would
    * give, how sure it is (0 to 1) and why. It never changes the finding's class or severity.
    */
   model?: { class: WatchClass; confidence: number; why: string; model: string; at: string };
+  /** An erased person was taken out of this finding: only its counts change from here on. */
+  forgotten?: true;
 }
 
 /**
@@ -235,6 +242,8 @@ export interface WatchStep {
   by: string;
   via: 'policy' | 'operator' | 'external';
   created_at: string;
+  /** Why the last approval did not make it hold: the step waits again (F-d4b464b9bb). */
+  problem?: { code: string; message: string; at: string };
   activated_at?: string;
   activated_by?: string;
   /** When it ends by itself; absent for one that holds until lifted. */

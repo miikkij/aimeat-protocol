@@ -12,15 +12,23 @@
  *   ONE RECORD PER DAY, NOT ONE PER FINDING. A key per finding would put hundreds of keys a day under
  *   one account, which the memory budget forbids (keys_per_day × 365). A day holds at most
  *   MAX_PER_DAY findings; past it the day counts what it dropped, because the number of findings is
- *   chosen by whoever is attacking.
+ *   chosen by whoever is attacking. In a full day a more severe finding takes the place of the least
+ *   severe one still open, and a finding of another rule the place of the rule that filled the day, so
+ *   many small findings keep no severe one out (F-7950345ec3). One an operator decided on stays.
+ *
+ *   AN ERASED PERSON. usage-watch/erasure.ts puts a pseudonym in the findings that named the person and
+ *   marks them `forgotten`; a later version from a process's memory then changes only the counts.
  *
  *   WRITTEN IN THE BACKGROUND. A finding is queued and written within a couple of seconds, never on
  *   a request: a slow store must not slow a caller (I1, I2). A read merges what is still queued, so
  *   a finding is never invisible because it waits.
  * @structure FINDINGS_PREFIX · MAX_PER_DAY · queueFinding · flushFindings · listFindings · getFinding ·
- *   updateFinding · recordCorrection · readCorrections · startFindingsFlush · stopFindingsFlush ·
- *   storeStatus · resetFindingsStoreForTest
+ *   updateFinding · changeEveryFinding · recordCorrection · readCorrections · startFindingsFlush ·
+ *   stopFindingsFlush · storeStatus · resetFindingsStoreForTest
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Security review portion 49: a full day keeps the severe findings (F-7950345ec3),
+ *     a person's findings are chosen before the limit (F-2a3dbdb983), and an erased person leaves every
+ *     finding (F-7f5bf55523). A model's view stays when the count grows.
  *   v1.0.2 — 2026-12-22 — A read takes the queue before the store, so a finding written while the store
  *     answered is not missed (e2e-usage-watch-export red on PostgreSQL in the nightly sweep).
  *   v1.0.1 — 2026-12-21 — A flush keeps its batch in the queue until the day record is written, so a
@@ -30,9 +38,12 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { securityOwner } from '../security-incident.js';
+import { erasedPartyPseudonym } from '../../storage/erased-party.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { watchRenamer } from './person-names.js';
 import { SEVERITY_RANK, type WatchClass, type WatchFinding, type WatchSeverity } from './types.js';
 
 export const FINDINGS_PREFIX = 'security.watch.findings.';
@@ -46,6 +57,36 @@ const parseDay = (v: unknown): DayRecord => {
   const d = v as Partial<DayRecord> | null;
   return { findings: Array.isArray(d?.findings) ? d.findings : [], dropped: typeof d?.dropped === 'number' ? d.dropped : 0 };
 };
+
+/**
+ * A stored finding with a newer version of it from the watch's memory: what an operator decided and what
+ * a model said stay. One that an erased person was taken out of takes only the numbers, because the
+ * memory still names them.
+ */
+function renewed(stored: WatchFinding, f: WatchFinding): WatchFinding {
+  if (stored.forgotten) return { ...stored, count: f.count, last_at: f.last_at, params: f.params, reason: f.reason };
+  return {
+    ...f, status: stored.status, corrected: stored.corrected ?? f.corrected, incident: stored.incident ?? f.incident, model: stored.model ?? f.model,
+    ...(stored.confirming ? { confirming: stored.confirming } : {}),
+  };
+}
+
+/** Which finding of a full day makes room for `f`: its index, or -1 when none is less worth keeping. */
+function roomFor(findings: readonly WatchFinding[], f: WatchFinding): number {
+  const perRule = new Map<string, number>();
+  for (const x of findings) perRule.set(x.rule, (perRule.get(x.rule) ?? 0) + 1);
+  let at = -1;
+  for (let i = 0; i < findings.length; i++) {
+    const x = findings[i];
+    if (x.status !== 'open' || x.corrected) continue;
+    const less = SEVERITY_RANK[x.severity] < SEVERITY_RANK[f.severity]
+      || (x.severity === f.severity && x.rule !== f.rule && (perRule.get(x.rule) ?? 0) > MAX_PER_DAY / 2);
+    // The least severe goes first, and of those the one that has been quiet the longest.
+    if (less && (at < 0 || SEVERITY_RANK[x.severity] < SEVERITY_RANK[findings[at].severity]
+      || (x.severity === findings[at].severity && x.last_at < findings[at].last_at))) at = i;
+  }
+  return at;
+}
 
 /** The day a finding belongs to: the day it was first seen, from its id (uwf-YYYYMMDD-...). */
 export function dayOf(id: string): string | null {
@@ -111,21 +152,29 @@ async function flushOnce(): Promise<void> {
   }
   for (const [day, items] of byDay) {
     try {
+      let added: WatchFinding[] = [];
       await updateRecord(storage, securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`, parseDay, cur => {
         const findings = [...cur.findings];
         let dropped = cur.dropped;
+        added = [];
         for (const f of items) {
           const i = findings.findIndex(x => x.id === f.id);
-          // A finding an operator decided keeps the decision when the watch updates its count.
-          if (i >= 0) findings[i] = { ...f, status: findings[i].status, corrected: findings[i].corrected ?? f.corrected, incident: findings[i].incident ?? f.incident };
-          else if (findings.length < MAX_PER_DAY) findings.push(f);
-          else dropped++;
+          if (i >= 0) { findings[i] = renewed(findings[i], f); continue; }
+          if (findings.length < MAX_PER_DAY) findings.push(f);
+          else {
+            dropped++;
+            const room = roomFor(findings, f);
+            if (room < 0) continue;
+            findings[room] = f;
+          }
+          added.push(f);
         }
         return { findings, dropped };
       }, { tag: 'security', ttlHours: (retentionDays() + 1) * 24 });
       status.written += items.length;
       // Written: off the queue, unless a newer version of it arrived meanwhile.
       for (const f of items) if (pending.get(f.id) === f) pending.delete(f.id);
+      for (const f of added) await forgetIfGone(storage, nodeId, day, f);
     } catch (err) {
       status.write_errors++;
       status.last_error = String(err).slice(0, 300);
@@ -137,6 +186,42 @@ async function flushOnce(): Promise<void> {
   // The Security page reads the findings again on this domain (security-tab.usage-watch.js): an event
   // that carries only the domain's name, at most once a flush, never a poll.
   if (batch.length) emitChange('usage-watch');
+}
+
+/**
+ * A finding waits in the queue for a moment, and the person's account can be erased meanwhile, also by
+ * another process. So the account is asked for once more after the first write, and one that is gone
+ * leaves the finding.
+ */
+async function forgetIfGone(storage: Storage, nodeId: string, day: string, f: WatchFinding): Promise<void> {
+  const ghii = f.owner || (f.actor ? ownerGhiiOf(f.actor) : '');
+  const name = ghii ? localAccountOf(ghii) : null;
+  if (!name || await storage.getOwner(name)) return;
+  const rename = watchRenamer({ name, ghii: `${name}@${nodeId}` }, erasedPartyPseudonym());
+  await changeDay(storage, nodeId, day, x => (x.id === f.id && !x.forgotten ? { ...rename.finding(x), forgotten: true } : x));
+}
+
+/** Change the findings of one day on the record's version; its lifetime stays. Answers how many changed. */
+async function changeDay(storage: Storage, nodeId: string, day: string, change: (f: WatchFinding) => WatchFinding): Promise<number> {
+  let changed = 0;
+  await updateMemoryRecord(storage, securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`, rec => {
+    changed = 0;
+    if (!rec) return UNCHANGED;
+    const cur = parseDay(rec.value);
+    const findings = cur.findings.map(f => { const next = change(f); if (next !== f) changed++; return next; });
+    return changed ? { value: { ...cur, findings } as unknown as Record<string, unknown> } : UNCHANGED;
+  });
+  return changed;
+}
+
+/** Change every finding the node still keeps, whatever its day. `change` answers the same object to leave it. */
+export async function changeEveryFinding(storage: Storage, nodeId: string, change: (f: WatchFinding) => WatchFinding): Promise<number> {
+  let changed = 0;
+  for (const rec of await storage.listMemory(securityOwner(nodeId), { prefix: FINDINGS_PREFIX })) {
+    changed += await changeDay(storage, nodeId, rec.key.slice(FINDINGS_PREFIX.length), change);
+  }
+  if (changed) emitChange('usage-watch');
+  return changed;
 }
 
 /** The days from today backwards, `days` of them. */
@@ -156,10 +241,16 @@ export interface FindingFilter {
   kind?: number;
   actor?: string;
   source?: string;
+  /** The findings about one person (a GHII): their own account, or one of their agents. */
+  person?: string;
   limit?: number;
 }
 
+/** Whether a finding is about this person: their own account, or one of their agents. */
+const isPersons = (f: WatchFinding, ghii: string): boolean => f.owner === ghii || (!!f.actor && ownerGhiiOf(f.actor) === ghii);
+
 function wanted(f: WatchFinding, q: FindingFilter): boolean {
+  if (q.person && !isPersons(f, q.person)) return false;
   if (q.status && f.status !== q.status) return false;
   if (q.class && f.class !== q.class) return false;
   if (q.min_severity && SEVERITY_RANK[f.severity] < SEVERITY_RANK[q.min_severity]) return false;
@@ -178,7 +269,7 @@ function wanted(f: WatchFinding, q: FindingFilter): boolean {
 function merged(stored: WatchFinding | null | undefined, queued: WatchFinding | undefined): WatchFinding | null {
   if (!stored || !queued) return stored ?? queued ?? null;
   if (stored.count >= queued.count) return stored;
-  return { ...queued, status: stored.status, corrected: stored.corrected ?? queued.corrected, incident: stored.incident ?? queued.incident };
+  return renewed(stored, queued);
 }
 
 /**

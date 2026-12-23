@@ -4,6 +4,8 @@
  *   Tests board creation, listing, posting, reactions, replies, subscriptions,
  *   member management, deletion, and the board posts resource.
  * @version-history
+ *   2026-12-23 — 13 to 15b read the members back on GET /v1/boards: aimeat_board_members is catalogued as
+ *     the change it is (security review portion 49).
  *   2026-12-15 — Rule 2b: the refused category post is not on the board; the cleared rules read back on
  *     GET /v1/boards; the reaction reads back on the post and the refused withdrawal leaves it; the
  *     refused repeat subscription leaves one subscription on the subscriber's list.
@@ -666,6 +668,14 @@ await test('12. Subscribe to non-existent board fails', async () => {
 // ─── Phase 5: Member Management ───
 console.log('\nPhase 5 — Member Management');
 
+/** The board's members as the agent's owner reads them on GET /v1/boards. */
+async function boardMembersOnRest(): Promise<string> {
+    const r = await json('/v1/boards', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const own = r.body.data?.boards?.find((b: any) => b.id === boardId);
+    assert(r.status === 200 && Array.isArray(own?.allowed_gaiis), `the board on the owner's list: ${r.status}`);
+    return [...own.allowed_gaiis].sort().join(',');
+}
+
 await test('13. Add member to board', async () => {
     const { body } = await mcpRpc('tools/call', {
         name: 'aimeat_board_members',
@@ -674,6 +684,7 @@ await test('13. Add member to board', async () => {
     const result = JSON.parse(body.result.content[0].text);
     assert(result.board_id === boardId, `board_id: ${result.board_id}`);
     assert(result.allowed_gaiis.includes('external-agent#someone@aimeat-fi-001-test'), 'member added');
+    assert((await boardMembersOnRest()).includes('external-agent#someone@aimeat-fi-001-test'), 'the owner reads the new member on GET /v1/boards');
 });
 
 await test('14. Remove member from board', async () => {
@@ -683,6 +694,7 @@ await test('14. Remove member from board', async () => {
     }, 113);
     const result = JSON.parse(body.result.content[0].text);
     assert(!result.allowed_gaiis.includes('external-agent#someone@aimeat-fi-001-test'), 'member removed');
+    assert(!(await boardMembersOnRest()).includes('external-agent#someone@aimeat-fi-001-test'), 'the owner no longer reads the member on GET /v1/boards');
 });
 
 await test('15. Manage members of non-existent board fails', async () => {
@@ -691,16 +703,20 @@ await test('15. Manage members of non-existent board fails', async () => {
         arguments: { board_id: 'nonexistent', add: ['x#y@aimeat-fi-001-test'] },
     }, 114);
     assert(body.result.isError === true, 'isError');
+    const boards = await json('/v1/boards', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(boards.status === 200 && !boards.body.data.boards.some((b: any) => b.id === 'nonexistent'), 'the refused change made no board');
 });
 
 await test('15b. A member change asking for nothing is refused', async () => {
     // The HTTP door answers 400 when neither add nor remove is given. The tool wrote the unchanged
     // roster back and reported success, which reads as "the change was applied".
+    const before = await boardMembersOnRest();
     const { body } = await mcpRpc('tools/call', {
         name: 'aimeat_board_members',
         arguments: { board_id: boardId },
     }, 122);
     assert(body.result.isError === true, 'isError when neither add nor remove was given');
+    assert(await boardMembersOnRest() === before, 'the refused change left the members as they were');
 });
 
 // ─── Phase 6: Board Resource ───

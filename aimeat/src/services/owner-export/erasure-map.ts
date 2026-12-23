@@ -23,6 +23,10 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-23 — signing_requests, the document signing requests of the person and their agents
+ *     (services/docsign/erasure.ts; security review portion 51, C1).
+ *   2026-12-23 — usage_watch stays out of the export: the node's own record, which the person reads on a
+ *     route of its own (security review portion 49).
  *   2026-12-23 — chat_tool_copy, a step that names what stays and deletes nothing (security review portion 42).
  *   2026-12-23 — content_names stays out of the export: a place's records that name who made them (security
  *     review portion 41, F-167fe0c0a3).
@@ -63,6 +67,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   service_records: { sections: ['memories'] },
   person_log: { sections: ['person_log'] },
   mandate_book: { sections: ['mandate_book'] },
+  signing_requests: { sections: ['signing_requests'] },
   classification_exceptions: { sections: ['classification_exceptions'] },
   classification_queue: { out: 'The node\'s list of content that waits for the classifier: it holds the keys of records the export carries in full.' },
   shared_records: { out: 'An app\'s roles, the node\'s lists of workflows and other people\'s grants are not the person\'s own records.' },
@@ -107,6 +112,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   workflow_runs: { sections: ['memories'] },
   security_incidents: { out: 'The node\'s own security record, kept under a pseudonym; a refused upload kept with it is a file the node did not accept into the account.' },
   operator_notices: { out: 'The node\'s record of which notice codes its operator has sent, kept under a pseudonym; the notice itself is in the person\'s notifications.' },
+  usage_watch: { out: 'The steps and findings of the node\'s usage watch are its own security record, kept under a pseudonym until their retention ends; the person reads those about their account at GET /v1/usage-watch/mine.' },
   app_domains: { sections: ['app_domains'] },
   compliance_docs: { sections: ['app_compliance_docs'] },
   app_membership: { sections: ['app_roster'] },

@@ -8,6 +8,8 @@
  *   so the catalog order is what it was.
  * @usage imported by ./discovery-work-boards.ts
  * @version-history
+ *   2026-12-23 — aimeat_board_members is marked as a tool that changes something, which it is (security
+ *     review portion 49, coherence C4).
  *   2026-12-22 — The texts say what a private board's reader list does (nothing until it is shared), what
  *     reading a closed board and a callback_url need, and the limits (security review portion 32).
  *   2026-11-27 — The rules' posting says a private board takes posts from its keeper only, so an AI
@@ -126,7 +128,8 @@ export const boardTools = [
         description: 'Manage the allowed-member list of a board you own (add and/or remove GAIIs, at most 500 on the list), returning the updated list. Only the board owner may call this. The list decides who can see and post to a SHARED board created via aimeat_board_create; a private board is its keeper\'s alone, and its list opens nothing until the board is shared.',
         caller: 'agent',
         visibility: agentEverywhere,
-        annotations: { title: 'List Board Members', readOnlyHint: true },
+        // It adds and removes members, so it is no read (security review portion 49).
+        annotations: { title: 'Change Board Members', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Who may READ a shared board, which is a different promise from posting to one. The HTTP
         // route rejects every agent session outright ("even operator agents must use their owner
         // session"); this door stays open and costs its own tick.

@@ -11,6 +11,8 @@
  * @structure StepsBlock({ busy, run, confirm }) · FindingSteps({ f, busy, run, confirm })
  * @usage html`<${StepsBlock} busy=${busy} run=${run} confirm=${confirm} />`
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A step that did not take effect and a planned step that was not taken say why
+ *     (security review portion 49, F-d4b464b9bb).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  */
 import { h } from 'preact';
@@ -49,6 +51,7 @@ function StepPanel({ s, busy, decideStep }) {
       { k: S('f.target'), v: targetLine(s), mono: true },
       { k: S('f.by'), v: s.by === 'watch' ? S('byWatch') : s.by, sub: S('via.' + s.via) },
       { k: S('f.created'), v: dateTime(s.created_at) },
+      s.problem && { k: S('f.problem'), v: s.problem.message, sub: dateTime(s.problem.at) },
       s.until && { k: S('f.until'), v: dateTime(s.until) },
       s.notify_after && !s.notified_at && { k: S('f.deferred'), v: dateTime(s.notify_after) },
       s.notified_at && { k: S('f.notified'), v: dateTime(s.notified_at) },
@@ -131,7 +134,7 @@ export function FindingSteps({ f, busy, run, confirm }) {
     confirm(S('takeAsk', { kind: S('kind.' + kind), target: targetLine({ target }) }), post, { title: S('take'), confirmLabel: S('take') });
   };
   return html`
-    ${f.steps?.length ? html`<${Note}>${S('planned', { list: f.steps.map((p) => `${S('kind.' + p.kind)} (${S(p.step ? (p.auto ? 'plannedTaken' : 'plannedProposed') : 'plannedWould')})`).join(', ') })}<//>` : null}
+    ${f.steps?.length ? html`<${Note}>${S('planned', { list: f.steps.map((p) => `${S('kind.' + p.kind)} (${p.refused ? S('plannedRefused', { why: p.refused }) : S(p.step ? (p.auto ? 'plannedTaken' : 'plannedProposed') : 'plannedWould')})`).join(', ') })}<//>` : null}
     <${Space} above="small"><${Actions}>
       <${Select} fit ariaLabel=${S('kindLabel')} value=${kind} onChange=${setKind} options=${kinds.map((k) => [k, S('kind.' + k)])} />
       <${Select} fit ariaLabel=${S('hoursLabel')} value=${hours} onChange=${setHours}

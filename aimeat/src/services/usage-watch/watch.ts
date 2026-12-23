@@ -19,8 +19,11 @@
  *   written in the background (findings-store.ts); every failure is caught, counted and shown on the
  *   status, never thrown into the request that caused the act.
  * @structure configureUsageWatch · ingestWatchEvent · watchStatus · currentRules · resetUsageWatchForTest ·
- *   watchContext
+ *   watchContext · forgetPersonInCounters
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Security review portion 49: groups and held findings whose time has passed go
+ *     every minute, and all rules share one ceiling of groups (F-c56ec27ba3); an erased person leaves
+ *     the counts and the held findings (F-7f5bf55523).
  *   v1.2.0 — 2026-12-17 — A new finding gets the steps the step policy names (steps.ts): taken or
  *     proposed in live mode, listed in shadow mode; the steps' sync and enforcement start with the watch.
  *   v1.1.0 — 2026-12-17 — A new finding goes out through the security export (export.ts), and a
@@ -48,6 +51,7 @@ function isFullConfig(c: WatchConfig): c is AimeatConfig {
   return 'usageWatchStepPolicy' in c && 'rateLimits' in c;
 }
 import { describeWindow, effectiveRules, judged, matches as matchesRule, RuleCounter, type Trigger } from './rules-engine.js';
+import type { WatchRenamer } from './person-names.js';
 import type { WatchEvent, WatchFinding, WatchRule } from './types.js';
 
 type WatchConfig = Pick<AimeatConfig, 'nodeId' | 'usageWatchMode' | 'usageWatchParts' | 'usageWatchRetentionDays' |
@@ -68,6 +72,12 @@ let builtFrom: { settings: unknown; custom: unknown } | null = null;
 let problems: string[] = [];
 // process-local: the finding each rule's group holds now, until its window passes quietly.
 const active = new Map<string, { finding: WatchFinding; until: number }>();
+/** The groups all rules of this process keep together (one rule keeps at most a quarter of them). */
+export const MAX_GROUPS_TOTAL = 20_000;
+/** How often the groups and findings whose time has passed are dropped. */
+const SWEEP_MS = 60_000;
+// process-local: when this process last dropped them.
+let sweptAt = 0;
 const stats = { events: 0, matched: 0, findings: 0, updated: 0, errors: 0, last_event_at: '', last_error: '' };
 // process-local: this process's listeners on its own streams.
 let offUsage: (() => void) | null = null;
@@ -190,6 +200,33 @@ function onTrigger(config: WatchConfig, t: Trigger): void {
   if (full && storageRef && full.usageWatchModelAssist) void assessFinding(full, storageRef, finding);
 }
 
+/** Drop what has passed: a group of a rule no act reached lately, and a finding whose window is over. */
+function sweepCounters(now: number): void {
+  sweptAt = now;
+  for (const c of counters) c.sweep(now);
+  for (const [key, a] of active) if (a.until <= now) active.delete(key);
+}
+
+/** All rules together keep at most MAX_GROUPS_TOTAL groups; the rule with the most gives up its quietest. */
+function holdCeiling(): void {
+  if (counters.reduce((n, c) => n + c.size(), 0) <= MAX_GROUPS_TOTAL) return;
+  counters.reduce((most, c) => (c.size() > most.size() ? c : most)).dropOldest();
+}
+
+/**
+ * Take an erased person out of what this process counts and holds, up to `line` (usage-watch/erasure.ts):
+ * the next holder of the name starts from nothing, and an open finding about them does not grow back.
+ */
+export function forgetPersonInCounters(rename: WatchRenamer, line: string): void {
+  for (const c of counters) c.forget(rename.theirs, rename.line, Date.parse(line));
+  for (const [key, a] of active) {
+    if (a.finding.first_at > line) continue;
+    if (Object.values(a.finding.group).some(rename.theirs)) { active.delete(key); continue; }
+    const next = rename.finding(a.finding);
+    if (JSON.stringify(next) !== JSON.stringify(a.finding)) a.finding = { ...next, forgotten: true };
+  }
+}
+
 /**
  * Judge one act. Synchronous and cheap; never throws. Does nothing unless the watch is on and its
  * part `track` runs; counts without judging when `assess` is off.
@@ -204,10 +241,12 @@ export function ingestWatchEvent(e: WatchEvent): void {
     stats.last_event_at = new Date(e.at).toISOString();
     if (!parts.has('assess')) return;
     rebuildIfChanged(config);
+    if (e.at - sweptAt >= SWEEP_MS) sweepCounters(e.at);
     for (const c of counters) {
       if (!matchesRule(c.rule, e)) continue;
       stats.matched++;
       const t = c.add(e);
+      holdCeiling();
       if (t) onTrigger(config, t);
     }
   } catch (err) {
@@ -300,7 +339,7 @@ export function watchStatus(): {
 
 /** Test seam: forget every window, finding and counter, and write what is queued. */
 export async function resetUsageWatchForTest(): Promise<void> {
-  counters = []; builtFrom = null; problems = []; active.clear();
+  counters = []; builtFrom = null; problems = []; active.clear(); sweptAt = 0;
   Object.assign(stats, { events: 0, matched: 0, findings: 0, updated: 0, errors: 0, last_event_at: '', last_error: '' });
   await stopFindingsFlush();
 }

@@ -58,10 +58,12 @@
  *        person land, and an agent's decision is refused (decided 2026-12-13). The share of a completed
  *        task's result into the agent's workplace (agent/workplace.ts shareFinishedWork) asks
  *        placeStopOf too and leaves the result private.
- * @structure isStopped · ownStopped · stoppedView · nodeStopFor · placeStopOf · bindStopState ·
+ * @structure isStopped · ownStopped · stopIsOwners · stoppedView · nodeStopFor · placeStopOf · bindStopState ·
  *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
+ *   2026-12-23 — stopIsOwners: whether a stop is the owner's or a usage watch step's (security review
+ *     portion 49, C2).
  *   2026-12-20 — `agent.message` (an inbound agent message, ./message-push.ts) is a wake delivery: a
  *     stopped agent's socket does not take it, and the message waits for the backlog after a start.
  *   2026-12-16 — A comment only: point 10 names the workplace share of a completed task's result
@@ -77,6 +79,7 @@
  *   v1.0.0 — 2026-10-11 — Initial (wish-pys-yt-agentti-agentille-pys-ytetty-tila-ja-k-ynnistys-uudel).
  */
 import type { AgentRecord } from '../../storage/interface.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 
 /** One stop of a reach wider than one agent: who, when, the report, and for a real drill its end. */
 export interface ReachStop {
@@ -127,6 +130,15 @@ export function placeStopOf(organismId: string | null | undefined): ReachStop | 
 /** Stopped by its own record: one agent at a time, or by its owner's stop-all. */
 export function ownStopped(agent: Pick<AgentRecord, 'stoppedAt'> | null | undefined): boolean {
   return !!agent?.stoppedAt;
+}
+
+/**
+ * Whether the stop on this agent's record is its owner's own: the person, their stop-all, or another of
+ * their agents. Any other stopper is a stop step of the usage watch (services/usage-watch/steps.ts), whose
+ * end starts the agent again. A stop with no name is from before the name was kept, and counts as the owner's.
+ */
+export function stopIsOwners(agent: Pick<AgentRecord, 'owner' | 'stoppedBy'>): boolean {
+  return !agent.stoppedBy || localAccountName(ownerGhiiOf(agent.stoppedBy)) === agent.owner;
 }
 
 /** Does this agent start no new work now: its own record, or the node's stop. */

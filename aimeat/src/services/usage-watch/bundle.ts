@@ -17,12 +17,13 @@
  *   person (a notice deferred during an open case) is left out until the notice goes.
  * @structure investigationBundle · findingsOfPerson · BUNDLE_ATTESTATION_KIND
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A person's findings are chosen before the limit, not out of the node's 1000 most
+ *     severe ones (security review portion 49, F-2a3dbdb983).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
 import { canonicalJson, createNodeAttestation } from '../attestation.js';
 import { getFinding, listFindings } from './findings-store.js';
 import { logLook, readTimeline, type WatchActor } from './investigate.js';
@@ -58,17 +59,14 @@ export async function investigationBundle(config: AimeatConfig, storage: Storage
   };
 }
 
-/** Whether a finding is about this person: their own account, or one of their agents. */
-const isPersons = (f: { owner: string; actor: string }, ghii: string) => f.owner === ghii || (!!f.actor && ownerGhiiOf(f.actor) === ghii);
-
 /** The findings about a person's own account and agents, without anyone else's details (G6). */
 export async function findingsOfPerson(storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'usageWatchRetentionDays'>, ghii: string) {
   const now = Date.now();
   const steps = await readSteps(storage, config.nodeId);
   const heldBack = new Set(steps.filter(s => s.finding && s.notify_after && Date.parse(s.notify_after) > now).map(s => s.finding as string));
-  const { items } = await listFindings(storage, config.nodeId, config.usageWatchRetentionDays, { limit: 1000 });
+  const { items } = await listFindings(storage, config.nodeId, config.usageWatchRetentionDays, { person: ghii, limit: 1000 });
   return items
-    .filter(f => isPersons(f, ghii) && !heldBack.has(f.id))
+    .filter(f => !heldBack.has(f.id))
     .map(f => ({
       id: f.id, title: f.title, reason: f.reason, class: f.class, severity: f.severity, mode: f.mode, status: f.status,
       count: f.count, first_at: f.first_at, last_at: f.last_at, ...(f.own_automation ? { own_automation: true } : {}),

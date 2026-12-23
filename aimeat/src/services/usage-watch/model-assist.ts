@@ -11,7 +11,12 @@
  *   WHAT THE MODEL READS. The rule's title and reason, the class and severity the rules gave, the
  *   count and the window, the kind of caller, and each evidence line's stream, act, status, code and
  *   outcome. Never an address, an account, an agent's name, a user agent or a target: the model judges
- *   the shape of the acts, not who did them (G3, G7).
+ *   the shape of the acts, not who did them (G3, G7). An act is a route pattern, never the path as it
+ *   was sent, which can hold a name or the caller's own text (act-shape.ts).
+ *
+ *   HOW OFTEN. At most VIEWS_PER_HOUR calls an hour in one process, because an unidentified caller can
+ *   cause a finding and every call uses the operator's own allowance. A finding past the limit stays as
+ *   the rules made it, and the log says once an hour that views were left out.
  *
  *   WHO PAYS. The node's first operator, on their own AI allowance and under their AI rules
  *   (completeForOwner, the same path the content risk model takes). A finding of low severity, or
@@ -19,6 +24,8 @@
  *   the rules made it; the fault is counted and logged once.
  * @structure assessFinding · promptFor · parseView
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Security review portion 49: the model reads the route pattern and never the raw
+ *     path (F-b14fb0a40f), and at most VIEWS_PER_HOUR views are asked for in an hour (F-a3df5233ff).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
 import type { AimeatConfig } from '../../config-types.js';
@@ -26,16 +33,24 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { completeForOwner } from '../ai/completion.js';
 import { listOperatorGhiis } from '../operators.js';
+import { rateBuckets } from '../rate-buckets.js';
 import { parseJsonAnswer } from '../refinery/message.js';
+import { actShape, codeShape } from './act-shape.js';
 import { updateFinding } from './findings-store.js';
 import { CLASSES, SEVERITY_RANK, type WatchClass, type WatchFinding } from './types.js';
 
 // process-local: a count for this process's log only; a second process logs its own first fault.
 let faults = 0;
 
+/** The views one process asks a model for in an hour. */
+export const VIEWS_PER_HOUR = 30;
+const takeView = rateBuckets(3_600_000);
+// process-local: the hour this process has already logged as full.
+let saidUntil = 0;
+
 /** The words the model reads: the shape of the acts, and nobody's name or address. */
 export function promptFor(f: WatchFinding): string {
-  const lines = f.evidence.slice(0, 20).map(e => `- ${e.stream} ${e.act} status=${e.status || '-'} code=${e.code || '-'} outcome=${e.outcome || '-'}`);
+  const lines = f.evidence.slice(0, 20).map(e => `- ${e.stream} ${actShape(e.act)} status=${e.status || '-'} code=${codeShape(e.code)} outcome=${e.outcome || '-'}`);
   return [
     'You review one finding of a web service\'s usage watch. Rules found a pattern of acts by one caller or one network.',
     'Judge only from the acts below. Classes: attack (trying to break in or take over), malicious (using the service to harm others),',
@@ -64,6 +79,12 @@ export async function assessFinding(config: AimeatConfig, storage: Storage, f: W
   try {
     const [payer] = await listOperatorGhiis(storage, config);
     if (!payer) return;
+    const taken = takeView(config.nodeId, VIEWS_PER_HOUR);
+    if (!taken.ok) {
+      if (taken.resetAt !== saidUntil) logger.warn('usage-watch: the hour\'s limit of model views is used up; later findings stay as the rules made them', { limit: VIEWS_PER_HOUR, again_in_s: taken.retryAfterSec });
+      saidUntil = taken.resetAt;
+      return;
+    }
     const r = await completeForOwner(storage, config, payer, { prompt: promptFor(f), temperature: 0, appId: 'usagewatch', caller: 'owner' });
     const view = parseView(r.content);
     if (!view) { faults++; if (faults === 1) logger.warn('usage-watch: the model\'s view could not be read', { finding: f.id }); return; }

@@ -10,6 +10,8 @@
  * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseNamedPlaces(db, name, ghiis, upTo)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.0 — 2026-12-23 — eraseCounterparties: the usage rows of other accounts name the person by the
+ *     pseudonym (security review portion 49).
  *   v1.3.0 — 2026-12-22 — The person leaves the member lists and invitations of every group thread
  *     (threadWithoutAccount), and other people's acceptances of them are deleted (security review
  *     portion 32).
@@ -20,7 +22,7 @@
  *   v1.0.0 — 2026-10-14 — Initial (QA audit 2026-10-14, K3).
  */
 import type Database from 'better-sqlite3';
-import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
+import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
 import { partyIdentities } from '../../../erased-party.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
@@ -75,6 +77,21 @@ export function eraseNamedPlaces(db: Database.Database, name: string, ghiis: str
   return eraseThreadMembership(db, name, ghiis, upTo) + eraseAcceptances(db, name, ghiis, upTo);
 }
 
+/** Name the person by the pseudonym in the usage rows of other accounts (ERASED_COUNTERPARTY_TABLES). */
+function eraseCounterparties(db: Database.Database, ids: Array<{ identity: string; replacement: string }>): number {
+  const map = JSON.stringify(Object.fromEntries(ids.map(i => [i.identity, i.replacement])));
+  const named = (value: string) => `(SELECT e.value FROM json_each(@map) AS e WHERE e.key = ${value})`;
+  const inspected = "CASE WHEN json_valid(meta) THEN json_extract(meta, '$.inspected') END";
+  let touched = 0;
+  for (const t of ERASED_COUNTERPARTY_TABLES) {
+    const inMap = (value: string) => `${value} IN (SELECT e.key FROM json_each(@map) AS e)`;
+    touched += db.prepare(`UPDATE ${t.sqlite} SET counterpartyGhii = COALESCE(${named('counterpartyGhii')}, counterpartyGhii)
+      ${t.meta ? `, meta = CASE WHEN ${inMap(inspected)} THEN json_set(meta, '$.inspected', ${named(inspected)}) ELSE meta END` : ''}
+      WHERE ${inMap('counterpartyGhii')} ${t.meta ? `OR ${inMap(inspected)}` : ''}`).run({ map }).changes;
+  }
+  return touched;
+}
+
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
 export function eraseAccountRecords(
   db: Database.Database, name: string, ghiis: string[], actors: string[], pseudonym: string,
@@ -93,6 +110,7 @@ export function eraseAccountRecords(
         : db.prepare(`UPDATE ${rule.sqlite} SET ${rule.column} = ? WHERE ${rule.column} = ?`).run(replacement, identity).changes;
     }
   }
+  touched += eraseCounterparties(db, ids);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = receiverPrincipals(db, name, ghiis);
   const receiverIds = erasedIdentities(name, ghiis, [...actors, ...receivers], pseudonym).slice(ids.length);

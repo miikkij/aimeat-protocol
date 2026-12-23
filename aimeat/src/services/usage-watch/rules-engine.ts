@@ -10,7 +10,12 @@
  *   are already kept by the stores they came from (the usage stream, the refusal log), and a second
  *   copy is what the brief forbids (D4, F1). How many acts a window holds is chosen by whoever is
  *   attacking, so every structure here has a ceiling: groups per rule, times per group, evidence per
- *   group. Past a ceiling the oldest goes, which loses the start of a flood and never the node.
+ *   group. Past a ceiling the oldest goes, which loses the start of a flood and never the node. A group
+ *   whose window has passed goes by itself, and all rules together share one ceiling of groups
+ *   (watch.ts). An IPv6 caller is counted by its /64 network, which one customer holds as a whole
+ *   (the network middleware/rate-limit.ts ipRateKey counts by).
+ *   A count of acts is kept per slot of time, so a threshold can be as high as the check accepts; a count
+ *   of different values is at most MAX_TIMES, and a threshold above it is refused.
  *   Each process counts what it sees; on a node with several processes a threshold applies per
  *   process, as the rate limits do.
  *
@@ -23,8 +28,14 @@
  *   times their median: a node whose ordinary peak is high is judged against itself.
  * @structure effectiveRules · validateRule · matches · RuleCounter · Trigger · describeWindow
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Security review portion 49: a group goes when its window has passed, and IPv6 is
+ *     counted per /64 (F-c56ec27ba3, F-7950345ec3); a threshold above 5000 acts works (F-32fc3f8eb6);
+ *     tags, own_automation and baseline_factor are checked, and tags are optional (F-542494f5c9); a
+ *     pattern that takes long is refused when it is saved.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
+import { truncateIp } from '../../utils/ip-precision.js';
+import { testWithin, unsafeRegexReason } from '../../utils/regex-safety.js';
 import { BUILTIN_RULES } from './rules-builtin.js';
 import {
   CLASSES, SEVERITIES, SEVERITY_RANK, type EvidenceLine, type Matcher, type WatchClass, type WatchEvent,
@@ -33,8 +44,14 @@ import {
 
 /** Groups one rule keeps at once; the group not seen for the longest goes first. */
 const MAX_GROUPS = 5000;
-/** Times one group keeps; past it the oldest goes. */
+/** Slots of time, or different values, one group keeps; past it the oldest goes. */
 const MAX_TIMES = 5000;
+/** The longest text a pattern is matched against: a field of an act (events.ts). */
+const LONGEST_FIELD = 300;
+/** How long one match of an operator's pattern may take on that text. */
+const PATTERN_MS = 50;
+/** How many times a match that got no CPU time is tried again. */
+const PATTERN_TRIES = 6;
 /** Acts kept as evidence per group. */
 export const EVIDENCE_PER_GROUP = 20;
 /** Other actors and networks named per group. */
@@ -53,6 +70,38 @@ function fieldOf(e: WatchEvent, field: string): string | number {
   if (field === 'who') return e.actor || e.source;
   const v = (e as unknown as Record<string, unknown>)[field];
   return typeof v === 'number' ? v : typeof v === 'string' ? v : '';
+}
+
+/** A field as a group counts it: an IPv6 address is its /64 network, which one caller holds as a whole. */
+function groupValueOf(e: WatchEvent, field: string): string {
+  const v = String(fieldOf(e, field));
+  if (field !== 'source' && !(field === 'who' && !e.actor)) return v;
+  const [addr, bits] = v.split('/');
+  return addr.includes(':') && Number(bits ?? 128) > 64 ? truncateIp(addr, { v4: 32, v6: 64 }) : v;
+}
+
+/** Why an operator's pattern cannot be used, or null: it is matched against every act the watch reads. */
+function patternProblem(pattern: string): string | null {
+  // Compiled with the flag the matching uses (regexOf). An invalid pattern has the engine's own reason.
+  const unsafe = unsafeRegexReason(pattern, 'i');
+  if (unsafe) return unsafe;
+  const re = new RegExp(pattern, 'i');
+  // Measured on the longest text of one repeated character that does not match at its end. testWithin's
+  // limit is the wall clock. A match that reached it without using that much CPU time was not slow: the
+  // machine gave the thread no turn. It is tried again with a longer limit (utils/schema-pattern.ts).
+  for (const c of new Set([...'a0/ .-', ...pattern.replace(/[\\^$*+?()[\]{}|]/g, '')])) {
+    const text = c.repeat(LONGEST_FIELD) + '\u0000';
+    let hit: boolean | null = null;
+    let spent = 0;
+    for (let tries = 0; hit === null && tries < PATTERN_TRIES && spent < PATTERN_MS / 2; tries++) {
+      const started = process.threadCpuUsage();
+      hit = testWithin(re, text, PATTERN_MS * 2 ** tries);
+      const used = process.threadCpuUsage(started);
+      spent += (used.user + used.system) / 1000;
+    }
+    if (hit === null) return `it takes longer than ${PATTERN_MS} ms on ${LONGEST_FIELD} characters`;
+  }
+  return null;
 }
 
 // Every rule in force passed validateRule, which refuses a pattern that does not compile, so
@@ -124,7 +173,11 @@ export function validateRule(r: unknown): string | null {
       if (!MODIFIERS.has(modifier)) return `${rule.id}: ${modifier} is not a modifier (contains, startswith, endswith, re, gte, lte, ne, exists)`;
       const values = Array.isArray(v) ? v : [v];
       if (!values.length || values.some(x => !['string', 'number', 'boolean'].includes(typeof x))) return `${rule.id}: ${k} takes a string, a number, a boolean or a list of them`;
-      if (modifier === 're') for (const x of values) { try { new RegExp(String(x)); } catch (err) { return `${rule.id}: ${k} is not a regular expression (${err instanceof Error ? err.message : String(err)})`; } }
+      if (modifier === 're') for (const x of values) {
+        try { new RegExp(String(x), 'i'); } catch (err) { return `${rule.id}: ${k} is not a regular expression (${err instanceof Error ? err.message : String(err)})`; }
+        const slow = patternProblem(String(x));
+        if (slow) return `${rule.id}: ${k} has a pattern the watch cannot match on every request: ${slow}`;
+      }
     }
   }
   const c = rule.correlation;
@@ -133,8 +186,21 @@ export function validateRule(r: unknown): string | null {
   if (!Number.isInteger(c.timespan) || c.timespan < 1 || c.timespan > 31 * 86400) return `${rule.id}: correlation.timespan is 1 to 2678400 seconds`;
   if (!Number.isInteger(c.gte) || c.gte < 1 || c.gte > 1_000_000) return `${rule.id}: correlation.gte is 1 to 1000000`;
   if (c.type === 'value_count' && (!c.field || !FIELDS.has(c.field))) return `${rule.id}: a value_count correlation names the field it counts`;
+  if (c.type === 'value_count' && c.gte > MAX_TIMES) return `${rule.id}: ${VALUE_COUNT_LIMIT}`;
   if (rule.mode !== undefined && rule.mode !== 'shadow' && rule.mode !== 'live') return `${rule.id}: mode is shadow or live`;
+  if (rule.tags !== undefined && !isTags(rule.tags)) return `${rule.id}: tags is an object of lists of words, such as {"attack": ["T1110"]}; leave it out when the rule has none`;
+  if (rule.baseline_factor !== undefined && !(typeof rule.baseline_factor === 'number' && Number.isFinite(rule.baseline_factor) && rule.baseline_factor > 0)) return `${rule.id}: baseline_factor is a number above 0`;
+  const own = rule.own_automation as Partial<NonNullable<WatchRule['own_automation']>> | null | undefined;
+  if (own !== undefined && !(own && CLASSES.includes(own.class as WatchClass) && SEVERITIES.includes(own.severity as WatchSeverity))) return `${rule.id}: own_automation names a class (${CLASSES.join(', ')}) and a severity (${SEVERITIES.join(', ')})`;
   return null;
+}
+
+const VALUE_COUNT_LIMIT = `correlation.gte is 1 to ${MAX_TIMES} for a value_count: the watch keeps at most that many different values of one group, so a higher threshold is never reached`;
+
+/** The tags of a rule: an object whose every field is a list of strings. */
+function isTags(v: unknown): v is WatchRule['tags'] {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+    && Object.values(v).every(x => Array.isArray(x) && x.every(y => typeof y === 'string'));
 }
 
 /** Why a rule setting cannot be used, or null. */
@@ -145,6 +211,7 @@ export function validateRuleSetting(s: unknown, ruleIds: ReadonlySet<string>): s
   if (r.enabled !== undefined && typeof r.enabled !== 'boolean') return `${r.rule}: enabled is true or false`;
   if (r.mode !== undefined && r.mode !== 'shadow' && r.mode !== 'live') return `${r.rule}: mode is shadow or live`;
   if (r.gte !== undefined && (!Number.isInteger(r.gte) || r.gte < 1 || r.gte > 1_000_000)) return `${r.rule}: gte is 1 to 1000000`;
+  if (r.gte !== undefined && r.gte > MAX_TIMES && BUILTIN_RULES.find(b => b.id === r.rule)?.correlation.type === 'value_count') return `${r.rule}: ${VALUE_COUNT_LIMIT}`;
   if (r.timespan !== undefined && (!Number.isInteger(r.timespan) || r.timespan < 1 || r.timespan > 31 * 86400)) return `${r.rule}: timespan is 1 to 2678400 seconds`;
   if (r.severity !== undefined && !SEVERITIES.includes(r.severity)) return `${r.rule}: severity is one of ${SEVERITIES.join(', ')}`;
   if (r.class !== undefined && !CLASSES.includes(r.class)) return `${r.rule}: class is one of ${CLASSES.join(', ')}`;
@@ -177,7 +244,8 @@ export function effectiveRules(settings: readonly unknown[], custom: readonly un
   for (const c of custom) {
     const p = validateRule(c);
     if (p) { problems.push(p); continue; }
-    const rule = c as WatchRule;
+    // Every reader of a finding reads its tags, so a rule without any gets an empty object here.
+    const rule: WatchRule = { ...(c as WatchRule), tags: (c as Partial<WatchRule>).tags ?? {} };
     if (BUILTIN_IDS.has(rule.id)) { problems.push(`${rule.id}: a built-in rule has this id; change it with usage_watch.rule_settings`); continue; }
     if (rule.enabled !== false) rules.push(rule);
   }
@@ -219,7 +287,12 @@ export interface Trigger {
 }
 
 interface GroupState {
+  /** The start of each slot of time an act fell in, and how many fell in it: at most MAX_TIMES slots a window. */
   times: number[];
+  counts: number[];
+  total: number;
+  /** When the group last had an act: its window has passed when this is older than the window is long. */
+  lastAt: number;
   values: Map<string, number>;
   evidence: EvidenceLine[];
   actors: Set<string>;
@@ -239,12 +312,37 @@ export class RuleCounter {
   constructor(public rule: WatchRule) {}
 
   private threshold(): number {
-    const { gte } = this.rule.correlation;
+    const { gte, type } = this.rule.correlation;
     const factor = this.rule.baseline_factor;
     if (!factor || this.peaks.length < 6) return gte;
     const sorted = [...this.peaks].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)];
-    return Math.max(gte, Math.ceil(factor * median));
+    const usual = Math.max(gte, Math.ceil(factor * median));
+    // A count of different values stops at MAX_TIMES, so a learned level above it would switch the rule off.
+    return type === 'value_count' ? Math.min(usual, MAX_TIMES) : usual;
+  }
+
+  /** Remove the groups whose window has passed. The map holds them in the order of their last act. */
+  sweep(now: number): void {
+    const since = now - this.rule.correlation.timespan * 1000;
+    for (const [key, g] of this.groups) { if (g.lastAt >= since) break; this.groups.delete(key); }
+  }
+
+  /** Remove the group that has been quiet the longest. */
+  dropOldest(): void { this.groups.delete(this.groups.keys().next().value as string); }
+
+  /**
+   * Take an erased person out: a group that counts them goes, so the next holder of the name starts from
+   * nothing, and `line` rewrites the evidence of the rest. A group with an act after `until` that counts
+   * them belongs to the next holder already and stays.
+   */
+  forget(theirs: (value: string) => boolean, line: (e: EvidenceLine) => EvidenceLine, until: number): void {
+    for (const [key, g] of this.groups) {
+      if (g.lastAt <= until && key.split('\u0000').some(theirs)) { this.groups.delete(key); continue; }
+      if (![...g.actors].some(theirs) && !g.evidence.some(e => theirs(e.actor) || theirs(e.target))) continue;
+      g.evidence = g.evidence.map(e => (Date.parse(e.at) <= until ? line(e) : e));
+      g.actors = new Set([...g.actors].filter(a => !theirs(a)));
+    }
   }
 
   private rollWindow(now: number): void {
@@ -263,22 +361,24 @@ export class RuleCounter {
   /** Count one matching act. Answers a trigger when its group is at or over the threshold now. */
   add(e: WatchEvent): Trigger | null {
     const c = this.rule.correlation;
-    const values = c.group_by.map(g => String(fieldOf(e, g)));
+    const values = c.group_by.map(g => groupValueOf(e, g));
     // An act without the value a rule groups by cannot be counted with anything: an unidentified
     // caller has no actor, a call outside a request has no network.
     if (values.some(v => !v)) return null;
     const groupKey = values.join('\u0000');
     let g = this.groups.get(groupKey);
     if (g) this.groups.delete(groupKey);
-    else g = { times: [], values: new Map(), evidence: [], actors: new Set(), sources: new Set(), own: true, known: '', peak: 0 };
+    else g = { times: [], counts: [], total: 0, lastAt: 0, values: new Map(), evidence: [], actors: new Set(), sources: new Set(), own: true, known: '', peak: 0 };
+    g.lastAt = Math.max(g.lastAt, e.at);
     this.groups.set(groupKey, g);
-    if (this.groups.size > MAX_GROUPS) this.groups.delete(this.groups.keys().next().value as string);
+    this.sweep(e.at);
+    if (this.groups.size > MAX_GROUPS) this.dropOldest();
 
     this.rollWindow(e.at);
     const since = e.at - c.timespan * 1000;
     let count: number;
     if (c.type === 'value_count') {
-      const v = String(fieldOf(e, c.field ?? ''));
+      const v = groupValueOf(e, c.field ?? '');
       if (!v) return null;
       g.values.delete(v);
       g.values.set(v, e.at);
@@ -286,12 +386,16 @@ export class RuleCounter {
       while (g.values.size > MAX_TIMES) g.values.delete(g.values.keys().next().value as string);
       count = g.values.size;
     } else {
-      g.times.push(e.at);
+      // One slot is the window divided by MAX_TIMES: a window of ten minutes counts in slots of 0.12 s.
+      const slot = Math.max(1, Math.ceil((c.timespan * 1000) / MAX_TIMES));
+      const at = e.at - (e.at % slot);
+      if (g.times.length && g.times[g.times.length - 1] >= at) g.counts[g.counts.length - 1]++;
+      else { g.times.push(at); g.counts.push(1); }
+      g.total++;
       let drop = 0;
-      while (drop < g.times.length && g.times[drop] < since) drop++;
-      if (drop) g.times.splice(0, drop);
-      if (g.times.length > MAX_TIMES) g.times.splice(0, g.times.length - MAX_TIMES);
-      count = g.times.length;
+      while (drop < g.times.length - 1 && g.times[drop] + slot <= since) { g.total -= g.counts[drop]; drop++; }
+      if (drop) { g.times.splice(0, drop); g.counts.splice(0, drop); }
+      count = g.total;
     }
     // A fresh window forgets who and what came before it.
     if (count === 1) { g.evidence = []; g.actors.clear(); g.sources.clear(); g.own = true; g.known = ''; }

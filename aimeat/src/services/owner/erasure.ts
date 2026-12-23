@@ -30,6 +30,15 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-24 — The step memberships is leaveOrganismsOf in ./erasure-organisms.ts (the 800-line limit;
+ *     the move changed nothing).
+ *   2026-12-23 — Step signing_requests: the signing requests the account made that nobody signed go, and
+ *     the records that list its requests; a signed request stays (security review portion 51, C1). The
+ *     sweep after the commit takes what was written beside it and closes the person's wallet sessions.
+ *   2026-12-23 — Step usage_watch: the watch's steps on the person end, and its steps and findings name the
+ *     pseudonym (security review portion 49, F-7f5bf55523).
+ *   2026-12-23 — Step operator_service_lines also takes the account out of the lines of others, where it
+ *     had switched a service off (security review portion 49, F-25962f194e).
  *   2026-12-23 — The step chat_tool_copy names in the log that goose keeps its own copy of the account's
  *     conversations (security review portion 42).
  *   2026-12-23 — The step scheduled_jobs removes the held instruction of each schedule, which the node keeps
@@ -290,7 +299,7 @@
  *     storage.transaction() (GAP-001's route half).
  */
 import type { Storage } from '../../storage/interface.js';
-import { removeAccountFromOrganism, type OrganismOutcome } from './erasure-organisms.js';
+import { leaveOrganismsOf } from './erasure-organisms.js';
 import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
@@ -326,6 +335,7 @@ import { appendRequest, removeAppDocsOfOwner } from '../compliance/docs.js';
 import { eraseNameBoundGrants } from '../name-bound-grants-erasure.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
+import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { emitAccountErased, emitChange } from '../event-bus.js';
@@ -354,6 +364,7 @@ import { step } from './erasure-step.js';
 import { sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
+import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { keepAnotherOperator } from '../operators.js';
 
 export interface OwnerErasureResult {
@@ -472,6 +483,13 @@ export async function eraseOwner(
       const removed = await eraseMandateBook(storage, ghii);
       return removed ? 'mandate_book' : null;
     }, deletionLog, storage, failed);
+    // The signing requests the person or their agents made, under the reserved namespace `sys:docsign`:
+    // those nobody signed go, with the names and addresses in them. A signed one is the evidence of
+    // everyone who signed it and stays (docsign/erasure.ts).
+    await step('signing_requests', async () => {
+      const r = await eraseUnsignedRequestsOf({ storage, config }, ghii, [ghii, ...agents.map(a => a.gaii)]);
+      return r.removed || r.kept ? `signing_requests:${r.removed},signed_requests_kept:${r.kept}` : null;
+    }, deletionLog, storage, failed);
     // The person's persistent identifier and its log (federation phase 4): a new person under the freed
     // name gets a new identifier, so the former person's member accounts elsewhere never open for them.
     await step('person_log', async () => {
@@ -512,8 +530,9 @@ export async function eraseOwner(
 
     // The person's line in every operator service's ledger, records of system@<node> keyed by their
     // account name (services/operator-services/ledger.ts): the next holder of the name starts with none.
+    // An erased operator who switched a service off for others takes the pseudonym in those lines.
     await step('operator_service_lines', async () => {
-      const n = await forgetPerson(storage, nodeId, name);
+      const n = await forgetPerson(storage, nodeId, name, logPseudonym);
       return n ? `operator_service_lines:${n}` : null;
     }, deletionLog, storage, failed);
 
@@ -533,43 +552,8 @@ export async function eraseOwner(
       return n ? `organism_groups:${n}` : null;
     }, deletionLog, storage, failed);
 
-    // Organism membership. The row names a person by the BARE account name on create, on open join
-    // and on a direct add (organism-lifecycle.ts, invitations.ts), and this step read it by GHII
-    // only: it matched nothing, deleted nothing and left the roster arrays untouched, so the next
-    // holder of the released name was an active member of every organism this person belonged to
-    // and a manager where they were creator or admin (secaudit 2026-10). The owner EXPORT was fixed
-    // to read both spellings on 2026-09-08; the erasure was not. Both are read here, and the arrays
-    // are cleared whether or not a row was found, because they are a second record of the same fact.
-    await step('memberships', async () => {
-      const byGhii = await storage.listMembershipsByGhii(ghii);
-      const byName = await storage.listMembershipsByGhii(name);
-      const rows = [...byGhii, ...byName.filter(m => !byGhii.some(g => g.id === m.id))];
-      const organismIds = new Set(rows.map(m => m.organismId));
-      // An array entry can outlive its row, so the organisms are collected by the roster too. The
-      // `member` filter reads `members`, which holds every owner and admin as well.
-      for (const spelling of [name, ghii]) {
-        for (const o of await storage.listOrganisms({ member: spelling })) organismIds.add(o.id);
-      }
-      for (const m of rows) await storage.deleteMembership(m.id);
-
-      const counts: Record<OrganismOutcome, number> = { none: 0, removed: 0, 'handed-on': 0, orphaned: 0 };
-      for (const id of organismIds) {
-        const organism = await storage.getOrganism(id);
-        if (!organism) continue;
-        counts[await removeAccountFromOrganism(storage, organism, name, ghii)]++;
-      }
-      const touched = counts.removed + counts['handed-on'] + counts.orphaned;
-      if (counts.orphaned) {
-        logger.warn('eraseOwner: organism left without a live owner', { owner: name, organisms: counts.orphaned });
-      }
-      const entry = [
-        rows.length ? `memberships:${rows.length}` : null,
-        touched ? `organism_rosters:${touched}` : null,
-        counts['handed-on'] ? `organisms_handed_on:${counts['handed-on']}` : null,
-        counts.orphaned ? `organisms_orphaned:${counts.orphaned}` : null,
-      ].filter(Boolean).join(',');
-      return entry || null;
-    }, deletionLog, storage, failed);
+    // The person's memberships and their name on every roster, by both spellings (erasure-organisms.ts).
+    await step('memberships', () => leaveOrganismsOf(storage, name, ghii), deletionLog, storage, failed);
 
     // Join requests. A request names its person by the account name, as a membership row does, so a
     // request left open would make the next holder of the released name a member the moment an
@@ -825,6 +809,11 @@ export async function eraseOwner(
       const n = await forgetNoticesTo(storage, nodeId, name, logPseudonym);
       return n ? `operator_notices:${n}` : null;
     }, deletionLog, storage, failed);
+    // The usage watch's steps and findings: the node's own too, and a step on the person ends.
+    await step('usage_watch', async () => {
+      const n = await forgetPersonInWatch(storage, nodeId, { name, ghii }, logPseudonym);
+      return n ? `usage_watch:${n}` : null;
+    }, deletionLog, storage, failed);
 
     // The addresses of the person's apps (storage AppDomain, services/app-domains/). Each app's own
     // sweep above removes its addresses; this takes any left by an app whose record was already gone,
@@ -1014,7 +1003,7 @@ export async function eraseOwner(
   // Whether step 3a reserved the name in the transaction; a sweep below that fails reserves it after.
   const reservedInCascade = failed.length > 0;
   // What was written beside the cascade goes once more, now that the commit is done (erasure-sweeps.ts).
-  await sweepAfterCommit(storage, { nodeId, name, ghii, agents, pseudonym: logPseudonym }, { failed, deletionLog });
+  await sweepAfterCommit(storage, { nodeId, name, ghii, agents, pseudonym: logPseudonym }, { failed, deletionLog }, config);
   // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
   // now, unless someone registered it in between, which the reservation cannot undo.
   if (failed.length && !reservedInCascade) {

@@ -15,6 +15,9 @@
  * @structure WatchActor · watchOverview · readFindings · readFinding · readTimeline · correctFinding ·
  *   confirmFinding · dismissFinding · demoProfileChanges
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Security review portion 49: a finding confirmed twice at the same time opens one
+ *     incident; an operator's look is not in the person's own usage report while a notice to them is held
+ *     back (F-b9b4088500).
  *   v1.2.0 — 2026-12-19 — The overview's `export` says what waits in the targets' queues, which targets
  *     fail and how many targets the operator listed; `sends_findings` counts the listed targets too.
  *   v1.1.0 — 2026-12-17 — A correction, confirmation or dismissal goes out through the security
@@ -36,16 +39,25 @@ import { currentRules, watchStatus } from './watch.js';
 import { exportFinding } from './export.js';
 import { siemSendsKind, siemStatus } from '../node-admin/siem-export.js';
 import { actorKindOf, principalId } from './events.js';
+import { noticeHeldBack } from './steps-store.js';
 import { CLASSES, type EvidenceLine, type WatchClass, type WatchFinding } from './types.js';
 
 /** Who is looking or deciding: the operator in person, or their agent holding operator:admin. */
 export interface WatchActor { principal: string }
 
-/** Write an operator's look at the watch to the operator's own usage stream (G8). */
+/** How long one confirmation may hold a finding; opening the incident takes a moment. */
+const CLAIM_MS = 60_000;
+
+/**
+ * Write an operator's look at the watch to the operator's own usage stream (G8). The person looked at
+ * reads the row in their own usage report too, except while the operator holds a notice to them back:
+ * then the row names them only in the operator's own half (`meta.inspected`; F-b9b4088500).
+ */
 export function logLook(by: WatchActor, coordinate: string, meta: Record<string, unknown>): void {
+  const inspected = typeof meta.inspected === 'string' ? meta.inspected : '';
   recordUsageCall({
     ownerGhii: ownerGhiiOf(by.principal), actorGaii: by.principal, actorKind: 'operator', surface: 'operator',
-    coordinate, counterpartyGhii: typeof meta.inspected === 'string' ? meta.inspected : '', outcome: 'ok', meta,
+    coordinate, counterpartyGhii: inspected && !noticeHeldBack(inspected) ? inspected : '', outcome: 'ok', meta,
   });
 }
 
@@ -178,13 +190,34 @@ export async function confirmFinding(config: AimeatConfig, storage: Storage, by:
   const current = await getFinding(storage, config.nodeId, id);
   if (!current) return { ok: false, code: 'NOT_FOUND', message: 'No finding has this id; findings older than the retention are gone.' };
   if (current.incident) return { ok: false, code: 'CONFLICT', message: `This finding is already incident ${current.incident}.` };
-  const inc = await recordSecurityIncident(storage, config, {
-    type: 'usage_watch', code: current.rule, actorGhii: current.actor || current.source || 'unknown',
-    detail: `${current.title}: ${current.reason}${note ? ` Operator's note: ${note.slice(0, 500)}` : ''}`,
-    source: 'usage_watch', params: { title: current.title, rule: current.rule, class: current.class, severity: current.severity, finding: current.id },
-    report: { finding: current as unknown as Record<string, unknown>, confirmed_by: by.principal, confirmed_at: new Date().toISOString() },
+  // Claimed on the finding's version before the incident opens, so two operators who confirm at the
+  // same time open one incident. A claim a stopped process left behind ends by itself.
+  const claim = new Date().toISOString();
+  const change = (to: (cur: WatchFinding) => WatchFinding) => updateFinding(storage, config.nodeId, config.usageWatchRetentionDays, id, to);
+  // Whether this call holds the claim is what its last write did: two claims can have the same time.
+  let mine = false;
+  const claimed = await change(cur => {
+    mine = !cur.incident && !(cur.confirming && Date.parse(cur.confirming) > Date.now() - CLAIM_MS);
+    return mine ? { ...cur, confirming: claim } : cur;
   });
-  const f = await updateFinding(storage, config.nodeId, config.usageWatchRetentionDays, id, cur => ({ ...cur, status: 'confirmed', incident: inc.id }));
+  if (claimed && !mine) {
+    return { ok: false, code: 'CONFLICT', message: claimed.incident ? `This finding is already incident ${claimed.incident}.` : 'This finding is being confirmed now. Read it again in a moment.' };
+  }
+  let inc: { id: string };
+  try {
+    const opened = await recordSecurityIncident(storage, config, {
+      type: 'usage_watch', code: current.rule, actorGhii: current.actor || current.source || 'unknown',
+      detail: `${current.title}: ${current.reason}${note ? ` Operator's note: ${note.slice(0, 500)}` : ''}`,
+      source: 'usage_watch', params: { title: current.title, rule: current.rule, class: current.class, severity: current.severity, finding: current.id },
+      report: { finding: current as unknown as Record<string, unknown>, confirmed_by: by.principal, confirmed_at: claim },
+    });
+    if (!opened.recorded) throw new Error('The incident could not be recorded, so the finding is not confirmed. Try again.');
+    inc = opened;
+  } catch (err) {
+    await change(cur => (cur.confirming === claim ? { ...cur, confirming: undefined } : cur));
+    throw err;
+  }
+  const f = await change(cur => ({ ...cur, status: 'confirmed', incident: inc.id, confirming: undefined }));
   // The Security page's incident list reads again on this domain, as it does when a stop opens one.
   emitChange('security');
   logLook(by, 'usage_watch.confirm', { finding: id, incident: inc.id });

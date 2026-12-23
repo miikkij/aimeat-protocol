@@ -9,12 +9,14 @@
  *   A STEP HOLDS ONLY WHILE THE WATCH ACTS. With the mode not `live`, or the part `act` off, nothing
  *   holds anyone: the switch is the operator's way to release every step at once.
  *
- *   WHAT STAYS OPEN UNDER `suspend` (E5). Reading: every GET, and a POST that only reads (a search,
- *   a query, a read); the person's own export; signing in and out; the notifications; an appeal of a
- *   flag; and the request to look at a step again. Over MCP every tool marked read-only, the export
- *   and the review request.
- * @structure configureEnforce · sourceBlock · slowFor · accountHold · actionHold · isReadingRequest · STAYS_OPEN_TOOLS
+ *   WHAT STAYS OPEN UNDER `suspend` (E5) and under a network block is in open-routes.ts, each route by
+ *   its method and whole path: reading, the person's own export and erasure, signing in and out, their
+ *   notifications, an appeal and the request to look at a step again; and for a blocked network the
+ *   sign-in.
+ * @structure configureEnforce · sourceBlock · slowFor · accountHold · actionHold · isReadingRequest
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The open routes moved to open-routes.ts as exact routes, and a POST is no longer
+ *     read by the ending of its address (security review portion 49, F-08ef677591).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  *   v1.0.1 — 2026-12-17 — Paths compared as the router folds them; the read suffixes stay open for POST only.
  */
@@ -22,6 +24,7 @@ import type { AimeatConfig } from '../../config-types.js';
 import { usageWatchPartsOn } from '../../config/usage-watch.js';
 import { routePathKey } from '../../middleware/route-path-key.js';
 import { truncateIp } from '../../utils/ip-precision.js';
+import { keptByLimitedAccount, readsOnly } from './open-routes.js';
 import { holdingSteps } from './steps-store.js';
 import type { WatchStep } from './types.js';
 
@@ -90,22 +93,10 @@ export function actionHold(account: string, principal: string, act: string): Wat
     && !!s.target.act && actMatches(s.target.act, act)) ?? null;
 }
 
-/** The routes a limited account keeps: signing in and out, its own export, notices, appeals, review. */
-const OPEN_PREFIXES = ['/v1/auth/', '/v1/ghii/', '/v1/oauth/', '/v1/notifications', '/v1/usage-watch/mine', '/v1/exports/download/'];
-const OPEN_PATTERNS = [/^\/v1\/owners\/[^/]+\/exports(\/|$)/, /^\/v1\/flags\/[^/]+\/appeal$/];
-/** A read sent as a POST because its question is a body. Only POST: a PUT or a DELETE on a record named `read` writes. */
-const POST_READ = /\/(search|query|read|preview)$/;
-
-/** Whether a request only reads, or is one of the doors a limited account keeps (E5). */
-export function isReadingRequest(method: string, path: string): boolean {
-  const m = method.toUpperCase();
-  if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return true;
-  const p = routePathKey(path);
-  return OPEN_PREFIXES.some(x => p.startsWith(x)) || OPEN_PATTERNS.some(r => r.test(p)) || (m === 'POST' && POST_READ.test(p));
+/** Whether a request only reads, or is one of the acts a limited account keeps (E5; the lists: open-routes.ts). */
+export function isReadingRequest(method: string, path: string, body?: unknown): boolean {
+  return readsOnly(method, path, body) || keptByLimitedAccount(method, path);
 }
-
-/** MCP tools a limited account keeps beside the read-only ones: its export, its own steps, an appeal. */
-export const STAYS_OPEN_TOOLS: ReadonlySet<string> = new Set(['aimeat_account_export', 'aimeat_usage_watch_mine', 'aimeat_flag_appeal', 'aimeat_datapackage_export']);
 
 /** The words a refused caller reads: what holds, until when, and what stays open. */
 export function holdMessage(s: WatchStep): string {

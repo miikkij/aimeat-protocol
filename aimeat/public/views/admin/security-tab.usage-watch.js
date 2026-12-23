@@ -11,6 +11,7 @@
  * @structure UsageWatchSection({ number, confirm, onOk, onError })
  * @usage html`<${UsageWatchSection} number="09" confirm=${confirm} onOk=${showOk} onError=${showErr} />`
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A finding stored without tags opens (security review portion 49, F-542494f5c9).
  *   v1.1.0 — 2026-12-17 — The steps (security-tab.usage-watch-steps.js): the list under the findings,
  *     and on one finding the steps its policy names and a step taken by hand.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -61,7 +62,7 @@ function FindingPanel({ f, busy, decide, openTimeline, run, confirm }) {
       f.known && { k: U('f.known'), v: f.known, mono: true, sub: U('f.knownWhy') },
       f.own_automation && { k: U('f.own'), v: U('f.ownWhy') },
       { k: U('f.related'), v: [...f.related.actors, ...f.related.sources].join(', ') || '·', sub: f.related.basis ? U('f.basis', { basis: f.related.basis }) : '' },
-      { k: U('f.tags'), v: [...(f.tags.attack ?? []), ...(f.tags.atlas ?? []), ...(f.tags.owasp_llm ?? []), ...(f.tags.appsensor ?? [])].join(' · ') || '·', mono: true },
+      { k: U('f.tags'), v: [...(f.tags?.attack ?? []), ...(f.tags?.atlas ?? []), ...(f.tags?.owasp_llm ?? []), ...(f.tags?.appsensor ?? [])].join(' · ') || '·', mono: true },
       f.incident && { k: U('f.incident'), v: f.incident, mono: true },
       f.corrected && { k: U('f.corrected'), v: U('class.' + f.corrected.class), sub: [f.corrected.by, f.corrected.note].filter(Boolean).join(' · ') },
       f.model && { k: U('f.model'), v: U('f.modelValue', { cls: U('class.' + f.model.class), pct: Math.round(f.model.confidence * 100) }), sub: f.model.why },

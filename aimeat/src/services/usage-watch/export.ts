@@ -16,6 +16,7 @@
  *   `watch_config` with the code `export_failed`, which the rule uw-export-broken turns into a finding.
  * @structure findingFields · exportFinding · watchExportFailures
  * @version-history
+ *   2026-12-23 — A finding stored without tags goes out without them (security review portion 49, F-542494f5c9).
  *   2026-12-23 — export_failed names the target with its scheme, host and port, and leaves out the path
  *     and query of its address (security review portion 45).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 4).
@@ -35,7 +36,8 @@ export function findingFields(f: WatchFinding, act: FindingAct): Record<string, 
     mode: f.mode, status: f.status, actor: f.actor, actor_kind: f.actor_kind, account: f.owner, source: f.source,
     reason: f.reason, count: f.count, window_s: f.params.window_s, threshold: f.params.threshold,
     first_at: f.first_at, last_at: f.last_at,
-    attack: join(f.tags.attack), atlas: join(f.tags.atlas), owasp_llm: join(f.tags.owasp_llm), appsensor: join(f.tags.appsensor),
+    // A finding stored before tags became optional can have none.
+    attack: join(f.tags?.attack), atlas: join(f.tags?.atlas), owasp_llm: join(f.tags?.owasp_llm), appsensor: join(f.tags?.appsensor),
     known: f.known, own_automation: f.own_automation, incident: f.incident,
     corrected_class: f.corrected?.class,
   };

@@ -12,14 +12,28 @@
  *   the signal carries the app's name and the words for the shapes found.
  * @structure appRiskShapes(html) · watchAppPublished(input)
  * @version-history
+ *   2026-12-23 — The scan takes time in proportion to the page, and runs only while the watch tracks
+ *     (security review portion 49, F-56c243d683).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
-import { watchSignal } from './watch.js';
+import { watchSignal, watchTracking } from './watch.js';
+
+/**
+ * Whether the page has a password field. One tag at a time: each match takes the whole tag, up to its
+ * `>` or the end of the page, and the next search starts after it, so the work grows with the page's
+ * size. The page is text a caller chose, and it is up to 5 MB.
+ */
+function hasPasswordField(html: string): boolean {
+  for (const tag of html.matchAll(/<input\b[^>]*/gi)) {
+    if (/\btype\s*=\s*["']?password\b/i.test(tag[0])) return true;
+  }
+  return false;
+}
 
 /** The page shapes worth a look: a password field, and code decoded and run at run time. */
 export function appRiskShapes(html: string): string[] {
   const shapes: string[] = [];
-  if (/<input\b[^>]*\btype\s*=\s*["']?password\b/i.test(html)) shapes.push('credential_form');
+  if (hasPasswordField(html)) shapes.push('credential_form');
   const hidden = /\beval\s*\(\s*(atob|unescape|decodeURIComponent|String\.fromCharCode)\s*\(/i.test(html)
     || /\bnew\s+Function\s*\(\s*(atob|unescape|decodeURIComponent)\s*\(/i.test(html)
     || /document\.write\s*\(\s*(unescape|atob)\s*\(/i.test(html)
@@ -28,8 +42,9 @@ export function appRiskShapes(html: string): string[] {
   return shapes;
 }
 
-/** Signal a published app with the shapes its page holds; nothing when it holds none. */
+/** Signal a published app with the shapes its page holds; nothing when it holds none, or while the watch does not track. */
 export function watchAppPublished(input: { ownerGhii: string; callerGaii: string; ownerName: string; filename: string; html: string }): void {
+  if (!watchTracking()) return;
   const shapes = appRiskShapes(input.html);
   if (!shapes.length) return;
   watchSignal({

@@ -8,12 +8,18 @@
  *
  *   SEVERAL PROCESSES. A process that writes a step holds the new list at once; every other process
  *   reads the record again within five seconds. A step that ended stays in the record thirty days, as
- *   the record of what was done (E7), then goes; at most 1000 steps are kept, the oldest ended first.
- * @structure STEPS_KEY · startStepsSync · stopStepsSync · readSteps · writeSteps · cachedSteps · holdingSteps
+ *   the record of what was done (E7), then goes. The record keeps at most MAX_STEPS steps: marks make
+ *   room first, then proposals, then steps that ended, and never a step that holds.
+ * @structure STEPS_KEY · MAX_STEPS · startStepsSync · stopStepsSync · readSteps · writeSteps · cachedSteps ·
+ *   holds · holdingSteps · noticeHeldBack · stopperOf · stopStepOn
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A full record drops no step that holds (F-b2fa4dd853); stopStepOn answers which stop
+ *     step holds an agent, for its start; noticeHeldBack answers whether a person's notice still waits
+ *     (F-b9b4088500; security review portion 49).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  */
 import type { Storage } from '../../storage/interface.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
@@ -23,7 +29,7 @@ import type { WatchStep } from './types.js';
 export const STEPS_KEY = 'security.watch.steps';
 const SYNC_MS = 5000;
 const KEEP_ENDED_DAYS = 30;
-const MAX_STEPS = 1000;
+export const MAX_STEPS = 1000;
 
 const parse = (v: unknown): WatchStep[] => {
   const steps = (v as { steps?: unknown } | null)?.steps;
@@ -66,14 +72,30 @@ export function stopStepsSync(): void {
   onRefresh.clear();
 }
 
-/** Keep the record from growing: ended steps go after thirty days, and the list holds 1000. */
+/** Whether a step holds someone now. A mark holds nobody. */
+export const holds = (s: WatchStep, now = Date.now()): boolean => s.status === 'active' && s.kind !== 'mark' && (!s.until || Date.parse(s.until) > now);
+
+/** What goes first when the list is full: a mark, then a step that never held, then one that ended. Null: never. */
+function dropOrder(s: WatchStep): number | null {
+  if (s.kind === 'mark') return 0;
+  if (!s.activated_at || s.status === 'proposed') return 1;
+  return s.status === 'active' ? null : 2;
+}
+
+/**
+ * Keep the record from growing: ended steps go after thirty days, and the list holds 1000. A visitor's
+ * requests decide how many findings there are, so what a finding adds by itself makes room first, the
+ * oldest first, and a step that is active never goes (F-b2fa4dd853). When nothing else can go, the step
+ * written last goes; its writer reads that from the answer and says it.
+ */
 function pruned(steps: WatchStep[], now: number): WatchStep[] {
   const cutoff = now - KEEP_ENDED_DAYS * 86_400_000;
   const kept = steps.filter(s => !(s.ended_at && Date.parse(s.ended_at) < cutoff));
   if (kept.length <= MAX_STEPS) return kept;
-  const ended = kept.filter(s => s.ended_at).sort((a, b) => (a.ended_at ?? '').localeCompare(b.ended_at ?? ''));
-  const drop = new Set(ended.slice(0, kept.length - MAX_STEPS).map(s => s.id));
-  return kept.filter(s => !drop.has(s.id)).slice(-MAX_STEPS);
+  const free = kept.map(s => ({ s, order: dropOrder(s) })).filter((x): x is { s: WatchStep; order: number } => x.order !== null)
+    .sort((a, b) => a.order - b.order || (a.s.ended_at ?? a.s.created_at).localeCompare(b.s.ended_at ?? b.s.created_at));
+  const drop = new Set(free.slice(0, kept.length - MAX_STEPS).map(x => x.s.id));
+  return kept.filter(s => !drop.has(s.id));
 }
 
 /** The steps from the record (not the cache), for a reader that must see the latest. */
@@ -91,14 +113,18 @@ export async function writeSteps(
   mutate: (cur: WatchStep[]) => WatchStep[] | typeof UNCHANGED,
 ): Promise<WatchStep[]> {
   let changed = false;
+  let removed = 0;
   const out = await updateRecord(storage, securityOwner(nodeId), STEPS_KEY, v => ({ steps: parse(v) }), cur => {
     const next = mutate(cur.steps);
     if (next === UNCHANGED) return UNCHANGED;
     changed = true;
-    return { steps: pruned(next, Date.now()) };
+    const kept = pruned(next, Date.now());
+    removed = next.length - kept.length;
+    return { steps: kept };
   }, { tag: 'usage-watch' });
   const steps = out.steps;
   cache = steps;
+  if (changed && removed) logger.info('usage-watch: old steps left the record', { removed, kept: steps.length });
   if (changed) emitChange('usage-watch');
   return steps;
 }
@@ -111,6 +137,22 @@ export function cachedSteps(): readonly WatchStep[] {
 /** The steps that hold now: active, and not past their end. */
 export function holdingSteps(now = Date.now()): WatchStep[] {
   return cache.filter(s => s.status === 'active' && (!s.until || Date.parse(s.until) > now));
+}
+
+/** Whether an operator holds a notice back from this person now, about their account or an agent of theirs. */
+export function noticeHeldBack(principal: string, now = Date.now()): boolean {
+  const person = ownerGhiiOf(principal);
+  return cache.some(s => !s.notified_at && !!s.notify_after && Date.parse(s.notify_after) > now
+    && (s.target.account === person || (!!s.target.actor && ownerGhiiOf(s.target.actor) === person)));
+}
+
+/** Whom an agent's record names as the one who stopped it for a step: the operator, or the watch itself. */
+export const stopperOf = (nodeId: string, by: string): string => (by === 'watch' ? `usage-watch@${nodeId}` : by);
+
+/** The step that holds this agent stopped now, read from the record, or null. */
+export async function stopStepOn(storage: Storage, nodeId: string, gaii: string): Promise<WatchStep | null> {
+  const now = Date.now();
+  return (await readSteps(storage, nodeId)).find(s => s.kind === 'stop_agent' && s.target.actor === gaii && holds(s, now)) ?? null;
 }
 
 /** Test seam: forget the cached list. */
