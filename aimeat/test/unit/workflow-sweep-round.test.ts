@@ -22,6 +22,11 @@ vi.mock('../../src/services/ai/completion.js', async importOriginal => ({
     if (account !== model.slow) answer(true);
   }),
 }));
+const away = vi.hoisted(() => ({ on: false }));
+vi.mock('../../src/services/account/deactivated.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/services/account/deactivated.js')>(),
+  deactivatedAccountSkip: async () => (away.on ? 'the account is deactivated' : null),
+}));
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { notify } from '../../src/services/notify.js';
 import { workflowUnit, agentStep, aiStep, has, llm, until, pause, NODE } from '../helpers/workflow-engine-unit.js';
@@ -30,7 +35,7 @@ import { saveRun } from '../../src/services/workflow/run-store.js';
 import { workflowEvent } from '../../src/services/workflow/workflow-event.js';
 import { holdEvent, readWaitingEvents } from '../../src/services/workflow/engine-coalesce.js';
 
-beforeEach(() => { model.calls.length = 0; model.slow = ''; vi.mocked(notify).mockClear(); });
+beforeEach(() => { away.on = false; model.calls.length = 0; model.slow = ''; vi.mocked(notify).mockClear(); });
 afterEach(() => { vi.useRealTimers(); });
 
 const BOB = `bob@${NODE}`;
@@ -168,6 +173,38 @@ describe('an entry of workflows.active whose run is over or gone', () => {
     w.storage.getWorkflowRun = async () => { throw new Error('unreadable'); };
     await w.engine.sweep();
     expect(await listed(w)).toEqual(['r1']);
+  });
+});
+
+describe('an event that waits for a run', () => {
+  const waiting = async (w: ReturnType<typeof workflowUnit>) => (await readWaitingEvents(w.storage, NODE)).length;
+  const event = () => workflowEvent('memory.write', { key: 'in.x' });
+
+  it('DENIAL: is started when the run it waited for was a trial run', async () => {
+    const w = workflowUnit();
+    await w.save('wf', [aiStep('a')], { trigger: { kind: 'event', on: 'memory.write', match: { key: 'in.x' }, coalesce: true } });
+    await w.put('done.out', 'text');
+    await w.seed({ runId: 'trial', steps: [agentStep('s', { success_signal: has('done.out') })], states: { s: sent() }, run: { mode: 'sandbox' } });
+    await holdEvent(w.storage, NODE, w.owner, 'wf', event());
+    await w.engine.sweep();
+    expect((await w.read('trial')).status).toBe('done');
+    expect(await until(() => model.calls.length === 1)).toBe(true);
+    expect(await waiting(w)).toBe(0);
+  });
+
+  it('DENIAL: stays while the account is deactivated, and is started after that', async () => {
+    const w = workflowUnit();
+    await w.save('wf', [aiStep('a')], { trigger: { kind: 'event', on: 'memory.write', match: { key: 'in.x' }, coalesce: true } });
+    await holdEvent(w.storage, NODE, w.owner, 'wf', event());
+    away.on = true;
+    await w.engine.start();
+    await pause(100);
+    expect(await waiting(w)).toBe(1);
+    away.on = false;
+    await w.engine.start();
+    expect(await until(() => model.calls.length === 1)).toBe(true);
+    expect(await waiting(w)).toBe(0);
+    w.engine.stop();
   });
 });
 

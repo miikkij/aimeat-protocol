@@ -14,6 +14,7 @@
  * @structure PersistDeps · persistRun(deps, ownerGhii, run)
  * @usage await persistRun({ storage, config, stepDeps, triggerDeps, childHooks }, ownerGhii, run);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The end of a run in any mode starts the event that waited for it (change prover of portion 42).
  *   v1.1.0 — 2026-12-23 — persistRun answers whether the run was saved: the pass starts its steps' work on this node only
  *     then (engine-pass.ts; security review portion 39, F-8c13c8c0ef).
  *   v1.0.0 — 2026-12-21 — Moved from engine.ts persist unchanged (max-file-lines), and a run that was read
@@ -69,8 +70,8 @@ export async function persistRun(deps: PersistDeps, ownerGhii: string, run: Work
     void foldRuns(storage, ownerGhii, run.workflowId, { auto: true })
       .catch((e: unknown) => logger.warn(`workflow ${run.workflowId}: folding old runs failed: ${e instanceof Error ? e.message : String(e)}`));
   }
-  // A live run that just ended: what waited for it (`coalesce`) starts one more run.
-  if (run.mode === 'full-live' && run.status !== 'running' && run.status !== 'waiting-step') startWaiting(deps.triggerDeps(), ownerGhii, run.workflowId);
+  // A run that just ended, a trial run too, since an event waits for that as well: what waited (`coalesce`) starts one more run.
+  if (run.status !== 'running' && run.status !== 'waiting-step') startWaiting(deps.triggerDeps(), ownerGhii, run.workflowId);
   afterPersist(deps.childHooks, run, orphans); // an ended child tells its parent; the orphans are cancelled (engine-child.ts)
   return true;
 }
