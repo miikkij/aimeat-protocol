@@ -69,14 +69,16 @@ export function isRouteWord(path: string, index: number, method?: string): boole
 /**
  * The same for the act of a block, which is the start of a path (`DELETE /v1/memory/files` holds every
  * `DELETE /v1/memory/files/{key}`): a word of any route it can hold stays, so the block holds what it held.
- * The start can end within its last word.
+ * The whole start fits such a route, and it can end within its last word, with a slash after it or not, as
+ * the block compares it (steps-enforce.ts).
  */
 export function isPrefixWord(prefix: string, index: number, method = ''): boolean {
   const segments = splitPath(prefix);
   const last = segments.length - 1;
-  const isWord = (p: Pattern): boolean => (index === last ? !!p.segments[last]?.startsWith(segments[last]) : p.segments[index] === segments[index]);
+  const holds = (p: Pattern): boolean => startsAs(p, segments.slice(0, last))
+    && (p.segments[last].includes('{') || p.segments[last].startsWith(segments[last]));
   return [...loaded()].some(([length, list]) => length > last
-    && list.some(p => isWord(p) && (!method || declares(p, method)) && startsAs(p, segments.slice(0, last))));
+    && list.some(p => !p.segments[index].includes('{') && (!method || declares(p, method)) && holds(p)));
 }
 
 /** The route pattern of a path, or its first segment when no route of the contract matches it. */

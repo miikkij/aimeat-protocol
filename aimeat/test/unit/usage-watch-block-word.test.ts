@@ -56,6 +56,18 @@ describe('the act of a block that names the erased account', () => {
     expect(watchRenamer({ name: 'files', ghii: `files@${NODE}` }, 'erased:x').step(step).target.act).toBe(after);
   });
 
+  it.each([
+    ['alice', 'GET /v1/ghii/alice/credential', 'GET /v1/ghii/erased:x/credential'],
+    ['verify', 'GET /v1/ghii/verify/credential', 'GET /v1/ghii/erased:x/credential'],
+    ['magic-link', 'GET /v1/ghii/magic-link/credential', 'GET /v1/ghii/erased:x/credential'],
+    ['streams', 'GET /v1/signals/streams/s1/px.svg', 'GET /v1/signals/erased:x/s1/px.svg'],
+    ['fil', 'DELETE /v1/memory/fil/', 'DELETE /v1/memory/fil/'],
+    ['files', 'DELETE /v1/memory/files/', 'DELETE /v1/memory/files/'],
+  ])('%s, also a word of a longer route the block cannot hold: %s', (name, act, after) => {
+    const step = { id: 'uws-1', kind: 'block_action', target: { account: `bob@${NODE}`, act } } as unknown as WatchStep;
+    expect(watchRenamer({ name, ghii: `${name}@${NODE}` }, 'erased:x').step(step).target.act).toBe(after);
+  });
+
   it('stays when it ends within a word of the route', () => {
     const step = { id: 'uws-1', kind: 'block_action', target: { account: `bob@${NODE}`, act: 'DELETE /v1/memory/fil' } } as unknown as WatchStep;
     expect(watchRenamer({ name: 'fil', ghii: `fil@${NODE}` }, 'erased:x').step(step).target.act).toBe('DELETE /v1/memory/fil');
@@ -69,6 +81,7 @@ describe('a block on bob whose path prefix has the word of an erased account', (
     ['control', 'DELETE /v1/memory/files', 'DELETE /v1/memory/files/report.pdf'],
     ['files', 'DELETE /v1/memory/files', 'DELETE /v1/memory/files/report.pdf'],
     ['clients', 'DELETE /v1/connections/clients', 'DELETE /v1/connections/clients/x'],
+    ['fil', 'DELETE /v1/memory/fil/', 'DELETE /v1/memory/files/report.pdf'],
   ])('still holds bob after %s is erased (%s)', async (name, act, request) => {
     expect(validateOwnerName(name)).toBeNull();
     const bob = `bob-${name}`;
