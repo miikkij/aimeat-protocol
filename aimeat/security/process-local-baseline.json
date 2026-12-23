@@ -2254,6 +2254,7 @@
       "reason": "The picture fetch running now per address, so misses at the same moment in this process wait for one fetch (security review portion 29, F-3dd10b9487). A second process runs its own fetch of the same picture."
     },
     "src/services/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
+    "src/services/auth-audit.ts :: let :: faultWarned": { "count": 1, "reason": "The path and fault this process warned of, so a wrong refusal log path is one line in its log; a second process says it once in its own (2026-12-23)." },
     "src/services/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
     "src/services/usage-watch/act-shape.ts :: let :: patterns": { "count": 1, "reason": "The path patterns of the API contract, read once from the file in the package; every process reads the same file (2026-12-23)." },
     "src/services/usage-watch/model-assist.ts :: let :: saidUntil": { "count": 1, "reason": "The hour this process has logged as full, so its log says it once; a second process logs its own (2026-12-23)." },

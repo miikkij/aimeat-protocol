@@ -17,7 +17,7 @@ A node is its data, its secrets and its identity key. Back up all three at the s
 | Node identity key | `AIMEAT_NODE_KEY_PATH`, default `~/.aimeat/nodes/<node id>/node-key.json` | The node's identity. A node whose sealed copy does not open and that finds no key file refuses to start rather than make a new identity, which would break every issued token and every federation peer. The node's post-quantum ML-DSA-65 key is derived from this key and stored nowhere else, so this one file restores both | [Backup and restore](../operations/backup-and-restore.md) |
 | The rest of `.env` | The working directory or the process manager | Every other setting: base URL, sign-in providers, SMTP, file store credentials | [Backup and restore](../operations/backup-and-restore.md) |
 | Refusal log | `AIMEAT_AUTH_LOG_PATH` | Refusal history (optional; it is a log, not state) | `aimeat/src/config/security.ts` |
-| Data exports waiting for their download | `AIMEAT_EXPORT_DIR`, default data/exports under the working directory | Nothing to restore: a person's ZIP export is a copy of what the database holds, removed after `AIMEAT_EXPORT_KEEP_DAYS`. Leave it out of backups; size the disk for `AIMEAT_EXPORT_MAX_DISK_GB` | `aimeat/src/config/node-limits.ts` |
+| Data exports waiting for their download | `AIMEAT_EXPORT_DIR`, default data/exports under the working directory, in its subfolder aimeat-data-exports | Nothing to restore: a person's ZIP export is a copy of what the database holds, removed after `AIMEAT_EXPORT_KEEP_DAYS`. Leave it out of backups; size the disk for `AIMEAT_EXPORT_MAX_DISK_GB` | `aimeat/src/config/node-limits.ts` |
 
 Rules that follow from this:
 

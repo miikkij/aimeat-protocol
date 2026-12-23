@@ -506,7 +506,9 @@ individually overridable so unusual use cases stay possible.
 **Derivation:** `AIMEAT_SECURITY_PROFILE = local | public`, resolved in `src/config.ts`. When it is
 unset, the profile is `local` when the host of `AIMEAT_BASE_URL` is private (`localhost`, `127.0.0.1`, an
 RFC1918 address; `isPrivateHost` in `src/config/private-host.ts`) **or** `AIMEAT_NODE_TYPE=personal`, and
-`public` otherwise. The profile sets the default of two knobs: `AIMEAT_ALLOW_PRIVATE_EGRESS` (`true` on
+`public` otherwise. Whether a host is this machine, private or public is one question, `hostScope` in
+`src/utils/blocked-ip.ts`: a name is never read as an address, and only `localhost` and names under it are
+this machine. The profile sets the default of two knobs: `AIMEAT_ALLOW_PRIVATE_EGRESS` (`true` on
 `local`, `false` on `public`) and `AIMEAT_APP_ORIGIN_ENABLED` (`true` on `public`). On a `public` node it
 also refuses `AIMEAT_AI_LABEL_PUBLIC=off` and arms the startup self-check below. An explicit `AIMEAT_*`
 var always wins. Every other knob in the table has one code default whatever the profile; for those, the
@@ -535,7 +537,8 @@ third-party apps benefits; the denylist is a code invariant.
 no `AIMEAT_ENCRYPTION_KEY`, `*` in `AIMEAT_CORS_ALLOWED_ORIGINS`, `AIMEAT_STATS_ACCESS=public`,
 `AIMEAT_METRICS_ACCESS=public`, `AIMEAT_EXT_INSTALL_ROLE` other than `operator`,
 `AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR=true`, an empty `AIMEAT_AI_PROVIDER_ALLOWLIST`, a powerful
-scope (invariant 8) in `AIMEAT_DEFAULT_AGENT_SCOPES`, and two values the node refused
+scope (invariant 8) in `AIMEAT_DEFAULT_AGENT_SCOPES`, `AIMEAT_MCP_ENFORCE_SCOPES=false`, an
+`AIMEAT_BASE_URL` without its scheme, and two values the node refused
 (`AIMEAT_AI_LABEL_PUBLIC=off`, reset to `strict`, and `AIMEAT_AI_FIXED_BASEURL_OVERRIDES`). Three test
 switches are reported on any node whose public URL is not a loopback address, whatever the profile:
 `AIMEAT_TEST_MONEY_HANDLER`, `AIMEAT_TEST_MODE` and `AIMEAT_DEV_MODE`. It only warns: the node still

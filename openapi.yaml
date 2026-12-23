@@ -1765,7 +1765,7 @@ components:
         name: { type: string }
         source: { type: string, enum: [settings, list] }
         type: { type: string, enum: [syslog, otlp, webhook] }
-        address: { type: string }
+        address: { type: string, description: 'A listed target''s whole address. A target of the settings by scheme, host and port, with `/…` when a path or a query follows, which can hold a credential.' }
         format: { type: string, enum: [aimeat, ocsf, ecs, cef] }
         kinds: { type: array, items: { type: string }, description: 'The kinds the target names; empty is the default kinds.' }
         takes: { type: array, items: { type: string }, description: 'The kinds it takes now.' }
@@ -47485,7 +47485,8 @@ paths:
         across changes: a change that passes is applied even when another one in the same request is
         refused. The answer includes `applied` (path, old_value, new_value; a secret as
         `{ configured }`) and `errors` (path and reason) for the refused ones. When nothing passed
-        the answer is 400 `INVALID_INPUT` with the same `errors` in `details`.
+        the answer is 400 `INVALID_INPUT` with the same `errors` in `details`. One request changes at
+        most 2000 settings; a larger one is refused whole with 400 `INVALID_INPUT`.
 
         A setting whose value is a list of strings (for example `cors.allowed_origins`,
         `scopes.max_agent_scopes`) takes a JSON array, or the same list as one comma-separated text.
@@ -99960,6 +99961,16 @@ paths:
                                   network: { type: string, nullable: true }
                                   zone: { type: string, enum: [healthy, watch] }
                                   message: { type: string, nullable: true }
+                              tool_permissions:
+                                type: object
+                                description: >-
+                                  Whether the node enforces agents' permissions on its MCP tools
+                                  (AIMEAT_MCP_ENFORCE_SCOPES). On a public node with the check off, zone watch and a
+                                  message: an agent also gets tools its owner did not allow. Healthy otherwise.
+                                properties:
+                                  enforced: { type: boolean }
+                                  zone: { type: string, enum: [healthy, watch] }
+                                  message: { type: string, nullable: true }
                           refusals:
                             type: object
                             description: Bounded sample filtered to the last 24 hours, grouped by endpoint, source, credential kind and fingerprint; count_kind=sample, sample_limit=1000, window_total=null; the readable span and its mean per day; the newest 200 lines
@@ -100084,6 +100095,10 @@ paths:
         `SETTING_NOT_ACCEPTED`, with `setting: { variable, value }`: the node runs that setting's
         default, and the incident closes by itself at the first start with a value the node accepts.
         One open incident per setting; a start with the same value adds none.
+
+        A config file that the node could not read at start (named with `--config`, or an `aimeat.ini` or
+        `aimeat.json` in the working folder) is one incident of type `config_file`, code `CONFIG_FILE_NOT_READ`, with `params: { file, reason }`.
+        The node runs without its settings, and the incident closes by itself at the first start without the fault.
 
         A node that ran before its classifications could limit who sees their content has one
         incident of type `classification_default_caps`, code `DEFAULT_CAPS_OFFERED`, with `caps`:

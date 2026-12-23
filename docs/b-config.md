@@ -20,7 +20,7 @@ Lowest priority first. A later source overwrites an earlier one.
 | # | Source | How it gets in |
 |---|--------|----------------|
 | 1 | Built-in default | Hard-coded in `src/config.ts`. A node with no configuration at all still boots. |
-| 2 | Config file | `--config <path>`, otherwise `aimeat.ini`, `aimeat.json` or a `.env` in the working directory. Parsed into dot paths, then written into the process environment for any key the environment has not already set. |
+| 2 | Config file | `--config <path>`, otherwise `aimeat.ini`, `aimeat.json` or a `.env` in the working directory. Parsed into dot paths, then written into the process environment for any key the environment has not already set. A file that cannot be read, or a `--config` path with no file, does not stop the start: the log and the Security page name it, and the node runs without its settings. |
 | 3 | Environment variable | `AIMEAT_*`, plus `DATABASE_URL`. This is the normal way to configure a node. |
 | 4 | CLI flag | `aimeat start --db sqlite --db-path ./data/aimeat.db` and friends, mapped onto the same dot paths. |
 | 5 | Consul KV | Only when `consul.enabled`. Watched live, so a change lands without a restart. |
@@ -43,7 +43,8 @@ Two kinds of setting stand outside that order:
   `AIMEAT_SEALED_CONFIG_KEYS` (for example `quota.memory_mb,quota.storage_mb,rate_limits.global`).
   This is for a node one party operates on behalf of another: the operator still sees the value and
   its source is reported as `sealed`, but the admin dashboard refuses to move it and a database
-  override on that path is ignored with a line in the boot log. Empty on a self-hosted node, where
+  override on that path is ignored with a line in the boot log. A sealed secret also seals the
+  settings `SECRET_DESTINATIONS` names for it (`services/config/sealing.ts`), such as the server it is sent to. Empty on a self-hosted node, where
   nothing changes. → [the design, in the AIMEAT development organism](https://aimeat-pages.apps.aimeat.io/#org=fbb51de5-56d5-4143-9871-b998a1187655&ws=ws-mq664uyfz21&doc=doc-mv44mc35csxm)
 
 ### How an on/off setting is written
@@ -84,6 +85,7 @@ aimeat config                      # every setting, as the running process resol
 aimeat config export --format env  # the same thing as a .env you can keep
 aimeat config export --format ini  # or as aimeat.ini
 aimeat config export --format json # or as JSON
+                                   # each of the three starts a node with the same settings
 aimeat config export --format consul                    # the mutable settings to Consul KV
 aimeat config export --format consul --include-secrets  # ...and the secret ones too
 aimeat validate                    # what is missing, wrong, or unsafe for a public node
@@ -219,11 +221,13 @@ Defaults as shipped in `.env.example`.
 When unset, `config.ts` selects `local` for a private base URL or a personal node, and `public`
 otherwise. A node whose `AIMEAT_BIND_HOST` is beyond this computer (not `localhost`, `127.x` or
 `::1`) always gets `public` when the profile is unset, whatever its base URL says
-(`config/private-host.ts`). Its schema row (`security.profile`) is immutable, so the dashboard shows it and cannot
+(`config/private-host.ts`). Private means `localhost`, a name under it, or a literal loopback or
+private address; every other name counts as public, and so does a base URL that names no host. Its schema row (`security.profile`) is immutable, so the dashboard shows it and cannot
 change it. It decides the settings whose safe value differs between localhost and the open internet:
 private-network egress and whether app origin isolation is on when nothing has said. On a public node
 it also makes the start log warn about an empty AI provider allowlist; the allowlist itself is empty
-by default under both profiles. `aimeat validate` reports
+by default under both profiles. The same log names a base URL without `http://` or `https://`, and
+`AIMEAT_MCP_ENFORCE_SCOPES=false`. `aimeat validate` reports
 what the current posture leaves open. → `docs/coding-guidelines/security-development-dna.md`
 
 Operator identity (`operator.*`) has no default on purpose. A node that has not said who runs it

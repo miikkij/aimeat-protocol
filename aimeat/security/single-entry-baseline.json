@@ -656,8 +656,12 @@
         "why": "The start-up pass that encrypts a secret row stored in plain text: it rewrites the same value sealed, so no setting changes and there is no caller."
       },
       "src/services/hooks-overview.ts": {
-        "count": 5,
-        "why": "The hooks.<name> rows hold the operator's hook lists, which are not Config rows (no row in config-schema.ts), so no setting rule applies. setHookActions is reached from PUT and DELETE /v1/admin/hooks/:hookName (requireOperator) and the MCP admin hooks tool (operator test); the other writes are start-up migrations."
+        "count": 3,
+        "why": "The hooks.<name> rows hold the operator's hook lists, which are not Config rows (no row in config-schema.ts), so no setting rule applies. These writes are the start-up migrations; an operator's own change goes through services/hooks/stored-row.ts."
+      },
+      "src/services/hooks/stored-row.ts": {
+        "count": 1,
+        "why": "storeHookRow removes the hooks.<name> row of a cleared hook, which is not a Config row, so no setting rule applies. Moved from hooks-overview.ts setHookActions, reached from PUT and DELETE /v1/admin/hooks/:hookName (requireOperator) and the MCP admin hooks tool (operator test)."
       },
       "src/services/owner/session.ts": {
         "count": 1,
