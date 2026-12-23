@@ -7,6 +7,7 @@
  *   refused with the reason (F-19cbc959ce), and one account's slow check holds no other account (F-f9eb198438).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-sweep-round.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- An entry of the active-run index whose run is over or gone is removed.
  *   v1.0.0 -- 2026-12-23 -- Initial.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -25,6 +26,7 @@ vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undef
 import { notify } from '../../src/services/notify.js';
 import { workflowUnit, agentStep, aiStep, has, llm, until, pause, NODE } from '../helpers/workflow-engine-unit.js';
 import { preflightWorkflow } from '../../src/services/workflow/preflight.js';
+import { saveRun } from '../../src/services/workflow/run-store.js';
 
 beforeEach(() => { model.calls.length = 0; model.slow = ''; vi.mocked(notify).mockClear(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -107,6 +109,52 @@ describe('F-19cbc959ce: a check whose key cannot be built', () => {
     const id = (r as { runId: string }).runId;
     expect(await until(async () => (await w.read(id)).status === 'done')).toBe(true);
     expect((await w.storage.getMemory(w.owner, 'out.ref:7'))?.value).toContain('ok');
+  });
+});
+
+describe('an entry of workflows.active whose run is over or gone', () => {
+  const SYSTEM = `system@${NODE}`;
+  const listed = async (w: ReturnType<typeof workflowUnit>) => ((await w.storage.getMemory(SYSTEM, 'workflows.active'))!.value as Array<{ runId: string }>).map(e => e.runId).sort();
+
+  it('DENIAL: the watchdog removes both, and only those: a run in flight keeps its entry and is swept as before', async () => {
+    const w = workflowUnit();
+    await w.seed({ runId: 'over', steps: [agentStep('s')], states: { s: { state: 'done' } }, run: { status: 'done' } });
+    await w.seed({ runId: 'waits', steps: [agentStep('s', { success_signal: has('not.there') })], states: { s: sent() } });
+    await w.seed({ owner: BOB, runId: 'bobs', steps: [agentStep('s', { success_signal: has('not.there') })], states: { s: sent() } });
+    await w.put('workflows.active', [
+      { ownerGhii: w.owner, workflowId: 'wf', runId: 'over' }, { ownerGhii: w.owner, workflowId: 'wf', runId: 'gone' },
+      { ownerGhii: w.owner, workflowId: 'wf', runId: 'waits' }, { ownerGhii: BOB, workflowId: 'wf', runId: 'bobs' },
+    ], SYSTEM);
+    await w.engine.sweep();
+    expect(await listed(w)).toEqual(['bobs', 'waits']);
+    expect((await w.read('waits')).status).toBe('waiting-step');
+    expect((await w.read('over')).status).toBe('done');
+  });
+
+  it('DENIAL: a run that goes on between the read and the removal is listed again', async () => {
+    const w = workflowUnit();
+    await w.seed({ runId: 'back', steps: [agentStep('s', { success_signal: has('not.there') })], states: { s: sent() }, run: { status: 'partial' } });
+    await w.put('workflows.active', [{ ownerGhii: w.owner, workflowId: 'wf', runId: 'back' }], SYSTEM);
+    const real = w.storage.setMemoryIfVersion.bind(w.storage);
+    w.storage.setMemoryIfVersion = async (...a: Parameters<typeof real>) => {
+      if (a[0].key === 'workflows.active' && !(a[0].value as unknown[]).length) {
+        // Another process takes the run up again: it finds the entry in place, so it adds none.
+        const run = await w.read('back');
+        run.status = 'waiting-step';
+        await saveRun(w.storage, w.owner, run);
+      }
+      return real(...a);
+    };
+    await w.engine.sweep();
+    expect(await listed(w)).toEqual(['back']);
+  });
+
+  it('usage: a run that cannot be read keeps its entry', async () => {
+    const w = workflowUnit();
+    await w.seed({ runId: 'r1', steps: [agentStep('s', { success_signal: has('not.there') })], states: { s: sent() } });
+    w.storage.getWorkflowRun = async () => { throw new Error('unreadable'); };
+    await w.engine.sweep();
+    expect(await listed(w)).toEqual(['r1']);
   });
 });
 

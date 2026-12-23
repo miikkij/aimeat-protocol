@@ -215,7 +215,7 @@ import { readRun } from './run-store.js';
 import { persistRun } from './engine-persist.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
-import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, dropEndedRun, type ActiveRun } from './lifecycle.js';
+import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, dropEndedRun, isInFlight } from './lifecycle.js';
 import {
   fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaiting, type TriggerDeps,
 } from './engine-triggers.js';
@@ -608,7 +608,8 @@ export class WorkflowEngine {
 
   private async sweepOne(e: { ownerGhii: string; workflowId: string; runId: string }): Promise<void> {
     const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
-    if (run) await this.sweepRun(e.ownerGhii, run);
+    if (run && isInFlight(run)) await this.sweepRun(e.ownerGhii, run);
+    else await this.withLock(e.runId, () => dropEndedRun(this.storage, this.config.nodeId, e)); // over or deleted: its entry goes
   }
 
   private async sweepRun(ownerGhii: string, run: WorkflowRun): Promise<void> {

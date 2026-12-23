@@ -12,10 +12,12 @@
  *   - syncWorkflowTriggers(deps, scheduler, def, ownerGhii, createdBy) → warnings; called by after-save.ts
  *   - removeWorkflowTriggers(storage, scheduler, nodeId, workflowId, ownerGhii)
  *   - readEventTriggers(storage, nodeId) — the engine's roster of event-triggered workflows
+ *   - isInFlight(run) · dropEndedRun(storage, nodeId, entry) — the entry of a run that is over or gone, out of the active-run index
  *   - forgetHolderInIndexes(storage, nodeId, ownerGhii) — an erased account's entries, out of every index
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.9.0 -- 2026-12-23 -- dropEndedRun: the watchdog removes the active-run entry of a run that is over or gone.
  *   v1.8.0 -- 2026-12-23 -- syncWorkflowTriggers keeps a paused timer paused while its time is the same, counts a new timer
  *     among the owner's schedules, and answers both as warnings (security review portion 40, C2). A timer
  *     found under the id used before 2026-10-13 is not a new one (change prover). The changes of one index
@@ -51,6 +53,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Scheduler } from '../scheduler.js';
 import type { WorkflowDef, WorkflowRun } from '../../models/workflow-schemas.js';
 import { getRun } from './store.js';
+import { readRun } from './run-store.js';
 import { dropWaitingEvents } from './engine-coalesce.js';
 import { memberReadsWorkspace } from './team-groups.js';
 import { inScheduleCountOrder, scheduleCountRefusal } from '../schedule/load-limits.js';
@@ -123,7 +126,7 @@ const indexTurn = <T>(nodeId: string, key: string, work: () => Promise<T>): Prom
  * the index's version, so two runs saved at once (in one process or two) keep each other's entries.
  */
 export async function reconcileActiveRun(storage: Storage, nodeId: string, ownerGhii: string, run: WorkflowRun): Promise<void> {
-  const inFlight = run.status === 'running' || run.status === 'waiting-step';
+  const inFlight = isInFlight(run);
   await indexTurn(nodeId, ACTIVE_KEY, () => updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
     const cur = entries.find(e => e.runId === run.runId);
     const asks = asksOf(run);
@@ -135,20 +138,26 @@ export async function reconcileActiveRun(storage: Storage, nodeId: string, owner
   }, { tag: 'workflow-index' }));
 }
 
+/** A run the watchdog has work on: the runs the active-run index holds. */
+export const isInFlight = (run: Pick<WorkflowRun, 'status'>): boolean => run.status === 'running' || run.status === 'waiting-step';
+
 /**
- * Remove an active-run entry whose run has ended or no longer exists. Every save of a run keeps its
- * entry in step (reconcileActiveRun), and a run that has ended is not saved again, so an entry left
- * behind once stays, and it refuses every later start of its workflow. The caller passes the run as
- * read under its lock. Answers whether the entry was removed; a live run's entry is kept.
+ * Remove the index entry of a run that is over or no longer there. A stop between the save of a run and the
+ * change of the index leaves such an entry, and the watchdog read it in every round. The run is read again
+ * before the removal and after it: one another process took up meanwhile is listed again.
  */
-export async function dropEndedRun(storage: Storage, nodeId: string, runId: string, run: WorkflowRun | undefined): Promise<boolean> {
-  if (run && (run.status === 'running' || run.status === 'waiting-step')) return false;
-  let dropped = false;
-  await updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_KEY, v => (Array.isArray(v) ? v as ActiveRun[] : []), entries => {
-    dropped = entries.some(e => e.runId === runId);
-    return dropped ? entries.filter(e => e.runId !== runId) : UNCHANGED;
-  }, { tag: 'workflow-index' });
-  return dropped;
+export async function dropEndedRun(storage: Storage, nodeId: string, e: Pick<ActiveRun, 'ownerGhii' | 'workflowId' | 'runId'>): Promise<void> {
+  const inFlight = async (): Promise<WorkflowRun | null> => {
+    const run = await readRun(storage, e.ownerGhii, e.workflowId, e.runId);
+    return run && isInFlight(run) ? run : null;
+  };
+  if (await inFlight()) return;
+  await editList<ActiveRun>(storage, nodeId, ACTIVE_KEY, entries => {
+    const rest = entries.filter(x => !(x.runId === e.runId && x.workflowId === e.workflowId && x.ownerGhii === e.ownerGhii));
+    return rest.length === entries.length ? UNCHANGED : rest;
+  });
+  const again = await inFlight();
+  if (again) await reconcileActiveRun(storage, nodeId, e.ownerGhii, again);
 }
 
 // ── event-trigger index (system namespace; the engine's roster) ──────────────────
