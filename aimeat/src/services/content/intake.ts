@@ -31,6 +31,8 @@
  *   installContentIntake · flushContentIntake · pendingContentIntake · holdContentIntakeForErasure
  * @usage contentAfterStore({ storage, config }, file.ownerGaii, file.key);
  * @version-history
+ *   2026-12-23 — A record restored while its removal is worked through keeps its facts and its hold
+ *     (facts-store.ts whereSourceIs; security review portion 41).
  *   2026-12-23 — What was decided on a deleted memory record's risk marks stays with it in the bin and
  *     counts again after a restore (risk-bin.ts; security review portion 41).
  *   v1.5.0 — 2026-12-23 — The queue is one list per account, served in turn by two workers (F-5569fb8acc);
@@ -63,10 +65,9 @@ import { callerFromAuth } from '../caller-context.js';
 import { setStorageFileHooks } from '../stored-files/write.js';
 import { inspectSource, isTextValue, memoryValueText } from './pipeline.js';
 import { readSettings } from './settings.js';
-import { removeFactsOf, sourceIdOf, sourceStored } from './facts-store.js';
+import { removeFactsOf, sourceIdOf, whereSourceIs } from './facts-store.js';
 import { NOT_READ_PREFIXES, OWN_FILE_PREFIX } from './own-files.js';
 import { riskBackFromBin, settleRiskOf } from './risk-bin.js';
-import { isInMemoryBin } from './risk-keys.js';
 import { getRiskMarks, homeOf } from './risk-store.js';
 import { makeSharedProfile } from './shared-profile.js';
 import { autoProfileOn } from './shared-profile-settings.js';
@@ -218,14 +219,14 @@ function removed(deps: Deps, source: ContentSource): void {
   if (!ownerGhii) return;
   removals = removals.then(async () => {
     const memory = source.kind === 'memory' ? { kind: 'memory' as const, owner: source.owner, key: source.key } : null;
-    if (await sourceStored(deps.storage, source)) {
+    const where = await whereSourceIs(deps.storage, source);
+    if (where === 'stored') {
       // The marks of the deleted words are not about the words another write stored at the key.
       const entry = memory && homeOf(memory).kind === 'person' ? await getRiskMarks(deps, memory) : null;
       if (memory && entry) await settleRiskOf(deps, memory, entry);
       return;
     }
-    const forGood = !memory || !(await isInMemoryBin(deps.storage, source.key, source.owner));
-    if (await removeFactsOf(deps, ownerGhii, sourceIdOf(source), { forGood })) emitChange('contentclass', ownerGhii);
+    if (await removeFactsOf(deps, ownerGhii, sourceIdOf(source), { forGood: where === 'gone' })) emitChange('contentclass', ownerGhii);
   }).catch((e: unknown) => {
     logger.warn('contentclass: the facts of a removed item were not removed', { kind: source.kind, key: source.key, error: String((e as Error)?.message ?? e) });
   });

@@ -10,6 +10,8 @@
  *   a real SQLite storage.
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-bin.test.ts
  * @version-history
+ *   2026-12-23 — An inspection of another text at a deleted record's key, and one of a restored document
+ *     whose entry is not settled yet (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -17,14 +19,15 @@ import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '
 import { memoryRemoved, setMemoryRemovalHooks } from '../../src/services/memory/removal-hooks.js';
 import { sweepMemoryBin } from '../../src/services/memory-bin-sweep.js';
 import { contentAfterMemoryRemove, contentAfterMemoryRestore, flushContentIntake } from '../../src/services/content/intake.js';
-import { markText } from '../../src/services/content/risk-core.js';
+import { hashText, markText } from '../../src/services/content/risk-core.js';
+import { riskTextOf } from '../../src/services/content/risk-text.js';
 import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
-import { releaseFor } from '../../src/services/content/service.js';
+import { inspectFor, releaseFor } from '../../src/services/content/service.js';
 import { inspectSource } from '../../src/services/content/pipeline.js';
 import { pruneFactsOfGoneItems } from '../../src/services/content/leftovers.js';
 import { allFacts, getFacts, pruneFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { getRiskMarks, type RiskSubject } from '../../src/services/content/risk-store.js';
+import { getRiskMarks, putRiskMarks, type RiskSubject } from '../../src/services/content/risk-store.js';
 import { heldFromReader, recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { addComment, deleteComment } from '../../src/services/organism/comments.js';
@@ -211,6 +214,41 @@ describe('when the record does not come back', () => {
     await pruneFactsOfGoneItems(w.deps);
     expect(await getRiskMarks(w.deps, SUBJECT)).toBeNull();
   });
+
+  for (const stages of [undefined, ['technical', 'risk']] as const) {
+    it(`an inspection of a clean text at the key, ${stages ? 'with the risk stage' : 'with the default stages'}, shows no marks of the old one`, async () => {
+      await arrived();
+      await bin(inPerson('bob', KEY));
+      await w.put(BOB, KEY, 'Weekly report. Figure 9000.', { visibility: 'public' });
+      const r = await inspectFor(w.deps, w.decider('bob'), { source: SUBJECT, ...(stages ? { stages: [...stages] } : {}) });
+      expect((await getFacts(w.storage, BOB, ID))?.stages.technical?.ok).toBe(true);
+      expect(r.facts.risk).toBeUndefined();
+      expect((await allFacts(w.storage, BOB, { binned: true })).map((f) => f.risk)).toEqual([undefined]);
+    });
+  }
+});
+
+describe('an inspection that comes before a restore is worked through', () => {
+  for (const older of [false, true]) {
+    it(`keeps the hold of a document with fields of its own${older ? ', whose entry is of the version before' : ''}`, async () => {
+      await w.personRisk('bob', { on_intake: 'hold' });
+      const value = { id: 'n1', title: 'Plan', markdown: INJECTION, note: 'The numbers of the week.' };
+      await w.put(BOB, KEY, value, { visibility: 'public' });
+      await markText(w.deps, { subject: SUBJECT, text: riskTextOf(value), point: 'intake' });
+      if (older) {
+        const now = { ...(await getRiskMarks(w.deps, SUBJECT))!, contentHash: hashText(`Plan\n\n${INJECTION}`) };
+        delete now.scan;
+        await putRiskMarks(w.deps, SUBJECT, now);
+      }
+      await bin(inPerson('bob', KEY));
+      // The restore without its hook: the inspection is the first to see the record again.
+      setMemoryRemovalHooks({});
+      await back(inPerson('bob', KEY));
+      await inspectFor(w.deps, w.decider('bob'), { source: SUBJECT, stages: ['technical'] });
+      expect(await getRiskMarks(w.deps, SUBJECT)).toMatchObject({ hold: { status: 'held' } });
+      expect(await heldFromReader(w.deps, aiOf('carol'), SUBJECT)).toBe(true);
+    });
+  }
 });
 
 describe('a workspace\'s items', () => {

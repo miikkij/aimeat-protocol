@@ -30,6 +30,8 @@
  *   memoryValueText · isTextValue · loadItem
  * @usage const out = await inspectSource(deps, caller, { kind: 'file', owner, key }, { automatic: true });
  * @version-history
+ *   v1.10.2 — 2026-12-23 — An inspection of a text at a deleted record's key showed the deleted one's risk
+ *     marks: the entry is settled before it is read (risk-bin.ts; security review portion 41).
  *   v1.10.1 — 2026-12-23 — The owner's approval rule is asked under the app that started the inspection, as
  *     its other decisions are (services/decide/asking-app.ts; coherence review of portion 42, C1).
  *   v1.10.0 — 2026-12-23 — Security review portion 41: the facts are merged into what is stored at the
@@ -82,7 +84,7 @@ import {
   getFacts, putFacts, putText, keptTextOf, textHashOf, getProfileDetail, putProfileDetail, removeFactsOf, sourceStored, sourceIdOf,
 } from './facts-store.js';
 import { profileItem, keepCorrections, MIN_PROFILE_CHARS } from './profile.js';
-import { workspaceDocOfKey } from './shared-profile-key.js';
+import { workspaceDocOfKey, workspaceItemOfKey } from './shared-profile-key.js';
 import { readSettings } from './settings.js';
 import { listClasses, addProposal, decideProposal, entityFor } from './classes.js';
 import { fieldsOf } from './correct-fields.js';
@@ -92,6 +94,7 @@ import {
   type ProfileSection,
 } from './types.js';
 import { runRiskStage, openMarksNow } from './marks-stage.js';
+import { riskBackFromBin } from './risk-bin.js';
 import { riskTextOf } from './risk-text.js';
 import type { RiskPoint } from './risk-types.js';
 import { shownMemoryValue } from '../secret/records.js';
@@ -306,6 +309,9 @@ async function inspectItem(
   const sourceId = sourceIdOf(source);
   const now = new Date().toISOString();
   const writer = { principal: ownerGhii, ownerGhii, scopes: [] as string[], roles: ['owner'] };
+  // The risk marks of a deleted record can stand at this key: they are this record's when it came back, and
+  // go when it is another one. Decided by the words, before the entry is read: the merge below has no words.
+  if (source.kind === 'memory' && !workspaceItemOfKey(source.key)) await riskBackFromBin(deps, source.owner, source.key);
   const existing = await getFacts(deps.storage, ownerGhii, sourceId);
   // An entry the risk marks wrote alone (risk-store.ts) has no technical stage: read it as fresh. The
   // marks themselves are kept by the write below, which takes them from what is stored then.

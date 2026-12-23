@@ -26,7 +26,7 @@
  *   caller's to compare, since this file does not read sources.
  * @structure FACT_SHARDS · SHARD_PREFIX · SHARD_LIMIT_BYTES · sourceIdOf() · sourceHash() · shardKeyOf() ·
  *   ownWriter() · getFacts() · changeFacts() · putFacts() · deleteFacts() · deleteFactsWhere() · sourceStored() ·
- *   isBinnedOnly() · marksOnlyFacts() ·
+ *   whereSourceIs() · isBinnedOnly() · marksOnlyFacts() ·
  *   removeFactsOf() · removeFactsWhere() · pruneFacts() · allFacts() · listFacts() · coverage() ·
  *   textKeyOf() · textHashOf() · putText() ·
  *   getText() · keptTextOf() · deleteText() · profileKeyOf() · putProfileDetail() · getProfileDetail() ·
@@ -36,6 +36,8 @@
  *   await putFacts(deps, writer, facts);
  *   const page = await listFacts(storage, ownerGhii, { kind: 'pdf', limit: 50 });
  * @version-history
+ *   2026-12-23 — whereSourceIs: a record restored while its removal is worked through keeps its facts and
+ *     its hold (security review portion 41).
  *   2026-12-23 — The risk marks of a deleted memory record stay with it while it is in the bin, and no read
  *     of facts shows them (isBinnedOnly); removeFactsOf `forGood` removes them too. A delete and a restore
  *     ended a hold (security review portion 41).
@@ -208,6 +210,17 @@ export async function sourceStored(storage: Storage, source: ContentSource): Pro
     : !!(await storage.getMemory(source.owner, source.key));
 }
 
+/**
+ * Where an item is now: stored, in the deleted-memory bin, or nowhere. What is kept about it for good is
+ * removed only for `gone`. A restore between the two reads answers no to both, so the item is asked again.
+ */
+export async function whereSourceIs(storage: Storage, source: ContentSource): Promise<'stored' | 'bin' | 'gone'> {
+  if (await sourceStored(storage, source)) return 'stored';
+  if (source.kind === 'file') return 'gone';
+  if (await isInMemoryBin(storage, source.key, source.owner)) return 'bin';
+  return await sourceStored(storage, source) ? 'stored' : 'gone';
+}
+
 /** The kept text and the fingerprint's sections of one source, as its facts name them and as the pipeline names them. */
 async function removeKeptFiles(deps: ContentDeps, ownerGhii: string, sourceId: string, f: ContentFacts | null): Promise<void> {
   const keys = new Set([f?.textKey, f?.profile?.detailKey, textKeyOf(sourceId), profileKeyOf(sourceId)]);
@@ -264,9 +277,9 @@ export async function pruneFacts(deps: ContentDeps, ownerGhii: string): Promise<
     [...new Set(all.filter((f) => f.source.kind === 'file').map((f) => f.source.owner))]))
     .flatMap(([owner, list]) => list.map((x) => sourceIdOf({ kind: 'file', owner, key: x.key }))));
   for (const f of all) {
-    if (files.has(sourceIdOf(f.source)) || await sourceStored(deps.storage, f.source)) continue;
-    const forGood = f.source.kind === 'file' || !(await isInMemoryBin(deps.storage, f.source.key, f.source.owner));
-    if (await removeFactsOf(deps, ownerGhii, f.sourceId, { forGood })) removed += 1;
+    if (files.has(sourceIdOf(f.source))) continue;
+    const where = await whereSourceIs(deps.storage, f.source);
+    if (where !== 'stored' && await removeFactsOf(deps, ownerGhii, f.sourceId, { forGood: where === 'gone' })) removed += 1;
   }
   return removed;
 }

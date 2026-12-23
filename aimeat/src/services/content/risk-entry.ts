@@ -12,7 +12,9 @@
  *   hash although nobody changed the item. A hold on a phrase that only an AI model found was lost that
  *   way: the rules do not find it again. Such an entry is recognised by the older words and read as one
  *   of the present words. A hold always stays. A release or an acceptance stays unless the rules find a
- *   phrase in the added words that the entry does not have: nobody has decided that one.
+ *   phrase in the added words that the entry does not have: nobody has decided that one. At a write that
+ *   check is not enough: a new field can repeat the phrase that was released, or hold one that only a
+ *   model finds. So a write whose value has added words is checked as new words, unless the item is held.
  *
  *   KEPT WHILE THE ITEM WAS IN THE BIN. A deleted record keeps its entry with `binned` (risk-bin.ts). It
  *   is about those words only: a record written at the same key with other words is another item, and
@@ -20,6 +22,8 @@
  * @structure hashText · openMarks · marksKnownTo · itemValueOf · entryFor
  * @usage const about = await entryFor(deps, subject, stored, { text, hash }, kinds);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — entryFor `written`: an older entry's release covered a member's new write that
+ *     added a field with an instruction (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41). hashText, openMarks and marksKnownTo moved
  *     here from risk-core.ts, which still exports them.
  */
@@ -78,10 +82,12 @@ function movedTo(text: string, older: string, m: RiskMark): RiskMark {
 /**
  * The entry as it stands for these words: with their `hash` when it is about them, as it is when it is
  * about earlier words of the same item, and null when it is about another item that had the same key.
- * `kinds` are the kinds in force, for the words an older entry did not read.
+ * `kinds` are the kinds in force, for the words an older entry did not read. `written`: the words come from
+ * a write now, so words the entry did not read are new ones, and only a hold covers them.
  */
 export async function entryFor(
   deps: { storage: Storage }, subject: RiskSubject, entry: RiskMarks | null, words: { text: string; hash: string }, kinds: readonly RiskKind[],
+  opts: { written?: boolean } = {},
 ): Promise<RiskMarks | null> {
   if (!entry || entry.contentHash === words.hash) return entry;
   const other = entry.binned ? null : entry;
@@ -91,6 +97,7 @@ export async function entryFor(
   // The value in the store must be the words in hand too: a write can come between.
   if (!older || hashText(older.text) !== entry.contentHash || hashText(riskTextOf(value)) !== words.hash) return other;
   if (entry.hold?.status !== 'held' && older.added) {
+    if (opts.written) return other;
     const more = detectRiskRules(older.added, kinds);
     const open = openMarks(more.marks, entry.accepted);
     if (more.truncatedAt || more.more || (open.length && !marksKnownTo(entry, open))) return other;

@@ -15,12 +15,15 @@
  *     release nor the acceptance of the old ones;
  *   - the record is neither stored nor in the bin: the entry goes.
  *
- *   WHEN. At a restore (intake.ts), at a delete whose key was written again at once, after a purge of the
- *   bin (memory-bin-sweep.ts), and once a day for what those missed (leftovers.ts).
+ *   WHEN. At a restore (intake.ts), at a delete whose key was written again at once, before an inspection of
+ *   a person's own record (pipeline.ts), after a purge of the bin (memory-bin-sweep.ts), and once a day for
+ *   what those missed (leftovers.ts).
  * @structure settleRiskOf · riskBackFromBin · BinnedRow · binnedRowsBefore · settleRiskOfPurged · settlePersonRisk · settleWorkspaceRisks
  * @usage const rows = await binnedRowsBefore(storage, cutoff); // before the purge
  *   await settleRiskOfPurged({ storage, config }, rows);       // after it
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The record is read once more before an entry is removed: a restore between the
+ *     two reads ended the hold (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -57,20 +60,29 @@ function subjectOfKey(ownerGaii: string, key: string): BinSubject {
  * in the bin stays as it is. `binned` or not, the entry is compared as one of the deleted record.
  */
 export async function settleRiskOf(deps: Deps, subject: BinSubject, entry: RiskMarks): Promise<void> {
-  const words = await wordsOf(deps, subject);
+  const owner = subject.kind === 'memory' ? subject.owner : '';
+  let words = await wordsOf(deps, subject);
+  if (!words) {
+    if (await isInMemoryBin(deps.storage, subject.key, owner || undefined)) return;
+    // Neither stored nor in the bin: a restore between the two reads gives the same answers, so the
+    // record is read once more before anything is removed.
+    words = await wordsOf(deps, subject);
+  }
   if (words) {
     const { kinds } = await resolveForHome(deps, homeOf(subject));
     const about = await entryFor(deps, subject, { ...entry, binned: true }, words, kinds);
     await settleRiskMarks(deps, subject, entry.contentHash, !!about);
     return;
   }
-  const owner = subject.kind === 'memory' ? subject.owner : '';
-  if (await isInMemoryBin(deps.storage, subject.key, owner || undefined)) return;
   if (owner && homeOf(subject).kind === 'person') await removeFactsOf(deps, ownerGhiiOf(owner), sourceIdOf({ kind: 'memory', owner, key: subject.key }), { forGood: true });
   else await settleRiskMarks(deps, subject, entry.contentHash, false);
 }
 
-/** A record came back from the bin: what was decided on its words counts for it as before the delete. */
+/**
+ * A record is stored at a key whose entry is of a record in the bin: it came back, and what was decided on
+ * its words counts for it as before the delete, or it is another one, and the entry goes. Asked at a
+ * restore, and by an inspection before it reads what is kept (pipeline.ts).
+ */
 export async function riskBackFromBin(deps: Deps, ownerGaii: string, key: string): Promise<void> {
   const subject = subjectOfKey(ownerGaii, key);
   const entry = await getRiskMarks(deps, subject);

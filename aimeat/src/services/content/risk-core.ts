@@ -27,6 +27,8 @@
  *   behaviourAt · placeOf · markText (hashText, openMarks and marksKnownTo from risk-entry.ts)
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   2026-12-23 — A write that adds words an older entry did not read is checked as new words (risk-entry.ts
+ *     `written`; security review portion 41).
  *   2026-12-23 — markText asks risk-entry.ts which words the kept entry is about; hashText, openMarks and
  *     marksKnownTo moved there (security review portion 41).
  *   v1.3.0 — 2026-12-23 — Security review portion 41: an entry says when a part was not read or a phrase
@@ -322,7 +324,8 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   marks.sort((a, b) => a.start - b.start || a.end - b.end);
   const stored = await getRiskMarks(deps, input.subject);
   // What is kept about this item: not what was kept about another one that had its key (risk-entry.ts).
-  const before = await entryFor(deps, input.subject, stored, { text: input.text, hash }, r.kinds);
+  const written = input.point === 'intake' || input.point === 'shared-write';
+  const before = await entryFor(deps, input.subject, stored, { text: input.text, hash }, r.kinds, { written });
   // An acceptance names phrases, not a hash: it stays with the item across edits (openMarks).
   const accepted = before?.accepted;
   const now = new Date().toISOString();
