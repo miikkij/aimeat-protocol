@@ -706,7 +706,7 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-release": {
-      "reviewedOn": "2026-12-20",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/scripts/release-bump.ts",
         "aimeat/scripts/release-ready.mjs",
@@ -715,7 +715,7 @@
         ".github/workflows/publish-aimeat-crewai.yml",
         ".github/workflows/release-desktop.yml"
       ],
-      "digest": "sha256:f4f62c1831894a0cb9c77e3e",
+      "digest": "sha256:6f3d3efbec26a9d2768ca61d",
       "note": "The bump, the release gate and the nightly start it walks through, and the three tag workflows whose triggers, gates and outputs it describes."
     },
     "project:aimeat-library-authoring": {
@@ -1339,7 +1339,7 @@
       "aimeat/scripts/nightly-preflight.ts": "e69cbeb8aa87518d",
       ".github/workflows/publish-mcp.yml": "5b5f15ac1c7f837d",
       ".github/workflows/publish-aimeat-crewai.yml": "50a1cea05d1de5d1",
-      ".github/workflows/release-desktop.yml": "418e0cb37ecaca39"
+      ".github/workflows/release-desktop.yml": "0ffe3a41c94fbf47"
     }
   }
 }

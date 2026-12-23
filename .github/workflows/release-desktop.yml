@@ -374,6 +374,8 @@ jobs:
           tag_name: ${{ github.ref_name }}
           draft: false
           prerelease: false
+          # The repository's Latest mark belongs to the newest node release (`v*`).
+          make_latest: false
           generate_release_notes: true
           # Empty unless the gate released over a nightly sweep that is not green; then the notes
           # start with the reason it was given.
