@@ -24,6 +24,27 @@
       }
     },
     {
+      "date": "2026-12-23",
+      "kind": "feature",
+      "id": "2026-12-23-your-own-aimeat-on-your-computer-gets-its-own-identifier",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Your own AIMEAT on your computer gets its own identifier",
+        "fi": "Omalla koneellasi toimiva AIMEAT saa oman tunnisteen"
+      },
+      "body": {
+        "en": "From version 0.9.1 of the desktop app, every new install gets an identifier of its own, and you can change it until the first account is made. A new Federation section says what joining other AIMEATs needs and opens the page where you ask to join. The app also adds the connection to VS Code when its settings file has comments in it, and it keeps the comments.",
+        "fi": "Työpöytäsovelluksen versiosta 0.9.1 alkaen jokainen uusi asennus saa oman tunnisteen. Voit vaihtaa sen ennen kuin ensimmäinen tili luodaan. Uusi Federaatio-osio kertoo, mitä muihin AIMEATeihin liittyminen vaatii, ja avaa sivun, jolta lähetät liittymispyynnön. Sovellus lisää yhteyden VS Codeen myös silloin, kun sen asetustiedostossa on kommentteja, ja säilyttää kommentit."
+      },
+      "summary": {
+        "en": "The desktop app gives every new install its own identifier and shows how to join other AIMEATs.",
+        "fi": "Työpöytäsovellus antaa uudelle asennukselle oman tunnisteen ja neuvoo, miten liityt muihin AIMEATeihin."
+      }
+    },
+    {
       "date": "2026-12-22",
       "kind": "feature",
       "id": "2026-12-22-an-apps-page-shows-its-data-products-and-their-readers",

@@ -151,8 +151,8 @@
         <h2 class="poster-section-title" id="t-setTitle"></h2>
         <div class="field">
           <label class="poster-label" for="setId" id="t-setId"></label>
-          <input id="setId" type="text" readonly />
-          <p class="hint" id="t-setIdHint"></p>
+          <input id="setId" type="text" spellcheck="false" autocomplete="off" maxlength="64" readonly />
+          <p class="hint" id="setIdHint"></p>
         </div>
         <div class="field">
           <label class="poster-label" for="setPort" id="t-setPort"></label>
@@ -168,21 +168,6 @@
           </select>
           <p class="hint" id="t-setBindHint"></p>
         </div>
-        <div class="field">
-          <label class="poster-label" for="setRole" id="t-setRole"></label>
-          <select id="setRole">
-            <option value="standalone" id="t-roleStandalone"></option>
-            <option value="personal" id="t-rolePersonal"></option>
-            <option value="contributor" id="t-roleContributor"></option>
-            <option value="operator" id="t-roleOperator"></option>
-          </select>
-          <p class="hint" id="t-setRoleHint"></p>
-        </div>
-        <div class="field">
-          <label class="poster-label" for="setGenesis" id="t-setGenesis"></label>
-          <input id="setGenesis" type="url" spellcheck="false" placeholder="https://aimeat.io" />
-          <p class="hint" id="t-setGenesisHint"></p>
-        </div>
         <dl class="info below">
           <dt id="t-setEnc"></dt><dd id="setEnc">--</dd>
         </dl>
@@ -190,6 +175,17 @@
           <button class="poster-action" id="saveSettings"></button>
           <button class="poster-action" id="resetSettings"></button>
         </div>
+      </section>
+
+      <!-- ── Federation ─────────────────────────────────────────────────── -->
+      <!-- Joining is done on the AIMEAT's own Federation page, which this section opens. The role
+           and address that stood in Settings until 2026-12-23 joined nothing. -->
+      <section class="poster-section" id="federationSection">
+        <h2 class="poster-section-title" id="t-fedTitle"></h2>
+        <p class="lead" id="t-fedLead"></p>
+        <p class="hint" id="fedAddress"></p>
+        <p class="below"><button class="poster-action" id="openFederation" disabled></button></p>
+        <p class="hint" id="t-fedOpenHint"></p>
       </section>
 
       <!-- ── Log ────────────────────────────────────────────────────────── -->

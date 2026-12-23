@@ -18,7 +18,7 @@
 //
 // 2026-10-27: initial (secaudit2026oct26, local-profile-from-default-baseurl-on-network-reachable-listener).
 
-use crate::node_manager::{make_private, parse_env, with_config_file};
+use crate::node_manager::{parse_env, with_config_file};
 use tauri::AppHandle;
 
 /// The id of the node provider the desktop writes. Nothing else with this id is the desktop's.
@@ -228,8 +228,7 @@ pub fn remember_local_ai(app: AppHandle, base_url: String, model: String) -> Res
         .get(KEY_PROVIDERS)
         .map(|p| p.contains(PROVIDER_ID))
         .unwrap_or(false);
-    std::fs::write(&env_file, updated).map_err(|e| format!("Failed to write config: {}", e))?;
-    make_private(&env_file, 0o600)?;
+    crate::node_manager::env_file::replace(env_file, &updated)?;
     Ok(carried)
     })
 }

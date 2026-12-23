@@ -1,7 +1,13 @@
 // Pure state helpers shared by the front door and its regression tests.
 (function (root) {
   const STORAGE_KEY = 'aimeat.desktop.environments';
-  const FIRST_PROMPT = 'Use the AIMEAT connection I just added. Read its handbook or available capabilities and tell me three things you can help me do. Use read-only tools. Do not create, change, delete, publish or send anything, and do not call a paid model.';
+  // The person pastes this into their own AI and gets the answer in the language of the prompt, so
+  // each language has its own.
+  const FIRST_PROMPTS = {
+    en: 'Use the AIMEAT connection I just added. Read its handbook or available capabilities and tell me three things you can help me do. Use read-only tools. Do not create, change, delete, publish or send anything, and do not call a paid model.',
+    fi: 'Käytä AIMEAT-yhteyttä, jonka juuri lisäsin. Lue sen käsikirja tai käytettävissä olevat toiminnot ja kerro kolme asiaa, joissa voit auttaa minua. Käytä vain lukevia työkaluja. Älä luo, muuta, poista, julkaise tai lähetä mitään äläkä käytä maksullista mallia.',
+    es: 'Usa la conexión de AIMEAT que acabo de agregar. Lee su manual o las funciones disponibles y dime tres cosas en las que puedes ayudarme. Usa herramientas de solo lectura. No crees, cambies, elimines, publiques ni envíes nada, y no uses un modelo de pago.',
+  };
   function safeAddress(raw) {
     const value = String(raw || '').trim();
     if (!value) return '';
@@ -43,6 +49,6 @@
     return state;
   }
   function errorCode(error) { return String(error).split(':', 1)[0]; }
-  root.DesktopFrontdoor = { STORAGE_KEY, FIRST_PROMPT, initial, current, saveDraft, errorCode, safeAddress };
+  root.DesktopFrontdoor = { STORAGE_KEY, FIRST_PROMPTS, initial, current, saveDraft, errorCode, safeAddress };
   if (typeof module !== 'undefined') module.exports = root.DesktopFrontdoor;
 })(typeof window === 'undefined' ? globalThis : window);

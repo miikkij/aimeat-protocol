@@ -60,6 +60,18 @@ Backup reminders appear on the local AIMEAT page after 7 days by default, with 3
 They do not stop the server or create backups automatically. Before the first successful backup,
 the page reminds you to make one.
 
+### Identifier and federation
+
+Every new install gets a random identifier (`AIMEAT_NODE_ID`, `aimeat-` and 12 characters). Account names
+end with it, so it can change only while the server is stopped and no account exists; the settings say
+which of these is in the way. An install made by version 0.9.0 or earlier has `aimeat-local-001-dev`, unless
+its person changed it.
+
+**Federation** on the local AIMEAT page opens the Federation page of the server's own admin pages, where
+an operator asks to join a network. The app has no setting for it. The other server has to reach this one
+at an https address of its own, set as `AIMEAT_BASE_URL` in the `.env`; `http://localhost:41050` is refused by a
+server on the internet. The app does not set up such an address.
+
 The packaged app is fully self-contained — the end user installs **one** installer with **no prerequisites**
 (no Node.js, no build tools). Three things are bundled together:
 
@@ -89,8 +101,9 @@ with the working directory set to a **writable app-data folder**. All user state
 | `%APPDATA%\com.overscale.aimeat-desktop\aimeat-node.log` | Server stdout/stderr |
 
 Storage is fixed to `AIMEAT_STORAGE=sqlite` — see [config.ts](../aimeat/src/config.ts) for the underlying env
-contract. To **back up** your node, stop it and choose **Create backup**. The ZIP includes private keys
-and is not encrypted; keep it private. Desktop checks every archived file against its manifest before
+contract. To **back up** your node, stop it and choose **Create backup**. The backup includes private keys
+and is encrypted with your password (see Backups above). A `.zip` made by an earlier version is not
+encrypted; keep it private. Desktop checks every archived file against its manifest before
 restoring. Restore requires a separate confirmation and retains the previous complete data directory
 at the recovery path shown afterwards. External database paths and linked files are refused because a
 copy of this folder would not contain all of their data.

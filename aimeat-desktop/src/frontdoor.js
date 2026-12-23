@@ -207,7 +207,7 @@
     for (const el of document.querySelectorAll('[data-text]')) el.textContent = t(el.dataset.text);
     $('environment').replaceChildren(...profiles.items.map((p) => { const option = node('option', '', title(p)); option.value = p.id; return option; }));
     $('environment').value = profiles.selected; $('environmentName').placeholder = title(model.current(profiles));
-    $('crumb').textContent = title(model.current(profiles)); $('firstPrompt').textContent = model.FIRST_PROMPT;
+    $('crumb').textContent = title(model.current(profiles)); $('firstPrompt').textContent = model.FIRST_PROMPTS[lang];
     renderRows(); renderNotice(); paintBusy();
   }
   $('environment').addEventListener('change', async (event) => { const next = event.target.value; draft(); profiles.selected = next; persist(); fillProfile(); snippets.clear(); await refresh(); });
@@ -216,7 +216,7 @@
   $('addr').addEventListener('change', () => { snippets.clear(); refresh(); });
   $('recheck').addEventListener('click', () => refresh(true));
   $('newEnvironment').addEventListener('click', () => { draft(); const id = 'custom-' + Date.now() + '-' + profiles.items.length; profiles.items.push({ id, kind: 'custom', name: '', address: '' }); profiles.selected = id; persist(); connectors = []; replacement = null; fillProfile(); say('empty'); render(); $('environmentName').focus(); });
-  $('copyPrompt').addEventListener('click', () => copy(model.FIRST_PROMPT));
+  $('copyPrompt').addEventListener('click', () => copy(model.FIRST_PROMPTS[lang]));
   $('connectAll').addEventListener('click', addAll);
   $('access').addEventListener('click', () => run('checking', async () => { const result = await invoke('check_connector_address', { nodeUrl: address() }); await invoke('open_external', { url: result.base_url + '/v1/profile?tab=mcp' }); notice = null; }));
   $('lang').addEventListener('change', (event) => { lang = event.target.value; try { localStorage.setItem('aimeat.lang', lang); } catch (_) {} render(); document.dispatchEvent(new CustomEvent('desktop-language-change')); });

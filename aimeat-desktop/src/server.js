@@ -3,6 +3,7 @@
  * @description Desktop server controls using the Tauri command and event APIs.
  * @version-history 2026-11-09: extracted from server.html; Desktop lifecycle and recovery controls.
  *   2026-12-21: backup dates in Latin American Spanish when the screen is in Spanish.
+ *   2026-12-23: the identifier can change until the first account; the federation page has a button.
  */
 // Tauri v2 exposes the invoke API at window.__TAURI__.core.invoke. Opened in a plain browser
 // there is no backend, and the page says so rather than failing silently.
@@ -14,6 +15,8 @@ let port = 41050;
 let running = false;
 let pid = null;
 let loadedConfig = null;
+// Whether the identifier can still change: free, running, accounts or unknown (node_id_state).
+let idState = 'unknown';
 let jwt = null;
 let owner = null;
 let currentAi = null;
@@ -89,7 +92,8 @@ function applyLanguage() {
   $('resetSettings').textContent = t('resetSettings');
   $('logReload').textContent = t('logReload');
   $('logClear').textContent = t('logClear');
-  for (const id of ['connectLocal', 'createBackup', 'inspectBackup', 'confirmRestore', 'cancelRestore']) $(id).textContent = t(id);
+  for (const id of ['connectLocal', 'createBackup', 'inspectBackup', 'confirmRestore', 'cancelRestore', 'openFederation']) $(id).textContent = t(id);
+  showIdState();
   if (owner) $('signedInAs').textContent = t('signedInAs', { user: owner });
   showState(lastState);
   // Language updates labels only. Form values and selected models belong to the person.
@@ -107,6 +111,7 @@ function applyLanguage() {
 // ── Running it ────────────────────────────────────────────────────
 function showState(s) {
   lastState = s;
+  if (running !== !!s.running) refreshIdState();
   running = !!s.running;
   port = s.port || port;
   pid = s.pid;
@@ -126,6 +131,8 @@ function showState(s) {
   $('toggle').textContent = running ? t('stop') : t('start');
   $('toggle').disabled = s.state === 'stopping' || backupBusy;
   $('openBrowser').disabled = !s.ready;
+  $('openFederation').disabled = !s.ready;
+  $('fedAddress').textContent = t('fedAddress', { address: localAddress() });
   $('connectLocal').hidden = !s.ready;
   $('connectLocal').href = 'index.html?local=' + encodeURIComponent(localAddress());
   $('signIn').disabled = !s.ready;
@@ -168,6 +175,27 @@ async function openBrowser() {
   try { await invoke('open_portal'); } catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
 }
 
+async function openFederation() {
+  try { await invoke('open_federation'); } catch (e) { toastKey('failed', { why: String(e) }, 'error'); }
+}
+
+// ── The identifier ────────────────────────────────────────────────
+// It is part of every account's address, so it can change only before the first account. The
+// backend reads that from the stopped server's own data, and checks it again when saving.
+async function refreshIdState() {
+  if (!invoke) return;
+  let next = 'unknown';
+  try { next = (await invoke('node_id_state')) || 'unknown'; } catch (e) { /* the hint says it could not be checked */ }
+  idState = next;
+  if (idState !== 'free' && loadedConfig) $('setId').value = loadedConfig.node_id || '';
+  showIdState();
+}
+
+function showIdState() {
+  $('setId').readOnly = idState !== 'free';
+  $('setIdHint').textContent = t({ free: 'setIdFree', running: 'setIdRunning', accounts: 'setIdAccounts' }[idState] || 'setIdUnknown');
+}
+
 // ── Settings and the readout above ────────────────────────────────
 function showConfig() {
   const c = loadedConfig;
@@ -177,8 +205,6 @@ function showConfig() {
   $('infoStorage').textContent = c.storage === 'sqlite' || !c.storage ? 'SQLite' : c.storage;
   $('setId').value = c.node_id || '';
   $('setPort').value = c.port || 41050;
-  $('setRole').value = c.federation_role || 'standalone';
-  $('setGenesis').value = c.genesis_url || '';
   // An install from before this choice has no listen address and answers on every network. It
   // keeps that until the person picks one: the third option, sent back empty, changes nothing.
   const bind = c.bind_host === '127.0.0.1' || c.bind_host === '0.0.0.0' ? c.bind_host : '';
@@ -192,6 +218,7 @@ async function loadConfig() {
   try {
     loadedConfig = await invoke('read_config');
     showConfig();
+    await refreshIdState();
   } catch (e) {
     toastKey('failed', { why: String(e) }, 'error');
   }
@@ -206,13 +233,14 @@ async function saveSettings() {
   if (!Number.isInteger(newPort) || newPort < 1024 || newPort > 65535) {
     toastKey('invalidPort', {}, 'error'); $('setPort').focus(); return;
   }
-  const genesis = $('setGenesis').value.trim();
-  if (genesis && !validAddress(genesis)) { toastKey('invalidAddress', {}, 'error'); $('setGenesis').focus(); return; }
+  // The same rule as valid_node_id in node_identity.rs. An identifier from before it is left alone.
+  const nodeId = $('setId').value.trim();
+  if (nodeId !== loadedConfig?.node_id && !/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/.test(nodeId)) {
+    toastKey('invalidId', {}, 'error'); $('setId').focus(); return;
+  }
   const config = {
-    node_id: $('setId').value,
+    node_id: nodeId,
     port: newPort,
-    federation_role: $('setRole').value,
-    genesis_url: genesis || null,
     ai_endpoint: loadedConfig ? (loadedConfig.ai_endpoint || null) : null,
     bind_host: $('setBind').value || null,
   };
@@ -444,7 +472,7 @@ function syncControls() {
   $('saveSettings').disabled = backupBusy || busy.settings;
   $('scan').disabled = busy.scan || busy.ai;
   $('saveCustom').disabled = busy.ai || !lastState.ready;
-  for (const id of ['setPort', 'setBind', 'setRole', 'setGenesis']) $(id).disabled = backupBusy || busy.settings;
+  for (const id of ['setId', 'setPort', 'setBind']) $(id).disabled = backupBusy || busy.settings;
   for (const id of ['aiUser', 'aiPass', 'aiCode']) $(id).disabled = busy.signIn;
   for (const id of ['customUrl', 'customModel']) $(id).disabled = busy.ai;
   for (const button of document.querySelectorAll('#services button')) button.disabled = busy.ai || !lastState.ready;
@@ -648,6 +676,7 @@ $('lang').addEventListener('change', (e) => {
 });
 $('toggle').addEventListener('click', toggle);
 $('openBrowser').addEventListener('click', openBrowser);
+$('openFederation').addEventListener('click', openFederation);
 $('signIn').addEventListener('click', signIn);
 $('aiPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn(); });
 $('aiCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn(); });

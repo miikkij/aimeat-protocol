@@ -18,6 +18,11 @@ use tauri::{AppHandle, Manager};
 #[path = "node_process.rs"]
 mod process;
 pub use process::{NodeStatus, Phase};
+#[path = "env_file.rs"]
+pub(crate) mod env_file;
+#[path = "node_identity.rs"]
+mod identity;
+pub use identity::NodeIdState;
 
 /// What the owner sees when a sign-in or an AI setting would reach a port where this app's node is
 /// not running: whatever answers there is not their node.
@@ -86,15 +91,17 @@ const DEFAULT_PORT: u16 = 41050;
 /// Legacy desktop port (== the dev-server default). Existing installs still pinned to this
 /// value are migrated to DEFAULT_PORT on startup so the desktop stops colliding with dev.
 const LEGACY_PORT: u16 = 40050;
-/// Default node id used when none has been configured yet.
+/// Written beside the port when the person picks LEGACY_PORT in the settings, so the migration
+/// knows it is theirs and leaves it.
+const CHOSEN_PORT_NOTE: &str = "# Port 40050 was chosen in the app's settings, so the app keeps it.";
+/// The node id every install had until 2026-12-23, and the server's own default: what an install
+/// without the line answers with. A new install gets one of its own (node_identity.rs).
 const DEFAULT_NODE_ID: &str = "aimeat-local-001-dev";
 
 #[derive(Serialize, Deserialize)]
 pub struct NodeConfig {
     pub node_id: String,
     pub port: u16,
-    pub federation_role: String,
-    pub genesis_url: Option<String>,
     pub ai_endpoint: Option<String>,
     /// Storage backend — always "sqlite" for the desktop personal node.
     /// Output-only: populated by read_config, ignored (and optional) on write_config.
@@ -315,13 +322,13 @@ fn log_marker(log_file: &Path, message: &str) {
 }
 
 /// Rewrite `AIMEAT_PORT=40050` (the legacy desktop default, shared with the dev server) to the
-/// current DEFAULT_PORT. Idempotent and conservative: only an exact match of the old default is
-/// changed, so a port the user deliberately set is preserved.
+/// current DEFAULT_PORT. Only an exact match of the old default is changed, and not when the person
+/// picked that port in the settings (CHOSEN_PORT_NOTE).
 fn migrate_legacy_port(env_file: &Path) -> Result<(), String> {
-    let content = std::fs::read_to_string(env_file).unwrap_or_default();
+    let content = read_env(env_file)?;
     let from = format!("AIMEAT_PORT={}", LEGACY_PORT);
     let to = format!("AIMEAT_PORT={}", DEFAULT_PORT);
-    if !content.lines().any(|l| l.trim() == from.as_str()) {
+    if !content.lines().any(|l| l.trim() == from.as_str()) || content.lines().any(|l| l.trim() == CHOSEN_PORT_NOTE) {
         return Ok(());
     }
     let body = content
@@ -330,8 +337,18 @@ fn migrate_legacy_port(env_file: &Path) -> Result<(), String> {
         .collect::<Vec<_>>()
         .join("\n");
     let migrated = if content.ends_with('\n') { format!("{}\n", body) } else { body };
-    std::fs::write(env_file, migrated)
-        .map_err(|e| format!("Failed to migrate .env port: {}", e))
+    env_file::replace(env_file, &migrated)
+}
+
+/// The .env as it is. A file that cannot be read is an error: taken as empty, the next write would
+/// put new encryption keys in the place of the person's own.
+fn read_env(env_file: &Path) -> Result<String, String> {
+    std::fs::read_to_string(env_file).map_err(|e| format!("Failed to read config: {}", e))
+}
+
+/// Where the node keeps its SQLite database, as default_env and compose_env name it.
+fn database_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("data").join("aimeat.db")
 }
 
 /// Ensure the data dir exists, a default SQLite `.env` is present, and the security
@@ -344,9 +361,9 @@ fn ensure_env_file(rt: &Runtime) -> Result<(), String> {
     make_private(&rt.data_dir, 0o700)?;
 
     if !rt.env_file.exists() {
-        std::fs::write(&rt.env_file, default_env(DEFAULT_NODE_ID))
-            .map_err(|e| format!("Failed to write default .env: {}", e))?;
-        return make_private(&rt.env_file, 0o600);
+        // Data without its .env is from an install that had one, so its accounts keep their names.
+        let node_id = if database_file(&rt.data_dir).exists() { DEFAULT_NODE_ID.to_string() } else { identity::new_node_id() };
+        return env_file::replace(&rt.env_file, &default_env(&node_id));
     }
     // An existing install keeps its file and its keys; only who may read it changes.
     make_private(&rt.env_file, 0o600)?;
@@ -357,7 +374,7 @@ fn ensure_env_file(rt: &Runtime) -> Result<(), String> {
     migrate_legacy_port(&rt.env_file)?;
 
     // Backfill missing security keys into an existing .env (idempotent).
-    let content = std::fs::read_to_string(&rt.env_file).unwrap_or_default();
+    let content = read_env(&rt.env_file)?;
     let vars = parse_env(&content);
     let mut additions = String::new();
     if !vars.contains_key("AIMEAT_ENCRYPTION_KEY") {
@@ -375,14 +392,13 @@ fn ensure_env_file(rt: &Runtime) -> Result<(), String> {
             "\n# Security keys — auto-generated once. Keep secret; do not share or regenerate.\n",
         );
         updated.push_str(&additions);
-        std::fs::write(&rt.env_file, updated)
-            .map_err(|e| format!("Failed to update .env with security keys: {}", e))?;
+        env_file::replace(&rt.env_file, &updated)?;
     }
 
     // Backfill app-origin isolation (H-2) into older installs whose `.env` predates it, so they
     // get the same out-of-the-box isolation as fresh installs. Only added when ABSENT — a value
     // the user set themselves is left untouched. `apps.localhost` needs no DNS/TLS in the WebView.
-    let content = std::fs::read_to_string(&rt.env_file).unwrap_or_default();
+    let content = read_env(&rt.env_file)?;
     let vars = parse_env(&content);
     if !vars.contains_key("AIMEAT_APP_ORIGIN_ENABLED") && !vars.contains_key("AIMEAT_APP_HOST") {
         let mut updated = content;
@@ -395,10 +411,8 @@ fn ensure_env_file(rt: &Runtime) -> Result<(), String> {
              AIMEAT_APP_HOST=\"apps.localhost\"\n\
              AIMEAT_APP_ORIGIN_ENABLED=true\n",
         );
-        std::fs::write(&rt.env_file, updated)
-            .map_err(|e| format!("Failed to update .env with app origin: {}", e))?;
+        env_file::replace(&rt.env_file, &updated)?;
     }
-    // std::fs::write keeps the mode of a file that exists, so the rewrites above stay 0600.
     Ok(())
 }
 
@@ -460,15 +474,53 @@ pub fn write_config(app: AppHandle, config: NodeConfig) -> Result<(), String> {
     let _data_lock = process::config_lock(&rt.data_dir)?;
     ensure_env_file(&rt)?;
 
-    let existing = std::fs::read_to_string(&rt.env_file).unwrap_or_default();
+    let existing = read_env(&rt.env_file)?;
+    // The page offers this only when it is possible; the answer is asked again here, under the lock
+    // that keeps the node stopped until the new identifier is saved.
+    if config.node_id != node_id_of(&parse_env(&existing)) {
+        match current_id_state(&rt) {
+            NodeIdState::Free => {}
+            NodeIdState::Running => return Err("Stop your AIMEAT before changing its identifier.".into()),
+            NodeIdState::Accounts => return Err("The identifier cannot change, because an account already uses it.".into()),
+            NodeIdState::Unknown => return Err("The identifier was not changed: Desktop could not check whether there are accounts.".into()),
+        }
+    }
     // The node-level entries for the AI server on this computer follow the listen address
     // (local_ai.rs): written in local-network mode, removed otherwise.
     let env_content = crate::local_ai::sync_env(&compose_env(&existing, &config)?)?;
-    std::fs::write(&rt.env_file, env_content)
-        .map_err(|e| format!("Failed to write config: {}", e))?;
-    make_private(&rt.env_file, 0o600)?;
+    env_file::replace(&rt.env_file, &env_content)?;
     process::publish(&app);
     Ok(())
+}
+
+/// The identifier this install answers with.
+fn node_id_of(vars: &HashMap<String, String>) -> String {
+    vars.get("AIMEAT_NODE_ID").cloned().unwrap_or_else(|| DEFAULT_NODE_ID.to_string())
+}
+
+/// The caller holds LIFECYCLE, so the node does not start between this answer and what it is for.
+fn current_id_state(rt: &Runtime) -> NodeIdState {
+    if process::running() { return NodeIdState::Running; }
+    // A database somebody pointed elsewhere by hand is not the one this reads.
+    let Ok(vars) = read_env(&rt.env_file).map(|text| parse_env(&text)) else { return NodeIdState::Unknown };
+    let set = |key: &str, ours: &str| vars.get(key).is_none_or(|v| v == ours);
+    if !set("AIMEAT_STORAGE", "sqlite") || !set("AIMEAT_SQLITE_PATH", "./data/aimeat.db") { return NodeIdState::Unknown; }
+    match identity::accounts_exist(&rt.node_bin, &database_file(&rt.data_dir)) {
+        Ok(false) => NodeIdState::Free,
+        Ok(true) => NodeIdState::Accounts,
+        Err(_) => NodeIdState::Unknown,
+    }
+}
+
+/// Whether the settings may offer a change of the identifier.
+#[tauri::command]
+pub async fn node_id_state(app: AppHandle) -> Result<NodeIdState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _operation = process::LIFECYCLE.lock().map_err(|e| e.to_string())?;
+        let rt = resolve_runtime(&app)?;
+        let _data_lock = process::config_lock(&rt.data_dir)?;
+        Ok(current_id_state(&rt))
+    }).await.map_err(|e| e.to_string())?
 }
 
 /// The .env `write_config` writes: the keys this app manages from `config`, then every other line of
@@ -477,19 +529,14 @@ fn compose_env(existing: &str, config: &NodeConfig) -> Result<String, String> {
     if config.port < 1024 {
         return Err("Choose a port from 1024 to 65535.".into());
     }
-    for value in [Some(config.node_id.as_str()), Some(config.federation_role.as_str()), config.genesis_url.as_deref(), config.ai_endpoint.as_deref()].into_iter().flatten() {
+    for value in [Some(config.node_id.as_str()), config.ai_endpoint.as_deref()].into_iter().flatten() {
         if value.chars().any(|c| matches!(c, '\n' | '\r' | '"' | '\0')) {
             return Err("A setting contains an invalid line break or quote.".into());
         }
     }
-    if config.node_id.trim().is_empty() || !["standalone", "personal", "contributor", "operator"].contains(&config.federation_role.as_str()) {
-        return Err("The identifier or federation role is invalid.".into());
-    }
-    if let Some(url) = config.genesis_url.as_deref().filter(|u| !u.is_empty()) {
-        let parsed = reqwest::Url::parse(url).map_err(|_| "Give a valid http or https address.".to_string())?;
-        if !["http", "https"].contains(&parsed.scheme()) || !parsed.username().is_empty() || parsed.password().is_some() {
-            return Err("Give an http or https address without a username or password.".into());
-        }
+    // An identifier from before this rule stays; only a new one has to follow it.
+    if config.node_id != node_id_of(&parse_env(existing)) && !identity::valid_node_id(&config.node_id) {
+        return Err("The identifier needs 3 to 64 lowercase letters, digits or hyphens, with a letter or a digit first and last.".into());
     }
     // The listen address is written only when the person chose one; otherwise the line (or its
     // absence, on an install from before this setting) stays as it is.
@@ -500,20 +547,22 @@ fn compose_env(existing: &str, config: &NodeConfig) -> Result<String, String> {
         }
     }
 
-    // Keys this app manages — everything else in the file is preserved as-is.
+    // Keys this app manages. Everything else in the file is preserved as-is, also a federation role
+    // or a genesis address an earlier version wrote: the settings no longer offer them.
     let managed_keys = [
         "AIMEAT_STORAGE",
         "AIMEAT_SQLITE_PATH",
         "AIMEAT_NODE_ID",
         "AIMEAT_PORT",
-        "AIMEAT_FEDERATION_ROLE",
-        "AIMEAT_GENESIS_URL",
         "AIMEAT_AI_ENDPOINT",
     ];
     let preserved: Vec<&str> = existing
         .lines()
         .filter(|line| {
             let trimmed = line.trim();
+            if trimmed == CHOSEN_PORT_NOTE {
+                return false; // written again below when the port is still that one
+            }
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 return true; // keep comments and blanks
             }
@@ -532,16 +581,10 @@ fn compose_env(existing: &str, config: &NodeConfig) -> Result<String, String> {
     env_content.push_str("AIMEAT_STORAGE=\"sqlite\"\n");
     env_content.push_str("AIMEAT_SQLITE_PATH=\"./data/aimeat.db\"\n");
     env_content.push_str(&format!("AIMEAT_NODE_ID=\"{}\"\n", config.node_id));
-    env_content.push_str(&format!("AIMEAT_PORT={}\n", config.port));
-    env_content.push_str(&format!(
-        "AIMEAT_FEDERATION_ROLE=\"{}\"\n",
-        config.federation_role
-    ));
-    if let Some(ref url) = config.genesis_url {
-        if !url.is_empty() {
-            env_content.push_str(&format!("AIMEAT_GENESIS_URL=\"{}\"\n", url));
-        }
+    if config.port == LEGACY_PORT {
+        env_content.push_str(&format!("{}\n", CHOSEN_PORT_NOTE));
     }
+    env_content.push_str(&format!("AIMEAT_PORT={}\n", config.port));
     if let Some(ref ep) = config.ai_endpoint {
         if !ep.is_empty() {
             env_content.push_str(&format!("AIMEAT_AI_ENDPOINT=\"{}\"\n", ep));
@@ -581,19 +624,11 @@ pub fn read_config(app: AppHandle) -> Result<NodeConfig, String> {
     let vars = parse_env(&content);
 
     Ok(NodeConfig {
-        node_id: vars
-            .get("AIMEAT_NODE_ID")
-            .cloned()
-            .unwrap_or_else(|| DEFAULT_NODE_ID.to_string()),
+        node_id: node_id_of(&vars),
         port: vars
             .get("AIMEAT_PORT")
             .and_then(|v| v.parse().ok())
             .unwrap_or(DEFAULT_PORT),
-        federation_role: vars
-            .get("AIMEAT_FEDERATION_ROLE")
-            .cloned()
-            .unwrap_or_else(|| "standalone".to_string()),
-        genesis_url: vars.get("AIMEAT_GENESIS_URL").cloned(),
         ai_endpoint: vars.get("AIMEAT_AI_ENDPOINT").cloned(),
         storage: vars
             .get("AIMEAT_STORAGE")
@@ -622,11 +657,19 @@ pub fn clear_node_logs(app: AppHandle) -> Result<(), String> {
 /// Open the node's web portal in the user's default browser (uses the configured port).
 #[tauri::command]
 pub fn open_portal(app: AppHandle) -> Result<(), String> {
-    let status = process::status(&app)?;
-    ensure_own_node(status.port)?;
-    let port = status.port;
-    let url = format!("http://localhost:{}/v1/portal", port);
-    crate::opener::open_url(&url)
+    open_own_page(&app, "/v1/portal")
+}
+
+/// Open the Federation page of the node's admin pages, where a join is asked for.
+#[tauri::command]
+pub fn open_federation(app: AppHandle) -> Result<(), String> {
+    open_own_page(&app, "/v1/admin?tab=federation")
+}
+
+fn open_own_page(app: &AppHandle, page: &str) -> Result<(), String> {
+    let port = process::status(app)?.port;
+    ensure_own_node(port)?;
+    crate::opener::open_url(&format!("http://localhost:{}{}", port, page))
 }
 
 /// Open an external http(s) URL in the user's default browser (help links, and links in a chat
@@ -683,10 +726,8 @@ mod tests {
 
     fn config(bind_host: Option<&str>) -> NodeConfig {
         NodeConfig {
-            node_id: "aimeat-local-001-dev".into(),
+            node_id: DEFAULT_NODE_ID.into(),
             port: DEFAULT_PORT,
-            federation_role: "standalone".into(),
-            genesis_url: None,
             ai_endpoint: None,
             storage: String::new(),
             data_dir: String::new(),
@@ -748,6 +789,98 @@ mod tests {
         std::fs::write(&rt.env_file, before).unwrap();
         ensure_env_file(&rt).unwrap();
         assert_eq!(std::fs::read_to_string(&rt.env_file).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&rt.data_dir);
+    }
+
+    /// The value of one key in a runtime's .env.
+    fn env_value(rt: &Runtime, key: &str) -> Option<String> {
+        parse_env(&std::fs::read_to_string(&rt.env_file).unwrap()).get(key).cloned()
+    }
+
+    #[test]
+    fn every_new_install_gets_an_identifier_of_its_own_and_keeps_it() {
+        let (a, b) = (temp_runtime("id-a"), temp_runtime("id-b"));
+        ensure_env_file(&a).unwrap();
+        ensure_env_file(&b).unwrap();
+        let (first, second) = (env_value(&a, "AIMEAT_NODE_ID").unwrap(), env_value(&b, "AIMEAT_NODE_ID").unwrap());
+        assert_ne!(first, second);
+        for id in [&first, &second] {
+            assert!(id.starts_with("aimeat-") && id != DEFAULT_NODE_ID, "{}", id);
+            assert!(id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{}", id);
+        }
+        ensure_env_file(&a).unwrap();
+        assert_eq!(env_value(&a, "AIMEAT_NODE_ID").unwrap(), first);
+        for rt in [a, b] { let _ = std::fs::remove_dir_all(&rt.data_dir); }
+    }
+
+    #[test]
+    fn a_new_identifier_follows_the_rule_and_an_old_one_is_left_alone() {
+        let old = "AIMEAT_NODE_ID=\"My_Old.Id\"\nAIMEAT_FEDERATION_ROLE=\"contributor\"\nAIMEAT_GENESIS_URL=\"https://hub.example\"\n";
+        let named = |id: &str| NodeConfig { node_id: id.into(), ..config(None) };
+        let after = compose_env(old, &named("My_Old.Id")).unwrap();
+        // What an earlier version wrote about a federation stays in the file.
+        let vars = parse_env(&after);
+        assert_eq!(vars.get("AIMEAT_FEDERATION_ROLE").map(String::as_str), Some("contributor"));
+        assert_eq!(vars.get("AIMEAT_GENESIS_URL").map(String::as_str), Some("https://hub.example"));
+        assert_eq!(parse_env(&compose_env(old, &named("alices-computer")).unwrap()).get("AIMEAT_NODE_ID").map(String::as_str), Some("alices-computer"));
+        for bad in ["", "Other_Id", "a\"\nAIMEAT_X=\"1"] { assert!(compose_env(old, &named(bad)).is_err(), "{}", bad); }
+    }
+
+    /// Accounts are named after the identifier. When only the .env is lost, a fresh random one would
+    /// leave every account in the kept database under another name.
+    #[test]
+    fn a_lost_settings_file_beside_existing_data_does_not_get_a_random_identifier() {
+        let rt = temp_runtime("lost-env");
+        std::fs::create_dir_all(rt.data_dir.join("data")).unwrap();
+        std::fs::write(rt.data_dir.join("data").join("aimeat.db"), b"kept").unwrap();
+        ensure_env_file(&rt).unwrap();
+        assert_eq!(env_value(&rt, "AIMEAT_NODE_ID").as_deref(), Some(DEFAULT_NODE_ID));
+        let _ = std::fs::remove_dir_all(&rt.data_dir);
+    }
+
+    #[test]
+    fn a_port_the_person_chose_stays_even_when_it_is_the_old_default() {
+        let rt = temp_runtime("port");
+        std::fs::create_dir_all(&rt.data_dir).unwrap();
+        // An install from before 41050 is moved off the port `pnpm dev` uses.
+        std::fs::write(&rt.env_file, "AIMEAT_PORT=40050\nAIMEAT_APP_HOST=\"apps.localhost\"\n").unwrap();
+        ensure_env_file(&rt).unwrap();
+        assert_eq!(env_value(&rt, "AIMEAT_PORT").as_deref(), Some("41050"));
+
+        // The person then picks 40050 in the settings: it stays through later starts and saves.
+        for _ in 0..2 {
+            let chosen = NodeConfig { port: LEGACY_PORT, ..config(None) };
+            let text = compose_env(&std::fs::read_to_string(&rt.env_file).unwrap(), &chosen).unwrap();
+            std::fs::write(&rt.env_file, text).unwrap();
+            ensure_env_file(&rt).unwrap();
+            assert_eq!(env_value(&rt, "AIMEAT_PORT").as_deref(), Some("40050"));
+        }
+        let text = std::fs::read_to_string(&rt.env_file).unwrap();
+        assert_eq!(text.matches("40050 was chosen").count(), 1, "{}", text);
+
+        // Choosing another port takes the note away with it.
+        let text = compose_env(&text, &NodeConfig { port: 42000, ..config(None) }).unwrap();
+        assert!(!text.contains("40050"), "{}", text);
+        let _ = std::fs::remove_dir_all(&rt.data_dir);
+    }
+
+    /// A write in place empties the file first, so a stop in the middle loses the encryption keys. A
+    /// whole new file that takes the old one's place leaves an open reader on the complete old one.
+    #[test]
+    fn the_settings_file_is_replaced_whole_and_never_emptied_in_place() {
+        use std::io::Read;
+        let rt = temp_runtime("whole");
+        std::fs::create_dir_all(&rt.data_dir).unwrap();
+        let before = "AIMEAT_PORT=40050\nAIMEAT_NODE_ID=\"kept\"\n";
+        std::fs::write(&rt.env_file, before).unwrap();
+        let mut reader = std::fs::File::open(&rt.env_file).unwrap();
+        ensure_env_file(&rt).unwrap();
+        let mut seen = String::new();
+        reader.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, before);
+        assert!(env_value(&rt, "AIMEAT_ENCRYPTION_KEY").is_some());
+        let left: Vec<_> = std::fs::read_dir(&rt.data_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, [".env"], "no temporary file stays behind");
         let _ = std::fs::remove_dir_all(&rt.data_dir);
     }
 

@@ -109,6 +109,57 @@ fn codex_inline_tables_remain_valid_after_an_addition() {
     assert_eq!(config::Config::parse(&after, "mcp_servers").unwrap().entries("mcp_servers").len(), 2);
 }
 
+/// VS Code reads its mcp.json as JSON with comments, and people keep notes and trailing commas there.
+const VSCODE_WITH_COMMENTS: &str = "// Servers for my editor\n{\n  \"inputs\": [],\n  \"servers\": {\n    // from work\n    \"work\": { \"type\": \"http\", \"url\": \"https://work.example/v1/mcp\" }, // keep\n    /* local helper */\n    \"helper\": {\n      \"command\": \"helper\",\n    },\n  },\n}\n";
+
+#[test]
+fn a_vscode_file_with_comments_gets_the_connection_and_keeps_every_other_line() {
+    let s = spec("vscode").unwrap();
+    let after = add_to_config(VSCODE_WITH_COMMENTS, s, "https://aimeat.io/v1/mcp", "aimeat-personal", None).unwrap();
+    let kept: Vec<&str> = VSCODE_WITH_COMMENTS.lines().collect();
+    let mut rest = after.lines();
+    for line in &kept { assert!(rest.any(|l| l == *line), "lost {:?} in\n{}", line, after); }
+    let doc = config::Config::parse(&after, "servers").unwrap();
+    assert_eq!(doc.entries("servers"), vec![
+        ("work".into(), "https://work.example/v1/mcp".into()),
+        ("aimeat-personal".into(), "https://aimeat.io/v1/mcp".into()),
+    ]);
+    assert!(doc.contains("servers", "helper"));
+    assert!(after.contains("\"type\": \"http\""));
+
+    // Taking it out again gives back the file the person had.
+    let mut doc = config::Config::parse(&after, "servers").unwrap();
+    doc.remove_exact("servers", "aimeat-personal", "https://aimeat.io").unwrap();
+    assert_eq!(doc.text(), VSCODE_WITH_COMMENTS);
+}
+
+#[test]
+fn replacing_in_a_vscode_file_changes_one_entry_and_drops_its_credentials() {
+    let before = "{\n  // mine\n  \"servers\": {\n    \"a\": { \"command\": \"x\" }, // first\n    \"work\": { \"url\": \"https://work.example/v1/mcp\", \"headers\": { \"Authorization\": \"secret\" } },\n    // last\n    \"z\": { \"command\": \"y\" }\n  }\n}\n";
+    let after = add_to_config(before, spec("vscode").unwrap(), "https://aimeat.io/v1/mcp", "unused", Some(("work", "https://work.example"))).unwrap();
+    assert!(!after.contains("secret") && !after.contains("work.example"), "{}", after);
+    for kept in ["// mine", "\"a\": { \"command\": \"x\" }, // first", "// last", "\"z\": { \"command\": \"y\" }"] { assert!(after.contains(kept), "{}", after); }
+    assert_eq!(config::Config::parse(&after, "servers").unwrap().entries("servers"), vec![("work".into(), "https://aimeat.io/v1/mcp".into())]);
+}
+
+#[test]
+fn an_empty_or_comment_only_vscode_file_and_one_without_servers_get_the_connection() {
+    for before in ["", "\n", "// nothing here yet\n", "{}", "{ \"inputs\": [] /* none */ }", "{\r\n\t\"inputs\": [], // tabs\r\n}\r\n"] {
+        let after = add_to_config(before, spec("vscode").unwrap(), "https://aimeat.io/v1/mcp", "aimeat", None).unwrap();
+        assert_eq!(config::Config::parse(&after, "servers").unwrap().entries("servers").len(), 1, "{:?} -> {}", before, after);
+        for comment in ["// nothing here yet", "/* none */", "// tabs"] { assert_eq!(before.contains(comment), after.contains(comment), "{}", after); }
+        if before.contains("\r\n") { assert_eq!(after.matches('\n').count(), after.matches("\r\n").count(), "{:?}", after); }
+    }
+}
+
+#[test]
+fn only_comments_and_trailing_commas_are_allowed_beyond_json_in_a_vscode_file() {
+    for text in ["{ servers: {} }", "{ 'servers': {} }", "{ \"servers\": {} \"inputs\": [] }", "{ \"servers\": [] }", "[]", "{ \"servers\": {", "{} {}",
+        "{ \"servers\": {}, \"servers\": {} }", "{ \"servers\": { \"a\": {}, \"a\": {} } }"] {
+        assert!(config::Config::parse(text, "servers").is_err(), "accepted {}", text);
+    }
+}
+
 #[test]
 fn invalid_settings_are_refused_without_starting_a_replacement() {
     for text in ["// comment\n{}", "[]", "{broken", "{\"mcpServers\":[]}"] { assert!(config::Config::parse(text, "mcpServers").is_err()); }

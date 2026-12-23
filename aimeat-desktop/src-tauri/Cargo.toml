@@ -25,6 +25,8 @@ tauri-plugin-autostart = "2.7.0"
 tauri-plugin-single-instance = "2.5.5"
 age = { version = "0.12.1", default-features = false }
 toml_edit = "0.22"
+# VS Code's mcp.json may hold comments and trailing commas. This one edits the text and keeps them.
+jsonc-parser = { version = "0.34.2", features = ["cst"] }
 sha2 = "0.10"
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 

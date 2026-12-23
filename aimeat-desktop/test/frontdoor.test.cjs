@@ -78,6 +78,17 @@ test('every front-door message has every language and the same substitutions', (
   }
 });
 
+test('the first prompt is in the language of the page and stays read-only in each', () => {
+  assert.deepEqual(Object.keys(state.FIRST_PROMPTS).sort(), ['en', 'es', 'fi']);
+  assert.equal(new Set(Object.values(state.FIRST_PROMPTS)).size, 3);
+  // Each one asks for reading only and forbids a paid model.
+  assert.match(state.FIRST_PROMPTS.en, /read-only[\s\S]*paid model/);
+  assert.match(state.FIRST_PROMPTS.fi, /vain lukevia[\s\S]*maksullista mallia/);
+  assert.match(state.FIRST_PROMPTS.es, /solo lectura[\s\S]*modelo de pago/);
+  const page = fs.readFileSync(path.join(__dirname, '../src/frontdoor.js'), 'utf8');
+  assert.equal(page.match(/model\.FIRST_PROMPTS\[lang\]/g)?.length, 2, 'shown and copied');
+});
+
 test('both Desktop screens offer every language the dictionaries have', () => {
   for (const page of ['index.html', 'server.html']) {
     const html = fs.readFileSync(path.join(__dirname, '../src/' + page), 'utf8');

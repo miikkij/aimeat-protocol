@@ -3,6 +3,7 @@
  * @description UI behavior regressions with Tauri command/event boundaries replaced by a stub.
  * @version-history 2026-11-09: pending settings, readiness, failed AI saves and hidden logs.
  *   2026-12-21: Spanish renders the same results and keeps every key and substitution.
+ *   2026-12-23: when the identifier can be changed, and the way to the federation page.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -60,12 +61,74 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 test('language changes preserve edited settings and model text', async () => {
   const s = screen(); await settle();
   s.elements.get('setPort').value = '42000';
-  s.elements.get('setGenesis').value = 'https://my.example.org';
+  s.elements.get('setId').value = 'alices-computer';
   s.elements.get('customModel').value = 'my-model';
   s.run("lang = 'fi'; applyLanguage();");
   assert.equal(s.elements.get('setPort').value, '42000');
-  assert.equal(s.elements.get('setGenesis').value, 'https://my.example.org');
+  assert.equal(s.elements.get('setId').value, 'alices-computer');
   assert.equal(s.elements.get('customModel').value, 'my-model');
+});
+
+test('the identifier can be edited only while no account uses it, and the page says why', async () => {
+  for (const [state, editable, hint] of [
+    ['free', true, /until the first account/], ['running', false, /Stop your AIMEAT/],
+    ['accounts', false, /account here already uses it/], ['unknown', false, /could not check/],
+  ]) {
+    const s = screen({ node_id_state: () => state }); await settle(); await settle();
+    assert.equal(s.elements.get('setId').readOnly, !editable, state);
+    assert.match(s.elements.get('setIdHint').textContent, hint, state);
+  }
+});
+
+test('starting and stopping the server asks again whether the identifier can change', async () => {
+  let state = 'free';
+  const s = screen({ node_id_state: () => state }); await settle(); await settle();
+  s.elements.get('setId').value = 'typed-but-not-saved';
+  state = 'running';
+  s.run("showState({state:'starting', running:true, ready:false, port:41050, configured_port:41050});");
+  await settle();
+  assert.equal(s.elements.get('setId').readOnly, true);
+  assert.equal(s.elements.get('setId').value, 'aimeat-test');
+  state = 'accounts';
+  s.run("showState({state:'stopped', running:false, ready:false, port:41050, configured_port:41050});");
+  await settle();
+  assert.match(s.elements.get('setIdHint').textContent, /account here already uses it/);
+});
+
+test('a changed identifier is checked on the page and then saved', async () => {
+  const s = screen({ node_id_state: () => 'free' }); await settle(); await settle(); s.calls.length = 0;
+  for (const bad of ['', 'ab', 'Alice Computer', '-alice', 'alice_1', 'a'.repeat(65)]) {
+    s.elements.get('setId').value = bad;
+    await s.run('saveSettings()');
+    assert.equal(s.calls.some(c => c.name === 'write_config'), false, bad);
+    assert.match(s.elements.get('toast').textContent, /3 to 64/);
+  }
+  s.elements.get('setId').value = ' alices-computer ';
+  await s.run('saveSettings()');
+  assert.equal(s.calls.find(c => c.name === 'write_config').args.config.node_id, 'alices-computer');
+});
+
+test('an identifier from before the rule does not stop the other settings from being saved', async () => {
+  const s = screen({ node_id_state: () => 'accounts', read_config: () => ({ node_id: 'My_Old.Id', port: 41050 }) });
+  await settle(); await settle(); s.calls.length = 0;
+  await s.run('saveSettings()');
+  assert.equal(s.calls.find(c => c.name === 'write_config').args.config.node_id, 'My_Old.Id');
+});
+
+test('the settings offer no federation role, and the federation page opens only when the server is ready', async () => {
+  const s = screen(); await settle();
+  assert.equal(s.elements.has('setRole'), false);
+  assert.equal(s.elements.has('setGenesis'), false);
+  assert.equal(s.elements.get('openFederation').disabled, true);
+  s.run("showState({state:'ready', running:true, ready:true, port:41777, configured_port:41777});");
+  assert.equal(s.elements.get('openFederation').disabled, false);
+  assert.match(s.elements.get('fedAddress').textContent, /http:\/\/localhost:41777/);
+  s.calls.length = 0;
+  await s.elements.get('openFederation').handlers.click();
+  assert.deepEqual(s.calls.map(c => c.name), ['open_federation']);
+  await s.run('saveSettings()');
+  const saved = s.calls.find(c => c.name === 'write_config').args.config;
+  assert.equal('federation_role' in saved || 'genesis_url' in saved, false);
 });
 
 test('a starting process never enables the browser and a saved port does not change the live address', async () => {
