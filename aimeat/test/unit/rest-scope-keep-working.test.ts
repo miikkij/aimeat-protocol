@@ -116,6 +116,10 @@ const INLINE_NOT_KEPT: Record<string, string> = {
     // routes/datapackages.ts DELETE /v1/datapackages/:owner/:name, DATAPACKAGE_WITHDRAW_SCOPE (plan
     // doc-mvwxcas3dom3, D0.3): a route made on 2026-11-01 with the check in place.
     'storage:write': 'the data package withdrawal route asked it from its first day',
+    // routes/outbound.ts POST /v1/outbound/send with invoice_id (security review portion 37): the mail carries an
+    // invoice out of the bookkeeping. Every other read of an invoice asks this word, and giving it wholesale would
+    // open the bookkeeping to every agent that sends mail. The refusal names it, and the owner gives it.
+    'finance:read': 'an invoice is read only with it everywhere else: the owner gives it per agent, never a keep step',
 };
 const INLINE_CONSTANTS: Record<string, string> = {
     READ_THROUGH_SCOPE: 'connections:read-through',
@@ -125,6 +129,8 @@ const INLINE_CONSTANTS: Record<string, string> = {
     DATAPACKAGE_READ_SCOPE: 'storage:read',
     // services/datapackage/withdraw.ts: the word a withdrawal asks (plan doc-mvwxcas3dom3, D0.3).
     DATAPACKAGE_WITHDRAW_SCOPE: 'storage:write',
+    // services/outbound/invoice-attachment.ts: the word a mail with an invoice attached asks (security review portion 37).
+    INVOICE_ATTACH_WORD: 'finance:read',
 };
 
 /**
