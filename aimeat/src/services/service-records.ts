@@ -39,6 +39,8 @@
  *   const holds = serviceRecords<Hold>(storage, 'example-holds.', { parse: parseHold });
  *   await holds.put(ownerGhii, id, hold); const hold = await holds.get(ownerGhii, id);
  * @version-history
+ *   v1.2.1 -- 2026-12-23 -- `put` and `update` wait a random moment after a lost attempt and try 20 times,
+ *     not 5 in a row: ten simultaneous writes of one record are all kept on PostgreSQL.
  *   v1.2.0 -- 2026-12-12 -- `put` and `update` take `ttlHours`, so a record kept for a while (an AI function's cache) ends with the TTL sweep.
  *   v1.1.0 -- 2026-12-12 -- `create` (only when no record exists) and `update` (a change computed from
  *     the live value, run again after a concurrent write), for the AI function record, where a
@@ -55,8 +57,16 @@ import { serviceNamespaceOf, isServiceNamespace, SERVICE_NAMESPACE_PREFIX } from
 
 export { SERVICE_NAMESPACE_PREFIX, serviceNamespaceOf, isServiceNamespace, ownerOfServiceNamespace } from '../utils/service-namespace.js';
 
-/** How many times put() reads and writes again when another writer changed the record in between. */
-const PUT_ATTEMPTS = 5;
+/** How many times a write reads and writes again when another writer changed the record in between. */
+const PUT_ATTEMPTS = 20;
+
+/**
+ * The wait after a lost attempt: random, and longer at each one, so writers that started together stop
+ * losing to each other. Five attempts without a wait lost four of ten simultaneous writes of one record
+ * on PostgreSQL, where a read and its write are two round trips; SQLite in one process never showed it.
+ */
+const afterLostAttempt = (attempt: number) =>
+  new Promise<void>(resolve => { setTimeout(resolve, Math.floor(Math.random() * Math.min(120, 4 * (attempt + 1) ** 2))); });
 
 /** The node part of an account identity. */
 function nodeOf(ownerGhii: string): string {
@@ -149,6 +159,7 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
           ? await storage.setMemoryIfVersion(record, existing.version)
           : await storage.createMemoryIfAbsent(record);
         if (written) return;
+        await afterLostAttempt(attempt);
       }
       throw new Error(`Service record ${k} kept changing while it was written; nothing was written`);
     },
@@ -178,6 +189,7 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
           ? await storage.setMemoryIfVersion(record, existing.version)
           : await storage.createMemoryIfAbsent(record);
         if (written) return next;
+        await afterLostAttempt(attempt);
       }
       throw new Error(`Service record ${k} kept changing while it was written; nothing was written`);
     },

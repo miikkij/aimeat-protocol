@@ -18,6 +18,7 @@
  *     SERVICE_OWNED_KEY_PREFIXES moved in item B6.
  * @usage cd aimeat && pnpm exec vitest run test/unit/service-records.test.ts
  * @version-history
+ *   2026-12-23 — Ten changes of one record at the same moment are all kept.
  *   2026-11-19 — eraseOwner takes the node's config (the app sweep and the log pseudonym read it).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, item B6).
  */
@@ -104,6 +105,24 @@ describe('the service namespace (codebase analysis 2026-11-03, item B6)', () => 
       await storage.setMemory(mem(ALICE, `${PREFIX}old`, { amount: 3 }));
       expect(await serviceRecords(s(), PREFIX).get(ALICE, 'old')).toBeNull();
       expect(await serviceRecords(s(), PREFIX, { legacyOwnerNamespace: true }).get(ALICE, 'old')).toEqual({ amount: 3 });
+    });
+
+    it('keeps every one of ten changes made at the same moment when the read and the write are two round trips', async () => {
+      // PostgreSQL answers each call after a trip of its own, so writers that start together all read the
+      // same version and one of them wins each round. The same wait on SQLite makes them meet.
+      const trip = () => new Promise<void>(resolve => { setTimeout(resolve, 3); });
+      const apart = new Proxy(s(), {
+        get(target, name) {
+          const own = Reflect.get(target, name) as unknown;
+          if (typeof own !== 'function') return own;
+          return async (...args: unknown[]) => { await trip(); return (own as (...a: unknown[]) => unknown).apply(target, args); };
+        },
+      });
+      const lists = serviceRecords<{ items: number[] }>(apart, PREFIX);
+      await lists.put(ALICE, 'list', { items: [] });
+      await Promise.all(Array.from({ length: 10 }, (_, i) =>
+        lists.update(ALICE, 'list', live => ({ items: [...(live?.items ?? []), i] }))));
+      expect((await lists.get(ALICE, 'list'))?.items.sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     });
 
     it('refuses a prefix that does not end in a dot and an empty key', async () => {
