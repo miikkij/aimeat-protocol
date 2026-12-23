@@ -7,10 +7,12 @@
  *   node:crypto parses certificates but does not issue them, and no test should depend on an openssl
  *   binary or commit a private key, so the DER is assembled here: a TBSCertificate with a common name,
  *   a validity window and the key's SubjectPublicKeyInfo, signed with sha256WithRSAEncryption.
- * @structure selfSignedCertificate({ commonName?, days? }) -> { keyPem, certPem, pem, certDer }
+ * @structure selfSignedCertificate({ commonName?, days?, serial? }) -> { keyPem, certPem, pem, certDer }
  * @usage
  *   const { pem } = selfSignedCertificate();   // key and certificate in one PEM, as the node reads it
  * @version-history
+ *   v1.0.1 — 2026-12-24 — A random serial that starts with a zero byte is written in its shortest form;
+ *     the certificate was unreadable then, about once in 512.
  *   v1.0.0 — 2026-12-09 — Initial, for the Microsoft Graph mail transport's tests.
  */
 import { generateKeyPairSync, sign, randomBytes } from 'node:crypto';
@@ -26,8 +28,12 @@ const seq = (...items: Buffer[]): Buffer => tlv(0x30, Buffer.concat(items));
 const set = (...items: Buffer[]): Buffer => tlv(0x31, Buffer.concat(items));
 const nul = (): Buffer => Buffer.from([0x05, 0x00]);
 function int(value: Buffer): Buffer {
-    // A positive INTEGER: a leading zero byte when the high bit is set.
-    return tlv(0x02, value[0]! & 0x80 ? Buffer.concat([Buffer.from([0]), value]) : value);
+    // A positive INTEGER in its shortest form, which DER requires: no leading zero bytes, except the one
+    // that keeps the number positive when the high bit is set.
+    let from = 0;
+    while (from < value.length - 1 && value[from] === 0) from++;
+    const short = value.subarray(from);
+    return tlv(0x02, short[0]! & 0x80 ? Buffer.concat([Buffer.from([0]), short]) : short);
 }
 function oid(dotted: string): Buffer {
     const parts = dotted.split('.').map(Number);
@@ -58,14 +64,14 @@ export interface SelfSigned {
     certDer: Buffer;
 }
 
-export function selfSignedCertificate(opts: { commonName?: string; days?: number } = {}): SelfSigned {
+export function selfSignedCertificate(opts: { commonName?: string; days?: number; serial?: Buffer } = {}): SelfSigned {
     const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
     const name = seq(set(seq(oid('2.5.4.3'), utf8(opts.commonName ?? 'aimeat-test'))));
     const sha256WithRsa = seq(oid('1.2.840.113549.1.1.11'), nul());
     const now = Date.now();
     const tbs = seq(
         explicit0(int(Buffer.from([2]))),                 // version 3
-        int(randomBytes(8)),                              // serial
+        int(opts.serial ?? randomBytes(8)),               // serial
         sha256WithRsa,
         name,
         seq(utcTime(new Date(now - 60_000)), utcTime(new Date(now + (opts.days ?? 30) * 86_400_000))),
