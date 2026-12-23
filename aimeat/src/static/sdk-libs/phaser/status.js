@@ -47,6 +47,7 @@
  *   st.bars.set('hp', 64); st.cooldowns.start('dash'); st.inventory.setSlot(0, { icon: 'K', count: 2 });
  *   st.quest.set('gate', { title: 'Open the gate', steps: [{ text: 'Find the key', done: false }] });
  * @version-history
+ *   2026-12-23 — The quest log's default caption is in the page's language (words.js).
  *   v1.2.1 — 2026-11-28 — The top column sits below the part of the page's bar that lies over the
  *     play field (inset.js).
  *   v1.2.0 — 2026-09-02 — Initial: bars, cooldown rings, the inventory row, the quest log and buff
@@ -55,6 +56,7 @@
 import { reducedMotion } from '../atelier/dom.js';
 import { look, cssColour, ms, curve } from './tokens.js';
 import { safeTop } from './inset.js';
+import { gameWords } from './words.js';
 import { toneColour, motionPool, num, glyph, cooldownRings, buffChips, questLog } from './status-parts.js';
 
 /** Above hud()'s figures (900) and under its toast (950), so a passing message reads over a bar. */
@@ -109,7 +111,7 @@ const DIGIT_KEYS = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGH
  * @property {BarSpec[]} [bars]
  * @property {CooldownSpec[]} [cooldowns]
  * @property {{ slots: number }|number} [inventory]  how many slots the bottom row holds
- * @property {{ label?: string }} [quest]   the log's caption. Default 'Quests'.
+ * @property {{ label?: string }} [quest]   the log's caption. Default 'Quests', in the page's language.
  * @property {boolean} [keys]    the digit keys 1..9 select a slot. Default true.
  * @property {any} [store]       a saves() store; bars, inventory and quests live in its status section
  * @property {StatusLayout} [layout]
@@ -307,7 +309,7 @@ export function status(scene, spec) {
 
   const rings = cooldownRings(ctx, coolBox, s.cooldowns || []);
   const chips = buffChips(ctx, buffBox);
-  const quests = questLog(ctx, questBox, (s.quest && s.quest.label) || 'Quests');
+  const quests = questLog(ctx, questBox, (s.quest && s.quest.label) || gameWords().quests);
 
   /* ── Inventory ─────────────────────────────────────────────────────────────────────────── */
 

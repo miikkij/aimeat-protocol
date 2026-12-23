@@ -33,6 +33,7 @@
  *     { ask: ['guide', 'Follow it?', [{ label: 'Yes', value: true }, { label: 'No', value: false }]],
  *       then: (yes) => (yes ? [{ say: ['guide', 'Stay close.'] }] : []) }], { controls: pad });
  * @version-history
+ *   2026-12-23 — The skip button's default label is in the page's language (words.js).
  *   v1.2.1 — 2026-11-28 — The skip ring sits below the part of the page's bar that lies over the
  *     play field (inset.js).
  *   v1.2.0 — 2026-09-02 — Initial: extracted from dialogue.js as a pure move; the runner, the
@@ -43,6 +44,7 @@ import { look, ms, curve, cssColour } from './tokens.js';
 import { tone, inRect, DIALOGUE_DEPTH, MARGIN } from './dialogue-draw.js';
 import { dialogue } from './dialogue.js';
 import { safeTop } from './inset.js';
+import { gameWords } from './words.js';
 
 /** @typedef {import('./dialogue.js').SpeakerSpec} SpeakerSpec */
 /** @typedef {import('./dialogue.js').LineOptions} LineOptions */
@@ -65,7 +67,7 @@ function number(v, fallback) {
  * @property {DialogueHandle} [dialogue]  a box to speak through. Default: one made here and taken
  *   down at the end.
  * @property {boolean} [skippable]         the same as a { skip: true } step anywhere in the list
- * @property {string} [skipLabel]          Default 'Hold to skip'.
+ * @property {string} [skipLabel]          Default 'Hold to skip', in the page's language.
  * @property {'bottom'|'top'} [position]
  * @property {any} [theme]
  */
@@ -374,7 +376,7 @@ export function cutscene(scene, steps, opts) {
   function armSkip() {
     const r = 9;
     const hgt = 28;
-    const label = scene.add.text(0, 0, o.skipLabel || 'Hold to skip', {
+    const label = scene.add.text(0, 0, o.skipLabel || gameWords().holdToSkip, {
       fontFamily: th.fontMono || th.font, fontSize: '12px', color: cssColour(th.inkDim),
     }).setOrigin(0, 0.5).setScrollFactor(0);
     const w = 12 + Math.ceil(label.width) + 10 + r * 2 + 12;

@@ -31,6 +31,8 @@
  *   const P = AIMEAT.phaser;
  *   const h = await P.game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  * @version-history
+ *   v1.7.1 — 2026-12-23 — The built-in words of the editor, the designers and the game's own controls
+ *     follow the page's language (words.js, words-tools.js).
  *   v1.7.0 — 2026-12-19 — The platformer level and the actor report 'jump', once per launch and
  *     with true for a double jump (level.js, sprites-actor.js).
  *   v1.6.0 — 2026-12-08 — saves({ board }) keeps the leaderboard in a row space of the app's own space
@@ -96,7 +98,7 @@ const phaser = {
    * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
    * history; e2e-libs.ts fails when the two drift.
    */
-  version: '1.7.0',
+  version: '1.7.1',
 
   // ── Boot and the look, and how far the page's bar reaches over the play field ──
   ensurePhaser, theme, game, safeTop,

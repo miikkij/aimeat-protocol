@@ -21,10 +21,12 @@
  *   button · notes · copyText
  * @usage  import { rangeField, toSource, notes } from './designer-parts.js';   // the designers only
  * @version-history
+ *   2026-12-23 — The code box's label is in the page's language (words-tools.js).
  *   v1.2.0 — 2026-09-02 — Initial: the controls and the code writer designer-fx.js and
  *     designer-parallax.js share.
  */
 import { el, clear, uid } from '../atelier/dom.js';
+import { toolWords } from './words-tools.js';
 
 /** The widest a one-line object literal may be before it opens out. */
 const ONE_LINE = 72;
@@ -294,7 +296,7 @@ export function notes(host) {
   const status = el('p', { class: 'ak-designer__status', role: 'status' });
   const box = /** @type {HTMLTextAreaElement} */ (el('textarea', {
     class: 'ak-designer__code', readonly: true, hidden: true, rows: '10', spellcheck: 'false',
-    'aria-label': 'The code and the settings, as text',
+    'aria-label': toolWords().codeBox,
   }));
   host.appendChild(status);
   host.appendChild(box);

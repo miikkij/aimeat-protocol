@@ -25,6 +25,7 @@
  *           items: [{ label: 'Play', onPick: () => this.scene.start('play') }] });
  *         await AIMEAT.phaser.transition(this, 'play', { kind: 'iris', colour: 'accent' });
  * @version-history
+ *   2026-12-23 — The pause menu's default labels are in the page's language (words.js).
  *   v1.1.0 — 2026-11-28 — titleScene takes onCreate, and its version line is centred on the bottom
  *     edge, clear of the frame's full screen button. The cursor goes to the selected row's
  *     resting place: it had stopped where the row was during its arrival.
@@ -35,6 +36,7 @@
  */
 import { reducedMotion } from '../atelier/dom.js';
 import { look, cssColour, ms, curve, OVERLAY_DEPTH } from './tokens.js';
+import { gameWords } from './words.js';
 
 export { transition } from './transitions.js';
 
@@ -560,12 +562,13 @@ function pauseSceneConfig() {
       const width = scene.scale.width;
       const height = scene.scale.height;
       const labels = s.labels || {};
+      const w = gameWords();
 
       const scrim = scene.add.rectangle(0, 0, width, height, th.bg, 0.78).setOrigin(0, 0);
       scrim.setDepth(OVERLAY_DEPTH - 20);
       scrim.setInteractive();
 
-      scene.add.text(width / 2, Math.round(height * 0.26), s.title || 'Paused', {
+      scene.add.text(width / 2, Math.round(height * 0.26), s.title || w.paused, {
         fontFamily: th.fontDisplay || th.font,
         fontSize: Math.max(26, Math.round(Math.min(width, height) * 0.08)) + 'px',
         color: cssColour(th.ink),
@@ -585,17 +588,17 @@ function pauseSceneConfig() {
         cursor: 'bar',
         controls: s.controls,
         items: [
-          { label: labels.resume || 'Resume', onPick: close },
+          { label: labels.resume || w.resume, onPick: close },
           {
-            label: labels.restart || 'Restart',
+            label: labels.restart || w.restart,
             onPick: function () {
               close();
               const parent = scene.scene.get(session.parentKey);
               if (parent) parent.scene.restart();
             },
           },
-          { label: labels.settings || 'Settings', onPick: function () { if (typeof s.onSettings === 'function') s.onSettings(); } },
-          { label: labels.quit || 'Quit', onPick: function () { close(); if (typeof s.onQuit === 'function') s.onQuit(); } },
+          { label: labels.settings || w.settings, onPick: function () { if (typeof s.onSettings === 'function') s.onSettings(); } },
+          { label: labels.quit || w.quit, onPick: function () { close(); if (typeof s.onQuit === 'function') s.onQuit(); } },
         ],
       });
 

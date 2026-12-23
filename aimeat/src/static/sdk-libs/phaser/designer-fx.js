@@ -29,6 +29,8 @@
  * @usage  const panel = AIMEAT.phaser.fxDesigner({ target: '#tools', fx: fx, scene: this,
  *           family: 'at', preset: 'sparks', x: 480, y: 270 });
  * @version-history
+ *   2026-12-23 — Every text is in the page's language (words-tools.js). The copied code and the JSON
+ *     keep the preset's and the colour's own names.
  *   v1.2.0 — 2026-09-02 — Initial: the preset picker, the sliders per family, tint and additive,
  *     Play / Stop / Reset to preset, Copy as JS and Export JSON.
  */
@@ -38,9 +40,11 @@ import { merge } from './fx-parts.js';
 import {
   rangeField, pairField, selectField, toggleField, button, notes, copyText, toSource, quote,
 } from './designer-parts.js';
+import { fillWords } from './words.js';
+import { toolWords, sceneWord, toneWord } from './words-tools.js';
 
-/** The three families and the word the panel shows for each. */
-const FAMILIES = { at: 'Bursts', weather: 'Weather', follow: 'Follow' };
+/** The three families and the key of the word the panel shows for each (words-tools.js). */
+const FAMILIES = { at: 'familyAt', weather: 'familyWeather', follow: 'familyFollow' };
 
 /** The words a tint may be: every one a colour boot.js reads off the theme, so fx.js's tone()
  *  resolves it. (light and dark are parallax words; fx has no such poles.) */
@@ -60,12 +64,13 @@ const DEFAULT_COUNT = 12;
 
 /**
  * @typedef {object} Control
- * @property {string} key       the emitter config key, or count / density / wind
- * @property {string} label
+ * @property {string} key       the emitter config key, or count / density / wind. Its label is the
+ *   word under the same key in words-tools.js.
  * @property {number} min
  * @property {number} max
  * @property {number} step
  * @property {string} [unit]
+ * @property {boolean} [degrees]  the unit is the page's own word for degrees
  * @property {'range'|'life'} [pair]  two sliders: a random range (min / max) or a value over the
  *   particle's life (start / end). The preset's own shape wins when it has one.
  * @property {string[]} families
@@ -74,18 +79,18 @@ const DEFAULT_COUNT = 12;
 
 /** @type {Control[]} */
 const CONTROLS = [
-  { key: 'count', label: 'Particles per burst', min: 1, max: 120, step: 1, families: ['at'] },
-  { key: 'density', label: 'Density', min: 0, max: 3, step: 0.05, families: ['weather', 'follow'] },
-  { key: 'wind', label: 'Wind', min: -300, max: 300, step: 5, unit: ' px/s', families: ['weather'] },
-  { key: 'speed', label: 'Speed', pair: 'range', min: 0, max: 800, step: 5, unit: ' px/s', families: ['at', 'weather', 'follow'] },
-  { key: 'angle', label: 'Angle', pair: 'range', min: -360, max: 360, step: 5, unit: ' deg', families: ['at', 'weather', 'follow'], radial: true },
-  { key: 'lifespan', label: 'Lifespan', pair: 'range', min: 50, max: 10000, step: 50, unit: ' ms', families: ['at', 'weather', 'follow'] },
-  { key: 'scale', label: 'Scale', pair: 'life', min: 0, max: 4, step: 0.05, families: ['at', 'weather', 'follow'] },
-  { key: 'alpha', label: 'Alpha', pair: 'life', min: 0, max: 1, step: 0.05, families: ['at', 'weather', 'follow'] },
-  { key: 'gravityY', label: 'Gravity', min: -800, max: 800, step: 10, families: ['at', 'weather', 'follow'] },
-  { key: 'rotate', label: 'Rotation', pair: 'range', min: -360, max: 360, step: 5, unit: ' deg', families: ['at', 'weather', 'follow'] },
-  { key: 'quantity', label: 'Particles per emission', min: 1, max: 20, step: 1, families: ['follow'] },
-  { key: 'frequency', label: 'Time between emissions', min: 0, max: 1000, step: 5, unit: ' ms', families: ['follow'] },
+  { key: 'count', min: 1, max: 120, step: 1, families: ['at'] },
+  { key: 'density', min: 0, max: 3, step: 0.05, families: ['weather', 'follow'] },
+  { key: 'wind', min: -300, max: 300, step: 5, unit: ' px/s', families: ['weather'] },
+  { key: 'speed', pair: 'range', min: 0, max: 800, step: 5, unit: ' px/s', families: ['at', 'weather', 'follow'] },
+  { key: 'angle', pair: 'range', min: -360, max: 360, step: 5, degrees: true, families: ['at', 'weather', 'follow'], radial: true },
+  { key: 'lifespan', pair: 'range', min: 50, max: 10000, step: 50, unit: ' ms', families: ['at', 'weather', 'follow'] },
+  { key: 'scale', pair: 'life', min: 0, max: 4, step: 0.05, families: ['at', 'weather', 'follow'] },
+  { key: 'alpha', pair: 'life', min: 0, max: 1, step: 0.05, families: ['at', 'weather', 'follow'] },
+  { key: 'gravityY', min: -800, max: 800, step: 10, families: ['at', 'weather', 'follow'] },
+  { key: 'rotate', pair: 'range', min: -360, max: 360, step: 5, degrees: true, families: ['at', 'weather', 'follow'] },
+  { key: 'quantity', min: 1, max: 20, step: 1, families: ['follow'] },
+  { key: 'frequency', min: 0, max: 1000, step: 5, unit: ' ms', families: ['follow'] },
 ];
 
 /**
@@ -195,7 +200,9 @@ export function fxDesigner(spec) {
   if (!fx || typeof fx.define !== 'function') {
     throw new Error('fxDesigner wants the fx handle: pass fx: AIMEAT.phaser.fx(scene).');
   }
+  const w = toolWords();
   const family = FAMILIES[s.family] ? s.family : 'at';
+  const familyWord = w[FAMILIES[family]];
   const temp = uid(TEMP);
   const root = el('div', { class: 'ak-root ak-designer ak-designer--fx' });
   resolve(s.target, document.body).appendChild(root);
@@ -394,20 +401,20 @@ export function fxDesigner(spec) {
   const names = kindsOf();
   const opening = names.indexOf(s.preset) >= 0 ? s.preset : names[0];
   const picker = selectField(head, {
-    label: 'Preset', value: opening || '',
-    options: names.map(function (name) { return { value: name, text: name }; }),
+    label: w.preset, value: opening || '',
+    options: names.map(function (name) { return { value: name, text: sceneWord(name) }; }),
     onChange: choose,
   });
-  head.appendChild(el('p', { class: 'ak-designer__caption', text: FAMILIES[family] }));
+  head.appendChild(el('p', { class: 'ak-designer__caption', text: familyWord }));
   root.appendChild(head);
   root.appendChild(grid);
   root.appendChild(el('div', { class: 'ak-designer__bar' }, [
-    button('Play', play, { primary: true }),
-    button('Stop', stop),
-    button('Reset to preset', reset),
+    button(w.play, play, { primary: true }),
+    button(w.stop, stop),
+    button(w.resetPreset, reset),
     el('span', { class: 'ak-designer__push' }),
-    button('Copy as JS', copy),
-    button('Export JSON', exportJson),
+    button(w.copyJs, copy),
+    button(w.exportJson, exportJson),
   ]));
   const note = notes(root);
 
@@ -417,7 +424,8 @@ export function fxDesigner(spec) {
    */
   function control(c) {
     const key = c.key === 'speed' && directional() ? 'speedY' : c.key;
-    const label = key === 'speedY' ? 'Vertical speed' : c.label;
+    const label = w[key];
+    const unit = c.degrees ? ' ' + w.degrees : c.unit;
     const setting = key === 'count' || key === 'density' || key === 'wind';
     /** @param {number} v */
     const write = function (v) {
@@ -427,8 +435,8 @@ export function fxDesigner(spec) {
     if (c.pair) {
       const mode = pairMode(baseConfig()[key], c.pair);
       pairField(grid, {
-        label: label, words: mode === 'life' ? ['start', 'end'] : ['min', 'max'],
-        min: key === 'speedY' ? -c.max : c.min, max: c.max, step: c.step, unit: c.unit,
+        label: label, words: mode === 'life' ? [w.pairStart, w.pairEnd] : [w.pairMin, w.pairMax],
+        min: key === 'speedY' ? -c.max : c.min, max: c.max, step: c.step, unit: unit,
         value: readPair(current(key)),
         onInput: function (v) { state.touched[key] = writePair(mode, v[0], v[1]); queue(); },
         onChange: function (v) { state.touched[key] = writePair(mode, v[0], v[1]); apply(key); },
@@ -438,7 +446,7 @@ export function fxDesigner(spec) {
     const value = setting ? state[key] : current(key);
     rangeField(grid, {
       label: label,
-      min: c.min, max: c.max, step: c.step, unit: c.unit,
+      min: c.min, max: c.max, step: c.step, unit: unit,
       value: typeof value === 'number' ? value : 0,
       onInput: function (v) { write(v); queue(); },
       onChange: function (v) { write(v); apply(key); },
@@ -454,12 +462,12 @@ export function fxDesigner(spec) {
       control(c);
     }
     selectField(grid, {
-      label: 'Colour', value: state.tint,
-      options: [{ value: '', text: "The preset's own" }].concat(WORDS.map(function (w) { return { value: w, text: w }; })),
+      label: w.colour, value: state.tint,
+      options: [{ value: '', text: w.presetOwn }].concat(WORDS.map(function (tone) { return { value: tone, text: toneWord(tone) }; })),
       onChange: function (v) { state.tint = v; apply('tint'); },
     });
     toggleField(grid, {
-      label: 'Additive blend', checked: state.additive,
+      label: w.additive, checked: state.additive,
       onChange: function (on) { state.additive = on; apply('additive'); },
     });
   }
@@ -468,7 +476,7 @@ export function fxDesigner(spec) {
   function choose(name) {
     const base = baseOf(fx, name, family);
     if (!base) {
-      note.say('The preset "' + name + '" has no ' + FAMILIES[family].toLowerCase() + ' form. Pick another.');
+      note.say(fillWords(w.presetNoForm, { name: sceneWord(name), family: familyWord.toLowerCase() }));
       if (state) picker.set(state.name);
       return;
     }
@@ -490,7 +498,7 @@ export function fxDesigner(spec) {
     if (standing) { standing.stop(); standing = null; }
     if (burst) { kill(burst); burst = null; }
     cancelQueue();
-    note.say('Stopped. Play fires it again.');
+    note.say(w.stopped);
   }
 
   function reset() {
@@ -498,7 +506,7 @@ export function fxDesigner(spec) {
     state = fresh(state.name, state.base);
     buildGrid();
     apply('reset');
-    note.say('Back to the preset.');
+    note.say(w.presetBack);
   }
 
   function copy() {
@@ -507,18 +515,18 @@ export function fxDesigner(spec) {
     copyText(text).then(function (ok) {
       if (gone) return;
       if (ok) {
-        note.say('Copied. Paste it into your scene.');
+        note.say(w.codeCopied);
         return;
       }
       note.show(text);
-      note.say('This browser keeps the clipboard closed. The code is in the box below.');
+      note.say(w.codeBlocked);
     });
   }
 
   function exportJson() {
     if (!state) return;
     note.show(json());
-    note.say('The preset as JSON is in the box below.');
+    note.say(w.presetJson);
   }
 
   const api = {
@@ -549,6 +557,6 @@ export function fxDesigner(spec) {
   };
 
   if (opening) choose(opening);
-  else note.say('fx has no preset with a ' + FAMILIES[family].toLowerCase() + ' form. Define one first.');
+  else note.say(fillWords(w.noPresetForm, { family: familyWord.toLowerCase() }));
   return api;
 }

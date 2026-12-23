@@ -56,6 +56,7 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.77.2 — 2026-12-23 — No style change: the story rail's label in three languages.
  *   v0.77.1 — 2026-12-21 — No style change: scene3d's no-WebGL hint uses the empty state as it is.
  *   v0.77.0 — 2026-12-21 — No style change: the sign-in card's button is the empty state's existing
  *     primary action; the version moves with the kit's.

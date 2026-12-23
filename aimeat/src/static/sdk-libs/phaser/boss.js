@@ -47,6 +47,8 @@
  *   b.target(hero.sprite); b.start();
  *   b.on('defeat', () => this.scene.start('victory'));
  * @version-history
+ *   2026-12-23 — A phase with no name is shown on the bar in the page's language (words.js). Its
+ *     name for skipTo(), phase() and the 'phase' event is still 'phase 1' and up.
  *   v1.2.0 — 2026-09-02 — Initial: phases on health fractions, named patterns, the ten step kinds,
  *     the segmented lag bar, the invulnerable window, defeat once, pause on the scene's clock.
  */
@@ -55,6 +57,7 @@ import { fx as makeFx } from './fx.js';
 import { juice as makeJuice } from './juice.js';
 import { bossBar } from './boss-bar.js';
 import { runStep, untint } from './boss-steps.js';
+import { gameWords, fillWords } from './words.js';
 
 /** The default defeat: three explosions a beat apart, a slow-motion, the death. */
 const DEFEAT_BEAT = 160;
@@ -159,15 +162,21 @@ export function boss(scene, spec) {
   const max = Math.max(1, typeof s.health === 'number' && isFinite(s.health) ? s.health : 100);
   const patterns = s.patterns || {};
 
+  /** What the bar shows for each phase the game did not name. */
+  /** @type {Map<any, string>} */
+  const shownPhases = new Map();
+
   /** The phases, highest at first, the first one at 1 whatever it said. */
   const phases = (Array.isArray(s.phases) && s.phases.length ? s.phases.slice()
     : [{ at: 1, patterns: Object.keys(patterns) }])
     .map(function (p, i) {
-      return Object.assign({}, p, {
+      const phase = Object.assign({}, p, {
         at: i === 0 && (typeof p.at !== 'number') ? 1 : Math.max(0, Math.min(1, typeof p.at === 'number' ? p.at : 1)),
         name: p.name != null ? String(p.name) : 'phase ' + (i + 1),
         patterns: Array.isArray(p.patterns) ? p.patterns : [],
       });
+      if (p.name == null) shownPhases.set(phase, fillWords(gameWords().phase, { n: i + 1 }));
+      return phase;
     })
     .sort(function (a, b) { return b.at - a.at; });
   phases[0].at = 1;
@@ -203,7 +212,12 @@ export function boss(scene, spec) {
 
   const bar = bossBar(scene, Object.assign({ name: s.name, phases: phases, theme: th }, s.bar || {}));
   if (s.bar && s.bar.hidden) bar.hide();
-  bar.setPhase(phases[0].name);
+  showPhase(phases[0]);
+
+  /** Put a phase's name on the bar. @param {any} phase @returns {void} */
+  function showPhase(phase) {
+    bar.setPhase(shownPhases.get(phase) || phase.name);
+  }
 
   /* ── The world a step reaches ────────────────────────────────────────────────────────── */
 
@@ -386,7 +400,7 @@ export function boss(scene, spec) {
     const phase = phases[i];
     const mine = token;
     running = true;
-    bar.setPhase(phase.name);
+    showPhase(phase);
     const window = typeof phase.invulnerableMs === 'number' ? phase.invulnerableMs
       : (typeof s.invulnerableMs === 'number' ? s.invulnerableMs : 0);
     if (window > 0) {
@@ -549,7 +563,7 @@ export function boss(scene, spec) {
       startPhase(i, prev);
     } else {
       phaseAt = i;
-      bar.setPhase(phases[i].name);
+      showPhase(phases[i]);
     }
     return true;
   }

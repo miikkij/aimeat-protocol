@@ -37,14 +37,11 @@
  *   m.orientation('landscape'); m.keepAwake(true);
  *   const { canInstall, prompt } = m.install();
  * @version-history
+ *   2026-12-23 — The orientation prompt is in the page's language (words.js).
  *   v1.1.0 — 2026-09-02 — Initial: the orientation prompt, the measured safe area, the wake lock
  *     that survives a hidden tab, the captured install prompt and vibrate.
  */
-
-/** The words on the prompt. English, like every other string this library ships. */
-const PROMPT_TITLE = 'Turn your phone';
-const PROMPT_LANDSCAPE = 'This game is played with the phone on its side.';
-const PROMPT_PORTRAIT = 'This game is played with the phone upright.';
+import { gameWords } from './words.js';
 
 /** The deferred install event, caught whenever the browser offers it. */
 /** @type {any} */
@@ -105,7 +102,7 @@ function icon(path) {
  * @typedef {object} MobileOptions
  * @property {'landscape'|'portrait'|'any'} [orientation]  ask for it at once
  * @property {boolean} [keepAwake]                          ask for it at once
- * @property {string} [title]     the prompt's heading. Default 'Turn your phone'.
+ * @property {string} [title]     the prompt's heading. Default 'Turn your phone', in the page's language.
  * @property {string} [hint]      the line under it. Default depends on the orientation asked for.
  */
 
@@ -159,7 +156,7 @@ export function mobile(handle, opts) {
 
     const title = doc.createElement('p');
     title.className = 'ak-orient__title';
-    title.textContent = o.title || PROMPT_TITLE;
+    title.textContent = o.title || gameWords().turnPhone;
     card.appendChild(title);
 
     const hint = doc.createElement('p');
@@ -185,7 +182,7 @@ export function mobile(handle, opts) {
     const hint = prompt.querySelector('.ak-orient__hint');
     if (hint) {
       hint.textContent = o.hint
-        || (wanted === 'portrait' ? PROMPT_PORTRAIT : PROMPT_LANDSCAPE);
+        || (wanted === 'portrait' ? gameWords().playPortrait : gameWords().playLandscape);
     }
   }
 

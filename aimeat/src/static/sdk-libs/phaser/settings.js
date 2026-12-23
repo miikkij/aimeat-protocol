@@ -27,28 +27,31 @@
  * @usage  const panel = AIMEAT.phaser.settingsPanel({ target: '#settings', audio: bus,
  *           controls: pad, saves: store, game: handle });
  * @version-history
+ *   2026-12-23 — Every text and key name is in the page's language (words.js). A stored binding
+ *     keeps Phaser's own key name.
  *   v1.1.0 — 2026-09-02 — The defaults are the bus's own (master 1, sfx 1), and a stored touch or
  *     motion choice is applied on build, not only shown.
  *   v1.0.0 — 2026-09-02 — Initial (wish-phaser4-design-book-page).
  */
 import { el, clear, resolve, uid, setMotion } from '../atelier/dom.js';
+import { gameWords, keyWord, fillWords } from './words.js';
 
 /** The sections, in the order they are drawn when the caller names none. */
 const ALL_SECTIONS = ['audio', 'display', 'controls', 'motion'];
 
 /**
- * The actions and their words, in the order controls.js reports them. The ids mirror that
- * module's own ACTIONS list; when a controls state is given the TABLE is built from
- * controls.bindings() instead, so a game that adds an action still shows it.
+ * The actions and the key of each one's text in words.js, in the order controls.js reports them.
+ * The ids mirror that module's own ACTIONS list; when a controls state is given the TABLE is built
+ * from controls.bindings() instead, so a game that adds an action still shows it.
  */
 const ACTION_WORDS = {
-  left: 'Move left',
-  right: 'Move right',
-  up: 'Move up',
-  down: 'Move down',
-  jump: 'Jump',
-  action: 'Action',
-  pause: 'Pause',
+  left: 'moveLeft',
+  right: 'moveRight',
+  up: 'moveUp',
+  down: 'moveDown',
+  jump: 'jump',
+  action: 'action',
+  pause: 'pause',
 };
 
 /**
@@ -105,7 +108,7 @@ function phaserKey(ev) {
  * @returns {string}
  */
 function keyLabel(keys) {
-  return keys && keys.length ? keys.join(' / ') : 'Unbound';
+  return keys && keys.length ? keys.map(keyWord).join(' / ') : gameWords().unbound;
 }
 
 /**
@@ -149,6 +152,7 @@ function block(host, title) {
  */
 export function settingsPanel(spec) {
   const s = spec || /** @type {any} */ ({});
+  const w = gameWords();
   const sections = s.sections && s.sections.length ? s.sections : ALL_SECTIONS;
   const root = el('div', { class: 'ak-root akp-settings' });
   resolve(s.target, document.body).appendChild(root);
@@ -370,9 +374,9 @@ export function settingsPanel(spec) {
     const body = el('tbody');
     host.appendChild(el('table', { class: 'akp-settings__keys' }, [
       el('thead', {}, el('tr', {}, [
-        el('th', { scope: 'col', text: 'Action' }),
-        el('th', { scope: 'col', text: 'Key' }),
-        el('th', { scope: 'col', class: 'ak-sr-only', text: 'Change' }),
+        el('th', { scope: 'col', text: w.action }),
+        el('th', { scope: 'col', text: w.key }),
+        el('th', { scope: 'col', class: 'ak-sr-only', text: w.change }),
       ])),
       body,
     ]));
@@ -380,14 +384,14 @@ export function settingsPanel(spec) {
     /** @type {Record<string, HTMLElement>} */
     const cells = {};
     for (const action of actions) {
-      const words = ACTION_WORDS[action] || action;
+      const words = w[ACTION_WORDS[action]] || action;
       const cell = el('td', { class: 'akp-settings__key' });
       cells[action] = cell;
       const button = el('button', {
         type: 'button', class: 'ak-btn ak-btn--ghost', 'data-ak-noguard': true,
-        'aria-label': 'Change the key for ' + words,
+        'aria-label': fillWords(w.changeKeyFor, { action: words }),
         on: { click: function () { capture(action, button); } },
-      }, 'Rebind');
+      }, w.rebind);
       body.appendChild(el('tr', {}, [
         el('th', { scope: 'row', text: words }),
         cell,
@@ -412,14 +416,14 @@ export function settingsPanel(spec) {
   function capture(action, button) {
     if (capturing) window.removeEventListener('keydown', capturing, true);
     button.classList.add('akp-settings__listening');
-    button.textContent = 'Press a key';
+    button.textContent = w.pressKey;
     const listener = function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
       window.removeEventListener('keydown', listener, true);
       capturing = null;
       button.classList.remove('akp-settings__listening');
-      button.textContent = 'Rebind';
+      button.textContent = w.rebind;
       if (ev.key === 'Escape') return;
       writeKeys(action, [phaserKey(ev)]);
       api.refresh();
@@ -442,31 +446,28 @@ export function settingsPanel(spec) {
 
     for (const name of sections) {
       if (name === 'audio') {
-        const body = block(root, 'Sound');
-        slider(body, 'Overall volume', 'master');
-        slider(body, 'Music', 'music');
-        slider(body, 'Effects', 'sfx');
-        toggle(body, 'Mute everything', readMute, writeMute);
+        const body = block(root, w.sound);
+        slider(body, w.volume, 'master');
+        slider(body, w.music, 'music');
+        slider(body, w.effects, 'sfx');
+        toggle(body, w.muteAll, readMute, writeMute);
       } else if (name === 'display') {
-        const body = block(root, 'Display');
-        toggle(body, 'Fullscreen', readFullscreen, writeFullscreen,
-          'The game fills the screen until you leave it.');
+        const body = block(root, w.display);
+        toggle(body, w.fullscreenSwitch, readFullscreen, writeFullscreen, w.fullscreenHint);
       } else if (name === 'controls') {
-        const body = block(root, 'Controls');
-        toggle(body, 'On-screen buttons', readTouch, writeTouch,
-          'Show the touch controls over the game.');
+        const body = block(root, w.controls);
+        toggle(body, w.touchButtons, readTouch, writeTouch, w.touchHint);
         bindingTable(body);
       } else if (name === 'motion') {
-        const body = block(root, 'Motion');
-        toggle(body, 'Less motion', readLessMotion, writeLessMotion,
-          'Menus and scene changes stop moving; the game itself is unchanged.');
+        const body = block(root, w.motion);
+        toggle(body, w.lessMotion, readLessMotion, writeLessMotion, w.lessMotionHint);
       }
     }
 
     root.appendChild(el('div', { class: 'akp-settings__bar' }, el('button', {
       type: 'button', class: 'ak-btn ak-btn--ghost', 'data-ak-noguard': true,
       on: { click: resetAll },
-    }, 'Reset to defaults')));
+    }, w.resetDefaults)));
   }
 
   /** Put every setting back where it started, through the same doors a person would use. */

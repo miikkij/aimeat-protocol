@@ -24,11 +24,15 @@
  * @usage  const ed = AIMEAT.phaser.levelEditor({ target: '#editor', store: saveStore });
  *         play.addEventListener('click', () => start(ed.rows()));
  * @version-history
+ *   2026-12-23 — Every text is in the page's language (words-tools.js). The map, the copied code and
+ *     a saved level are the same in every language, the name of a level saved without one included.
  *   v1.1.0 — 2026-09-02 — Initial: the painted grid, the palette, bounded undo/redo, the two-way
  *     text view, Copy as JS, and the named levels a store keeps in one key.
  */
 import { el, clear, resolve, uid } from '../atelier/dom.js';
 import { theme } from './boot.js';
+import { fillWords } from './words.js';
+import { toolWords, tileWord } from './words-tools.js';
 
 /** A legend entry as an app writes it. @typedef {{ kind: string, label?: string, colour?: string }} LegendEntry */
 /** The same entry as the editor keeps it. @typedef {{ char: string, kind: string, label: string, colour?: string }} Mark */
@@ -37,16 +41,20 @@ import { theme } from './boot.js';
 /** The mark that means "nothing here", and the tool that takes a cell back to it. */
 const EMPTY = '.';
 
-/** The platformer legend level.js reads, with the words a person picks each mark by. */
+/** The name a level saved without one is stored under, in every language. The page shows its own
+ *  words for it, so a store opens the same way whatever language wrote it. */
+const UNTITLED = 'Untitled level';
+
+/** The platformer legend level.js reads. The word a person picks each mark by is tileWord(kind). */
 const DEFAULT_LEGEND = {
-  '#': { kind: 'ground', label: 'Ground' },
-  '=': { kind: 'brick', label: 'Brick' },
-  '^': { kind: 'spike', label: 'Spike' },
-  o: { kind: 'coin', label: 'Coin' },
-  E: { kind: 'enemy', label: 'Enemy' },
-  P: { kind: 'spawn', label: 'Player start' },
-  G: { kind: 'goal', label: 'Goal' },
-  '.': { kind: 'empty', label: 'Eraser' },
+  '#': { kind: 'ground' },
+  '=': { kind: 'brick' },
+  '^': { kind: 'spike' },
+  o: { kind: 'coin' },
+  E: { kind: 'enemy' },
+  P: { kind: 'spawn' },
+  G: { kind: 'goal' },
+  '.': { kind: 'empty' },
 };
 
 /** A fresh map (room to build in, and something to stand on), how big one cell is drawn when the
@@ -95,7 +103,7 @@ function normalizeLegend(custom) {
     const entry = typeof raw === 'string' ? { kind: raw, label: '', colour: '' } : (raw || { kind: 'empty' });
     out[char] = {
       char: char, kind: entry.kind || 'empty',
-      label: entry.label || entry.kind || char, colour: entry.colour,
+      label: entry.label || (entry.kind ? tileWord(entry.kind) : char), colour: entry.colour,
     };
   }
   return out;
@@ -224,6 +232,7 @@ function drawCell(ctx, mark, paint, px, py, size) {
  */
 export function levelEditor(spec) {
   const s = spec || /** @type {any} */ ({});
+  const w = toolWords();
   const legend = normalizeLegend(s.legend);
   const tile = clamp(s.tile || DEFAULT_TILE, 8, 96, DEFAULT_TILE);
   const readOnly = !!s.readOnly;
@@ -257,23 +266,23 @@ export function levelEditor(spec) {
 
   const canvas = /** @type {HTMLCanvasElement} */ (el('canvas', {
     class: 'ak-leveled__grid', tabindex: '0',
-    'aria-label': 'The level map. Arrow keys move the cursor, space paints, the number keys pick a tool.',
+    'aria-label': w.mapHelp,
   }));
-  const palette = el('div', { class: 'ak-leveled__palette', role: 'group', 'aria-label': 'Tools' });
+  const palette = el('div', { class: 'ak-leveled__palette', role: 'group', 'aria-label': w.tools });
   const status = el('p', { class: 'ak-leveled__status', role: 'status' });
   const ascii = /** @type {HTMLTextAreaElement} */ (el('textarea', {
     class: 'ak-leveled__ascii', spellcheck: 'false', rows: '8', readonly: readOnly,
-    'aria-label': 'The map as text',
+    'aria-label': w.mapAsText,
   }));
   const nameInput = /** @type {HTMLInputElement} */ (el('input', {
-    type: 'text', class: 'ak-input ak-leveled__name', placeholder: 'Level name',
-    'aria-label': 'Level name', disabled: readOnly,
+    type: 'text', class: 'ak-input ak-leveled__name', placeholder: w.levelName,
+    'aria-label': w.levelName, disabled: readOnly,
   }));
   const picker = /** @type {HTMLSelectElement} */ (el('select', {
-    class: 'ak-input ak-leveled__picker', 'aria-label': 'Saved levels',
+    class: 'ak-input ak-leveled__picker', 'aria-label': w.savedLevels,
   }));
-  const colsInput = sizeField('Columns', true);
-  const rowsInput = sizeField('Rows', false);
+  const colsInput = sizeField(w.columns, true);
+  const rowsInput = sizeField(w.rows, false);
   const swatches = /** @type {Array<{ canvas: HTMLCanvasElement, mark: Mark }>} */ ([]);
   const toolButtons = /** @type {HTMLButtonElement[]} */ ([]);
   const toolMarks = /** @type {Mark[]} */ ([]);
@@ -308,26 +317,26 @@ export function levelEditor(spec) {
   /** Draw the page: the bar, the palette, the grid, the status line, the text view. @returns {void} */
   function build() {
     for (const char of offered()) toolMarks.push(legend[char]);
-    toolMarks.push(legend[EMPTY] || { char: EMPTY, kind: 'empty', label: 'Eraser' });
+    toolMarks.push(legend[EMPTY] || { char: EMPTY, kind: 'empty', label: tileWord('empty') });
     for (let i = 0; i < toolMarks.length; i += 1) palette.appendChild(toolButton(toolMarks[i], i));
 
     root.appendChild(el('div', { class: 'ak-leveled__bar' }, [
       el('div', { class: 'ak-leveled__group' }, [
-        el('span', { class: 'ak-leveled__legendword', text: 'Size' }), colsInput,
+        el('span', { class: 'ak-leveled__legendword', text: w.size }), colsInput,
         el('span', { class: 'ak-leveled__times', text: 'x' }), rowsInput,
       ]),
       el('div', { class: 'ak-leveled__group' }, [
-        button('Undo', function () { api.undo(); }, true),
-        button('Redo', function () { api.redo(); }, true),
-        button('Clear', function () { api.clear(); }, true),
-        button('Copy as JS', copyAsJs),
+        button(w.undo, function () { api.undo(); }, true),
+        button(w.redo, function () { api.redo(); }, true),
+        button(w.clear, function () { api.clear(); }, true),
+        button(w.copyJs, copyAsJs),
       ]),
       store ? el('div', { class: 'ak-leveled__group ak-leveled__group--store' }, [
         nameInput, picker,
-        button('Save', function () { void saveLevel(); }, true),
-        button('Load', loadLevel),
-        button('New', newLevel, true),
-        button('Delete', function () { void deleteLevel(); }, true),
+        button(w.save, function () { void saveLevel(); }, true),
+        button(w.load, loadLevel),
+        button(w.newLevel, newLevel, true),
+        button(w.remove, function () { void deleteLevel(); }, true),
       ]) : null,
     ]));
     root.appendChild(el('div', { class: 'ak-leveled__main' }, [
@@ -597,14 +606,14 @@ export function levelEditor(spec) {
   function copyAsJs() {
     const clip = navigator.clipboard;
     if (!clip || typeof clip.writeText !== 'function') {
-      say('This browser blocks the clipboard. The rows are in the text box below.');
+      say(w.rowsBlocked);
       return;
     }
     clip.writeText(asJs()).then(function () {
-      say('Copied. Paste it straight into a source file.');
+      say(w.rowsCopied);
     }, function (err) {
       console.warn('[aimeat-phaser] the clipboard refused the level:', err);
-      say('The clipboard refused. The rows are in the text box below.');
+      say(w.rowsRefused);
     });
   }
 
@@ -623,7 +632,7 @@ export function levelEditor(spec) {
       }
     } catch (err) {
       console.warn('[aimeat-phaser] the saved levels could not be read:', err);
-      say('The saved levels could not be read.');
+      say(w.levelsUnread);
       return;
     }
     if (!gone) fillPicker();
@@ -637,19 +646,24 @@ export function levelEditor(spec) {
       else if (typeof store.save === 'function') await store.save(levels);
     } catch (err) {
       console.warn('[aimeat-phaser] the levels could not be written:', err);
-      say('The levels could not be written to the store.');
+      say(w.levelsUnwritten);
       return;
     }
     fillPicker();
     say(done);
   }
 
+  /** A stored level name as the page shows it. @param {string} name @returns {string} */
+  function nameShown(name) {
+    return name === UNTITLED ? w.untitled : name;
+  }
+
   /** @returns {void} */
   function fillPicker() {
     clear(picker);
-    picker.appendChild(el('option', { value: '', text: levels.length ? 'Pick a level' : 'Nothing saved yet' }));
+    picker.appendChild(el('option', { value: '', text: levels.length ? w.pickLevel : w.noLevels }));
     for (const level of levels) {
-      picker.appendChild(el('option', { value: level.id, text: level.name || level.id }));
+      picker.appendChild(el('option', { value: level.id, text: nameShown(level.name) || level.id }));
     }
     picker.value = currentId;
   }
@@ -662,7 +676,8 @@ export function levelEditor(spec) {
 
   /** Keep the level under the name in the field, replacing the one it came from. @returns {Promise<void>} */
   async function saveLevel() {
-    const name = nameInput.value.trim() || 'Untitled level';
+    const typed = nameInput.value.trim();
+    const name = !typed || typed === w.untitled ? UNTITLED : typed;
     const found = levels.filter(function (level) { return level.id === currentId; })[0];
     const record = found || { id: uid('level'), name: name, rows: [], updated: '' };
     record.name = name;
@@ -670,18 +685,18 @@ export function levelEditor(spec) {
     record.updated = new Date().toISOString();
     if (!found) levels.push(record);
     currentId = record.id;
-    await writeLevels('Saved as "' + name + '".');
+    await writeLevels(fillWords(w.levelSaved, { name: nameShown(name) }));
   }
 
   /** Open whatever the picker names. @returns {void} */
   function loadLevel() {
     const found = picked();
-    if (!found) { say('Pick a level first.'); return; }
+    if (!found) { say(w.pickFirst); return; }
     currentId = found.id;
-    nameInput.value = found.name || '';
+    nameInput.value = nameShown(found.name) || '';
     commit(rowsNow());
     adopt(toGrid(found.rows || []), true);
-    say('Opened "' + (found.name || found.id) + '".');
+    say(fillWords(w.levelOpened, { name: nameShown(found.name) || found.id }));
   }
 
   /** Start again on an empty map, under no name. @returns {void} */
@@ -690,16 +705,16 @@ export function levelEditor(spec) {
     nameInput.value = '';
     picker.value = '';
     api.clear();
-    say('A fresh map. Save it to give it a name.');
+    say(w.freshMap);
   }
 
   /** Take the picked level out of the array. @returns {Promise<void>} */
   async function deleteLevel() {
     const found = picked();
-    if (!found) { say('Pick a level first.'); return; }
+    if (!found) { say(w.pickFirst); return; }
     levels = levels.filter(function (level) { return level.id !== found.id; });
     if (currentId === found.id) currentId = '';
-    await writeLevels('Deleted "' + (found.name || found.id) + '".');
+    await writeLevels(fillWords(w.levelDeleted, { name: nameShown(found.name) || found.id }));
   }
 
   // ── Listening ────────────────────────────────────────────────────────────────────────────────
@@ -749,7 +764,7 @@ export function levelEditor(spec) {
     /** Back one state. @returns {void} */
     undo() {
       const previous = past.pop();
-      if (!previous) { say('Nothing to undo.'); return; }
+      if (!previous) { say(w.nothingToUndo); return; }
       future.push(toGrid(rowsNow(), cols));
       adopt(previous, true);
     },
@@ -757,7 +772,7 @@ export function levelEditor(spec) {
     /** Forward one state. @returns {void} */
     redo() {
       const next = future.pop();
-      if (!next) { say('Nothing to redo.'); return; }
+      if (!next) { say(w.nothingToRedo); return; }
       past.push(toGrid(rowsNow(), cols));
       adopt(next, true);
     },

@@ -52,6 +52,7 @@
  *   story.go('end');   story.next();   story.progress();   story.destroy();
  *   AIMEAT.atelier.storyRail({ target: host, scenes: [{ id: 'a', label: 'One' }], onPick(id) { jump(id); } });
  * @version-history
+ *   2026-12-23 — The dot rail's accessible name is in the page's language.
  *   v0.46.1 — 2026-09-02 — The scene classes are .ak-act*: .ak-scene belongs to the scene3d
  *     component (data.css), whose surface painted every story scene white on the night train.
  *   v0.46.0 — 2026-09-02 — SNAP AND THE SIDEWAYS CHAPTER: `snap` settles the reader on the
@@ -67,6 +68,11 @@
 import { el, resolve, reducedMotion } from './dom.js';
 import { NODE_URL } from '../_core/config.js';
 import { stagger } from './motion.js';
+import { i18n } from './i18n.js';
+
+/** The accessible name of the dot rail, by language. */
+/** @type {Record<string, string>} */
+const RAIL_NAME = { en: 'Story', fi: 'Tarina', es: 'Historia' };
 
 /** One shared load of Lenis (script + stylesheet), whoever asks first. */
 let lenisPromise = null;
@@ -220,7 +226,7 @@ function railOf(items, onPick, inset) {
     ]);
   });
   const nav = el('nav', {
-    class: 'ak-rail' + (inset ? ' ak-rail--inset' : ''), 'aria-label': 'Story',
+    class: 'ak-rail' + (inset ? ' ak-rail--inset' : ''), 'aria-label': RAIL_NAME[i18n.lang()] || RAIL_NAME.en,
   }, dots);
   return {
     nav,

@@ -27,6 +27,8 @@
  *         const panel = AIMEAT.phaser.parallaxDesigner({ target: '#tools', parallax: bg,
  *           preset: 'hills', seed: 7 });
  * @version-history
+ *   2026-12-23 — Every text is in the page's language (words-tools.js). The copied code and the JSON
+ *     keep the names of the presets, the layers and the tones.
  *   v1.2.0 — 2026-09-02 — Initial: the preset, time, seed and drift controls, one row per layer
  *     with tone / scroll / alpha / height / haze / drift / visible / remove, Add layer, Copy as JS
  *     and Export JSON.
@@ -37,26 +39,28 @@ import { KINDS, KIND_DEFAULTS } from './parallax-layers.js';
 import {
   rangeField, selectField, toggleField, button, notes, copyText, toSource,
 } from './designer-parts.js';
+import { fillWords } from './words.js';
+import { toolWords, sceneWord, toneWord } from './words-tools.js';
 
 /** The words a tone may be: the theme's colours, and the two poles parallax.js reads. */
 const TONES = ['bg', 'surface', 'ink', 'inkDim', 'line', 'accent', 'ok', 'warn', 'err',
   'ch1', 'ch2', 'ch3', 'ch4', 'light', 'dark'];
 
-/** The times of day, and the preset's own as the first choice. */
+/** The times of day, the preset's own ('') as the first choice, and the key of each one's word. */
 const TIMES = [
-  { value: '', text: "The preset's own" },
-  { value: 'day', text: 'Day' },
-  { value: 'dusk', text: 'Dusk' },
-  { value: 'night', text: 'Night' },
+  { value: '', word: 'presetOwn' },
+  { value: 'day', word: 'day' },
+  { value: 'dusk', word: 'dusk' },
+  { value: 'night', word: 'night' },
 ];
 
-/** The sliders every layer row carries. */
+/** The sliders every layer row carries. A label is the word under the same key in words-tools.js. */
 const LAYER_CONTROLS = [
-  { key: 'scroll', label: 'Scroll', min: 0, max: 1, step: 0.01 },
-  { key: 'alpha', label: 'Alpha', min: 0, max: 1, step: 0.05 },
-  { key: 'height', label: 'Height', min: 0.02, max: 1, step: 0.02 },
-  { key: 'haze', label: 'Haze', min: 0, max: 1, step: 0.05 },
-  { key: 'drift', label: 'Drift', min: -60, max: 60, step: 1, unit: ' px/s' },
+  { key: 'scroll', min: 0, max: 1, step: 0.01 },
+  { key: 'alpha', min: 0, max: 1, step: 0.05 },
+  { key: 'height', min: 0.02, max: 1, step: 0.02 },
+  { key: 'haze', min: 0, max: 1, step: 0.05 },
+  { key: 'drift', min: -60, max: 60, step: 1, unit: ' px/s' },
 ];
 
 /** The fields every layer has; anything else on a spec is a kind's own extra and is kept as is. */
@@ -67,7 +71,7 @@ const SEED_MAX = 1000000;
 
 /** A kind as a heading. @param {string} kind @returns {string} */
 function word(kind) {
-  const text = String(kind || '');
+  const text = sceneWord(String(kind || ''));
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -128,6 +132,7 @@ export function parallaxDesigner(spec) {
   if (!handle || typeof handle.set !== 'function' || typeof handle.layer !== 'function') {
     throw new Error('parallaxDesigner wants the parallax handle: pass parallax: AIMEAT.phaser.parallax(scene, spec).');
   }
+  const w = toolWords();
   const state = {
     preset: PARALLAX_PRESETS.indexOf(s.preset) >= 0 ? s.preset : 'hills',
     time: TIMES.some(function (t) { return t.value === s.time; }) ? s.time : '',
@@ -217,7 +222,7 @@ export function parallaxDesigner(spec) {
 
   /** The tone words, with the layer's own value first when it is not one of them. */
   function toneOptions(current) {
-    const list = TONES.map(function (w) { return { value: w, text: w }; });
+    const list = TONES.map(function (tone) { return { value: tone, text: toneWord(tone) }; });
     const now = String(current);
     if (TONES.indexOf(now) < 0) list.unshift({ value: now, text: now });
     return list;
@@ -256,10 +261,10 @@ export function parallaxDesigner(spec) {
     const section = el('section', { class: 'ak-designer__layer', 'aria-labelledby': hid });
     const headEl = el('div', { class: 'ak-designer__layer-head' }, el('h3', { class: 'ak-designer__kind', id: hid }, [
       word(h.kind),
-      name !== h.kind ? el('span', { class: 'ak-designer__name', text: name }) : null,
+      name !== h.kind ? el('span', { class: 'ak-designer__name', text: sceneWord(name) }) : null,
     ]));
     const visible = toggleField(headEl, {
-      label: 'Visible', checked: !state.hidden[name],
+      label: w.visible, checked: !state.hidden[name],
       onChange: function (on) {
         if (on) delete state.hidden[name];
         else state.hidden[name] = true;
@@ -268,20 +273,20 @@ export function parallaxDesigner(spec) {
         tell();
       },
     });
-    headEl.appendChild(button('Remove', function () {
+    headEl.appendChild(button(w.removeLayer, function () {
       /** @type {any} */
       const patch = {};
       patch[name] = false;
       handle.set({ layers: patch });
       delete state.hidden[name];
       after(true);
-      note.say('The ' + name + ' layer is gone.');
-    }, { ariaLabel: 'Remove the ' + name + ' layer' }));
+      note.say(fillWords(w.layerRemoved, { name: sceneWord(name) }));
+    }, { ariaLabel: fillWords(w.removeLayerNamed, { name: sceneWord(name) }) }));
     section.appendChild(headEl);
 
     const grid = el('div', { class: 'ak-designer__grid ak-designer__grid--layer' });
     const tone = selectField(grid, {
-      label: 'Tone', options: toneOptions(h.spec.tone), value: String(h.spec.tone),
+      label: w.tone, options: toneOptions(h.spec.tone), value: String(h.spec.tone),
       onChange: function (v) { change(name, 'tone', v); },
     });
     /** @type {Record<string, { set: (value: number) => void }>} */
@@ -289,7 +294,7 @@ export function parallaxDesigner(spec) {
     for (const c of LAYER_CONTROLS) {
       if (c.key === 'height' && h.kind === 'sky') continue;
       fields[c.key] = rangeField(grid, {
-        label: c.label, min: c.min, max: c.max, step: c.step, unit: c.unit,
+        label: w[c.key], min: c.min, max: c.max, step: c.step, unit: c.unit,
         value: valueOf(h.spec, c.key),
         onChange: function (v) { change(name, c.key, v); },
       });
@@ -328,8 +333,8 @@ export function parallaxDesigner(spec) {
 
   const top = el('div', { class: 'ak-designer__grid' });
   selectField(top, {
-    label: 'Preset', value: state.preset,
-    options: PARALLAX_PRESETS.map(function (name) { return { value: name, text: name }; }),
+    label: w.preset, value: state.preset,
+    options: PARALLAX_PRESETS.map(function (name) { return { value: name, text: sceneWord(name) }; }),
     onChange: function (v) {
       state.preset = v;
       state.hidden = {};
@@ -339,7 +344,8 @@ export function parallaxDesigner(spec) {
     },
   });
   selectField(top, {
-    label: 'Time of day', value: state.time, options: TIMES,
+    label: w.timeOfDay, value: state.time,
+    options: TIMES.map(function (t) { return { value: t.value, text: w[t.word] }; }),
     onChange: function (v) {
       state.time = v;
       handle.set({ time: v || undefined });
@@ -355,15 +361,15 @@ export function parallaxDesigner(spec) {
   }));
   seedInput.value = String(state.seed);
   top.appendChild(el('div', { class: 'ak-form__field ak-designer__field' }, [
-    el('label', { class: 'ak-form__label', for: seedId, text: 'Seed' }),
+    el('label', { class: 'ak-form__label', for: seedId, text: w.seed }),
     el('div', { class: 'ak-designer__control' }, [
       seedInput,
-      button('Reroll', function () { seed(Math.floor(Math.random() * SEED_MAX)); }),
+      button(w.reroll, function () { seed(Math.floor(Math.random() * SEED_MAX)); }),
     ]),
   ]));
 
   rangeField(top, {
-    label: 'Drift', min: 0, max: 3, step: 0.1, value: state.drift,
+    label: w.drift, min: 0, max: 3, step: 0.1, value: state.drift,
     onChange: function (v) {
       state.drift = v;
       handle.set({ drift: v });
@@ -377,22 +383,22 @@ export function parallaxDesigner(spec) {
 
   const addRow = el('div', { class: 'ak-designer__add' });
   const addPicker = selectField(addRow, {
-    label: 'Add a layer', value: KINDS[0],
+    label: w.addLayer, value: KINDS[0],
     options: KINDS.map(function (kind) { return { value: kind, text: word(kind) }; }),
     onChange: function () { /* the Add button reads the picker */ },
   });
-  addRow.appendChild(button('Add', function () {
+  addRow.appendChild(button(w.add, function () {
     const kind = addPicker.select.value;
     handle.set({ layers: stack().concat([{ kind: kind }]) });
     after(true);
-    note.say('A ' + kind + ' layer was added at the front.');
+    note.say(fillWords(w.layerAdded, { name: sceneWord(kind) }));
   }));
   root.appendChild(addRow);
 
   root.appendChild(el('div', { class: 'ak-designer__bar' }, [
     el('span', { class: 'ak-designer__push' }),
-    button('Copy as JS', copy),
-    button('Export JSON', exportJson),
+    button(w.copyJs, copy),
+    button(w.exportJson, exportJson),
   ]));
   const note = notes(root);
 
@@ -408,7 +414,7 @@ export function parallaxDesigner(spec) {
   function hiddenWords() {
     const n = Object.keys(state.hidden).length;
     if (!n) return '';
-    return n === 1 ? ' The one hidden layer was left out.' : ' The ' + n + ' hidden layers were left out.';
+    return ' ' + (n === 1 ? w.hiddenOne : fillWords(w.hiddenMany, { n: n }));
   }
 
   function copy() {
@@ -416,17 +422,17 @@ export function parallaxDesigner(spec) {
     copyText(text).then(function (ok) {
       if (gone) return;
       if (ok) {
-        note.say('Copied. Paste it into your scene.' + hiddenWords());
+        note.say(w.codeCopied + hiddenWords());
         return;
       }
       note.show(text);
-      note.say('This browser keeps the clipboard closed. The code is in the box below.' + hiddenWords());
+      note.say(w.codeBlocked + hiddenWords());
     });
   }
 
   function exportJson() {
     note.show(json());
-    note.say('The backdrop as JSON is in the box below.' + hiddenWords());
+    note.say(w.backdropJson + hiddenWords());
   }
 
   const api = {
