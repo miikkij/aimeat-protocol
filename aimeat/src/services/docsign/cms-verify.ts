@@ -19,13 +19,16 @@
  * @structure CmsCheck · TimestampCheck · verifyCms · verifyTimestampToken · digestName · OIDs
  * @usage const check = verifyCms(cmsDer, signedBytes);
  * @version-history
+ *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
+ *     a real one first: one such file could use all memory of the process (security review portion 51).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  */
 import { createHash, createPublicKey, publicDecrypt, verify as cryptoVerify, constants, X509Certificate } from 'node:crypto';
 import * as asn1js from 'asn1js';
 import { AsnConvert } from '@peculiar/asn1-schema';
-import { ContentInfo, SignedData, SignerInfo } from '@peculiar/asn1-cms';
+import { SignedData, SignerInfo } from '@peculiar/asn1-cms';
 import { TSTInfo } from '@peculiar/asn1-tsp';
+import { asType, berRoot, readAs, readBer, type Block } from './ber.js';
 import { readCert } from './x509-info.js';
 
 export const CMS_OID = {
@@ -125,12 +128,6 @@ export interface CmsCheck {
 
 // ── raw BER navigation (asn1js) ──
 
-type Block = asn1js.AsnType & {
-  idBlock: { tagClass: number; tagNumber: number };
-  valueBlock: { value?: Block[] };
-  valueBeforeDecodeView: Uint8Array;
-};
-
 function children(b: Block | undefined): Block[] {
   return (b?.valueBlock?.value ?? []) as Block[];
 }
@@ -143,21 +140,7 @@ interface RawSignedData {
   signerInfos: { signedAttrs: Buffer | null }[];
 }
 
-/**
- * asn1js stops at 10 000 nodes by default, which a signature carrying an embedded CRL passes. The
- * input is already capped in size (config.docsignMaxMb), so a higher node ceiling is safe here.
- */
-const BER = { maxNodes: 250_000 };
-const PARSE = { berOptions: BER };
-
-function rawSignedData(cms: Buffer): RawSignedData | null {
-  const parsed = asn1js.fromBER(cms, BER);
-  if (parsed.offset === -1) return null;
-  const contentInfo = parsed.result as unknown as Block;
-  const explicit = children(contentInfo)[1];
-  const sd = children(explicit)[0];
-  if (!sd) return null;
-  const items = children(sd);
+function rawSignedData(items: Block[]): RawSignedData {
   const out: RawSignedData = { certificates: [], crls: [], signerInfos: [] };
   for (const item of items) {
     if (isContext(item, 0)) out.certificates = children(item).filter((c) => c.idBlock.tagClass === 1 && c.idBlock.tagNumber === 16).map(raw);
@@ -180,9 +163,9 @@ function rawSignedData(cms: Buffer): RawSignedData | null {
 function pssParams(params: ArrayBuffer | null | undefined): { hash: string; salt: number } {
   const out = { hash: 'sha1', salt: 20 };
   if (!params) return out;
-  const parsed = asn1js.fromBER(params);
-  if (parsed.offset === -1) return out;
-  for (const field of children(parsed.result as unknown as Block)) {
+  const read = readBer(params);
+  if ('fault' in read) return out;
+  for (const field of children(read.root)) {
     if (isContext(field, 0)) {
       const oid = (children(field)[0] as unknown as { valueBlock: { value: Block[] } })?.valueBlock?.value?.[0] as unknown as asn1js.ObjectIdentifier;
       const name = oid ? DIGESTS[oid.valueBlock.toString()] : undefined;
@@ -277,8 +260,7 @@ function findSignerCert(si: SignerInfo, certs: Buffer[]): Buffer | null {
 
 /** The issuer Name of a certificate, as the DER it was written in. */
 function rawIssuer(certDer: Buffer): Buffer {
-  const parsed = asn1js.fromBER(certDer);
-  const tbs = children(parsed.result as unknown as Block)[0];
+  const tbs = children(berRoot(certDer))[0];
   const fields = children(tbs);
   // tbsCertificate: [0] version (optional), serialNumber, signature, issuer, …
   const offset = fields[0] && isContext(fields[0], 0) ? 1 : 0;
@@ -287,11 +269,11 @@ function rawIssuer(certDer: Buffer): Buffer {
 
 /** Read the ESS signing-certificate(-v2) attribute and compare its hash with the signer cert. */
 function signingCertBinding(attrValue: ArrayBuffer, v2: boolean, signerDer: Buffer): boolean {
-  const parsed = asn1js.fromBER(attrValue);
-  if (parsed.offset === -1) return false;
+  const read = readBer(attrValue);
+  if ('fault' in read) return false;
   // SigningCertificateV2 ::= SEQ { certs SEQ OF ESSCertIDv2, policies OPTIONAL }
   // ESSCertIDv2 ::= SEQ { hashAlgorithm AlgId DEFAULT sha256, certHash OCTET, issuerSerial OPTIONAL }
-  const first = children(children(children(parsed.result as unknown as Block)[0])[0]);
+  const first = children(children(children(read.root)[0])[0]);
   let hash = v2 ? 'sha256' : 'sha1';
   let certHash: Buffer | null = null;
   for (const f of first) {
@@ -309,9 +291,9 @@ function signingCertBinding(attrValue: ArrayBuffer, v2: boolean, signerDer: Buff
 /** adbe-revocationInfoArchival: SEQ { [0] crls SEQ OF CRL, [1] ocsps SEQ OF OCSPResponse, [2] other }. */
 function adbeRevocation(attrValue: ArrayBuffer): { ocsp: Buffer[]; crls: Buffer[] } {
   const out = { ocsp: [] as Buffer[], crls: [] as Buffer[] };
-  const parsed = asn1js.fromBER(attrValue, BER);
-  if (parsed.offset === -1) return out;
-  for (const field of children(parsed.result as unknown as Block)) {
+  const read = readBer(attrValue);
+  if ('fault' in read) return out;
+  for (const field of children(read.root)) {
     const list = children(children(field)[0]);
     if (isContext(field, 0)) out.crls.push(...list.map(raw));
     else if (isContext(field, 1)) out.ocsp.push(...list.map(raw));
@@ -319,11 +301,21 @@ function adbeRevocation(attrValue: ArrayBuffer): { ocsp: Buffer[]; crls: Buffer[
   return out;
 }
 
-function parseSignedData(cms: Buffer): { sd: SignedData; contentType: string } | null {
+/** ContentInfo ::= SEQ { contentType OID, [0] EXPLICIT content }, whose content here is a SignedData. */
+function readSignedData(cms: Buffer): { sd: SignedData; raw: RawSignedData } | 'NOT_SIGNED_DATA' | null {
+  const read = readBer(cms);
+  if ('fault' in read) return null;
+  const [type, explicit] = children(read.root);
+  const body = explicit && isContext(explicit, 0) ? children(explicit)[0] : undefined;
+  if (!type || !body) return null;
   try {
-    const ci = AsnConvert.parse(cms, ContentInfo, PARSE);
-    if (ci.contentType !== CMS_OID.signedData) return { sd: new SignedData(), contentType: ci.contentType };
-    return { sd: AsnConvert.parse(ci.content, SignedData, PARSE), contentType: ci.contentType };
+    if (type.valueBlock.toString() !== CMS_OID.signedData) return 'NOT_SIGNED_DATA';
+    const items = children(body);
+    const raw = rawSignedData(items);
+    // The certificates and the revocation lists are read from their own bytes, each with the limits of its
+    // reader (readCert, readCrl). They are not converted here, where a value of any size may stand.
+    body.valueBlock.value = items.filter((b) => !isContext(b, 0) && !isContext(b, 1));
+    return { sd: asType(body, SignedData), raw };
   } catch {
     // eslint-disable-next-line aimeat/no-silent-catch -- null is reported as CMS_UNPARSABLE: bytes from an uploaded file that are not a CMS are the finding, not a lost error
     return null;
@@ -340,11 +332,10 @@ export function verifyCms(cms: Buffer, content: Buffer | null): CmsCheck {
     signatureAlgorithm: null, claimedSigningTime: null, signingCertificateBound: null, timestamp: null,
     embeddedOcsp: [], embeddedCrls: [], encapsulated: null, problems: [],
   };
-  const parsed = parseSignedData(cms);
-  const rawSd = rawSignedData(cms);
-  if (!parsed || !rawSd) { result.problems.push('CMS_UNPARSABLE'); return result; }
-  if (parsed.contentType !== CMS_OID.signedData) { result.problems.push('NOT_SIGNED_DATA'); return result; }
-  const { sd } = parsed;
+  const parsed = readSignedData(cms);
+  if (!parsed) { result.problems.push('CMS_UNPARSABLE'); return result; }
+  if (parsed === 'NOT_SIGNED_DATA') { result.problems.push(parsed); return result; }
+  const { sd, raw: rawSd } = parsed;
   result.certificates = rawSd.certificates;
   result.embeddedCrls = rawSd.crls;
   const si = sd.signerInfos[0];
@@ -371,8 +362,7 @@ export function verifyCms(cms: Buffer, content: Buffer | null): CmsCheck {
     if (!md || !md.attrValues[0]) {
       result.problems.push('NO_MESSAGE_DIGEST');
     } else {
-      const mdParsed = asn1js.fromBER(md.attrValues[0]);
-      const claimed = Buffer.from((mdParsed.result as asn1js.OctetString).valueBlock.valueHexView);
+      const claimed = Buffer.from((berRoot(md.attrValues[0]) as unknown as asn1js.OctetString).valueBlock.valueHexView);
       if (data) {
         result.integrity = createHash(digest).update(data).digest().equals(claimed);
         if (!result.integrity) result.problems.push('DIGEST_MISMATCH');
@@ -380,7 +370,7 @@ export function verifyCms(cms: Buffer, content: Buffer | null): CmsCheck {
     }
     const st = si.signedAttrs.find((a) => a.attrType === CMS_OID.signingTime);
     if (st?.attrValues[0]) {
-      const t = asn1js.fromBER(st.attrValues[0]).result as unknown as { toDate?: () => Date };
+      const t = berRoot(st.attrValues[0]) as unknown as { toDate?: () => Date };
       if (typeof t.toDate === 'function') result.claimedSigningTime = t.toDate().toISOString();
     }
     const scv2 = si.signedAttrs.find((a) => a.attrType === CMS_OID.signingCertificateV2);
@@ -434,7 +424,7 @@ export function verifyTimestampToken(token: Buffer, imprintedData: Buffer): Time
   if (!out.signatureValid) out.problems.push('TIMESTAMP_INVALID');
   if (!cms.encapsulated) { out.problems.push('NOT_A_TIMESTAMP'); return out; }
   try {
-    const tst = AsnConvert.parse(cms.encapsulated, TSTInfo);
+    const tst = readAs(cms.encapsulated, TSTInfo);
     out.genTime = tst.genTime.toISOString();
     const alg = DIGESTS[tst.messageImprint.hashAlgorithm.algorithm];
     if (alg) {

@@ -13,6 +13,8 @@
  * @structure RevocationResult · checkRevocation · _setRevocationFetcher (test seam)
  * @usage const r = await checkRevocation(cert, issuer, { embeddedOcsp, online: true });
  * @version-history
+ *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
+ *     a real one first: one such file could use all memory of the process (security review portion 51).
  *   2026-10-31 — secaudit2026oct31w2 round 10: an embedded good answer that does not cover a proven
  *     signing time gives status unknown when no fresh answer can be had (offline, responder down,
  *     budget spent), never good; the embedded answer stays as the source and in the notes.
@@ -24,12 +26,12 @@
  *     responder is asked and the embedded answer is the fallback. An embedded "revoked" is used as is.
  */
 import { createHash } from 'node:crypto';
-import * as asn1js from 'asn1js';
 import { AsnConvert, OctetString } from '@peculiar/asn1-schema';
 import { AlgorithmIdentifier, Certificate } from '@peculiar/asn1-x509';
 import { OCSPRequest, TBSRequest, Request, CertID, OCSPResponse, BasicOCSPResponse, OCSPResponseStatus } from '@peculiar/asn1-ocsp';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
+import { berRoot, readAs, type Block } from './ber.js';
 import { verifySignature } from './cms-verify.js';
 import { readCert, safeVerify, OID, type CertInfo } from './x509-info.js';
 import { BUDGET_SPENT_NOTE, takeOnlineFetch } from './online-budget.js';
@@ -73,19 +75,18 @@ export function _setRevocationFetcher(f: Fetch | null): void {
 
 const crlCache = new Map<string, { until: number; crl: Buffer }>();
 
-type Block = { idBlock: { tagClass: number; tagNumber: number }; valueBlock: { value?: Block[] }; valueBeforeDecodeView: Uint8Array };
 const kids = (b: Block | undefined): Block[] => (b?.valueBlock?.value ?? []) as Block[];
 const rawOf = (b: Block): Buffer => Buffer.from(b.valueBeforeDecodeView);
 
 /** The issuer-name and issuer-key hashes and the serial an OCSP CertID is made of. */
 function certIdParts(cert: CertInfo, issuer: CertInfo): { nameHash: Buffer; keyHash: Buffer; serial: Buffer } {
-  const parsedIssuer = AsnConvert.parse(issuer.der, Certificate);
-  const tbs = kids(asn1js.fromBER(issuer.der).result as unknown as Block)[0];
+  const parsedIssuer = readAs(issuer.der, Certificate);
+  const tbs = kids(berRoot(issuer.der))[0];
   const fields = kids(tbs);
   const off = fields[0] && fields[0].idBlock.tagClass === 3 ? 1 : 0;
   const subjectDer = rawOf(fields[off + 4]!);
   const keyBits = Buffer.from(parsedIssuer.tbsCertificate.subjectPublicKeyInfo.subjectPublicKey);
-  const serial = Buffer.from(AsnConvert.parse(cert.der, Certificate).tbsCertificate.serialNumber);
+  const serial = Buffer.from(readAs(cert.der, Certificate).tbsCertificate.serialNumber);
   // SHA-1 here names the certificate in the request; it protects nothing. RFC 5019 (the profile
   // the large OCSP responders run) requires SHA-1 in the CertID, and some responders answer only
   // that form. The response itself is verified with its own signature algorithm.
@@ -111,7 +112,7 @@ export type ResponderTrust = (responder: CertInfo, pool: Buffer[]) => Promise<bo
 async function readOcsp(der: Buffer, cert: CertInfo, issuer: CertInfo, trustResponder?: ResponderTrust): Promise<{ result: RevocationResult | null; note?: string }> {
   let basicDer: Buffer;
   try {
-    const resp = AsnConvert.parse(der, OCSPResponse);
+    const resp = readAs(der, OCSPResponse);
     if (resp.responseStatus !== OCSPResponseStatus.successful) return { result: null, note: `OCSP status ${resp.responseStatus}` };
     if (!resp.responseBytes || resp.responseBytes.responseType !== ID_PKIX_OCSP_BASIC) return { result: null, note: 'OCSP response is not a basic response' };
     basicDer = Buffer.from(resp.responseBytes.response.buffer);
@@ -121,8 +122,8 @@ async function readOcsp(der: Buffer, cert: CertInfo, issuer: CertInfo, trustResp
     basicDer = der;
   }
   let basic: BasicOCSPResponse;
-  try { basic = AsnConvert.parse(basicDer, BasicOCSPResponse); } catch { return { result: null, note: 'OCSP response unreadable' }; }
-  const rawBasic = kids(asn1js.fromBER(basicDer).result as unknown as Block);
+  try { basic = readAs(basicDer, BasicOCSPResponse); } catch { return { result: null, note: 'OCSP response unreadable' }; }
+  const rawBasic = kids(berRoot(basicDer));
   const tbsRaw = rawOf(rawBasic[0]!);
   const sig = Buffer.from(basic.signature);
   // eslint-disable-next-line aimeat/no-silent-catch -- a responder certificate that will not read cannot have signed the response; the signature check then reports it
@@ -208,19 +209,19 @@ function derTime(buf: Buffer, t: Tlv): Date {
 const isTime = (tag: number) => tag === 0x17 || tag === 0x18;
 
 function readCrl(der: Buffer, cert: CertInfo, issuer: CertInfo): { result: RevocationResult | null; note?: string; nextUpdate?: number } {
-  let tbs: Tlv; let sigAlg: Tlv; let sigBits: Tlv;
+  let tbs: Tlv; let sigBits: Tlv; let alg: AlgorithmIdentifier;
   try {
     const outer = tlv(der, 0);
     tbs = tlv(der, outer.start + outer.header);
-    sigAlg = tlv(der, tbs.end);
+    const sigAlg = tlv(der, tbs.end);
     sigBits = tlv(der, sigAlg.end);
+    alg = readAs(der.subarray(sigAlg.start, sigAlg.end), AlgorithmIdentifier);
   } catch { return { result: null, note: 'CRL unreadable' }; }
-  const alg = AsnConvert.parse(der.subarray(sigAlg.start, sigAlg.end), AlgorithmIdentifier);
   const signature = der.subarray(sigBits.start + sigBits.header + 1, sigBits.end); // skip the unused-bits byte
   const ok = verifySignature(issuer.x509, alg.algorithm, alg.parameters, alg.algorithm, der.subarray(tbs.start, tbs.end), signature).ok;
   if (!ok) return { result: null, note: 'CRL signature does not verify with the issuer' };
 
-  const serial = normSerial(AsnConvert.parse(cert.der, Certificate).tbsCertificate.serialNumber);
+  const serial = normSerial(readAs(cert.der, Certificate).tbsCertificate.serialNumber);
   let thisUpdate: Date | undefined;
   let nextUpdate: Date | undefined;
   try {

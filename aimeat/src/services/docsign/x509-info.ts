@@ -12,15 +12,17 @@
  * @structure CertInfo · readCert · nameParts · OID
  * @usage const info = readCert(der);
  * @version-history
+ *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
+ *     a real one first: one such file could use all memory of the process (security review portion 51).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  */
 import { X509Certificate, createHash } from 'node:crypto';
-import { AsnConvert } from '@peculiar/asn1-schema';
 import {
   Certificate, Name, AuthorityInfoAccessSyntax, CRLDistributionPoints, KeyUsage, KeyUsageFlags,
   SubjectKeyIdentifier, AuthorityKeyIdentifier, BasicConstraints, CertificatePolicies, ExtendedKeyUsage,
 } from '@peculiar/asn1-x509';
-import * as asn1js from 'asn1js';
+import type * as asn1js from 'asn1js';
+import { readAs, readBer } from './ber.js';
 
 export const OID = {
   qcStatements: '1.3.6.1.5.5.7.1.3',
@@ -109,9 +111,9 @@ function decodeAttrValue(value: unknown): string {
     if (typeof v?.[k] === 'string') return v[k]!;
   }
   if (v?.anyValue) {
-    const parsed = asn1js.fromBER(v.anyValue);
-    const block = parsed.result as unknown as { valueBlock?: { value?: unknown } };
-    if (typeof block?.valueBlock?.value === 'string') return block.valueBlock.value;
+    const read = readBer(v.anyValue, true);
+    const text: unknown = 'root' in read ? read.root.valueBlock.value : null;
+    if (typeof text === 'string') return text;
   }
   return typeof v?.toString === 'function' ? v.toString() : '';
 }
@@ -139,9 +141,9 @@ export function nameParts(name: Name): NameParts {
 
 function readQc(extValue: ArrayBuffer): QcInfo {
   const out: QcInfo = { compliance: false, sscd: false, type: null, present: true };
-  const parsed = asn1js.fromBER(extValue);
-  if (parsed.offset === -1) return out;
-  const seq = parsed.result as asn1js.Sequence;
+  const read = readBer(extValue, true);
+  if ('fault' in read) return out;
+  const seq = read.root as unknown as asn1js.Sequence;
   for (const statement of seq.valueBlock.value as asn1js.Sequence[]) {
     const items = statement.valueBlock?.value ?? [];
     const id = (items[0] as asn1js.ObjectIdentifier | undefined)?.valueBlock?.toString?.();
@@ -170,7 +172,7 @@ const KEY_USAGE_NAMES: [number, string][] = [
 /** Read one DER certificate. Throws on bytes that are not a certificate. */
 export function readCert(der: Buffer): CertInfo {
   const x509 = new X509Certificate(der);
-  const cert = AsnConvert.parse(der, Certificate);
+  const cert = readAs(der, Certificate);
   const tbs = cert.tbsCertificate;
   const info: CertInfo = {
     der,
@@ -200,7 +202,7 @@ export function readCert(der: Buffer): CertInfo {
       switch (ext.extnID) {
         case OID.qcStatements: info.qc = readQc(value); break;
         case OID.aia: {
-          const aia = AsnConvert.parse(value, AuthorityInfoAccessSyntax);
+          const aia = readAs(value, AuthorityInfoAccessSyntax);
           for (const ad of aia) {
             const uri = ad.accessLocation.uniformResourceIdentifier;
             if (!uri) continue;
@@ -210,7 +212,7 @@ export function readCert(der: Buffer): CertInfo {
           break;
         }
         case OID.crlDp: {
-          const dps = AsnConvert.parse(value, CRLDistributionPoints);
+          const dps = readAs(value, CRLDistributionPoints);
           for (const dp of dps) {
             for (const gn of dp.distributionPoint?.fullName ?? []) {
               if (gn.uniformResourceIdentifier) info.crlUrls.push(gn.uniformResourceIdentifier);
@@ -219,26 +221,26 @@ export function readCert(der: Buffer): CertInfo {
           break;
         }
         case OID.keyUsage: {
-          const ku = AsnConvert.parse(value, KeyUsage);
+          const ku = readAs(value, KeyUsage);
           info.keyUsage = KEY_USAGE_NAMES.filter(([flag]) => ku.toNumber() & flag).map(([, n]) => n);
           break;
         }
         case OID.extKeyUsage:
-          info.extKeyUsage = [...AsnConvert.parse(value, ExtendedKeyUsage)].map(String);
+          info.extKeyUsage = [...readAs(value, ExtendedKeyUsage)].map(String);
           break;
         case OID.ski:
-          info.subjectKeyId = Buffer.from(AsnConvert.parse(value, SubjectKeyIdentifier).buffer).toString('hex');
+          info.subjectKeyId = Buffer.from(readAs(value, SubjectKeyIdentifier).buffer).toString('hex');
           break;
         case OID.aki: {
-          const aki = AsnConvert.parse(value, AuthorityKeyIdentifier);
+          const aki = readAs(value, AuthorityKeyIdentifier);
           if (aki.keyIdentifier) info.authorityKeyId = Buffer.from(aki.keyIdentifier.buffer).toString('hex');
           break;
         }
         case OID.basicConstraints:
-          info.isCa = AsnConvert.parse(value, BasicConstraints).cA === true;
+          info.isCa = readAs(value, BasicConstraints).cA === true;
           break;
         case OID.certPolicies:
-          info.policies = [...AsnConvert.parse(value, CertificatePolicies)].map((p) => p.policyIdentifier);
+          info.policies = [...readAs(value, CertificatePolicies)].map((p) => p.policyIdentifier);
           break;
         case OID.ocspNoCheck:
           info.ocspNoCheck = true;

@@ -14,6 +14,8 @@
  * @structure BuiltChain · buildChain · operatorAnchors · _setCaIssuerFetcher (test seam)
  * @usage const chain = await buildChain(config, signerDer, poolDers);
  * @version-history
+ *   2026-12-23 — ASN.1 is decoded through ber.ts, which refuses a damaged structure and a value far larger than
+ *     a real one first: one such file could use all memory of the process (security review portion 51).
  *   2026-10-27 — A caIssuers fetch takes one from the check's outbound budget (online-budget.ts); when it
  *     is spent the chain stops and its gap says so (secaudit2026oct26).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
@@ -22,11 +24,12 @@
  */
 import { readFileSync } from 'node:fs';
 import { X509Certificate } from 'node:crypto';
-import * as asn1js from 'asn1js';
+import type * as asn1js from 'asn1js';
 import type { AimeatConfig } from '../../config.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
+import { readBer } from './ber.js';
 import { readCert, safeVerify, type CertInfo } from './x509-info.js';
 import { EUDI_TEST_ROOTS_B64 } from '../../data/eudi-test-roots.js';
 import { BUDGET_SPENT_NOTE, takeOnlineFetch } from './online-budget.js';
@@ -115,9 +118,9 @@ function certsFromCaIssuers(buf: Buffer): Buffer[] {
     return [buf];
   } catch {
     // PKCS#7 SignedData with only certificates: ContentInfo → [0] → SignedData → [0] certificates.
-    const parsed = asn1js.fromBER(buf);
-    if (parsed.offset === -1) return [];
-    const ci = parsed.result as asn1js.Sequence;
+    const read = readBer(buf);
+    if ('fault' in read) return [];
+    const ci = read.root as unknown as asn1js.Sequence;
     const sd = ((ci.valueBlock.value[1] as asn1js.Constructed)?.valueBlock.value[0] as asn1js.Sequence | undefined);
     const certSet = sd?.valueBlock.value.find((b) => b.idBlock.tagClass === 3 && b.idBlock.tagNumber === 0) as asn1js.Constructed | undefined;
     return (certSet?.valueBlock.value ?? []).map((b) => Buffer.from(b.valueBeforeDecodeView));
