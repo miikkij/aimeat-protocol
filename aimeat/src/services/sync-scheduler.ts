@@ -13,6 +13,10 @@
  *   - drainSyncQueue(): catalogue and memory jobs per peer, each marked by its result
  *
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Throttling slows the sync to one peer at a time and stops nothing; the round prunes before
+ *     it reads the depth; a drain empties every peer's queue, one drain and one scheduled round at a time; a batch
+ *     window ends syncBatchDelayMs after its first change (security review portion 39, F-09d8727460,
+ *     F-c433bb8d51, F-092894b5e9).
  *   v1.2.0 — 2026-10-16 — The drain sends memory_replicate entries (sendQueuedMemoryEntries) and marks
  *     each by its result; it had marked them 'sent' with no request to a peer. A memory enqueue now
  *     triggers a debounced drain in instant and hybrid mode. The trust_advisory branch is gone:
@@ -29,13 +33,13 @@ import { replicateMemoryToAllPeers, sendQueuedMemoryEntries, onMemoryReplication
 import {
   computePeerPriorities,
   getSyncHealthMetrics,
-  isSyncThrottled,
   incrementActiveSyncs,
   decrementActiveSyncs,
   recordSyncDuration,
   recordSyncAttempt,
 } from './sync-health.js';
 import { logger } from '../utils/logger.js';
+import { eachAtMost } from '../utils/each-at-most.js';
 
 /** Batch window: accumulate events for 5s before flushing. */
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -61,8 +65,9 @@ export function notifyCatalogueChange(
     batchedPeerIds.add(id);
   }
 
-  // Debounce: wait syncBatchDelayMs before firing
-  if (batchTimer) clearTimeout(batchTimer);
+  // One batch window: it runs syncBatchDelayMs from its first change. A change inside it joins it and does not
+  // move its end, so steady changes cannot hold the batch back.
+  if (batchTimer) return;
   batchTimer = setTimeout(() => {
     const peerIds = [...batchedPeerIds];
     batchedPeerIds = new Set();
@@ -96,12 +101,11 @@ const memoryDrainTimers = new Map<Storage, ReturnType<typeof setTimeout>>();
 /**
  * Drain the queue once the batch window after a memory enqueue has passed: in instant and hybrid
  * mode a change leaves at once, not at the next scheduled round. Registered with the memory
- * replication service by startSyncScheduler.
+ * replication service by startSyncScheduler. The window runs from the first enqueue: until 2026-12-23 each
+ * enqueue started it again, so one account's steady writes held back everybody's.
  */
 function scheduleMemoryDrain(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
-  if (config.syncMode === 'bulk') return;
-  const existing = memoryDrainTimers.get(storage);
-  if (existing) clearTimeout(existing);
+  if (config.syncMode === 'bulk' || memoryDrainTimers.has(storage)) return;
   memoryDrainTimers.set(storage, setTimeout(() => {
     memoryDrainTimers.delete(storage);
     drainSyncQueue(config, storage, peers).catch(err => {
@@ -113,33 +117,67 @@ function scheduleMemoryDrain(config: AimeatConfig, storage: Storage, peers: Map<
 }
 
 /**
- * Drain the replication queue: dequeue entries and execute syncs.
- * Respects concurrent sync limit and peer priority.
+ * How many peers to sync at the same time. Throttling (sync-health.ts) slows the sync to one peer at a time and
+ * never stops it: until 2026-12-23 it skipped the drain and the round, which are what empties the queue and renews
+ * the failure rate, so a throttled node stayed throttled.
  */
-export async function drainSyncQueue(
+async function peersAtOnce(config: AimeatConfig, storage: Storage): Promise<number> {
+  const { throttled, throttleReason } = await getSyncHealthMetrics(storage);
+  if (throttled) logger.warn('Sync throttled: one peer at a time', { reason: throttleReason });
+  return throttled ? 1 : Math.max(1, config.maxConcurrentSyncs);
+}
+
+/** The drain that runs per storage instance, and the one asked for while it ran. */
+// process-local: two processes that drain the same queue send one version twice, which the peer takes as one
+const drains = new Map<Storage, { running: Promise<void>; next?: Promise<void> }>();
+
+/**
+ * Drain the replication queue: dequeue entries and execute syncs, every peer in its priority order, until each
+ * peer's queue is empty or the peer stops taking them. One drain runs at a time; a call made while one runs gets
+ * the drain after it, which sees what was queued before the call.
+ */
+export function drainSyncQueue(
   config: AimeatConfig,
   storage: Storage,
   peers: Map<string, PeerInfo>,
 ): Promise<void> {
-  if (isSyncThrottled()) {
-    logger.warn('Sync queue drain skipped — throttling active');
-    return;
+  const now = drains.get(storage);
+  if (now) {
+    const again = (): Promise<void> => drainSyncQueue(config, storage, peers);
+    now.next ??= now.running.then(again, again);
+    return now.next;
   }
+  const running = drainAll(config, storage, peers).finally(() => { drains.delete(storage); });
+  drains.set(storage, { running });
+  return running;
+}
 
-  const priorities = computePeerPriorities(peers);
-  const concurrency = config.maxConcurrentSyncs;
+/** One batch per peer in turn, so a peer with a long queue does not hold the others. */
+async function drainAll(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Promise<void> {
+  const atOnce = await peersAtOnce(config, storage);
+  let waiting = computePeerPriorities(peers).map(p => p.peerId);
+  while (waiting.length > 0) {
+    const more = new Set<string>();
+    await eachAtMost(waiting, atOnce, async (peerId) => {
+      if (await drainPeer(peerId, config, storage, peers)) more.add(peerId);
+    });
+    waiting = waiting.filter(id => more.has(id));
+  }
+}
 
-  // Process top N peers by priority
-  const topPeers = priorities.slice(0, concurrency);
+/** The jobs one batch takes for a peer. */
+const DRAIN_BATCH = 10;
 
-  const syncPromises = topPeers.map(async (priority) => {
-    const peer = peers.get(priority.peerId);
-    if (!peer) return;
+/** Send one batch of a peer's jobs. True when more may wait and the peer takes them. */
+async function drainPeer(peerId: string, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Promise<boolean> {
+    const peer = peers.get(peerId);
+    if (!peer) return false;
 
     // Dequeue entries for this peer
-    const entries = await storage.dequeueReplication(priority.peerId, 10);
-    if (entries.length === 0) return;
+    const entries = await storage.dequeueReplication(peerId, DRAIN_BATCH);
+    if (entries.length === 0) return false;
 
+    let takes = true;
     incrementActiveSyncs();
     const startTime = Date.now();
 
@@ -154,6 +192,7 @@ export async function drainSyncQueue(
           await storage.markReplicationSent(catalogueEntries.map(e => e.id));
         } else {
           await storage.markReplicationFailed(catalogueEntries.map(e => e.id));
+          takes = false;
         }
       }
 
@@ -161,14 +200,17 @@ export async function drainSyncQueue(
       // result. Until 2026-10-16 this branch marked every entry 'sent' and sent nothing.
       const memoryEntries = entries.filter(e => e.type === 'memory_replicate');
       if (memoryEntries.length > 0) {
-        const { sent, failed } = await sendQueuedMemoryEntries(peer, memoryEntries, config, storage);
-        recordSyncAttempt(failed.length === 0);
+        const { sent, failed, undelivered, unreachable } = await sendQueuedMemoryEntries(peer, memoryEntries, config, storage);
+        // A record its own owner made private or deleted since is kept back here and says nothing about the sync.
+        if (sent.length > 0 || undelivered > 0) recordSyncAttempt(undelivered === 0);
+        if (unreachable || (undelivered > 0 && sent.length === 0)) takes = false;
         await storage.markReplicationSent(sent);
         await storage.markReplicationFailed(failed);
       }
 
       recordSyncDuration(Date.now() - startTime);
     } catch (err) {
+      takes = false;
       recordSyncAttempt(false);
       const entryIds = entries.map(e => e.id);
       await storage.markReplicationFailed(entryIds).catch(err => { logger.warn('drainSyncQueue: continuing after a suppressed failure', { error: String(err) }); });
@@ -178,9 +220,7 @@ export async function drainSyncQueue(
     } finally {
       decrementActiveSyncs();
     }
-  });
-
-  await Promise.allSettled(syncPromises);
+    return takes && entries.length === DRAIN_BATCH;
 }
 
 /**
@@ -200,10 +240,17 @@ export function startSyncScheduler(
     maxConcurrentSyncs: config.maxConcurrentSyncs,
   });
 
+  // One round at a time: with slow peers a round can outlast the interval, and a second one beside it would send
+  // every record the first has not reached yet once more.
+  let roundRuns = false;
+  const startRound = (): void => {
+    if (roundRuns) { logger.warn('Scheduled sync: the last round still runs; the next one waits for its next time'); return; }
+    roundRuns = true;
+    void runScheduledSync(config, storage, peers).finally(() => { roundRuns = false; });
+  };
+
   // Initial sync after 60 seconds (allow server startup to complete)
-  const initialTimer = setTimeout(() => {
-    runScheduledSync(config, storage, peers);
-  }, 60_000);
+  const initialTimer = setTimeout(startRound, 60_000);
 
   // Recurring sync with jitter (±25%)
   function scheduleNext(): void {
@@ -211,7 +258,7 @@ export function startSyncScheduler(
     const nextMs = Math.max(60_000, BASE_INTERVAL_MS + jitter);
 
     recurringTimer = setTimeout(() => {
-      runScheduledSync(config, storage, peers);
+      startRound();
       scheduleNext();
     }, nextMs);
   }
@@ -225,7 +272,8 @@ export function startSyncScheduler(
     stop() {
       clearTimeout(initialTimer);
       clearTimeout(recurringTimer);
-      if (batchTimer) clearTimeout(batchTimer);
+      // Emptied too: a pending window is what keeps notifyCatalogueChange from opening another.
+      if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
       unregisterMemoryDrain();
       const memoryTimer = memoryDrainTimers.get(storage);
       if (memoryTimer) { clearTimeout(memoryTimer); memoryDrainTimers.delete(storage); }
@@ -236,7 +284,7 @@ export function startSyncScheduler(
 
 /**
  * Run a scheduled sync cycle.
- * Syncs catalogue to all peers + drains replication queue + prunes old entries.
+ * Prunes old queue entries, syncs the catalogue to all peers, replicates memory and drains the queue.
  */
 async function runScheduledSync(
   config: AimeatConfig,
@@ -244,20 +292,18 @@ async function runScheduledSync(
   peers: Map<string, PeerInfo>,
 ): Promise<void> {
   try {
-    const healthMetrics = await getSyncHealthMetrics(storage);
-    if (healthMetrics.throttled) {
-      logger.warn('Scheduled sync skipped — throttling active', { reason: healthMetrics.throttleReason });
-      return;
+    // 1. Prune old queue entries, before the depth is read: jobs for a peer that is gone leave only this way.
+    const pruneCutoff = new Date(Date.now() - config.replicationQueueTtlHours * 3_600_000);
+    const pruned = await storage.pruneReplicationQueue(pruneCutoff);
+    if (pruned > 0) {
+      logger.info(`Pruned ${pruned} old replication queue entries`);
     }
 
-    logger.info('Starting scheduled sync cycle', {
-      mode: config.syncMode,
-      queueDepth: healthMetrics.queueDepth,
-    });
+    const concurrency = await peersAtOnce(config, storage);
+    logger.info('Starting scheduled sync cycle', { mode: config.syncMode, peersAtOnce: concurrency });
 
-    // 1. Sync catalogue to peers by priority
+    // 2. Sync catalogue to peers by priority
     const priorities = computePeerPriorities(peers);
-    const concurrency = config.maxConcurrentSyncs;
 
     for (let i = 0; i < priorities.length; i += concurrency) {
       const batch = priorities.slice(i, i + concurrency);
@@ -282,22 +328,15 @@ async function runScheduledSync(
       );
     }
 
-    // 2. Run memory replication cycle
-    await replicateMemoryToAllPeers(config, storage, peers).catch(err => {
+    // 3. Run memory replication cycle, the retraction of withdrawn records included
+    await replicateMemoryToAllPeers(config, storage, peers, concurrency).catch(err => {
       logger.warn('Memory replication cycle failed', {
         error: err instanceof Error ? err.message : String(err),
       });
     });
 
-    // 3. Drain any queued items
+    // 4. Drain any queued items
     await drainSyncQueue(config, storage, peers);
-
-    // 4. Prune old queue entries
-    const pruneCutoff = new Date(Date.now() - config.replicationQueueTtlHours * 3_600_000);
-    const pruned = await storage.pruneReplicationQueue(pruneCutoff);
-    if (pruned > 0) {
-      logger.info(`Pruned ${pruned} old replication queue entries`);
-    }
 
     logger.info('Scheduled sync cycle completed');
   } catch (err) {

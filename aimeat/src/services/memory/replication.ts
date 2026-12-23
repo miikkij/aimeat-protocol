@@ -16,6 +16,9 @@
  *   - enqueueMemoryReplication / sendQueuedMemoryEntries / onMemoryReplicationEnqueued: the queue
  *
  * @version-history
+ *   v1.7.0 — 2026-12-23 — A send says whose fault a failure is (SendFault), so a record this node keeps back is not
+ *     counted as a failed sync. The scheduled round takes several peers at the same time, and a peer that does not
+ *     answer is left to the next round (security review portion 39, F-09d8727460, F-c433bb8d51).
  *   v1.6.1 — 2026-10-27 — The consent pattern is matched as a glob by a walk over the key, never
  *     compiled as a regular expression: `*` is one segment between dots (it may be empty), `**` any
  *     rest, and every other character is itself. The owner's pattern was compiled with its regex
@@ -55,6 +58,7 @@ import { deliveryProof, audienceProof } from '../signed-node-request.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { logger } from '../../utils/logger.js';
+import { eachAtMost } from '../../utils/each-at-most.js';
 import { leaveMemoriesToPeer, WITHHELD_REASON } from '../classification-exits.js';
 
 export interface ReplicationResult {
@@ -187,6 +191,21 @@ function matchesPattern(key: string, pattern: string): boolean {
 }
 
 /**
+ * Why a record was not sent: this node keeps it back (`local`: gone, private, no consent, classified, or the peer
+ * takes no memory), the peer did not answer (`unreachable`), or the peer answered with a refusal (`refused`).
+ */
+export type SendFault = 'local' | 'unreachable' | 'refused';
+
+/** What one message to a peer answered. `fault` is set when it was not taken. */
+export interface PeerSend { success: boolean; error?: string; fault?: SendFault }
+
+/** After this many messages in a row without an answer, a round leaves the peer to the next round. */
+const SILENT_LIMIT = 3;
+
+/** The fault of a request that got no usable answer: only silence says the peer is not there. */
+const faultOf = (reason: string): SendFault => reason === 'timeout' || reason === 'unreachable' ? 'unreachable' : 'refused';
+
+/**
  * Replicate a single memory entry to a specific peer.
  */
 export async function replicateMemoryToPeer(
@@ -195,28 +214,28 @@ export async function replicateMemoryToPeer(
   key: string,
   config: AimeatConfig,
   storage: Storage,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<PeerSend> {
   const found = await storage.getMemory(ownerGaii, key);
-  if (!found) return { success: false, error: 'Memory entry not found' };
+  if (!found) return { success: false, fault: 'local', error: 'Memory entry not found' };
   // Memory leaving for a peer asks the classification component first (TARGET-082). A record that
   // stays says why here and in the log; the peer is sent nothing.
   const { kept: [memory], withheld } = await leaveMemoriesToPeer({ storage, config }, [found], peer.nodeId, 'memory replication');
-  if (!memory) return { success: false, error: `CLASSIFIED: ${withheld?.reason ?? WITHHELD_REASON}` };
+  if (!memory) return { success: false, fault: 'local', error: `CLASSIFIED: ${withheld?.reason ?? WITHHELD_REASON}` };
 
   // Check eligibility
   const eligibility = await isEligibleForReplication(storage, ownerGaii, key);
   if (!eligibility.eligible) {
-    return { success: false, error: 'Entry not eligible for replication' };
+    return { success: false, fault: 'local', error: 'Entry not eligible for replication' };
   }
 
   if (!peer.replicateMemory) {
-    return { success: false, error: 'Peer has memory replication disabled' };
+    return { success: false, fault: 'local', error: 'Peer has memory replication disabled' };
   }
 
   try {
     const urlCheck = await validateOutboundUrl(peer.url);
     if (!urlCheck.valid) {
-      return { success: false, error: `SSRF blocked: ${urlCheck.reason}` };
+      return { success: false, fault: 'unreachable', error: `SSRF blocked: ${urlCheck.reason}` };
     }
 
     const payload = {
@@ -255,7 +274,7 @@ export async function replicateMemoryToPeer(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, signature: replicateSignature, ...delivery }),
     }, { timeoutMs: config.federationTimeoutMs });
-    if (!resp.ok) return { success: false, error: resp.message };
+    if (!resp.ok) return { success: false, fault: faultOf(resp.reason), error: resp.message };
 
     if (resp.status >= 200 && resp.status < 300) {
       // Track successful replication
@@ -263,10 +282,10 @@ export async function replicateMemoryToPeer(
       replicationState.set(trackKey, { peerId: peer.nodeId, ownerGaii, key, lastSyncAt: new Date().toISOString() });
       return { success: true };
     } else {
-      return { success: false, error: `HTTP ${resp.status}: ${resp.text}` };
+      return { success: false, fault: 'refused', error: `HTTP ${resp.status}: ${resp.text}` };
     }
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : 'unknown error' };
+    return { success: false, fault: 'refused', error: err instanceof Error ? err.message : 'unknown error' };
   }
 }
 
@@ -291,7 +310,7 @@ export async function retractMemoryFromPeer(
   reason: RetractionReason,
   config: AimeatConfig,
   storage: Storage,
-): Promise<{ success: boolean; error?: string }> {
+): Promise<PeerSend> {
   if (!peer.replicateMemory) return { success: false, error: 'Peer has memory replication disabled' };
 
   const nodeKey = await storage.getNodeKey();
@@ -319,7 +338,7 @@ export async function retractMemoryFromPeer(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, signature: await sign(nodeKey.privateKey, signed), ...audience }),
     }, { timeoutMs: config.federationTimeoutMs });
-    if (!resp.ok) return { success: false, error: resp.message };
+    if (!resp.ok) return { success: false, fault: faultOf(resp.reason), error: resp.message };
     if (resp.status >= 200 && resp.status < 300) return { success: true };
     return { success: false, error: `HTTP ${resp.status}: ${resp.text}` };
   } catch (err) {
@@ -343,7 +362,9 @@ async function retractNoLongerEligible(
   storage: Storage,
 ): Promise<number> {
   let retracted = 0;
+  let silent = 0;
   for (const [trackKey, sent] of [...replicationState]) {
+    if (silent >= SILENT_LIMIT) break; // the peer does not answer: the next round asks again
     if (sent.peerId !== peer.nodeId) continue;
     if (stillEligible.has(recordMark(sent.ownerGaii, sent.key))) continue;
 
@@ -351,6 +372,7 @@ async function retractNoLongerEligible(
     if (eligible) continue;
 
     const result = await retractMemoryFromPeer(peer, sent.ownerGaii, sent.key, 'no_longer_eligible', config, storage);
+    silent = result.fault === 'unreachable' ? silent + 1 : 0;
     if (result.success) {
       replicationState.delete(trackKey);
       retracted++;
@@ -365,12 +387,14 @@ async function retractNoLongerEligible(
 
 /**
  * Replicate all eligible memories to all active peers.
- * Called during scheduled sync cycles.
+ * Called during scheduled sync cycles. At most `atOnce` peers at the same time, so a slow peer holds its own place
+ * and not every later peer; a peer that does not answer SILENT_LIMIT records in a row is left to the next round.
  */
 export async function replicateMemoryToAllPeers(
   config: AimeatConfig,
   storage: Storage,
   peers: Map<string, PeerInfo>,
+  atOnce: number = config.maxConcurrentSyncs,
 ): Promise<ReplicationResult[]> {
   const activePeers = [...peers.values()].filter(p => p.status === 'active');
   if (activePeers.length === 0) return [];
@@ -389,16 +413,19 @@ export async function replicateMemoryToAllPeers(
   }
   const results: ReplicationResult[] = [];
 
-  for (const peer of activePeers) {
+  await eachAtMost(activePeers, atOnce, async (peer, place) => {
     let entriesSent = 0;
     let entriesFailed = 0;
     let consentDenied = 0;
     let classifiedWithheld = 0;
+    // Records in a row the peer gave no answer to.
+    let silent = 0;
     // What this round confirmed is still eligible, so the reconciliation below knows what it may
     // leave on the peer.
     const stillEligible = new Set<string>();
 
     for (const agent of owners) {
+      if (silent >= SILENT_LIMIT) break;
       try {
         const memories = await storage.listMemory(agent.gaii, agent.listOpts);
         // The identity's federation consents, read ONCE for the whole listing. Until 2026-10-20 the
@@ -439,10 +466,15 @@ export async function replicateMemoryToAllPeers(
 
           // Replicate
           const result = await replicateMemoryToPeer(peer, agent.gaii, memory.key, config, storage);
+          silent = result.fault === 'unreachable' ? silent + 1 : 0;
           if (result.success) {
             entriesSent++;
           } else {
             entriesFailed++;
+          }
+          if (silent >= SILENT_LIMIT) {
+            logger.warn('Memory replication: the peer does not answer; the rest waits for the next round', { peer: peer.nodeId, error: result.error });
+            break;
           }
         }
       } catch (err) {
@@ -454,12 +486,12 @@ export async function replicateMemoryToAllPeers(
     // What this node already sent to the peer and may no longer leave there.
     let entriesRetracted = 0;
     try {
-      entriesRetracted = await retractNoLongerEligible(peer, stillEligible, config, storage);
+      if (silent < SILENT_LIMIT) entriesRetracted = await retractNoLongerEligible(peer, stillEligible, config, storage);
     } catch (err) {
       logger.warn('replicateMemoryToAllPeers: the retraction pass was suppressed, continuing', { peer: peer.nodeId, error: String(err) });
     }
 
-    results.push({
+    results[place] = {
       peer_node_id: peer.nodeId,
       entries_sent: entriesSent,
       entries_failed: entriesFailed,
@@ -467,7 +499,7 @@ export async function replicateMemoryToAllPeers(
       classified_withheld: classifiedWithheld,
       entries_retracted: entriesRetracted,
       success: entriesFailed === 0,
-    });
+    };
 
     if (entriesSent > 0 || entriesFailed > 0 || entriesRetracted > 0) {
       logger.info(`Memory replication to peer ${peer.nodeId}`, {
@@ -477,7 +509,7 @@ export async function replicateMemoryToAllPeers(
         retracted: entriesRetracted,
       });
     }
-  }
+  });
 
   return results;
 }
@@ -548,16 +580,19 @@ export async function enqueueMemoryReplication(
  * which re-reads the record and re-checks visibility, consent and classification at send time.
  * Answers the ids that were sent and the ids that were not; the caller marks them. A job whose
  * record is gone, private, no longer consented or kept by the classification is NOT sent, and is
- * reported with the failures, because 'sent' means a peer received it.
+ * reported with the failures, because 'sent' means a peer received it. `undelivered` counts the failures
+ * that are the peer's: a record this node keeps back says nothing about the sync. When the peer does not
+ * answer (`unreachable`), the jobs after it are not tried and are in neither list: they keep waiting.
  */
 export async function sendQueuedMemoryEntries(
   peer: PeerInfo,
   entries: ReadonlyArray<{ id: string; payload: unknown }>,
   config: AimeatConfig,
   storage: Storage,
-): Promise<{ sent: string[]; failed: string[] }> {
+): Promise<{ sent: string[]; failed: string[]; undelivered: number; unreachable: boolean }> {
   const sent: string[] = [];
   const failed: string[] = [];
+  let undelivered = 0;
   for (const entry of entries) {
     const p = entry.payload as MemoryJobPayload;
     if (!p?.gaii || !p?.key) { failed.push(entry.id); continue; }
@@ -567,7 +602,9 @@ export async function sendQueuedMemoryEntries(
     } else {
       failed.push(entry.id);
       logger.warn('Queued memory replication was not sent', { peer: peer.nodeId, gaii: p.gaii, key: p.key, error: result.error });
+      if (result.fault !== 'local') undelivered++;
+      if (result.fault === 'unreachable') return { sent, failed, undelivered, unreachable: true };
     }
   }
-  return { sent, failed };
+  return { sent, failed, undelivered, unreachable: false };
 }

@@ -8,10 +8,13 @@
  *
  * @structure
  *   - SyncHealthMetrics / PeerPriority: exported metric + priority-score shapes
- *   - Module-level counters: rolling sync durations, active count, attempt/failure totals
+ *   - Module-level counters: rolling sync durations, active count, the attempts of the last hour
  *   - (below) functions recording sync attempts and computing throttle + peer-priority scores
  *
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The failure rate is of the last hour, not of the life of the process. `throttled` means
+ *     one peer at a time (sync-scheduler.ts); isSyncThrottled() is gone, because it answered the state of the last
+ *     scheduled round (security review portion 39, F-c433bb8d51).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 
@@ -49,9 +52,13 @@ const MAX_DURATION_SAMPLES = 100;
 /** Track current active sync count. */
 let activeSyncCount = 0;
 
-/** Track sync attempts and failures for rate calculation. */
-let totalSyncAttempts = 0;
-let totalSyncFailures = 0;
+/**
+ * The sends of the last hour, for the failure rate. The rate was taken over the life of the process: once it was
+ * over the limit the sends stopped, so nothing could lower it again.
+ */
+const recentAttempts: Array<{ at: number; success: boolean }> = [];
+const FAILURE_WINDOW_MS = 3_600_000;
+const MAX_ATTEMPT_SAMPLES = 1000;
 
 /** Whether throttling is currently active. */
 let isThrottled = false;
@@ -65,10 +72,20 @@ export function recordSyncDuration(durationMs: number): void {
   }
 }
 
-/** Record a sync attempt. */
+/**
+ * Record a send to a peer, by whether the peer took it. A record this node itself keeps back (gone, private, no
+ * consent, classified) is no send and is not recorded.
+ */
 export function recordSyncAttempt(success: boolean): void {
-  totalSyncAttempts++;
-  if (!success) totalSyncFailures++;
+  recentAttempts.push({ at: Date.now(), success });
+  if (recentAttempts.length > MAX_ATTEMPT_SAMPLES) recentAttempts.shift();
+}
+
+/** The share of the last hour's sends that failed, 0 when there was none. */
+function recentFailureRate(): number {
+  const from = Date.now() - FAILURE_WINDOW_MS;
+  while (recentAttempts.length > 0 && recentAttempts[0]!.at < from) recentAttempts.shift();
+  return recentAttempts.length > 0 ? recentAttempts.filter(a => !a.success).length / recentAttempts.length : 0;
 }
 
 /** Increment/decrement active sync count. */
@@ -85,9 +102,7 @@ export async function getSyncHealthMetrics(storage: Storage): Promise<SyncHealth
     ? syncDurations.reduce((a, b) => a + b, 0) / syncDurations.length
     : 0;
 
-  const failureRate = totalSyncAttempts > 0
-    ? totalSyncFailures / totalSyncAttempts
-    : 0;
+  const failureRate = recentFailureRate();
 
   // Throttling rules per §32.6.3
   const shouldThrottle = queueDepth > 1000 || failureRate > 0.5 || activeSyncCount > 10;
@@ -115,13 +130,6 @@ export async function getSyncHealthMetrics(storage: Storage): Promise<SyncHealth
     throttleReason,
     lastCheckedAt: new Date().toISOString(),
   };
-}
-
-/**
- * Check if sync operations should be throttled.
- */
-export function isSyncThrottled(): boolean {
-  return isThrottled;
 }
 
 /**
