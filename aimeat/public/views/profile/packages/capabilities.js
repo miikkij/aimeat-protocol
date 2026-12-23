@@ -134,7 +134,8 @@ export function permissionLines(caps) {
 
 /** The server a copy was fetched from, by its web address; its id when it gave none. */
 export function sourceHost(upstream) {
-  return upstream?.url && URL.canParse(upstream.url) ? new URL(upstream.url).host : upstream?.node || '';
+  // Read with a pattern: URL.canParse is newer than Safari 15.4. A user name before @ is no part of the host.
+  return /^https?:\/\/(?:[^/?#]*@)?([^/?#@]+)/i.exec(upstream?.url ?? '')?.[1] || upstream?.node || '';
 }
 
 /** Whether the signature of the server a copy came from was checked, in words. */

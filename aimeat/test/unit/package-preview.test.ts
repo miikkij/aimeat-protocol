@@ -101,6 +101,9 @@ describe('what a package can do, before the install', () => {
     it('a copy says its server and whether the signature was checked', () => {
         const up = { node: 'repo-node', url: 'https://repo.example', verified: true };
         expect(sourceHost(up)).toBe('repo.example');
+        expect(sourceHost({ node: 'n', url: 'https://good.example@other.example:8443/x?y' })).toBe('other.example:8443');
+        expect(sourceHost({ node: 'repo-node', url: 'not an address' })).toBe('repo-node');
+        expect(sourceHost({ node: 'repo-node' })).toBe('repo-node');
         expect(sourceRow({ author: 'bob@repo-node', upstream: up }).sub).toBe('pkpage.cap.signed');
         expect(sourceRow({ author: 'bob@repo-node', upstream: { ...up, verified: false } }).sub).toBe('pkpage.cap.unsigned');
         expect(sourceRow({ author: 'bob', upstream: null }).sub).toBe('pkpage.cap.here');
