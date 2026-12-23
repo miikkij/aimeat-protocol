@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { harness, assert, json, auth, appGrantToken, BASE } from './helpers/purpose-kit.js';
+import { sameJson } from './helpers/same-json.js';
 
 const h = harness('AI provenance: who states it, and who reads the statement');
 const stamp = Date.now().toString(36);
@@ -169,7 +170,7 @@ await h.test('Bob\'s copy of a public text keeps what Alice\'s record says and n
     assert(mine.status === 200, `bob reads ${mine.status}`);
     const record = mine.body.meta?.provenance?.record;
     assert(record?.level === 'assisted', `level ${record?.level}`);
-    assert(JSON.stringify(record?.derivedFrom) === JSON.stringify([source]), `source ${JSON.stringify(record?.derivedFrom)}`);
+    assert(sameJson(record?.derivedFrom, [source]), `source ${JSON.stringify(record?.derivedFrom)}`);
 
     assert((await write(alice.token, 'st.silent', 'Nothing said here.', { visibility: 'public' })).status === 201, 'a public text without a statement');
     assert((await json('/v1/memory/copy', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ source_gaii: alice.ghii, key: 'st.silent', visibility: 'public' }) })).status === 200, 'copy');

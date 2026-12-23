@@ -16,6 +16,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Cron } from 'croner';
 import { aiUnitNode, type AiUnitNode } from '../helpers/ai-unit-node.js';
+import { canonicalJson } from '../helpers/same-json.js';
 import type { ScheduledJobRecord } from '../../src/storage/interface.js';
 import type { Scheduler } from '../../src/services/scheduler.js';
 import { schedulesRouter } from '../../src/routes/schedules.js';
@@ -168,8 +169,8 @@ describe('KEPT: the answer for an ordinary account', () => {
         const before = answerBefore(jobs, FROM, end);
         const { status, text } = await ask(days);
         expect(status).toBe(200);
-        expect(JSON.stringify((JSON.parse(text) as { data: unknown }).data))
-            .toBe(JSON.stringify({ occurrences: before.occurrences, frequent: before.frequent, from: FROM.toISOString(), to: end.toISOString(), truncated: before.truncated }));
+        expect(canonicalJson((JSON.parse(text) as { data: unknown }).data))
+            .toBe(canonicalJson({ occurrences: before.occurrences, frequent: before.frequent, from: FROM.toISOString(), to: end.toISOString(), truncated: before.truncated }));
         expect(before.occurrences.length).toBeGreaterThan(5);
         expect(before.frequent.length).toBeGreaterThan(1);
     });
@@ -181,6 +182,6 @@ describe('KEPT: the answer for an ordinary account', () => {
         expect(before).toMatchObject({ truncated: true });
         expect(before.occurrences).toHaveLength(2000);
         const data = (JSON.parse((await ask(62)).text) as { data: { occurrences: unknown; frequent: unknown; truncated: boolean } }).data;
-        expect(JSON.stringify([data.occurrences, data.frequent, data.truncated])).toBe(JSON.stringify([before.occurrences, before.frequent, before.truncated]));
+        expect(canonicalJson([data.occurrences, data.frequent, data.truncated])).toBe(canonicalJson([before.occurrences, before.frequent, before.truncated]));
     });
 });

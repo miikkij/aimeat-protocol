@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { sameJson } from '../helpers/same-json.js';
 
 const SQLITE_PATH = `./test/.conformance-membership-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
@@ -70,7 +71,7 @@ describe('changeConversation', () => {
       await Promise.all(Array.from({ length: 10 }, (_, i) => s.changeConversation(id, c => ({ participants: [...c.participants, `m${i}@${NODE}`] }))));
       const kept = await membershipOf(s, id);
       await s.changeConversation(id, () => null);
-      const same = JSON.stringify(await membershipOf(s, id)) === JSON.stringify(kept);
+      const same = sameJson(await membershipOf(s, id), kept);
       return { members: [...kept.participants].sort(), createdBy: kept.createdBy, same, missing: await s.changeConversation(`missing-${RUN}`, () => ({ participants: [] })) };
     });
     expect(out).toEqual({

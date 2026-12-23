@@ -16,6 +16,7 @@
 import { h } from 'preact';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
+import { parseUrl } from '/js/parse-url.js';
 
 const html = htm.bind(h);
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -25,8 +26,8 @@ const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fa
  * resolves the address, so one that only looks like a path of this page is shown for what it opens.
  */
 export function outsideHost(url, page = window.location) {
-    if (!url || !URL.canParse(url, page.href)) return '';
-    const target = new URL(url, page.href);
+    const target = url ? parseUrl(url, page.href) : null;
+    if (!target) return '';
     const own = target.hostname === page.hostname || target.hostname.endsWith('.' + page.hostname);
     return own ? '' : target.host;
 }

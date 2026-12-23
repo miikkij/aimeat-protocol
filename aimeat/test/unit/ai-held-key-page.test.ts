@@ -241,7 +241,7 @@ describe('the head of the AI models page', () => {
     for (const keyHeld of [null, { ...HELD, own: false, agents: ['scout'] }]) {
       const works = props({ hasApiKey: true, keyHeld });
       expect(works.desc).toBe(t('aipage.desc', { host: 'node.test' }));
-      expect(works.strip.props.items[0]).toMatchObject({ n: 'Own key', label: 'pays' });
+      expect(works.strip.props.items[0]).toMatchObject({ n: textOf('aipage.stripOwnKey'), label: textOf('aipage.stripPays') });
     }
   });
 });

@@ -55,7 +55,7 @@ const row = async () => (await node.storage.getScheduledJob(ID))!;
 describe('the operator edits and deletes a job', () => {
     it.each(['false', 'true', 0, 1, null, {}])('enabled %j is refused, and the job stays on', async (enabled) => {
         await job();
-        expect(await send('PATCH', { enabled })).toMatchObject({ status: 400, code: 'INVALID_INPUT' });
+        expect(await send('PATCH', { enabled })).toMatchObject({ status: 400, code: 'VALIDATION_ERROR' });
         expect(await row()).toMatchObject({ enabled: true, cron: '0 5 * * *' });
         expect(armed).toEqual([]);
     });

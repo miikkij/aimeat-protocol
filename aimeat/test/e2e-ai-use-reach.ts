@@ -32,6 +32,7 @@ import { suitePort } from './helpers/free-port.js';
 import { harness, assert, auth, sleep, json as call, appGrantToken, NODE_ID } from './helpers/purpose-kit.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 // Block 30100, shared with e2e-mcp-ai-tools and e2e-ai-image-references: a lane runs one suite at a time.
 const PORT = String(suitePort(30100, process.env.E2E_BASE ?? `http://localhost:${process.env.AIMEAT_TEST_PORT ?? '40251'}`));
@@ -52,7 +53,7 @@ type Answer = { status: number; body: any };
 function refusedFor(r: Answer, word: string, what: string): void {
     assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `${what}: expected 403 SCOPE_DENIED, got ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
     const named = r.body.error.details?.required_scopes;
-    assert(JSON.stringify(named) === JSON.stringify([word]), `${what}: names ${word}, got ${JSON.stringify(named)}`);
+    assert(sameJson(named, [word]), `${what}: names ${word}, got ${JSON.stringify(named)}`);
 }
 
 (async () => {
@@ -149,7 +150,7 @@ function refusedFor(r: Answer, word: string, what: string): void {
             refusedFor(await post('/v1/ai/jobs', only, { op: 'transcribe', audio_key: 'docs/voice.mp3', result_key: 'only.heard' }), 'storage:read', 'job audio');
             // The answer does not say whether the key exists.
             refusedFor(await complete(only, [{ storage_key: 'docs/none.txt' }]), 'storage:read', 'a key that is not there');
-            assert(JSON.stringify([heard('chat'), heard('transcriptions'), heard('images')]) === JSON.stringify(before), 'the provider got no request');
+            assert(sameJson([heard('chat'), heard('transcriptions'), heard('images')], before), 'the provider got no request');
             assert(await record('only.heard') === 'status 404', 'no answer was written');
         });
 
@@ -320,7 +321,7 @@ function refusedFor(r: Answer, word: string, what: string): void {
             assert(await record('ai.jobs.forged-copy', agent.token) === 'status 404', 'nothing was copied');
             const tool = await callTool(s, 'aimeat_memory_write', { key, value: forged });
             assert(tool.isError && /RESERVED_KEY/.test(tool.text), `tool: ${tool.text}`);
-            assert(JSON.stringify(await record(key, agent.token)) === JSON.stringify(stored), 'the stored job is unchanged');
+            assert(sameJson(await record(key, agent.token), stored), 'the stored job is unchanged');
 
             const list = await get('/v1/ai/jobs?state=queued', agent.token);
             assert(list.body.data.jobs.some((j: { id: string }) => j.id === id), 'the agent lists its job');
