@@ -21,6 +21,8 @@
  * @structure finishSocialToken · renewInstagram · SocialFinished
  * @usage const out = await finishSocialToken(provider, client, token, hint);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A refusal the person can put right carries a code (SocialRefusal), so the
+ *     callback page says in the reader's language what to do.
  *   v1.0.0 — 2026-10-15 — Facebook Page, Instagram, Reddit.
  */
 
@@ -41,6 +43,19 @@ export interface SocialFinished {
   externalId: string;
   accountLabel: string;
   extra?: Record<string, string>;
+}
+
+/**
+ * The refusals the person can put right at the provider. The callback page has a sentence for each
+ * (routes/connections-callback.ts); every other error is a technical reason for the log.
+ */
+export type SocialRefusal = 'NO_PAGE' | 'PAGE_NOT_FOUND' | 'PERSONAL_ACCOUNT';
+
+export interface SocialError {
+  error: string;
+  code?: SocialRefusal;
+  /** PAGE_NOT_FOUND: the names of the pages the provider offered. */
+  offered?: string;
 }
 
 /** The providers whose round ends here rather than in oauth.ts's identity lookup. */
@@ -69,7 +84,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'n
 
 async function finishFacebook(
   client: { clientId: string; clientSecret: string }, userToken: string, hint: string,
-): Promise<SocialFinished | { error: string }> {
+): Promise<SocialFinished | SocialError> {
   // 1. A long-lived user token. A page token derived from a SHORT-lived one expires with it in an
   //    hour; derived from a long-lived one it does not expire. This step is the whole difference.
   const q = new URLSearchParams({
@@ -97,7 +112,7 @@ async function finishFacebook(
   if (usable.length === 0) {
     // The most common first-time failure, and it has a plain fix: the page was not ticked in the
     // consent dialog, or the account manages no page at all.
-    return { error: 'Facebook says this account manages no page this app may use. Connect again and tick the page in the Facebook dialog, or create a Page first.' };
+    return { code: 'NO_PAGE', error: 'Facebook says this account manages no page this app may use. Connect again and tick the page in the Facebook dialog, or create a Page first.' };
   }
   const wanted = hint.trim().toLowerCase();
   const page = wanted
@@ -105,7 +120,7 @@ async function finishFacebook(
     : usable[0];
   if (!page) {
     const names = usable.map((p) => str(p.name)).filter(Boolean).join(', ');
-    return { error: `You manage no page named "${hint}". The pages Facebook offered: ${names}.` };
+    return { code: 'PAGE_NOT_FOUND', offered: names, error: `You manage no page named "${hint}". The pages Facebook offered: ${names}.` };
   }
   const others = usable.length > 1 && !wanted ? ` (1 of ${usable.length}; name another with account)` : '';
   return {
@@ -119,7 +134,7 @@ async function finishFacebook(
 
 async function finishInstagram(
   client: { clientId: string; clientSecret: string }, shortToken: string, userIdFromExchange: string,
-): Promise<SocialFinished | { error: string }> {
+): Promise<SocialFinished | SocialError> {
   const q = new URLSearchParams({
     grant_type: 'ig_exchange_token',
     client_secret: client.clientSecret,
@@ -144,7 +159,7 @@ async function finishInstagram(
   const accountType = str(me.body.account_type).toUpperCase();
   if (accountType && accountType !== 'BUSINESS' && accountType !== 'MEDIA_CREATOR' && accountType !== 'CREATOR') {
     // A personal account authorizes and then cannot publish. Saying so now beats a refused post.
-    return { error: 'This Instagram account is a personal one. Switch it to a professional (business or creator) account in the Instagram app, then connect again.' };
+    return { code: 'PERSONAL_ACCOUNT', error: 'This Instagram account is a personal one. Switch it to a professional (business or creator) account in the Instagram app, then connect again.' };
   }
   const username = str(me.body.username);
   return {
@@ -156,7 +171,7 @@ async function finishInstagram(
   };
 }
 
-async function finishReddit(accessToken: string): Promise<SocialFinished | { error: string }> {
+async function finishReddit(accessToken: string): Promise<SocialFinished | SocialError> {
   const me = await getJson('https://oauth.reddit.com/api/v1/me', {
     Authorization: `Bearer ${accessToken}`, 'User-Agent': REDDIT_USER_AGENT,
   });
@@ -183,7 +198,7 @@ export async function finishSocialToken(
   client: { clientId: string; clientSecret: string },
   token: { accessToken: string; refreshToken?: string; expiresAt: string | null; userId: string },
   hint: string,
-): Promise<SocialFinished | { error: string }> {
+): Promise<SocialFinished | SocialError> {
   try {
     if (provider.id === 'facebook') return await finishFacebook(client, token.accessToken, hint);
     if (provider.id === 'instagram') return await finishInstagram(client, token.accessToken, token.userId);

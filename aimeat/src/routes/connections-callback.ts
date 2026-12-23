@@ -15,6 +15,8 @@
  * @structure answerConnectCallback(config, storage, providers)
  * @usage const answer = answerConnectCallback(config, storage, providers); answer(req, res, { state, code, providerError });
  * @version-history
+ *   v1.1.2 — 2026-12-23 — A personal Instagram account, no Facebook page and an unknown page name say
+ *     again what the person has to do; since v1.1.1 they had only the general "start again".
  *   v1.1.1 — 2026-12-23 — The refusals are written in the reader's language (en, fi, es) by their
  *     code; the technical reason goes to the log.
  *   v1.1.0 — 2026-10-31 — The callback reads the plain and the `__Host-` round cookie and clears both;
@@ -38,7 +40,8 @@ import { safeRedirectPath } from '../utils/same-origin-path.js';
 export const CALLBACK_WORDS: Record<Locale, {
   off: string; noKey: string; provider: string; missing: string; failed: string;
   /** Why the round could not be finished, by completeAuthorization's code; `other` for the rest. */
-  why: Record<'UNKNOWN_STATE' | 'STATE_EXPIRED' | 'NOT_THIS_BROWSER' | 'PROVIDER_DISABLED' | 'EXCHANGE_FAILED' | 'other', string>;
+  why: Record<'UNKNOWN_STATE' | 'STATE_EXPIRED' | 'NOT_THIS_BROWSER' | 'PROVIDER_DISABLED' | 'EXCHANGE_FAILED'
+    | 'NO_PAGE' | 'PAGE_NOT_FOUND' | 'PERSONAL_ACCOUNT' | 'other', string>;
 }> = {
   en: {
     off: 'Connecting outside accounts is switched off on this server.',
@@ -52,6 +55,9 @@ export const CALLBACK_WORDS: Record<Locale, {
       NOT_THIS_BROWSER: 'this sign-in was not started in this browser, so nothing was connected. Start again from your own account.',
       PROVIDER_DISABLED: 'that provider is no longer available.',
       EXCHANGE_FAILED: 'the provider did not accept the sign-in, or it could not be reached. Start again.',
+      NO_PAGE: 'Facebook offered no page of yours. Start again and select the page in the Facebook window, or create a page first.',
+      PAGE_NOT_FOUND: 'you manage no page with that name. Start again and write the name of one of your pages. Pages Facebook offered:',
+      PERSONAL_ACCOUNT: 'this Instagram account is a personal one. Switch it to a professional account (business or creator) in the Instagram app, then connect again.',
       other: 'the connection could not be made. Start again, and tell the operator of the service if it fails again.',
     },
   },
@@ -67,6 +73,9 @@ export const CALLBACK_WORDS: Record<Locale, {
       NOT_THIS_BROWSER: 'tätä kirjautumista ei aloitettu tässä selaimessa, joten mitään ei yhdistetty. Aloita uudelleen omalta tililtäsi.',
       PROVIDER_DISABLED: 'palveluntarjoaja ei ole enää käytettävissä.',
       EXCHANGE_FAILED: 'palveluntarjoaja ei hyväksynyt kirjautumista, tai siihen ei saatu yhteyttä. Aloita uudelleen.',
+      NO_PAGE: 'Facebook ei tarjonnut yhtään sivuasi. Aloita uudelleen ja valitse sivu Facebookin ikkunassa, tai luo ensin sivu.',
+      PAGE_NOT_FOUND: 'et hallitse tämän nimistä sivua. Aloita uudelleen ja kirjoita jonkin sivusi nimi. Facebook tarjosi nämä sivut:',
+      PERSONAL_ACCOUNT: 'tämä Instagram-tili on henkilökohtainen. Vaihda se Instagram-sovelluksessa ammattilaistiliksi (yritys- tai sisällöntuottajatili) ja yhdistä tili sitten uudelleen.',
       other: 'yhteyttä ei voitu luoda. Aloita uudelleen. Jos se ei onnistu, kerro asiasta palvelun ylläpitäjälle.',
     },
   },
@@ -82,6 +91,9 @@ export const CALLBACK_WORDS: Record<Locale, {
       NOT_THIS_BROWSER: 'este inicio de sesión no se empezó en este navegador, así que no se conectó nada. Empieza de nuevo desde tu propia cuenta.',
       PROVIDER_DISABLED: 'ese proveedor ya no está disponible.',
       EXCHANGE_FAILED: 'el proveedor no aceptó el inicio de sesión o no se pudo contactar con él. Empieza de nuevo.',
+      NO_PAGE: 'Facebook no ofreció ninguna página tuya. Empieza de nuevo y marca la página en la ventana de Facebook, o crea primero una página.',
+      PAGE_NOT_FOUND: 'no gestionas ninguna página con ese nombre. Empieza de nuevo y escribe el nombre de una de tus páginas. Páginas que ofreció Facebook:',
+      PERSONAL_ACCOUNT: 'esta cuenta de Instagram es personal. Cámbiala a una cuenta profesional (de empresa o de creador) en la aplicación de Instagram y vuelve a conectarla.',
       other: 'no se pudo crear la conexión. Empieza de nuevo y, si vuelve a fallar, avisa al operador del servicio.',
     },
   },
@@ -151,7 +163,7 @@ export function answerConnectCallback(
       // The person reads the cause in their language; the technical reason is the operator's.
       logger.warn('connections: an authorization round was not finished', { code: result.code, reason: result.reason });
       const why = Object.hasOwn(words.why, result.code) ? words.why[result.code as keyof typeof words.why] : words.why.other;
-      sendPlainText(res, `${words.failed}: ${why}`);
+      sendPlainText(res, `${words.failed}: ${why}${result.offered ? ` ${result.offered}` : ''}`);
       return;
     }
     // Back to wherever the flow started, when the starter said where that was. Same-origin only, as

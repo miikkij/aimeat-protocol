@@ -119,7 +119,8 @@ const verifierContext = (state: string): string => `connect-oauth-round:${state}
 
 export type CompleteResult =
   | { ok: true; connection: ConnectionRecord; returnUrl: string; created: boolean }
-  | { ok: false; code: string; reason: string };
+  /** `offered`: with PAGE_NOT_FOUND, the names of the pages the provider offered. */
+  | { ok: false; code: string; reason: string; offered?: string };
 
 /** base64url without padding — what PKCE and OAuth2 expect. */
 function b64url(buf: Buffer): string {
@@ -597,7 +598,7 @@ export async function completeAuthorization(
       accessToken, refreshToken, expiresAt,
       userId: typeof userId === 'string' || typeof userId === 'number' ? String(userId) : '',
     }, payload.account ?? '');
-    if ('error' in finished) return { ok: false, code: 'IDENTITY_FAILED', reason: finished.error };
+    if ('error' in finished) return { ok: false, code: finished.code ?? 'IDENTITY_FAILED', reason: finished.error, offered: finished.offered };
     accessToken = finished.accessToken;
     refreshToken = finished.refreshToken;
     expiresAt = finished.expiresAt;

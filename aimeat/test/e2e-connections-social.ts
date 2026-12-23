@@ -14,6 +14,7 @@
  * @structure boot · helpers · phases 0-12
  * @usage cd aimeat && node --import tsx test/e2e-connections-social.ts
  * @version-history
+ *   v1.1.2 — 2026-12-23 — An unknown page name is answered with the names of the pages Facebook offered.
  *   v1.1.1 — 2026-11-30 — The node names its Google services (AIMEAT_CONNECT_GOOGLE_SERVICES); unset offers none.
  *   v1.1.0 — 2026-10-16 — Phase 10 holds who may read an owner's publish history and replies: an
  *     agent only on connections:read-as-owner, and never another owner's items.
@@ -200,7 +201,7 @@ try {
     assert(chosen.list.some((x) => x.provider === 'facebook' && x.accountLabel === 'Second Page'), 'second page not connected');
     const before = chosen.list.length;
     const wrong = await connect(jwt, 'facebook', { account: 'No Such Page' });
-    assert(wrong.cb.status === 400 && /no page named/i.test(await wrong.cb.text()), `callback ${wrong.cb.status}`);
+    assert(wrong.cb.status === 400 && /no page with that name.*Second Page/i.test(await wrong.cb.text()), `callback ${wrong.cb.status}`);
     assert(wrong.list.length === before, 'a connection appeared for a page nobody manages');
     up.pages = [{ id: '1001', name: 'AIMEAT Test Page', access_token: 'page-token-1001' }];
   });

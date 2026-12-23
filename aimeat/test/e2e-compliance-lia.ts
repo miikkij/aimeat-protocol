@@ -31,6 +31,7 @@
  *   The trial that ended is in test/unit/compliance-lia.test.ts: it needs the clock moved.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-compliance-lia
  * @version-history
+ *   2026-12-23 — The first heading is a noun now ("Käsittelyperusteen valinta"), so its case is not compared.
  *   2026-12-17 — The balancing test of the node's own register, on REST, the node MCP and the CLI handler.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-11-14 — An agent with compliance:write approves; the owner keeps the approval in
@@ -180,7 +181,7 @@ await test('DRAFT: the purpose and basis, the data and the safeguards are filled
     assert(it.outcome === undefined && it.unfinished.outcome === true, 'the outcome is never prefilled');
     questionIds = (d.body.data.questions as Body[]).flatMap(s => (s.questions as Body[]).map(x => x.id as string));
     assert(questionIds.length === 17 && it.unfinished.unanswered.length === 16, `17 questions, 16 open: ${questionIds.length}, ${it.unfinished.unanswered.length}`);
-    assert(d.body.data.questions[0].title.includes('käsittelyperuste'), `the questions are in the language asked: ${d.body.data.questions[0].title}`);
+    assert(d.body.data.questions[0].title.toLowerCase().includes('käsittelyperuste'), `the questions are in the language asked: ${d.body.data.questions[0].title}`);
     const stored = await call('GET', `/v1/compliance/docs/lias?${q(TEAM)}`, alice.token);
     assert(stored.body.data.items.length === 0, 'POSITIVE CONTROL, a draft is stored nowhere');
 });

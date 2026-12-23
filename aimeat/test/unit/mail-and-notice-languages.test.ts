@@ -7,6 +7,7 @@
  *   places in en, fi and es; and the refusals of an account connection exist in the three languages.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mail-and-notice-languages.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The account connection says what to do about a personal account or a page.
  *   v1.0.0 — 2026-12-23 — Initial. The invoice and the share link mail wrote ISO days, and the
  *     signing link mail, the stop mail and these notifications were in one language, before the change.
  */
@@ -157,6 +158,14 @@ describe('the refusals of an account connection', () => {
       const w = CALLBACK_WORDS[lang];
       expect(Object.keys(w.why).sort()).toEqual(Object.keys(CALLBACK_WORDS.en.why).sort());
       expect(JSON.stringify(w)).not.toMatch(/\b(node|solmu|nodo)\b/i);
+    }
+  });
+  it('say what to do when the person can put it right at the provider', () => {
+    const advice = { en: /professional account/, fi: /ammattilaistiliksi/, es: /cuenta profesional/ };
+    for (const lang of LANGS) {
+      const { why } = CALLBACK_WORDS[lang];
+      expect(why.PERSONAL_ACCOUNT).toMatch(advice[lang]);
+      expect(new Set([why.NO_PAGE, why.PAGE_NOT_FOUND, why.PERSONAL_ACCOUNT, why.other]).size).toBe(4);
     }
   });
 });
