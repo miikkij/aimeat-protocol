@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:6e276f1f6a734b64d77e7972"
+      "digest": "sha256:d092591e3746a58739ae8c76"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-22",
@@ -1274,7 +1274,7 @@
       "aimeat/src/services/finance/accountant-access.ts": "1a14860bb292378c",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "9ca5dbd61e50aac5",
       "aimeat/src/services/finance/buyer-lookup.ts": "f745a419c29bd607",
-      "aimeat/src/services/finance/company-scope.ts": "c47a2d3a0ba5e310",
+      "aimeat/src/services/finance/company-scope.ts": "d4fca206eaa17a80",
       "aimeat/src/services/finance/document-pdf.ts": "581b7cbb1db74c1f",
       "aimeat/src/services/finance/errors.ts": "99ea458d2671352a",
       "aimeat/src/services/finance/export.ts": "ff4579ff5966f51b",

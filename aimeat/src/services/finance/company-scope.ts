@@ -136,16 +136,35 @@ export async function resolveCompanyScope(
 /** How an invoice read narrows to one company: the invoices it sent as itself, and its organism's. */
 export type InvoiceCompanyScope = { organismId?: string; seller?: { businessId?: string | null; name: string } };
 
+/**
+ * The seller a deleted company sent its invoices as, read from the paid invoices in its books. One with no
+ * organism is there because the company sent it (booksOfInvoice). One with an organism may be another
+ * company's, booked here for the organism, so it counts only when no company the owner still has is its
+ * seller, and when all such invoices name one seller. Otherwise undefined: nothing says it for sure.
+ */
+async function deletedSeller(storage: Storage, ownerGhii: string, invoiceIds: string[]): Promise<InvoiceRecord | undefined> {
+  const maybe = new Map<string, InvoiceRecord>();
+  for (const id of invoiceIds) {
+    const invoice = await storage.getInvoice(id);
+    if (!invoice || invoice.ownerGhii !== ownerGhii) continue;
+    if (!invoice.organismId) return invoice;
+    maybe.set((invoice.seller.businessId || invoice.seller.name).trim().toLowerCase(), invoice);
+  }
+  const gone: InvoiceRecord[] = [];
+  for (const invoice of maybe.values()) if (!await sellerCompanyOf(storage, ownerGhii, invoice)) gone.push(invoice);
+  return gone.length === 1 ? gone[0] : undefined;
+}
+
 /** The invoices of a company its owner deleted. Only this owner's own vouchers are asked. */
 async function deletedCompanyInvoices(storage: Storage, ownerGhii: string, companyId: string): Promise<InvoiceCompanyScope> {
   const kept = await storage.listVouchers({ ownerGhii, books: { companyId, organismId: null }, limit: 1000 });
   if (!kept.length) throw new FinanceError('COMPANY_NOT_FOUND', 404, 'No such company');
-  const paid = kept.find((v) => v.invoiceId);
-  const invoice = paid?.invoiceId ? await storage.getInvoice(paid.invoiceId) : undefined;
-  if (!invoice || invoice.ownerGhii !== ownerGhii) {
+  const invoice = await deletedSeller(storage, ownerGhii, [...new Set(kept.flatMap((v) => v.invoiceId ?? []))]);
+  if (!invoice) {
     throw new FinanceError('COMPANY_NOT_FOUND', 404, 'This company was deleted, and no paid invoice in its books says which invoices were its own. Read the invoices without a company.');
   }
-  return { ...(invoice.organismId ? { organismId: invoice.organismId } : {}), seller: { businessId: invoice.seller.businessId, name: invoice.seller.name } };
+  const organismId = kept.find((v) => v.organismId)?.organismId;
+  return { ...(organismId ? { organismId } : {}), seller: { businessId: invoice.seller.businessId, name: invoice.seller.name } };
 }
 
 /**
