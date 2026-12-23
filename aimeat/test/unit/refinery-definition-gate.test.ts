@@ -204,6 +204,17 @@ describe('the search, the start date and the kinds', () => {
     expect(await approve(request)).toEqual(definition({ workspaceId: 'ws-b' }));
   });
 
+  it.each([
+    ['the owner said yes to another mailbox first', async () => { await approve((await write(RUNNER, definition())).request); }],
+    ['the owner changed the mailbox themselves', async () => { await write(IN_PERSON, definition()); }],
+  ])('a yes to a wider search of one mailbox does not widen what is read from another: %s', async (_name, move) => {
+    await write(IN_PERSON, definition({ connectionId: 'conn-other-agent' }));
+    const { request } = await write(RUNNER, definition({ connectionId: 'conn-other-agent', query: '' }));
+    await move();
+    expect(await applyRefineryDefinition({ storage, config }, OWNER, request!)).toMatchObject({ ok: false, reason: expect.stringContaining('another mailbox') });
+    expect((await storage.getMemory(OWNER, KEY))!.value).toEqual(definition());
+  });
+
   it('a request filed before this rule writes the destination and leaves the selection', async () => {
     const old = { target: { key: KEY, owner: 'alice', fields: JSON.stringify({ connectionId: 'conn-alice', provider: 'google-mail', organismId: 'org-alice', workspaceId: 'ws-old', keepText: true }) } } as unknown as PublishRequest;
     const after = await approve(old);

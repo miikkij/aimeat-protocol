@@ -174,7 +174,7 @@ export async function fileRefineryDefinitionAsk(
     const selection = `. It takes ${d.query ? `the messages that the search ${d.query} finds` : 'all messages'} from ${d.since} on, sorts them into these kinds, with the details each one keeps: ${d.kinds}, and writes to the spaces ${d.spaces}`;
     const filed = await fileAsk(ctx, ask.ownerName, ask.requester, {
       kind: 'refinery-definition',
-      target: { key: ask.key, owner: ask.ownerName, fields: JSON.stringify({ ...ask.asked, $fields: ask.fields }) },
+      target: { key: ask.key, owner: ask.ownerName, fields: JSON.stringify({ ...ask.asked, $fields: ask.fields, $mailbox: ask.next.connectionId ?? null }) },
       title: `${more ? 'which mail the mail refinery' : 'where the mail refinery'} ${ask.prefix} reads and ${more ? 'where it files it' : 'files mail'}`,
       name: ask.prefix,
       change: { field: 'destination', from: null, to: { mailbox, workspace, keepText: text, ...(more ? { spaces: d.spaces, query: d.query, since: d.since, kinds: d.kinds } : {}) } },

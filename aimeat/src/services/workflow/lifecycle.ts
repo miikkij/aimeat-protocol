@@ -144,20 +144,22 @@ export const isInFlight = (run: Pick<WorkflowRun, 'status'>): boolean => run.sta
 /**
  * Remove the index entry of a run that is over or no longer there. A stop between the save of a run and the
  * change of the index leaves such an entry, and the watchdog read it in every round. The run is read again
- * before the removal and after it: one another process took up meanwhile is listed again.
+ * before the removal and after it: one another process took up meanwhile is listed again. Answers whether the
+ * entry is gone, so the caller can start an event that waited for the run.
  */
-export async function dropEndedRun(storage: Storage, nodeId: string, e: Pick<ActiveRun, 'ownerGhii' | 'workflowId' | 'runId'>): Promise<void> {
+export async function dropEndedRun(storage: Storage, nodeId: string, e: Pick<ActiveRun, 'ownerGhii' | 'workflowId' | 'runId'>): Promise<boolean> {
   const inFlight = async (): Promise<WorkflowRun | null> => {
     const run = await readRun(storage, e.ownerGhii, e.workflowId, e.runId);
     return run && isInFlight(run) ? run : null;
   };
-  if (await inFlight()) return;
+  if (await inFlight()) return false;
   await editList<ActiveRun>(storage, nodeId, ACTIVE_KEY, entries => {
     const rest = entries.filter(x => !(x.runId === e.runId && x.workflowId === e.workflowId && x.ownerGhii === e.ownerGhii));
     return rest.length === entries.length ? UNCHANGED : rest;
   });
   const again = await inFlight();
   if (again) await reconcileActiveRun(storage, nodeId, e.ownerGhii, again);
+  return !again;
 }
 
 // ── event-trigger index (system namespace; the engine's roster) ──────────────────

@@ -34,16 +34,16 @@ export async function applyRefineryDefinition(ctx: PublishStoreCtx, ownerGhii: s
   if (!key.endsWith('.config') || !asked || typeof asked !== 'object') return { ok: false, reason: 'the asked change could not be read' };
   const about = asked.$fields;
   const fields = Array.isArray(about) ? FIELDS.filter((f) => about.includes(f)) : DESTINATION_FIELDS;
-  // The question said nothing of the selection because the mailbox stayed the same. With another mailbox in
-  // the record by now, the yes would bring the asked one back under a selection nobody was asked about.
-  const mailboxStays = Array.isArray(about) && about.includes('connectionId') && !SELECTION_FIELDS.every((f) => about.includes(f));
+  // The question was about one mailbox ($mailbox) that stayed the same, and it named a part of the definition.
+  // With another mailbox in the record by now, the yes would put a mailbox under a selection nobody was asked about.
+  const mailboxStays = Array.isArray(about) && !(about.includes('connectionId') && SELECTION_FIELDS.every((f) => about.includes(f)));
   let found = true;
   let movedSince = false;
   await updateRecord<Json | null>(ctx.storage, ownerGhii, key,
     (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v as Json : null),
     (stored) => {
       if (!stored) { found = false; return UNCHANGED; }
-      movedSince = mailboxStays && stored.connectionId !== asked.connectionId;
+      movedSince = mailboxStays && (stored.connectionId ?? null) !== (asked.$mailbox ?? null);
       if (movedSince) return UNCHANGED;
       const next: Json = { ...stored };
       // Only the fields the request is about, as asked: one the writer left out is left out.

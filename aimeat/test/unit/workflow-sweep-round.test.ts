@@ -27,6 +27,8 @@ import { notify } from '../../src/services/notify.js';
 import { workflowUnit, agentStep, aiStep, has, llm, until, pause, NODE } from '../helpers/workflow-engine-unit.js';
 import { preflightWorkflow } from '../../src/services/workflow/preflight.js';
 import { saveRun } from '../../src/services/workflow/run-store.js';
+import { workflowEvent } from '../../src/services/workflow/workflow-event.js';
+import { holdEvent, readWaitingEvents } from '../../src/services/workflow/engine-coalesce.js';
 
 beforeEach(() => { model.calls.length = 0; model.slow = ''; vi.mocked(notify).mockClear(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -147,6 +149,17 @@ describe('an entry of workflows.active whose run is over or gone', () => {
     };
     await w.engine.sweep();
     expect(await listed(w)).toEqual(['back']);
+  });
+
+  it('DENIAL: an event that waited for the ended run is started once its entry is gone', async () => {
+    const w = workflowUnit();
+    await w.save('wf', [aiStep('a')], { trigger: { kind: 'event', on: 'memory.write', match: { key: 'in.x' }, coalesce: true } });
+    await w.seed({ runId: 'over', steps: [aiStep('a')], states: { a: { state: 'done' } }, run: { status: 'done' } });
+    await w.put('workflows.active', [{ ownerGhii: w.owner, workflowId: 'wf', runId: 'over' }], SYSTEM);
+    await holdEvent(w.storage, NODE, w.owner, 'wf', workflowEvent('memory.write', { key: 'in.x' }));
+    await w.engine.sweep();
+    expect(await until(async () => (await readWaitingEvents(w.storage, NODE)).length === 0)).toBe(true);
+    expect(await until(() => model.calls.length === 1)).toBe(true);
   });
 
   it('usage: a run that cannot be read keeps its entry', async () => {

@@ -217,7 +217,7 @@ import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step
 import { eventVars, coalesces } from './workflow-event.js';
 import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, dropEndedRun, isInFlight } from './lifecycle.js';
 import {
-  fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaiting, type TriggerDeps,
+  fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaitingIfFree, type TriggerDeps,
 } from './engine-triggers.js';
 import { template, resolveRunVars } from './engine-util.js';
 import { isAgentStep } from './engine-reachability.js';
@@ -608,8 +608,10 @@ export class WorkflowEngine {
 
   private async sweepOne(e: { ownerGhii: string; workflowId: string; runId: string }): Promise<void> {
     const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
-    if (run && isInFlight(run)) await this.sweepRun(e.ownerGhii, run);
-    else await this.withLock(e.runId, () => dropEndedRun(this.storage, this.config.nodeId, e)); // over or deleted: its entry goes
+    if (run && isInFlight(run)) return this.sweepRun(e.ownerGhii, run);
+    // Over or deleted: its entry goes, and an event that waited for it is started.
+    const gone = await this.withLock(e.runId, () => dropEndedRun(this.storage, this.config.nodeId, e));
+    if (gone) await startWaitingIfFree(this.triggerDeps(), e.ownerGhii, e.workflowId);
   }
 
   private async sweepRun(ownerGhii: string, run: WorkflowRun): Promise<void> {

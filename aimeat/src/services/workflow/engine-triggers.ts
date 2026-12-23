@@ -16,9 +16,10 @@
  *   - fireWorkspaceRows(deps, evt)
  *   - fireEcosystemEvent(deps, app, on, version, ownerGhii, data)
  *   - holdForLater(deps, ownerGhii, workflowId, event) · startWaiting(deps, ownerGhii, workflowId)
- *   - startOrphans(deps)
+ *   - startWaitingIfFree(deps, ownerGhii, workflowId) · startOrphans(deps)
  * @usage  imported by engine.ts; TriggerDeps is the engine's storage, config and startRun.
  * @version-history
+ *   v1.4.0 — 2026-12-23 — startWaitingIfFree, which the watchdog also asks when it removes the entry of an ended run.
  *   v1.3.0 — 2026-12-05 — A workspace workflow starts no run for a row that existed before the write (RowsAppendedEvent.replacedRowIds): the same row sent twice started two runs.
  *   v1.2.0 — 2026-12-05 — A workspace workflow starts one run per appended row, each on its own, and the rows
  *     of the workspace's own workflow runs start nothing.
@@ -248,6 +249,11 @@ const inFlight = async (deps: TriggerDeps, ownerGhii: string, workflowId: string
  */
 export async function holdForLater(deps: TriggerDeps, ownerGhii: string, workflowId: string, event: WorkflowEvent): Promise<void> {
   await holdEvent(deps.storage, deps.config.nodeId, ownerGhii, workflowId, event);
+  await startWaitingIfFree(deps, ownerGhii, workflowId);
+}
+
+/** Start what waits for a run of this workflow, when no run of it is in flight. */
+export async function startWaitingIfFree(deps: TriggerDeps, ownerGhii: string, workflowId: string): Promise<void> {
   if (!(await inFlight(deps, ownerGhii, workflowId))) startWaiting(deps, ownerGhii, workflowId);
 }
 
@@ -266,7 +272,5 @@ export function startWaiting(deps: TriggerDeps, ownerGhii: string, workflowId: s
 
 /** At boot: an event may wait for a run that ended while the node was down. Start those. */
 export async function startOrphans(deps: TriggerDeps): Promise<void> {
-  for (const w of await readWaitingEvents(deps.storage, deps.config.nodeId)) {
-    if (!(await inFlight(deps, w.ownerGhii, w.workflowId))) startWaiting(deps, w.ownerGhii, w.workflowId);
-  }
+  for (const w of await readWaitingEvents(deps.storage, deps.config.nodeId)) await startWaitingIfFree(deps, w.ownerGhii, w.workflowId);
 }
