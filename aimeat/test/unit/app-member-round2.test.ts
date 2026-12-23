@@ -107,7 +107,7 @@ describe('app-member-notices', () => {
       title: 'Roolisi sovelluksessa club on nyt admin', body: 'alice vaihtoi roolisi. Aiempi rooli oli member.',
     });
     expect(memberNoticeText('declined', 'es', vars).body).toBe('Puedes volver a pedirlo a partir del 8.10.2026.');
-    expect(memberNoticeText('request', 'fi', vars).body).toBe('Viestiä ei jätetty.');
+    expect(memberNoticeText('request', 'fi', vars).body).toBe('Ei viestiä.');
     expect(memberNoticeText('request', 'en', { ...vars, note: 'let me {in}' }).body).toBe('let me {in}');
     expect(memberActionLabel('approveAs', 'es', { role: 'member' })).toBe('Aprobar como member');
     expect(noticeLang('fi-FI')).toBe('fi');

@@ -296,7 +296,7 @@ async function run(): Promise<void> {
 
     await test('registration mails a six-digit code, and that code is what verify-email accepts', async () => {
         const mail = await smtp!.waitForMail(opEmail, /\b\d{6}\b/);
-        assert(mail.subject === 'Your AIMEAT Verification Code', `subject: ${mail.subject}`);
+        assert(mail.subject === 'Your AIMEAT verification code', `subject: ${mail.subject}`);
         assert(/Email Verification/.test(mail.text), `the verification template must render its heading: ${mail.text.slice(0, 200)}`);
         // The registration response carried the id; the code comes only from the mailbox.
         const reg = smtp!.mailTo(opEmail);
@@ -361,7 +361,7 @@ async function run(): Promise<void> {
         assert(req.status === 200, `magic-link ${req.status}: ${short(req.body)}`);
         // The emailed link is the browser endpoint: with the person's press it opens an owner session and redirects.
         const mail = await smtp!.waitForMail(mlEmail, /magic-link\/open\?token=/);
-        assert(mail.subject === 'Your AIMEAT Login Link', `subject: ${mail.subject}`);
+        assert(mail.subject === 'Your AIMEAT sign-in link', `subject: ${mail.subject}`);
         assert(/Sign In to AIMEAT/.test(mail.text), 'the magic-link template must render its heading');
         magicToken = /magic-link\/open\?token=([a-f0-9]{64})/.exec(mail.text)![1];
 
@@ -387,7 +387,7 @@ async function run(): Promise<void> {
         const ask = await json('/v1/ghii/email/verify', { method: 'POST', headers: bearer(recToken), body: JSON.stringify({ email: recEmail }) });
         assert(ask.status === 200, `email/verify ${ask.status}: ${short(ask.body)}`);
         const mail = await smtp!.waitForMail(recEmail, /\b\d{6}\b/);
-        assert(mail.subject === 'Your AIMEAT Verification Code', `subject: ${mail.subject}`);
+        assert(mail.subject === 'Your AIMEAT verification code', `subject: ${mail.subject}`);
         const confirm = await json('/v1/ghii/email/confirm', {
             method: 'POST', headers: bearer(recToken),
             body: JSON.stringify({ verification_id: ask.body.data.verification_id, code: sixDigits(mail) }),

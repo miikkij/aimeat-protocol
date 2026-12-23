@@ -192,7 +192,7 @@ describe('the sender footer', () => {
   it('is absent without a record, and the message is what it was before', () => {
     const { html, text } = renderCampaignEmail({ ...base, body: 'Hei.' });
     expect(html).not.toContain('Y-tunnus');
-    expect(html).toContain('Et halua näitä viestejä?');
+    expect(html).toContain('Etkö halua näitä viestejä?');
     expect(html).toContain(UNSUB);
     expect(text).toContain(`--\nPeru tilaus: ${UNSUB}`);
   });

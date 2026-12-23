@@ -13,6 +13,8 @@
  *     it refuse (remark 16).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-organism-binding-ops.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The notices of a departed responsible person, of a deleted account and of an
+ *     unread space are read back in each recipient's language. They were in English for everybody.
  *   v1.0.0 — 2026-12-17 — Initial (security review portion 24).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -22,6 +24,8 @@ import type { AimeatConfig } from '../../src/config.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { newAppId } from '../../src/utils/app-id.js';
 import { requestBinding, unbindApp, bindApp, organismApps, bindingRequestsForOwner } from '../../src/services/app/organism-binding/service.js';
+import { onResponsibleDeparted, handBoundAppOnErasure } from '../../src/services/app/organism-binding/hooks.js';
+import { markUnusedSpaces } from '../../src/services/app-space/unused-sweep.js';
 import { writeRequest, listRequestsOf, BINDING_NS, type BindingRequest } from '../../src/services/app/organism-binding/records.js';
 
 const N = 'binding-ops-test';
@@ -135,6 +139,78 @@ describe('an unbind by the organism', () => {
     expect((await storage.listAppGrantsByOwner('dave')).filter(g => !g.revoked)).toEqual([]);
     expect(await notices('carol', 'app_organism_unbound')).toBe(1);
     expect(await notices('dave', 'app_organism_unbound')).toBe(1);
+  });
+});
+
+describe('what the owners and admins are told, each in their own language', () => {
+  const AT = '2026-12-10T00:00:00.000Z';
+  const told = async (name: string, type: string) => (await storage.listAllMemory({ ownerPrefix: `${name}@${N}`, limit: 1000 })).items
+    .filter(r => r.ownerGaii === `${name}@${N}`).map(r => r.value as { type?: string; title: string; body: string }).filter(v => v?.type === type);
+  /** Works has the owner alice, who reads Finnish, and the admin carol, who has chosen no language; bob's apps are bound to it. */
+  async function works(...filenames: string[]): Promise<{ organism: OrganismRecord; ids: string[] }> {
+    await storage.updateGHII(`alice@${N}`, { locale: 'fi' });
+    await storage.updateOrganism(ORG, { admins: ['carol'] });
+    const organism = (await storage.getOrganism(ORG))!;
+    const ids: string[] = [];
+    for (const f of filenames) {
+      const id = await bobsApp(f);
+      await bindApp(deps(), (await storage.getAppIdentity(id))!, organism, `alice@${N}`);
+      ids.push(id);
+    }
+    return { organism, ids };
+  }
+
+  it('one app whose responsible person left', async () => {
+    const { organism } = await works('tool.html');
+    expect(await onResponsibleDeparted(deps(), organism, 'bob')).toBe(1);
+    const [fi] = await told('alice', 'app_custody');
+    expect(fi?.title).toBe('bob ei enää kuulu yhteiseen paikkaan Works: 1 sovellus tarvitsee vastuuhenkilön');
+    const [en] = await told('carol', 'app_custody');
+    expect(en?.title).toBe('bob left Works: 1 app needs a responsible person');
+    for (const n of [fi, en]) expect(n?.body).toMatch(/^tool\.html (?!.*aimeat_)/);
+  });
+
+  it('several apps whose responsible person left, in one notice', async () => {
+    const { organism } = await works('tool.html', 'other.html');
+    expect(await onResponsibleDeparted(deps(), organism, 'bob')).toBe(2);
+    expect((await told('alice', 'app_custody')).map(n => n.title)).toEqual(['bob ei enää kuulu yhteiseen paikkaan Works: 2 sovellusta tarvitsee vastuuhenkilön']);
+    const [en] = await told('carol', 'app_custody');
+    expect(en?.title).toBe('bob left Works: 2 apps need a responsible person');
+    expect(en?.body).toContain('tool.html');
+    expect(en?.body).toContain('other.html');
+  });
+
+  it('an app whose responsible person deleted their account, with who holds it now', async () => {
+    const { ids } = await works('tool.html');
+    expect(await handBoundAppOnErasure(deps(), (await storage.getAppIdentity(ids[0]!))!, 'bob', `bob@${N}`)).toBe(true);
+    expect((await storage.getAppIdentity(ids[0]!))?.ownerName).toBe('alice');
+    const [fi] = await told('alice', 'app_custody');
+    expect(fi?.title).toBe('Yhteisen paikan Works sovellus tool.html tarvitsee vastuuhenkilön');
+    expect(fi?.body).toContain('käyttäjän alice hallussa');
+    const [en] = await told('carol', 'app_custody');
+    expect(en?.title).toBe('tool.html of Works needs a responsible person');
+    expect(`${fi?.body} ${en?.body}`).not.toContain('aimeat_');
+  });
+
+  it('an app the place released: the person who gave it access, and its own person', async () => {
+    const { ids } = await works('tool.html');
+    await storage.updateGHII(`bob@${N}`, { locale: 'fi' });
+    await grant('carol', 'bob/tool.html');
+    await grant('dave', 'bob/tool.html');
+    await storage.updateGHII(`dave@${N}`, { locale: 'es' });
+    expect((await unbindApp(deps(), { caller: person('alice'), appId: ids[0]! })).ok).toBe(true);
+    expect(await told('dave', 'app_organism_unbound')).toMatchObject([{ title: 'Terminó el permiso que diste a tool.html', body: expect.stringContaining('Works liberó la aplicación.') }]);
+    expect((await told('bob', 'app_organism_unbound')).map(n => n.title)).toEqual(['Sovellus tool.html on taas vain sinun']);
+    expect((await told('carol', 'app_organism_unbound')).map(n => n.title)).toContain('Your access grant to tool.html has ended');
+  });
+
+  it('an app whose data nobody read in a year', async () => {
+    const { ids } = await works('tool.html');
+    await storage.setMemory({ key: 'appspace.levels.one', ownerGaii: `app:${ids[0]}`, value: { x: 1 }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: AT, updatedAt: AT });
+    expect(await markUnusedSpaces(storage, config, Date.parse('2028-06-01T00:00:00.000Z'))).toBe(1);
+    expect((await told('alice', 'app_space_unused')).map(n => n.title)).toEqual(['Kukaan ei ole lukenut sovelluksen tool.html dataa vuoteen']);
+    expect((await told('carol', 'app_space_unused')).map(n => n.title)).toEqual(['Nobody has read the data of tool.html in a year']);
+    expect(await told('bob', 'app_space_unused')).toEqual([]);
   });
 });
 

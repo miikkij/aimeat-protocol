@@ -533,7 +533,7 @@ describe('decision', () => {
     expect(calls.some((x) => x.op === 'ask' || x.op === 'gate' || x.op === 'isAvailable')).toBe(false);
     expect(part(d.el, 'decidedAt')[0].textContent).toBe('Decided on 2026-09-30.');
     expect(part(d.el, 'subject')[0].textContent).toBe('About: mail:42');
-    expect(part(d.el, 'gates')[0].textContent).toBe('What it decides: which queue the mail goes to');
+    expect(part(d.el, 'gates')[0].textContent).toBe('Decides: which queue the mail goes to');
     expect(part(d.el, 'verdict').map((x: any) => x.textContent)).toEqual(['reaches the threshold', 'under the threshold']);
     expect(part(d.el, 'who')[0].textContent).toBe('Answered by typesafe (an outside service). Model: jev-1.');
     expect(part(d.el, 'cost')[0].textContent).toBe('Cost $0.0002, paid with your own key.');

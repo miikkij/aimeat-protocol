@@ -720,7 +720,7 @@ async function main() {
             const start = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'places' } }, 470)).body);
             const rest = await fetch(`${BASE}/v1/prompts/places/sections/start?format=txt`).then(r => r.text());
             assert(start === rest, `MCP equals REST: ${start.slice(0, 120)}`);
-            assert(start.includes(`${BASE}/v1/profile?tab=agents`) && start.includes('`section=agp-connect`') && start.includes('Connect the AI you already use'),
+            assert(start.includes(`${BASE}/v1/profile?tab=agents`) && start.includes('`section=agp-connect`') && start.includes('Connect your AI'),
                 `a page with its link and a section with its id: ${start.slice(0, 200)}`);
             assert(start.includes('**Shared places** (fi: Yhteiset paikat, es: Lugares compartidos)'), 'a place is named in the three languages');
             assert(start.includes('(also: MCP, Claude'), 'with the other words it is found by');

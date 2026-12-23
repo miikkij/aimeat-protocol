@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { buildPagePrompt, aboutLine, EXPLAIN_PROFILE_KEY } from '../../public/js/ask-ai-prompt.js';
 
 const base = 'https://node.example';
-const material = ['What the page is for: Connect the AI you already use.', 'What it is: A connection through MCP.'];
+const material = ['What the page is for: Connect your AI.', 'What it is: A connection through MCP.'];
 
 describe('buildPagePrompt', () => {
     it('carries the page title, its own explanation and the answer language', () => {

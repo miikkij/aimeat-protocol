@@ -1,6 +1,6 @@
 /**
  * @file test/unit/sdk-ai-disclose-link.test.ts
- * @description The "How this was made" link of AIMEAT.ai.disclose() and AIMEAT.ai.chatNotice() takes
+ * @description The "Origin details" link of AIMEAT.ai.disclose() and AIMEAT.ai.chatNotice() takes
  *   only a link the browser opens as a page: http(s), mailto or a relative address, by the same rule
  *   AIMEAT.md.sanitizeHref applies (secaudit2026oct26, sdk-libs/ai/disclose:buildLabel-recordUrl-unchecked-scheme).
  *   The record an app labels can be an item another person stored, so its recordUrl is that

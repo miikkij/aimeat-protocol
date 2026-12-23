@@ -107,7 +107,7 @@ describe('aiTask', () => {
     caps = new Error('404');
     const { host, h } = await ready({});
     expect(calls.some((c) => c.op === 'isAvailable')).toBe(true);
-    expect(part(host, 'notice')[0].textContent).toBe('Your AI is not ready for this app.');
+    expect(part(host, 'notice')[0].textContent).toBe('Your AI is not available in this app.');
     h.destroy();
   });
 

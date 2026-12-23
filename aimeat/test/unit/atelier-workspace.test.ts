@@ -362,7 +362,7 @@ describe('workspacePicker', () => {
       onReady: (c: any) => { order.push(...ops(), 'onReady'); got = c; },
     });
     await settle();
-    expect(part(host, 'intro')[0].textContent).toBe('An organism is a shared space for a group; this app keeps its records in one workspace of it.');
+    expect(part(host, 'intro')[0].textContent).toBe('A shared place belongs to a group. This app keeps its records in one of its workspaces.');
     const rows = part(part(host, 'orgs')[0], 'row');
     expect(rows[0].textContent).toContain('Shop team');
     expect(rows[0].textContent).toContain('owner');
@@ -419,7 +419,7 @@ describe('workspacePicker', () => {
     team.workspaceTeam({ target: below, app: 'lattice-p' });
     await settle();
     expect(calls[0]).toEqual({ op: 'recall', args: ['lattice-p', { verify: true, private: true }] });
-    expect(part(host, 'private')[0].textContent).toContain('Keep it private (no shared workspace)');
+    expect(part(host, 'private')[0].textContent).toContain('Keep private (no shared workspace)');
     click(part(host, 'privateGo')[0]);
     await settle();
     expect(calls.find((c) => c.op === 'remember')?.args).toEqual(['lattice-p', { private: true }]);
@@ -507,7 +507,7 @@ describe('workspacePicker', () => {
     expect(ops()).toEqual(['recall', 'organisms']);
     i18n.setLang('fi');
     await settle();
-    expect(part(host, 'title')[0].textContent).toBe('Mihin sovellus tallentaa tietonsa');
+    expect(part(host, 'title')[0].textContent).toBe('Tietojen sijainti');
     expect(ops()).toEqual(['recall', 'organisms']);
     i18n.setLang('en');
   });

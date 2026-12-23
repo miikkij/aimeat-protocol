@@ -105,7 +105,7 @@ describe('dropzone without uploads', () => {
     const z = parts.dropzone({ target: host, accept: ['.png'], upload: {} });
     pick(z, [file('notes.txt', 10, 'text/plain')]);
     await settle();
-    expect(host.textContent).toContain('notes.txt is not a kind this takes.');
+    expect(host.textContent).toContain('File type not accepted: notes.txt.');
     expect(st.calls.length).toBe(0);
     expect(part(host, 'files').length).toBe(0);
   });
@@ -123,7 +123,7 @@ describe('dropzone accept wildcards', () => {
     expect(part(host, 'error')[0].hidden).toBe(true);
     pick(z, [file('menu.pdf', 10, 'application/pdf')]);
     expect(part(host, 'error')[0].hidden).toBe(false);
-    expect(part(host, 'error')[0].textContent).toContain('menu.pdf is not a kind this takes.');
+    expect(part(host, 'error')[0].textContent).toContain('File type not accepted: menu.pdf.');
     // 'image/*' is not 'imagex/…': the slash is part of the start.
     pick(z, [file('odd.bin', 10, 'imagex/raw')]);
     expect(got.length).toBe(3);
@@ -224,7 +224,7 @@ describe('dropzone with uploads', () => {
     await settle();
     const row = part(host, 'file')[0];
     expect(row.attrs['data-ak-state']).toBe('failed');
-    expect(row.textContent).toContain('Did not upload: Not signed in');
+    expect(row.textContent).toContain('Upload failed: Not signed in');
     expect(errs).toEqual([['x.png', 'Not signed in']]);
     expect(z.pending()).toBe(0);
   });

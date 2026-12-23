@@ -305,7 +305,7 @@ async function run() {
         const fi = await askLinkMail(email, undefined, 'fi');
         assert(fi.subject === 'AIMEAT-kirjautumislinkkisi', `asked in Finnish, got ${fi.subject}`);
         const en = await askLinkMail(email, undefined, 'en');
-        assert(en.subject === 'Your AIMEAT Login Link', `asked in English, got ${en.subject}`);
+        assert(en.subject === 'Your AIMEAT sign-in link', `asked in English, got ${en.subject}`);
         const other = await askLinkMail(email, undefined, 'xx');
         assert(other.subject === en.subject || other.subject === fi.subject, `an unknown language falls back to the account's, got ${other.subject}`);
     });

@@ -361,7 +361,7 @@ const APP_HTML = [
         for (const { r: hide, ix } of linkRules.filter(({ r }) => HIDDEN.test(r.decls))) {
             const restored = linkRules.some(({ r, ix: jx }) => jx > ix && r.at === hide.at && SHOWN.test(r.decls));
             assert(restored,
-                `"How this was made" is hidden ${hide.at || 'unconditionally'} with no later rule that shows it again`);
+                `"Origin details" is hidden ${hide.at || 'unconditionally'} with no later rule that shows it again`);
         }
         // display:none would take the toggle out of the tab order and strand a keyboard reader with
         // no way to open that second layer, so it is visually hidden instead.

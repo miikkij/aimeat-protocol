@@ -36,7 +36,7 @@ describe('organism shapes', () => {
     it('names and the readme come in the asked language, English when it is unknown', () => {
         const fi = shapeWorkspaceInput(shapeById('company')!, 1, 'fi');
         expect(fi.name).toBe('Asiakkaat');
-        expect(fi.readme).toContain('## Mikä on nyt ajankohtaista');
+        expect(fi.readme).toContain('## Ajankohtaista');
         expect(shapeWorkspaceInput(shapeById('company')!, 1, 'xx').name).toBe('Customers');
         expect(publicShapes('es').find(s => s.id === 'family')!.label).toBe('Familia');
     });

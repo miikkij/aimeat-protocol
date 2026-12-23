@@ -255,7 +255,7 @@ User-facing surfaces in the portal that are *clients* of the generic APIs, and s
 
 ### Operator Admin
 
-The admin dashboard is SPA views under `public/views/admin/`, served by `admin.ts` and the route files in `routes/admin/`, which answer JSON like every other route. The admin sign-in and first-run setup page is one static HTML string (`routes/admin/setup-html.ts`) that `admin.ts` sends. The admin is operator tooling and defines no protocol; it uses the same generic APIs as the rest of the system.
+The admin dashboard is SPA views under `public/views/admin/`, served by `admin.ts` and the route files in `routes/admin/`, which answer JSON like every other route. The admin sign-in and first-run setup page is one static HTML string (`routes/admin/setup-html.ts`) that `admin.ts` sends with its words in the language of the request (`routes/admin/setup-html-words.ts`). The admin is operator tooling and defines no protocol; it uses the same generic APIs as the rest of the system.
 
 ---
 

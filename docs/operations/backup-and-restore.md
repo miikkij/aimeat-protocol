@@ -36,7 +36,7 @@ file on a volume (`AIMEAT_NODE_KEY_PATH`), and back that volume up with the data
   (`failed`, with the first errors in `failures`); `restored` is `true` only when nothing failed.
 - **`aimeat backup` and `aimeat restore`** call those two routes with a personal access token of an
   operator account: `--token <token>` or `AIMEAT_OP_TOKEN`. An operator creates one at
-  `<node>/v1/profile?tab=access` with the level "Run the whole server", or with
+  `<node>/v1/profile?tab=access` with the level "Whole server administration", or with
   `POST /v1/access/tokens` and `grant_operator: true`. `--url <node>` reaches a running node; without
   it the command starts a node in its own process on the configured database. Without a token, or
   when the node refuses it, the command prints the node's code and message, writes no file and exits

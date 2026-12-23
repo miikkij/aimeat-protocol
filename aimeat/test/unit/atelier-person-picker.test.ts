@@ -86,7 +86,7 @@ describe('personPicker', () => {
     const p = pp.personPicker({ target: host, org: 'org-1' });
     p.input.focus();
     await settle();
-    expect(part(host, 'group').map((n: any) => n.textContent)).toEqual(['Members of this organism', 'From your address book']);
+    expect(part(host, 'group').map((n: any) => n.textContent)).toEqual(['Members of this shared place', 'From your address book']);
     // Sam is a member and in the address book: one row, under the members.
     expect(rows(host)).toEqual(['RRobin Ahorobin', 'SSam Koskisam', 'Aalex', 'PPia Lindpia@example.comno account yet']);
     expect(p.input.attrs['aria-expanded']).toBe('true');
@@ -146,7 +146,7 @@ describe('personPicker', () => {
     const p = pp.personPicker({ target: host, org: 'org-1' });
     p.input.focus();
     await settle();
-    expect(part(host, 'group').map((n: any) => n.textContent)).toEqual(['Members of this organism']);
+    expect(part(host, 'group').map((n: any) => n.textContent)).toEqual(['Members of this shared place']);
     expect(rows(host)).toHaveLength(3);
   });
 });

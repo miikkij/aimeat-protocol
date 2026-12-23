@@ -13,6 +13,7 @@
  *     own title and description.
  * @usage cd aimeat && pnpm exec vitest run test/unit/front-page-start.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The Spanish copies: who gets them at `/`, and the links between the copies.
  *   v1.3.0 — 2026-11-06 — The page's new headline and titles (the etusivu-mock v1.4.0 design).
  *   v1.2.0 — 2026-11-02 — A browser that lists Finnish anywhere gets Finnish; a marked pick beats it.
  *   v1.1.0 — 2026-10-27 — The head metadata the shell gets: the page was sent as read from disk, so
@@ -21,6 +22,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
@@ -104,9 +106,52 @@ describe('AIMEAT_FRONT_PAGE=start', () => {
         expect(res.headers.get('vary') ?? '').toMatch(/Cookie/i);
     });
 
+    it('gives Spanish for ?lang=es, a Spanish pick and a browser that prefers Spanish to English', async () => {
+        const url = await serve({ ...base, frontPage: 'start' });
+        const lang = async (headers: Record<string, string>, path = '/') => {
+            const res = await fetch(`${url}${path}`, { headers: { Accept: 'text/html', ...headers } });
+            return /<html lang="([a-z]+)">/.exec(await res.text())?.[1];
+        };
+        const es = await fetch(`${url}/?lang=es`, { headers: { Accept: 'text/html', 'Accept-Language': 'en' } });
+        expect(es.status).toBe(200);
+        expect(await es.text()).toContain('La IA se encarga de las tareas.');
+        expect(await lang({ 'Accept-Language': 'es-MX,es;q=0.9,en;q=0.8' })).toBe('es');
+        expect(await lang({ 'Accept-Language': 'en', Cookie: 'aimeat-lang=es; aimeat-lang-chosen=1' })).toBe('es');
+        // English before Spanish is an English reader, and Finnish anywhere is still a Finnish one.
+        expect(await lang({ 'Accept-Language': 'en-US,en;q=0.9,es;q=0.8' })).toBe('en');
+        expect(await lang({ 'Accept-Language': 'es,fi;q=0.5' })).toBe('fi');
+        expect(await lang({ 'Accept-Language': 'es' }, '/?lang=en')).toBe('en');
+        expect(await lang({ 'Accept-Language': 'es' }, '/?lang=sv')).toBe('en');
+    });
+
+    it('serves the Spanish OS page, and the English demo page where there is no Spanish copy', async () => {
+        for (const [frontPage, expected] of [['os', 'es'], ['demo', 'en']] as const) {
+            const url = await serve({ ...base, frontPage });
+            const res = await fetch(`${url}/?lang=es`, { headers: { Accept: 'text/html' } });
+            expect(res.status).toBe(200);
+            expect(await res.text()).toContain(`<html lang="${expected}">`);
+        }
+    });
+
+    it('links each language copy of a page to the other two', () => {
+        const page = (file: string) => readFileSync(new URL(`../../public/${file}`, import.meta.url), 'utf8');
+        for (const name of ['front-start', 'front-os', 'wiifm']) {
+            const files = [`${name}.html`, `${name}.fi.html`, `${name}.es.html`];
+            for (const file of files) {
+                for (const other of files) if (other !== file) expect(page(file), `${file} → ${other}`).toContain(`href="/${other}"`);
+            }
+        }
+        for (const file of ['connect.html', 'connect.fi.html', 'connect.es.html']) {
+            for (const path of ['/v1/connect', '/v1/connect/fi', '/v1/connect/es']) {
+                expect(page(file), `${file} → ${path}`).toContain(`<a href="${path}"`);
+                expect(page(file)).toMatch(new RegExp(`<link rel="alternate" hreflang="[a-z]+" href="https://aimeat\\.io${path}">`));
+            }
+        }
+    });
+
     it('carries the node head metadata and keeps its own title and description', async () => {
         const url = await serve({ ...base, frontPage: 'start' });
-        for (const [lang, title] of [['en', 'AIMEAT · AI handles the tasks, you set the direction'], ['fi', 'AIMEAT · Tekoäly hoitaa tehtävät, sinä päätät suunnan']] as const) {
+        for (const [lang, title] of [['en', 'AIMEAT · AI handles the tasks, you set the direction'], ['fi', 'AIMEAT · Tekoäly hoitaa tehtävät, sinä päätät suunnan'], ['es', 'AIMEAT · La IA se encarga de las tareas, tú marcas el rumbo']] as const) {
             const res = await fetch(`${url}/?lang=${lang}`, { headers: { Accept: 'text/html' } });
             const html = await res.text();
             const head = html.slice(0, html.indexOf('</head>'));

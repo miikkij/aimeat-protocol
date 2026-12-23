@@ -563,12 +563,12 @@ await test('POST /v1/admin/setup/register refuses a wrong password, a missing na
     const badName = await json('/v1/admin/setup/register', {
         method: 'POST', headers: pwHeaders(agentToken), body: JSON.stringify({ name: 'NO' }),
     });
-    assert(badName.status === 400, `a name outside the shape → expected 400, got ${badName.status}`);
+    assert(badName.status === 400 && badName.body.code === 'INVALID_NAME', `a name outside the shape → expected 400, got ${badName.status}`);
 
     const taken = await json('/v1/admin/setup/register', {
         method: 'POST', headers: pwHeaders(agentToken), body: JSON.stringify({ name: operatorName }),
     });
-    assert(taken.status === 409, `an existing name → expected 409, got ${taken.status}`);
+    assert(taken.status === 409 && taken.body.code === 'NAME_TAKEN', `an existing name → expected 409, got ${taken.status}`);
 
     // secaudit2026oct22: the password is required, because the account-key sign-in is gone from
     // 4.0.0 and an account made here without one had no way to sign in.
@@ -593,7 +593,7 @@ await test('POST /v1/admin/setup/register with a weak password → 400, and noth
         method: 'POST', headers: pwHeaders(operatorToken),
         body: JSON.stringify({ name: weakName, password: 'short' }),
     });
-    assert(status === 400, `expected 400, got ${status}: ${JSON.stringify(body)}`);
+    assert(status === 400 && body.code === 'WEAK_PASSWORD', `expected 400, got ${status}: ${JSON.stringify(body)}`);
 
     const owners = await json('/v1/admin/owners', op());
     assert(!(owners.body.data.owners as any[]).some(o => o.name === weakName),

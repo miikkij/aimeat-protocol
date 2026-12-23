@@ -139,6 +139,8 @@ describe('a timed-out dispute that waits for a ruling', () => {
     const notice = sent.find(s => s.type === 'dispute_timeout_waiting');
     expect(notice?.to).toBe('op@test-node');
     expect(notice?.link).toBe('/v1/admin?tab=work&dispute=d-links');
+    expect(notice?.body).not.toMatch(/\{\w+\}/);
+    expect(notice?.body).toContain('10 morsels');
     expectPage(notice?.link);
   });
 });

@@ -87,6 +87,7 @@ function wire(doc: ReturnType<typeof sheet>, opts: Record<string, unknown> = {})
   const graph = createGraph(doc, { langs: () => ['fi'] });
   const hooks = createHooks({
     transport: opts.transport, signedIn: opts.signedIn === undefined ? true : opts.signedIn,
+    langs: () => ['fi'],
   });
   const events: Record<string, unknown>[] = [];
   const deliveries = createDeliveries({

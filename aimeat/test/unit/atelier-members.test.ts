@@ -302,7 +302,7 @@ describe('members, the browser round', () => {
   it('names a person once when the name is the account, and shows the address the owner holds under the name', async () => {
     state.members = [
       { owner: 'second', displayName: 'second', role: 'member' },
-      { owner: 'jouni', displayName: 'Jouni Miikki', email: 'jouni.miikki@aimeat.io', role: 'member' },
+      { owner: 'alice', displayName: 'Alice Koski', email: 'alice@example.com', role: 'member' },
     ];
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -313,7 +313,7 @@ describe('members, the browser round', () => {
     const people = part(part(host, 'roster')[0], 'who');
     const lines = (p: any) => all(p).filter((n) => n.classList && (n.classList.contains('ak-mem__name') || n.classList.contains('ak-mem__account'))).map((n) => String(n.textContent));
     expect(lines(people[0])).toEqual(['second']);
-    expect(lines(people[1])).toEqual(['Jouni Miikki', 'jouni.miikki@aimeat.io']);
+    expect(lines(people[1])).toEqual(['Alice Koski', 'alice@example.com']);
     document.body.removeChild(host);
   });
 

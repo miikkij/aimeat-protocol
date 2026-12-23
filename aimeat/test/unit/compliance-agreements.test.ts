@@ -12,13 +12,15 @@
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p).
  *   v1.0.1 — 2026-11-22 — generateAnnexes refuses a product the default-processing table does not
  *     hold itself (CodeQL alert 1831).
+ *   v1.0.2 — 2026-12-23 — The generated annexes name the operator, the settings and the server's
+ *     state in the document's language.
  */
 import { describe, it, expect } from 'vitest';
 import { SCC_2021_915, SCC_2021_915_SHA256 } from '../../src/data/legal/eu-scc-2021-915.js';
 import { canonicalText, textHashOf } from '../../src/services/compliance/agreements-render.js';
 import { finalizeNotices, statusOf } from '../../src/services/compliance/agreements.js';
 import { changedParts } from '../../src/services/compliance/agreements-ops.js';
-import { generateAnnexes } from '../../src/services/compliance/agreements-generate.js';
+import { DEFAULT_PROCESSING, generateAnnexes, measuresFromConfig, operatorParty } from '../../src/services/compliance/agreements-generate.js';
 import { OptionsSchema, type Agreement, type AgreementVersion } from '../../src/services/compliance/agreements-schemas.js';
 import { createHash } from 'node:crypto';
 
@@ -49,6 +51,39 @@ describe('the product names a key of the default-processing table', () => {
       await expect(generateAnnexes(deps, { counterparty: { name: 'Asiakas Oy' }, product: product as never, language: 'en', ourRole: 'processor' }))
         .rejects.toMatchObject({ status: 400, code: 'INVALID_INPUT' });
     }
+  });
+});
+
+describe('the generated annexes are written in the document\'s language', () => {
+  const config = (over: object) => ({
+    baseUrl: 'https://aimeat.example', encryptionKey: 'k', registrationMode: 'open', federationAuthPolicy: 'disabled', consentAuditRetentionDays: 365, ...over,
+  }) as never;
+  const text = (lang: 'fi' | 'en', over = {}) => measuresFromConfig(config(over), lang).map(m => m.text).join('\n');
+
+  it('an operator with no name gets the placeholder of the document\'s language', () => {
+    expect(operatorParty({ operator: undefined } as never, 'fi').name).toBe('[palvelun ylläpitäjän nimi]');
+    expect(operatorParty({ operator: undefined } as never, 'en').name).toBe('[operator name]');
+  });
+
+  it('a setting is said in words, never as its stored value', () => {
+    expect(text('fi')).toContain('Rekisteröityminen: avoin kaikille. Federaatio muihin AIMEAT-palvelimiin: ei käytössä.');
+    expect(text('en')).toContain('Registration: open to everyone. Federation with other AIMEAT servers: off.');
+    for (const registrationMode of ['open', 'oauth', 'invite', 'closed']) {
+      for (const federationAuthPolicy of ['disabled', 'all_peers', 'specific_peers']) {
+        expect(text('fi', { registrationMode, federationAuthPolicy })).not.toMatch(/\b(open|oauth|invite|closed|disabled|all_peers|specific_peers)\b/);
+        expect(text('en', { registrationMode, federationAuthPolicy })).not.toMatch(/undefined|_peers/);
+      }
+    }
+  });
+
+  it('the server\'s own facts and the records of processing have their Finnish names', () => {
+    expect(DEFAULT_PROCESSING.box('fi').categories).toEqual(['palvelimen toimintakuntotiedot ja lokien viimeiset rivit, joista avaimet on poistettu']);
+    expect(DEFAULT_PROCESSING.box('en').categories[0]).not.toMatch(/health/);
+    const fi = text('fi');
+    expect(fi).toContain('aliverkkotunnukset mukaan lukien');
+    expect(fi).toContain('yhteyksien avaimet');
+    expect(fi).toContain('selosteessa käsittelytoimista');
+    expect(fi).not.toMatch(/alitunnukset|yhteystunnukset|käsittelytoimien rekisteri/);
   });
 });
 

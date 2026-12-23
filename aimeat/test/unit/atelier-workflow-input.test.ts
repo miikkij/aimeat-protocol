@@ -118,7 +118,7 @@ describe('workflowInput', () => {
     const host = document.createElement('div');
     kit.workflowInput({ target: host });
     await settle();
-    expect(part(host, 'none')[0].textContent).toBe('Nothing is waiting for your answer.');
+    expect(part(host, 'none')[0].textContent).toBe('No steps are waiting for your answer.');
     expect(part(host, 'list').length).toBe(0);
   });
 
@@ -241,7 +241,7 @@ describe('workflowInput', () => {
     const host2 = document.createElement('div');
     kit.workflowInput({ target: host2, run: 'run-none' });
     await settle();
-    expect(part(host2, 'none')[0].textContent).toBe('Nothing in this run is waiting for your answer.');
+    expect(part(host2, 'none')[0].textContent).toBe('No steps in this run are waiting for your answer.');
   });
 
   it('reads again on the live workflows domain and keeps what was chosen', async () => {

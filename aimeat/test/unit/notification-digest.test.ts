@@ -56,7 +56,7 @@ describe('notificationDigestEmail sections', () => {
     ];
     it('prints messages, then apps, then the rest, each under its heading with its count', () => {
         const { text, html } = notificationDigestEmail({ count: 3, items, pageUrl: 'https://n/x' }, 'en');
-        const order = ['Messages (1)', 'Bea wrote', 'From your apps (1)', 'From the shop', 'Everything else (1)', 'Other one'].map(s => text.indexOf(s));
+        const order = ['Messages (1)', 'Bea wrote', 'Your apps (1)', 'From the shop', 'Everything else (1)', 'Other one'].map(s => text.indexOf(s));
         expect(order.every(i => i >= 0)).toBe(true);
         expect([...order].sort((a, b) => a - b)).toEqual(order);
         expect(html.indexOf('Messages (1)')).toBeLessThan(html.indexOf('Everything else (1)'));
@@ -65,7 +65,7 @@ describe('notificationDigestEmail sections', () => {
         const { text } = notificationDigestEmail({ count: 1, items: [items[0]], pageUrl: 'https://n/x' }, 'fi');
         expect(text).toContain('Muut (1)');
         expect(text).not.toContain('Viestit');
-        expect(text).not.toContain('Sovelluksistasi');
+        expect(text).not.toContain('Sovelluksesi');
     });
     it('prints a line with no section under the rest', () => {
         const { text } = notificationDigestEmail({ count: 1, items: [{ title: 'Plain', at: '2026-10-18T10:00:00Z' }], pageUrl: 'https://n/x' }, 'en');

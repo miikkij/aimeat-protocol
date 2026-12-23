@@ -1143,7 +1143,7 @@ await test('Maintenance — toggle on and off', async () => {
     const pageHtml = await pageRes.text();
     assert(pageRes.status === 503, `html visitor expects 503, got ${pageRes.status}`);
     assert((pageRes.headers.get('content-type') || '').includes('text/html'), 'html visitor gets text/html');
-    assert(pageHtml.includes('Down for work'), 'the maintenance page says what is happening');
+    assert(pageHtml.includes('In maintenance'), 'the maintenance page says what is happening');
     assert(pageHtml.includes('E2E test maintenance'), "the maintenance page carries the operator's line");
 
     // Federation introduce should still work during maintenance (bypass)

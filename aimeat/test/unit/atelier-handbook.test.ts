@@ -85,7 +85,7 @@ describe('atelier handbook', () => {
       input.value = 'nothing like it';
       input.dispatchEvent({ type: 'input', bubbles: true });
       vi.advanceTimersByTime(300);
-      expect(part(book.el, 'empty')[0].textContent).toBe('Nothing in the guide matches.');
+      expect(part(book.el, 'empty')[0].textContent).toBe('No matches.');
     } finally { vi.useRealTimers(); }
   });
 

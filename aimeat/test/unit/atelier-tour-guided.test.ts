@@ -285,7 +285,7 @@ describe('the aide shows where', () => {
     expect(prompts[0]).toContain('"show"');
     expect(part('title').textContent).toBe('Add an errand');
     expect(part('counter').textContent).toBe('Step 1 of 2');
-    const again = Array.from(a.el.querySelectorAll('button')).find((b: any) => b.textContent === 'Show me again');
+    const again = Array.from(a.el.querySelectorAll('button')).find((b: any) => b.textContent === 'Show again');
     expect(again).toBeTruthy();
     // No a.destroy(): its native Event cannot pass through the test DOM's dispatch; afterEach clears the page.
   });
@@ -305,7 +305,7 @@ describe('the aide shows where', () => {
     await tick();
     expect(runs).toBe(1);
     expect(card()).toBeNull();
-    const rowRun = Array.from(a.el.querySelectorAll('.ak-aide__confirm button')).find((b: any) => b.textContent === 'Run it') as any;
+    const rowRun = Array.from(a.el.querySelectorAll('.ak-aide__confirm button')).find((b: any) => b.textContent === 'Run') as any;
     expect(rowRun).toBeUndefined();
     // No a.destroy(): its native Event cannot pass through the test DOM's dispatch; afterEach clears the page.
   });

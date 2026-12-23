@@ -50,7 +50,7 @@ function wire(doc: ReturnType<typeof sheet>, answer: (req: Record<string, any>) 
   graph.refresh();
   const seen: Record<string, any>[] = [];
   const hooks = createHooks({
-    signedIn,
+    signedIn, langs: () => ['fi'],
     transport: (req: Record<string, any>) => { seen.push(req); return Promise.resolve(answer(req)); },
   });
   const runtime = createUrlSources({ doc, graph, hooks, langs: () => ['fi'] });

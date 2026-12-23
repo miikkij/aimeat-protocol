@@ -293,7 +293,7 @@ async function run(): Promise<void> {
         const out = await callTool(s, 'aimeat_party', { action: 'share', name: 'chat', kind: 'person', package: PKG, purpose: 'Power BI', days: 10, email: `chat${stamp}@example.test`, locale: 'es' });
         assert(!out.isError && out.data?.link?.sent === true, `share over MCP: ${out.text.slice(0, 400)}`);
         const mail = await codeIn(`chat${stamp}@example.test`);
-        assert(mail.subject.includes('ha compartido contigo'), `Spanish mail: ${mail.subject}`);
+        assert(mail.subject.includes('compartió contigo'), `Spanish mail: ${mail.subject}`);
         const again = await callTool(s, 'aimeat_party', { action: 'send_link', name: 'chat' });
         assert(!again.isError && again.data?.sent === true && again.data.share === out.data.share.id, `send_link: ${again.text.slice(0, 400)}`);
     });

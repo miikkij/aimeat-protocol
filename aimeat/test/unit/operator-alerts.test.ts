@@ -96,7 +96,7 @@ describe('the operator alerts', () => {
         expect(mail.sent.map(m => m.to).sort()).toEqual(['olga@example.test', 'soc@example.test']);
         // Olga reads Finnish; the further address gets the node's language.
         const olga = mail.sent.find(m => m.to === 'olga@example.test')!;
-        expect(olga.subject).toBe(`[${NODE}] Tietoturvahäiriö avattiin: zip`);
+        expect(olga.subject).toBe(`[${NODE}] Tietoturvapoikkeama avattiin: zip`);
         expect(olga.text).toContain('https://node.test/v1/admin?tab=security');
         expect(mail.sent.find(m => m.to === 'soc@example.test')!.subject).toBe(`[${NODE}] A security incident was opened: zip`);
         // The operator's own mail log names it, so the Email page can show what the server sent.
@@ -187,7 +187,7 @@ describe('the operator alerts', () => {
         try {
             await recordSecurityIncident(storage, config, { type: 'zip_rejected', code: 'ZIP_SLIP', actorGhii: `alice@${NODE}`, detail: 'a path left the folder', source: 'package-import' });
             await until(async () => mail.sent.length === 1);
-            expect(mail.sent[0].subject).toBe(`[${NODE}] Tietoturvahäiriö avattiin: zip_rejected`);
+            expect(mail.sent[0].subject).toBe(`[${NODE}] Tietoturvapoikkeama avattiin: zip_rejected`);
             expect((await bell('otto')).map(n => n.type)).toEqual(['security_incident_opened']);
             // The detail of the incident is on the Security page only.
             expect(mail.sent[0].text).not.toContain('a path left the folder');

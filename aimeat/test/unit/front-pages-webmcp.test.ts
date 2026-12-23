@@ -7,6 +7,7 @@
  *   read from config.ts, so a fourth static front page joins this test without an edit here.
  * @usage pnpm exec vitest run test/unit/front-pages-webmcp.test.ts
  * @version-history
+ *   2026-12-23 — The Spanish copies of the start and OS pages.
  *   2026-10-26 — Initial (wish-webmcp-n-kyy-my-s-staattisilla-etusivuilla).
  */
 import { describe, expect, it } from 'vitest';
@@ -30,7 +31,8 @@ describe('the static front pages', () => {
   });
 
   for (const page of pages) {
-    for (const file of [`front-${page}.html`, `front-${page}.fi.html`]) {
+    // front-demo is a demo and has no Spanish copy; the root answers it in English.
+    for (const file of [`front-${page}.html`, `front-${page}.fi.html`, ...(page === 'demo' ? [] : [`front-${page}.es.html`])]) {
       it(`${file} loads the WebMCP library with the node tools`, () => {
         const url = new URL(`../../public/${file}`, import.meta.url);
         expect(existsSync(url), `${file} is missing`).toBe(true);

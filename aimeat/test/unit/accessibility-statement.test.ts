@@ -59,7 +59,7 @@ describe('composeStatement', () => {
 
   it('writes the model statement sections in order, in English by default', () => {
     const md = composeStatement(facts(base), ctx);
-    const order = ['How far the app meets the standard', 'What does not work for everyone yet', 'How the app was checked', 'Tell us about a barrier', 'If our answer does not help']
+    const order = ['Compliance status', 'Non-accessible content', 'Check of the app', 'Accessibility feedback', 'Accessibility supervision']
       .map((h) => md.indexOf(`## ${h}`));
     expect(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1]))).toBe(true);
     expect(md).toContain('meets WCAG 2.2 level AA in part');

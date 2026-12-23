@@ -104,7 +104,7 @@ describe('notificationEmailHtml', () => {
 
     it('includes AIMEAT footer', () => {
         const { html, text } = notificationEmailHtml('Subject', 'Body');
-        expect(html).toContain('Sent by AIMEAT Protocol');
-        expect(text).toContain('Sent by AIMEAT Protocol');
+        expect(html).toContain('<p>Sent by AIMEAT</p>');
+        expect(text).toContain('-- Sent by AIMEAT');
     });
 });

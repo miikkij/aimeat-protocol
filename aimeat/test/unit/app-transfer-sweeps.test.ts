@@ -9,6 +9,7 @@
  *   tools with the former owner and leaves a contract on another app's tools alone.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-transfer-sweeps.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The custody reminders are read back in each recipient's language.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -57,7 +58,48 @@ describe('the custody reminder', () => {
     await storage.ensureAppIdentity({ appId, ownerGhii: `op${RUN}@${NODE}`, ownerName: `op${RUN}`, filename: 'held.html', createdAt: iso(now) });
     await storage.addAppFormerName({ appId, ownerGhii: `gone@${NODE}`, ownerName: 'gone', filename: 'held.html', movedAt: iso(now - 3 * 86_400_000) });
     await storage.setAppCustody(appId, 'operator');
+    // Two operators, one reading Finnish and one with no language of their own.
+    const at = iso(now);
+    for (const [name, locale] of [[`fiop${RUN}`, 'fi'], [`enop${RUN}`, null]] as const) {
+      await storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner', 'operator'], createdAt: at } as never);
+      await storage.createGHII({ ghii: `${name}@${NODE}`, username: name, nodeId: NODE, ownerName: name, displayName: name,
+        verificationLevel: 0, totpEnabled: false, createdAt: at, updatedAt: at, ...(locale ? { locale } : {}) } as never);
+    }
     expect(await remindAppsInCustody(storage, config, now)).toBe(1);
+    const told = async (name: string) => (await storage.listMemory(`${name}@${NODE}`, { prefix: 'notif.' }))
+      .map(r => r.value as { type: string; title: string; body: string }).filter(v => v.type === 'app_custody');
+    const [en] = await told(`enop${RUN}`);
+    expect(en?.title).toBe('1 app is waiting in operator custody');
+    expect(en?.body).toContain(`held.html (held by op${RUN}, 3 days)`);
+    const [fi] = await told(`fiop${RUN}`);
+    expect(fi?.title).toBe('1 sovellus odottaa operaattorin hallussa');
+    expect(fi?.body).toContain(`held.html (haltija op${RUN}, 3 päivää)`);
+  });
+
+  it('tells the owners and admins of an organism in their own language which of its apps wait', async () => {
+    const at = iso(now);
+    const orgId = `org-${RUN}`;
+    await storage.createGHII({ ghii: `eva${RUN}@${NODE}`, username: `eva${RUN}`, nodeId: NODE, ownerName: `eva${RUN}`, displayName: 'Eva',
+      verificationLevel: 0, totpEnabled: false, createdAt: at, updatedAt: at, locale: 'es' } as never);
+    await storage.createOrganism({
+      id: orgId, name: 'Works', description: 'x', type: 'project', interests: [], creatorGhii: `eva${RUN}`, createdBy: `eva${RUN}`, owners: [`eva${RUN}`],
+      admins: [], members: [`eva${RUN}`], agentGaiis: [], boardId: `b${RUN}`, joinPolicy: 'invite_only', maxMembers: 10, visibility: 'private',
+      moderationConfig: { flagsEnabled: false, autoHideThreshold: 5, appealsEnabled: false },
+      memoryNamespace: `organism.${orgId}`, createdAt: at, updatedAt: at,
+    } as never);
+    for (const n of [1, 2]) {
+      const appId = `app_01a${n + 1}${RUN.slice(0, 4)}-0000-7000-8000-${RUN.padEnd(12, String(n)).slice(0, 12)}`;
+      await storage.ensureAppIdentity({ appId, ownerGhii: `eva${RUN}@${NODE}`, ownerName: `eva${RUN}`, filename: `tool${n}.html`, createdAt: at });
+      await storage.addAppFormerName({ appId, ownerGhii: `gone@${NODE}`, ownerName: 'gone', filename: `tool${n}.html`, movedAt: iso(now - n * 86_400_000) });
+      await storage.setAppOrganism(appId, orgId);
+      await storage.setAppCustody(appId, 'organism');
+    }
+    await remindAppsInCustody(storage, config, now);
+    const [es] = (await storage.listMemory(`eva${RUN}@${NODE}`, { prefix: 'notif.' })).map(r => r.value as { title: string; body: string; link?: string });
+    expect(es?.title).toBe('2 aplicaciones de Works esperan a una persona responsable');
+    expect(es?.body).toContain(`tool1.html (la tiene eva${RUN}, 1 día)`);
+    expect(es?.body).toContain(`tool2.html (la tiene eva${RUN}, 2 días)`);
+    expect(es?.link).toBe('/v1/profile#organisms');
   });
 });
 

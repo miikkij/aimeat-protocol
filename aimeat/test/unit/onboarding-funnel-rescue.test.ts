@@ -6,6 +6,7 @@
  *   marks even a failed send so a bouncing address never becomes a retry loop. Storage and the
  *   email service are stubbed; the E2E suites cover the marker-writing half of the funnel.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A Spanish account is mailed in Spanish, and the ChatGPT line is the setup table's.
  *   v1.1.0 — 2026-11-04 — The verified fixture carries the flag and the hash the code-confirm paths
  *     write with level 1; an address that changed, an unproven address at level 3 and an address the
  *     hash does not name get no mail (codebase analysis 2026-11-03, item A9).
@@ -19,6 +20,7 @@ import {
     MCP_RESCUE_SENT_KEY,
 } from '../../src/services/onboarding/funnel.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
+import { buildAiToolSetup } from '../../src/services/ai/tool-setup.js';
 
 const NODE = 'aimeat-test-node';
 const config = { nodeId: NODE, baseUrl: 'https://test.example' } as any;
@@ -86,13 +88,13 @@ function makeStorage(ghiis: any[], memory: Record<string, Record<string, unknown
     } as any;
 }
 
-function makeEmail(results: boolean[] = []): EmailService & { sent: Array<{ to: string; subject: string }> } {
-    const sent: Array<{ to: string; subject: string }> = [];
+function makeEmail(results: boolean[] = []): EmailService & { sent: Array<{ to: string; subject: string; text: string }> } {
+    const sent: Array<{ to: string; subject: string; text: string }> = [];
     let i = 0;
     const svc = {
         enabled: true,
         sent,
-        sendRaw: async (to: string, subject: string) => { sent.push({ to, subject }); return results[i++] ?? true; },
+        sendRaw: async (to: string, subject: string, _html: string, text: string) => { sent.push({ to, subject, text }); return results[i++] ?? true; },
     } as any;
     // Everything else on the interface is unused by the job; a call would throw, which is the test failing loudly.
     return svc;
@@ -120,7 +122,26 @@ describe('runMcpOnboardingRescueJob — who gets the one email', () => {
         setActiveEmailService(email);
         const storage = makeStorage([ghii('liisa', { locale: 'fi' })]);
         await runJob(storage);
-        expect(email.sent[0].subject).toContain('kytketty');
+        expect(email.sent[0].subject).toBe('Tekoälyäsi ei ole vielä yhdistetty AIMEAT-tiliisi');
+    });
+
+    it('writes to a Spanish account in Spanish', async () => {
+        const email = makeEmail();
+        setActiveEmailService(email);
+        await runJob(makeStorage([ghii('carol', { locale: 'es' })]));
+        expect(email.sent[0].subject).toBe('Tu IA todavía no está conectada a tu cuenta de AIMEAT');
+        expect(email.sent[0].text).toContain('https://test.example/v1/profile?tab=mcp');
+        expect(email.sent[0].text).not.toContain('Claude needs');
+    });
+
+    // The mail and the setup page answer the same question, so the mail takes the page's own line.
+    it.each(['en', 'fi', 'es'])('says about ChatGPT plans what the setup table says (%s)', async locale => {
+        const email = makeEmail();
+        setActiveEmailService(email);
+        await runJob(makeStorage([ghii('alice', { locale })]));
+        const plans = buildAiToolSetup(config, { lang: locale }).find(t => t.id === 'chatgpt')!.mcp!.plans!;
+        expect(email.sent[0].text).toContain(plans);
+        expect(email.sent[0].text).not.toMatch(/Plus or higher|Plus tai ylempi/);
     });
 
     it('skips: connected accounts, unverified emails, uxtest accounts, pre-epoch and out-of-window ages', async () => {

@@ -106,12 +106,12 @@ describe('the facts of a node test', () => {
     expect(md).toContain('Kept for');
     expect(md).toContain("an AI agent acting for the server's operator");
     expect(md).toContain('read from the register');
-    expect(md).not.toContain('**Who can see the data:**');
+    expect(md).not.toContain('**Visibility of the data:**');
     expect(md).not.toContain('**AI use:**');
     expect(md).not.toContain("app's owner");
     // POSITIVE CONTROL: an app's facts print both rows in the same format.
     const app = liaMarkdown({ ...lia, facts: { ...lia.facts!, usesAi: false, reach: 'shared' } }, { app: 'crm.html', registerTitle: 'Team', standing: 'approved' });
-    expect(app).toContain('**Who can see the data:**');
+    expect(app).toContain('**Visibility of the data:**');
     expect(app).toContain('**AI use:**');
     expect(app).toContain('**App:**');
   });

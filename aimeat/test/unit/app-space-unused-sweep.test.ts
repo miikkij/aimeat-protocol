@@ -9,6 +9,7 @@
  *   marks nothing more; and a read clears the mark.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-space-unused-sweep.test.ts
  * @version-history
+ *   2026-12-23 — The owner's notice is read back in the owner's language.
  *   2026-12-08 — Initial (app space phase 4).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -27,6 +28,10 @@ let s: Storage;
 
 beforeAll(async () => {
   s = await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH });
+  const made = '2026-06-01T00:00:00.000Z';
+  await s.createOwner({ name: 'alice', displayName: 'alice', publicKey: 'pk', roles: ['owner'], createdAt: made });
+  await s.createGHII({ ghii: OWNER.ownerGhii, username: 'alice', nodeId: 'n', ownerName: 'alice', displayName: 'alice',
+    verificationLevel: 0, totpEnabled: false, locale: 'es', createdAt: made, updatedAt: made } as never);
   for (const [appId, filename] of [[STALE, 'stale.html'], [READ, 'read.html'], [EMPTY, 'empty.html']] as const) {
     await s.ensureAppIdentity({ appId, ...OWNER, filename, createdAt: '2026-06-01T00:00:00.000Z' });
   }
@@ -62,6 +67,9 @@ describe('markUnusedSpaces', () => {
     expect(await mark(READ)).toBeNull();
     expect(await mark(EMPTY)).toBeNull();
     expect(await markUnusedSpaces(s, config, now + 7 * 86_400_000)).toBe(0);
+    // The app belongs to nobody but its owner, who reads Spanish and is told once.
+    const told = (await s.listMemory(OWNER.ownerGhii, { prefix: 'notif.' })).map(r => r.value as { type: string; title: string; link?: string });
+    expect(told.map(n => [n.type, n.title, n.link])).toEqual([['app_space_unused', 'Nadie ha leído los datos de stale.html en un año', '/v1/appcat']]);
   });
 
   it('a read clears the mark', async () => {

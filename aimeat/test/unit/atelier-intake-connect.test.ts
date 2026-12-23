@@ -506,10 +506,10 @@ describe('connections', () => {
     expect(connect).toContain('Connect Gmail (read mail)');
     expect(connect).toContain('Connect Gmail (send mail)');
     expect(part(rows[0], 'status')[0].textContent).toBe('Connected');
-    expect(part(rows[0], 'can')[0].textContent).toBe('Can: send mail');
+    expect(part(rows[0], 'can')[0].textContent).toBe('Actions: send mail');
     expect(part(rows[0], 'reconnect')).toEqual([]);
-    expect(part(rows[1], 'status')[0].textContent).toBe('Needs sign-in again');
-    expect(part(rows[1], 'can')[0].textContent).toBe('Can: publish posts, read how posts do');
+    expect(part(rows[1], 'status')[0].textContent).toBe('Sign-in expired');
+    expect(part(rows[1], 'can')[0].textContent).toBe('Actions: publish posts, read post statistics');
     click(part(rows[1], 'reconnect')[0]);
     await settle();
     expect(calls.find((c) => c.op === 'start')?.args).toEqual({ provider: 'mastodon', opts: { instance: 'mastodon.social' } });

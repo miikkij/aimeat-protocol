@@ -136,7 +136,7 @@ await test('Wrong code on a browser navigation → unlock page with the mismatch
     const res = await fetch(`${BASE}${appPath}?code=wrong`, { headers: { Accept: 'text/html' } });
     assert(res.status === 403, `wrong code ${res.status}`);
     const text = await res.text();
-    assert(text.includes('did not match') || text.includes('ei täsmännyt'), 'mismatch must be said on the page');
+    assert(text.includes('is not correct') || text.includes('ei ole oikein'), 'mismatch must be said on the page');
 });
 
 await test('Anonymous API caller (no text/html) keeps the JSON contract', async () => {

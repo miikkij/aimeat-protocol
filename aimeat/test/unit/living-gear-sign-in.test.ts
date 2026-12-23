@@ -76,8 +76,8 @@ describe('the program road when the page does not know who is signed in', () => 
     expect(shape.receiver.address).toBe(APEX + '/v1/receive/alice/' + shape.receiver.name);
   });
 
-  it('the sign-in sentence and its button exist in English and Finnish, and the sentence names the placeholder', () => {
-    for (const lang of ['en', 'fi'] as const) {
+  it('the sign-in sentence and its button exist in English, Finnish and Spanish, and the sentence names the placeholder', () => {
+    for (const lang of ['en', 'fi', 'es'] as const) {
       const words = WORDS[lang] as Record<string, string>;
       expect(words['inward.signInWhy'], `${lang} inward.signInWhy`).toContain('{placeholder}');
       expect(words['inward.signIn'], `${lang} inward.signIn`).toBeTruthy();

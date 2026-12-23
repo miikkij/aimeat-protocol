@@ -204,7 +204,7 @@ describe('verbs', () => {
     const v = verbsKit.verbs({ root: host, signedIn: () => false });
     await v.run(made[3]);
     expect(posts).toEqual([{ url: '/v1/intake/o/w/f', body: { etunimi: 'Anna', email: 'anna@example.test', lahde: 'card' }, creds: 'omit' }]);
-    expect(made[2].textContent).toBe('Thank you, that is sent.');
+    expect(made[2].textContent).toBe('Thank you. Sent.');
     expect(made[0].value).toBe('');
     await v.run(made[4]);
     expect(made[2].textContent).toBe('sign in first');

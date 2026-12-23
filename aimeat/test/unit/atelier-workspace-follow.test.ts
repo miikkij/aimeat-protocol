@@ -102,7 +102,7 @@ describe('a block that follows the picker', () => {
     picker.workspacePicker({ target: pickHost, app, name: 'CRM' });
     team.workspaceTeam({ target: host, app });
     await settle();
-    expect(part(host, 'wait')[0].textContent).toBe('Choose above where this app keeps its records. This part opens there.');
+    expect(part(host, 'wait')[0].textContent).toBe('Choose above where this app keeps its records. This part opens after you choose.');
     expect(ops()).not.toContain('access');
     // The follower waits for the picker on the page instead of reading the choice a second time.
     expect(ops().filter((o) => o === 'recall').length).toBe(1);

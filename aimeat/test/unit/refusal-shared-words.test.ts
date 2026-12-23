@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const WORDS: Record<string, string> = {
     'refusal.NO_IMAGE_MODEL': 'No image model is chosen yet. Choose one on the AI models page.',
-    'refusal.generic': 'That did not work. Try again.',
+    'refusal.generic': 'The action failed. Try again.',
     'page.saveFailed': 'Saving failed.',
     'refusal.TOO_MANY_ROWS': 'The list holds {limit} rows at most. Remove one first.',
 };

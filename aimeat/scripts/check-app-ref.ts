@@ -26,6 +26,7 @@
  *   cd aimeat && pnpm check:app-ref          # the gate
  *   cd aimeat && pnpm check:app-ref --list   # every finding, allowed or not
  * @version-history
+ *   v1.0.2 — 2026-12-23 — The front page's language copy is one expression in bootstrap.ts now.
  *   v1.0.1 — 2026-11-22 — The content-access-gate entry follows its pattern, which lost app-catalog
  *     with the old /app-catalog.html.
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
@@ -107,7 +108,8 @@ export const ALLOWED: Record<string, Record<string, string>> = {
     '/\\b[a-z0-9][a-z0-9_-]*\\/[a-z0-9][a-z0-9_.-]*\\.html\\b/i': 'A text search, not an app reference: a pitfall report whose words name one app\'s file is kept private (the app field app_ref is the other signal). Nothing is resolved or opened by it.',
   },
   'src/routes/bootstrap.ts': {
-    '`${base}.html`': 'The node\'s own static front page and its Finnish copy, real files under public/.',
+    '`${base}.html`': 'The node\'s own static front page, a real file under public/.',
+    '`${base}.${wanted}.html`': 'The Finnish or Spanish copy of the node\'s own static front page, a real file under public/.',
   },
   'src/routes/portal.ts': {
     '/^(.+)\\.([a-z]{2})\\.html$/': 'The node\'s own localised static pages (privacy.fi.html), real files under public/.',

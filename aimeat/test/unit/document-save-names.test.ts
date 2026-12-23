@@ -8,6 +8,7 @@
  *   whole. A draft has no number and names the day it was made.
  * @usage cd aimeat && pnpm exec vitest run test/unit/document-save-names.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The English names of a seller outside Finland. Failed before the change.
  *   v1.0.0 — 2026-12-06 — Initial: the names were saved as "lasku-<n>.pdf" and "tarjous.pdf" before
  *     the branch, and no unit test held the new ones.
  */
@@ -51,6 +52,12 @@ describe('invoiceSaveName: the kind, the number and the buyer', () => {
     });
     it('a draft has no number and names the day it was made', () => {
         expect(invoiceSaveName(inv({ invoiceNumber: null }), DAY)).toBe('Laskuluonnos Bob Rakennus Oy 2026-12-05.pdf');
+    });
+    it('a seller outside Finland gets the English names, as the mail that carries the PDF is in English', () => {
+        const seller = { name: 'Alice Ltd', country: 'IE' };
+        expect(invoiceSaveName(inv({ seller }), DAY)).toBe('Invoice 2026-3 Bob Rakennus Oy.pdf');
+        expect(invoiceSaveName(inv({ seller, type: 'credit_note' }), DAY)).toBe('Credit note 2026-3 Bob Rakennus Oy.pdf');
+        expect(invoiceSaveName(inv({ seller, invoiceNumber: null }), DAY)).toBe('Draft invoice Bob Rakennus Oy 2026-12-05.pdf');
     });
 });
 

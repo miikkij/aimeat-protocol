@@ -117,8 +117,8 @@ describe('the placeholders follow the dialog\'s language', () => {
     expect(shape.receiver.keyPlaceholder).toBe('<API-avaimesi>');
     expect(posixWords(shape.receiver.curl)).toContain('Authorization: Bearer <API-avaimesi>');
     expect(shape.receiver.windows.curl).toContain('"Authorization: Bearer <API-avaimesi>"');
-    expect(posixWords(shape.write.curl)).toContain('Authorization: Bearer <tokenisi>');
-    expect(shape.write.windows.curl).toContain('"Authorization: Bearer <tokenisi>"');
+    expect(posixWords(shape.write.curl)).toContain('Authorization: Bearer <käyttöavaimesi>');
+    expect(shape.write.windows.curl).toContain('"Authorization: Bearer <käyttöavaimesi>"');
   });
 
   it('English keeps the placeholders it had', () => {
@@ -128,7 +128,7 @@ describe('the placeholders follow the dialog\'s language', () => {
   });
 
   it('each language carries both placeholders, and neither holds a character a shell reads in double quotes', () => {
-    for (const lang of ['en', 'fi'] as const) {
+    for (const lang of ['en', 'fi', 'es'] as const) {
       const words = WORDS[lang] as Record<string, string>;
       for (const key of ['inward.keyPlaceholder', 'inward.tokenPlaceholder']) {
         expect(words[key], `${lang} ${key}`).toMatch(/^<[^"$`\\%!']+>$/);
@@ -165,7 +165,7 @@ describe('the vault is read only when the sign-in can list it', () => {
     } finally {
       delete (globalThis as unknown as { AIMEAT?: unknown }).AIMEAT;
     }
-    for (const lang of ['en', 'fi'] as const) {
+    for (const lang of ['en', 'fi', 'es'] as const) {
       expect((WORDS[lang] as Record<string, string>)['secret.unavailable'], `${lang} secret.unavailable`).toBeTruthy();
     }
   });

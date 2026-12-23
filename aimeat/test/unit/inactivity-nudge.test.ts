@@ -146,7 +146,7 @@ describe('runInactivityNudgeJob', () => {
         expect(sendRaw).toHaveBeenCalledTimes(1);
         const [to, subject, html, text] = sendRaw.mock.calls[0] as unknown as string[];
         expect(to).toBe('quiet@example.test');
-        expect(subject).toBe('Your home is still here');
+        expect(subject).toBe('Your AIMEAT account is still active');
         // The prompt is IN the message — reading it and doing it are the same action.
         expect(html).toContain('<pre');
         expect(text.length).toBeGreaterThan(subject.length);
@@ -265,7 +265,15 @@ describe('runInactivityNudgeJob', () => {
     it('uses Finnish for a Finnish account', async () => {
         await run(fakeStorage({ listGHIIs: async () => [ghii({ locale: 'fi' })] }));
         const [, subject] = sendRaw.mock.calls[0] as unknown as string[];
-        expect(subject).toBe('Kotisi odottaa sinua');
+        expect(subject).toBe('AIMEAT-tilisi on yhä käytössä');
+    });
+
+    it('uses Spanish for a Spanish account, the prompt included', async () => {
+        await run(fakeStorage({ listGHIIs: async () => [ghii({ locale: 'es' })] }));
+        const [, subject, html, text] = sendRaw.mock.calls[0] as unknown as string[];
+        expect(subject).toBe('Tu cuenta de AIMEAT sigue disponible');
+        expect(html).toContain('Hola, Quiet Person');
+        expect(text).not.toContain('We have not seen you');
     });
 
     it('the window is exactly the documented fortnight', async () => {

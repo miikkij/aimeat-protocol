@@ -105,7 +105,7 @@ const MENU = [
         { id: 'fleet', label: 'Agent status', words: ['running agents'] },
         { id: 'agents', label: 'Agents', words: ['bots'], sections: [
             { id: 'agp-new', num: '03', label: 'An agent of your own' },
-            { id: 'agp-connect', num: '04', label: 'Connect the AI you already use' },
+            { id: 'agp-connect', num: '04', label: 'Connect your AI' },
         ] },
         { id: 'mcp', label: 'Connect your AI', words: ['MCP', 'Claude'], hidden: true },
     ] },

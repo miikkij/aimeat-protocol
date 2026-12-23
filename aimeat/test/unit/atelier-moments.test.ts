@@ -119,7 +119,7 @@ describe('ask', () => {
       request: async () => { if (refuse) throw new Error('NotAllowedError'); },
       onGranted: () => { granted += 1; },
     });
-    expect(text(h, 'title')).toBe('This needs the microphone.');
+    expect(text(h, 'title')).toBe('The microphone is needed.');
     press(part(h, 'way')[0]);
     await settle();
     expect(granted).toBe(1);
@@ -218,7 +218,7 @@ describe('propose', () => {
     const h = host();
     const p = kit.propose({ target: h, kind: 'draft', title: 'Reminder', body: 'Hello.', gate: false, onAccept: () => {} });
     expect(part(h, 'ways').length).toBe(0);
-    expect(text(h, 'note')).toBe('Sent without asking, as set.');
+    expect(text(h, 'note')).toBe('Sent without asking, as your setting allows.');
     expect(p.state()).toBe('auto');
   });
 
@@ -228,7 +228,7 @@ describe('propose', () => {
     press(part(h, 'accept')[0]);
     await settle();
     expect(p.state()).toBe('open');
-    expect(text(h, 'note')).toBe('That did not work: the mail server refused');
+    expect(text(h, 'note')).toBe('The action failed: the mail server refused');
     expect(part(h, 'accept').length).toBe(1);
   });
 });

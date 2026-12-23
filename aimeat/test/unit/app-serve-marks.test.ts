@@ -12,6 +12,9 @@
  * @structure one `it` per fixture case, plus the idempotency and never-on-the-way-in guarantees.
  * @usage pnpm exec vitest run test/unit/app-serve-marks.test.ts
  * @version-history
+ *   v1.13.0 — 2026-12-23 — The eight goldens that carry the visible AI label were re-captured for the
+ *     thirteenth intentional output change: the label's link says "Origin details" where it said "How this
+ *     was made". Nothing else in them differs (compared tag by tag when re-captured).
  *   v1.12.0 — 2026-12-20 — The sixteen goldens that carry an app mark or the AI label were re-captured for
  *     the twelfth intentional output change: a mark's <label> carries no aria-label (a label may not),
  *     and the toggle it points at carries the name, also where it had none (the badge without a site,

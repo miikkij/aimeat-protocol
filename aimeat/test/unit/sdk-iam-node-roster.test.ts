@@ -160,7 +160,7 @@ describe('the owner panel', () => {
     document.body.appendChild(host);
     iam.MemberAdmin({ target: host });
     await settle();
-    for (const title of ['Asked for access', 'Turned up, holds no role']) {
+    for (const title of ['Access requests', 'Visitors without a role']) {
       calls = [];
       buttonIn(sectionTitled(host, title), 'Approve').dispatchEvent({ type: 'click', bubbles: true });
       await settle();
@@ -177,7 +177,7 @@ describe('the owner panel', () => {
     document.body.appendChild(host);
     iam.MemberAdmin({ target: host, approveRole: 'editor' });
     await settle();
-    buttonIn(sectionTitled(host, 'Asked for access'), 'Approve').dispatchEvent({ type: 'click', bubbles: true });
+    buttonIn(sectionTitled(host, 'Access requests'), 'Approve').dispatchEvent({ type: 'click', bubbles: true });
     await settle();
     expect(calls.find((c) => c.method === 'POST')?.body.role).toBe('editor');
   });
@@ -201,7 +201,7 @@ describe('the owner panel', () => {
     document.body.appendChild(host);
     iam.MemberAdmin({ target: host });
     await settle();
-    buttonIn(sectionTitled(host, 'Asked for access'), 'Approve').dispatchEvent({ type: 'click', bubbles: true });
+    buttonIn(sectionTitled(host, 'Access requests'), 'Approve').dispatchEvent({ type: 'click', bubbles: true });
     await settle();
     expect(host.textContent).toContain('This token lacks exchange:grant.');
   });
