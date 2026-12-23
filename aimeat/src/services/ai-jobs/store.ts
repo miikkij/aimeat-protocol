@@ -21,6 +21,9 @@
  *   findInLogs · pruneLogs · readActiveIndex · addToActiveIndex · removeFromActiveIndex · claimActiveEntry
  * @usage import { writeJob, foldIntoLog } from './store.js';
  * @version-history
+ *   2026-12-23 -- The changes of the live index and of one day log wait for each other in this process
+ *     (serialByKey). More than ten jobs starting or ending together used up the attempts of the
+ *     conditional write, and a start answered 500 with its queue place taken (security review portion 33).
  *   v1.4.0 -- 2026-12-22 -- A job in an agent's or ecosystem app's namespace is started by that principal,
  *     whatever its record says, and a finished job read from a day log belongs to the namespace that
  *     holds the log (security review portion 33, F-c71e16ab30).
@@ -36,6 +39,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { serialByKey } from '../../utils/serial-by-key.js';
 import { sameProcess, type ProcessRef } from '../process-lease.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { AiJobRecord, AiJobLogEntry, AiJobStartedBy } from './types.js';
@@ -157,9 +161,10 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<v
     const key = logKeyFor(day);
     const entry = summarise(job);
 
-    // On the day record's version: a job another request or process folded in meanwhile stays.
+    // On the day record's version, so a job another process folded in meanwhile stays, and one at a time
+    // here, so many jobs ending together do not use up the attempts.
     let dropped = 0;
-    await updateRecord(storage, job.owner, key,
+    await serialByKey(`ai-job-log ${job.owner} ${day}`, () => updateRecord(storage, job.owner, key,
         (v) => (Array.isArray(v) ? [...(v as AiJobLogEntry[])] : []),
         (entries) => {
             entries.push(entry);
@@ -172,7 +177,7 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<v
             }
             return entries;
         },
-        { tag: 'ai', tags: ['ai', 'ai-job-log'], visibility: 'private' });
+        { tag: 'ai', tags: ['ai', 'ai-job-log'], visibility: 'private' }));
     if (dropped > 0) {
         logger.warn(`[ai-jobs] ${key} is full: dropped ${dropped} of the oldest entries to stay under the per-value ceiling`, {
             owner: job.owner, day,
@@ -235,12 +240,13 @@ export async function readActiveIndex(storage: Storage, nodeId: string): Promise
     return parseIndex(rec?.value);
 }
 
-/** Change the index on its version, so two requests or two processes writing it keep each other's entries. */
+/** Change the index on its version, so two processes writing it keep each other's entries, and one at a
+ *  time in this process, so many jobs starting together do not use up the attempts. */
 async function changeActiveIndex(
     storage: Storage, nodeId: string, change: (entries: ActiveJobRef[]) => ActiveJobRef[] | typeof UNCHANGED,
 ): Promise<void> {
-    await updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_INDEX_KEY, parseIndex, change,
-        { tag: 'ai-job-index', tags: ['ai', 'ai-job-index'] });
+    await serialByKey(`ai-job-index ${nodeId}`, () => updateRecord(storage, systemGhiiFor(nodeId), ACTIVE_INDEX_KEY, parseIndex, change,
+        { tag: 'ai-job-index', tags: ['ai', 'ai-job-index'] }));
 }
 
 export async function addToActiveIndex(storage: Storage, nodeId: string, ref: ActiveJobRef): Promise<void> {

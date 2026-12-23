@@ -28084,14 +28084,17 @@ paths:
         '429':
           description: >
             `AI_JOB_LIMIT_REACHED` — this owner has too many jobs queued. Nothing is wrong with the
-            node; something of theirs is probably looping.
+            node; something of theirs is probably looping. The same code answers when the prompts of
+            the owner's unfinished jobs take half of the memory the node keeps for prompts
+            (`ai.job_max_held_prompt_bytes`); start again when one of the jobs has finished.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '503':
           description: >
-            `AI_JOB_QUEUE_FULL` — the node's wait line is full. Includes `Retry-After`; this is the
+            `AI_JOB_QUEUE_FULL` — the node's wait line is full, by the number of jobs or by the
+            memory their prompts take. Includes `Retry-After`; this is the
             one refusal of the four that means "come back shortly".
           headers:
             Retry-After:
@@ -94001,7 +94004,12 @@ paths:
         `has_profile` keeps those with (true) or without (false) one; it needs memory:read and the
         right to read the workspace (403 ACCESS_DENIED otherwise). Needs storage:read (memory:read for
         a memory record). The account holder may name one of their agents as `owner`; anything else
-        answers 404, as an item that does not exist does.
+        answers 404, as an item that does not exist does. The facts follow the item's own read rule: an
+        item its sensitivity label keeps from an AI, and one that is no longer stored, answer 404 and
+        are not on the page. A page for a caller without memory:read has no memory records and says so
+        in `left_out`. The fingerprint of a workspace document held from other people's AIs is not given
+        to them: the answer has `content_risk` in its place, and the list names the document by its id
+        with `held: true`.
       tags: [ContentClasses]
       security:
         - BearerAuth: []
@@ -94076,8 +94084,18 @@ paths:
                                     stale: { type: boolean, nullable: true, description: The fingerprint was made from an older version; null when there is none. }
                                     made_by: { type: string, nullable: true }
                                     corrected_by: { type: string, nullable: true }
+                                    held: { type: boolean, description: 'True when the document is held from this caller; its title is then its id and profile is null.' }
                           total: { type: integer }
                           next: { type: string }
+                          left_out:
+                            type: object
+                            description: Without key, when this caller may not read the memory records of the page.
+                            properties:
+                              count: { type: integer, description: How many items were left out of this page. }
+                              needs: { type: string, description: The permission that reads them. }
+                              allow_url: { type: string, description: 'For an agent, the address where its person allows it.' }
+                              one_press: { type: boolean }
+                          content_risk: { type: object, additionalProperties: true, description: 'With key, when the workspace document is held from this caller: its marks, in place of the fingerprint.' }
         '400':
           description: A prefix under organism. that does not name one workspace (INVALID_INPUT).
         '401':
@@ -94130,6 +94148,9 @@ paths:
         again with `force` needs the right to edit the document (403 ACCESS_DENIED otherwise). The
         `risk` stage marks possible risks in the item's words beside it (`facts.risk`, ContentRiskMarks):
         it never changes the item, and it needs ai:use only when the rules in force say rules+ai.
+        Two files of one account are read at a time; more wait their turn, and past twenty waiting the
+        answer is 429. A result is not stored over what a person corrected or another request stored
+        while the item was read.
       tags: [ContentClasses]
       security:
         - BearerAuth: []
@@ -94169,6 +94190,16 @@ paths:
           description: A token without the permission that reads the item, or without ai:use for a model stage; a current shared fingerprint made again by someone who may not edit the document (ACCESS_DENIED).
         '404':
           description: No such item of yours, a workspace document the caller may not read, or content classes are off.
+        '429':
+          description: 'RATE_LIMITED. Too many files of this account wait to be read; `details.retry_after_sec` says when to ask again.'
+          headers:
+            Retry-After:
+              schema: { type: integer }
+              description: Seconds to wait.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
   /v1/content/correct:
     post:
       operationId: correctContentFacts
@@ -94183,7 +94214,10 @@ paths:
         `{ n, genre?, mark? }`: a fingerprint section's kind of text or mark as you say it is; the
         fingerprint then names you in `corrected`, and a later run on the same words keeps it. On a
         published workspace document that is the one shared fingerprint, so it needs the right to
-        edit the document (403 ACCESS_DENIED otherwise). Needs storage:read and memory:write;
+        edit the document (403 ACCESS_DENIED otherwise). What the account holder corrected in person
+        stays when their agent corrects the item, unless the agent holds memory:write-as-owner; the
+        rest of the agent's correction is stored and `kept` lists what stayed: `parts`, `why`, `needed`
+        and, when their person can allow it, `allow_url`. Needs storage:read and memory:write;
         `extract` also ai:use.
       tags: [ContentClasses]
       security:
@@ -94229,7 +94263,7 @@ paths:
                           mark: { type: string, enum: ['+', '~', '?', x] }
       responses:
         '200':
-          description: The facts as stored, and the decision record after its review (null when there was none).
+          description: The facts as stored, the decision record after its review (null when there was none), and `kept` when a part stayed as the account holder set it in person.
           content:
             application/json:
               schema:
@@ -94242,6 +94276,8 @@ paths:
           description: A token without storage:read or memory:write, or without ai:use for extract.
         '404':
           description: No such item of yours, or nothing read from it yet.
+        '409':
+          description: The workspace document is held from this caller (CONTENT_HELD), or the fingerprint changed at every attempt to correct it (CONFLICT); nothing was changed.
   /v1/content/scans:
     post:
       operationId: startContentScan
@@ -94252,7 +94288,10 @@ paths:
         items without facts; memory records only under `memory_prefix`. `prune` also removes the
         facts of items that are gone. Answers at once, 202; follow it with GET
         /v1/content/scans/{id}, or listen for the `contentclass` change on your event stream. One
-        scan per account at a time: a second start answers 200 with the one running.
+        scan per account at a time: a second start answers 200 with the one running. A scan ends when
+        the agent that started it is removed or loses a permission the scan needs. The keys of its
+        items are shown to the caller that started it and to the account holder; another agent of the
+        account gets the progress and the counts.
       tags: [ContentClasses]
       security:
         - BearerAuth: []
@@ -94266,7 +94305,7 @@ paths:
                 kinds: { type: array, items: { type: string, enum: [pdf, image, video, text, other] } }
                 memory_prefix: { type: string }
                 missing_only: { type: boolean, default: true }
-                stages: { type: array, items: { type: string, enum: [technical, describe, classify, extract, propose, profile] } }
+                stages: { type: array, items: { type: string, enum: [technical, describe, classify, extract, propose, profile, risk] } }
                 force: { type: boolean }
                 limit: { type: integer, minimum: 1, maximum: 2000 }
                 prune: { type: boolean }
@@ -94286,7 +94325,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: A token without storage:read (memory:read for a memory prefix), or without ai:use for a model stage.
+          description: A token without storage:read (memory:read for a memory prefix, both when keys name files beside it), or without ai:use for a model stage or for the risk stage where the rules in force say rules+ai.
         '404':
           description: Content classes are off on this node.
   /v1/content/scans/{id}:
@@ -94390,7 +94429,9 @@ paths:
         workspace whose creator or organism admin you are. Each item's status is `held` (marked outside
         content kept from other people's AIs until it is released), `open` (marks nobody accepted) or
         `accepted` (every mark accepted). Nothing is changed or deleted. 404 when content risk marks are
-        off on the node.
+        off on the node. An item the caller may not read by the item's own rule has no key, place,
+        writer or words: its `hidden` names the permission that would show them, and its `ref`
+        (`o:<id>`) is accepted by the accept, unaccept and release calls like any other.
       tags: [ContentClasses]
       security:
         - BearerAuth: []
@@ -94607,7 +94648,10 @@ paths:
       description: >
         A model proposes a class when no class fits an item, and properties when an extraction finds
         facts its class has no property for. Depending on your approval setting a proposal waits for
-        you, is approved at once, or is decided by your decision rule.
+        you, is approved at once, or is decided by your decision rule. One that came from an item with
+        risk marks nobody accepted always waits for you, and `waits` says so. A proposal that came from
+        an item the caller may not read is left out; a caller with memory:write-reserved gets it without
+        `sourceId` and `why`.
       tags: [ContentClasses]
       security:
         - BearerAuth: []

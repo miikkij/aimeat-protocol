@@ -109,6 +109,8 @@
  *   v1.5.0 — 2026-09-29 — The prompt is assembled with the node's classification reader (TARGET-082).
  *   v1.4.0 — 2026-09-28 — A job may name a `role`, the AI role its call runs as; op.ts refuses one that
  *     is not a string of 1 to 300 characters, before the record exists.
+ *   2026-12-23 — The prompts of all unfinished jobs have a memory limit together (queue-room.ts, where
+ *     the two queue counts moved; security review portion 33, F-2a39bd2b41).
  *   v1.3.0 — 2026-09-28 — System 2 plan, V5: a job has an `op` (text, image, transcribe) and may name
  *     a `provider`. The start refuses a field that does not apply to the op (op.ts), and for a
  *     transcription it refuses an `audio_key` that is not in the owner's own storage, both before
@@ -144,6 +146,7 @@ import { jobReader, jobReadViewer, starterMayInvokeExtensions, onDoneScopeRefusa
 import { isJobAnswer, writeJobResult } from './write-result.js';
 import { resultWriteRefusal } from './result-precheck.js';
 import { StartPlaces } from './start-places.js';
+import { assertCountRoom, assertPromptRoom, promptMemory } from './queue-room.js';
 import { warningsNote } from '../classification/reader.js';
 import { withAiContentRank, aiContentRank } from '../classification/ai-use-rank.js';
 import { presentMemory } from '../classification/present-memory.js';
@@ -159,12 +162,12 @@ import { emitAiJobFinished } from './finished-listeners.js';
 import { namespacedName } from '../component/address.js';
 import { markStopped } from './restart.js';
 import { reclaimJobs, ADOPT_MS, type ReclaimDeps } from './reclaim.js';
-import { runGate, stillHeld, waitForAccount } from './run-gate.js';
+import { runGate, stillHeld, waitForAccount, waitingForBudget, ACCOUNT_RECHECK_MS } from './run-gate.js';
 import { processLeaseReady, thisProcess } from '../process-lease.js';
 import { provideNodeService } from '../node/context.js';
 import { emitAiJobCancel, onAiJobCancelEvent, isRemoteEvent, type AiJobCancelEvent } from '../event-bus.js';
 import {
-    readJob, writeJob, foldIntoLog, findInLogs, listLiveJobs, listLogged, pruneLogs,
+    readJob, writeJob, deleteJob, foldIntoLog, findInLogs, listLiveJobs, listLogged, pruneLogs,
     addToActiveIndex, removeFromActiveIndex, readActiveIndex,
 } from './store.js';
 import {
@@ -174,16 +177,7 @@ import {
     type AiJobResultRead, type AiJobViewer, visibleToViewer,
 } from './types.js';
 
-/** How long a caller is asked to wait after a queue-full refusal. A guess would be worse than a
- *  round number: what it really says is "shortly", and Retry-After has no way to say that. */
-const RETRY_AFTER_SECONDS = 30;
 
-/** How often a job of a deactivated account asks again whether the account was reactivated (run-gate.ts). */
-export const ACCOUNT_RECHECK_MS = 15_000;
-
-/** The record's `waiting` of a job whose call must wait for the budget. */
-const waitingForBudget = (why: BudgetHeldError): string =>
-    `Your AI calls that run now hold the rest of today's ${why.code === 'APP_QUOTA_EXHAUSTED' ? 'AI budget of this app' : 'AI budget'}. This job runs when one of them ends.`;
 
 /** What a live job carries in this process, beside the record in storage. */
 interface LiveEntry {
@@ -206,6 +200,8 @@ export class AiJobService implements AiJobStarter {
     private readonly pool: SlotPool;
     private readonly live = new Map<string, LiveEntry>();
     private readonly places = new StartPlaces();
+    /** The memory of the prompts of starts that are not yet in the live map. */
+    private readonly startingPrompts = new StartPlaces();
     /** Set by markStoppingJobs: the process is ending, so no job starts a model call. */
     private stopping = false;
     /** The adoption pass (reclaim.ts), started by reconcileAfterRestart. */
@@ -273,28 +269,26 @@ export class AiJobService implements AiJobStarter {
             await assertCallbackAllowed(this.storage, ownerGhii, input.on_done.extension, input.on_done.action);
         }
 
-        const queuedForOwner = this.countQueued(ownerGhii);
-        if (queuedForOwner >= this.config.aiJobMaxQueuedPerOwner) {
-            throw new AiJobError('AI_JOB_LIMIT_REACHED', 429,
-                `You have ${queuedForOwner} jobs queued, which is this node's ceiling. Nothing is wrong with the node — something of yours is probably looping. Cancel what you do not need and start again.`);
-        }
-
-        if (this.countQueued() >= this.config.aiJobMaxQueued) {
-            throw new AiJobError('AI_JOB_QUEUE_FULL', 503,
-                'This node is busy: its AI job queue is full. Try again shortly.', RETRY_AFTER_SECONDS);
-        }
+        assertCountRoom(this.config, this.countQueued(ownerGhii), this.countQueued());
 
         // Last, because these are the only gates that read anything. The prompt assembly throws
         // INVALID_BODY when there is no prompt at all and AI_JOB_PROMPT_TOO_LARGE when the assembly is
         // over the cap. A transcription has no prompt: its read is the audio file's metadata, which
         // answers 404 for a key that is not in the owner's own storage.
         // The place counted above is held until the job is in the live map, where countQueued finds it.
-        const giveBackPlace = this.places.take(ownerGhiiOf(ownerGhii));
+        const account = ownerGhiiOf(ownerGhii);
+        const giveBackPlace = this.places.take(account);
+        let giveBackPrompt: (() => void) | undefined;
         let prepared: Awaited<ReturnType<AiJobService['prepareInput']>>;
         try {
             prepared = await this.prepareInput(ownerGhii, {
                 ...input, function: fn, op, asks_data_words: true, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
             });
+
+            // The prompt is held until the job ends, so all held prompts together have a limit (queue-room.ts).
+            const size = promptMemory(prepared.prompt, input);
+            assertPromptRoom(this.config, this.live.values(), this.startingPrompts, account, size);
+            giveBackPrompt = this.startingPrompts.take(account, size);
 
             // The account's AI call limit (services/account/limits.ts): POST /v1/ai/jobs and
             // aimeat_ai_job_start both arrive here and draw on one count per account, and so does
@@ -310,6 +304,7 @@ export class AiJobService implements AiJobStarter {
             }
         } finally {
             giveBackPlace();
+            giveBackPrompt?.();
         }
         const { prompt, warnings, labelRank } = prepared;
 
@@ -354,11 +349,18 @@ export class AiJobService implements AiJobStarter {
         const finished = new Promise<void>(resolve => { resolveFinished = resolve; });
         this.live.set(job.id, { job, controller: new AbortController(), prompt, labelRank, finished, resolveFinished });
 
-        await writeJob(this.storage, job);
-        // The entry names this process, after its lease is written, so no other process takes the job
-        // for one whose process ended (reclaim.ts).
-        await processLeaseReady(this.config);
-        await addToActiveIndex(this.storage, this.config.nodeId, { jobId: job.id, ownerGhii, by: thisProcess(this.config) });
+        try {
+            await writeJob(this.storage, job);
+            // The entry names this process, after its lease is written, so no other process takes the job
+            // for one whose process ended (reclaim.ts).
+            await processLeaseReady(this.config);
+            await addToActiveIndex(this.storage, this.config.nodeId, { jobId: job.id, ownerGhii, by: thisProcess(this.config) });
+        } catch (err) {
+            // The start is refused, so its job must not stand in the queue: nothing would run it.
+            this.dropHere(job.id);
+            await deleteJob(this.storage, ownerGhii, job.id);
+            throw err;
+        }
 
         // Not awaited: the whole point is that a start returns before the work does. Nothing in this
         // design ever holds an HTTP request for the duration of a model call.

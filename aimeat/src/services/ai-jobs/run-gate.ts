@@ -37,6 +37,7 @@
  *   if (gate.action === 'wait') ...; if (gate.action === 'end') ...; if (gate.action === 'drop') ...; entry.job = gate.job;
  *   if (!await stillHeld(deps, entry.job)) ...stop without paying...
  * @version-history
+ *   2026-12-23 -- waitingForBudget and ACCOUNT_RECHECK_MS moved here from service.ts, unchanged (max-file-lines).
  *   v1.2.0 -- 2026-12-22 -- A stored job with an on_done its starter could not bind ends before anything is
  *     paid, whether or not the starter's permissions changed (security review portion 33, F-c71e16ab30).
  *   v1.1.1 -- 2026-12-22 -- waitForAccount moved here from service.ts, unchanged (max-file-lines).
@@ -54,6 +55,7 @@ import { intersectScopes } from '../../auth/effective-scopes.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { localAccountOf } from '../../utils/gaii.js';
+import type { BudgetHeldError } from '../ai/budget-hold.js';
 import { deactivatedAccountOf } from '../account/deactivated.js';
 import { saverAuthority, type SaverNow } from '../workflow/trigger-authority.js';
 import { allowAddressFor } from '../permission-ask.js';
@@ -61,6 +63,13 @@ import { singleProcess, sameProcess, thisProcess } from '../process-lease.js';
 import { starterMayInvokeExtensions, onDoneScopeRefusal } from './starter.js';
 import { readJob, readActiveIndex } from './store.js';
 import type { AiJobRecord, AiJobStartedBy } from './types.js';
+
+/** How often a job of a deactivated account asks again whether the account was reactivated. */
+export const ACCOUNT_RECHECK_MS = 15_000;
+
+/** The record's `waiting` of a job whose call must wait for the budget. */
+export const waitingForBudget = (why: BudgetHeldError): string =>
+    `Your AI calls that run now hold the rest of today's ${why.code === 'APP_QUOTA_EXHAUSTED' ? 'AI budget of this app' : 'AI budget'}. This job runs when one of them ends.`;
 
 type GateDeps = { storage: Storage; config: AimeatConfig };
 
