@@ -26,6 +26,8 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-23 — An agent that reads the book with the owner's correspondence is noted as a delegated
+ *     read (security review portion 38, F-910faa33af).
  *   2026-12-22 — A removed person's unsubscribe and bounce stop stay with the address, and the link to
  *     a newly proven account writes that column only (security review portion 37, F-7c897d908f, F-b298e16a4a).
  *     Saving or removing a contact never writes over a block made meanwhile (F-244f9e874c).
@@ -79,7 +81,7 @@ import { ensureContact, removeOutboundContact, updateContactCard, sendOutbound, 
 import { revokeContactHandles } from './contact/handles.js';
 import { parseGaiiLoose, localAccountName, ownerCoordinate } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { mailboxReaderOf, type MailboxPrincipal } from './owner/mailbox-reads.js';
+import { mailboxReaderOf, noteDelegatedRead, type MailboxPrincipal } from './owner/mailbox-reads.js';
 import {
   MAIL_PREFIX, identityKind, isIdentityShaped, localIdentityExists, type IdentityKind,
 } from './local-identity.js';
@@ -331,6 +333,7 @@ export async function listContactsFor(
     include,
     colleagues: membersSeeEachOther(config) ? await nodeColleagues(storage, nodeId) : undefined,
   });
+  if (reader) noteDelegatedRead(reader, 'contacts', { count: contacts.length });
   const rows = reader ? contacts : contacts.map(withoutCorrespondence);
   return { contacts: rows, total: rows.length, truncated };
 }

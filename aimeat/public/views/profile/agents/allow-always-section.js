@@ -15,6 +15,8 @@
  * @structure AllowAlwaysFold({ showToast, num, open, setOpen }) · AllowAlwaysSection({ showToast })
  * @usage html`<${AllowAlwaysFold} showToast=${showToast} num="03" open=${o} setOpen=${setO} />`
  * @version-history
+ *   2026-12-23 -- With the setting off on this server, what the person had ticked is still listed, so it can
+ *     be taken out; Save names the agents that could not be changed (security review portion 38).
  *   v1.1.0 -- 2026-11-27 -- AllowAlwaysFold: the section is one closed row (FoldSection) that says how
  *     many permissions are on, or that the node has the setting off; it reads the permissions while
  *     closed, so the row can say so, and a notice (section=allow-always) opens it. AllowAlwaysSection
@@ -125,7 +127,9 @@ export function AllowAlwaysSection({ showToast }) {
     try {
       const resp = await apiPut(`/v1/ai-standing?lang=${encodeURIComponent(getLocale())}`, { scopes: [...picked] });
       setView(resp?.data ?? view);
-      showToast(tn('profile.agents.always.saved', resp?.data?.agents_changed ?? 0));
+      const missed = resp?.data?.agents_failed ?? [];
+      if (missed.length) showToast(t('profile.agents.always.savedMissed', { names: missed.join(', ') }), true);
+      else showToast(tn('profile.agents.always.saved', resp?.data?.agents_changed ?? 0));
     } catch (err) {
       showToast(err?.message || t('profile.agents.always.saveError'), true);
     } finally {
@@ -135,7 +139,9 @@ export function AllowAlwaysSection({ showToast }) {
 
   if (load.failed) return html`<${LoadFailed} onRetry=${() => read()} />`;
   if (!view || !picked) return html`<${Note} kind="quiet">${t('common.loading')}<//>`;
-  if (!view.enabled) return html`<${Note} kind="lead">${t('profile.agents.always.off')}<//>`;
+  // Off on this server: the person still takes out what they had ticked, so it does not come back with the switch.
+  const left = view.words.filter((w) => w.on);
+  if (!view.enabled && !left.length) return html`<${Note} kind="lead">${t('profile.agents.always.off')}<//>`;
 
   const row = (w) => html`
     <${Check} key=${w.scope} checked=${picked.has(w.scope)} disabled=${!w.allowed && !w.on}
@@ -144,6 +150,20 @@ export function AllowAlwaysSection({ showToast }) {
         : asked.includes(w.scope) ? t('profile.agents.always.asked') : undefined}>
       ${w.plain}
     <//>`;
+
+  const saveButton = html`
+    <${FormActions}>
+      <${Loud} control onClick=${save} disabled=${saving}>${saving ? '...' : t('profile.agents.always.save')}<//>
+    <//>`;
+  if (!view.enabled) {
+    return html`
+      <${Note} kind="lead">${t('profile.agents.always.off')}<//>
+      <${Fields}>
+        <${Note} kind="hint">${t('profile.agents.always.offLeft')}<//>
+        ${left.map(row)}
+        ${saveButton}
+      <//>`;
+  }
 
   const groups = [
     ['other', t('profile.agents.always.groupOther'), null],
@@ -159,12 +179,11 @@ export function AllowAlwaysSection({ showToast }) {
         if (!words.length) return null;
         return html`
           <${SubHeading} level=${4}>${title}<//>
-          ${closed && !words.some((w) => w.on) ? html`<${Note} kind="hint">${closed}<//>` : words.map(row)}`;
+          ${closed ? html`<${Note} kind="hint">${closed}<//>` : null}
+          ${closed && !words.some((w) => w.on) ? null : words.map(row)}`;
       })}
       <${Note} kind="hint">${t('profile.agents.always.logged')}<//>
-      <${FormActions}>
-        <${Loud} control onClick=${save} disabled=${saving}>${saving ? '...' : t('profile.agents.always.save')}<//>
-      <//>
+      ${saveButton}
     <//>
   `;
 }

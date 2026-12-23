@@ -16,6 +16,8 @@
  *   import { isKeyShared } from '../services/group-shares.js';
  *   const hit = await isKeyShared(storage, record.ownerGaii, key, accessorGaii);
  * @version-history
+ *   2026-12-23 — An agent admitted on share:manage writes the owner's feed line (security review portion
+ *     38, F-910faa33af).
  *   2026-12-14 — A reader who is not the share's owner (or one of the owner's agents) gets a share
  *     without its note and without the principal that made it, from one place: shareForReader, which
  *     listIncomingShares and groupSharesFor apply, so GET /v1/shares/incoming, GET
@@ -34,6 +36,7 @@ import { RESERVED_OWNER_KEY_PREFIXES } from '../utils/reserved-keys.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import type { CallerContext } from './caller-context.js';
 import { seesOwnersGroups } from './sharing-groups/reach.js';
+import { noteStandingUse } from './ai-standing/use.js';
 
 /** How many shares one owner may hold. Not a policy so much as a backstop against a runaway loop. */
 export const MAX_SHARES_PER_OWNER = 500;
@@ -198,7 +201,11 @@ function gate(caller: ShareCaller): Extract<ShareResult<never>, { ok: false }> |
     && !caller.roles.includes('agent')
     && !caller.roles.includes('ecosystem')
     && !caller.roles.includes('app');
-  if (isHumanOwnerSession || scopeIsCovered(caller.scopes, 'share:manage')) return null;
+  if (isHumanOwnerSession) return null;
+  if (scopeIsCovered(caller.scopes, 'share:manage')) {
+    noteStandingUse(caller.principal, ['share:manage']);
+    return null;
+  }
   return {
     ok: false, status: 403, code: 'SCOPE_DENIED',
     message: 'Sharing a key space with someone else needs the "share:manage" permission, which this session does not have.',

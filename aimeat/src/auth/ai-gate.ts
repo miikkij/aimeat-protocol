@@ -11,6 +11,8 @@
  * @structure assertAiUseAllowed(req, res, nodeId) — true when the caller may, and answers 403 when not
  * @usage if (!assertAiUseAllowed(req, res, config.nodeId)) return;
  * @version-history
+ *   2026-12-23 — An agent admitted here writes the owner's feed line, as on the AI routes that ask
+ *     requireScope (security review portion 38, F-910faa33af).
  *   2026-12-14 — The refusal is the shared scope refusal (auth/deny.ts denyScope403) with the code
  *     FORBIDDEN kept: an agent without ai:use gets the address where its person allows it, as on the
  *     AI routes that ask requireScope (coherence C-1b). The node id argument is no longer read; the
@@ -29,6 +31,7 @@ import type { Request, Response } from 'express';
 import { denyScope403 } from './deny.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../utils/gaii.js';
+import { noteStandingUse } from '../services/ai-standing/use.js';
 
 /**
  * True when this caller may spend the owner's AI budget; otherwise answers 403 and returns false.
@@ -51,7 +54,11 @@ export function assertAiUseAllowed(req: Request, res: Response, _nodeId: string)
   // wildcard-proof, that is one line in SCOPES_OUTSIDE_WILDCARD and every door inherits it —
   // which is the point of asking rather than restating.
   const scopes = (req.auth as { scopes?: string[] } | undefined)?.scopes ?? [];
-  if (scopeIsCovered(scopes, 'ai:use')) return true;
+  if (scopeIsCovered(scopes, 'ai:use')) {
+    // As requireScope notes it: the owner's feed line of an agent that acted on a word given by name.
+    if (req.auth) noteStandingUse(req.auth.sub, ['ai:use']);
+    return true;
+  }
   // The shared scope refusal (auth/deny.ts), as requireScope('ai:use') answers on the AI routes that
   // ask it: an agent gets the address where its person allows the word, and the refusal is counted
   // and noted on the agent's card. The code stays FORBIDDEN, which clients and test/e2e-ai-jobs.ts

@@ -60,6 +60,9 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-23 — Step 'AI settings' reads the one list the transfer reads too (ai-settings-names.ts), and
+ *     removes the app's own model list and its exceptions from the generation rules, which stayed for the
+ *     next app of the same address (security review portion 38, coherence C2).
  *   2026-12-23 — Comment only: WHAT STAYS names the owner's monthly visit counts.
  *   2026-12-20 — Step 'msc roles': the app's roles in Central services go with the app (services/app/msc-roles/).
  *   2026-12-20 — Step 'owner records' also deletes the app's error record (services/app/error-reports.ts).
@@ -143,8 +146,7 @@ import { openingKey, openingOwner } from '../internet-opening/opening-types.js';
 import { refreshOpenings } from '../internet-opening/opening-registry.js';
 import { removeDomainsOfApp } from '../app-domains/remove-all.js';
 import { appTarget } from '../classification/containers.js';
-import { ROLES_KEY } from '../ai/roles.js';
-import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { forgetAppInAiSettings } from './ai-settings-names.js';
 import { reconcileOwnerOfferings } from '../exchange/projection.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
 import { appDataMapId, appDisplayName } from './app-ref.js';
@@ -387,45 +389,8 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     name: 'push devices', run: async c => { await c.storage.deletePushSubscriptionsForApp(c.appId); },
   },
   {
-    // People's AI settings that name the app: a role bound to one of its declared roles, a daily
-    // budget for it, its place on an allow list. The owner's own entries name the bare filename.
-    name: 'AI settings', run: async c => {
-      const { storage, t, appId } = c;
-      const names = (owner: string, v: string) => equalAppId(v, appId) || (owner === t.ownerGhii && v === t.filename);
-      // Only the records that name the app's filename somewhere: every entry `names` matches holds it,
-      // so the rest would answer UNCHANGED. Every account's records were read here at each delete
-      // (security review portion 23, F-824f202dd5).
-      const naming = async (key: string): Promise<Ref[]> =>
-        (await storage.listAllMemoryByKeyShape(key, '', { valueContains: t.filename, includeArchived: true }))
-          .filter(r => r.key === key).map(r => ({ ownerGaii: r.ownerGaii, key: r.key }));
-      for (const r of await naming(ROLES_KEY)) {
-        // The owner's own bindings stay: the roles view marks the app `gone` and the owner removes
-        // them there (services/ai/roles-view.ts; test/e2e-ai-roles.ts test 13 holds it). Another
-        // person's binding of this owner's app goes, because that person has no app left to see it by.
-        if (r.ownerGaii === t.ownerGhii) continue;
-        await updateMemoryRecord(storage, r.ownerGaii, r.key, rec => {
-          const v = rec?.value as { bindings?: Record<string, unknown> } | null;
-          const drop = Object.keys(v?.bindings ?? {}).filter(k => names(r.ownerGaii, k.slice(0, k.lastIndexOf('#'))));
-          if (!v || !drop.length) return UNCHANGED;
-          const bindings = { ...v.bindings };
-          for (const k of drop) delete bindings[k];
-          return { value: { ...v, bindings } };
-        });
-      }
-      for (const r of await naming('openrouter.settings')) {
-        await updateMemoryRecord(storage, r.ownerGaii, r.key, rec => {
-          const v = rec?.value as { app_quotas?: Record<string, unknown>; app_allowlist?: unknown } | null;
-          if (!v) return UNCHANGED;
-          const quotas = Object.keys(v.app_quotas ?? {}).filter(k => names(r.ownerGaii, k));
-          const list = Array.isArray(v.app_allowlist) ? v.app_allowlist as unknown[] : null;
-          const listed = list ? list.filter(e => typeof e === 'string' && names(r.ownerGaii, e)) : [];
-          if (!quotas.length && !listed.length) return UNCHANGED;
-          const app_quotas = { ...v.app_quotas };
-          for (const k of quotas) delete app_quotas[k];
-          return { value: { ...v, app_quotas, ...(list ? { app_allowlist: list.filter(e => !listed.includes(e)) } : {}) } };
-        });
-      }
-    },
+    // People's AI settings that name the app (services/app/ai-settings-names.ts holds the list).
+    name: 'AI settings', run: async c => forgetAppInAiSettings(c.storage, { ownerGhii: c.t.ownerGhii, filename: c.t.filename, appId: c.appId }),
   },
   {
     // The app's own space, both sides, keys and files (services/app-space/remove.ts): deleted with the

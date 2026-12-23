@@ -17,6 +17,8 @@
  *   applyConfigChanges(deps, changes) · ConfigResetResult · resetConfigValue(deps, path)
  * @usage const r = await applyConfigChanges({ config, storage, provenance, caller: req.auth }, [{ path, value }]);
  * @version-history
+ *   2026-12-23 — A change of the "Allow always" settings or of scopes.max_agent_scopes reaches the agents
+ *     before the answer (services/ai-standing/node-switch.ts).
  *   2026-12-23 — The check of a value (acceptsWrite), its refusal text (valueRefusal) and the row of a
  *     changed setting (settingChange) are functions the Consul watch and import use too (security review
  *     portion 45, F-a1e47c1155 and C4). The answers are the same.
@@ -53,6 +55,7 @@ import { acceptsWrite, rangeKindOf, numericRangeOf, asList } from './schema-vali
 import { syncRateLimitTiers } from './rate-limit-sync.js';
 import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
+import { standingAfterSettings } from '../ai-standing/node-switch.js';
 import { requestLooseningRefusal, resetRefusal, type TightenRefusal } from './strictness.js';
 import type { ReaderCredential } from '../classification/reader-kind.js';
 import { logger, setLogLevel } from '../../utils/logger.js';
@@ -189,6 +192,9 @@ export async function applyConfigChanges(
     // (services/operator-services/sweep.ts). It logs its own failure, and the next start runs it again.
     await operatorServicesAfterSettings({ storage, config, ...(deps.closeMcpSessions ? { closeMcpSessions: deps.closeMcpSessions } : {}) },
         applied.filter(a => !a.applies).map(a => a.path));
+    // A permission the node no longer lets an owner give to every AI leaves the agents that got it that
+    // way, in this request (services/ai-standing/node-switch.ts); the next start runs it again.
+    await standingAfterSettings({ storage, config }, applied.filter(a => !a.applies).map(a => a.path));
     return { applied, errors };
 }
 

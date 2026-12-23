@@ -20,6 +20,8 @@
  * @usage
  *   patchable.tool = wrapToolHandler(gatedTool, () => agentGaii);
  * @version-history
+ *   2026-12-23 — The request context names the running tool, so an act noted inside it says which tool
+ *     did it (utils/request-context.ts currentCall; security review portion 38).
  *   2026-12-17 — A usage watch step that holds the caller refuses the tool before it runs: a limited
  *     account keeps the read-only tools and its export, a blocked act is refused alone.
  *   2026-12-15 — `answerChars` is counted by answerTextChars (models/answer-budget.ts), the count the
@@ -50,6 +52,7 @@ import { noteScopeUse } from '../services/scope/use.js';
 import { noteStandingUse } from '../services/ai-standing/use.js';
 import { requiredScopesForTool } from '../tool-catalog/scopes.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
+import { noteCurrentTool } from '../utils/request-context.js';
 import type { UsageActorKind } from '../storage/interface.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
 import { answerTextChars } from '../models/answer-budget.js';
@@ -153,6 +156,7 @@ export function wrapToolHandler(register: AnyFn, principal: () => string): AnyFn
           reason = held.code;
           return { isError: true, content: [{ type: 'text', text: `${held.code}: ${held.message}` }] };
         }
+        noteCurrentTool(name);
         const result = await (handler as AnyFn)(...handlerArgs);
         answerChars = answerTextChars((result as { content?: unknown } | null | undefined)?.content);
         if (isErrorResult(result)) {

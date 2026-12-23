@@ -22,16 +22,23 @@
  *   const groups = await sharingGroupsFor(storage, callerOf(req, config.nodeId, storage));
  *   const one = await sharingGroupFor(storage, caller(), groupId); if (!one.ok) refuse(one.code);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — An agent admitted on consent:groups writes the owner's feed line (security
+ *     review portion 38, F-910faa33af).
  *   v1.0.0 — 2026-11-13 — Initial (structure programme 2026-11, unit 7).
  */
 import type { Storage, SharingGroupRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 
 type GroupCaller = Pick<CallerContext, 'principal' | 'ownerGhii' | 'inPerson' | 'has'>;
 
 /** True when this caller sees its owner's groups: the owner in person, or a holder of consent:groups. */
 export function seesOwnersGroups(caller: GroupCaller): boolean {
-    return caller.inPerson || caller.has('consent:groups');
+    if (caller.inPerson) return true;
+    if (!caller.has('consent:groups')) return false;
+    // The owner's feed line of an agent admitted on the word (services/ai-standing/use.ts).
+    noteStandingUse(caller.principal, ['consent:groups']);
+    return true;
 }
 
 /** The groups this caller sees, owned ones first, each once. */

@@ -21,6 +21,8 @@
  *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-23 — An agent that reads the account holder's own turns writes the owner's feed line
+ *     (security review portion 38, F-910faa33af).
  *   2026-12-22 — setPushTarget refuses an address this node may not call (400 INVALID_PUSH_CONFIG with the
  *     reason), as the agent webhook does (security review portion 32, C8).
  *   2026-12-16 — readTurns: the body of listTurns after its limit clamp, so the A2A Task history reads
@@ -61,6 +63,7 @@ import { ownTurnsWhileStopped, ownTurnHeld, ownWaitsRefusal } from './own-work-r
 import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
 import { sendAgentV2Message } from './v2-messaging.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 
 /** What every door is authenticated as. The same shape `req.auth` carries. */
@@ -202,7 +205,11 @@ export async function turnReadScope(storage: Storage, config: AimeatConfig, auth
   const parties = [self];
   if (credentialKind(auth) !== 'agent' || !isValidGAII(self) || isGEAI(self)) return parties;
   const scopes = Array.isArray(auth.scopes) ? auth.scopes : [];
-  if (scopeIsCovered(scopes, 'messages:read-as-owner')) parties.push(ownerGhiiOf(self));
+  if (scopeIsCovered(scopes, 'messages:read-as-owner')) {
+    // The owner's feed line of an agent admitted on the word (services/ai-standing/use.ts).
+    noteStandingUse(self, ['messages:read-as-owner']);
+    parties.push(ownerGhiiOf(self));
+  }
   if (scopeIsCovered(scopes, 'agent:write')) {
     for (const agent of await loadOwnerAgents(storage, auth.owner)) {
       if (agent.gaii !== self && isSameOwner(self, agent.gaii)) parties.push(agent.gaii);

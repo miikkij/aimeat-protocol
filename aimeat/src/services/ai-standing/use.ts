@@ -12,7 +12,10 @@
  *
  *   HOW IT IS FED. requireScope (auth/middleware.ts) notes the words it admitted an agent for, the MCP
  *   tool wrapper (mcp/tool-usage-wrap.ts) the words of a tool an agent ran, and the publish gate
- *   (services/publish-requests/ask.ts) an agent that made something public on publish:public. All are
+ *   (services/publish-requests/ask.ts) an agent that made something public on publish:public. A word
+ *   asked inside the work is noted by the one function that asks it: readsAsOwner
+ *   (services/owner/scope-read.ts), consentHolderOf, connectionHoldersOf, the mailbox reads,
+ *   seesOwnersGroups, setBoardMembersAs, the share gate and assertAiUseAllowed. All are
  *   synchronous and buffered, as services/scope/use.ts is: a call never waits on this, and a failed
  *   write never fails a call. The first act after a flush is written within FIRST_ACT_DELAY_MS, the
  *   rest at the next minute's flush.
@@ -28,10 +31,13 @@
  *
  *   WHICH SETTING. `via: "standing"` when the word came from the owner's "Allow always" setting (with
  *   who set it and when), `via: "agent"` when the owner gave it on that agent's own page.
- * @structure STANDING_USED_KIND · noteStandingUse(principal, words, call) · flushStandingUse() ·
+ * @structure STANDING_USED_KIND · noteStandingUse(principal, words, call) ·
+ *   noteStandingAdmission(principal, held, acceptable, call) · flushStandingUse() ·
  *   holdStandingUseForErasure(account) · initStandingUse(storage, config) · shutdownStandingUse()
  * @usage noteStandingUse(req.auth.sub, ['publish:public'], 'POST /v1/memory');
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A word asked inside a service writes the same line, and so does a route that
+ *     takes one of several words (security review portion 38, F-910faa33af).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -41,7 +47,8 @@ import { agentPageUrl, plainPermission } from '../permission-ask.js';
 import { serviceNamespaceOf } from '../service-records.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
-import { isOutsideWildcard } from '../../utils/scope-coverage.js';
+import { isOutsideWildcard, scopeIsCovered } from '../../utils/scope-coverage.js';
+import { currentCall } from '../../utils/request-context.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 import { standingCandidates } from './words.js';
@@ -79,9 +86,11 @@ const day = (iso: string) => iso.slice(0, 10);
 /**
  * Note that agent `principal` was admitted for `words` on `call` (a method and route, or a tool name).
  * Synchronous, never throws, never waits. Words a wildcard carries are ignored: only the words a
- * person gives by name make an act one they would otherwise have been asked about.
+ * person gives by name make an act one they would otherwise have been asked about. Without `call` the
+ * line names the request the code runs for (utils/request-context.ts currentCall). A principal that is
+ * not an agent (the person, an app grant, an ecosystem app) writes no line.
  */
-export function noteStandingUse(principal: string, words: readonly string[], call: string): void {
+export function noteStandingUse(principal: string, words: readonly string[], call: string = currentCall()): void {
   try {
     if (!storageRef || !parseGAII(principal) || erasing.covers(principal)) return;
     candidates ??= new Set(standingCandidates());
@@ -99,6 +108,16 @@ export function noteStandingUse(principal: string, words: readonly string[], cal
   } catch (err) {
     logger.warn('[ai-standing] an act could not be noted', { principal, error: String(err) });
   }
+}
+
+/**
+ * Note the act when `principal` was admitted on one of `acceptable` words and only a word the person
+ * gives by name admitted it: with an ordinary word among those it holds, the act needed none of them.
+ */
+export function noteStandingAdmission(principal: string, held: readonly string[], acceptable: readonly string[], call?: string): void {
+  candidates ??= new Set(standingCandidates());
+  const covering = acceptable.filter(w => scopeIsCovered(held, w));
+  if (covering.length > 0 && covering.every(w => candidates!.has(w))) noteStandingUse(principal, [covering[0]], call);
 }
 
 /** Write what the buffer holds now: one feed line per agent, word and day. */

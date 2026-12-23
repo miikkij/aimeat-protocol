@@ -26,6 +26,8 @@
  *   const consents = await listConsentsFor(storage, callerOf(req, config.nodeId, storage), { status });
  *   const read = await consentRecordFor(storage, config, callerOf(req, config.nodeId, storage), id);
  * @version-history
+ *   v1.3.2 — 2026-12-23 — consentHolderOf writes the owner's feed line for an agent admitted on
+ *     consent:read-as-owner (security review portion 38, F-910faa33af).
  *   v1.3.1 — 2026-12-06 — consentRecordFor reads a role grant filed under an organism for the
  *     workspace's creator and the organism's managers (managesPlaceConsent), as the list does.
  *   v1.3.0 — 2026-11-19 — consentAuditOf(): the trail of the account and its agents in one query, for
@@ -43,6 +45,7 @@ import type { CallerContext } from '../caller-context.js';
 import { accountHoldsConsent, listAccountConsents, managesPlaceConsent } from './write.js';
 import { operatorOverride } from '../operator/override.js';
 import { CONSENT_READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 
 export { CONSENT_READ_AS_OWNER_SCOPE };
 
@@ -63,7 +66,10 @@ export type ConsentReader = Pick<CallerContext, 'principal' | 'ownerGhii' | 'kin
  */
 export function consentHolderOf(caller: ConsentReader): string {
     const delegated = caller.kind === 'agent' || caller.kind === 'ecosystem';
-    return delegated && caller.has(CONSENT_READ_AS_OWNER_SCOPE) ? caller.ownerGhii : caller.principal;
+    if (!delegated || !caller.has(CONSENT_READ_AS_OWNER_SCOPE)) return caller.principal;
+    // The owner's feed line of an agent admitted on the word (services/ai-standing/use.ts).
+    noteStandingUse(caller.principal, [CONSENT_READ_AS_OWNER_SCOPE]);
+    return caller.ownerGhii;
 }
 
 /** The consents this caller sees (consentHolderOf), newest first per holder as listAccountConsents gives them. */

@@ -22,6 +22,8 @@
  *   listAgentsConnections · requireAgentsConnection · toPublicConnection · toPublicClient
  * @usage const conn = await requireOwnConnection(storage, principal, id);
  * @version-history
+ *   2026-12-23 — connectionHoldersOf writes the owner's feed line for an agent admitted on
+ *     connections:read-as-owner (security review portion 38, F-910faa33af).
  *   2026-11-28 — READ_AS_OWNER_REQUIRED_MESSAGE says "account", not "mailbox": the owner's calendar is
  *     refused with the same sentence, and it is not a mailbox.
  *   2026-10-16 — readAsOwnerRefusal and READ_AS_OWNER_REQUIRED_MESSAGE: the one decision and sentence for
@@ -40,6 +42,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { ConnectionRecord, PublicConnection, ProviderClientRecord, PublicProviderClient } from '../../models/connection-schemas.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { noteStandingAdmission } from '../ai-standing/use.js';
 
 /** Everything a caller may know about a connection, and nothing more. */
 export function toPublicConnection(c: ConnectionRecord): PublicConnection {
@@ -124,9 +127,11 @@ export function connectionHoldersOf(
 ): string[] {
   if (principal === ownerGhii) return [principal];
   const granted = scopes ?? [];
-  const reachesOwner = scopeIsCovered(granted, CONNECTIONS_READ_AS_OWNER_SCOPE)
-    || (purpose === 'name' && scopeIsCovered(granted, 'connections:use'));
-  return reachesOwner ? [principal, ownerGhii] : [principal];
+  const words = [CONNECTIONS_READ_AS_OWNER_SCOPE, ...(purpose === 'name' ? ['connections:use'] : [])];
+  if (!words.some(w => scopeIsCovered(granted, w))) return [principal];
+  // The owner's feed line of an agent that reached the owner's accounts on the word given by name.
+  noteStandingAdmission(principal, granted, words);
+  return [principal, ownerGhii];
 }
 
 /** The connections of every holder, each marked when it is the owner's rather than the caller's. */

@@ -19,11 +19,13 @@
  *   const reader = mailboxReaderOf(req.auth!, config.nodeId);
  *   if (reader && await mailboxAttachmentReadable(storage, reader, ownerGaii, key)) → allowed
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The log line is noteDelegatedRead's, which also writes the owner's feed line
+ *     (security review portion 38, F-910faa33af).
  *   v1.0.0 — 2026-11-06 — Initial: GET /v1/pub and aimeat_storage_download serve a mailbox attachment
  *     to a reader of that mailbox.
  */
 import type { Storage } from '../../storage/interface.js';
-import type { MailboxReader } from '../owner/mailbox-reads.js';
+import { noteDelegatedRead, type MailboxReader } from '../owner/mailbox-reads.js';
 import { logger } from '../../utils/logger.js';
 
 /** `dm/<conversation>/<message>/<attachment>`, the key attachment-duplication.ts writes a received copy under. */
@@ -55,9 +57,7 @@ export async function mailboxAttachmentReadable(
     if (!att || att.mode !== 'duplicate' || att.localKey !== key || att.expired) return false;
     // A delegated read leaves no trace in the mailbox, so the log line is the record of which agent
     // opened which attachment (the same record owner-mailbox-reads.ts keeps for the messages).
-    if (reader.kind === 'delegate') {
-      logger.info('mailbox read as owner (delegated)', { agent: reader.actor, owner: reader.ownerGhii, what: 'attachment', key });
-    }
+    noteDelegatedRead(reader, 'attachment', { key });
     return true;
   } catch (err) {
     logger.warn('mailboxAttachmentReadable: refused after a lookup failure', { error: String(err), key });

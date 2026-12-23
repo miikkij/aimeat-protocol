@@ -29,6 +29,8 @@
  *   - readAgentDmInbox()  — messages addressed to the agent, group threads folded in
  * @usage const { messages, total } = await readAgentDmThread(storage, agentGaii, conversationId, { page, perPage });
  * @version-history
+ *   2026-12-23 — An agent's own read of a group it reaches only through its owner writes the owner's
+ *     feed line (security review portion 38, F-910faa33af).
  *   2026-12-22 — A stopped agent's own read of one thread ends at its stop, as its inbox does, and says
  *     `agentStopped`; its own messages stay in it, and the owner's read of the thread is whole (security
  *     review portion 32).
@@ -54,6 +56,7 @@ import { deliveryTargetFor } from '../../utils/messaging.js';
 import { withReactions } from '../message/reactions.js';
 import { permissionAskText } from '../permission-ask.js';
 import { stoppedSince } from './stopped-since.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 
 /** The owner's mailbox permission (services/owner/mailbox-reads.ts), spelled here: that module imports this one. */
 const MESSAGES_READ_AS_OWNER_SCOPE = 'messages:read-as-owner';
@@ -105,6 +108,11 @@ export async function readAgentDmThread(
     : readsGroupThread(convo, agentGaii, readsOwnerMailbox)
       ? await storage.listConversation(deliveryTargetFor(agentGaii), conversationId, opts)
       : await readOwnGroupCopies(storage, agentGaii, conversationId, opts);
+  // The agent itself reads a group it is not in: the word given by name admitted it, and the owner's
+  // feed says so (services/ai-standing/use.ts).
+  if (given?.ownRead && readsOwnerMailbox && convo && isParticipant(convo, agentGaii) && !readsGroupThread(convo, agentGaii, false)) {
+    noteStandingUse(agentGaii, [MESSAGES_READ_AS_OWNER_SCOPE]);
+  }
   if (before) {
     const kept = page.messages.filter(m => m.createdAt < before || m.senderGhii === agentGaii);
     const [no, size] = [Math.max(1, given?.page ?? 1), Math.max(1, given?.perPage ?? 50)];

@@ -16,6 +16,8 @@
  *   - the refusal path itself (deny401/deny403 and the audit context) lives in ./deny.ts
  *
  * @version-history
+ *   2026-12-23 — requireAnyScope and requireRoleOrScope note an agent admitted only on a word its person
+ *     gives by name, as requireScope does (security review portion 38, F-910faa33af).
  *   2026-12-14 — The own-origin test of the PAT browser session is imported from
  *     middleware/own-origin-request.ts, which /v1/auth/revoke shares; the private copy is gone.
  *   2026-12-14 — The two routes that take a dead token, and the /v1/auth/ prefix the PAT browser
@@ -184,7 +186,7 @@ import { credentialRevoked } from './credential-revoked.js';
 import { withCurrentScopes } from './effective-scopes.js';
 import { noteVerifiedJwt } from './verified-on-request.js';
 import { noteScopeUse } from '../services/scope/use.js';
-import { noteStandingUse } from '../services/ai-standing/use.js';
+import { noteStandingAdmission, noteStandingUse } from '../services/ai-standing/use.js';
 import { getAnonymousCredentials, isAnonymousMode, registerSessionAuth, sessionConfig, sessionStorage } from './node-auth.js';
 import { PARTY_TOKEN_PREFIX, takesPartyToken } from '../services/parties/contract.js';
 import { RECEIVER_KEY_PREFIX, takesReceiverKey } from '../services/receivers/contract.js';
@@ -745,7 +747,11 @@ export function requireRoleOrScope(role: string, ...scopes: string[]) {
     // Scope path — any authenticated principal carrying the grant. The wildcard rule is
     // scopeIsCovered()'s, not this function's; see requireScope below for why that matters.
     const have = req.auth.scopes ?? [];
-    if (scopes.some(s => scopeIsCovered(have, s))) { next(); return; }
+    if (scopes.some(s => scopeIsCovered(have, s))) {
+      if (roles.includes('agent')) noteStandingAdmission(req.auth.sub, have, scopes);
+      next();
+      return;
+    }
     deny403(req, res, 'ACCESS_DENIED', `Requires role '${role}' or one of scopes: [${scopes.join(', ')}]`);
   };
 }
@@ -821,6 +827,8 @@ export function requireAnyScope(...acceptableScopes: string[]) {
     }
     const held = req.auth.scopes;
     if (acceptableScopes.some((required) => scopeIsCovered(held, required))) {
+      // As requireScope: the owner's feed says what an agent did on a word given by name.
+      if (req.auth.roles.includes('agent')) noteStandingAdmission(req.auth.sub, held, acceptableScopes);
       next();
       return;
     }

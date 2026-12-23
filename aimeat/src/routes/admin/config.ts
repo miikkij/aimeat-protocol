@@ -18,6 +18,7 @@
  *   - mutation routes: validate + persist mutable config, emit change events
  *
  * @version-history
+ *   2026-12-23 -- The Consul import brings the agents in line with the "Allow always" settings, as PUT does.
  *   2026-12-23 -- The Consul import goes through the Config page's checks, trail and signal
  *     (services/config/consul-import.ts) and names a value it leaves out in `held_back` or
  *     `not_accepted`; the Consul export writes the operator trail: the settings' names, the count and

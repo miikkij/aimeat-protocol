@@ -9,13 +9,16 @@
  *     internet openings  `internet-openings`   services/internet-opening/opening-registry.ts refreshOpenings
  *     maintenance mode   `maintenance`         services/maintenance-cache.ts refresh (the 5 s re-read stays)
  *     stored settings    `config`              services/config/reload.ts
+ *     AI model catalogue `ai-catalog`          services/ai/catalog/store.ts loadCatalog
  *   Each registry was loaded at boot before this runs. On SQLite (one process per database) it starts
  *   nothing.
- * @structure startNodeBusRelay(deps)
+ * @structure registryReloads(deps, reloadSettings) · startNodeBusRelay(deps)
  * @usage await startNodeBusRelay({ storage, config, peers, maintenance });   // initializeServices
  *   With several processes per node (node.processes = multiple) each registry also has a stored mark
  *   that a timer compares, so a lost event is made good within REGISTRY_RESYNC_MS.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The AI model catalogue: only the process that refreshed it used the new prices
+ *     until the others restarted (security review portion 38, F-13df928844).
  *   v1.1.0 — 2026-11-08 — Several processes: registry marks and the resync timer (secaudit2026nov08 round 14).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  */
@@ -28,6 +31,7 @@ import { reloadPeers } from '../services/federation/peer-reload.js';
 import { refreshOpenings } from '../services/internet-opening/opening-registry.js';
 import { refreshAppDomains } from '../services/app-domains/registry.js';
 import { createStoredConfigReload } from '../services/config/reload.js';
+import { loadCatalog } from '../services/ai/catalog/store.js';
 import { singleProcess } from '../services/process-lease.js';
 import { logger } from '../utils/logger.js';
 
@@ -38,20 +42,28 @@ export interface BusRelayDeps {
   maintenance: MaintenanceCache;
 }
 
+/** The registries this process reads again when another process of the node changed them. */
+export function registryReloads(deps: BusRelayDeps, reloadSettings: () => Promise<unknown>): RemoteReload[] {
+  const { storage, config, peers, maintenance } = deps;
+  return [
+    { name: 'federation peers', domains: ['federation'], run: async () => { await reloadPeers(storage, peers, config.nodeId); } },
+    { name: 'internet openings', domains: ['internet-openings'], run: () => refreshOpenings({ storage, config }) },
+    { name: 'app domains', domains: ['app-domains'], run: () => refreshAppDomains({ storage, config }) },
+    { name: 'maintenance', domains: ['maintenance'], run: () => maintenance.refresh() },
+    { name: 'settings', domains: ['config'], run: async () => { await reloadSettings(); } },
+    // A refresh runs in one process (services/ai/catalog/refresh.ts); the others price calls with it too.
+    { name: 'AI model catalogue', domains: ['ai-catalog'], run: () => loadCatalog(storage, config) },
+  ];
+}
+
 /** Start the relay for this node, when its storage has a wire. Never throws: the node runs without it. */
 export async function startNodeBusRelay(deps: BusRelayDeps): Promise<void> {
-  const { storage, config, peers, maintenance } = deps;
+  const { storage, config } = deps;
   if (!storage.busWire) return;
   try {
     const settings = createStoredConfigReload(config, storage);
     await settings.prime();
-    const reloads: RemoteReload[] = [
-      { name: 'federation peers', domains: ['federation'], run: async () => { await reloadPeers(storage, peers, config.nodeId); } },
-      { name: 'internet openings', domains: ['internet-openings'], run: () => refreshOpenings({ storage, config }) },
-      { name: 'app domains', domains: ['app-domains'], run: () => refreshAppDomains({ storage, config }) },
-      { name: 'maintenance', domains: ['maintenance'], run: () => maintenance.refresh() },
-      { name: 'settings', domains: ['config'], run: async () => { await settings.reload(); } },
-    ];
+    const reloads = registryReloads(deps, () => settings.reload());
     // Several processes per node: the registries also carry stored marks a timer compares, so a lost
     // event cannot keep a removed peer or a closed opening in force (services/bus-relay.ts).
     await startBusRelay(storage, config.nodeId, reloads, { severalProcesses: !singleProcess(config) });

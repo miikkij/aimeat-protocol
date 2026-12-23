@@ -37,6 +37,9 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-23 — Step 'AI settings' reads the one list the delete reads too (services/app/ai-settings-names.ts):
+ *     another person's model list for the app and exception from the generation rules name its new
+ *     address as well (security review portion 38, coherence C2).
  *   2026-12-23 — The notifications are written in the recipient's language (notices.ts).
  *   2026-12-20 — The app's error record (services/app/error-reports.ts) moves with the app.
  *   2026-12-17 — The platform records are the list in services/app/platform-records.ts, which the delete
@@ -73,7 +76,7 @@ import { openingKey, openingOwner } from '../../internet-opening/opening-types.j
 import { refreshOpenings } from '../../internet-opening/opening-registry.js';
 import { removeDomainsOfApp } from '../../app-domains/remove-all.js';
 import { appTarget } from '../../classification/containers.js';
-import { ROLES_KEY } from '../../ai/roles.js';
+import { renameAppInAiSettings } from '../ai-settings-names.js';
 import { updateMemoryRecord, UNCHANGED } from '../../record-cas.js';
 import { reconcileOwnerOfferings } from '../../exchange/projection.js';
 import { cancelAppInviteLinks } from '../invite-link.js';
@@ -280,35 +283,10 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
     },
   },
   {
-    // Other people's AI settings that name the app: a role bound to one of its roles, a daily budget for
-    // it, its place on an allow list. The former owner's own entries stay theirs.
-    name: 'AI settings', run: async c => {
-      const { storage, fromRef, toRef } = c;
-      const rename = (k: string) => (equalAppId(k, fromRef) ? toRef : k);
-      for (const r of (await storage.listMemoryKeysByPrefix(ROLES_KEY)).filter(x => x.key === ROLES_KEY && x.ownerGaii !== c.from.ownerGhii)) {
-        await updateMemoryRecord(storage, r.ownerGaii, r.key, rec => {
-          const v = rec?.value as { bindings?: Record<string, unknown> } | null;
-          const keys = Object.keys(v?.bindings ?? {});
-          if (!v || !keys.some(k => equalAppId(k.slice(0, k.lastIndexOf('#')), fromRef))) return UNCHANGED;
-          const bindings: Record<string, unknown> = {};
-          for (const k of keys) bindings[`${rename(k.slice(0, k.lastIndexOf('#')))}${k.slice(k.lastIndexOf('#'))}`] = v.bindings![k];
-          return { value: { ...v, bindings } };
-        });
-      }
-      for (const r of (await storage.listMemoryKeysByPrefix('openrouter.settings')).filter(x => x.key === 'openrouter.settings' && x.ownerGaii !== c.from.ownerGhii)) {
-        await updateMemoryRecord(storage, r.ownerGaii, r.key, rec => {
-          const v = rec?.value as { app_quotas?: Record<string, unknown>; app_allowlist?: unknown } | null;
-          if (!v) return UNCHANGED;
-          const quotas = Object.keys(v.app_quotas ?? {});
-          const list = Array.isArray(v.app_allowlist) ? v.app_allowlist as unknown[] : null;
-          const touched = quotas.some(k => equalAppId(k, fromRef)) || !!list?.some(e => typeof e === 'string' && equalAppId(e, fromRef));
-          if (!touched) return UNCHANGED;
-          const app_quotas: Record<string, unknown> = {};
-          for (const k of quotas) app_quotas[rename(k)] = v.app_quotas![k];
-          return { value: { ...v, app_quotas, ...(list ? { app_allowlist: list.map(e => (typeof e === 'string' ? rename(e) : e)) } : {}) } };
-        });
-      }
-    },
+    // Other people's AI settings that name the app (services/app/ai-settings-names.ts holds the list).
+    // The former owner's own entries stay theirs.
+    name: 'AI settings',
+    run: async c => renameAppInAiSettings(c.storage, { formerOwnerGhii: c.from.ownerGhii, filename: c.filename, fromRef: c.fromRef, toRef: c.toRef }),
   },
   {
     // Every live grant is revoked, and each person who gave one is told who owns the app now; the next

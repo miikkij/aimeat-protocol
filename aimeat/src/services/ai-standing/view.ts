@@ -8,6 +8,7 @@
  * @structure StandingView · standingView(config, rec, locale) · readStandingView(deps, caller, lang)
  * @usage res.json(success(nodeId, await readStandingView({ storage, config }, caller, req.query.lang)));
  * @version-history
+ *   2026-12-23 — `allowed` says that a word whose class went off has left the agents too.
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -27,7 +28,7 @@ export interface StandingViewWord {
   on: boolean;
   set_at: string | null;
   set_by: string | null;
-  /** The node lets this word stand now. A word set before the node turned its class off stays named, and is given to no agent. */
+  /** The node lets this word stand now. A word set before the node turned its class off stays named, is given to no agent, and is off the agents that got it from the setting (node-switch.ts). */
   allowed: boolean;
   refusal_code: string | null;
 }

@@ -22,6 +22,8 @@
  * @structure registerAiStandingRoutes(router, config, storage)
  * @usage registerAiStandingRoutes(router, config, storage);   // from routes/agents.ts
  * @version-history
+ *   2026-12-23 — PUT answers `agents_failed`, the agents whose list could not be written (security review
+ *     portion 38, F-0af5f535dd).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  */
 import type { Router } from 'express';
@@ -40,6 +42,7 @@ import { setStandingWords, StandingRefused } from '../../services/ai-standing/se
 import { readStandingView, standingView } from '../../services/ai-standing/view.js';
 import { standingPageUrl } from '../../services/ai-standing/page.js';
 import { toLocale } from '../../i18n.js';
+import { parseGAII } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 
 const IN_PERSON = 'Only you, signed in yourself, can decide what all of your AIs may do without asking.';
@@ -89,6 +92,8 @@ export function registerAiStandingRoutes(router: Router, config: AimeatConfig, s
       res.json(success(config.nodeId, {
         ...standingView(config, r.record, toLocale(String(req.query.lang ?? 'en'))),
         added: r.added, removed: r.removed, agents_changed: r.agents.length,
+        // The agents whose own list could not be written: they still hold what was taken out, or lack what was added.
+        agents_failed: r.failed.map(g => parseGAII(g)?.agent ?? g),
       }));
     } catch (err) {
       if (err instanceof StandingRefused) {

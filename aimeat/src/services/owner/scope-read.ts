@@ -30,6 +30,8 @@
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
  *   const shown = ownerScopeView(records, caller.principal, all);
  * @version-history
+ *   2026-12-23 — readsAsOwner writes the owner's feed line for an agent it admits (security review
+ *     portion 38, F-910faa33af).
  *   2026-12-15 — hiddenOwnerRecordRefusal and readAsOwnerOmitted: a memory read of a same-owner record only
  *     its visibility hides answers READ_AS_OWNER_REQUIRED with the permission and the allow address, and a
  *     memory listing that left such records out says how many and why. Both answered as if nothing were
@@ -55,15 +57,23 @@ import { READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { organismVisibilityAdmits } from '../organism/visibility.js';
 import { isOrganismVisibilityWord } from '../../utils/visibility-words.js';
 import { serviceAsk, oneClickWords } from '../permission-ask.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 
 export { READ_AS_OWNER_SCOPE };
 
 /** Visibility tiers a same-owner reader is admitted to without a consent or share lookup. */
 const SAME_OWNER_VISIBLE: ReadonlySet<string> = new Set(['owner', 'members', 'public']);
 
-/** True when this caller reads with owner_scope as the owner does: every record, private ones too. */
-export function readsAsOwner(caller: Pick<CallerContext, 'kind' | 'has'>): boolean {
-  return caller.kind === 'app' || caller.has(READ_AS_OWNER_SCOPE);
+/**
+ * True when this caller reads with owner_scope as the owner does: every record, private ones too.
+ * Asked where the records are read, so an agent admitted here writes the owner's feed line
+ * (services/ai-standing/use.ts). A caller without a principal (a pulse no session runs) writes none.
+ */
+export function readsAsOwner(caller: Pick<CallerContext, 'kind' | 'has'> & Partial<Pick<CallerContext, 'principal'>>): boolean {
+  if (caller.kind === 'app') return true;
+  if (!caller.has(READ_AS_OWNER_SCOPE)) return false;
+  if (caller.kind === 'agent' && caller.principal) noteStandingUse(caller.principal, [READ_AS_OWNER_SCOPE]);
+  return true;
 }
 
 /** True when a same-owner reader that does not read as the owner may see this record. */

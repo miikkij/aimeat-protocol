@@ -35,6 +35,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.4.2 — 2026-12-23 — readGroupFor writes the owner's feed line for an agent that reaches the group
+ *     only on messages:read-as-owner (security review portion 38, F-910faa33af).
  *   v1.4.1 — 2026-12-22 — A group the removed agent had left but still managed is its owner's too, also when
  *     only an outside app of the owner is still in it (security review portion 31, rounds 12 and 13).
  *   v1.4.0 — 2026-12-22 — takeRemovedAgentOutOfGroups(): a removed agent's place goes to its owner, so a new
@@ -75,6 +77,7 @@ import { withoutMembers, managerAfter } from '../../utils/conversation-members.j
 import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { teamAgentGate } from '../team/action-gate.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 import { findMemberAccount } from '../federation/member-account/lookup.js';
 import { randomUUID } from 'node:crypto';
 import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
@@ -139,7 +142,9 @@ export function groupView(convo: ConversationRecord, reader: string): GroupView 
  */
 export async function readGroupFor(ctx: Pick<DeliveryCtx, 'storage'>, conversationId: string, reader: string, readsOwnerMailbox = false): Promise<GroupView | null> {
   const convo = await ctx.storage.getConversation(conversationId);
-  return convo && readsGroupThread(convo, reader, readsOwnerMailbox) ? groupView(convo, reader) : null;
+  if (!convo || !readsGroupThread(convo, reader, readsOwnerMailbox)) return null;
+  if (readsOwnerMailbox && !readsGroupThread(convo, reader, false)) noteStandingUse(reader, ['messages:read-as-owner']);
+  return groupView(convo, reader);
 }
 
 /** The live member account here of `homeGhii`, a person of another server, or null. */

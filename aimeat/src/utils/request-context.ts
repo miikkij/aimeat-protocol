@@ -7,9 +7,14 @@
  *   module, so the logger (utils/logger.ts) and the envelope (middleware/envelope.ts) read it
  *   without a cycle, and a test that replaces the logger module still has it.
  * @structure RequestContext · RequestScope · CredentialIds · requestContext · currentRequestId() ·
- *   onRequestPath() · currentCredentialIds() · noteHeldNotOnToken() · heldNotOnTokenFor()
+ *   onRequestPath() · currentCredentialIds() · currentAppGrant() · noteHeldNotOnToken() · heldNotOnTokenFor() ·
+ *   currentCall() · noteCurrentTool()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-23 — currentCall(): the MCP tool or the endpoint of the request, for the owner's feed line
+ *     of an act done without asking (services/ai-standing/use.ts; security review portion 38).
+ *   2026-12-23 — RequestContext.appGrant and currentAppGrant(): the app grant of the request, so the
+ *     provenance decision tells an app from the person whose GHII it carries (security review portion 38).
  *   2026-12-17 — RequestContext.client: the address and user agent, for the usage watch
  *     (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-15 — CredentialIds.mcp_grant: the MCP OAuth grant an access token was minted under, so a
@@ -75,6 +80,14 @@ export interface RequestContext {
    */
   readonly credentialIds?: CredentialIds;
   /**
+   * The app grant this request carries, read from req.auth when asked, undefined for every other
+   * credential. An app grant's principal is the owner's own GHII, so a service that holds only the
+   * principal cannot tell the app from the person (services/ai/provenance-rights.ts reads this).
+   */
+  readonly appGrant?: RequestAppGrant;
+  /** The app grant a presigned upload URL was minted under: its PUT carries no bearer (noteAppGrant). */
+  notedAppGrant?: RequestAppGrant;
+  /**
    * The permissions the request's agent holds on its record now and its token does not carry: what its
    * person allowed after the token was issued, or what a token made narrower on purpose leaves out.
    * auth/effective-scopes.ts notes it; services/permission-ask.ts reads it, so a refusal tells the
@@ -90,6 +103,37 @@ export interface RequestContext {
    * HTTP request.
    */
   readonly client?: { ip: string; ua: string };
+  /** The endpoint this request reached, as a method and a route pattern (`GET /v1/memory/:key`). */
+  readonly route?: string;
+  /** The MCP tool that runs in this request, `tool <name>` (noteCurrentTool). */
+  tool?: string;
+}
+
+/** Name the MCP tool the request runs now (mcp/tool-usage-wrap.ts). */
+export function noteCurrentTool(name: string): void {
+  const store = requestContext.getStore();
+  if (store) store.tool = `tool ${name}`;
+}
+
+/** What the request does, in one line: the MCP tool it runs, else its method and route. '' outside a request. */
+export function currentCall(): string {
+  const store = requestContext.getStore();
+  return store?.tool ?? store?.route ?? '';
+}
+
+/** See RequestContext.appGrant. `owner` is the account name the grant acts in. */
+export interface RequestAppGrant { owner: string; scopes: readonly string[]; app?: string }
+
+/** The app grant the HTTP request this code runs for carries, or undefined. */
+export function currentAppGrant(): RequestAppGrant | undefined {
+  const store = requestContext.getStore();
+  return store?.appGrant ?? store?.notedAppGrant;
+}
+
+/** Name the app grant this request writes under, for a request whose credential is an upload token. */
+export function noteAppGrant(grant: RequestAppGrant): void {
+  const store = requestContext.getStore();
+  if (store) store.notedAppGrant = grant;
 }
 
 /** See RequestContext.heldNotOnToken. */

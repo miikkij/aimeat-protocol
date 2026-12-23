@@ -12,6 +12,7 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-23 — The Consul watch brings the agents in line with the "Allow always" settings (services/ai-standing/node-switch.ts).
  *   2026-12-23 — The Consul watch leaves a setting saved on this node alone and starts from the values
  *     applied at start (services/config/consul-watch.ts); a Consul value the start does not take is
  *     named in the log (security review portion 45, F-eb7cb6faf8).
@@ -94,6 +95,7 @@ import { installFileStores } from '../services/file-store/file-store-resolver.js
 import { logger } from '../utils/logger.js';
 import { placeDefaultAfterSettings } from '../services/place-agent-scopes.js';
 import { operatorServicesAfterSettings } from '../services/operator-services/sweep.js';
+import { standingAfterSettings } from '../services/ai-standing/node-switch.js';
 import type { ConfigSources } from '../server.js';
 
 export interface ConfigInitResult {
@@ -189,6 +191,8 @@ export async function initializeConfig(
         void placeDefaultAfterSettings(storage, config, applied);
         // An operator service Consul switched off or narrowed takes its agents with it; it logs its own failure.
         void operatorServicesAfterSettings({ storage, config }, applied);
+        // A permission Consul stopped letting owners give to every AI leaves those agents; it logs its own failure.
+        void standingAfterSettings({ storage, config }, applied);
       }, consulValues);
     } catch (err) {
       logger.warn(`Consul config load failed: ${(err as Error).message}`);

@@ -22,6 +22,8 @@
  *   - requestIdMiddleware(): sets/generates the id, echoes the header, opens the log context
  *
  * @version-history
+ *   2026-12-23 — The context carries appGrant, a getter over req.auth: the app grant of the request
+ *     (security review portion 38). And route, the method and route pattern of the request.
  *   2026-12-17 — The context carries client, a getter over the request's address and user agent, which
  *     the usage watch reads when a call made in the request is recorded (services/usage-watch/events.ts).
  *   2026-12-15 — credentialIds carries the MCP OAuth grant id (`mcp_grant`) too (F-fedea8f2e4).
@@ -87,6 +89,11 @@ export function requestIdMiddleware() {
         const a = req.auth;
         return a ? { sessionId: a.sessionId, app_grant: a.app_grant, pat: a.pat, mcp_grant: a.mcp_grant } : undefined;
       },
+      // Read when a statement about content is made (services/ai/provenance-rights.ts).
+      get appGrant() {
+        const a = req.auth;
+        return a?.roles?.includes('app') ? { owner: a.owner, scopes: a.scopes ?? [], ...(a.app ? { app: a.app } : {}) } : undefined;
+      },
       // A Link header may already carry other relations (discoveryLinkHeaders), so Link is appended.
       setHeader: (name, value) => {
         if (res.headersSent) return;
@@ -98,6 +105,10 @@ export function requestIdMiddleware() {
       // Read when the usage watch is told of a call made in this request (services/usage-watch/events.ts).
       get client() {
         return { ip: req.ip ?? req.socket?.remoteAddress ?? '', ua: String(req.headers['user-agent'] ?? '').slice(0, 200) };
+      },
+      // Read when an act is noted for the owner's feed (services/ai-standing/use.ts), after routing.
+      get route() {
+        return `${req.method} ${req.baseUrl ?? ''}${typeof req.route?.path === 'string' ? req.route.path : req.path ?? ''}`;
       },
     };
 

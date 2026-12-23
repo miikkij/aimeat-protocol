@@ -16,6 +16,8 @@
  * @structure setBoardMembersAs(deps, caller, boardId, change) → { ok, board } | refusal
  * @usage const out = await setBoardMembersAs({ storage, config }, callerOf(req, config.nodeId, storage), boardId, { add, remove });
  * @version-history
+ *   v1.1.1 — 2026-12-23 — An agent's change writes the owner's feed line (security review portion 38,
+ *     F-910faa33af).
  *   v1.1.0 — 2026-11-14 — Takes the CallerContext and asks its `kind`, `inPerson`, `has()` and
  *     `principal` instead of reading token roles inline (check:single-entry agent-role; repairs
  *     edd02b508). The same answers on both surfaces.
@@ -25,6 +27,7 @@
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorOverride } from '../operator/override.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 import { setBoardMembers, type BoardMembersResult, type BoardWriteDeps } from './write.js';
 
 /** Change the reader list when this caller may, or say why not. */
@@ -55,6 +58,8 @@ export async function setBoardMembersAs(
         if (localAccountName(caller.principal) !== boardOwner) {
             return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the board owner can manage members' };
         }
+        // The owner's feed line of an act on a word given by name (services/ai-standing/use.ts).
+        noteStandingUse(caller.principal, ['social:members']);
     } else {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the board owner, an agent of the owner, or the operator can manage members' };
     }

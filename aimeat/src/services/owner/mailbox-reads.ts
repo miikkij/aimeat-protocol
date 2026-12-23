@@ -45,6 +45,8 @@
  *   if (!reader) → 403
  *   const { conversations, contentRiskWarning } = await readOwnerConversations({ storage, config }, reader);
  * @version-history
+ *   v1.5.3 — 2026-12-23 — A delegated read writes the owner's feed line too (security review portion 38,
+ *     F-910faa33af).
  *   v1.5.2 — 2026-12-22 — readOwnerThread marks a group's name for an app or an agent reading in the owner's name.
  *   v1.5.1 — 2026-12-22 — mailboxReaderOf and its types moved to services/owner/mailbox-reader.ts, unchanged,
  *     and are exported from here as before (security review portion 32).
@@ -81,6 +83,7 @@ import { groupsForReader } from '../conversation/group-risk.js';
 import { riskForRead, messageRiskItems, withRisk, type ReadItem, type RiskReader } from '../content/risk-read.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import type { InboxRequest } from '../db/messages-inbox-db-service.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 import { logger } from '../../utils/logger.js';
 
 type MailboxDeps = { storage: Storage; config: AimeatConfig };
@@ -169,12 +172,14 @@ export function delegateReaderFor(agentGaii: string, nodeId: string): MailboxRea
 }
 
 /**
- * The audit line for a delegated read. An agent that reads a person's correspondence leaves no trace
+ * The audit line for a delegated read, and the line on the owner's feed (services/ai-standing/use.ts,
+ * once per agent and day). An agent that reads a person's correspondence leaves no trace
  * in the mailbox itself, so this line is the only record of which agent read what — the same record
  * aimeat_dm_send_as_owner and aimeat_dm_delete_as_owner keep for theirs.
  */
 export function noteDelegatedRead(reader: MailboxReader, what: string, detail: Record<string, unknown> = {}): void {
   if (reader.kind !== 'delegate') return;
+  noteStandingUse(reader.actor, [MESSAGES_READ_AS_OWNER_SCOPE]);
   logger.info('mailbox read as owner (delegated)', { agent: reader.actor, owner: reader.ownerGhii, what, ...detail });
 }
 

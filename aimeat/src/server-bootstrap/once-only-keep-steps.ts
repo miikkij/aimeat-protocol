@@ -21,6 +21,10 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-23 -- keepProvenanceForAppsOnce, last in the scope chain: the published apps that state how
+ *     their content was made keep doing it (services/app/provenance-keep-migration.ts).
+ *   2026-12-23 -- syncStandingAccounts, after the operator services: the "Allow always" words the node no
+ *     longer lets stand leave the agents (services/ai-standing/node-switch.ts).
  *   2026-12-22 -- keepAiScheduleWordsOnce and keepAiDataForAppsOnce: the ai schedules and the published apps
  *     from before an AI call asked the permission of the content it names (services/ai/use-reach.ts).
  *   2026-12-22 -- clearRemovedAgentGrantsOnce, after the AI keys: what agents removed earlier had been
@@ -159,6 +163,7 @@ import { keepDatapackageReadForAppsOnce } from '../services/app/datapackage-read
 import { keepAppExtensionSchedulesOnce } from '../services/schedule/extension-keep.js';
 import { keepAiScheduleReadsOnce, keepAiScheduleWordsOnce } from '../services/schedule/ai-read.js';
 import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js';
+import { keepProvenanceForAppsOnce } from '../services/app/provenance-keep-migration.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
 import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js';
 import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.js';
@@ -192,6 +197,7 @@ import { markPlatformFeeWritersOnce } from '../commerce/platform-fee-writers.js'
 import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant-grant-ask.js';
 import { givePlaceDefaultToEveryAgent } from '../services/place-agent-scopes.js';
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
+import { syncStandingAccounts } from '../services/ai-standing/node-switch.js';
 import { eraseRetiredPlaytestMembers } from '../services/app/retired-playtest-members.js';
 import { holdMemberWrittenSpacesOnce } from '../services/workspace/write-role-hold.js';
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
@@ -306,6 +312,8 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .then(() => keepOnDoneForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // The data permissions for the published apps whose AI calls name stored content (services/app/ai-data-keep-migration.ts).
     .then(() => keepAiDataForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
+    // provenance:write for the published apps that state how their content was made (services/app/provenance-keep-migration.ts).
+    .then(() => keepProvenanceForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     .catch(err => logger.error('Failed to give the scopes of the REST scope gates to existing principals; the next boot tries again', { error: String(err) }));
   // The agents and ecosystem apps that called app tools over HTTP before that route asked exchange:write
   // keep calling them (services/app/tool-invoke-keep.ts). After the chain, which it reads and does not
@@ -464,6 +472,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // that never had an operator service reads one key prefix and finds nothing.
   await sweepOperatorServices({ storage, config })
     .catch(err => logger.error('Failed to sweep the operator services; the next boot tries again', { error: String(err) }));
+  // A permission the node stopped letting owners give to every AI while it was down leaves the agents that
+  // got it that way, and one it lets again goes back (services/ai-standing/node-switch.ts). Every start;
+  // a node where nobody used "Allow always" reads one key and finds nothing.
+  await syncStandingAccounts({ storage, config })
+    .catch(err => logger.error('Failed to bring the agents in line with the "Allow always" settings; the next boot tries again', { error: String(err) }));
   // The allowance on the node's shared AI key moves from each account's own memory, where the account
   // holder could write it, into the account's service namespace, with the value it has
   // (services/ai/allowance.ts). Awaited, so no AI call is priced against a record that is being moved.

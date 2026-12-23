@@ -18,17 +18,23 @@
  *   setting has reached with it. A word the owner takes out of the setting is taken off every agent in
  *   whose `given` it is, and only those: an agent that held the word before keeps it.
  *
+ *   A CLASS THE OPERATOR SWITCHES OFF leaves the agents too (node-switch.ts), and stays in the owner's
+ *   setting: `paused` remembers which agent gets the word back when the node lets it stand again.
+ *
  *   WHERE. One record per account in the account's service namespace (services/service-records.ts),
  *   `ai-standing.settings`, where no memory route writes: no agent can give itself a word by writing
  *   the record. Only the account holder in person changes it (routes/agents/ai-standing.ts); an AI
  *   reads it.
  * @structure STANDING_PREFIX · STANDING_KEY · StandingRecord · emptyStanding · parseStanding ·
  *   readStanding(storage, ownerGhii) · standingWordsFor(config, rec) · setStandingWords(deps, ownerGhii, wanted, by) ·
- *   forgetStandingAgent(storage, ownerGhii, gaii) · syncStandingAgents(deps, ownerGhii) · withStandingWords(storage, config, gaii, held, within?)
+ *   forgetStandingAgent(storage, ownerGhii, gaii) · syncStandingAgents(deps, ownerGhii, after) · withStandingWords(storage, config, gaii, held, within?)
  * @usage
  *   const r = await setStandingWords({ storage, config }, 'alice@node', ['publish:public'], 'alice@node');
  *   const scopes = await withStandingWords(storage, config, gaii, held);   // at a door that approves an agent
  * @version-history
+ *   2026-12-23 — The sync reads the setting again until nothing is left to do, names the agents it could
+ *     not write, and takes a word the node switched off, with `paused` to give it back; an approval gives
+ *     only what the setting names in the same write (security review portion 38, F-d6e7f90c41, F-0af5f535dd).
  *   v1.2.0 — 2026-12-22 — forgetStandingAgent(): a removed agent leaves `given`, `had` and `noted`
  *     (security review portion 31).
  *   v1.1.0 — 2026-11-26 — The sync passes over an agent an operator service made: no word given, none
@@ -38,7 +44,6 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { serviceNamespaceOf, serviceRecords } from '../service-records.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { changeScopeList } from '../scope/list-swap.js';
 import { emitToolListChanged } from '../resource-events.js';
@@ -61,11 +66,14 @@ export interface StandingRecord {
   given: Record<string, string[]>;
   /** Per agent GAII, the setting's words the agent already held when the setting reached it: never taken off by the setting. */
   had: Record<string, string[]>;
+  /** Per agent GAII, the setting's words the node does not let stand now: taken off that agent, or not
+   *  given at its approval. The agent gets them when the node lets them stand again. */
+  paused: Record<string, string[]>;
   /** `<agent GAII>|<word>` → the day (YYYY-MM-DD) an act on that word was last written to the feed (./use.ts). */
   noted: Record<string, string>;
 }
 
-export const emptyStanding = (): StandingRecord => ({ words: {}, given: {}, had: {}, noted: {} });
+export const emptyStanding = (): StandingRecord => ({ words: {}, given: {}, had: {}, paused: {}, noted: {} });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -88,7 +96,7 @@ export function parseStanding(v: unknown): StandingRecord {
   };
   const noted: Record<string, string> = {};
   if (isObj(v.noted)) for (const [k, d] of Object.entries(v.noted)) if (typeof d === 'string') noted[k] = d;
-  return { words, given: lists(v.given), had: lists(v.had), noted };
+  return { words, given: lists(v.given), had: lists(v.had), paused: lists(v.paused), noted };
 }
 
 /** The owner's setting as stored; empty when there is none. Read through the service records' one code path. */
@@ -111,13 +119,14 @@ async function updateStanding(
 export async function forgetStandingAgent(storage: Storage, ownerGhii: string, gaii: string): Promise<void> {
   const days = `${gaii}|`;
   await updateStanding(storage, ownerGhii, (cur) => {
-    if (!Object.hasOwn(cur.given, gaii) && !Object.hasOwn(cur.had, gaii) && !Object.keys(cur.noted).some(k => k.startsWith(days))) return UNCHANGED;
+    if (![cur.given, cur.had, cur.paused].some(m => Object.hasOwn(m, gaii)) && !Object.keys(cur.noted).some(k => k.startsWith(days))) return UNCHANGED;
     const without = <T>(map: Record<string, T>, gone: (key: string) => boolean): Record<string, T> =>
       Object.fromEntries(Object.entries(map).filter(([key]) => !gone(key)));
     return {
       ...cur,
       given: without(cur.given, k => k === gaii),
       had: without(cur.had, k => k === gaii),
+      paused: without(cur.paused, k => k === gaii),
       noted: without(cur.noted, k => k.startsWith(days)),
     };
   });
@@ -134,7 +143,10 @@ export class StandingRefused extends Error {
   constructor(public readonly code: string, message: string, public readonly word: string) { super(message); }
 }
 
-export interface SetStandingResult { record: StandingRecord; added: string[]; removed: string[]; agents: string[] }
+/** What a sync did: the agents whose list changed, and the ones whose list could not be written. */
+export interface SyncResult { changed: string[]; failed: string[] }
+
+export interface SetStandingResult { record: StandingRecord; added: string[]; removed: string[]; agents: string[]; failed: string[] }
 
 /**
  * Replace the owner's "Allow always" words with `wanted`, then bring every agent of the owner in line.
@@ -160,41 +172,81 @@ export async function setStandingWords(deps: Deps, ownerGhii: string, wanted: re
     for (const w of want) words[w] = rec.words[w] ?? { at, by };
     return { ...rec, words };
   });
-  const agents = await syncStandingAgents(deps, ownerGhii);
-  return { record, added, removed, agents };
+  const { changed, failed } = await syncStandingAgents(deps, ownerGhii, 'setting');
+  return { record, added, removed, agents: changed, failed };
 }
 
+/** What one agent's list and its entries in the record still need. */
+interface AgentPlan { add: string[]; drop: string[]; pause: string[]; forget: string[] }
+
 /**
- * The words the setting has not yet reached `agent` with, and the words it should lose: those the
- * setting put there and no longer names. A word the agent already held is reached but never taken.
+ * `drop`: the words the setting put on the agent and no longer names. `pause`: the ones it still names
+ * and the node does not let stand now. A word the owner took off the agent's own page is in `given` and
+ * not on the list: it stays in `given`, so nothing puts it back. `add`: after a change of the setting,
+ * every word that has not reached the agent; after a change of the node, only the ones that were paused
+ * on it, so the operator's switch gives no agent a word it did not have.
  */
-function planFor(config: AimeatConfig, rec: StandingRecord, agent: AgentRecord): { add: string[]; take: string[]; forget: string[] } {
+function planFor(config: AimeatConfig, rec: StandingRecord, agent: AgentRecord, after: 'setting' | 'node'): AgentPlan {
   const stand = standingWordsFor(config, rec);
-  const given = rec.given[agent.gaii] ?? [];
-  const had = rec.had[agent.gaii] ?? [];
+  const [given, had, paused] = [rec.given, rec.had, rec.paused].map(m => m[agent.gaii] ?? []);
+  const named = (w: string): boolean => !!rec.words[w];
+  const held = agent.defaultScopes ?? [];
   return {
-    add: stand.filter(w => !given.includes(w) && !had.includes(w)),
-    take: given.filter(w => !stand.includes(w)),
+    add: (after === 'setting' ? stand : stand.filter(w => paused.includes(w))).filter(w => !given.includes(w) && !had.includes(w)),
+    drop: given.filter(w => !named(w)),
+    pause: given.filter(w => named(w) && !stand.includes(w) && held.includes(w)),
     // A word that leaves the setting is forgotten as "had", so naming it again reaches the agent again.
-    forget: had.filter(w => !stand.includes(w)),
+    forget: [...had, ...paused].filter(w => !named(w)),
   };
 }
 
+/** The record's three lists after one round of plans, as a change on what the record says now. */
+function withDone(cur: StandingRecord, done: Record<string, AgentPlan & { added: string[]; alreadyHeld: string[] }>): StandingRecord {
+  const next = { ...cur, given: { ...cur.given }, had: { ...cur.had }, paused: { ...cur.paused } };
+  const change = (map: Record<string, string[]>, gaii: string, out: string[], into: string[]): void => {
+    const list = [...new Set([...(map[gaii] ?? []).filter(w => !out.includes(w)), ...into])];
+    if (list.length) map[gaii] = list; else delete map[gaii];
+  };
+  for (const [gaii, p] of Object.entries(done)) {
+    change(next.given, gaii, [...p.drop, ...p.pause], p.added);
+    change(next.had, gaii, p.forget, p.alreadyHeld);
+    change(next.paused, gaii, [...p.forget, ...p.added, ...p.alreadyHeld], p.pause);
+  }
+  return next;
+}
+
+/** Rounds of one sync: the first does the work, a later one only what another save changed meanwhile. */
+const SYNC_ROUNDS = 5;
+
 /**
- * Put the setting's words on every agent of the owner that has not had them, and take the words the
- * setting no longer names off the agents that got them from it. Answers the agents whose list changed.
- * Never throws for one agent: an agent whose list could not be written is logged, keeps its list,
- * and is tried again at the next change of the setting.
+ * Bring every agent of the owner in line with the setting (planFor). The setting is read again after
+ * each round, until nothing is left to do: a save that ran at the same time may have taken out a word
+ * this one was just putting on the agents, and that save had found nothing to take. Never throws for
+ * one agent: an agent whose list could not be written is logged and named in `failed`, keeps its list,
+ * and is tried again at the next change and at the next start (node-switch.ts).
  */
-export async function syncStandingAgents(deps: Deps, ownerGhii: string): Promise<string[]> {
+export async function syncStandingAgents(deps: Deps, ownerGhii: string, after: 'setting' | 'node'): Promise<SyncResult> {
+  const changed = new Set<string>();
+  const failed = new Set<string>();
+  for (let round = 0; round < SYNC_ROUNDS; round++) {
+    if (!await syncRound(deps, ownerGhii, after, changed, failed)) return { changed: [...changed], failed: [...failed] };
+  }
+  logger.warn(`[ai-standing] ${ownerGhii}: the setting kept changing while the agents were brought in line; the next change or start goes on`);
+  return { changed: [...changed], failed: [...failed] };
+}
+
+/** One round over the owner's agents; false when no agent needed anything. */
+async function syncRound(deps: Deps, ownerGhii: string, after: 'setting' | 'node', changed: Set<string>, failed: Set<string>): Promise<boolean> {
   const { storage, config } = deps;
-  const changed: string[] = [];
   const rec = await readStanding(storage, ownerGhii);
-  const agents = await loadOwnerAgents(storage, localAccountName(ownerGhii));
-  const done: Record<string, { given: string[]; had: string[] }> = {};
+  // Not loadOwnerAgents: it answers one list per request, and a later round needs the lists as they are.
+  const agents = await storage.getAgentsByOwner(localAccountName(ownerGhii));
+  const done: Parameters<typeof withDone>[1] = {};
   for (const agent of agents) {
-    const { add, take, forget } = planFor(config, rec, agent);
-    if (add.length === 0 && take.length === 0 && forget.length === 0) continue;
+    const plan = planFor(config, rec, agent, after);
+    const { add } = plan;
+    const take = [...plan.drop, ...plan.pause];
+    if (failed.has(agent.gaii) || (add.length === 0 && take.length === 0 && plan.forget.length === 0)) continue;
     // An agent an operator service made: the setting never gives it a word and never takes one; its
     // entry is the only source of the entry's words (services/operator-services, S7).
     if (await isOperatorServiceAgent(storage, config, agent.gaii)) continue;
@@ -209,63 +261,48 @@ export async function syncStandingAgents(deps: Deps, ownerGhii: string): Promise
         for (const w of added) if (!scopeIsCovered(next, w)) next.push(w);
         return next.length === held.length && next.every((w, i) => w === held[i]) ? null : next;
       });
-      const given = (rec.given[agent.gaii] ?? []).filter(w => !take.includes(w));
-      for (const w of added) if (!given.includes(w)) given.push(w);
-      const had = (rec.had[agent.gaii] ?? []).filter(w => !forget.includes(w));
-      for (const w of alreadyHeld) if (!had.includes(w)) had.push(w);
-      done[agent.gaii] = { given, had };
+      done[agent.gaii] = { ...plan, added, alreadyHeld };
       if (written) {
-        changed.push(agent.gaii);
+        changed.add(agent.gaii);
         emitToolListChanged(agent.gaii);
         nodeContext().tunnel?.notifyScopesChanged(agent.gaii);
       }
     } catch (err) {
-      logger.warn(`[ai-standing] ${agent.gaii}: the Allow always scopes could not be written; the next change tries again: ${(err as Error).message}`);
+      failed.add(agent.gaii);
+      logger.warn(`[ai-standing] ${agent.gaii}: the Allow always scopes could not be written; the next change and the next start try again: ${(err as Error).message}`);
     }
   }
-  if (Object.keys(done).length) {
-    await updateStanding(storage, ownerGhii, (cur) => {
-      const given = { ...cur.given };
-      const had = { ...cur.had };
-      for (const [g, lists] of Object.entries(done)) {
-        if (lists.given.length) given[g] = lists.given; else delete given[g];
-        if (lists.had.length) had[g] = lists.had; else delete had[g];
-      }
-      return { ...cur, given, had };
-    });
-  }
-  return changed;
+  if (Object.keys(done).length === 0) return false;
+  await updateStanding(storage, ownerGhii, cur => withDone(cur, done));
+  return true;
 }
 
 /**
  * `held` with the owner's "Allow always" words added, for a door that approves a new agent
  * (place-agent-scopes.ts applyPlaceDefault calls it for every such door). `within`: the scopes of the
  * agent that approves this one; only the words that list covers are added, as for the store place's
- * default. The words added are remembered as given, so taking them out of the setting takes them off.
- * A record that cannot be read or written leaves `held` as it is.
+ * default. The words added are remembered as given, so taking them out of the setting takes them off,
+ * and are the ones the setting names in that same write: one the owner takes out meanwhile is not
+ * given. A word the node does not let stand now is remembered as paused. A record that cannot be read
+ * or written leaves `held` as it is.
  */
 export async function withStandingWords(
   storage: Storage, config: AimeatConfig, gaii: string, held: readonly string[], within?: readonly string[],
 ): Promise<string[]> {
   const ownerGhii = ownerGhiiOf(gaii);
   try {
-    const rec = await readStanding(storage, ownerGhii);
-    const stand = standingWordsFor(config, rec).filter(w => !within || scopeIsCovered(within, w));
-    if (stand.length === 0) return [...held];
-    const add = stand.filter(w => !scopeIsCovered(held, w));
-    const already = stand.filter(w => scopeIsCovered(held, w));
+    if (Object.keys((await readStanding(storage, ownerGhii)).words).length === 0) return [...held];
+    let added: string[] = [];
     await updateStanding(storage, ownerGhii, (cur) => {
-      const given = new Set(cur.given[gaii] ?? []);
-      for (const w of add) given.add(w);
-      const had = new Set(cur.had[gaii] ?? []);
-      for (const w of already) had.add(w);
-      return {
-        ...cur,
-        given: given.size ? { ...cur.given, [gaii]: [...given] } : cur.given,
-        had: had.size ? { ...cur.had, [gaii]: [...had] } : cur.had,
-      };
+      const named = Object.keys(cur.words).sort().filter(w => !within || scopeIsCovered(within, w));
+      const stand = named.filter(w => mayStand(config, w));
+      added = stand.filter(w => !scopeIsCovered(held, w));
+      const alreadyHeld = stand.filter(w => scopeIsCovered(held, w));
+      const pause = named.filter(w => !stand.includes(w) && !scopeIsCovered(held, w));
+      if (added.length + alreadyHeld.length + pause.length === 0) return UNCHANGED;
+      return withDone(cur, { [gaii]: { add: [], drop: [], forget: [], pause, added, alreadyHeld } });
     });
-    return [...held, ...add];
+    return [...held, ...added];
   } catch (err) {
     logger.warn(`[ai-standing] ${gaii}: the Allow always scopes were not given at approval: ${(err as Error).message}`);
     return [...held];
