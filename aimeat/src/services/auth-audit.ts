@@ -24,15 +24,23 @@
  *   a byte ceiling and exactly one generation is kept. Losing the oldest refusals is the right
  *   trade against losing the node.
  *
+ *   ONLY A REFUSAL LOG IS WRITTEN TO. The path is a setting, and a path can name any file the node may
+ *   write. So a line is appended to a file that is new, empty or already a refusal log, and a rotation
+ *   renames such a file only, and never over another file at `<path>.1`. Otherwise the line is not
+ *   written: the log says so once, and authLogStatus gives the reason to the Security page. A terminal,
+ *   a pipe or another device is appended to and never read or renamed.
+ *
  *   NEVER IN THE WAY. Recording a refusal must not be able to change one. Every write is
  *   synchronous but tiny, and every failure is swallowed after one warning: a node that cannot
  *   write its log still has to be able to refuse people.
  * @structure AuthFailureContext · AuthFailureRecord · recordAuthFailure · markRefusalRecorded · refusalMarkOf ·
- *   readRecentAuthFailures · authLogStatus · credentialDigest · configureAuthAudit
+ *   readRecentAuthFailures · authLogStatus · RefusalLogFault · credentialDigest · configureAuthAudit
  * @usage
  *   configureAuthAudit(config);                       // once, at boot
  *   recordAuthFailure(ctx, { status: 401, code: 'AUTH_REQUIRED', reason: 'no credential' });
  * @version-history
+ *   2026-12-23 — A file that is no refusal log gets no line, is not renamed and is not read, and the
+ *     status says why (security review portion 50, F-9ba4f4fe37).
  *   2026-12-23 — The path of a refused request is cut to PATH_MAX characters, as the user agent is
  *     (security review portion 45, F-4e159f2ed2).
  *   2026-12-17 — The address is cut to security.ip_precision_v4 / _v6 before the line is written or
@@ -151,6 +159,7 @@ export function configureAuthAudit(config: Pick<AimeatConfig, 'authLogPath' | 'a
   liveLog = config;
   precisionFrom = config;
   warned = false;
+  faultWarned = '';
 }
 
 /** Test seam: the same wiring without a whole config. */
@@ -159,6 +168,7 @@ export function configureAuthAuditForTest(path: string, bytes: number): void {
   filePath = path;
   maxBytes = bytes;
   warned = false;
+  faultWarned = '';
 }
 
 /** The log file now: the running config's, or the test seam's. Empty: the log is off. */
@@ -195,12 +205,74 @@ function credentialOf(ctx: AuthFailureContext): { kind: string; digest: string }
   return { kind: 'none', digest: '' };
 }
 
+/** How every line of this log begins, in every version of it (recordAuthFailure). */
+const LINE_START = /^\{"ts":"\d{4}-\d\d-\d\dT[^"]{1,40}","status":\d{3},"code":"/;
+/** Bytes read to see how a file begins; longer than the longest start of a line. */
+const HEAD_BYTES = 128;
+
+/**
+ * Why no line is written now. `not_a_refusal_log`: the file at the path holds something else.
+ * `older_file_not_a_refusal_log`: the log is full, and the file its older lines would replace,
+ * `<path>.1`, holds something else.
+ */
+export type RefusalLogFault = 'not_a_refusal_log' | 'older_file_not_a_refusal_log';
+
+/** Whether the log may append to, rename or replace what is at `path`: nothing, an empty file, a refusal log or a device. */
+function isOurs(path: string): boolean {
+  const s = statSync(path, { throwIfNoEntry: false });
+  if (!s) return true;
+  if (s.isDirectory()) return false;
+  // A pipe or a terminal: reading it would wait for somebody to write.
+  if (!s.isFile() || s.size === 0) return true;
+  const fd = openSync(path, 'r');
+  try {
+    const head = Buffer.alloc(HEAD_BYTES);
+    const read = readSync(fd, head, 0, HEAD_BYTES, 0);
+    return LINE_START.test(head.toString('utf-8', 0, read));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Whether the file is past the ceiling, so the next line starts a new one. */
+function isFull(path: string): boolean {
+  const max = logMax();
+  const s = max > 0 ? statSync(path, { throwIfNoEntry: false }) : undefined;
+  return !!s?.isFile() && s.size >= max;
+}
+
+/** What stops a line from being written at `path` now, or null. */
+function faultOf(path: string): RefusalLogFault | null {
+  if (!isOurs(path)) return 'not_a_refusal_log';
+  return isFull(path) && !isOurs(`${path}.1`) ? 'older_file_not_a_refusal_log' : null;
+}
+
+const FAULT_TEXT: Record<RefusalLogFault, string> = {
+  not_a_refusal_log: 'the file at security.auth_log_path is not a refusal log, so no refusal is written to it and it is left as it is; name a new file',
+  older_file_not_a_refusal_log: 'the refusal log is full, and the file its older lines would replace (the same name with .1) is not a refusal log, so no more refusals are written; move that file or name a new log file',
+};
+// process-local: the path and fault this process warned of, so one wrong path is one line in the log.
+let faultWarned = '';
+
 /** Rotate when the file has grown past the ceiling. One generation, then the oldest is dropped. */
 function rotateIfNeeded(path: string): void {
-  const max = logMax();
-  if (max <= 0 || !existsSync(path)) return;
-  if (statSync(path).size < max) return;
-  renameSync(path, `${path}.1`);
+  if (isFull(path)) renameSync(path, `${path}.1`);
+}
+
+/** Append one line when the file is this log's own. */
+function writeLine(path: string, line: string): void {
+  const fault = faultOf(path);
+  if (fault) {
+    if (faultWarned !== `${fault} ${path}`) {
+      faultWarned = `${fault} ${path}`;
+      logger.warn(`auth-audit: ${FAULT_TEXT[fault]}`, { path });
+    }
+    return;
+  }
+  const dir = dirname(path);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+  rotateIfNeeded(path);
+  appendFileSync(path, line + '\n', 'utf-8');
 }
 
 /** The most characters of a path in the log; the longest path of this node's own routes is far shorter. */
@@ -238,13 +310,7 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
     // whether or not the file is kept.
     siemEmit('refusal', fields as unknown as Record<string, unknown>);
     const path = logPath();
-    if (path) {
-      const line = JSON.stringify({ ts, ...fields });
-      const dir = dirname(path);
-      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      rotateIfNeeded(path);
-      appendFileSync(path, line + '\n', 'utf-8');
-    }
+    if (path) writeLine(path, JSON.stringify({ ts, ...fields }));
     // The usage watch judges the refusal (services/usage-watch/watch.ts) after the line is written; it
     // catches and counts its own faults, and ignores the refusal while it is off.
     for (const l of listeners) l(fields, ts);
@@ -282,10 +348,10 @@ export interface AuthFailureLine {
 // show two hundred lines is rude to the event loop; the newest lines live at the end.
 const READ_TAIL_BYTES = 1024 * 1024;
 
-/** The tail of one file as text, or empty when it cannot be read. */
+/** The tail of one file of the log as text, or empty when it cannot be read or is no refusal log. */
 function tailOf(path: string): string {
   try {
-    if (!existsSync(path)) return '';
+    if (!statSync(path, { throwIfNoEntry: false })?.isFile() || !isOurs(path)) return '';
     const size = statSync(path).size;
     const want = Math.min(size, READ_TAIL_BYTES);
     const fd = openSync(path, 'r');
@@ -334,15 +400,23 @@ export function readRecentAuthFailures(limit: number): { enabled: boolean; items
  * Where the log stands: on or off, the file, how full it is and whether an older generation
  * exists. What the Security page says in its "refusal log on · rotates at 5 MB" line, and what an
  * operator needs before deciding whether "mean per day" covers enough history to mean anything.
+ * `not_written` says why no refusal is written although the log is on; null while it is written.
  */
-export function authLogStatus(): { enabled: boolean; path: string; bytes: number; max_bytes: number; rotated_bytes: number } {
+export function authLogStatus(): { enabled: boolean; path: string; bytes: number; max_bytes: number; rotated_bytes: number; not_written: RefusalLogFault | null } {
   const file = logPath();
-  if (!file) return { enabled: false, path: '', bytes: 0, max_bytes: logMax(), rotated_bytes: 0 };
+  if (!file) return { enabled: false, path: '', bytes: 0, max_bytes: logMax(), rotated_bytes: 0, not_written: null };
   const sizeOf = (path: string): number => {
     try {
       return existsSync(path) ? statSync(path).size : 0;
     // eslint-disable-next-line aimeat/no-silent-catch -- a file that vanished between exists and stat reads as empty, by design
     } catch { return 0; }
   };
-  return { enabled: true, path: file, bytes: sizeOf(file), max_bytes: logMax(), rotated_bytes: sizeOf(`${file}.1`) };
+  let fault: RefusalLogFault | null = null;
+  try {
+    fault = faultOf(file);
+  } catch (err) {
+    // The write says it in the log for the operator; the page still answers.
+    logger.debug('auth-audit: the refusal log could not be read for the Security page', { path: file, error: String(err) });
+  }
+  return { enabled: true, path: file, bytes: sizeOf(file), max_bytes: logMax(), rotated_bytes: sizeOf(`${file}.1`), not_written: fault };
 }

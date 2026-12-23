@@ -13,6 +13,8 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   2026-12-23 — scheduleMaxInputKb (256): the size of what one schedule stores (security review portion 40).
  *   2026-12-20 — appVersionKeep (50) and appVersionMaxAgeDays (0, no age limit): how long an app's
  *     published versions are kept (services/app/version-retention.ts, wish-sovellusten-versiohistorian-s-ilytys).
@@ -42,8 +44,9 @@
  *     device-authorize-email-owner-oracle).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22): mcpUnusedClientDays.
  */
+import { textList } from './list-text.js';
 
-/** Declared here, not picked from AimeatConfig, so this file imports nothing (config/decide.ts gives the reason). */
+/** Declared here, not picked from AimeatConfig, so this file imports no config type (config/decide.ts gives the reason). */
 export interface NodeLimitsConfig {
   /**
    * Days after which a dynamically registered MCP OAuth client (POST /v1/mcp/register) that holds no
@@ -250,7 +253,7 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     mcpUnusedClientDays: wholeOr(env.AIMEAT_MCP_UNUSED_CLIENT_DAYS, 30),
     deviceAuthEmailLimit: env.AIMEAT_DEVICE_AUTHORIZE_EMAIL_LIMIT !== 'false',
     deviceAuthEmailMax: Math.max(1, wholeOr(env.AIMEAT_DEVICE_AUTHORIZE_EMAIL_MAX, 20)),
-    companySmtpPrivateHosts: (env.AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    companySmtpPrivateHosts: textList(env.AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS),
     appHeldLabelDays: wholeOr(env.AIMEAT_APP_HELD_LABEL_DAYS, 90),
     appHeldLabelsPerOwner: wholeOr(env.AIMEAT_APP_HELD_LABELS_PER_OWNER, 20),
     appVersionKeep: wholeOr(env.AIMEAT_APP_VERSION_KEEP, 50),

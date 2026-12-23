@@ -195,6 +195,8 @@ import type { AimeatConfig } from '../../config-types.js';
 import type { SiteLinksConfig } from '../../config/types-site-links.js';
 import type { OperatorConfig } from '../../config/types-operator.js';
 import type { ConfigFieldShape } from './field-def.js';
+import { listAsText, textList } from '../../config/list-text.js';
+import { logger } from '../../utils/logger.js';
 import { oneOf, isStringList, asList, relayClaimSetting, REMOVAL_SWITCHES, isBoolean, readSwitch } from './schema-validators.js';
 import { eudiwSettingAllowed, EUDIW_SETTING_REFUSAL } from '../../config/eudiw-guard.js';
 import { SITE_LINK_CONFIG_FIELDS } from './schema-site-links.js';
@@ -900,8 +902,17 @@ export function parseConfigValue(field: ConfigFieldDef, raw: string): unknown {
     case 'object': {
       // A list arrives as comma-separated text from the environment, a file, Consul or a stored row.
       if (field.list) return asList(raw);
-      // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-      try { return JSON.parse(raw); } catch { return null; }
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (field.jsonList || (typeof parsed === 'object' && parsed !== null)) return parsed;
+      } catch (err) {
+        // Without the value: the error's message would quote it.
+        logger.debug('config: a value is no JSON and is read as a list of texts', { setting: field.key, error: (err as Error).name });
+        if (field.jsonList) return null;
+      }
+      // A list of texts written with commas, the form of its environment variable; a row that takes no
+      // such list refuses it in its check.
+      return textList(raw);
     }
     case 'string':
     default:
@@ -923,4 +934,14 @@ export function serializeConfigValue(value: unknown): string {
  */
 export function serializeFieldValue(field: ConfigFieldDef, value: unknown): string {
   return field.list && Array.isArray(value) ? value.join(',') : serializeConfigValue(value);
+}
+
+/**
+ * A field's value as the text of a settings file or an environment variable, which the start reads
+ * back to the same value (config/list-text.ts). A stored row and Consul keep serializeFieldValue's
+ * form. An empty list is `[]`, except for a row whose check takes no empty list: its empty text is one.
+ */
+export function settingFileText(field: ConfigFieldDef, value: unknown): string {
+  if (!Array.isArray(value)) return serializeConfigValue(value);
+  return value.length > 0 ? listAsText(value) : field.validate([]) ? '[]' : '';
 }

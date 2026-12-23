@@ -27,6 +27,10 @@
  * @usage
  *   const overview = await buildSecurityOverview(config, storage);
  * @version-history
+ *   2026-12-23 -- `now.tool_permissions`: a public node whose agents' tool permissions are not enforced,
+ *     zone watch (security review portion 50, F-68dce62546).
+ *   2026-12-23 -- `now.log.not_written`: why no refusal is written although the log is on; zone watch
+ *     (security review portion 50, F-9ba4f4fe37).
  *   2026-12-23 -- `now.x402_test_network`: x402 payments on a test network of a public node, zone watch
  *     (security review portion 49, F-fec50be677).
  *   2026-12-21 -- The rate-limit and scope counts cover the last seven UTC days of the daily history
@@ -59,13 +63,14 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { readRecentAuthFailures, authLogStatus, type AuthFailureLine } from './auth-audit.js';
+import { readRecentAuthFailures, authLogStatus, type AuthFailureLine, type RefusalLogFault } from './auth-audit.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { listSecurityIncidents, type SecurityIncidentValue } from './security-incident.js';
 import { getStats } from './stats.js';
 import { appIsolationStatus, type AppIsolationStatus } from './app/isolation-status.js';
 import { testMoneyHandlerActive, testMoneyHandlerOnPublicNode } from '../utils/test-money-guard.js';
 import { testSwitchesOnPublicNode, x402TestNetworkOnPublicNode } from '../utils/test-switches.js';
+import { toolPermissionsNotEnforced } from '../config/posture.js';
 import { partySecurityCounts } from './parties/admin.js';
 import { buildPostQuantumPosture, type PostQuantumPosture } from './security/crypto-posture.js';
 
@@ -133,13 +138,16 @@ export interface SecurityOverview {
     counters_since: string | null;
     counters_window_days: number;
     uptime_seconds: number | null;
-    log: { enabled: boolean; path: string; bytes: number; max_bytes: number; rotated_bytes: number };
+    /** `not_written`: why no refusal is written although the log is on (the path names another file); null while it is written. */
+    log: { enabled: boolean; path: string; bytes: number; max_bytes: number; rotated_bytes: number; not_written: RefusalLogFault | null };
     /** AIMEAT_TEST_MONEY_HANDLER: in force whenever it is set; critical on a node whose base URL is not loopback. */
     test_money_handler: { requested: boolean; active: boolean; zone: Zone; message: string | null };
     /** The other test-only settings in force on a node whose base URL is not loopback: their names, critical, one sentence each. */
     test_switches: { active: string[]; zone: Zone; messages: string[] };
     /** x402 payments on a test network of a public node (utils/test-switches.ts): a warning, `watch`. */
     x402_test_network: { active: boolean; network: string | null; zone: Zone; message: string | null };
+    /** Agents' tool permissions on a public node: `enforced` false is a warning, `watch` (config/posture.ts). */
+    tool_permissions: { enforced: boolean; zone: Zone; message: string | null };
   };
   refusals: RefusalSummary;
   incidents: { items: SecurityIncidentValue[]; open: number; total: number };
@@ -320,6 +328,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
   // The other test-only settings in force on a node others reach (utils/test-switches.ts; QA audit D8-01).
   const testSwitches = testSwitchesOnPublicNode(config);
   const testNetwork = x402TestNetworkOnPublicNode(config);
+  const toolPermissions = toolPermissionsNotEnforced(config);
   const topSource = refusals.by_source[0] ?? null;
   const topShare = topSource && refusals.in_window > 0 ? topSource.count / refusals.in_window : null;
   const postQuantum = await buildPostQuantumPosture(config, storage);
@@ -333,6 +342,8 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
     testMoney: (testMoneyHandlerOnPublicNode(config) ? 'critical' : 'healthy') as Zone,
     testSwitches: (testSwitches.length > 0 ? 'critical' : 'healthy') as Zone,
     testNetwork: (testNetwork ? 'watch' : 'healthy') as Zone,
+    toolPermissions: (toolPermissions ? 'watch' : 'healthy') as Zone,
+    log: (log.not_written ? 'watch' : 'healthy') as Zone,
   };
   const testMoneyActive = testMoneyHandlerActive(config);
   // A loopback test node (the E2E runner, `pnpm sandbox`) runs with the flag as a matter of course: no warning there.
@@ -356,6 +367,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
       test_money_handler: { requested: config.testMoneyHandler, active: testMoneyActive, zone: zones.testMoney, message: testMoneyMessage },
       test_switches: { active: testSwitches.map(s => s.env), zone: zones.testSwitches, messages: testSwitches.map(s => s.message) },
       x402_test_network: { active: testNetwork !== null, network: testNetwork ? config.x402Network : null, zone: zones.testNetwork, message: testNetwork },
+      tool_permissions: { enforced: config.mcpEnforceScopes, zone: zones.toolPermissions, message: toolPermissions },
     },
     refusals,
     incidents,

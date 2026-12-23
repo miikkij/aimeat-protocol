@@ -21,11 +21,14 @@
  *   import { helpDefaults } from './help.js';
  *   const config = { ...helpDefaults(), ... };
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   v1.1.0 — 2026-12-12 — helpAskPerDay: one member's questions in 24 hours (unit review 2026-12-10, F-9b33ff16f1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
+import { textList } from './list-text.js';
 
-/** Declared here, not picked from AimeatConfig, so this file imports nothing (config/decide.ts gives the reason). */
+/** Declared here, not picked from AimeatConfig, so this file imports no config type (config/decide.ts gives the reason). */
 export interface HelpConfig {
   /** The whole feature. Off: the home block, the page, the tools and the skill leave this node. */
   helpEnabled: boolean;
@@ -113,7 +116,7 @@ export function helpDefaults(): HelpConfig {
     helpReportCadence: oneOf(process.env.AIMEAT_HELP_REPORT_CADENCE, ['monthly', 'weekly', 'both', 'off'], 'monthly'),
     helpReportWriter: oneOf(process.env.AIMEAT_HELP_REPORT_WRITER, ['operator-ai', 'node-ai'], 'operator-ai'),
     helpReportReads: oneOf(process.env.AIMEAT_HELP_REPORT_READS, ['topics', 'questions'], 'topics'),
-    helpReportRecipients: (process.env.AIMEAT_HELP_REPORT_RECIPIENTS ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    helpReportRecipients: textList(process.env.AIMEAT_HELP_REPORT_RECIPIENTS),
     helpReportPrompt: process.env.AIMEAT_HELP_REPORT_PROMPT ?? '',
     helpReportRetentionMonths: int(process.env.AIMEAT_HELP_REPORT_RETENTION_MONTHS, 24),
     helpBacklogWorkspace: process.env.AIMEAT_HELP_BACKLOG_WORKSPACE ?? '',

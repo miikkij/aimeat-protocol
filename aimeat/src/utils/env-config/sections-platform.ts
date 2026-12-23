@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Realtime, load-balancer, extensions, generator, app-origin, cortex, portfolio, agent-scope, moderation, setup, consul, metrics config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.1.7 — 2026-12-23 — A secret entry gives its unset words and its partial form only; formatConfig
+ *     masks by the setting's row (security review portion 50, C7).
  *   v1.1.6 — 2026-12-23 — AIMEAT_MSC_CENTRAL_URL's description says when the node contacts a Central.
  *   v1.1.5 — 2026-12-21 — AIMEAT_EXT_MAX_INSTALLED defaults to 500 and AIMEAT_MAX_EXTENSIONS_PER_OWNER to 100.
  *   v1.1.4 — 2026-11-07 — AIMEAT_MSC_CENTRAL_URL (default none) in the extensions section.
@@ -74,9 +76,8 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_TURN_SECRET',
           description: 'TURN shared secret (coturn static-auth-secret); clients receive an expiring credential derived from it',
-          value: config.turnSecret ? '****' : '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
-          secret: true,
         },
         {
           envVar: 'AIMEAT_TURN_TTL_SECONDS',
@@ -87,15 +88,14 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_TURN_USERNAME',
           description: 'TURN server username (deprecated, removed in 4.0.0: use AIMEAT_TURN_SECRET)',
-          value: config.turnUsername ?? '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
         },
         {
           envVar: 'AIMEAT_TURN_CREDENTIAL',
           description: 'TURN server credential (deprecated, removed in 4.0.0: use AIMEAT_TURN_SECRET)',
-          value: config.turnCredential ? '****' : '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
-          secret: true,
         },
       ],
     },
@@ -314,7 +314,7 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_SETUP_ALLOWED_IPS',
           description: 'IPs allowed to access the setup wizard (comma-separated)',
-          value: config.setupAllowedIps.length ? config.setupAllowedIps.join(', ') : '(all)',
+          value: '(all)',
           defaultVal: '(all)',
         },
       ],
@@ -343,9 +343,9 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_CONSUL_TOKEN',
           description: 'Consul ACL token',
-          value: config.consulToken ? mask(config.consulToken) : '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
-          secret: true,
+          masked: mask(config.consulToken ?? ''),
         },
         {
           envVar: 'AIMEAT_CONSUL_WATCH_INTERVAL',

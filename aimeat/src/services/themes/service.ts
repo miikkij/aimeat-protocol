@@ -29,6 +29,8 @@
  * @structure ThemeError · Theme · ThemeInput · ThemeService · themeSnapshot · INNER_PATHS
  * @usage const svc = new ThemeService(config, storage); await svc.offered();
  * @version-history
+ *   v2.10.1 — 2026-12-23 — setPolicy takes the operator's credential and writes the operator trail, as the
+ *     Config page does for the same settings (security review portion 50, C2).
  *   v2.10.0 — 2026-12-13 — The offered list and the catalogue carry a shipped theme's and style's
  *     `names` in en, fi and es (names.ts), so a page names Selkeä and its styles in the reader's
  *     language; an operator's own theme has none and keeps its name.
@@ -76,8 +78,8 @@ import { SHAPE_TOKENS, builtinShapes, checkShape } from './shapes.js';
 import { tiilitaivasTheme, TIILITAIVAS_ID } from './tiilitaivas.js';
 import { selkeaTheme, SELKEA_ID } from './selkea.js';
 import type { ContrastResult } from './contrast.js';
-import type { ConfigProvenance } from '../config/provenance.js';
 import { applyConfigChanges } from '../config/apply.js';
+import { recordSettingsChange, type SettingsActor } from '../config/settings-trail.js';
 import { isSealed, sealRefusal } from '../config/sealing.js';
 import { operatorName, type OperatorCaller } from '../operator/principal.js';
 import { THEME_WRITE_SCOPE } from '../../utils/scope-coverage.js';
@@ -553,8 +555,10 @@ export class ThemeService {
      * The operator's choices, changed through the same code the admin Config tab saves with
      * (services/config/apply.ts): whether people choose, which themes are available (live theme ids,
      * at least one), and the default theme (one of them). Every id is checked before anything is written.
+     * `caller` is the operator's credential, which the route or the tool checked: the change is written
+     * on the operator trail in its name.
      */
-    async setPolicy(input: { personalChoice?: boolean; offered?: string[]; default?: string }, provenance?: ConfigProvenance): Promise<ThemeSnapshot> {
+    async setPolicy(input: { personalChoice?: boolean; offered?: string[]; default?: string }, caller: SettingsActor): Promise<ThemeSnapshot> {
         const themes = await this.listAll();
         const live = themes.filter((t) => !t.retired).map((t) => t.id);
         const current = this.policyFrom(themes);
@@ -575,7 +579,9 @@ export class ThemeService {
         ];
         const sealed = changes.map((c) => c.path).filter((p) => isSealed(this.config, p));
         if (sealed.length) throw new ThemeError('SEALED_CONFIG', sealRefusal(sealed[0]).message, 403);
-        const { errors } = await applyConfigChanges({ config: this.config, storage: this.storage, provenance }, changes);
+        const { applied, errors } = await applyConfigChanges({ config: this.config, storage: this.storage, caller }, changes);
+        // Before the errors are answered: a part that was saved is on the trail when another was not.
+        recordSettingsChange(this.config, caller, applied);
         if (errors.length) throw new ThemeError('NOT_SAVED', errors.map((e) => `${e.path}: ${e.reason}`).join('; '), 500);
         emitChange('config');
         return this.offered();

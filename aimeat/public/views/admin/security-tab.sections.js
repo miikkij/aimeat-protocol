@@ -10,6 +10,7 @@
  * @structure HeldSection · IncidentsSection (CapOffers, EntryActions, SubdomainChoices) · AccountsSection · SettingsSection · AskAiSection ·
  *   isHeldIncident · entryLine
  * @version-history
+ *   2026-12-23 -- The log row says when no refusal is written (security review portion 50, F-9ba4f4fe37).
  *   2026-12-23 -- An incident of a deleted account says so in place of its pseudonym (security review portion 45).
  *   2026-12-23 -- A refused upload that was not kept says why (security review portion 45, F-be8aec3479).
  *   2026-11-09 -- The origins row says "every address" when the default list holds *, instead of a
@@ -471,8 +472,8 @@ export function SettingsSection({ ov, number, switchPage }) {
           why: S('settings.bodyWhy'), door: S('settings.doors.security'), onClick: toConfig,
         }),
         doorRow('log', {
-          title: S(log.enabled ? 'settings.logOn' : 'settings.logOff'),
-          why: log.enabled ? S('settings.logWhy', { path: log.path, bytes: fmtBytes(log.bytes), max: fmtBytes(log.max_bytes) }) : S('settings.logOffWhy'),
+          title: S(log.not_written ? 'settings.logNotWritten' : log.enabled ? 'settings.logOn' : 'settings.logOff'),
+          why: log.not_written ? S('now.logFault.' + log.not_written, { path: log.path }) : log.enabled ? S('settings.logWhy', { path: log.path, bytes: fmtBytes(log.bytes), max: fmtBytes(log.max_bytes) }) : S('settings.logOffWhy'),
           door: S('settings.doors.security'), onClick: toConfig, last: true,
         }),
       ]} />

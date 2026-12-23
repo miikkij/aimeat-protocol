@@ -7,6 +7,8 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-23 — The config provenance is not handed to themesRouter: a settings write finds the registry of
+ *     its own config (services/config/apply.ts; security review portion 50, C2).
  *   2026-12-22 — GET /v1/site/sync leaves out a system board post that flags have hidden (security review
  *     portion 32, boards lead).
  *   2026-12-13 — SECURITY: `place_name` goes to a caller who is not a member of the place only when the
@@ -49,7 +51,6 @@ import { SiteError, nodeSiteService, type SiteService } from '../services/site.j
 import { readTemplateOp, storeTemplateOp, removeTemplateOp, type TemplateOpRefusal } from '../services/site/template-ops.js';
 import { siteLayoutRouter } from './site-layout.js';
 import { themesRouter } from './themes.js';
-import type { ConfigProvenance } from '../services/config/provenance.js';
 import { isReservedSurfaceKey } from '../services/surface-layout/keys.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
@@ -61,7 +62,7 @@ import { placeNameFor } from '../services/install/place-name.js';
 const STORE_TIERS_TTL_MS = 5 * 60 * 1000;
 let storeTiersCache: { store: string; at: number; body: { store: string | null; from: string | null; tiers: { name: string; price: string }[] } } | null = null;
 
-export function siteRouter(config: AimeatConfig, storage: Storage, siteService?: SiteService, provenance?: ConfigProvenance): Router {
+export function siteRouter(config: AimeatConfig, storage: Storage, siteService?: SiteService): Router {
     const router = Router();
     const site = siteService ?? nodeSiteService(config, storage);
 
@@ -84,7 +85,7 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
     // and the whole site family answers from one mount.
     router.use(siteLayoutRouter(config, storage, requireNotLb));
     // The node's themes (Themes & Styles) are the site's look: the same family, the same guard.
-    router.use(themesRouter(config, storage, requireNotLb, provenance));
+    router.use(themesRouter(config, storage, requireNotLb));
 
 
     // GET /v1/site — Portal metadata (JSON)

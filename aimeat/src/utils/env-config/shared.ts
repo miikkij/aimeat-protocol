@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared ConfigEntry/ConfigSection types + secret-masking helpers for the `aimeat config` display. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.1.0 — 2026-12-23 — An entry no longer says it is a secret: the setting's own row does. `masked`
+ *     holds the partial form some secrets are shown in (security review portion 50, C7).
  *   v1.0.0 — 2026-07-13 — Extracted from env-config.ts (max-file-lines)
  */
 
@@ -12,7 +14,10 @@ export interface ConfigEntry {
   description: string;
   value: string;
   defaultVal: string;
+  /** Set by formatConfig from the setting's row in services/config/schema.ts, never by a section. */
   secret?: boolean;
+  /** What is printed for a secret that is set. Without this field it prints as ****. */
+  masked?: string;
 }
 
 export interface ConfigSection {

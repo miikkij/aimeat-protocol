@@ -7,6 +7,9 @@
  * @structure isPrivateHost(baseUrl) → boolean · listensBeyondLoopback(bindHost) · defaultSecurityProfile(baseUrl, nodeType, bindHost)
  * @usage const profile = defaultSecurityProfile(baseUrl, nodeType, process.env.AIMEAT_BIND_HOST);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The host is judged by hostScope (utils/blocked-ip.ts): a DNS name is never
+ *     read as a private address, and an address without its scheme is judged by the host it names
+ *     (security review portion 50, F-b6f09e1f2b).
  *   v1.1.0 -- 2026-10-27 -- defaultSecurityProfile: a node whose AIMEAT_BIND_HOST is beyond this
  *     computer does not take the local profile by default; an empty bind address changes nothing
  *     (secaudit2026oct26, local-profile-from-default-baseurl-on-network-reachable-listener).
@@ -16,24 +19,17 @@
  *   v1.0.0 — 2026-10-06 — Pure extraction from config.ts (max-file-lines), no change in behaviour.
  */
 
+import { hostOfBaseUrl, hostScope } from '../utils/blocked-ip.js';
+
 /**
  * True if `baseUrl` points at localhost / loopback / RFC1918 / link-local / IPv6-ULA — i.e. NOT a
- * public host. Drives the default security profile (private host → `local`, public host → `public`).
- * A host-less or unparseable baseUrl is treated as private (fail safe toward localhost-flexible dev).
+ * public host (hostScope). Drives the default security profile (private host → `local`, public host →
+ * `public`). A text that names no host is not a public host, so it answers true here; what such an
+ * address means for the profile is decided in defaultSecurityProfile.
  */
 export function isPrivateHost(baseUrl: string): boolean {
-  let host: string;
-  try { host = new URL(baseUrl).hostname.toLowerCase(); } catch { return true; }
-  // The URL standard keeps the brackets of an IPv6 literal in `hostname` ('[::1]'), so the two IPv6
-  // tests below matched nothing until they were removed here.
-  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
-  if (!host || host === 'localhost' || host.endsWith('.localhost')) return true;
-  if (host === '::1' || host === '::') return true;
-  if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
-  if (/^169\.254\./.test(host)) return true;      // link-local (incl. cloud metadata)
-  if (/^f[cd][0-9a-f]{2}:/.test(host)) return true; // IPv6 unique-local
-  return false;
+  const host = hostOfBaseUrl(baseUrl);
+  return host === null || hostScope(host) !== 'public';
 }
 
 /**
@@ -50,9 +46,13 @@ export function listensBeyondLoopback(bindHost: string | undefined): boolean {
 /**
  * The security profile when AIMEAT_SECURITY_PROFILE does not name one: `local` for a private base URL
  * or a personal node, `public` otherwise, and never `local` for a node set to listen beyond this
- * computer, since every network that reaches it would get the local profile's loopback reach.
+ * computer, since every network that reaches it would get the local profile's loopback reach. An
+ * address that is set and names no host is no evidence of a private node, so it is `public` too
+ * (config/posture.ts warns about it); an empty one is the same as none.
  */
 export function defaultSecurityProfile(baseUrl: string, nodeType: string, bindHost: string | undefined): 'local' | 'public' {
   if (listensBeyondLoopback(bindHost)) return 'public';
-  return (isPrivateHost(baseUrl) || nodeType === 'personal') ? 'local' : 'public';
+  if (nodeType === 'personal') return 'local';
+  if (baseUrl && hostOfBaseUrl(baseUrl) === null) return 'public';
+  return isPrivateHost(baseUrl) ? 'local' : 'public';
 }

@@ -3559,12 +3559,18 @@
         "lineOpenOne": "Hay un incidente abierto que te espera en la sección 03.",
         "lineOpenMany": "Hay {n} incidentes abiertos que te esperan en la sección 03.",
         "lineTestMoneyPublic": "AIMEAT_TEST_MONEY_HANDLER está activada y este es un servidor público. Mientras esté activada, cualquier comprador puede completar una compra en euros o dólares sin pagar. Para desactivarla, elimina la variable del entorno del servidor y reinicia el servidor.",
-        "lineX402TestNetwork": "Los pagos x402 están activados y funcionan en la red de pruebas {network}. Este es un servidor público, así que los compradores pagan precios reales con monedas de prueba que no valen nada. Para cobrar de verdad, define AIMEAT_X402_NETWORK=base en el entorno del servidor y reinicia el servidor. Si no quieres vender de esta forma, desactiva los pagos x402 en la configuración.",
+        "lineToolPermissionsOff": "El servidor no comprueba los permisos de los agentes cuando usan herramientas (AIMEAT_MCP_ENFORCE_SCOPES=false), así que un agente recibe también herramientas que su dueño no ha permitido. Este es un servidor público, y el ajuste está pensado para una medición corta. Para activar la comprobación, elimina el ajuste del entorno del servidor y reinicia el servidor.",
+        "lineX402TestNetwork":"Los pagos x402 están activados y funcionan en la red de pruebas {network}. Este es un servidor público, así que los compradores pagan precios reales con monedas de prueba que no valen nada. Para cobrar de verdad, define AIMEAT_X402_NETWORK=base en el entorno del servidor y reinicia el servidor. Si no quieres vender de esta forma, desactiva los pagos x402 en la configuración.",
         "lineTestSwitchesPublic":"Hay ajustes solo para pruebas activados y este es un servidor público: {names}. Cada uno cambia cómo trata el servidor a personas reales, y el registro de arranque explica qué hace cada uno. Para desactivar uno, elimínalo del entorno del servidor y reinicia el servidor.",
         "lineWalledOne": "Una dirección IP, {source}, fue bloqueada en un endpoint de inicio de sesión {n} veces en las últimas 24 horas.",
         "lineWalledMany": "{sources} direcciones IP fueron bloqueadas en endpoints de inicio de sesión {n} veces en las últimas 24 horas.",
         "logOn": "Registro de rechazos activo · rota a los {mb} MB",
         "logOff": "Registro de rechazos desactivado",
+        "logNotWritten": "No se escribe en el registro de rechazos",
+        "logFault": {
+          "not_a_refusal_log": "Ahora los rechazos no se escriben en el registro. El archivo {path} contiene otra cosa, así que el servidor no lo toca. Da al registro un nombre de archivo nuevo en la configuración, en Seguridad.",
+          "older_file_not_a_refusal_log": "Ahora los rechazos no se escriben en el registro. El registro está lleno, y el archivo {path}.1, al que pasarían las líneas antiguas, contiene otra cosa. Mueve ese archivo o da al registro un nombre de archivo nuevo en la configuración, en Seguridad."
+        },
         "restarted": "reiniciado hace {ago}",
         "refusals": "Rechazos en la muestra",
         "refusalsWhy": "Respuestas 401/403 observadas en una muestra de hasta 1.000 líneas legibles de las últimas 24 horas. Se desconoce el total diario.",
@@ -3646,6 +3652,8 @@
           "headless_browser": "El navegador propio del servidor no arranca",
           "scope_words_kept": "Permisos otorgados por la actualización a agentes y aplicaciones existentes",
           "config_setting": "Un ajuste que el servidor no aceptó, así que usa el valor predeterminado",
+          "config_file": "Un archivo de configuración que el servidor no pudo leer",
+          "mail_server_changed": "La contraseña del correo va a otro servidor",
           "exchange_offering_source": "Ofertas de EXCHANGE que nombran el producto de otra cuenta",
           "classification_default_caps": "Límites de visibilidad del contenido clasificado",
           "anonymous_principal_records": "Registros escritos por el agente anónimo compartido",
@@ -3666,6 +3674,8 @@
           "organism_consent_giver_unknown": "Consentimientos a un organismo de cuentas no miembros"
         },
         "detail": {
+          "config_file": "El servidor arrancó sin los ajustes de {file} porque no pudo leer el archivo. Cada uno tiene su valor predeterminado o el que da el entorno. El registro dice qué falla. Corrige el archivo o la ruta indicada con --config y reinicia el servidor; esta entrada se cierra entonces sola.",
+          "mail_server_changed": "El correo del servidor sale ahora por {to}. Antes salía por {from}. Hay una contraseña de correo, así que el servidor da el usuario y la contraseña del correo a la nueva dirección. El registro de operadores dice quién cambió el ajuste. Si nadie quería cambiarlo, vuelve a poner el servidor de correo anterior y cambia la contraseña en tu proveedor de correo.",
           "app_domains_task_late": "La tarea de certificados de los dominios propios no se ejecuta desde {since}. Los dominios nuevos no obtienen certificado, y uno que vence no se renueva. Revisa su temporizador aimeat-app-domains-certs.timer y su registro.",
           "subdomain_site_origin": "Estas direcciones ({count}) muestran una aplicación que publicó otra persona y también funcionan en tu dominio: {labels}. Funcionan como antes hasta que elijas.",
           "platform_fee_records": "Estos registros de comisiones en dinero ({count}) se parecen a los que escribe una venta, pero nada indica si los escribió una venta o la propia cuenta. Se cuentan en tus comisiones como antes hasta que elijas.",
@@ -3908,6 +3918,7 @@
         "bodyWhy": "Un cuerpo mayor se rechaza antes de leerlo.",
         "logOn": "Registro de rechazos: activo",
         "logOff": "Registro de rechazos: desactivado",
+        "logNotWritten": "Registro de rechazos: activo, pero no se escribe",
         "logWhy": "{path}, {bytes} de {max}; rota al pasar de ahí y conserva un archivo anterior.",
         "logOffWhy": "No se escribe nada cuando se rechaza una solicitud. Define una ruta de archivo para registrar los rechazos.",
         "apps": {

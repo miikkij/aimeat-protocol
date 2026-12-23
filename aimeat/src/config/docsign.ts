@@ -12,14 +12,17 @@
  * @structure DocsignConfig · docsignDefaults() · docsignMaxBytes()
  * @usage const config = { ...docsignDefaults(), ... };
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   2026-10-27 — docsignMaxSignatures and docsignMaxFetches: how many signature fields one checked PDF
  *     may name and how many outbound requests one check makes (secaudit2026oct26).
  *   v1.0.0 — 2026-10-09 — Initial (wish-virallisen-dokumentin-allekirjoitus-ja-allekirjoituksen-tark).
  *   v1.1.0 — 2026-10-10 — Signing with an EU Digital Identity Wallet: docsignEudiEnabled,
  *     docsignEudiRpCredentialPath, docsignEudiTestRoots (wish-allekirjoitus-eudi-lompakolla).
  */
+import { textList } from './list-text.js';
 
-/** Declared here, not picked from AimeatConfig, so this file imports nothing. */
+/** Declared here, not picked from AimeatConfig, so this file imports no config type. */
 export interface DocsignConfig {
   /** Document signing and signature validation are offered. On by default. */
   docsignEnabled: boolean;
@@ -89,8 +92,8 @@ export function docsignDefaults(): DocsignConfig {
     docsignEnabled: process.env.AIMEAT_DOCSIGN_ENABLED !== 'false',
     docsignOnlineChecks: process.env.AIMEAT_DOCSIGN_ONLINE_CHECKS !== 'false',
     docsignLotlUrl: (process.env.AIMEAT_DOCSIGN_LOTL_URL ?? 'https://ec.europa.eu/tools/lotl/eu-lotl.xml').trim(),
-    docsignLotlSignerSha256: (process.env.AIMEAT_DOCSIGN_LOTL_SIGNER_SHA256 ?? '')
-      .split(',').map((s) => s.trim().toLowerCase().replace(/:/g, '')).filter(Boolean),
+    docsignLotlSignerSha256: textList(process.env.AIMEAT_DOCSIGN_LOTL_SIGNER_SHA256)
+      .map((s) => s.toLowerCase().replace(/:/g, '')).filter(Boolean),
     docsignTrustAnchorsPath: (process.env.AIMEAT_DOCSIGN_TRUST_ANCHORS ?? '').trim(),
     docsignMaxMb: Number.isFinite(mb) && mb > 0 ? Math.min(mb, 100) : 25,
     docsignAppUrl: (process.env.AIMEAT_DOCSIGN_APP_URL ?? '').trim().replace(/\/+$/, ''),

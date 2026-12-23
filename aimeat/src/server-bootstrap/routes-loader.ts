@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-23 — siteRouter takes no config provenance (services/config/apply.ts finds it; security review portion 50, C2).
  *   2026-12-23 — adminComplianceMailRouter (routes/admin/compliance-mail.ts): the compliance report by email.
  *   2026-12-24 — The help, shared matter, learned rule and handover routers moved to
  *     routes-loader-people.ts in their order (a pure move, max-file-lines).
@@ -695,7 +696,7 @@ export async function mountRoutes(
   app.use(validateRouter(config));
   app.use(unfurlRouter(config));                        // GET /v1/unfurl(/image) — link previews
   app.use(mcpRouter(config, storage, peers));
-  app.use(siteRouter(config, storage, siteService, provenance));    // Portal settings; bootstrap owns GET /
+  app.use(siteRouter(config, storage, siteService));    // Portal settings; bootstrap owns GET /
 
   // Site LB sync — manual trigger endpoint + background job. Not a flagged mount: off, the route
   // answers 404, and test/api-full.ts asserts exactly that, so it keeps its bare `if`.

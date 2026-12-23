@@ -10,8 +10,11 @@
  * @structure AppDomainsConfig · AppDomainsPolicy · APP_DOMAINS_POLICY_VALUES · appDomainsDefaults()
  * @usage const config = { ...appDomainsDefaults(), ... };
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   v1.0.0 — 2026-12-01 — Initial (wish-appille-oma-domain-fqdn).
  */
+import { textList } from './list-text.js';
 
 /**
  * Who may attach a domain to an app. `auto`: `self` on a node that shows its content to everyone,
@@ -23,7 +26,7 @@
 export type AppDomainsPolicy = 'auto' | 'self' | 'operator' | 'off';
 export const APP_DOMAINS_POLICY_VALUES: readonly AppDomainsPolicy[] = ['auto', 'self', 'operator', 'off'];
 
-/** Declared here, not picked from AimeatConfig, so this file imports nothing. */
+/** Declared here, not picked from AimeatConfig, so this file imports no config type. */
 export interface AppDomainsConfig {
   /** Who may attach a domain (see AppDomainsPolicy). `auto` by default. */
   appDomainsPolicy: AppDomainsPolicy;
@@ -50,7 +53,7 @@ export interface AppDomainsConfig {
 }
 
 function list(raw: string | undefined): string[] {
-  return (raw ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  return textList(raw).map(s => s.toLowerCase());
 }
 
 function wholeIn(raw: string | undefined, fallback: number, min: number, max: number): number {

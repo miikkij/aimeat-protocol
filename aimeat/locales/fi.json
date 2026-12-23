@@ -3559,12 +3559,18 @@
         "lineOpenOne": "Yksi poikkeama on auki ja odottaa sinua osiossa 03.",
         "lineOpenMany": "{n} poikkeamaa on auki ja odottaa sinua osiossa 03.",
         "lineTestMoneyPublic": "AIMEAT_TEST_MONEY_HANDLER on päällä, ja tämä on julkinen palvelin. Niin kauan kuin se on päällä, kuka tahansa ostaja voi viedä euro- tai dollarioston loppuun maksamatta. Kytke se pois: poista muuttuja palvelimen ympäristöstä ja käynnistä palvelin uudelleen.",
-        "lineX402TestNetwork": "x402-maksut ovat päällä, ja ne kulkevat testiverkossa {network}. Tämä on julkinen palvelin, joten ostajat maksavat oikeat hinnat testirahalla, jolla ei ole arvoa. Jos haluat oikeita maksuja, aseta palvelimen ympäristöön AIMEAT_X402_NETWORK=base ja käynnistä palvelin uudelleen. Jos tällä tavalla ei ole tarkoitus myydä, kytke x402-maksut pois asetuksista.",
+        "lineToolPermissionsOff": "Palvelin ei tarkista agenttien oikeuksia, kun ne käyttävät työkaluja (AIMEAT_MCP_ENFORCE_SCOPES=false). Agentti saa siis nekin työkalut, joita sen omistaja ei ole sallinut. Tämä on julkinen palvelin, ja asetus on tarkoitettu lyhyeen mittaukseen. Ota tarkistus käyttöön: poista asetus palvelimen ympäristöstä ja käynnistä palvelin uudelleen.",
+        "lineX402TestNetwork":"x402-maksut ovat päällä, ja ne kulkevat testiverkossa {network}. Tämä on julkinen palvelin, joten ostajat maksavat oikeat hinnat testirahalla, jolla ei ole arvoa. Jos haluat oikeita maksuja, aseta palvelimen ympäristöön AIMEAT_X402_NETWORK=base ja käynnistä palvelin uudelleen. Jos tällä tavalla ei ole tarkoitus myydä, kytke x402-maksut pois asetuksista.",
         "lineTestSwitchesPublic":"Testikäyttöön tarkoitettuja asetuksia on päällä, ja tämä on julkinen palvelin: {names}. Jokainen niistä muuttaa sitä, miten palvelin kohtelee oikeita ihmisiä. Käynnistysloki kertoo, mitä kukin tekee. Kytke asetus pois: poista se palvelimen ympäristöstä ja käynnistä palvelin uudelleen.",
         "lineWalledOne": "Yksi IP-osoite, {source}, estettiin kirjautumisen päätepisteessä {n} kertaa viimeisen vuorokauden aikana.",
         "lineWalledMany": "{sources} IP-osoitetta estettiin kirjautumisen päätepisteissä {n} kertaa viimeisen vuorokauden aikana.",
         "logOn": "Hylkäysloki päällä · vaihtuu {mb} MB:n kohdalla",
         "logOff": "Hylkäysloki pois päältä",
+        "logNotWritten": "Hylkäyslokiin ei kirjoiteta",
+        "logFault": {
+          "not_a_refusal_log": "Hylkäyksiä ei nyt kirjoiteta lokiin. Tiedostossa {path} on muuta kuin hylkäysloki, joten palvelin ei koske siihen. Anna lokille uusi tiedostonimi asetusten kohdassa Turvallisuus.",
+          "older_file_not_a_refusal_log": "Hylkäyksiä ei nyt kirjoiteta lokiin. Loki on täynnä, ja tiedostossa {path}.1, johon vanhat rivit siirtyisivät, on jotain muuta. Siirrä se tiedosto muualle tai anna lokille uusi tiedostonimi asetusten kohdassa Turvallisuus."
+        },
         "restarted": "käynnistetty uudelleen {ago} sitten",
         "refusals": "Hylätyt pyynnöt lokiotoksessa",
         "refusalsWhy": "Otokseen mahtuu enintään 1 000 lokiriviä. Luku kertoo niissä näkyvät viimeisen vuorokauden 401/403-vastaukset. Vuorokauden kokonaismäärää ei tiedetä.",
@@ -3646,6 +3652,8 @@
           "headless_browser": "Palvelimen oma selain ei käynnisty",
           "scope_words_kept": "Päivityksessä agenteille ja sovelluksille annetut oikeudet",
           "config_setting": "Asetus, jota palvelin ei hyväksynyt, joten se käyttää oletusarvoa",
+          "config_file": "Asetustiedosto, jota palvelin ei pystynyt lukemaan",
+          "mail_server_changed": "Sähköpostin salasana menee toiselle palvelimelle",
           "exchange_offering_source": "EXCHANGEn tarjoukset, jotka nimeävät toisen tilin tuotteen",
           "classification_default_caps": "Luokitellun sisällön näkyvyysrajat",
           "anonymous_principal_records": "Jaetun anonyymin agentin kirjoittamat tietueet",
@@ -3666,6 +3674,8 @@
           "organism_consent_giver_unknown": "Muiden kuin jäsenten suostumukset organismille"
         },
         "detail": {
+          "config_file": "Palvelin käynnistyi ilman tiedoston {file} asetuksia, koska se ei pystynyt lukemaan tiedostoa. Jokaisella niistä on oletusarvo tai ympäristömuuttujan antama arvo. Loki kertoo, mikä tiedostossa on vikana. Korjaa tiedosto tai --config-valitsimella annettu polku ja käynnistä palvelin uudelleen, niin tämä merkintä sulkeutuu itsestään.",
+          "mail_server_changed": "Palvelimen sähköposti lähtee nyt osoitteen {to} kautta. Ennen se lähti osoitteen {from} kautta. Sähköpostille on asetettu salasana, joten palvelin antaa sähköpostin käyttäjätunnuksen ja salasanan uudelle osoitteelle. Ylläpidon loki kertoo, kuka asetusta muutti. Jos kukaan ei tarkoittanut muuttaa sitä, palauta entinen sähköpostipalvelin ja vaihda sähköpostin salasana palveluntarjoajallasi.",
           "app_domains_task_late": "Sovellusten omien verkkotunnusten varmennetehtävää ei ole suoritettu {since} jälkeen. Uudet verkkotunnukset eivät saa varmennetta, eikä päättyvää uusita. Tarkista ajastin aimeat-app-domains-certs.timer ja sen loki.",
           "subdomain_site_origin": "Nämä osoitteet ({count}) näyttävät sovellusta, jonka toinen henkilö julkaisi, ja ne toimivat myös omassa verkkotunnuksessasi: {labels}. Ne toimivat kuten ennenkin, kunnes valitset.",
           "platform_fee_records": "Nämä rahamaksujen tietueet ({count}) näyttävät samalta kuin ne, jotka kauppa kirjoittaa, mutta mikään ei kerro, kirjoittiko ne kauppa vai tili itse. Ne lasketaan rahamaksuihisi kuten ennenkin, kunnes valitset.",
@@ -3908,6 +3918,7 @@
         "bodyWhy": "Suurempi pyyntö hylätään, ennen kuin sitä luetaan.",
         "logOn": "Hylkäysloki: päällä",
         "logOff": "Hylkäysloki: pois päältä",
+        "logNotWritten": "Hylkäysloki: päällä, mutta siihen ei kirjoiteta",
         "logWhy": "{path}, {bytes} / {max}; vaihtuu sen ylittyessä ja säilyttää yhden vanhemman lokitiedoston.",
         "logOffWhy": "Hylätyistä pyynnöistä ei kirjoiteta mitään. Aseta tiedostopolku, niin hylkäykset kirjataan lokiin.",
         "apps": {

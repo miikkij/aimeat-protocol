@@ -6,9 +6,12 @@
  *   them: the check before a request (utils/url-validator.ts validateOutboundUrl) and the check at
  *   connect time (utils/outbound-connect-guard.ts), which decides on the address the socket is
  *   actually opened to. Moved out of url-validator.ts so both import it without an import cycle.
- * @structure blockedIpReason(ip) · isLoopbackIp(ip) · isLoopbackLiteral(host) · loopbackEgressAllowed()
+ * @structure blockedIpReason(ip) · isLoopbackIp(ip) · isLoopbackLiteral(host) · hostScope(host) ·
+ *   isHttpUrl(url) · hostOfBaseUrl(baseUrl) · isThisMachineUrl(baseUrl) · loopbackEgressAllowed()
  * @usage if (blockedIpReason(address) && !(loopbackEgressAllowed() && isLoopbackIp(address))) refuse();
  * @version-history
+ *   2026-12-23 — hostScope and isThisMachineUrl: the one answer to "is the node's own address this
+ *     machine, a private network or the internet" (security review portion 50, F-b6f09e1f2b).
  *   2026-10-27 — secaudit2026oct26: IPv6 loopback and unspecified are decided on the expanded groups
  *     in blockedIpReason and isLoopbackIp, so a long, zero-padded or dotted spelling of ::1 or :: is
  *     the address it spells (blockedIpReason/noncanonical-ipv6-loopback-unspecified).
@@ -19,6 +22,7 @@
  *     isLoopbackLiteral and loopbackEgressAllowed added so the loopback exception is decided on an
  *     address, never on the text of a host name (QA audit S4-01, S4-02).
  */
+import { isIP } from 'node:net';
 
 /**
  * Return a reason string if `ip` (a literal IPv4 or IPv6 address) is in a
@@ -148,6 +152,45 @@ export function isLoopbackIp(ipRaw: string): boolean {
 export function isLoopbackLiteral(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, '');
   return h === 'localhost' || h === '::1' || LOOPBACK_V4.test(h);
+}
+
+/** Who can reach a host: only this machine, a private network, or the internet. */
+export type HostScope = 'this-machine' | 'private' | 'public';
+
+/**
+ * Where a URL host is, decided without a lookup. Only a literal address is compared with the address
+ * ranges: a DNS name may start with any digits, and is on the internet unless it is `localhost` or a
+ * name under it. Wider than isLoopbackLiteral by the `*.localhost` names, because this says what the
+ * node's own address is and never opens an outbound connection.
+ */
+export function hostScope(rawHost: string): HostScope {
+  const host = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.localhost')) return 'this-machine';
+  const family = isIP(host);
+  if (family === 0) return 'public';
+  if (isLoopbackIp(host)) return 'this-machine';
+  if (family === 6) return host === '::' || /^f[cd][0-9a-f]{2}:/.test(host) ? 'private' : 'public';
+  return /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(host) ? 'private' : 'public';
+}
+
+/** True for an address with its scheme, `http://…` or `https://…`, as AIMEAT_BASE_URL is written. */
+export function isHttpUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url) && URL.canParse(url);
+}
+
+/**
+ * The host a base address names, or null when the text names none. An address written without its
+ * scheme (`node.example.org:443`) is read as if it had one, so it is judged by the host it names.
+ */
+export function hostOfBaseUrl(baseUrl: string): string | null {
+  const url = isHttpUrl(baseUrl) ? baseUrl : `http://${baseUrl}`;
+  return baseUrl && URL.canParse(url) ? new URL(url).hostname.toLowerCase() : null;
+}
+
+/** Whether the node's base address names this machine. An address that names no host does not. */
+export function isThisMachineUrl(baseUrl: string): boolean {
+  const host = hostOfBaseUrl(baseUrl);
+  return host !== null && hostScope(host) === 'this-machine';
 }
 
 /**

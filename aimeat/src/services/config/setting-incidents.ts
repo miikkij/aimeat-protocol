@@ -25,6 +25,8 @@
  * @structure CONFIG_SETTING_INCIDENT_TYPE · settingIncidentDetail() · settleSettingIncidentsAtStart()
  * @usage await settleSettingIncidentsAtStart(storage, config, configSources.settingFallbacks);
  * @version-history
+ *   2026-12-23 — The open incidents are read by their type, not from the operator's list, which is cut to
+ *     its newest 200 (security review portion 50, u008).
  *   v1.1.0 — 2026-12-22 — The detail says when the node runs on the valid part of the value
  *     (start-check.ts startValueWords; security review portion 31, F-03a779accd).
  *   2026-12-23 — A secret setting's value is taken out of the incidents an earlier version stored with
@@ -38,7 +40,7 @@ import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
 import {
-  changeSecurityIncident, listSecurityIncidents, recordSecurityIncident, resolveSecurityIncident, securityIncidentsOfType,
+  changeSecurityIncident, recordSecurityIncident, resolveSecurityIncident, securityIncidentsOfType,
   securityOwner, type SecurityIncidentValue,
 } from '../security-incident.js';
 import { CONFIG_FIELDS } from './schema.js';
@@ -75,8 +77,10 @@ export async function settleSettingIncidentsAtStart(
 ): Promise<void> {
   try {
     await hideStoredSecretValues(storage, config);
-    const open = (await listSecurityIncidents(storage, config)).items
-      .filter(i => i.type === CONFIG_SETTING_INCIDENT_TYPE && i.status === 'open' && i.setting);
+    // Every record of the type: the operator's list is cut to its newest, and an incident older than
+    // that would be opened a second time and never closed.
+    const open = (await securityIncidentsOfType(storage, config, CONFIG_SETTING_INCIDENT_TYPE))
+      .map(r => r.value as SecurityIncidentValue).filter(i => i.status === 'open' && i.setting);
     let changed = false;
     for (const incident of open) {
       const now = fallbacks.find(f => f.variable === incident.setting!.variable);

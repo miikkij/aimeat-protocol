@@ -8,6 +8,7 @@
  *   2026-10-16). Runs on SQLite in memory, through the same incident service the Security page reads.
  * @usage cd aimeat && pnpm exec vitest run test/unit/config-setting-incidents.test.ts
  * @version-history
+ *   2026-12-23 — The incident is found behind more than 200 newer ones (security review portion 50).
  *   2026-10-16 — Initial (Jouni, decision 2026-10-16).
  */
 import { describe, it, expect } from 'vitest';
@@ -73,6 +74,24 @@ describe('a setting the node did not accept is an incident on the Security page'
     await resolveSecurityIncident(storage, config, (await incidents(storage))[0].id);
     await settleSettingIncidentsAtStart(storage, config, [metrics('everyone')]);
     expect((await incidents(storage)).filter(i => i.status === 'open')).toHaveLength(1);
+  });
+
+  it('finds its own incident behind more newer ones than the operator\'s list shows', async () => {
+    const storage = new SqliteStorage(':memory:') as unknown as Storage;
+    await settleSettingIncidentsAtStart(storage, config, [metrics('everyone')]);
+    const { securityIncidentsOfType, securityOwner } = await import('../../src/services/security-incident.js');
+    for (let i = 0; i < 205; i++) {
+      const at = new Date(Date.now() + 60_000 + i).toISOString();
+      await storage.setMemory({
+        key: `security.incident.${at}.${i}`, ownerGaii: securityOwner(config.nodeId), visibility: 'private', tags: ['security'], ttlHours: null, version: 1, createdAt: at, updatedAt: at,
+        value: { id: `newer-${i}`, type: 'zip_import', code: 'ZIP_BOMB', actor: 'x', detail: 'x', source: '', status: 'open', createdAt: at },
+      } as never);
+    }
+    const own = async () => (await securityIncidentsOfType(storage, config, CONFIG_SETTING_INCIDENT_TYPE)).map(r => (r.value as { status: string }).status);
+    await settleSettingIncidentsAtStart(storage, config, [metrics('everyone')]);
+    expect(await own()).toEqual(['open']);
+    await settleSettingIncidentsAtStart(storage, config, []);
+    expect(await own()).toEqual(['resolved']);
   });
 
   it('leaves the other incidents alone', async () => {

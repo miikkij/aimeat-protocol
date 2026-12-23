@@ -14,10 +14,13 @@
  *   the path that sets it (`set_path`) when the operator may set it, so a key can be replaced from
  *   the Config tab or from chat and still never be read back.
  * @structure ConfigViewEntry · buildConfigView(deps) · changeNodeSettings(deps, caller, changes, opts) ·
- *   recordSettingsChange(config, caller, applied, source) · resetNodeSettingRefusal(caller, path)
+ *   MAX_CHANGES_PER_REQUEST · resetNodeSettingRefusal(caller, path)
  * @usage const view = buildConfigView({ config, storage, provenance });
  *        const r = await changeNodeSettings({ config, storage, provenance }, req.auth!, changes);
  * @version-history
+ *   2026-12-23 — changeNodeSettings normalises the values before the first check, so a list sent as text is
+ *     judged as the list it is stored as, and refuses a request past MAX_CHANGES_PER_REQUEST (security review
+ *     portion 50, F-f4388b578e and F-2eea4c88fd). recordSettingsChange is in settings-trail.ts (C2).
  *   2026-12-23 — recordSettingsChange: the trail line and the usage watch's signal in one function, which
  *     the Consul import uses too; changeNodeSettings takes `source: 'consul'` for its line (security
  *     review portion 45, F-a1e47c1155).
@@ -55,18 +58,16 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { CONFIG_FIELDS, MUTABLE_CONFIG_MAP, readConfigField } from './schema.js';
 import { rangeKindOf } from './schema-validators.js';
-import { applyConfigChanges, type ConfigChange, type ConfigApplyResult } from './apply.js';
+import { applyConfigChanges, normalizedChanges, type ConfigChange, type ConfigApplyResult } from './apply.js';
 import { isSealed, sealRefusal } from './sealing.js';
 import type { ConfigProvenance } from './provenance.js';
+import { recordSettingsChange } from './settings-trail.js';
 import { emitChange } from '../event-bus.js';
 import { CLASSIFICATION_MODE_PATH, recordSwitchChange, type SwitchCaller } from '../classification-run/switch.js';
 import { offerDefaultCapsWhenSwitchedOn } from '../classification/default-caps.js';
-import { recordOperatorNodeAct } from '../operator/access-audit.js';
 import { credentialSettingRefusal } from '../operator-services/config-write.js';
-import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, passwordOffLockoutRefusal, twoStepWithoutTotpRefusal } from '../sign-in-policy.js';
 import { requestLooseningRefusal, resetRefusal, tightenOnlyRank, type TightenRefusal } from './strictness.js';
-import { watchConfigChanges } from '../usage-watch/config-signal.js';
 
 /**
  * The refusal an AI credential gets for removing the saved value of a setting it may only make stricter
@@ -212,32 +213,11 @@ export type ChangeSettingsResult =
     | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; sealed?: boolean };
 
 /**
- * The operator trail of changed settings and the usage watch's signal: one line for the whole request.
- * `source: 'consul'` is an import, which stores every value Consul holds: its `paths` name them all, and
- * `changes` and the signal take the ones whose value moved. Nothing applied writes nothing.
+ * The most changes one request may carry. The Config page sends the few settings a person edited, and
+ * a Consul import sends each setting once, so the bound is more than twice the number of settings a
+ * node has; the JSON body limit alone let one request make the node do unbounded work.
  */
-export function recordSettingsChange(
-    config: AimeatConfig, caller: SwitchCaller, applied: ConfigApplyResult['applied'], source?: 'consul',
-): void {
-    if (applied.length === 0) return;
-    const moved = source ? applied.filter(a => a.secret || JSON.stringify(a.old_value) !== JSON.stringify(a.new_value)) : applied;
-    // Who changed which setting, when, from what and to what (QA audit E2-04; usage watch brief A5).
-    // A secret is written as whether it was and is configured, as applyConfigChanges answers it, and
-    // never as its value; a long value is cut, because the line is for reading, not for restoring.
-    const actorGaii = resolveIdentity(caller, config.nodeId);
-    const shown = (v: unknown) => { const s = typeof v === 'string' ? v : JSON.stringify(v ?? null); return s.length > 200 ? `${s.slice(0, 200)}…` : s; };
-    recordOperatorNodeAct({
-        operatorGhii: ownerGhiiOf(actorGaii), actorGaii, area: 'config', action: 'set',
-        meta: {
-            paths: applied.map(a => a.path).join(', '), count: applied.length,
-            changes: JSON.stringify(moved.map(a => ({ path: a.path, old: shown(a.old_value), new: shown(a.new_value) }))),
-            ...(source ? { source } : {}),
-        },
-    });
-    // The usage watch judges a change to itself, to the refusal log and to the security export
-    // (services/usage-watch/config-signal.ts): switching one of them off is how monitoring is evaded.
-    watchConfigChanges(actorGaii, moved);
-}
+export const MAX_CHANGES_PER_REQUEST = 2000;
 
 /**
  * Check and apply a batch of setting changes for an operator: what PUT /v1/admin/config and
@@ -245,7 +225,7 @@ export function recordSettingsChange(
  * consul-import.ts, `source: 'consul'`). The caller has already been checked to be an operator.
  */
 export async function changeNodeSettings(
-    deps: ConfigViewDeps, caller: SwitchCaller, changes: unknown, opts: { source?: 'consul' } = {},
+    deps: ConfigViewDeps, caller: SwitchCaller, sent: unknown, opts: { source?: 'consul' } = {},
 ): Promise<ChangeSettingsResult> {
     const { config, storage } = deps;
     // In-memory guard — config editing requires persistent storage
@@ -253,9 +233,15 @@ export async function changeNodeSettings(
         return { ok: false, status: 403, code: 'READONLY_CONFIG',
             message: 'Config editing requires a persistent database (PostgreSQL or SQLite). Use .env or aimeat.ini created with "aimeat init".' };
     }
-    if (!Array.isArray(changes) || changes.length === 0) {
+    if (!Array.isArray(sent) || sent.length === 0) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Body must contain "changes" array with [{path, value}] entries' };
     }
+    if (sent.length > MAX_CHANGES_PER_REQUEST) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT',
+            message: `One request changes at most ${MAX_CHANGES_PER_REQUEST} settings, and this one has ${sent.length} changes. Send them in several requests. Nothing in this request was applied.` };
+    }
+    // Every check below judges the value that is stored, not the text the request gave it in.
+    const changes = normalizedChanges(sent as ConfigChange[]);
 
     // Refuse before you write. The sealed scan runs over the WHOLE batch first, so a request
     // carrying one sealed path applies none of it — including the paths that were fine. Letting

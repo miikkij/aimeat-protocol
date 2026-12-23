@@ -16,6 +16,8 @@
  *   endpointOrigin
  * @usage const r = nodeStoreSpec(config); if ('spec' in r) { const store = storeFor(r.spec, 'trusted'); }
  * @version-history
+ *   2026-12-23 — The origins the operator listed are compared through cleanOrigins, so an entry saved on
+ *     the Config page works as the same one in the environment (security review portion 50, C6).
  *   v1.0.1 — 2026-10-31 — endpointOrigin exported for the browser check (browser-access.ts).
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
@@ -25,7 +27,7 @@ import type { AzureSpec, BlobFetch, BlobSpec, BlobStore, S3Spec } from '../../st
 import { createS3Store } from '../../storage/blob/s3-client.js';
 import { createAzureStore, parseAzureConnection } from '../../storage/blob/azure-client.js';
 import { safeFetch } from '../../utils/url-validator.js';
-import { nodeFilePrefix } from '../../config/file-store.js';
+import { cleanOrigins, nodeFilePrefix } from '../../config/file-store.js';
 
 /** How long one request to a store may take. A 1 GB upload over a slow line is the longest case. */
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
@@ -113,7 +115,7 @@ export function guardedFetch(allowOrigins: readonly string[]): BlobFetch {
 export function ownerEndpointAllowed(config: AimeatConfig, endpoint: string): boolean {
   if (!URL.canParse(endpoint)) return false;
   const u = new URL(endpoint);
-  return u.protocol === 'https:' || config.fileStoreOwnerPrivateOrigins.includes(u.origin.toLowerCase());
+  return u.protocol === 'https:' || cleanOrigins(config.fileStoreOwnerPrivateOrigins).includes(u.origin.toLowerCase());
 }
 
 const cache = new Map<string, BlobStore>();
@@ -124,7 +126,7 @@ const cache = new Map<string, BlobStore>();
  * operator's private origins for a person's store from `config`.
  */
 export function storeFor(spec: BlobSpec, reach: 'trusted' | 'guarded', config?: AimeatConfig): BlobStore {
-  const origins = reach === 'guarded' ? (config?.fileStoreOwnerPrivateOrigins ?? []) : endpointOrigin(spec);
+  const origins = reach === 'guarded' ? cleanOrigins(config?.fileStoreOwnerPrivateOrigins ?? []) : endpointOrigin(spec);
   const id = createHash('sha256').update(JSON.stringify([reach, origins, spec])).digest('hex');
   let store = cache.get(id);
   if (!store) {

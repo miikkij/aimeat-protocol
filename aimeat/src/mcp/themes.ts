@@ -17,6 +17,7 @@
  * @structure registerThemeTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerThemeTools(mcp, storage, config, agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-23 — aimeat_theme_policy_set names its caller to the service, for the operator trail (security review portion 50, C2).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-05 — The caller is the session's CallerContext (services/caller-context.ts) instead of an object built here (secaudit 2026-10, C9).
@@ -186,7 +187,7 @@ export function registerThemeTools(
         async (args) => {
             if (!await operatorGaii()) return toolError('ACCESS_DENIED', NOT_OPERATOR);
             try {
-                const snap = await svc.setPolicy({ personalChoice: args.personalChoice, offered: args.offered, default: args.default });
+                const snap = await svc.setPolicy({ personalChoice: args.personalChoice, offered: args.offered, default: args.default }, caller().auth);
                 return out({ ok: true, saved: true, policy: snap.policy, themes: snap.themes.map((t) => ({ id: t.id, name: t.name, styles: t.styles.map((s) => s.id) })) });
             } catch (err) { return refusal(err); }
         },

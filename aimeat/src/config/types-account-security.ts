@@ -29,6 +29,8 @@
  *   accountSecurityDefaults()
  * @usage import type { AccountSecurityConfig } from './types-account-security.js';
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   v1.5.0 — 2026-12-02 — signInBand, signInBandBackground, signInBandTextColor and signInBandImage
  *     (AIMEAT_SIGN_IN_BAND, _BACKGROUND, _TEXT_COLOR, _IMAGE): the vertical band beside the sign-in dialog
  *     that says which node the person signs in to (DEMO, STORE, the node's name), as a word in two
@@ -44,6 +46,7 @@
  *     passwordSignIn (AIMEAT_PASSWORD_SIGN_IN: on, operators, off), from an IT review of the node.
  *   v1.0.0 — 2026-09-04 — Extracted from config-types.ts, with the passkey settings.
  */
+import { textList } from './list-text.js';
 
 /** Whose password sign-in must also carry a code from an authenticator app. Ordered from open to strict. */
 export const TWO_STEP_REQUIRED_VALUES = ['off', 'operators', 'everyone'] as const;
@@ -147,8 +150,7 @@ export function accountSecurityDefaults(baseUrl: string, siteName: string): Acco
     passkeyEnabled: process.env.AIMEAT_PASSKEY_ENABLED !== 'false',
     passkeyRpId: process.env.AIMEAT_PASSKEY_RP_ID ?? hostOf(baseUrl),
     passkeyRpName: process.env.AIMEAT_PASSKEY_RP_NAME ?? (siteName || 'AIMEAT'),
-    passkeyExtraOrigins: (process.env.AIMEAT_PASSKEY_EXTRA_ORIGINS ?? '')
-      .split(',').map(s => s.trim()).filter(Boolean),
+    passkeyExtraOrigins: textList(process.env.AIMEAT_PASSKEY_EXTRA_ORIGINS),
     twoStepRequired: pick(process.env.AIMEAT_TWO_STEP_REQUIRED, TWO_STEP_REQUIRED_VALUES, 'off'),
     passwordSignIn: pick(process.env.AIMEAT_PASSWORD_SIGN_IN, PASSWORD_SIGN_IN_VALUES, 'on'),
     signInLockout: pick(process.env.AIMEAT_SIGN_IN_LOCKOUT, SIGN_IN_LOCKOUT_VALUES, 'off'),

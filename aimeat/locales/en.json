@@ -3514,12 +3514,18 @@
         "lineOpenOne": "An incident is open and waits for you in section 03.",
         "lineOpenMany": "{n} incidents are open and wait for you in section 03.",
         "lineTestMoneyPublic": "AIMEAT_TEST_MONEY_HANDLER is on, and this is a public server. While it is on, any buyer can complete a euro or dollar checkout without paying. To turn it off, remove the variable from the server's environment and restart the server.",
-        "lineX402TestNetwork": "x402 payments are on, and they run on the test network {network}. This is a public server, so buyers pay real prices with test tokens that have no value. For real payments, set AIMEAT_X402_NETWORK=base in the server's environment and restart the server. If nothing should be sold this way, turn x402 payments off in Config.",
+        "lineToolPermissionsOff": "Agents' permissions are not checked when they use tools (AIMEAT_MCP_ENFORCE_SCOPES=false), so an agent also gets tools its owner did not allow. This is a public server, and the setting is meant for a short measurement. To turn the check on, remove the setting from the server's environment and restart the server.",
+        "lineX402TestNetwork":"x402 payments are on, and they run on the test network {network}. This is a public server, so buyers pay real prices with test tokens that have no value. For real payments, set AIMEAT_X402_NETWORK=base in the server's environment and restart the server. If nothing should be sold this way, turn x402 payments off in Config.",
         "lineTestSwitchesPublic":"Test-only settings are on, and this is a public server: {names}. Each one changes how the server treats real people, and the start log says what each one does. To turn one off, remove it from the server's environment and restart the server.",
         "lineWalledOne": "One IP address, {source}, was blocked at a sign-in endpoint {n} times in the last 24 hours.",
         "lineWalledMany": "{sources} IP addresses were blocked at sign-in endpoints {n} times in the last 24 hours.",
         "logOn": "Refusal log on · rotates at {mb} MB",
         "logOff": "Refusal log off",
+        "logNotWritten": "Refusal log not written",
+        "logFault": {
+          "not_a_refusal_log": "Refusals are not written to the log now. {path} holds something else than a refusal log, so the server leaves that file as it is. Give the log a new file name in Config, under Security.",
+          "older_file_not_a_refusal_log": "Refusals are not written to the log now. The log is full, and the file {path}.1, where its older lines would go, holds something else. Move that file away, or give the log a new file name in Config, under Security."
+        },
         "restarted": "restarted {ago} ago",
         "refusals": "Refusals in the log sample",
         "refusalsWhy": "Observed 401/403 responses in up to 1,000 readable log lines, filtered to the last 24 hours. The full daily total is unknown.",
@@ -3601,6 +3607,8 @@
           "headless_browser": "The server's own browser does not start",
           "scope_words_kept": "Permissions granted to existing agents and apps by the update",
           "config_setting": "A setting the server did not accept, so it runs the default",
+          "config_file": "A config file the server could not read",
+          "mail_server_changed": "The mail password goes to another server",
           "exchange_offering_source": "EXCHANGE offers that name another account's product",
           "classification_default_caps": "Visibility limits of classified content",
           "anonymous_principal_records": "Records written by the shared anonymous agent",
@@ -3621,6 +3629,8 @@
           "organism_consent_giver_unknown": "Consents to an organism from non-members"
         },
         "detail": {
+          "config_file": "The server started without the settings in {file}, because it could not read the file. Each of them has its default value, or the value the environment gives. The log says what is wrong. Correct the file or the path given with --config, and restart the server; this entry then closes by itself.",
+          "mail_server_changed": "The server's mail now goes to {to}. Before, it went to {from}. A mail password is set, so the server gives the mail user name and password to the new address. The operator log names who changed the setting. If nobody meant to change it, set the mail server back and change the mail password at your mail provider.",
           "app_domains_task_late": "The server's certificate task for apps' own domains has not run since {since}. New domains get no certificate, and an ending one is not renewed. Check its timer aimeat-app-domains-certs.timer and its log.",
           "subdomain_site_origin": "These addresses ({count}) show an app that another person published, and they also work on your own domain: {labels}. They work as before until you choose.",
           "platform_fee_records": "These money fee records ({count}) look like the ones a sale writes, but nothing shows whether a sale or the account itself wrote them. They count in your money fees as before until you choose.",
@@ -3863,6 +3873,7 @@
         "bodyWhy": "A larger body is refused before it is read.",
         "logOn": "Refusal log: on",
         "logOff": "Refusal log: off",
+        "logNotWritten": "Refusal log: on, not written",
         "logWhy": "{path}, {bytes} of {max}; rotates past that and keeps one older file.",
         "logOffWhy": "Nothing is written when a request is refused. Set a file path to log refusals.",
         "apps": {

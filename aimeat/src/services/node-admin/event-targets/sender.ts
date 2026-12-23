@@ -37,8 +37,10 @@
  *   A target that starts to fail tells the listeners once, and once more when it takes events again;
  *   while it keeps failing they are told again at most once in ten minutes.
  * @structure SendTarget · TargetStatus · enqueue · sendNow · targetStatus · forgetTargetsExcept · quietTarget · onTargetFailure ·
- *   onTargetRecovered · flushTargets · parseSyslogAddress · endpointOf · QUEUE_MAX · RETRY_SECONDS
+ *   onTargetRecovered · flushTargets · parseSyslogAddress · endpointOf · shownAddress · QUEUE_MAX · RETRY_SECONDS
  * @version-history
+ *   2026-12-23 — shownAddress: an address for a status or a log line, without its path and query
+ *     (security review portion 50).
  *   2026-12-23 — Security review portion 45: a refused batch is halved and a refused event dropped, with a
  *     limit in bytes for one send (F-da3c7e17c3); a write on an open connection has the send's deadline
  *     (F-b9536b37d0); a full queue gives the place of a refusal, trail or gateway event to another kind,
@@ -218,6 +220,17 @@ export function endpointOf(address: string): string {
     if (!URL.canParse(address)) return address.toLowerCase();
     const u = new URL(address);
     return `${u.protocol}//${u.host.toLowerCase()}`;
+}
+
+/**
+ * An address as a status or a log line shows it: its endpoint, and `/…` when a path or a query follows,
+ * so the reader sees that there is more than the host. A syslog address is shown whole: it has neither.
+ */
+export function shownAddress(address: string): string {
+    if (!URL.canParse(address)) return address;
+    const u = new URL(address);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return address;
+    return endpointOf(address) + (u.pathname.length > 1 || u.search || u.hash || u.username || u.password ? '/…' : '');
 }
 
 /** A short text of what went wrong, with nothing of the secret in it. */

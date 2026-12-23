@@ -46,6 +46,10 @@
  *   import { isSealed, sealRefusal } from './sealing.js';
  *   if (isSealed(config, path)) { const r = sealRefusal(path); ... }
  * @version-history
+ *   2026-12-23 — security review portion 50: the file store keys and the support invite
+ *     seal their destinations (F-73f2226d91), and the unit test config-secret-rows asks every
+ *     secret row for an entry or a stated reason. sealedView reads a nested setting through
+ *     readConfigField, so a sealed site.* setting shows its value (C7).
  *   2026-12-09 — The Graph mail credential (email.entra_client_secret, email.entra_certificate_path)
  *     seals the tenant, the client id and the mailbox, as the SMTP password seals the SMTP server.
  *   2026-10-27 — secaudit2026oct26: sealing a secret seals the settings that decide where it is sent
@@ -56,7 +60,7 @@
  *     operator it was locked against.
  *   v1.0.0 — 2026-08-18 — Initial. https://aimeat-pages.apps.aimeat.io/#org=fbb51de5-56d5-4143-9871-b998a1187655&ws=ws-mq664uyfz21&doc=doc-mv44mc35csxm
  */
-import { ALL_CONFIG_MAP } from './schema.js';
+import { ALL_CONFIG_MAP, readConfigField } from './schema.js';
 
 export interface SealedConfig {
   /**
@@ -99,6 +103,7 @@ export function sealedKeysFromEnv(raw: string | undefined): string[] {
 /**
  * The settings that decide where a secret is sent. The host that seals the secret seals these with
  * it, so a secret the operator may not read cannot be sent to an address the operator chose.
+ * A new secret row gets an entry here, or a reason in test/unit/config-secret-rows.test.ts.
  */
 export const SECRET_DESTINATIONS: Readonly<Record<string, readonly string[]>> = {
     'email.smtp_user': ['email.smtp_host', 'email.smtp_port', 'email.smtp_secure', 'email.smtp_reject_unauthorized'],
@@ -109,6 +114,11 @@ export const SECRET_DESTINATIONS: Readonly<Record<string, readonly string[]>> = 
     'email.entra_certificate_path': ['email.entra_tenant_id', 'email.entra_client_id', 'email.graph_mailbox'],
     'eudiw.ftn_client_secret': ['eudiw.ftn_provider_url'],
     'auth.casdoor_client_secret': ['auth.casdoor_endpoint'],
+    // The file store: each key signs requests to the address its own rows name.
+    'file_store.azure_credential': ['file_store.azure_endpoint', 'file_store.azure_account', 'file_store.azure_container'],
+    'file_store.s3_access_key_id': ['file_store.s3_endpoint', 'file_store.s3_region', 'file_store.s3_bucket', 'file_store.s3_addressing'],
+    'file_store.s3_secret_access_key': ['file_store.s3_endpoint', 'file_store.s3_region', 'file_store.s3_bucket', 'file_store.s3_addressing'],
+    'support.upstream_invite': ['support.upstream_url'],
 };
 
 /** Is this setting one the node's host nominated as read-only? */
@@ -149,7 +159,7 @@ export function isSecretField(field: { adminDisplay?: 'visible' | 'configured' |
 export function sealedView(config: SealedConfig): Array<{ path: string; value?: unknown; configured?: boolean; description: string }> {
     return config.sealedConfigKeys.map(path => {
         const field = ALL_CONFIG_MAP[path];
-        const value = (config as unknown as Record<string, unknown>)[field.key];
+        const value = readConfigField(config as unknown as Parameters<typeof readConfigField>[0], field);
         return isSecretField(field)
             ? { path, configured: !!value, description: field.description }
             : { path, value, description: field.description };

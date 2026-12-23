@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Indexing, personal-node, site, consent, push, email, TOTP, marketplace, EUDIW, social-login config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.9.0 — 2026-12-23 — A secret entry gives only its unset words and its partial form; formatConfig
+ *     decides from the setting's row whether to mask it (security review portion 50, C7).
  *   v1.8.0 — 2026-12-09 — The Email / Microsoft Graph section: the transport and the Graph settings, the secret masked.
  *   v1.7.0 — 2026-11-04 — AIMEAT_SMTP_CONNECT_TIMEOUT_MS and AIMEAT_SMTP_SOCKET_TIMEOUT_MS in the email section (codebase analysis 2026-11-03, HA stage 1).
  *   v1.6.0 — 2026-11-02 — AIMEAT_EMAIL_REPORTS_PER_SENDER_DAY in the email section (secaudit2026nov02d round 13).
@@ -31,7 +33,7 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_INDEXNOW_KEY',
           description: 'IndexNow key for Bing/Yandex search indexing. Run "pnpm indexnow" after setting.',
-          value: config.indexNowKey ?? '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
         },
         {
@@ -170,16 +172,15 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_VAPID_PUBLIC_KEY',
           description: 'VAPID public key',
-          value: config.vapidPublicKey ? mask(config.vapidPublicKey) : '(not set)',
+          value: config.vapidPublicKey ?? '(not set)',
           defaultVal: '(none)',
-          secret: true,
         },
         {
           envVar: 'AIMEAT_VAPID_PRIVATE_KEY',
           description: 'VAPID private key',
-          value: config.vapidPrivateKey ? mask(config.vapidPrivateKey) : '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
-          secret: true,
+          masked: mask(config.vapidPrivateKey ?? ''),
         },
         {
           envVar: 'AIMEAT_VAPID_SUBJECT',
@@ -237,15 +238,14 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_SMTP_USER',
           description: 'SMTP username',
-          value: config.smtpUser ?? '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
         },
         {
           envVar: 'AIMEAT_SMTP_PASS',
           description: 'SMTP password',
-          value: config.smtpPass ? '****' : '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
-          secret: true,
         },
         {
           envVar: 'AIMEAT_SMTP_FROM',
@@ -303,8 +303,8 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
         { envVar: 'AIMEAT_EMAIL_TRANSPORT', description: 'How the node sends its own mail: smtp or graph', value: config.emailTransport, defaultVal: 'smtp' },
         { envVar: 'AIMEAT_EMAIL_ENTRA_TENANT_ID', description: 'Directory (tenant) id that owns the mailbox', value: config.entraTenantId ?? '(not set)', defaultVal: '(none)' },
         { envVar: 'AIMEAT_EMAIL_ENTRA_CLIENT_ID', description: 'Application (client) id of the app registration', value: config.entraClientId ?? '(not set)', defaultVal: '(none)' },
-        { envVar: 'AIMEAT_EMAIL_ENTRA_CLIENT_SECRET', description: 'The app\'s client secret', value: config.entraClientSecret ? '****' : '(not set)', defaultVal: '(none)', secret: true },
-        { envVar: 'AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH', description: 'PEM file with the app\'s certificate and private key', value: config.entraCertificatePath ?? '(not set)', defaultVal: '(none)' },
+        { envVar: 'AIMEAT_EMAIL_ENTRA_CLIENT_SECRET', description: 'The app\'s client secret', value: '(not set)', defaultVal: '(none)' },
+        { envVar: 'AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH', description: 'PEM file with the app\'s certificate and private key', value: '(not set)', defaultVal: '(none)' },
         { envVar: 'AIMEAT_EMAIL_GRAPH_MAILBOX', description: 'The mailbox the node sends as', value: config.graphMailbox ?? '(not set)', defaultVal: '(none)' },
         { envVar: 'AIMEAT_EMAIL_ENTRA_AUTHORITY', description: 'Entra ID sign-in host', value: config.entraAuthority, defaultVal: 'https://login.microsoftonline.com' },
         { envVar: 'AIMEAT_EMAIL_GRAPH_URL', description: 'Microsoft Graph host', value: config.graphUrl, defaultVal: 'https://graph.microsoft.com' },
@@ -346,9 +346,9 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_TOTP_ENCRYPTION_KEY',
           description: 'Encryption key for TOTP secrets at rest',
-          value: config.totpSecretEncryptionKey ? mask(config.totpSecretEncryptionKey) : '(not set)',
+          value: '(not set)',
           defaultVal: '(none)',
-          secret: true,
+          masked: mask(config.totpSecretEncryptionKey ?? ''),
         },
         {
           envVar: 'AIMEAT_TOTP_MAX_FAILED',

@@ -15,6 +15,8 @@
  *   import { dataAccessDefaults } from './data-access.js';
  *   const config = { ...dataAccessDefaults(), ... };
  * @version-history
+ *   2026-12-23 — regulatedAiModes is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   v1.10.0 — 2026-11-21 — regulatedAiModes (AIMEAT_COMPLIANCE_REGULATED_AI_MODES, `domain=mode`
  *     entries): what an outside AI model gets of a regulated domain's content (feature audit item 1.3).
  *   v1.9.0 — 2026-11-14 — balancingTest (AIMEAT_COMPLIANCE_BALANCING_TEST: required | optional, the
@@ -49,6 +51,7 @@
  */
 
 import { dataspaceDefaults } from './dataspace.js';
+import { textList } from './list-text.js';
 import { parseAiModeEntry } from '../data/compliance-domains.js';
 
 /** The node's classification switch. */
@@ -180,7 +183,7 @@ export function parseBalancingTestMode(v: unknown): BalancingTestMode {
  * behaviour; the config check (schema-data-access.ts) refuses such an entry when it is saved.
  */
 export function parseRegulatedAiModes(v: unknown): string[] {
-  const list = typeof v === 'string' ? v.split(',') : Array.isArray(v) ? v : [];
+  const list = typeof v === 'string' ? textList(v) : Array.isArray(v) ? v : [];
   return list.map(e => (typeof e === 'string' ? e.trim() : '')).filter(e => parseAiModeEntry(e) !== null);
 }
 

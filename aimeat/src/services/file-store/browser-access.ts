@@ -23,6 +23,8 @@
  * @structure BrowserAccess · checkBrowserAccess · browserAccessView · corsRuleFor · browserOrigins
  * @usage const access = await checkBrowserAccess(config, spec, prefix, 'guarded');
  * @version-history
+ *   2026-12-23 — The origins the operator listed are compared through cleanOrigins, so an entry saved on
+ *     the Config page works as the same one in the environment (security review portion 50, C6).
  *   v1.0.0 — 2026-10-31 — Initial: the connection test reports whether direct browser transfer can work,
  *     and the rule to add when it cannot (Jouni, 2026-10-31).
  */
@@ -33,6 +35,7 @@ import { uriEncode } from '../../storage/blob/blob-http.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { appOriginScheme } from '../app/urls.js';
+import { cleanOrigins } from '../../config/file-store.js';
 import { endpointOrigin } from './file-store-specs.js';
 
 /** One preflight costs one round trip; a store that does not answer in this time is reported as unknown. */
@@ -153,7 +156,7 @@ function messageOf(cors: BrowserAccess['cors'], signs: boolean, origins: Browser
  * listed, the node's store its own endpoint.
  */
 export async function checkBrowserAccess(config: AimeatConfig, spec: BlobSpec, prefix: string, reach: 'trusted' | 'guarded'): Promise<BrowserAccess> {
-  const allowOrigins = reach === 'guarded' ? [...config.fileStoreOwnerPrivateOrigins] : endpointOrigin(spec);
+  const allowOrigins = reach === 'guarded' ? cleanOrigins(config.fileStoreOwnerPrivateOrigins) : endpointOrigin(spec);
   const url = objectUrl(spec, `${prefix}aimeat-browser-check`);
   const results = await Promise.all(browserOrigins(config).map(async o => {
     const [put, get] = await Promise.all([

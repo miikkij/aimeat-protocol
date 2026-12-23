@@ -12,12 +12,16 @@
  *   relay starts) and applies the rows that are new or different, the way the saving process applied
  *   them: the same checks as at boot (an immutable, sealed, unknown or invalid row is not applied), a
  *   row that takes effect at a restart is not written to the running config, and the extension hook
- *   rows (`hooks.<name>`) are bound as at boot. A row that was removed changes nothing here, as it
- *   changes nothing on the process that removed it until a restart. A value this process holds for
+ *   rows (`hooks.<name>`) are bound as at boot. A setting's row that was removed changes nothing here, as
+ *   it changes nothing on the process that removed it until a restart. A hook binding lives in its row
+ *   alone, so an event without one has nothing bound to it here either, as on the process that cleared
+ *   it. A value this process holds for
  *   another reason (a Consul watch) is left as it is unless the stored row for it changed.
  * @structure createStoredConfigReload(config, storage) → { prime, reload }
  * @usage const cfg = createStoredConfigReload(config, storage); await cfg.prime(); … await cfg.reload();
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A hook binding cleared on one process is cleared on the others: they went on
+ *     calling the action, and refusing by its answer, until a restart (security review portion 50, C4).
  *   v1.1.0 — 2026-11-19 — A `hooks.<name>.when_missing` row is applied as at boot (services/hooks/when-missing.ts).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  */
@@ -98,6 +102,12 @@ export function createStoredConfigReload(config: AimeatConfig, storage: ConfigSt
         if (apply(path, raw)) applied.push(path);
       }
       for (const path of [...seen.keys()]) if (!(path in rows)) seen.delete(path);
+      for (const name of storage.supportsConfigPersistence() ? Object.keys(config.extensionHooks) as HookName[] : []) {
+        const path = `${HOOK_PREFIX}${name}`;
+        if (path in rows || config.extensionHooks[name].length === 0) continue;
+        config.extensionHooks[name] = [];
+        applied.push(path);
+      }
       if (applied.length > 0) {
         // As the saving process did after its write (config-apply.ts).
         syncRateLimitTiers(config);

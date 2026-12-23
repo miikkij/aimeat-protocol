@@ -9,11 +9,14 @@
  *   internet is a conscious operator choice rather than an accident. Warn-only by contract: the
  *   caller logs what comes back and the node still starts, because an operator is allowed to run any
  *   combination deliberately.
- * @structure securityPostureWarnings(config) — one sentence per unsafe setting, empty on a local node
+ * @structure securityPostureWarnings(config) — one sentence per unsafe setting, empty on a local node ·
+ *   toolPermissionsNotEnforced(config) — the sentence the Security page shows too
  * @usage
  *   import { securityPostureWarnings } from './posture.js';
  *   for (const w of securityPostureWarnings(config)) logger.warn(w);
  * @version-history
+ *   2026-12-23 — A public node is told that agents' tool permissions are not enforced, and that its base
+ *     address is incomplete (security review portion 50, F-68dce62546 and F-b6f09e1f2b).
  *   2026-12-23 — Names x402 payments on a test network of a public node, and a trusted-issuer list that is
  *     not read whole (security review portion 49, F-fec50be677 and F-2c8241e70d).
  *   2026-11-05 — No data key warning while AIMEAT_ENCRYPTION_KEY_1 holds the secrets after the first key
@@ -44,6 +47,7 @@
 import type { AimeatConfig } from '../config-types.js';
 import { testMoneyHandlerOnPublicNode } from '../utils/test-money-guard.js';
 import { testSwitchesOnPublicNode, x402TestNetworkOnPublicNode } from '../utils/test-switches.js';
+import { isHttpUrl } from '../utils/blocked-ip.js';
 import { trustedIssuersProblem } from './dataspace.js';
 import { PROVENANCE_SWITCH_LOCAL_ONLY_IN } from './ai-label.js';
 
@@ -59,6 +63,15 @@ import { PROVENANCE_SWITCH_LOCAL_ONLY_IN } from './ai-label.js';
  * records with it).
  */
 export const POWERFUL_AGENT_SCOPES: readonly string[] = ['ai:use', 'task:write', 'memory:purge', 'agent:delete'];
+
+/**
+ * A public node that measures agents' tool permissions and does not enforce them (mcp.enforce_scopes
+ * off): the sentence for the operator, or null. The start log and the Security page both show it.
+ */
+export function toolPermissionsNotEnforced(config: Pick<AimeatConfig, 'securityProfile' | 'mcpEnforceScopes'>): string | null {
+  if (config.securityProfile !== 'public' || config.mcpEnforceScopes !== false) return null;
+  return 'AIMEAT_MCP_ENFORCE_SCOPES=false — an agent connected over MCP also gets tools its owner did not allow; the node only logs which ones. The setting is for measuring before the check is turned on. To turn the check on, remove the variable from this node\'s environment and restart.';
+}
 
 /**
  * Startup posture self-check. When the resolved security profile is `public`, return a list of
@@ -80,6 +93,10 @@ export function securityPostureWarnings(config: AimeatConfig): string[] {
   const issuers = config.dataspaceEnabled ? trustedIssuersProblem(config.dataspaceTrustedIssuers) : null;
   if (issuers) w.push(`AIMEAT_DATASPACE_TRUSTED_ISSUERS: ${issuers}`);
   if (config.securityProfile !== 'public') return w;
+  // The address decides the default profile (config/private-host.ts), and every link the node writes.
+  if (config.baseUrl && !isHttpUrl(config.baseUrl)) w.push(`AIMEAT_BASE_URL=${config.baseUrl} is not a complete address, so this node is treated as public and the links it writes do not work. Write it with its scheme, for example https://node.example.org.`);
+  const toolPermissions = toolPermissionsNotEnforced(config);
+  if (toolPermissions) w.push(toolPermissions);
   if (config.anonymousMode) w.push('AIMEAT_ANONYMOUS=true — anyone can act as the shared anonymous identity.');
   if (config.allowPrivateEgress) w.push('AIMEAT_ALLOW_PRIVATE_EGRESS=true — server-side fetches can reach loopback/internal services (SSRF).');
   if (config.federationOpenJoin) w.push('AIMEAT_FEDERATION_OPEN_JOIN=true — any peer can federate without operator approval.');

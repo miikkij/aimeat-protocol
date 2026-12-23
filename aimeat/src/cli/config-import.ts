@@ -12,6 +12,8 @@
  *   - runConfigImport(config, options): orchestrates source load → classify → confirm → storage.setConfigValue
  *
  * @version-history
+ *   2026-12-23 — A list written with commas is taken for every list setting and stored as the Config page
+ *     stores it (security review portion 50, C1).
  *   v1.3.0 — 2026-12-23 — A value above a stated limit is left out, as the Config page refuses it
  *     (acceptsWrite), and the imported and the skipped settings are named (security review portion 45, C4).
  *   v1.2.1 — 2026-11-04 — Writes through storeConfigValue (services/config-apply.ts), the one writer of a
@@ -27,7 +29,7 @@
 import { existsSync } from 'node:fs';
 import * as readline from 'node:readline';
 import { loadFileSource } from '../services/config/loader.js';
-import { MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue } from '../services/config/schema.js';
+import { MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue, serializeFieldValue } from '../services/config/schema.js';
 import { acceptsWrite } from '../services/config/schema-validators.js';
 import { isSealed } from '../services/config/sealing.js';
 import { storeConfigValue } from '../services/config/apply.js';
@@ -169,7 +171,10 @@ export async function runConfigImport(
       // A secret row is stored encrypted, as the Config page stores it (services/config/at-rest.ts), through
       // the one writer of a setting row. The person at the server's shell runs this, so the tighten-only
       // rule an AI credential meets on the Config API is not asked here.
-      await storeConfigValue(storage, config, dotPath, values[dotPath]);
+      const field = MUTABLE_CONFIG_MAP[dotPath];
+      // A list from the file may be comma-separated; the row keeps the form the Config page stores.
+      const text = field.type === 'object' ? serializeFieldValue(field, parseConfigValue(field, values[dotPath])) : values[dotPath];
+      await storeConfigValue(storage, config, dotPath, text);
       stored.push(dotPath);
     } catch (err) {
       console.warn(`  Warning: Failed to import ${dotPath}: ${(err as Error).message}`);

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Node identity, storage, security, modes, economy, features, quota config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.0.3 — 2026-12-23 — A secret entry gives its unset words and its partial form only; formatConfig
+ *     masks by the setting's row (security review portion 50, C7).
  *   v1.0.2 — 2026-10-16 — AIMEAT_BURN_RATE states its default as the loader prints it (QA audit D8-04).
  *   v1.0.1 — 2026-10-14 — AIMEAT_OTK_GRACE_MS removed with the connectivity-key routes.
  *   v1.0.0 — 2026-07-13 — Extracted from env-config.ts (max-file-lines)
@@ -63,10 +65,10 @@ export function nodeSections(config: AimeatConfig): ConfigSection[] {
           envVar: 'DATABASE_URL',
           description: 'PostgreSQL connection URL (when postgres-kysely)',
           value: config.storageProvider === 'postgres-kysely'
-            ? (config.dbUrl ? maskUrl(config.dbUrl) : `(not set — required for ${config.storageProvider})`)
+            ? `(not set — required for ${config.storageProvider})`
             : '(n/a — not using postgres-kysely)',
           defaultVal: '(none)',
-          secret: true,
+          masked: config.storageProvider === 'postgres-kysely' ? maskUrl(config.dbUrl ?? '') : '(n/a — not using postgres-kysely)',
         },
       ],
     },
@@ -76,9 +78,9 @@ export function nodeSections(config: AimeatConfig): ConfigSection[] {
         {
           envVar: 'AIMEAT_ADMIN_PASSWORD',
           description: 'Password for the operator admin panel',
-          value: config.adminPassword ? mask(config.adminPassword) : '(auto-generated on startup)',
+          value: '(auto-generated on startup)',
           defaultVal: '(auto-generated)',
-          secret: true,
+          masked: mask(config.adminPassword ?? ''),
         },
         {
           envVar: 'AIMEAT_JWT_TTL',

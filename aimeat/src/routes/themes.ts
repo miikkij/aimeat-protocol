@@ -34,9 +34,11 @@
  *   Reading is public: a theme is CSS every visitor of AIMEAT's own pages downloads anyway. Writing
  *   goes through requireOperatorPrincipal with site:theme-write (Jouni: only the operator edits), so
  *   the operator's own agent can make and repair a theme from a chat.
- * @structure themesRouter(config, storage, requireNotLb?, provenance?)
+ * @structure themesRouter(config, storage, requireNotLb?)
  * @usage router.use(themesRouter(config, storage, requireNotLb));  (mounted by routes/site.ts)
  * @version-history
+ *   2026-12-23 — PUT /v1/themes/policy names its caller to the service, for the operator trail (security review
+ *     portion 50, C2).
  *   2026-12-13 — GET /v1/themes/:id gives a shipped theme's and its styles' `names` in en, fi and es.
  *   2026-12-02 — GET /v1/themes/choice is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   v2.1.0 — 2026-10-03 — The font manager's five routes; /v1/themes/all carries `fonts`, the
@@ -55,12 +57,11 @@ import { THEME_WRITE_SCOPE } from '../utils/scope-coverage.js';
 import { ThemeService, ThemeError, withNames, type ThemeInput, type Theme } from '../services/themes/service.js';
 import { FontError, type FontInput } from '../services/themes/fonts.js';
 import type { StyleInput } from '../services/themes/styles.js';
-import type { ConfigProvenance } from '../services/config/provenance.js';
 import { requireOwnerSession } from './home/welcome-mat.js';
 import { onChangeEvent } from '../services/event-bus.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
 
-export function themesRouter(config: AimeatConfig, storage: Storage, requireNotLb?: RequestHandler, provenance?: ConfigProvenance): Router {
+export function themesRouter(config: AimeatConfig, storage: Storage, requireNotLb?: RequestHandler): Router {
     const router = Router();
     const svc = new ThemeService(config, storage);
     const notLb: RequestHandler[] = requireNotLb ? [requireNotLb] : [];
@@ -172,7 +173,7 @@ export function themesRouter(config: AimeatConfig, storage: Storage, requireNotL
     // Who chooses: before /v1/themes/:id, or "policy" would be read as a theme id.
     router.put('/v1/themes/policy', ...operator, ...notLb, async (req, res) => {
         const { personalChoice, offered, default: def } = (req.body ?? {}) as { personalChoice?: boolean; offered?: string[]; default?: string };
-        try { res.json(success(config.nodeId, await svc.setPolicy({ personalChoice, offered, default: def }, provenance))); } catch (err) { sendError(res, err); }
+        try { res.json(success(config.nodeId, await svc.setPolicy({ personalChoice, offered, default: def }, req.auth!))); } catch (err) { sendError(res, err); }
     });
 
     router.post('/v1/themes/preview', ...operator, async (req, res) => {

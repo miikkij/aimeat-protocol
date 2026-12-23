@@ -25,6 +25,8 @@
  * @usage
  *   const out = await setClassificationSwitch({ storage, config }, { auth: req.auth!, scopes }, 'all');
  * @version-history
+ *   v1.2.2 — 2026-12-23 — A switch leaves the operator trail line the Config page leaves (settings-trail.ts;
+ *     security review portion 50, C2).
  *   v1.2.1 — 2026-11-04 — Moved unchanged from services/classification/, which it imports through
  *     that family's index: the switch writes config through config-apply.ts, and the config strictness
  *     rule reads the caller's kind from the family, so it sits outside the family the index covers
@@ -42,6 +44,7 @@ import type { ClassificationMode } from '../../config/data-access.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConfigProvenance } from '../config/provenance.js';
 import { applyConfigChanges } from '../config/apply.js';
+import { recordSettingsChange } from '../config/settings-trail.js';
 import { settingLoosens, looseningRefusal } from '../config/strictness.js';
 import { isSealed, sealRefusal } from '../config/sealing.js';
 import { emitChange } from '../event-bus.js';
@@ -131,11 +134,13 @@ export async function setClassificationSwitch(
   if (from === next) return { applied: false, mode: next, from };
   const refusal = switchRefusal(caller, from, next);
   if (refusal) throw refusal;
-  const { errors } = await applyConfigChanges({ ...deps, caller }, [{ path: CLASSIFICATION_MODE_PATH, value: next }]);
+  const { applied, errors } = await applyConfigChanges({ ...deps, caller }, [{ path: CLASSIFICATION_MODE_PATH, value: next }]);
   if (errors.length) {
     throw new ClassificationError('NOT_SAVED', 500, errors.map(e => e.reason).join(' '));
   }
   recordSwitchChange(config.nodeId, caller, from, next);
+  // The operator trail as well, the line PUT /v1/admin/config leaves for the same setting.
+  recordSettingsChange(config, caller, applied);
   // A node that ran before gets the default caps offered when classification comes into use (L5.1).
   await offerDefaultCapsWhenSwitchedOn(config, storage, from, next);
   emitChange('config');

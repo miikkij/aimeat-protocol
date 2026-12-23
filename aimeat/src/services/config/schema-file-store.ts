@@ -10,6 +10,7 @@
  * @structure FILE_STORE_CONFIG_FIELDS
  * @usage import { FILE_STORE_CONFIG_FIELDS } from './schema-file-store.js';
  * @version-history
+ *   2026-12-23 — The comment on file_store.owner_private_origins: an entry is cleaned where it is compared.
  *   v1.1.0 — 2026-11-08 — file_store.min_mb and file_store.kinds: which files the node's store takes
  *     (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
@@ -68,8 +69,8 @@ export const FILE_STORE_CONFIG_FIELDS: ConfigFieldShape<keyof FileStoreConfig>[]
     description: 'Whether a person may connect their own S3 bucket or Azure container with their own keys, so their files go there instead of the node\'s store and do not count toward the node\'s storage quota. self: everyone may. operator: only the people an operator approved; the others can ask. off: nobody; a store already connected stops taking new files. auto: operator when content access is signed-in (a company\'s node), self otherwise',
     range: 'auto|off|operator|self' },
   { key: 'fileStoreOwnerPrivateOrigins', dotPath: 'file_store.owner_private_origins', envVar: 'AIMEAT_FILE_STORE_OWNER_PRIVATE_ORIGINS', type: 'object', list: true,
-    // Any entries are kept as typed; one that is not an exact origin matches no address, because
-    // ownerEndpointAllowed (services/file-store/file-store-specs.ts) compares origins exactly.
+    // Any entries are kept as typed and cleaned where they are compared (cleanOrigins in
+    // config/file-store.ts), as the environment's are; one that is no origin matches no address.
     validate: v => Array.isArray(v) && v.every(s => typeof s === 'string' && s.trim() !== '' && !s.includes(',') && s.length <= 2048), immutable: false,
     description: 'Addresses on a private network that a person\'s own storage may be at, each an exact origin such as http://10.0.5.20:9000, one per line (comma separated in the environment). For a company whose S3 service runs inside its own network. Empty: a person\'s storage must be a public https address' },
 ];

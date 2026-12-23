@@ -18,6 +18,8 @@
  *   loadConnectionsConfig()
  * @usage const config = { ...loadConnectionsConfig(), … };
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   v1.5.0 — 2026-12-11 — AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS (365 by default, 30 to 3650).
  *   v1.4.0 — 2026-12-05 — AIMEAT_CONNECT_MICROSOFT_CALENDAR (which Microsoft calendar services the
  *     node's app offers; unset offers none) and google-calendar-write in GOOGLE_CONNECT_SERVICES.
@@ -31,6 +33,7 @@
  */
 import type { ConnectionsConfig } from './types-connections.js';
 import type { McpProxyConfig } from './types-mcp-proxy.js';
+import { textList } from './list-text.js';
 
 /**
  * The services one Google app can offer through the node, by provider id. The setting
@@ -62,8 +65,7 @@ export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
     connectGoogleClientSecret: process.env.AIMEAT_CONNECT_GOOGLE_CLIENT_SECRET ?? '',
     // Unset offers no Google service: the operator names each one the node's Google app declares at
     // Google. A name that is not a service turns nothing on, so a typo can only offer less.
-    connectGoogleServices: (process.env.AIMEAT_CONNECT_GOOGLE_SERVICES ?? '')
-      .split(',').map((s) => s.trim()).filter(Boolean),
+    connectGoogleServices: textList(process.env.AIMEAT_CONNECT_GOOGLE_SERVICES),
     connectMicrosoftClientId: process.env.AIMEAT_CONNECT_MICROSOFT_CLIENT_ID ?? '',
     connectMicrosoftClientSecret: process.env.AIMEAT_CONNECT_MICROSOFT_CLIENT_SECRET ?? '',
     // 'common' admits work, school and personal accounts; 'organizations' only work and school. A
@@ -71,8 +73,7 @@ export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
     // who brings their own single-tenant app supplies its tenant with the client credentials.
     connectMicrosoftTenant: process.env.AIMEAT_CONNECT_MICROSOFT_TENANT ?? 'common',
     // Unset offers no Microsoft calendar: the operator names reading and writing, each on its own.
-    connectMicrosoftCalendar: (process.env.AIMEAT_CONNECT_MICROSOFT_CALENDAR ?? '')
-      .split(',').map((s) => s.trim()).filter(Boolean),
+    connectMicrosoftCalendar: textList(process.env.AIMEAT_CONNECT_MICROSOFT_CALENDAR),
     // Anything but 'selected' is 'all': a typo must not narrow the reach to nothing in silence.
     connectMicrosoftFilesSites: process.env.AIMEAT_CONNECT_MICROSOFT_FILES_SITES === 'selected' ? 'selected' : 'all',
     connectLinkedinClientId: process.env.AIMEAT_CONNECT_LINKEDIN_CLIENT_ID ?? '',
@@ -97,8 +98,7 @@ export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
     // must not start programs because somebody attached a record. An empty allowlist means
     // nothing runs, which is the safe reading rather than a bug.
     mcpStdioEnabled: process.env.AIMEAT_MCP_STDIO_ENABLED === 'true',
-    mcpStdioAllowedCommands: (process.env.AIMEAT_MCP_STDIO_ALLOWED_COMMANDS ?? '')
-      .split(',').map((c) => c.trim()).filter(Boolean),
+    mcpStdioAllowedCommands: textList(process.env.AIMEAT_MCP_STDIO_ALLOWED_COMMANDS),
 
     // What the node does with a call it proxies to an attached MCP server. The check and the digests
     // are on unless switched off; registry-only takes away what owners attached, so it is opt-in.

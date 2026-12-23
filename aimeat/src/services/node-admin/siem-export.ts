@@ -69,6 +69,8 @@
  *   configureSiem(config);                                  // once, at boot
  *   siemEmit('refusal', { status: 401, code: 'AUTH_REQUIRED', path: '/v1/memory' });
  * @version-history
+ *   2026-12-23 — The status and the target list show a settings target's address without its path and
+ *     query (security review portion 50).
  *   2026-12-23 — A text field of an event is cut to FIELD_MAX characters, so every event fits its transport
  *     (F-4e159f2ed2), and a failure is told with the target's name and its scheme, host and port in
  *     place of the whole address (security review portion 45).
@@ -99,7 +101,7 @@ import type { UsageCallRecord } from '../../storage/interface.js';
 import { siemFormatOf, type SiemFormat } from './siem-formats.js';
 import { enabledKinds, type SiemEvent, type SiemKind } from './siem-wire.js';
 import {
-    endpointOf, enqueue, flushTargets, forgetTargetsExcept, onTargetFailure, quietTarget, sendNow, targetStatus,
+    endpointOf, enqueue, flushTargets, forgetTargetsExcept, onTargetFailure, quietTarget, sendNow, shownAddress, targetStatus,
     type SendTarget, type TargetStatus, type TargetType,
 } from './event-targets/sender.js';
 
@@ -289,8 +291,9 @@ export function siemStatus(): {
     const of = (id: string) => targetStatus(id) ?? NO_STATUS;
     const s = of(SETTINGS_TARGET_IDS.syslog); const o = of(SETTINGS_TARGET_IDS.otlp); const w = of(SETTINGS_TARGET_IDS.webhook);
     return {
-        syslog: bound?.siemSyslog?.trim() || null, otlp_url: bound?.siemOtlpUrl?.trim() || null,
-        webhook_url: bound?.siemWebhookUrl?.trim() || null, webhook_signed: !!bound?.siemWebhookSecret?.trim(),
+        // Shown by the receiver: the path or the query can hold a credential. The Config page has the whole address.
+        syslog: bound?.siemSyslog?.trim() || null, otlp_url: shownAddress(bound?.siemOtlpUrl?.trim() ?? '') || null,
+        webhook_url: shownAddress(bound?.siemWebhookUrl?.trim() ?? '') || null, webhook_signed: !!bound?.siemWebhookSecret?.trim(),
         format: formatNow(), events: [...enabledKinds(bound?.siemEvents)],
         sent: { syslog: s.sent, otlp: o.sent, webhook: w.sent, dropped: s.dropped + o.dropped + w.dropped },
         ...queuesNow(),
@@ -301,6 +304,7 @@ export interface EventTargetStatusRow {
     id: string; name: string;
     /** `settings`: one of the three settings, changed on the Config page. `list`: the operator's list. */
     source: 'settings' | 'list';
+    /** A `list` target's whole address; a `settings` target's by its receiver (shownAddress). */
     type: TargetType; address: string; format: SiemFormat; kinds: SiemKind[]; enabled: boolean;
     /** What this process has sent to it since it started. Each node process counts its own. */
     status: TargetStatus;
@@ -312,7 +316,7 @@ export function eventTargetsStatus(): EventTargetStatusRow[] {
     if (!cfg) return [];
     const settingsKinds = [...enabledKinds(cfg.siemEvents)];
     return [
-        ...settingsTargets(cfg).map(t => ({ id: t.id, name: t.name, source: 'settings' as const, type: t.type, address: t.address, format: t.format, kinds: settingsKinds, enabled: true, status: targetStatus(t.id) ?? NO_STATUS })),
+        ...settingsTargets(cfg).map(t => ({ id: t.id, name: t.name, source: 'settings' as const, type: t.type, address: shownAddress(t.address), format: t.format, kinds: settingsKinds, enabled: true, status: targetStatus(t.id) ?? NO_STATUS })),
         ...listed.map(l => ({ id: l.send.id, name: l.send.name, source: 'list' as const, type: l.send.type, address: l.send.address, format: l.send.format, kinds: [...l.kindSet], enabled: l.enabled, status: targetStatus(l.send.id) ?? NO_STATUS })),
     ];
 }

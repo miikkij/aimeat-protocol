@@ -23,12 +23,15 @@
  * @structure UsageWatchMode · UsageWatchConfig · DEFAULT_KNOWN_SOURCES · usageWatchDefaults()
  * @usage interface AimeatConfig extends UsageWatchConfig { … }; return { ...usageWatchDefaults(), … };
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   v1.2.0 — 2026-12-17 — usageWatchModelAssist (a model's second view, slice 6).
  *   v1.1.0 — 2026-12-17 — usageWatchAutoSteps and usageWatchStepPolicy (the steps, slice 5).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 
 import { logger } from '../utils/logger.js';
+import { textList } from './list-text.js';
 
 /** off: nothing runs. shadow: findings are recorded and no action is taken. live: actions follow. */
 export type UsageWatchMode = 'off' | 'shadow' | 'live';
@@ -101,7 +104,7 @@ export function usageWatchDefaults(): UsageWatchConfig {
     usageWatchMode: mode === 'shadow' || mode === 'live' ? mode : 'off',
     usageWatchParts: (process.env.AIMEAT_USAGE_WATCH_PARTS ?? '').trim(),
     usageWatchRetentionDays: whole(process.env.AIMEAT_USAGE_WATCH_RETENTION_DAYS, 14, 1, 365),
-    usageWatchKnownSources: sources ? sources.split(',').map(s => s.trim()).filter(Boolean) : [...DEFAULT_KNOWN_SOURCES],
+    usageWatchKnownSources: sources ? textList(sources) : [...DEFAULT_KNOWN_SOURCES],
     usageWatchRuleSettings: jsonListFrom(process.env.AIMEAT_USAGE_WATCH_RULE_SETTINGS, 'AIMEAT_USAGE_WATCH_RULE_SETTINGS'),
     usageWatchCustomRules: jsonListFrom(process.env.AIMEAT_USAGE_WATCH_CUSTOM_RULES, 'AIMEAT_USAGE_WATCH_CUSTOM_RULES'),
     usageWatchAutoSteps: (process.env.AIMEAT_USAGE_WATCH_AUTO_STEPS ?? '').trim(),

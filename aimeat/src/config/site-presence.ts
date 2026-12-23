@@ -15,6 +15,8 @@
  * @usage interface AimeatConfig extends SitePresenceConfig { … }
  *   return { ...seoDefaults(), … };
  * @version-history
+ *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
+ *     portion 50, C1).
  *   2026-11-09 — seoPrimaryNodeUrl (AIMEAT_SEO_PRIMARY_NODE_URL): the node whose general pages this node repeats (TARGET-094).
  *   2026-10-01 — seoAnnounceApps (AIMEAT_SEO_ANNOUNCE_APPS): whether the node points search engines at its apps.
  *   2026-09-29 — appBadge (AIMEAT_APP_BADGE): the served apps' aimeat.io badge, on or off node-wide.
@@ -28,6 +30,7 @@
  *     config-types.ts; frontPage (AIMEAT_FRONT_PAGE) added as the new member.
  */
 import { logger } from '../utils/logger.js';
+import { textList } from './list-text.js';
 
 export interface SitePresenceConfig extends SeoConfig {
   /**
@@ -195,8 +198,7 @@ export function seoDefaults(): SeoConfig {
     seoOrganizationLogo: (process.env.AIMEAT_SEO_ORGANIZATION_LOGO ?? '/favicon.svg').trim(),
     // The project repository is the only link true of every node running this software. The
     // operator's own company used to be hardcoded beside it and is now theirs to set.
-    seoSameAs: (process.env.AIMEAT_SEO_SAME_AS ?? 'https://github.com/miikkij/aimeat-protocol')
-      .split(',').map(s => s.trim()).filter(Boolean),
+    seoSameAs: textList(process.env.AIMEAT_SEO_SAME_AS ?? 'https://github.com/miikkij/aimeat-protocol'),
     seoTwitterSite: (process.env.AIMEAT_SEO_TWITTER_SITE ?? '').trim(),
     seoVerificationGoogle: (process.env.AIMEAT_SEO_VERIFICATION_GOOGLE ?? '').trim(),
     seoVerificationBing: (process.env.AIMEAT_SEO_VERIFICATION_BING ?? '').trim(),

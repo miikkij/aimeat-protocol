@@ -12,6 +12,7 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-23 — A config file the start could not read is an entry on the Security page (services/config/file-incidents.ts; security review portion 50, F-a16d8ed388).
  *   2026-12-23 — The Consul watch brings the agents in line with the "Allow always" settings (services/ai-standing/node-switch.ts).
  *   2026-12-23 — The Consul watch leaves a setting saved on this node alone and starts from the values
  *     applied at start (services/config/consul-watch.ts); a Consul value the start does not take is
@@ -86,6 +87,7 @@ import { openHeldNamesIncident, settleInstallsAtStart, settleCredentialsAtStart 
 import { settleWorkspaceSchemasAtStart } from '../services/workspace/schema-relock.js';
 import { settleRefreshCookieWindowAtStart } from '../services/owner/session.js';
 import { settleSettingIncidentsAtStart } from '../services/config/setting-incidents.js';
+import { settleFileIncidentsAtStart } from '../services/config/file-incidents.js';
 import { settleDefaultCapsAtStart } from '../services/classification/default-caps.js';
 import { reportForgedOfferingsAtStart } from '../services/exchange/offering-source-check.js';
 import { bindAppAuditConfig } from '../services/app/audit-archive.js';
@@ -270,6 +272,8 @@ export async function initializeConfig(
   // A setting whose value loadConfig() did not accept runs its default and gets one incident on the
   // Security page; the incident of a setting accepted now closes. Every start; never stops it.
   if (configSources?.settingFallbacks) await settleSettingIncidentsAtStart(storage, config, configSources.settingFallbacks);
+  // The same for a config file that could not be read, named with --config or found in the working folder.
+  if (configSources?.unreadFiles) await settleFileIncidentsAtStart(storage, config, configSources.unreadFiles);
   // The default audience caps of the classifications (plan doc-mvdipuyqraas, L5.1), once per node and
   // before any request: a node with no stored policy and no account is new and takes them; a node that
   // ran before keeps what it has, and each cap waits for the operator on the Security page. Before the

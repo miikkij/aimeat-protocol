@@ -14,10 +14,13 @@
  *   import { fileStoreDefaults } from './file-store.js';
  *   const config = { ...fileStoreDefaults(), ... };
  * @version-history
+ *   2026-12-23 — cleanOrigins: the origins a person's store may use are cleaned the same way from the
+ *     environment and from the Config page (security review portion 50, C6). Lists are read by textList.
  *   v1.1.0 — 2026-11-08 — fileStoreMinMb and fileStoreKinds: which files the environment's store takes;
  *     the others stay in the database (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
+import { textList } from './list-text.js';
 
 export type FileStoreKind = 'database' | 's3' | 'azure';
 
@@ -28,7 +31,7 @@ export type FileStoreKind = 'database' | 's3' | 'azure';
  */
 export type OwnerFileStores = 'auto' | 'off' | 'operator' | 'self';
 
-/** Declared here, not picked from AimeatConfig, so this file imports nothing (config/decide.ts gives the reason). */
+/** Declared here, not picked from AimeatConfig, so this file imports no config type (config/decide.ts gives the reason). */
 export interface FileStoreConfig {
   /** AIMEAT_FILE_STORE: database (default), s3 or azure. A file written before a change stays where it was written. */
   fileStore: FileStoreKind;
@@ -97,6 +100,11 @@ export function nodeFilePrefix(config: { fileStorePrefix: string; nodeId: string
   return normalizePrefix(config.fileStorePrefix) || `aimeat/${config.nodeId}/files/`;
 }
 
+/** The origins as they are compared: no last slash, lower case. Used by the loader and by every reader of the setting. */
+export function cleanOrigins(origins: readonly string[]): string[] {
+  return origins.map(s => s.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean);
+}
+
 export function fileStoreDefaults(env: NodeJS.ProcessEnv = process.env): FileStoreConfig {
   return {
     fileStore: oneOf(env.AIMEAT_FILE_STORE, ['database', 's3', 'azure'] as const, 'database'),
@@ -114,9 +122,8 @@ export function fileStoreDefaults(env: NodeJS.ProcessEnv = process.env): FileSto
     fileStoreMinMb: minMbOf(env.AIMEAT_FILE_STORE_MIN_MB),
     fileStoreKinds: env.AIMEAT_FILE_STORE_KINDS === undefined
       ? ['video', 'audio']
-      : env.AIMEAT_FILE_STORE_KINDS.split(',').map(s => s.trim().toLowerCase()).filter(s => FILE_KINDS.includes(s)),
+      : textList(env.AIMEAT_FILE_STORE_KINDS).map(s => s.toLowerCase()).filter(s => FILE_KINDS.includes(s)),
     ownerFileStores: oneOf(env.AIMEAT_OWNER_FILE_STORES, ['auto', 'off', 'operator', 'self'] as const, 'auto'),
-    fileStoreOwnerPrivateOrigins: (env.AIMEAT_FILE_STORE_OWNER_PRIVATE_ORIGINS ?? '').split(',')
-      .map(s => s.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean),
+    fileStoreOwnerPrivateOrigins: cleanOrigins(textList(env.AIMEAT_FILE_STORE_OWNER_PRIVATE_ORIGINS)),
   };
 }

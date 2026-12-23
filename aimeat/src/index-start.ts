@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — The config files that could not be read go to createServer (security review portion 50, F-a16d8ed388).
+ *   2026-12-23 — The dev mode warning reads the host of the base address (isThisMachineUrl), not its
+ *     text (security review portion 50, F-b6f09e1f2b).
  *   2026-12-22 — security review portion 32. An upgrade enters through server-bootstrap/upgrade-entry.ts:
  *     a client that leaves while its credential is read no longer ends the process, and a Host header or
  *     path that is no address is answered 400. A signed-in realtime upgrade is counted per account
@@ -124,6 +127,7 @@ import { createServer, type ConfigSources } from './server.js';
 import { securityPostureWarnings } from './config.js';
 import type { AimeatConfig } from './config-types.js';
 import { logger } from './utils/logger.js';
+import { isThisMachineUrl } from './utils/blocked-ip.js';
 import { runAsNode, localAccountName, resolveIdentity } from './utils/gaii.js';
 import { turnDeprecationWarning } from './services/turn-credentials.js';
 import { adminSetupSecretDir, syncAdminSetupSecretFile } from './services/node-admin/setup-secret.js';
@@ -150,7 +154,7 @@ const SCHEDULER_SHUTDOWN_GRACE_MS = 4000;
  * @param pkgRoot Package root (aimeat/ dir) — used to read package.json for the version.
  */
 export async function runStart(config: AimeatConfig, sources: ConfigSources, pkgRoot: string): Promise<void> {
-  const { envKeys, fileKeys, cliKeys, fileName, settingFallbacks } = sources;
+  const { envKeys, fileKeys, cliKeys, fileName, unreadFiles, settingFallbacks } = sources;
 
   // Self-heal runtime assets after a package upgrade. The server serves
   // CWD/{public,locales,static} ahead of the package's own copies, so an
@@ -183,7 +187,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
   // person only through the 0600 file written below, never through a log.
   const generatedAdminSecret = config.adminPassword ? null : randomBytes(16).toString('base64url');
   if (generatedAdminSecret) config.adminPassword = generatedAdminSecret;
-  const { app, tunnelManager, connectTunnelManager, realtimeManager, storage } = await createServer(config, { envKeys, fileKeys, cliKeys, fileName, settingFallbacks });
+  const { app, tunnelManager, connectTunnelManager, realtimeManager, storage } = await createServer(config, { envKeys, fileKeys, cliKeys, fileName, unreadFiles, settingFallbacks });
 
   // The generated secret opens POST /v1/admin/setup/register, so it goes to a file only this
   // user can read, and only while the node has no owner (the `anonymous` system owner of
@@ -288,7 +292,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     }
     if (config.devMode) {
       const looksProduction = config.storageProvider !== 'memory' ||
-        (config.baseUrl && !config.baseUrl.includes('localhost') && !config.baseUrl.includes('127.0.0.1'));
+        (config.baseUrl && !isThisMachineUrl(config.baseUrl));
       if (looksProduction) {
         logger.warn('SECURITY: Dev mode is ON with non-local configuration. Dev mode allows account wipe on duplicate registration.');
       }

@@ -8,17 +8,32 @@
  *   v1.0.1 — 2026-06-20 — Add App Origin Isolation (H-2) section
  *     (AIMEAT_APP_ORIGIN_ENABLED, AIMEAT_APP_HOST).
  *   v1.1.0 — 2026-07-13 — Extract section definitions into ./env-config/* (max-file-lines).
+ *   v1.2.0 — 2026-12-23 — The setting's own row decides what is masked, not a mark in the section
+ *     (security review portion 50, C7).
  */
 
 import { existsSync } from 'node:fs';
 import type { AimeatConfig } from '../config.js';
 import type { ConfigProvenance } from '../services/config/provenance.js';
-import { ENV_TO_DOT_PATH } from '../services/config/schema.js';
-import type { ConfigSection } from './env-config/shared.js';
+import { ALL_CONFIG_MAP, ENV_TO_DOT_PATH, readConfigField } from '../services/config/schema.js';
+import { isSecretField } from '../services/config/sealing.js';
+import type { ConfigEntry, ConfigSection } from './env-config/shared.js';
 import { nodeSections } from './env-config/sections-node.js';
 import { federationSections } from './env-config/sections-federation.js';
 import { featureSections } from './env-config/sections-features.js';
 import { platformSections } from './env-config/sections-platform.js';
+
+/**
+ * The entry as this command prints it. The setting's own row says whether it is a secret, as on the
+ * Config page, so a section that lists a new secret cannot print its value by mistake.
+ */
+function asPrinted(config: AimeatConfig, entry: ConfigEntry): ConfigEntry {
+  const row = ALL_CONFIG_MAP[ENV_TO_DOT_PATH[entry.envVar] ?? ''];
+  if (!row || !isSecretField(row)) return entry;
+  const held = readConfigField(config, row);
+  const isSet = Array.isArray(held) ? held.length > 0 : !!held;
+  return { ...entry, secret: true, value: isSet ? entry.masked ?? '****' : entry.value };
+}
 
 export function formatConfig(config: AimeatConfig, provenance?: ConfigProvenance): string {
   const env = process.env;
@@ -55,7 +70,8 @@ export function formatConfig(config: AimeatConfig, provenance?: ConfigProvenance
     lines.push(`  ${section.title}`);
     lines.push('  ' + '─'.repeat(52));
 
-    for (const entry of section.entries) {
+    for (const listed of section.entries) {
+      const entry = asPrinted(config, listed);
       // Determine source tag
       let tag: string;
       if (provenance) {

@@ -12,6 +12,9 @@
  *     with --include-secrets (services/consul-export.ts)
  *
  * @version-history
+ *   2026-12-23 — The env and ini formats write each value as the text the start reads back
+ *     (settingFileText): a list without the `list` mark was a JSON array the start split at its commas
+ *     (security review portion 50, C1).
  *   v1.1.0 — 2026-10-09 — The Consul export uses services/consul-export.ts, the route's plan: sealed
  *     paths and secret rows stay out, the secrets only with --include-secrets (secrets audit
  *     2026-10-09, S3). The env, ini and json formats are unchanged: they are the host's own backup.
@@ -26,7 +29,8 @@
  */
 
 import ini from 'ini';
-import { CONFIG_FIELDS, serializeFieldValue, readConfigField } from '../services/config/schema.js';
+import { CONFIG_FIELDS, settingFileText, readConfigField } from '../services/config/schema.js';
+import { envFileText } from '../services/config/loader.js';
 import type { AimeatConfig } from '../config.js';
 import { createConsulConfigService } from '../services/consul-config.js';
 import { planConsulExport } from '../services/consul-export.js';
@@ -62,7 +66,10 @@ function exportToEnv(config: AimeatConfig): string {
     }
     const value = readConfigField(config, field);
     if (value !== undefined && value !== null && value !== '') {
-      lines.push(`${field.envVar}=${serializeFieldValue(field, value)}`);
+      const text = envFileText(settingFileText(field, value));
+      lines.push(text === null
+        ? `# ${field.envVar}: its value holds every quote sign, which a .env file cannot; use --format ini or json for it`
+        : `${field.envVar}=${text}`);
     }
   }
 
@@ -80,7 +87,7 @@ function exportToIni(config: AimeatConfig): string {
     if (!sections[section]) sections[section] = {};
     const value = readConfigField(config, field);
     if (value !== undefined && value !== null && value !== '') {
-      sections[section][key] = serializeFieldValue(field, value);
+      sections[section][key] = settingFileText(field, value);
     }
   }
 

@@ -9,6 +9,7 @@
  *   the lines already fetched, and "Show the next 200" asks the refusals door for a longer tail.
  * @structure credentialWord · whenText · matches · RefusalsSection
  * @version-history
+ *   2026-12-23 -- A log that is on and not written says why (security review portion 50, F-9ba4f4fe37).
  *   v2.0.0 -- 2026-09-27 -- Library components only: the groupings are CountBars, the window and the
  *     answer filters Tabs in the filter tone, the search the SearchLine, the log a List with its own
  *     cut, the foot More. The page writes no class.
@@ -116,6 +117,7 @@ export function RefusalsSection({ ov, switchPage, onError }) {
     <${Section} id="adm-sec-02" num="02" title=${S('title')} doors=${html`
       ${log.enabled && lines.length ? html`<${Action} small soft onClick=${download}>${S('download')}<//>` : null}
       <${Action} small soft onClick=${() => switchPage('config')}>${S('logSettings')}<//>`}>
+      ${log.not_written ? html`<${Note} kind="quiet">${t('admin.security.now.logFault.' + log.not_written, { path: log.path })}<//>` : null}
       ${!log.enabled ? html`<${Note} kind="quiet">${S('disabled')}<//>` : html`
         <${Note} kind="lead">${S('lead', { n: num(lines.length) })}<//>
         ${r.readable_lines === 0 ? html`<${Note} kind="quiet">${S('none')}<//>` : html`

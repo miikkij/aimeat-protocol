@@ -6,6 +6,7 @@
  * @description Main AIMEAT CLI entry point, including node management commands and agent connector dispatch.
  * @structure Parses top-level CLI flags, routes subcommands, starts the server, and delegates connector commands.
  * @usage Executed through the published `aimeat` binary.
+ * @version-history 2026-12-23 — The start hands on the config files it could not read, for the Security page (security review portion 50, F-a16d8ed388).
  * @version-history 2026-12-22 — `aimeat join [url] [--tier contact|visiting|member]` joins through the same service as the Federation page (services/federation/join.ts); --tier skips the question.
  * @version-history 2026-12-16 — The .env search records what it found (config/env-file-at-start.ts), which the setup route reads before it saves the server settings.
  * @version-history 2026-11-21 — `start` names an AIMEAT_* variable that does nothing: a flag name such as AIMEAT_DB used as a variable, or a name nothing in the repository reads (config/unknown-env.ts).
@@ -186,7 +187,7 @@ const loaded = (() => {
     throw err;
   }
 })();
-const { config, envKeys, fileKeys, cliKeys, fileName, settingFallbacks } = loaded;
+const { config, envKeys, fileKeys, cliKeys, fileName, unreadFiles, settingFallbacks } = loaded;
 
 // Handle subcommands
 if (subcommand === 'config') {
@@ -402,7 +403,7 @@ if (subcommand === 'config') {
 } else if (subcommand === 'start' || subcommand === 'serve') {
   // An AIMEAT_* variable that does nothing is named before the node starts (config/unknown-env.ts).
   for (const warning of envWarnings(process.env, config)) logger.warn(warning, { event: 'env.unread' });
-  await runStart(config, { envKeys, fileKeys, cliKeys, fileName, settingFallbacks }, __pkgRoot);
+  await runStart(config, { envKeys, fileKeys, cliKeys, fileName, unreadFiles, settingFallbacks }, __pkgRoot);
 } else if (subcommand) {
   console.error(`Unknown command: ${subcommand}\n`);
   console.log(HELP_TEXT);

@@ -20,22 +20,23 @@
  * @structure isLoopbackBaseUrl · testMoneyHandlerActive · testMoneyHandlerOnPublicNode
  * @usage if (testMoneyHandlerActive(config)) registerPaymentHandler(testMoneyPaymentHandler());
  * @version-history
+ *   2026-12-23 — isLoopbackBaseUrl asks hostScope (utils/blocked-ip.ts), same answers (security review
+ *     portion 50, coherence candidate 1).
  *   v2.0.0 — 2026-10-13 — The flag is in force on every node again; the loopback check only decides
  *     the warning. testMoneyHandlerRefused is replaced by testMoneyHandlerOnPublicNode (ruling
  *     decision-testiraha-toimii-julkisella-nodella-kun-operaattori-kytkee-s).
  *   v1.0.0 — 2026-10-11 — Initial (wish-testiraha-ei-voi-olla-p-ll-tuotantonodessa-test-money).
  */
 
+import { hostScope } from './blocked-ip.js';
+
 /** The two config fields the decision reads. */
 interface TestMoneyConfig { testMoneyHandler: boolean; baseUrl: string }
 
 /** Is this address one only this machine can reach? */
 export function isLoopbackBaseUrl(baseUrl: string): boolean {
-  if (!URL.canParse(baseUrl)) return false;   // an address that does not parse is not a test node's
-  const host = new URL(baseUrl).hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost')) return true;
-  if (host === '[::1]' || host === '::1') return true;
-  return /^127(?:\.\d{1,3}){3}$/.test(host);
+  // An address that does not parse is not a test node's, so the scheme is not guessed here.
+  return URL.canParse(baseUrl) && hostScope(new URL(baseUrl).hostname) === 'this-machine';
 }
 
 /** The flag is set: register test.money and let hold-book pick it, on any node. */

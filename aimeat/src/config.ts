@@ -15,6 +15,9 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-23 — Every list setting is read by textList (config/list-text.ts): comma-separated, or the JSON
+ *     array an earlier export wrote. AIMEAT_FEDERATION_DEFAULT_SCOPES trims its words, and
+ *     AIMEAT_AGENT_SYSTEM_PRINCIPLES that is no JSON no longer stops the start (security review portion 50, C1, C6).
  *   2026-12-23 — chatMaxMessageKb (AIMEAT_CHAT_MAX_MESSAGE_KB, 512, 0 = no limit).
  *   2026-12-22 — capabilityLogRetentionDays (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 365) with the nightly job that acts on it.
  *   2026-12-22 — The two storage overage prices in morsels are removed (services/quota.ts; Jouni, 2026-12-22).
@@ -150,7 +153,7 @@ import { docsignDefaults } from './config/docsign.js';
 import { appDomainsDefaults } from './config/app-domains.js';
 import { dataAccessDefaults } from './config/data-access.js';
 import { contentClassDefaults } from './config/content-class.js';
-import { smtpDefaults } from './config/smtp.js';
+import { followMailServer, smtpDefaults } from './config/smtp.js';
 import { updateCheckDefaults } from './config/update-check.js';
 import { themesDefaults } from './config/themes.js';
 import { federationDefaults } from './config/federation.js';
@@ -161,7 +164,9 @@ import { seoDefaults } from './config/site-presence.js';
 import { runtimeConfigFromEnv, siteKvFromEnv } from './config/runtime.js';
 import { usageLimitSettingsFromEnv, usageLimitTiersFrom } from './config/usage-limits.js';
 import { extensionLoadDefaults } from './config/extension-load.js';
-import { loadFileSource } from './services/config/loader.js';
+import { loadFileSource, unreadConfigFiles } from './services/config/loader.js';
+import { logger } from './utils/logger.js';
+import { textList } from './config/list-text.js';
 import { DEFAULT_PACKAGE_REPOSITORY } from './config/types-packages.js';
 import { CONFIG_FIELDS, DOT_PATH_TO_ENV } from './services/config/schema.js';
 import { sealedKeysFromEnv } from './services/config/sealing.js';
@@ -205,6 +210,12 @@ import { consulDefaults } from './config/consul.js';
  */
 export const SHIPPED_DEFAULT_AGENT_SCOPES = 'memory:read,memory:write,memory:delete,catalogue:read,organism:read,agent:read,messages:send,storage:write';
 
+/** The most a scope list may hold. Set and empty admits no word; an empty array would read as no ceiling. */
+function scopeCeiling(raw: string | undefined): string[] {
+  const words = textList(raw ?? '*');
+  return words.length > 0 ? words : [''];
+}
+
 export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
   const { configPath, cliOverrides, checkSettings = true } = options ?? {};
 
@@ -233,6 +244,10 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
 
   // 3. Load file config and populate process.env for unset values
   const fileSource = loadFileSource(configPath);
+  const unreadFiles = unreadConfigFiles(configPath, fileSource?.name ?? null);
+  for (const f of unreadFiles) {
+    logger.error(`[config] The config file ${f.path} is not used: ${f.problem}. The settings in it are not in force: the node uses the environment and its defaults instead`);
+  }
   if (fileSource) {
     const unknown: string[] = [];
     for (const [dotPath, value] of Object.entries(fileSource.values)) {
@@ -307,8 +322,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
   const appOriginEnabled = process.env.AIMEAT_APP_ORIGIN_ENABLED !== undefined
     ? process.env.AIMEAT_APP_ORIGIN_ENABLED === 'true'
     : securityProfile === 'public';
-  const aiProviderAllowlist = (process.env.AIMEAT_AI_PROVIDER_ALLOWLIST ?? '')
-    .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  const aiProviderAllowlist = textList(process.env.AIMEAT_AI_PROVIDER_ALLOWLIST).map(s => s.toLowerCase());
   // AI provenance (TARGET-058): ON unless explicitly switched off, and _DETAIL governs what is
   // SERVED publicly, never what is stored. From 4.0.0 a public node cannot switch it off (PROV-07).
   const aiProvenance = aiProvenanceFromEnv(securityProfile);
@@ -345,7 +359,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // Settings the party who STARTED this node nominated as read-only, for a node one party
     // runs on behalf of another. Empty on an ordinary self-hosted node, where every door then
     // behaves exactly as it did. Throws on an unknown path: services/config/sealing.ts says why.
-    sealedConfigKeys: sealedKeysFromEnv(process.env.AIMEAT_SEALED_CONFIG_KEYS),
+    sealedConfigKeys: sealedKeysFromEnv(textList(process.env.AIMEAT_SEALED_CONFIG_KEYS).join(',')),
     dbUrl: process.env.DATABASE_URL ?? null,
     // Accept `postgres` / `postgresql` as aliases for `postgres-kysely` (the only Postgres
     // backend since the Prisma providers were removed). `mongodb` is passed through so the
@@ -369,7 +383,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     aiSupervisoryUrl: process.env.AIMEAT_AI_SUPERVISORY_URL ?? '',
     // Code of Practice: from the env, never a constant — the signature is the OPERATOR's, and a
     // `true` in this file would have every node running this code claim one it never gave.
-    aiCopSections: (process.env.AIMEAT_AI_COP_SECTIONS ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    aiCopSections: textList(process.env.AIMEAT_AI_COP_SECTIONS),
     aiCopSignedOn: (process.env.AIMEAT_AI_COP_SIGNED_ON ?? '').trim(),
     screenshotAutoCapture: process.env.AIMEAT_SCREENSHOT_AUTO === 'true',
     screenshotIntervalMin: parseInt(process.env.AIMEAT_SCREENSHOT_INTERVAL_MIN ?? '15', 10),
@@ -430,7 +444,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     gooseProviderApiKey: process.env.AIMEAT_GOOSE_PROVIDER_API_KEY ?? '',
     gooseProvider: process.env.AIMEAT_GOOSE_PROVIDER ?? '',
     gooseModel: process.env.AIMEAT_GOOSE_MODEL ?? '',
-    gooseEnvPassthrough: (process.env.AIMEAT_GOOSE_ENV_PASSTHROUGH ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    gooseEnvPassthrough: textList(process.env.AIMEAT_GOOSE_ENV_PASSTHROUGH),
     // The node's AI key and model defaults (config-ai-models.ts, a pure move under the 800-line ceiling).
     ...aiModelDefaults(),
     screenshotOnDemandPerHour: parseInt(process.env.AIMEAT_SCREENSHOT_ONDEMAND_PER_HOUR ?? '20', 10),
@@ -473,7 +487,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     },
     federationRole: (process.env.AIMEAT_FEDERATION_ROLE ?? 'standalone') as FederationRole,
     federationAuthPolicy: (process.env.AIMEAT_FEDERATION_AUTH_POLICY ?? 'disabled') as 'disabled' | 'all_peers' | 'specific_peers',
-    federationDefaultScopes: (process.env.AIMEAT_FEDERATION_DEFAULT_SCOPES ?? 'memory:read,catalogue:read').split(',').filter(Boolean),
+    federationDefaultScopes: textList(process.env.AIMEAT_FEDERATION_DEFAULT_SCOPES ?? 'memory:read,catalogue:read'),
     federationOpenJoin: process.env.AIMEAT_FEDERATION_OPEN_JOIN === 'true',
     federationMemberAccounts: process.env.AIMEAT_FEDERATION_MEMBER_ACCOUNTS === 'true',
     federationBookListed: process.env.AIMEAT_FEDERATION_BOOK_LISTED !== 'false',
@@ -587,7 +601,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     vapidPublicKey: process.env.AIMEAT_VAPID_PUBLIC_KEY ?? null,
     vapidPrivateKey: process.env.AIMEAT_VAPID_PRIVATE_KEY ?? null,
     vapidSubject: process.env.AIMEAT_VAPID_SUBJECT ?? 'mailto:admin@aimeat.example.com',
-    pushNotifyTypes: (process.env.AIMEAT_PUSH_NOTIFY_TYPES ?? 'work_assignment,action_request').split(',').map(s => s.trim()),
+    pushNotifyTypes: textList(process.env.AIMEAT_PUSH_NOTIFY_TYPES ?? 'work_assignment,action_request'),
     pushCooldownMin: parseInt(process.env.AIMEAT_PUSH_COOLDOWN_MIN ?? '5', 10),
     pushMaxSubscriptionsPerNode: parseInt(process.env.AIMEAT_PUSH_MAX_SUBSCRIPTIONS_PER_NODE ?? '5', 10),
     pushMaxFailures: parseInt(process.env.AIMEAT_PUSH_MAX_FAILURES ?? '3', 10),
@@ -627,8 +641,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     casdoorLinkDomains: process.env.AIMEAT_CASDOOR_LINK_DOMAINS ?? '',
     entraOAuthEnabled: process.env.AIMEAT_ENTRA_OAUTH_ENABLED === 'true',
     entraOAuthTenant: process.env.AIMEAT_ENTRA_OAUTH_TENANT ?? 'common',
-    entraAllowedTenants: (process.env.AIMEAT_ENTRA_ALLOWED_TENANTS ?? '')
-      .split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+    entraAllowedTenants: textList(process.env.AIMEAT_ENTRA_ALLOWED_TENANTS).map(s => s.toLowerCase()),
     entraLinkDomains: process.env.AIMEAT_ENTRA_LINK_DOMAINS ?? '',
     entraOAuthClientId: process.env.AIMEAT_ENTRA_OAUTH_CLIENT_ID ?? '',
     entraOAuthClientSecret: process.env.AIMEAT_ENTRA_OAUTH_CLIENT_SECRET ?? '',
@@ -658,7 +671,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     genesisMemoryCache: process.env.AIMEAT_GENESIS_MEMORY_CACHE === 'true',
     genesisMemoryCacheTtlHours: parseInt(process.env.AIMEAT_GENESIS_MEMORY_CACHE_TTL_HOURS ?? '4', 10),
     cookieConsentEnabled: process.env.AIMEAT_COOKIE_CONSENT_ENABLED === 'true',
-    cookieConsentCategories: (process.env.AIMEAT_COOKIE_CONSENT_CATEGORIES ?? 'necessary').split(',').map(s => s.trim()).filter(Boolean),
+    cookieConsentCategories: textList(process.env.AIMEAT_COOKIE_CONSENT_CATEGORIES ?? 'necessary'),
     cookieConsentPolicyUrl: process.env.AIMEAT_COOKIE_CONSENT_POLICY_URL ?? null,
     realtimeEnabled: process.env.AIMEAT_REALTIME_ENABLED !== 'false',
     realtimeMaxRooms: parseInt(process.env.AIMEAT_REALTIME_MAX_ROOMS ?? '100', 10),
@@ -666,7 +679,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     realtimeRoomIdleTimeoutMs: parseInt(process.env.AIMEAT_REALTIME_ROOM_IDLE_TIMEOUT_MS ?? '3600000', 10),
     realtimeMaxMessageSizeBytes: parseInt(process.env.AIMEAT_REALTIME_MAX_MESSAGE_SIZE ?? '16384', 10),
     realtimeRateLimitPerSecond: parseInt(process.env.AIMEAT_REALTIME_RATE_LIMIT ?? '50', 10),
-    stunServers: (process.env.AIMEAT_STUN_SERVERS ?? 'stun:stun.l.google.com:19302').split(',').map(s => s.trim()).filter(Boolean),
+    stunServers: textList(process.env.AIMEAT_STUN_SERVERS ?? 'stun:stun.l.google.com:19302'),
     ...turnDefaults(),
     echatAnonymous: process.env.AIMEAT_ECHAT_ANONYMOUS === 'true',
     siteEnabled: process.env.AIMEAT_SITE_ENABLED !== 'false',
@@ -677,8 +690,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     siteLbOriginUrl: process.env.AIMEAT_SITE_LB_ORIGIN_URL ?? null,
     siteLbSyncIntervalMin: parseInt(process.env.AIMEAT_SITE_LB_SYNC_INTERVAL_MIN ?? '30', 10),
     siteLbSyncOnStartup: process.env.AIMEAT_SITE_LB_SYNC_ON_STARTUP !== 'false',
-    setupAllowedIps: (process.env.AIMEAT_SETUP_ALLOWED_IPS ?? '')
-      .split(',').map(s => s.trim()).filter(Boolean),
+    setupAllowedIps: textList(process.env.AIMEAT_SETUP_ALLOWED_IPS),
     autoHideThreshold: parseInt(process.env.AIMEAT_AUTO_HIDE_THRESHOLD ?? '5', 10),
     statsEnabled: process.env.AIMEAT_STATS_ENABLED !== 'false',
     statsAccess: (process.env.AIMEAT_STATS_ACCESS as 'public' | 'authenticated' | 'operator') ?? 'public',
@@ -686,8 +698,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     metricsAccess: (process.env.AIMEAT_METRICS_ACCESS as 'public' | 'authenticated' | 'operator') ?? 'operator',
 
     // Scoped Agent Capabilities (REQ-006)
-    defaultAgentScopes: (process.env.AIMEAT_DEFAULT_AGENT_SCOPES ?? SHIPPED_DEFAULT_AGENT_SCOPES).split(',').map(s => s.trim()),
-    maxAgentScopes: (process.env.AIMEAT_MAX_AGENT_SCOPES ?? '*').split(',').map(s => s.trim()),
+    defaultAgentScopes: textList(process.env.AIMEAT_DEFAULT_AGENT_SCOPES ?? SHIPPED_DEFAULT_AGENT_SCOPES),
+    maxAgentScopes: scopeCeiling(process.env.AIMEAT_MAX_AGENT_SCOPES),
     // What an owner may give every one of their AIs at once (services/ai-standing/words.ts).
     standingEnabled: process.env.AIMEAT_STANDING_ENABLED !== 'false',
     standingMoney: process.env.AIMEAT_STANDING_MONEY === 'true',
@@ -695,7 +707,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     operatorStopAll: process.env.AIMEAT_OPERATOR_STOP_ALL === 'true',
     // The node's floor for every organism's and workspace's agent policy (services/organism/agent-policy.ts).
     agentPolicyLevel: /^L[1-5]$/.test((process.env.AIMEAT_AGENT_POLICY_LEVEL ?? '').trim()) ? (process.env.AIMEAT_AGENT_POLICY_LEVEL ?? '').trim() : '',
-    agentPolicyAlwaysAsk: (process.env.AIMEAT_AGENT_POLICY_ALWAYS_ASK ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    agentPolicyAlwaysAsk: textList(process.env.AIMEAT_AGENT_POLICY_ALWAYS_ASK),
     // Same-owner device-auth auto-approval (Agent-Bundled Apps): a device-authorize call
     // authenticated as the SAME owner it registers for (owner session, or one of that owner's
     // agents — e.g. crew-forge spawning a deployed sibling) is approved without the manual
@@ -713,7 +725,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     agentMandateMaxDays: Math.min(3650, Math.max(1, parseInt(process.env.AIMEAT_AGENT_MANDATE_MAX_DAYS ?? '365', 10) || 365)),
     // The operator's list of approved AI programs (services/ai-tools-inventory/approved-clients.ts): off unless 'true'.
     approvedClients: process.env.AIMEAT_AGENT_APPROVED_CLIENTS === 'true',
-    approvedClientList: (process.env.AIMEAT_AGENT_APPROVED_CLIENT_LIST ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+    approvedClientList: textList(process.env.AIMEAT_AGENT_APPROVED_CLIENT_LIST).map(s => s.toLowerCase()),
     // The outside services the operator switched on for every account: a JSON list, none by default
     // (config/operator-services.ts). A refused value is logged and read as none.
     operatorServices: parseOperatorServicesEnv(process.env.AIMEAT_OPERATOR_SERVICES),
@@ -737,8 +749,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // Ecosystem application (GEAI) scope bounds. Defaults lean read + deposit (ecosystem apps mostly
     // deposit refined data into owner areas). Events/capability scopes are deferred to later chunks.
     // knowledge:contribute dropped 2026-08-08 — nothing gates on it (see ECO_PRESETS).
-    defaultEcoScopes: (process.env.AIMEAT_DEFAULT_ECO_SCOPES ?? 'memory:read,memory:write,organism:read').split(',').map(s => s.trim()),
-    maxEcoScopes: (process.env.AIMEAT_MAX_ECO_SCOPES ?? '*').split(',').map(s => s.trim()),
+    defaultEcoScopes: textList(process.env.AIMEAT_DEFAULT_ECO_SCOPES ?? 'memory:read,memory:write,organism:read'),
+    maxEcoScopes: scopeCeiling(process.env.AIMEAT_MAX_ECO_SCOPES),
 
     // Node Extensions (Sandboxed)
     extensionsEnabled: process.env.AIMEAT_EXTENSIONS_ENABLED !== 'false',
@@ -804,7 +816,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // CORS
     capabilityPublishing: (process.env.AIMEAT_CAPABILITY_PUBLISHING ?? 'disabled') as 'disabled' | 'self_only' | 'moderated' | 'open',
     capabilityWebhooks: (process.env.AIMEAT_CAPABILITY_WEBHOOKS ?? 'disabled') as 'disabled' | 'allowlist_only' | 'open',
-    capabilityWebhookDomainAllowlist: (process.env.AIMEAT_CAPABILITY_WEBHOOK_DOMAIN_ALLOWLIST ?? '').split(',').map(s => s.trim()).filter(Boolean),
+    capabilityWebhookDomainAllowlist: textList(process.env.AIMEAT_CAPABILITY_WEBHOOK_DOMAIN_ALLOWLIST),
     // Count a capability's DIRECT calls (an app or agent calling POST /v1/ext/<name>/<action>) into its
     // stats as well as the proxy calls, which are always counted. Off by default: it is one write per
     // call on the node's hottest path, and a node that does not read the numbers should not pay for them.
@@ -820,12 +832,12 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     taskArchiveAfterHours: parseInt(process.env.AIMEAT_TASK_ARCHIVE_AFTER_HOURS ?? '24', 10),
 
     // Agent Directives (Phase 1)
-    agentSystemPrinciples: JSON.parse(process.env.AIMEAT_AGENT_SYSTEM_PRINCIPLES || '["AIMEAT-first: prefer native systems", "Log all significant actions"]'),
+    agentSystemPrinciples: textList(process.env.AIMEAT_AGENT_SYSTEM_PRINCIPLES || 'AIMEAT-first: prefer native systems, Log all significant actions'),
     agentMaxTokensPerTask: parseInt(process.env.AIMEAT_AGENT_MAX_TOKENS_PER_TASK || '100000', 10),
     agentMandatoryLogging: process.env.AIMEAT_AGENT_MANDATORY_LOGGING !== 'false',
     agentAimeatFirstEnabled: process.env.AIMEAT_AGENT_AIMEAT_FIRST !== 'false',
 
-    corsAllowedOrigins: (process.env.AIMEAT_CORS_ALLOWED_ORIGINS ?? '*').split(',').map(s => s.trim()).filter(Boolean),
+    corsAllowedOrigins: textList(process.env.AIMEAT_CORS_ALLOWED_ORIGINS ?? '*'),
 
     operator: operatorFromEnv(process.env),
 
@@ -881,12 +893,13 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     },
   };
 
+  followMailServer(config);
   const settingFallbacks = startSettingFallbacks(setAside, config);
   // A set-aside value runs the default, so its source is not the environment, the file or the flag.
   const kept = (dotPath: string) => !settingFallbacks.some(f => f.dotPath === dotPath);
   return {
     config, envKeys: envKeys.filter(kept), fileKeys: fileKeys.filter(kept), cliKeys: cliKeys.filter(kept),
-    fileName: fileSource?.name ?? null, settingFallbacks,
+    fileName: fileSource?.name ?? null, unreadFiles, settingFallbacks,
   };
 }
 

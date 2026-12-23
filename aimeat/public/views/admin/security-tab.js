@@ -14,6 +14,10 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-23 -- The status sentence says when agents' tool permissions are not enforced
+ *     (now.tool_permissions; security review portion 50, F-68dce62546).
+ *   2026-12-23 -- The status sentence and the log line say when no refusal is written, because the log's
+ *     path names another file (now.log.not_written; security review portion 50, F-9ba4f4fe37).
  *   2026-12-23 -- The status sentence names x402 payments on a test network of a public node
  *     (now.x402_test_network; security review portion 49).
  *   2026-12-21 -- The rate-limit and scope rows read the last seven days with today's count and the
@@ -111,6 +115,11 @@ export function alertLine(ov) {
   // Payments in tokens without value: a warning, the payments go on.
   const net = ov.now.x402_test_network;
   if (net?.active) parts.push(S('now.lineX402TestNetwork', { network: net.network }));
+  // A public node that logs agents' tool permissions and does not enforce them.
+  if (ov.now.tool_permissions?.zone === 'watch') parts.push(S('now.lineToolPermissionsOff'));
+  // The log is on and nothing is written: its path names a file that is not a refusal log.
+  const log = ov.now.log;
+  if (log?.not_written) parts.push(S('now.logFault.' + log.not_written, { path: log.path }));
   const open = ov.now.open_incidents.value;
   if (open === 1) parts.push(S('now.lineOpenOne'));
   else if (open > 1) parts.push(S('now.lineOpenMany', { n: num(open) }));
@@ -147,7 +156,7 @@ function RightNow({ ov, switchPage }) {
     ? `${num(c.value)} · ${S('now.counterToday', { today: num(c.today), mean: num(c.mean_per_day) })}`
     : num(c.value);
   const wordTone = n.status === 'open' ? 'danger' : n.status === 'watch' ? 'watch' : undefined;
-  const logLine = (n.log.enabled ? S('now.logOn', { mb: Math.round(n.log.max_bytes / 1048576) }) : S('now.logOff'))
+  const logLine = (n.log.not_written ? S('now.logNotWritten') : n.log.enabled ? S('now.logOn', { mb: Math.round(n.log.max_bytes / 1048576) }) : S('now.logOff'))
     + (n.uptime_seconds != null ? ' · ' + S('now.restarted', { ago: fmtUp(n.uptime_seconds) }) : '');
   return html`
     <${Section} first id="adm-sec-01" num="01" title=${S('now.title')}

@@ -13,6 +13,10 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-23 — ConfigSources carries the config files the start could not read (`unreadFiles`), for the
+ *     Security page (security review portion 50, F-a16d8ed388).
+ *   2026-12-23 — The proxy trust reads the host of the base address (isThisMachineUrl), not its text: a
+ *     name that contains "localhost" is a public node (security review portion 50, F-b6f09e1f2b).
  *   2026-12-17 — usageWatchGuard() after the trail recorder: the usage watch's steps that hold now.
  *   2026-12-17 — usageWatchRecorder() after the refusal recorder: the 404 and 429 answers to the usage
  *     watch, nothing while it is off (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -89,6 +93,7 @@ import express from 'express';
 import compression from 'compression';
 import type { AimeatConfig } from './config.js';
 import type { StartSettingFallback } from './config/start-check.js';
+import type { UnreadConfigFile } from './services/config/loader.js';
 import type { Storage } from './storage/interface.js';
 import { corsMiddleware } from './middleware/cors.js';
 import { hasSession, optionalAuth } from './auth/middleware.js';
@@ -113,6 +118,7 @@ import { appOriginSignIn } from './middleware/app-origin-sign-in.js';
 import { contentAccessGate } from './middleware/content-access-gate.js';
 import { logger } from './utils/logger.js';
 import { runAsNode } from './utils/gaii.js';
+import { isThisMachineUrl } from './utils/blocked-ip.js';
 import { TunnelManager } from './services/personal-tunnel.js';
 import { ConnectTunnelManager } from './services/connect-tunnel.js';
 import { RealtimeManager } from './services/realtime/manager.js';
@@ -148,6 +154,8 @@ export interface ConfigSources {
   fileKeys: string[];
   cliKeys: string[];
   fileName: string | null;
+  /** The config files the start could not read; given, their Security page entries open and close with them. */
+  unreadFiles?: UnreadConfigFile[];
   /**
    * The settings whose value loadConfig() did not accept and ran the default for. Given: their
    * incidents are opened and the incidents of settings accepted now are closed. Absent: incidents
@@ -210,7 +218,7 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
     logger.warn('AIMEAT_TRUST_PROXY=true trusts X-Forwarded-For from any upstream — source IPs are spoofable unless a trusted proxy always overwrites XFF. Prefer a hop count (e.g. "1") or a CIDR.');
   } else if (trustProxy) {
     app.set('trust proxy', trustProxy);
-  } else if (config.baseUrl && !config.baseUrl.includes('localhost') && !config.baseUrl.includes('127.0.0.1')) {
+  } else if (config.baseUrl && !isThisMachineUrl(config.baseUrl)) {
     app.set('trust proxy', 'loopback');
   }
 

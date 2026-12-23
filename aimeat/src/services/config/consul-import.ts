@@ -13,6 +13,7 @@
  * @structure ConsulImportResult · importConsulValues(deps, caller, loaded)
  * @usage const r = await importConsulValues({ config, storage, provenance }, req.auth!, await consulService.loadAll());
  * @version-history
+ *   2026-12-23 — recordSettingsChange comes from settings-trail.ts (security review portion 50, C2).
  *   v1.0.0 — 2026-12-23 — Moved from routes/admin/config.ts, onto changeNodeSettings: the import stored a
  *     value above a stated limit, skipped the sign-in cross-checks and left no trail (security review
  *     portion 45, F-a1e47c1155 and coherence C4).
@@ -24,7 +25,8 @@ import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
 import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
 import { PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, TWO_STEP_REQUIRED_PATH } from '../sign-in-policy.js';
 import type { SwitchCaller } from '../classification-run/switch.js';
-import { changeNodeSettings, recordSettingsChange, type ConfigViewDeps } from './admin-view.js';
+import { changeNodeSettings, type ConfigViewDeps } from './admin-view.js';
+import { recordSettingsChange } from './settings-trail.js';
 import { valueRefusal } from './apply.js';
 import { MUTABLE_CONFIG_MAP, parseConfigValue } from './schema.js';
 import { acceptsWrite } from './schema-validators.js';
