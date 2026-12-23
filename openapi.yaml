@@ -14286,7 +14286,8 @@ paths:
         409 LEGAL_RECORDS_CONSENT_REQUIRED unless the body carries legal_records_consent { exported: true,
         accepts_duty: true }. An operator in person may delete another person's account here too, an
         active one as well; `apps` applies, and legal_records_consent is ignored, because only the
-        person gives that confirmation: with export-and-consent such an erasure answers the 409.
+        person gives that confirmation: with export-and-consent such an erasure answers the 409. It
+        also answers 409 CONFLICT when the account is the only active operator of the node.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -62302,6 +62303,7 @@ paths:
         '400': { description: 'You cannot deactivate your own account, or `stop_paid_contracts` is not true or false' }
         '403': { description: Operator role required }
         '404': { description: Owner not found }
+        '409': { description: 'CONFLICT: the account is the only active operator of the node; give the role to another account first' }
 
   /v1/admin/owners/{name}/enable:
     post:
@@ -62440,7 +62442,7 @@ paths:
         '400': { description: You cannot erase your own account here }
         '403': { description: Operator role required }
         '404': { description: Owner not found }
-        '409': { description: 'ACCOUNT_ACTIVE (deactivate it first) or LEGAL_RECORDS_CONSENT_REQUIRED' }
+        '409': { description: 'ACCOUNT_ACTIVE (deactivate it first), LEGAL_RECORDS_CONSENT_REQUIRED, or CONFLICT when the account is the only active operator of the node' }
 
   /v1/admin/owners/{name}/totp:
     delete:

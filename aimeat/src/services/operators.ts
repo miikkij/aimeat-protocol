@@ -17,8 +17,12 @@
  *   - findOperatorGhii() — the first, for a single-recipient notification
  *   - activeOperators(owners) / oldestActiveOperator(owners) — the same rule over account rows
  *   - changeOperatorRole() — gives or takes the role, one change at a time
+ *   - keepAnotherOperator() / LastOperatorError — the same rule for an operator who ends an account
  * @usage const operators = await listOperatorGhiis(storage, config);
  * @version-history
+ *   v1.1.1 — 2026-12-23 — keepAnotherOperator: an operator who deactivates or erases another operator holds
+ *     the claim a role change holds. One taking the role from the other while that one ended the first
+ *     left the node with none (change-prover, security review portion 45).
  *   v1.1.0 — 2026-12-23 — activeOperators and oldestActiveOperator, for a caller that holds the account
  *     rows (coherence C2), and changeOperatorRole, which reads the operators and writes the role in one
  *     transaction: two operators who revoked each other at once left the node with none (security review
@@ -84,6 +88,25 @@ export async function changeOperatorRole(
     await storage.updateOwner(owner, { roles: record.roles.filter(r => r !== 'operator') });
     return 'changed';
   });
+}
+
+/** An operator asked to end the account of the only active operator. */
+export class LastOperatorError extends Error {
+  readonly status = 409;
+  readonly code = 'CONFLICT';
+  constructor(owner: string) { super(`${owner} is the only active operator of this node, so the account stays as it is. Give the operator role to another account first.`); }
+}
+
+/**
+ * For an operator's act that ends the account `owner` (a deactivation, an erase), first in its
+ * transaction: holds the operator claim until the transaction ends, so a role change or another such act
+ * waits, and refuses when `owner` is the last active operator. The caller was an operator when the
+ * request was admitted, and may not be one any more. A person's own erasure does not ask this.
+ */
+export async function keepAnotherOperator(storage: Storage, owner: string): Promise<void> {
+  await storage.operatorAccountState({ claim: true });
+  const active = await activeOperatorAccounts(storage);
+  if (active.length === 1 && active[0]!.name === owner) throw new LastOperatorError(owner);
 }
 
 /** Every operator's GHII on this node, in owner-name order so the list is stable between calls. */

@@ -40,6 +40,8 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-23 -- The operator's deactivation refuses the last active operator inside its transaction
+ *     (operators.ts keepAnotherOperator; change-prover, security review portion 45).
  *   2026-12-22 -- A revoked app grant takes the app's push devices (app/grant-end.ts) (security review portion 32).
  *   2026-12-15 -- deactivateOwner over a directory's closing makes the closing the new party's, as it
  *     did over a home node's, so the directory's next sync does not lift it (change-prover, m14).
@@ -81,6 +83,7 @@ import { endAppGrant } from '../app/grant-end.js';
 import { logger } from '../../utils/logger.js';
 import type { AimeatConfig } from '../../config.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
+import { keepAnotherOperator, LastOperatorError } from '../operators.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { nodeContext } from '../node/context.js';
 import { inSavepoint } from '../tolerant-step.js';
@@ -205,9 +208,10 @@ async function closeOpenMcpSessions(storage: Storage, name: string, incomplete: 
  * Deactivate an owner: set the flag, then end every credential family acting in their name.
  * The caller has already decided this is allowed (operator door or SCIM with a managedBy match).
  * Throws if the owner does not exist. Idempotent: deactivating a deactivated account re-runs the
- * revocations (harmless) and keeps the ORIGINAL disabledAt.
+ * revocations (harmless) and keeps the ORIGINAL disabledAt. `keepAnOperator` is the operator's own act:
+ * it throws LastOperatorError when the account is the last active operator.
  */
-export async function deactivateOwner(storage: Storage, name: string, by: string): Promise<OwnerLifecycleResult> {
+export async function deactivateOwner(storage: Storage, name: string, by: string, opts: { keepAnOperator?: boolean } = {}): Promise<OwnerLifecycleResult> {
   const owner = await storage.getOwner(name);
   if (!owner) throw new Error(`Owner not found: ${name}`);
 
@@ -217,6 +221,7 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
   let grantsRevoked = 0;
 
   await storage.transaction(async () => {
+    if (opts.keepAnOperator) await keepAnotherOperator(storage, name);
     // 1. The flag, FIRST. From this write on, the auth middleware refuses every request in this
     //    owner's name regardless of how the steps below fare.
     if (!owner.disabledAt) {
@@ -300,12 +305,18 @@ async function writeTrail(storage: Storage, trail: OperatorTrail | undefined, by
   });
 }
 
-/** The operator's disable act with ITS two refusals — never yourself, and the target must exist —
- *  shared by the HTTP route and the MCP tool. */
+/** The operator's disable act with ITS refusals — never yourself, the target must exist, and never the
+ *  last active operator — shared by the HTTP route and the MCP tool. */
 export async function deactivateOwnerByOperator(storage: Storage, target: string, by: string, trail?: OperatorTrail): Promise<OperatorLifecycleResult> {
   if (target === by) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'You cannot deactivate your own account' };
   if (!(await storage.getOwner(target))) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Owner not found: ${target}` };
-  const result = await deactivateOwner(storage, target, by);
+  let result: OwnerLifecycleResult;
+  try {
+    result = await deactivateOwner(storage, target, by, { keepAnOperator: true });
+  } catch (err) {
+    if (err instanceof LastOperatorError) return { ok: false, status: err.status, code: err.code, message: err.message };
+    throw err;
+  }
   await writeTrail(storage, trail, by, target, 'disable');
   if (trail) await announceOperatorServices(storage, trail.config);
   return { ok: true, result };

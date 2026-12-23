@@ -20,6 +20,8 @@
  * @structure eraseOwnerByOperator(storage, config, target, by, actorGaii, opts?) → OperatorEraseResult
  * @usage const r = await eraseOwnerByOperator(storage, config, 'alice', 'operator-bob', 'operator-bob@node');
  * @version-history
+ *   2026-12-23 — The last active operator is not erased: 409 CONFLICT (operators.ts keepAnotherOperator;
+ *     change-prover, security review portion 45).
  *   v1.1.0 — 2026-12-23 — `opts`: the operator half of DELETE /v1/owners/:name runs through here, so it
  *     no longer stores a confirmation in the person's name from the operator's request (security review
  *     portion 45, coherence C1).
@@ -29,6 +31,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { eraseOwner } from './erasure.js';
+import { LastOperatorError } from '../operators.js';
 import { LegalRecordsConsentRequired } from '../app/transfer/erasure-apps.js';
 import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
@@ -67,10 +70,11 @@ export async function eraseOwnerByOperator(
   });
 
   try {
-    const { agentsDeleted, deletionLog } = await eraseOwner(storage, config.nodeId, target, config, { apps: opts.apps ?? {}, legalConsent: null });
+    const { agentsDeleted, deletionLog } = await eraseOwner(storage, config.nodeId, target, config, { apps: opts.apps ?? {}, legalConsent: null, keepAnOperator: true });
     await announceOperatorServices(storage, config);
     return { ok: true, agentsDeleted, deletionLog };
   } catch (err) {
+    if (err instanceof LastOperatorError) return { ok: false, status: err.status, code: err.code, message: err.message };
     if (err instanceof LegalRecordsConsentRequired) {
       return {
         ok: false, status: err.status, code: err.code,

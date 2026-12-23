@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-23 — keepAnOperator: an operator's erase refuses the last active operator, first in the
+ *     transaction (operators.ts keepAnotherOperator; change-prover, security review portion 45).
  *   2026-12-23 — Steps security_incidents and operator_notices: the Security page's incidents and the record
  *     of the operator's notices name the pseudonym, and the person's kept upload is deleted (security
  *     review portion 45, F-d3eeebaa40, F-e1226b940b).
@@ -325,6 +327,7 @@ import { step } from './erasure-step.js';
 import { sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
+import { keepAnotherOperator } from '../operators.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -344,7 +347,7 @@ export async function eraseOwner(
    * follows its other users), and the person's confirmation when `apps.legal_records` asks for one
    * (services/app/transfer/erasure-apps.ts).
    */
-  opts: { apps?: Record<string, ErasureChoice>; legalConsent?: LegalConsent | null } = {},
+  opts: { apps?: Record<string, ErasureChoice>; legalConsent?: LegalConsent | null; /** An operator erases this account. */ keepAnOperator?: boolean } = {},
 ): Promise<OwnerErasureResult> {
   const liveAgents = await storage.getAgentsByOwner(name);
   // A name an earlier erasure keeps reserved (erasure-pending.ts): this run is its retry. The agents that
@@ -366,6 +369,7 @@ export async function eraseOwner(
     // A second run after a lost deadlock starts from nothing: the first was rolled back whole.
     deletionLog.length = 0;
     failed.length = 0;
+    if (opts.keepAnOperator) await keepAnotherOperator(storage, name);
     // 0. Every board a step below changes, held in one order before anything else is written: a removed
     // agent or another erasure that shares a board waits, or is waited for, and neither ends with an error.
     await storage.holdBoardsOfAccount(name, [ghii, `ghii:${ghii}`, ...agents.map(a => a.gaii)]);
