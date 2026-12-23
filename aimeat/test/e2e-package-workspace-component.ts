@@ -17,7 +17,11 @@
  *   but without organism:write and memory:purge cannot remove an install that deletes data, and
  *   nothing is removed; another owner neither sees nor removes the install (404); an unknown set id
  *   is 404; set_id with neither clear_examples nor remove is INVALID_INPUT.
+ *   Languages: the place, its workspace, readme and example rows are in the language of the owner's
+ *   account, whoever installs (the owner, their agent over MCP, the operator's install set); a second
+ *   install after a language change makes nothing twice and still knows the examples.
  * @version-history
+ *   v1.4.0 — 2026-12-23 — 18 to 22: the bundle's texts in the language of the owner's account.
  *   v1.3.0 — 2026-12-20 — 17: a package that makes no place reads "makes no shared place", and a place
  *     the person deleted reads "gone", on REST and MCP.
  *   v1.2.0 — 2026-12-15 — 16: a package with no example rows reads `fill: none` with a next step that
@@ -30,8 +34,9 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-workspace-component
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
-import { registerOwner } from './helpers/owner-login.js';
+import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 type Body = Record<string, any>;
 
@@ -310,6 +315,124 @@ await test('17. a package that makes no place reads "makes no shared place", nev
   assert(!t2.isError && /^The places this install made are gone/.test(String(m2?.next_step)), `MCP state ${JSON.stringify({ next: m2?.next_step })}`);
   const cleared = await del(`/v1/set-installs/${encodeURIComponent(bare.body.data.set_id)}`, alice.token);
   assert(cleared.status === 200, `remove ${show(cleared)}`);
+});
+
+// ── Languages ────────────────────────────────────────────────────────────────────────────────────
+
+/** What an install of business-starter made, as its owner reads it back. */
+async function madeFor(owner: { token: string }, place: Body): Promise<Body> {
+  const org = await get(`/v1/organisms/${place.id}`, owner.token);
+  assert(org.status === 200, `organism ${show(org)}`);
+  const ws = place.workspaces[0];
+  const read = await get(`/v1/organisms/${place.id}/workspace?ws=${ws.id}`, owner.token);
+  assert(read.status === 200, `workspace ${show(read)}`);
+  const bodies = async (space: string) => Object.fromEntries((await rowsOf(place.id, ws.id, space, owner.token)).map(r => [r.rowId, r.body]));
+  const o = org.body.data.organism ?? org.body.data;
+  return {
+    place: o.name, description: o.description, workspace: ws.name,
+    manifestName: read.body.data.manifest?.name, summary: read.body.data.manifest?.summary, readme: String(read.body.data.readme ?? ''),
+    business: await bodies('business'), service: await bodies('service'), customer: await bodies('customer'),
+  };
+}
+/** Everything of `m` that no language changes: row ids, field names, numbers and ways to reach somebody. */
+const fixedParts = (m: Body) => Object.fromEntries(['business', 'service', 'customer'].map(space => [space,
+  Object.fromEntries(Object.entries(m[space] as Body).map(([id, b]) => [id, Object.fromEntries(Object.entries(b as Body).sort().map(([k, v]) => [k, typeof v === 'number' || ['email', 'phone', 'contact'].includes(k) ? v : '']))]).sort())]));
+const setLanguage = async (o: { token: string }, locale: string) => {
+  const r = await json('/v1/ghii', { method: 'PUT', headers: authed(o.token), body: JSON.stringify({ locale }) });
+  assert(r.status === 200, `language ${show(r)}`);
+};
+
+let finn: RegisteredOwner;
+let finnInstall: Body;
+let english: Body;
+await test('18. an owner with English, and one with no language, get the English place they always got', async () => {
+  const en = await registerOwner(BASE, `psen${stamp}`, { body: { locale: 'en' } });
+  const none = await registerOwner(BASE, `psnone${stamp}`);
+  for (const o of [en, none]) {
+    const r = await install(o.token);
+    assert(r.status === 201, `install ${show(r)}`);
+    const m = await madeFor(o, r.body.data.places[0]);
+    assert(m.place === 'My business' && m.workspace === 'Business basics' && m.manifestName === 'Business basics', `names ${JSON.stringify(m).slice(0, 300)}`);
+    assert(m.description === 'A place of your own for the basics of your business. Only you read it until you invite somebody.', `description ${m.description}`);
+    assert(m.readme.startsWith('# Business basics\n\nThe basics of one business in one place:') && m.readme.endsWith('Ask your AI to replace them with your own details.'), `readme ${m.readme}`);
+    assert(m.service['basic-service'].name === 'Basic service' && m.service['basic-service'].price_eur === 49 && m.customer.alice.notes === 'City bike. Comes in every spring.', `rows ${JSON.stringify(m.service)}`);
+    english = m;
+  }
+});
+
+await test('19. a Finnish owner sees the Finnish names before the install, and gets the place, workspace, readme and rows in Finnish', async () => {
+  finn = await registerOwner(BASE, `psfi${stamp}`, { body: { locale: 'fi', email: `psfi${stamp}@example.test` } });
+  const sheet = (await get(`/v1/packages/${encodeURIComponent(GROUP)}`, finn.token)).body.data.sheet;
+  assert(sheet.places[0].name === 'Oma yritykseni' && sheet.places[0].workspaces[0].name === 'Yrityksen perustiedot', `sheet ${JSON.stringify(sheet.places).slice(0, 300)}`);
+  const tab = (await get('/v1/packages/tab', finn.token)).body.data;
+  const offered = [...(tab.packages?.packages ?? []), ...(tab.available?.packages ?? [])].find((p: Body) => p.packageGroupId === GROUP);
+  assert(offered?.places?.[0]?.name === 'Oma yritykseni', `tab ${JSON.stringify(offered?.places).slice(0, 300)}`);
+  const plan = await install(finn.token, { dry_run: true });
+  assert(plan.status === 200 && plan.body.data.places?.[0]?.name === 'Oma yritykseni' && plan.body.data.problems.length === 0, `plan ${show(plan)}`);
+  const r = await install(finn.token);
+  assert(r.status === 201, `install ${show(r)}`);
+  finnInstall = r.body.data;
+  const m = await madeFor(finn, finnInstall.places[0]);
+  assert(m.place === 'Oma yritykseni' && m.workspace === 'Yrityksen perustiedot' && m.manifestName === 'Yrityksen perustiedot', `names ${JSON.stringify(m).slice(0, 300)}`);
+  assert(/^Oma paikkasi/.test(m.description) && /^Kuka olet/.test(m.summary) && m.readme.startsWith('# Yrityksen perustiedot\n'), `texts ${JSON.stringify([m.description, m.summary, m.readme])}`);
+  assert(m.service['basic-service'].name === 'Perushuolto' && m.customer.bob.notes === 'Pyysi tarjouksen täyshuollosta.' && m.business.business.name === 'Esimerkkipaja', `rows ${JSON.stringify(m.service)}`);
+  assert(sameJson(fixedParts(m), fixedParts(english)), `ids, fields and numbers changed: ${JSON.stringify(fixedParts(m))}`);
+});
+
+await test('20. a Spanish owner whose agent installs it over MCP gets it in Spanish', async () => {
+  const es = await registerOwner(BASE, `pses${stamp}`, { body: { locale: 'es' } });
+  const agent = await openSession(BASE, (await makeAgent(BASE, { name: es.name, token: es.token }, ['packages:read', 'packages:write', 'organism:write'])).token, 'sets-es');
+  const seen = await callTool(agent, 'aimeat_package_get', { group_id: GROUP });
+  assert(!seen.isError && seen.data.sheet?.places?.[0]?.name === 'Mi negocio', `get ${seen.text.slice(0, 300)}`);
+  const t = await callTool(agent, 'aimeat_package_install', { group_id: GROUP });
+  assert(!t.isError, `install ${t.text.slice(0, 400)}`);
+  const place = (await mySets(es.token))[0]!.places[0];
+  const m = await madeFor(es, place);
+  assert(m.place === 'Mi negocio' && m.workspace === 'Lo básico del negocio' && /^Quién eres/.test(m.summary) && m.readme.startsWith('# Lo básico del negocio\n'), `names ${JSON.stringify(m).slice(0, 400)}`);
+  assert(m.service['basic-service'].name === 'Servicio básico' && m.customer.alice.name === 'Alice Ejemplo', `rows ${JSON.stringify(m.service)}`);
+  assert(sameJson(fixedParts(m), fixedParts(english)), `ids, fields and numbers changed: ${JSON.stringify(fixedParts(m))}`);
+});
+
+await test('21. a second install after a language change makes nothing twice, changes nothing, and still knows the examples', async () => {
+  const before = await madeFor(finn, finnInstall.places[0]);
+  await setLanguage(finn, 'es');
+  const plan = await install(finn.token, { dry_run: true });
+  const planned = plan.body.data.places?.[0];
+  assert(planned?.exists === true, `the plan knows the place: ${show(plan)}`);
+  assert(planned.name === 'Oma yritykseni' && planned.workspaces?.[0]?.name === 'Yrityksen perustiedot' && /^Oma paikkasi/.test(planned.description), `the plan names the place as it is: ${JSON.stringify(planned).slice(0, 300)}`);
+  const r = await install(finn.token);
+  assert(r.status === 201 && r.body.data.continued === true && r.body.data.set_id === finnInstall.set_id && r.body.data.places[0].id === finnInstall.places[0].id, `second install ${show(r)}`);
+  const ws = r.body.data.places[0].workspaces[0];
+  assert(r.body.data.places[0].workspaces.length === 1 && ws.id === finnInstall.places[0].workspaces[0].id && ws.examples_left === 8 && ws.own_rows === 0, `workspace ${JSON.stringify(ws).slice(0, 300)}`);
+  assert(sameJson(await madeFor(finn, r.body.data.places[0]), before), 'the second install changed what the first one made');
+  const orgs = await get(`/v1/organisms?member=${encodeURIComponent(finn.ghii)}&per_page=100`, finn.token);
+  const names = ((orgs.body.data.organisms ?? orgs.body.data) as Body[]).map(o => o.name);
+  assert(names.filter(n => ['My business', 'Oma yritykseni', 'Mi negocio'].includes(n)).length === 1, `places ${JSON.stringify(names)}`);
+  // The examples are known by what was written, so the removal takes the place whole.
+  const gone = await del(`/v1/set-installs/${encodeURIComponent(finnInstall.set_id)}`, finn.token);
+  assert(gone.status === 200 && gone.body.data.removed?.places === 1, `remove ${show(gone)}`);
+});
+
+await test('22. the operator\'s install set writes in the language of the owner it installs for; a bundle that names a row it does not have is refused', async () => {
+  const operator = await setupOperator(BASE, process.env.AIMEAT_ADMIN_PASSWORD ?? '', `psop${stamp}`);
+  await setLanguage(operator, 'es');
+  await setLanguage(finn, 'fi');
+  const r = await post('/v1/install-sets/apply', operator.token, {
+    install_set: { spec: 'aimeat.install-set/1', bundle: { group_id: GROUP }, owner: { name: finn.name, email: `psfi${stamp}@example.test`, welcome: false } },
+  });
+  assert(r.status === 201, `apply ${show(r)}`);
+  const place = (await mySets(finn.token))[0]!.places[0];
+  const m = await madeFor(finn, place);
+  assert(m.place === 'Oma yritykseni' && m.service['full-service'].name === 'Täyshuolto', `operator install ${JSON.stringify(m).slice(0, 300)}`);
+
+  const bad = await post('/v1/packages', alice.token, {
+    name: `badtexts${stamp}`, description: 'Texts for a row that is not there', category: 'business', visibility: 'private',
+    components: [{ id: 'install-bundle', type: 'memory', label: 'What the install makes', dependencies: [], content: JSON.stringify({
+      spec: 'aimeat.install-bundle/1', name: 'Bad texts', packages: [], agents: [], organisms: [{ key: 'shed', name: 'Shed', workspaces: [] }],
+      texts: { fi: { organisms: { barn: { name: 'Lato' } } } },
+    }) }],
+  });
+  assert(bad.status === 400 && /texts\.fi\.organisms has \\?"barn\\?"/.test(JSON.stringify(bad.body.error).replaceAll('\\\\', '\\')), `bad texts ${show(bad)}`);
 });
 
 await test('Cleanup: alice deletes the place she kept', async () => {

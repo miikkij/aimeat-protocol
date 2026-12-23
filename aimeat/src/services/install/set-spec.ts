@@ -29,6 +29,8 @@
  *   const set = parseInstallSet(body.install_set);
  *   if (!set.ok) return refusal(set.message);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — A bundle may carry `texts`: its names, readmes and example rows in the other
+ *     languages of the node, written in the language of the account the place is made for (set-texts.ts).
  *   v1.4.0 — 2026-12-05 — A bundle workspace may carry `rows`: example rows by row space, at most 200
  *     per workspace, written once when the install makes the workspace (set-examples.ts).
  *   v1.3.0 — 2026-10-31 — owner.welcome (true or false, default true): false sends the owner no welcome
@@ -44,6 +46,7 @@
  */
 import type { PackageRecord } from '../../storage/interface.js';
 import { isValidEmail } from '../../utils/email-validator.js';
+import { parseBundleTexts, type BundleTexts } from './set-texts.js';
 
 export const BUNDLE_SPEC = 'aimeat.install-bundle/1';
 export const INSTALL_SET_SPEC = 'aimeat.install-set/1';
@@ -100,6 +103,11 @@ export interface InstallBundle {
     packages: BundlePackage[];
     organisms: BundleOrganism[];
     agents: BundleAgent[];
+    /**
+     * The bundle's names, readmes and example rows in the other languages of the node, by the bundle's
+     * own keys. The install writes them in the language of the account it makes the place for.
+     */
+    texts?: BundleTexts;
 }
 
 export interface InstallSetMembership { organism: string; role: OrganismRole; workspaces: Array<{ key: string; role: WorkspaceRole }> }
@@ -273,7 +281,8 @@ export function parseInstallBundle(raw: unknown): Parsed<InstallBundle> {
             if (organism && !orgKeys.has(organism)) fail(`agents[${i}] runs in organism "${organism}", which the bundle does not have.`);
             return { groupId, app: app as string, agent: agent as string, ...(organism ? { organism } : {}) };
         });
-        return { name: name as string, packages, organisms, agents };
+        const texts = parseBundleTexts(doc.texts, organisms, fail);
+        return { name: name as string, packages, organisms, agents, ...(texts ? { texts } : {}) };
     });
 }
 

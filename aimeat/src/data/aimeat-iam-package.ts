@@ -20,6 +20,9 @@
  *   default role · no relationship to app-grant scopes · server-side enforcement.
  *   See docs/internal/aimeat-iam-design.md.
  * @version-history
+ *   v1.8.0 - 2026-12-23 - A refusal carries a fixed `code` beside its English `error`, and the dashboard
+ *     says it in the page's language. A refused save is now shown as refused: the dashboard used to
+ *     write "Roles saved." over it and lose the list it had. Extension manifest 1.6.0, app manifest 1.3.0.
  *   v1.7.0 - 2026-12-23 - The dashboard in English, Finnish and Spanish, with a language button; the
  *     snippet for the AI stays English. App manifest 1.2.0.
  *   v1.6.0 — 2026-10-27 — resolveRole's owner fallback folds a row owner@node into the local account
@@ -156,7 +159,7 @@ ${RESOLVE_FN}
   if (input && input.command) {
     let cmd = null;
     for (let i = 0; i < commands.length; i++) { if (commands[i] && commands[i].id === input.command) { cmd = commands[i]; break; } }
-    if (!cmd) return { allowed: false, error: 'unknown command', command: input.command, role: role, level: level, subject: subject, via: hit.via };
+    if (!cmd) return { allowed: false, code: 'UNKNOWN_COMMAND', error: 'unknown command', command: input.command, role: role, level: level, subject: subject, via: hit.via };
     return {
       allowed: has(cmd.capability), role: role, level: level, command: cmd.id, capability: cmd.capability,
       tier: cmd.tier || 'write', needsConfirmation: cmd.tier === 'irreversible',
@@ -167,7 +170,7 @@ ${RESOLVE_FN}
   // \`via\` says WHY the role resolved ('owner' | 'agent' | 'none'). It is not decoration: an
   // allowed:true can be right for the wrong reason, and that is invisible without it.
   const permission = input && input.permission;
-  if (!permission) return { allowed: false, error: 'permission or command required' };
+  if (!permission) return { allowed: false, code: 'PERMISSION_REQUIRED', error: 'permission or command required' };
   return { allowed: has(permission), role: role, permission: permission, level: level, subject: subject, via: hit.via };
 }`;
 
@@ -229,7 +232,7 @@ ${RESOLVE_FN}
   if (op === 'claim') {
     if (!config.ownerGhii) {
       if (!isInstaller) {
-        return { ok: false, error: 'forbidden: only the account that installed this IAM extension can claim it', ownerGhii: null, isOwner: false };
+        return { ok: false, code: 'NOT_INSTALLER', error: 'forbidden: only the account that installed this IAM extension can claim it', ownerGhii: null, isOwner: false };
       }
       config.ownerGhii = caller;
       if (config.defaultRole === undefined) config.defaultRole = 'viewer';
@@ -243,7 +246,9 @@ ${RESOLVE_FN}
     if (!canAdmin) return { ok: true, ownerGhii: config.ownerGhii || null, isOwner: false, roles: roles, levels: levels, commands: commands, config: { defaultRole: config.defaultRole, subject: subject }, assignments: {}, subject: subject };
     return { ok: true, ownerGhii: config.ownerGhii || null, isOwner: true, config: config, roles: roles, levels: levels, commands: commands, assignments: assignments, subject: subject };
   }
-  if (!canAdmin) return { ok: false, error: 'forbidden: owner only' };
+  // \`code\` is the refusal for an app: it never changes with the wording, and the app shows its own
+  // words for it in the page's language. \`error\` is the English sentence an AI reads.
+  if (!canAdmin) return { ok: false, code: 'NOT_OWNER', error: 'forbidden: owner only' };
   // Every write op checks the field it reads and REFUSES when it is missing or the wrong shape. Each
   // op used to be written as "if the field is there, apply it" and then answer ok:true either way,
   // with the state it already had, so assign sent as { user, role } or setConfig with its settings
@@ -261,6 +266,7 @@ ${RESOLVE_FN}
     const ignored = Object.keys(input || {}).filter(function (k) { return k !== 'op' && takes.indexOf(k) === -1; });
     return {
       ok: false,
+      code: 'INPUT_INVALID',
       error: op + ' ' + problem + (ignored.length ? ' (this op does not read: ' + ignored.join(', ') + ')' : '')
         + '. It takes: ' + takes.join(', ') + '.',
       takes: takes, ignored: ignored,
@@ -318,7 +324,7 @@ ${RESOLVE_FN}
     if (removed) { delete assignments[input.ghii]; await ctx.memory.set('iam.assignments', assignments, PRIV); }
     return { ok: true, removed: removed, assignments: assignments };
   }
-  return { ok: false, error: 'unknown op ' + JSON.stringify(op === undefined ? null : op)
+  return { ok: false, code: 'UNKNOWN_OP', error: 'unknown op ' + JSON.stringify(op === undefined ? null : op)
     + '. Ops: claim, getState, setSubject, setConfig, setRoles, setLevels, setCommands, assign, revoke.' };
 }`;
 
@@ -326,7 +332,7 @@ const EXTENSION_IAM = JSON.stringify({
   manifest: [
     'metadata:',
     '  name: iam',
-    '  version: 1.5.0',
+    '  version: 1.6.0',
     '  description: In-app role & permission management with server-side enforcement. A role is keyed to the caller OWNER by default, so a member who works through an agent is covered by one entry and one revoke removes it from all of their agents; subject gaii or both change that. BBS levels + command manifest.',
     '  author: operator',
     'required_apis:',
@@ -337,14 +343,14 @@ const EXTENSION_IAM = JSON.stringify({
     '    path: /check',
     '    description: "Check whether the caller may do something — pass { permission } for a raw capability or { command } to resolve an app command (returns its mutation tier + needsConfirmation). Any authenticated user. The answer contains `via` (owner | agent | none) so the reason a role resolved is visible, not just the verdict."',
     '    input: { type: object, properties: { permission: { type: string }, command: { type: string } } }',
-    '    output: { type: object, properties: { allowed: { type: boolean }, role: { type: string }, level: { type: number }, tier: { type: string }, needsConfirmation: { type: boolean }, subject: { type: string }, via: { type: string } } }',
+    '    output: { type: object, properties: { allowed: { type: boolean }, role: { type: string }, level: { type: number }, tier: { type: string }, needsConfirmation: { type: boolean }, subject: { type: string }, via: { type: string }, code: { type: string }, error: { type: string } } }',
     '    script: check.js',
     '  - id: admin',
     '    method: POST',
     '    path: /admin',
     '    description: "Role, assignment and config management, multiplexed by op (claim, getState, setConfig, setSubject, setRoles, setLevels, setCommands, assign, revoke). Gated by capability: the human owner always qualifies, and so does any caller whose resolved role holds *, which is what lets the owner manage members through their own agent. Before the first claim, only the account that installed the extension may claim or administer it."',
     '    input: { type: object, properties: { op: { type: string }, ghii: { type: string }, role: { type: string }, subject: { type: string }, roles: { type: object }, levels: { type: object }, config: { type: object }, commands: { type: array } }, required: [op] }',
-    '    output: { type: object, properties: { ok: { type: boolean }, isOwner: { type: boolean }, ownerGhii: { type: string }, subject: { type: string }, assignments: { type: object }, roles: { type: object }, levels: { type: object }, commands: { type: array }, config: { type: object }, removed: { type: boolean }, takes: { type: array }, ignored: { type: array }, error: { type: string } } }',
+    '    output: { type: object, properties: { ok: { type: boolean }, isOwner: { type: boolean }, ownerGhii: { type: string }, subject: { type: string }, assignments: { type: object }, roles: { type: object }, levels: { type: object }, commands: { type: array }, config: { type: object }, removed: { type: boolean }, takes: { type: array }, ignored: { type: array }, code: { type: string }, error: { type: string } } }',
     '    script: admin.js',
   ].join('\n'),
   scripts: {
@@ -358,7 +364,7 @@ const EXTENSION_IAM = JSON.stringify({
 const APP_DASHBOARD = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: iam-dashboard
-version: 1.2.0
+version: 1.3.0
 description: Manage roles, permissions, and user assignments for your app (aimeat-iam).
 entry: index.html
 -->
@@ -466,7 +472,10 @@ entry: index.html
         assigned: '{n} assigned', noneAssigned: 'No assignments yet — everyone gets the default role.', remove: 'Remove',
         owner: 'You are the owner — manage roles below.', notOwner: 'You are not the owner of this IAM instance (read-only).',
         error: 'Error: {why}', defaultSaved: 'Default role saved.', rolesSaved: 'Roles saved.', copied: 'Snippet copied.',
-        allowed: 'ALLOWED', denied: 'DENIED', role: 'role: {role}', noRole: '(none)'
+        allowed: 'ALLOWED', denied: 'DENIED', role: 'role: {role}', noRole: '(none)',
+        refused: 'The change was not saved. Try again in a moment.', refusedWhy: 'The change was not saved: {why}',
+        err_NOT_OWNER: 'The change was not saved: you do not have the right to manage these roles. Ask the owner for it.',
+        err_INPUT_INVALID: 'The change was not saved: something is missing or in the wrong form. Check the names and permissions and try again.'
       },
       fi: {
         title: 'IAM: roolit ja oikeudet', how: 'Näin tämä toimii',
@@ -488,7 +497,10 @@ entry: index.html
         assigned: 'rooleja annettu: {n}', noneAssigned: 'Kenelläkään ei ole vielä omaa roolia. Kaikki saavat oletusroolin.', remove: 'Poista',
         owner: 'Olet omistaja. Hallitse rooleja alla.', notOwner: 'Et ole tämän rooliluettelon omistaja. Voit vain katsoa.',
         error: 'Virhe: {why}', defaultSaved: 'Oletusrooli tallennettu.', rolesSaved: 'Roolit tallennettu.', copied: 'Ohje kopioitu.',
-        allowed: 'SAA TEHDÄ', denied: 'EI SAA TEHDÄ', role: 'rooli: {role}', noRole: '(ei roolia)'
+        allowed: 'SAA TEHDÄ', denied: 'EI SAA TEHDÄ', role: 'rooli: {role}', noRole: '(ei roolia)',
+        refused: 'Muutosta ei tallennettu. Yritä hetken päästä uudelleen.', refusedWhy: 'Muutosta ei tallennettu: {why}',
+        err_NOT_OWNER: 'Muutosta ei tallennettu: sinulla ei ole oikeutta hallita näitä rooleja. Pyydä oikeutta omistajalta.',
+        err_INPUT_INVALID: 'Muutosta ei tallennettu: jokin tieto puuttuu tai on väärässä muodossa. Tarkista nimet ja oikeudet ja yritä uudelleen.'
       },
       es: {
         title: 'IAM: roles y permisos', how: 'Cómo funciona',
@@ -510,7 +522,10 @@ entry: index.html
         assigned: 'asignados: {n}', noneAssigned: 'Todavía nadie tiene un rol propio. Todos reciben el rol predeterminado.', remove: 'Quitar',
         owner: 'Eres el propietario. Administra los roles abajo.', notOwner: 'No eres el propietario de estos roles. Solo puedes verlos.',
         error: 'Error: {why}', defaultSaved: 'Rol predeterminado guardado.', rolesSaved: 'Roles guardados.', copied: 'Instrucciones copiadas.',
-        allowed: 'PERMITIDO', denied: 'NO PERMITIDO', role: 'rol: {role}', noRole: '(ninguno)'
+        allowed: 'PERMITIDO', denied: 'NO PERMITIDO', role: 'rol: {role}', noRole: '(ninguno)',
+        refused: 'El cambio no se guardó. Inténtalo de nuevo en un momento.', refusedWhy: 'El cambio no se guardó: {why}',
+        err_NOT_OWNER: 'El cambio no se guardó: no tienes permiso para administrar estos roles. Pídeselo al propietario.',
+        err_INPUT_INVALID: 'El cambio no se guardó: falta un dato o no tiene el formato correcto. Revisa los nombres y permisos e inténtalo de nuevo.'
       }
     };
     var LANGS = ['en', 'fi', 'es'];
@@ -548,6 +563,18 @@ entry: index.html
     }
     function admin(op, extra) { return call('admin', Object.assign({ op: op }, extra || {})); }
     function setStatus(k, cls, v) { statusNow = { k: k, v: v }; var el = document.getElementById('status'); el.className = 'alert ' + (cls || ''); el.textContent = t(k, v); }
+    // True when the server refused the change, and then the status line says why. The key is kept, so
+    // a change of language writes it again. A code without words here shows the extension's own text
+    // after a sentence in the page's language, as the error line above it does.
+    function refused(r) {
+      var d = r && r.data;
+      if (d && d.ok !== false) return false;
+      var k = 'err_' + ((d && d.code) || '');
+      var why = (d && d.error) || (r && r.error && r.error.message);
+      if (T.en[k]) setStatus(k, 'alert-error', d);
+      else setStatus(why ? 'refusedWhy' : 'refused', 'alert-error', { why: why });
+      return true;
+    }
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
     function roleOptions(sel, includeDeny) {
@@ -589,7 +616,7 @@ entry: index.html
         row.appendChild(el('span', 'badge badge-info', a[ghii]));
         row.appendChild(el('span', 'flex-1 font-mono', ghii));
         var rm = el('button', 'btn btn-xs btn-ghost', t('remove'));
-        rm.onclick = function () { admin('revoke', { ghii: ghii }).then(function (r) { state.assignments = r.data.assignments; renderAssignments(); }); };
+        rm.onclick = function () { admin('revoke', { ghii: ghii }).then(function (r) { if (refused(r)) return; state.assignments = r.data.assignments; renderAssignments(); }); };
         row.appendChild(rm); host.appendChild(row);
       });
     }
@@ -622,16 +649,16 @@ entry: index.html
       session = s;
       admin('claim').then(refresh).catch(function (e) { setStatus('error', 'alert-error', { why: e && e.message ? e.message : e }); });
       document.getElementById('saveDefault').onclick = function () {
-        admin('setConfig', { config: { defaultRole: document.getElementById('defaultRole').value } }).then(function (r) { state.config = r.data.config; setStatus('defaultSaved', 'alert-success'); });
+        admin('setConfig', { config: { defaultRole: document.getElementById('defaultRole').value } }).then(function (r) { if (refused(r)) return; state.config = r.data.config; setStatus('defaultSaved', 'alert-success'); });
       };
       document.getElementById('addRole').onclick = function () { document.getElementById('rolesEditor').appendChild(roleRow('', '')); };
       document.getElementById('saveRoles').onclick = function () {
-        admin('setRoles', { roles: collectRoles() }).then(function (r) { state.roles = r.data.roles; render(); setStatus('rolesSaved', 'alert-success'); });
+        admin('setRoles', { roles: collectRoles() }).then(function (r) { if (refused(r)) return; state.roles = r.data.roles; render(); setStatus('rolesSaved', 'alert-success'); });
       };
       document.getElementById('assignBtn').onclick = function () {
         var ghii = document.getElementById('assignGhii').value.trim(); var role = document.getElementById('assignRole').value;
         if (!ghii || !role) return;
-        admin('assign', { ghii: ghii, role: role }).then(function (r) { state.assignments = r.data.assignments; renderAssignments(); document.getElementById('assignGhii').value = ''; });
+        admin('assign', { ghii: ghii, role: role }).then(function (r) { if (refused(r)) return; state.assignments = r.data.assignments; renderAssignments(); document.getElementById('assignGhii').value = ''; });
       };
       document.getElementById('checkBtn').onclick = function () {
         var perm = document.getElementById('checkPerm').value.trim(); if (!perm) return;

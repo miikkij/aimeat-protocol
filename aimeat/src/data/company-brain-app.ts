@@ -7,6 +7,7 @@
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain.html and re-run
  *   `node packages/build-company-brain-pkg.mjs`.
  * @version-history
+ *   v1.2.0 - 2026-12-23 - A refused source, check or read of the register is shown, in the page's language.
  *   v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish; its words are in company-brain-words.ts.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
@@ -15,7 +16,7 @@ import { BRAIN_WORDS } from './company-brain-words.js';
 export const APP_BRAIN = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Company brain
-version: 1.1.0
+version: 1.2.0
 description: What your company knows, where each piece came from, what needs checking again, and what feeds it. Your details become its first facts, and it says out loud what its sources do not cover.
 entry: index.html
 -->
@@ -44,6 +45,8 @@ entry: index.html
   @structure boot -> pickCompany -> findWorkspace | renderSetup -> render (three sections)
   @usage published app; open it at your company's address, or let it ask which company.
   @version-history
+    v1.2.0 - 2026-12-23 - A refused source, a refused check and a register that could not be read say why,
+      in the page's language, from the refusal's code. Before, a refusal showed nothing.
     v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish (app-brain-words.js), with a language button.
     v1.0.0 — 2026-08-23 — Initial (TARGET-071).
 -->
@@ -109,17 +112,7 @@ entry: index.html
     var IDENTITY = ['businessId', 'vatId', 'streetAddress', 'postalCode', 'city', 'country',
       'email', 'phone', 'iban', 'bic', 'einvoiceAddress', 'einvoiceOperator'];
 
-${BRAIN_WORDS}    var LANGS = ['en', 'fi', 'es'];
-    var lang = (navigator.language || 'en').slice(0, 2);
-    if (LANGS.indexOf(lang) === -1) lang = 'en';
-    function t(k, v) {
-      var s = T[lang][k] || T.en[k] || String(k);
-      return s.replace(/\\{(\\w+)\\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; });
-    }
-    /** A word of the dictionary as HTML text. */
-    function h(k, v) { return esc(t(k, v)); }
-
-    var session = null, company = null, companies = [], CTX = null, brainState = null, records = {}, schedules = [];
+${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null, brainState = null, records = {}, schedules = [];
     var $ = function (id) { return document.getElementById(id); };
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
     function app() { return $('app'); }
@@ -586,7 +579,10 @@ ${BRAIN_WORDS}    var LANGS = ['en', 'fi', 'es'];
 
       // ── where this comes from ──
       html += '<section class="mb-6"><h2 class="text-lg font-bold mb-2">' + h('from') + '</h2>';
-      if (!ss.length) {
+      if (!brainState || brainState.ok === false) {
+        // Not the same as an empty register: the sources may be there, and this page could not read them.
+        html += '<p class="text-error text-sm">' + esc(refusal(brainState, 'sourcesFailed')) + '</p>';
+      } else if (!ss.length) {
         html += '<p class="opacity-70 text-sm">' + h('fromNone') + '</p>';
       } else {
         html += '<ul class="divide-y divide-base-300">' + ss.map(function (s) {
@@ -663,7 +659,8 @@ ${BRAIN_WORDS}    var LANGS = ['en', 'fi', 'es'];
         schedules.map(function (j) {
           return '<option value="' + esc(j.id) + '">' + esc(j.displayName || j.name || j.id) + '</option>';
         }).join('') + '</select>' +
-        '<button class="btn btn-primary px-4" id="s-add">' + h('add') + '</button></div></div></details>';
+        '<button class="btn btn-primary px-4" id="s-add">' + h('add') + '</button></div>' +
+        '<div id="s-msg" class="text-error text-sm"></div></div></details>';
 
       // The chat path, which is the one we prefer. It sits with the work rather than in the title
       // bar: it is a thing you do to this brain, not a thing about this page.
@@ -739,7 +736,12 @@ ${BRAIN_WORDS}    var LANGS = ['en', 'fi', 'es'];
       $('check-now').onclick = async function (e) {
         e.target.disabled = true;
         $('check-note').textContent = t('checking');
-        await AIMEAT.brain.sweep(session).catch(function () { return null; });
+        var res = await AIMEAT.brain.sweep(session).catch(function () { return null; });
+        if (!res || res.ok === false) {
+          $('check-note').textContent = refusal(res, 'checkFailed');
+          e.target.disabled = false;
+          return;
+        }
         await load();
       };
       $('f-add').onclick = async function (e) {
@@ -759,12 +761,19 @@ ${BRAIN_WORDS}    var LANGS = ['en', 'fi', 'es'];
         var id = $('s-id').value.trim();
         if (!id) return;
         e.target.disabled = true;
-        await AIMEAT.brain.putSource(session, {
+        $('s-msg').textContent = '';
+        var res = await AIMEAT.brain.putSource(session, {
           id: id, kind: $('s-kind').value, feeds: $('s-feeds').value.trim(),
           coverage_note: $('s-cover').value.trim(),
           cadence_days: Number($('s-days').value || 0),
           schedule_id: $('s-sched').value,
-        });
+        }).catch(function () { return null; });
+        // A refused source comes back without ok, or with ok:false. What was typed stays on the page.
+        if (!res || !res.ok) {
+          $('s-msg').textContent = refusal(res, 'sourceFailed');
+          e.target.disabled = false;
+          return;
+        }
         await load();
       };
     }

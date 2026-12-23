@@ -24,6 +24,8 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-23 — aimeat_package_get names the places an install makes in the language of the owner's
+ *     account, as GET /v1/packages/:groupId does.
  *   2026-12-17 — aimeat_package_offer get asks isOfferAuthor, as the REST read does (secaudit portion 28, F-88fbe66a7a).
  *   2026-12-20 — aimeat_package_repository's list lines carry `languages`, a set's from the whole list (catalogueLine(e, entries)).
  *   2026-12-14 — aimeat_package_check_updates counts the default repository as a source with federation off,
@@ -153,6 +155,7 @@ import { setAccountPrice, saleView, salesOf, refundPurchase, purchasesOf, listFo
 import { readAccountSale } from '../services/packages/sale/package-account-entitlement.js';
 import { PACKAGE_ACCOUNT_KIND } from '../services/packages/sale/package-account-checkout.js';
 import { bundleInstallOf, installSetForOwner } from '../services/install/bundle-owner.js';
+import { ownerLanguage } from '../services/install/set-texts.js';
 import { withdrawVersion } from '../services/packages/compose/package-withdrawals.js';
 import { INSTALL_CODE_SCOPE } from '../services/packages/install/package-approvals.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -373,7 +376,7 @@ export function registerPackageTools(
             };
         }
         // The "what you get" sheet, the same one GET /v1/packages/:groupId answers (services/packages/compose/package-sheet.ts).
-        return { content: [{ type: 'text' as const, text: JSON.stringify({ ...packageSummary(pkg), catalog: catalogOf(pkg.manifest), sheet: packageSheet(pkg, config), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }) }] };
+        return { content: [{ type: 'text' as const, text: JSON.stringify({ ...packageSummary(pkg), catalog: catalogOf(pkg.manifest), sheet: packageSheet(pkg, config, await ownerLanguage(storage, caller().ownerGhii)), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }) }] };
     });
 
     mcp.registerTool('aimeat_package_compose', { description: descriptionFor('aimeat_package_compose'), inputSchema: zodShapeFor('aimeat_package_compose'), annotations: annotationsFor('aimeat_package_compose') }, async (args) => {

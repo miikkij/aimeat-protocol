@@ -4,7 +4,10 @@ export default async function (ctx, input) {
   const op = String((input && input.op) || '');
   const now = ctx.now();
   const caller = (ctx.caller && ctx.caller.gaii) || null;
-  if (!caller) return { ok: false, error: 'not authenticated' };
+  // A refusal carries two things: `error`, the English sentence an AI or a developer reads, and
+  // `code`, which never changes with the wording. An app shows its own words for the code, in the
+  // page's language, with the values that stand beside it (sku, page, left).
+  if (!caller) return { ok: false, code: 'NOT_SIGNED_IN', error: 'not authenticated' };
 
   const MAX_RETRIES = 5;
 
@@ -12,12 +15,12 @@ export default async function (ctx, input) {
   // extension's own record and cannot be reached by anything a caller sends, so the shop belongs to
   // whoever installed it from the first second. A "whoever calls first claims it" step would mean a
   // shop somebody else can take between the install and the owner opening the back office.
-  // Absent means the road did not know the record, and that reads as "not the owner", never as
+  // Absent means the code that ran the action did not know the record, and that reads as "not the owner", never as
   // permission.
   const shopOwner = (ctx.extension && ctx.extension.owner) || null;
-  if (!shopOwner) return { ok: false, error: 'this shop cannot tell who owns it' };
+  if (!shopOwner) return { ok: false, code: 'OWNER_UNKNOWN', error: 'this shop cannot tell who owns it' };
   if ((ctx.caller && ctx.caller.owner) !== shopOwner) {
-    return { ok: false, error: 'only the shop owner may do that' };
+    return { ok: false, code: 'NOT_SHOP_OWNER', error: 'only the shop owner may do that' };
   }
 
   let shop = await ctx.memory.get('shop');
@@ -32,7 +35,7 @@ export default async function (ctx, input) {
     var contact = (input && input.contact) || (shop && shop.contact) || null;
     if (input && input.contact === null) contact = null; // an explicit null takes the form off the page
     if (contact && !(contact.org && contact.ws && contact.formId)) {
-      return { ok: false, error: 'contact must have org, ws and formId' };
+      return { ok: false, code: 'CONTACT_INCOMPLETE', error: 'contact must have org, ws and formId' };
     }
     shop = {
       owner: shopOwner,
@@ -50,11 +53,11 @@ export default async function (ctx, input) {
   if (!shop) shop = { owner: shopOwner, currency: 'EUR' };
 
   // ── publish_catalog ──────────────────────────────────────────────────────
-  // The PUBLIC copy the storefront reads with no login. The editable truth lives in the owner's
+  // The PUBLIC copy the storefront reads with no login. The editable record is in the owner's
   // workspace; this is the mirror, and it is written only when the owner publishes.
   if (op === 'publish_catalog') {
     const catalog = (input && input.catalog) || null;
-    if (!catalog || typeof catalog !== 'object') return { ok: false, error: 'catalog must be an object' };
+    if (!catalog || typeof catalog !== 'object') return { ok: false, code: 'CATALOG_INVALID', error: 'catalog must be an object' };
     const items = Array.isArray(catalog.items) ? catalog.items : [];
     await ctx.memory.set('catalog', {
       currency: String(catalog.currency || shop.currency || 'EUR'),
@@ -71,14 +74,14 @@ export default async function (ctx, input) {
   // point they own and not advice from us.
   if (op === 'publish_pages') {
     const pages = (input && input.pages) || null;
-    if (!pages || typeof pages !== 'object') return { ok: false, error: 'pages must be an object' };
+    if (!pages || typeof pages !== 'object') return { ok: false, code: 'PAGES_INVALID', error: 'pages must be an object' };
     const clean = {};
     const allowed = ['privacy', 'terms', 'delivery'];
     for (const name of allowed) {
       const page = pages[name];
       if (!page) continue;
       if (typeof page.markdown !== 'string' || !page.markdown.trim()) {
-        return { ok: false, error: 'page "' + name + '" needs markdown' };
+        return { ok: false, code: 'PAGE_EMPTY', error: 'page "' + name + '" needs markdown', page: name };
       }
       clean[name] = {
         title: String(page.title || name),
@@ -87,7 +90,7 @@ export default async function (ctx, input) {
         updated: now,
       };
     }
-    if (Object.keys(clean).length === 0) return { ok: false, error: 'nothing to publish' };
+    if (Object.keys(clean).length === 0) return { ok: false, code: 'NOTHING_TO_PUBLISH', error: 'nothing to publish' };
     await ctx.memory.set('pages', clean);
     return { ok: true, pages: Object.keys(clean) };
   }
@@ -97,14 +100,14 @@ export default async function (ctx, input) {
   // a compare-and-swap so it cannot clobber a reservation taken while the form was open.
   if (op === 'set_stock') {
     const units = (input && input.units) || null;
-    if (!units || typeof units !== 'object') return { ok: false, error: 'units must be an object of sku -> count' };
+    if (!units || typeof units !== 'object') return { ok: false, code: 'UNITS_INVALID', error: 'units must be an object of sku -> count' };
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       const read = await ctx.memory.getVersioned('inventory');
       const inv = read ? read.value : { stock: {}, reservations: {} };
       const stock = Object.assign({}, inv.stock || {});
       for (const sku of Object.keys(units)) {
         const n = Number(units[sku]);
-        if (!(n >= 0)) return { ok: false, error: 'units must be zero or more: ' + sku };
+        if (!(n >= 0)) return { ok: false, code: 'UNITS_NEGATIVE', error: 'units must be zero or more: ' + sku, sku: sku };
         stock[sku] = Math.floor(n);
       }
       const next = { stock: stock, reservations: inv.reservations || {} };
@@ -118,7 +121,7 @@ export default async function (ctx, input) {
         return { ok: true, stock: stock };
       }
     }
-    return { ok: false, error: 'too much contention on the inventory — try again' };
+    return { ok: false, code: 'INVENTORY_BUSY', error: 'too much contention on the inventory — try again' };
   }
 
   // ── commit ───────────────────────────────────────────────────────────────
@@ -126,13 +129,13 @@ export default async function (ctx, input) {
   // committing only drops the hold; it must NOT return them.
   if (op === 'commit') {
     const id = String((input && input.reservationId) || '');
-    if (!id) return { ok: false, error: 'reservationId required' };
+    if (!id) return { ok: false, code: 'RESERVATION_ID_REQUIRED', error: 'reservationId required' };
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       const read = await ctx.memory.getVersioned('inventory');
-      if (!read) return { ok: false, error: 'no inventory' };
+      if (!read) return { ok: false, code: 'NO_INVENTORY', error: 'no inventory' };
       const inv = read.value;
       const reservations = Object.assign({}, inv.reservations || {});
-      if (!reservations[id]) return { ok: false, error: 'no such reservation' };
+      if (!reservations[id]) return { ok: false, code: 'RESERVATION_NOT_FOUND', error: 'no such reservation' };
       delete reservations[id];
       const wrote = await ctx.memory.set('inventory', {
         stock: inv.stock || {}, reservations: reservations,
@@ -141,11 +144,11 @@ export default async function (ctx, input) {
       // nothing to the shelf, so the public number did not move.
       if (wrote.ok) return { ok: true, committed: id };
     }
-    return { ok: false, error: 'too much contention on the inventory — try again' };
+    return { ok: false, code: 'INVENTORY_BUSY', error: 'too much contention on the inventory — try again' };
   }
 
   // ── sweep ────────────────────────────────────────────────────────────────
-  // Expired holds go back on the shelf. Runs on a clock as an `extension` schedule, which costs no
+  // Expired holds become free stock again. Runs as an `extension` schedule, which costs no
   // tokens; a scheduled run arrives with the owner as its own caller, so the check above passes.
   // ISO-8601 UTC strings compare correctly as strings, which is why no Date is needed in here.
   if (op === 'sweep') {
@@ -173,8 +176,8 @@ export default async function (ctx, input) {
         return { ok: true, expired: expired.length, ids: expired };
       }
     }
-    return { ok: false, error: 'too much contention on the inventory — try again' };
+    return { ok: false, code: 'INVENTORY_BUSY', error: 'too much contention on the inventory — try again' };
   }
 
-  return { ok: false, error: 'unknown op: ' + op };
+  return { ok: false, code: 'UNKNOWN_OP', error: 'unknown op: ' + op };
 }

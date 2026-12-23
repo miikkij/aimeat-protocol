@@ -34,7 +34,8 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
- *   2026-12-23 -- nameOf and summaryOf show a bundled package in the page's language (js/services/seeded-text.js);
+ *   2026-12-23 -- nameOf and summaryOf show a bundled package in the page's language (seeded-text.js), its title
+ *     instead of its identifier;
  *     storedNameOf is the name an install is given, as before.
  *   2026-12-21 -- pictureOf sends a private entry's `picture_key` as `k`: the picture route answers a
  *     private entry only with it (security review portion 29, F-3e097f08ec).
@@ -74,7 +75,7 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import * as pkgService from '/js/services/packages.js';
-import { packagePart, packageSummary, packageText } from '/js/services/seeded-text.js';
+import { packageName, packagePart, packageSummary } from '/js/services/seeded-text.js';
 import { x } from '/views/profile/packages/frame.js';
 import { choicesOf } from '/views/appcat/choice-dialog.js';
 
@@ -138,7 +139,7 @@ const oneAppOf = (e) => { const apps = (e.parts ?? []).filter((p) => p.type === 
  */
 export function nameOf(e) {
   const app = oneAppOf(e);
-  return pick(e.catalog?.name) || packagePart(e.group_id, app?.id, app?.app?.name || app?.label) || packageText(e.group_id, 'title', e.name);
+  return pick(e.catalog?.name) || packagePart(e.group_id, app?.id, app?.app?.name || app?.label) || packageName(e.group_id, e.name);
 }
 /** The same name as the package stores it: what an install is named. */
 export function storedNameOf(e) {

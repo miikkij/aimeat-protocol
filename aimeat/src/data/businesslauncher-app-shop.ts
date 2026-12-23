@@ -7,12 +7,13 @@
  *   GENERATED FILE — do not edit by hand. Edit packages/businesslauncher/app-shop.html and re-run
  *   `node packages/build-businesslauncher-pkg.mjs`.
  * @version-history
+ *   v1.1.0 - 2026-12-23 - What the shop engine refuses is said in the page's language, from the refusal's code.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 export const APP_SHOP = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Shop
-version: 1.1.0
+version: 1.2.0
 description: The shop front — what is for sale, what is left, the terms, and a way to get in touch. Opens without an account.
 entry: index.html
 -->
@@ -31,6 +32,7 @@ entry: index.html
   @structure boot -> loadPublic -> renderGrid -> openItem -> hold | renderPage | contact
   @usage published app; the address a person gives out is their company's front page.
   @version-history
+    v1.2.0 - 2026-12-23 - A hold the shop refuses says why in the page's language, from the refusal's code.
     v1.1.0 - 2026-12-23 - Spanish beside English and Finnish, and the language button goes through the three;
       approved wording of the empty shop and the hold button.
     v1.0.0 — 2026-08-23 — Initial (TARGET-070).
@@ -118,6 +120,13 @@ entry: index.html
         name: 'Your name', email: 'Your email', message: 'What would you like to ask?',
         delivery: 'Delivery', terms: 'Terms', privacy: 'Privacy',
         writtenBy: 'Written by', updated: 'Updated', offline: 'This shop is not set up yet.',
+        holdFailed: 'This could not be held for you. Try again in a moment.',
+        err_NOT_SIGNED_IN: 'You are not signed in any more. Sign in and try again.',
+        err_SKU_REQUIRED: 'This product has no product code, so it cannot be held. Please tell the shop.',
+        err_NOTHING_STOCKED: 'The shop has not entered its stock yet, so nothing can be held.',
+        err_NOT_ENOUGH_LEFT: 'There are not enough of these left. Left now: {left}.',
+        err_EXPIRY_PAST: 'The hold would already have ended. Check the clock on your device and try again.',
+        err_INVENTORY_BUSY: 'Many people are buying right now. Try again.',
       },
       fi: {
         shop: 'Kauppa', search: 'Hae', empty: 'Kaupassa ei ole vielä myytäviä tuotteita.',
@@ -127,6 +136,13 @@ entry: index.html
         name: 'Nimesi', email: 'Sähköpostisi', message: 'Mitä haluaisit kysyä?',
         delivery: 'Toimitusehdot', terms: 'Ehdot', privacy: 'Tietosuoja',
         writtenBy: 'Kirjoittanut', updated: 'Päivitetty', offline: 'Tätä kauppaa ei ole vielä otettu käyttöön.',
+        holdFailed: 'Varaus ei onnistunut. Yritä hetken päästä uudelleen.',
+        err_NOT_SIGNED_IN: 'Et ole enää kirjautunut sisään. Kirjaudu ja yritä uudelleen.',
+        err_SKU_REQUIRED: 'Tuotteella ei ole tuotekoodia, joten sitä ei voi varata. Kerro tästä kauppiaalle.',
+        err_NOTHING_STOCKED: 'Kauppa ei ole vielä merkinnyt varastosaldoja, joten mitään ei voi varata.',
+        err_NOT_ENOUGH_LEFT: 'Tuotetta ei ole tarpeeksi jäljellä. Jäljellä nyt: {left}.',
+        err_EXPIRY_PAST: 'Varaus olisi jo päättynyt. Tarkista laitteesi kellonaika ja yritä uudelleen.',
+        err_INVENTORY_BUSY: 'Moni on juuri nyt ostamassa. Yritä uudelleen.',
       },
       es: {
         shop: 'Tienda', search: 'Buscar', empty: 'La tienda todavía no tiene productos.',
@@ -136,6 +152,13 @@ entry: index.html
         name: 'Tu nombre', email: 'Tu correo electrónico', message: '¿Qué quieres preguntar?',
         delivery: 'Entrega', terms: 'Términos', privacy: 'Privacidad',
         writtenBy: 'Escrito por', updated: 'Actualizado', offline: 'Esta tienda todavía no está configurada.',
+        holdFailed: 'No se pudo hacer la reserva. Inténtalo de nuevo en un momento.',
+        err_NOT_SIGNED_IN: 'Tu sesión ya no está iniciada. Inicia sesión e inténtalo de nuevo.',
+        err_SKU_REQUIRED: 'Este producto no tiene código, así que no se puede reservar. Avísale a la tienda.',
+        err_NOTHING_STOCKED: 'La tienda todavía no indicó sus existencias, así que no se puede reservar nada.',
+        err_NOT_ENOUGH_LEFT: 'No quedan suficientes unidades. Disponibles ahora: {left}.',
+        err_EXPIRY_PAST: 'La reserva ya habría terminado. Revisa la hora de tu dispositivo e inténtalo de nuevo.',
+        err_INVENTORY_BUSY: 'Muchas personas están comprando en este momento. Inténtalo de nuevo.',
       },
     };
     var LANGS = ['en', 'fi', 'es'];
@@ -143,7 +166,16 @@ entry: index.html
     if (LANGS.indexOf(lang) === -1) lang = 'en';
     /** The language the button changes to: the next of the three. */
     function nextLang() { return LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; }
-    function t(k) { return (T[lang] && T[lang][k]) || T.en[k] || k; }
+    function t(k, v) {
+      var s = (T[lang] && T[lang][k]) || T.en[k] || k;
+      return s.replace(/\\{(\\w+)\\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; });
+    }
+    /** Why the shop said no, in the page's language. The shop's own \`error\` is English and written
+     *  for an AI, so it is never shown: a code without words here, or no code, gets the general text. */
+    function refusal(res, general) {
+      var k = 'err_' + ((res && res.code) || '');
+      return T.en[k] ? t(k, res) : t(general);
+    }
 
     var session = null, shop = null, cat = null, avail = {}, pages = null, items = [];
     var $ = function (id) { return document.getElementById(id); };
@@ -255,7 +287,7 @@ entry: index.html
         render();
       } else {
         msg.className = 'text-sm text-error';
-        msg.textContent = (res && res.error) || t('soldOut');
+        msg.textContent = refusal(res, 'holdFailed');
         $('ov-hold').disabled = false;
       }
     }

@@ -16,6 +16,7 @@
  *     node packages/build-businesslauncher-pkg.mjs
  * @usage node packages/build-businesslauncher-pkg.mjs   (run from the repo root)
  * @version-history
+ *   v1.0.1 - 2026-12-23 - The generated headers carry the version line of the coded refusals.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -62,6 +63,7 @@ const appModule = (name, constName, html, source) => `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/businesslauncher/${source} and re-run
  *   \`node packages/build-businesslauncher-pkg.mjs\`.
  * @version-history
+ *   v1.1.0 - 2026-12-23 - What the shop engine refuses is said in the page's language, from the refusal's code.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 export const ${constName} = \`${esc(html)}\`;
@@ -94,6 +96,7 @@ const out = `/**
  *   GENERATED FILE — do not edit by hand. Edit the sources in packages/businesslauncher/ and re-run
  *   \`node packages/build-businesslauncher-pkg.mjs\`.
  * @version-history
+ *   v1.1.0 - 2026-12-23 - Every refusal of the shop engine carries a fixed \`code\` beside its English \`error\`.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 import type { ExamplePackageDef } from './example-packages.js';

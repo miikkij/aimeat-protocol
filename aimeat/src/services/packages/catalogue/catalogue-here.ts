@@ -19,6 +19,8 @@
  * @structure HereEntry · hereEntries(deps, owner)
  * @usage const here = await hereEntries({ storage }, owner);   // default-repository.ts catalogueFor
  * @version-history
+ *   v1.2.0 — 2026-12-23 — `places` are named in the language of the reader's account, as the install
+ *     writes them (services/install/set-texts.ts).
  *   v1.1.0 — 2026-12-05 — `places` on an entry whose install makes shared places and workspaces
  *     (services/install/set-examples.ts placesOfComponents), the same list GET /v1/packages/tab gives,
  *     so Get apps says before the install what it makes.
@@ -29,7 +31,8 @@ import { catalogueEntryOf, type CatalogueEntry } from './catalogue-listing.js';
 import { listForSale, purchasesOf } from '../sale/package-account-sale.js';
 import { bundleOfPackage } from '../../install/set-spec.js';
 import { placesOfComponents, type BundlePlace } from '../../install/set-examples.js';
-import { appliedRecordKey, RECORD_SPEC } from '../../install/set-record-key.js';
+import { ownerLanguage } from '../../install/set-texts.js';
+import { appliedRecordKey,RECORD_SPEC } from '../../install/set-record-key.js';
 import { NS_INSTALL_SETS } from '../../install/set-trust.js';
 
 /** How many packages of this node one read lists. */
@@ -72,6 +75,7 @@ export async function hereEntries(deps: { storage: Storage }, owner: string): Pr
         } });
     }
 
+    const lang = await ownerLanguage(storage, owner);
     const out: HereEntry[] = [];
     for (const { pkg, sale } of rows) {
         const entry = await catalogueEntryOf(storage, pkg, { price: false });
@@ -82,7 +86,7 @@ export async function hereEntries(deps: { storage: Storage }, owner: string): Pr
             ? (await storage.getMemory(NS_INSTALL_SETS, appliedRecordKey(owner, pkg.packageGroupId)))?.value as { spec?: string; packages?: Record<string, unknown> } | undefined
             : undefined;
         const setInstalled = setRecord?.spec === RECORD_SPEC && Object.keys(setRecord.packages ?? {}).length > 0;
-        const places = placesOfComponents(pkg.components);
+        const places = placesOfComponents(pkg.components, lang);
         out.push({
             ...entry, source: 'here', author: pkg.author,
             ...(sale ? { account_sale: sale } : {}),

@@ -23,6 +23,7 @@
  *     node packages/build-company-brain-pkg.mjs
  * @usage node packages/build-company-brain-pkg.mjs   (run from the repo root)
  * @version-history
+ *   v1.2.1 - 2026-12-23 - The generated headers carry the version line of the coded refusals.
  *   v1.2.0 - 2026-12-23 - The page's words (app-brain-words.js) are emitted as their own module,
  *     aimeat/src/data/company-brain-words.ts, and stand where app-brain.html has its APP-BRAIN-WORDS line.
  *   v1.1.1 — 2026-09-15 — The data map is inlined as JSON.stringify writes it. A `.replace(/\n/g,
@@ -88,6 +89,8 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-words.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain-words.js and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.1.0 - 2026-12-23 - Words for what the caretaker refuses, one per refusal code, and the functions
+ *     that read the dictionary, moved here from the page.
  *   v1.0.0 - 2026-12-23 - Initial.
  */
 export const BRAIN_WORDS = \`${esc(read('app-brain-words.js'))}\`;
@@ -102,6 +105,7 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-app.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain.html and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.2.0 - 2026-12-23 - A refused source, check or read of the register is shown, in the page's language.
  *   v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish; its words are in company-brain-words.ts.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
@@ -144,6 +148,7 @@ const out = `/**
  *   GENERATED FILE — do not edit by hand. Edit the sources in packages/company-brain/ and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.1.0 - 2026-12-23 - Every refusal of the caretaker carries a fixed \`code\` beside its English \`error\`.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
 import type { ExamplePackageDef } from './example-packages.js';

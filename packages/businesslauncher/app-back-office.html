@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Back office
-version: 1.1.0
+version: 1.2.0
 description: Where the shop is run: products, prices, what is in stock, the terms, the enquiries that came in, and the prompt that lets any AI chat do the same work.
 entry: index.html
 -->
@@ -22,6 +22,7 @@ entry: index.html
   @structure boot -> pickWorkspace | renderSetup -> renderHome (what is missing) -> tabs
   @usage published app; launch with #aimeat-ws=<org>/<ws> or let it find the workspace.
   @version-history
+    v1.2.0 - 2026-12-23 - What the shop refuses is said in the page's language, from the refusal's code.
     v1.1.0 - 2026-12-23 - The page's words in English, Finnish and Spanish, with the shop front's language button.
     v1.0.0 — 2026-08-23 — Initial (TARGET-070).
 -->
@@ -203,6 +204,15 @@ entry: index.html
         nothingToPublish: 'There is nothing to publish yet.', publishedN: 'Published {n} products.', publishedPages: 'Published: {pages}', publishFailed: 'Could not publish.',
         privacy: 'privacy', terms: 'terms', delivery: 'delivery',
         stockHint: 'How many of each you have. A hold takes one off here the moment a buyer starts to buy it.', addFirst: 'Add what you sell first.',
+        contactFailed: 'The contact form could not be opened. Try again in a moment.', contactFailedWhy: 'The contact form could not be opened: {why}',
+        err_NOT_SIGNED_IN: 'You are not signed in any more. Sign in and try again.',
+        err_OWNER_UNKNOWN: 'The shop could not find out who owns it. Install the shop again from the Packages page.',
+        err_NOT_SHOP_OWNER: 'Only the person who installed this shop can change it. Sign in with that account.',
+        err_CATALOG_INVALID: 'The product list is not in a form the shop can publish. Ask your AI to write it again.',
+        err_PAGE_EMPTY: 'This page has no text yet: {page}. Write it, then publish again.',
+        err_NOTHING_TO_PUBLISH: 'There is nothing to publish yet.',
+        err_UNITS_NEGATIVE: 'The number in stock cannot be below zero. Check the product {sku}.',
+        err_INVENTORY_BUSY: 'Buyers are changing the stock right now. Try again.',
       },
       fi: {
         title: 'Kaupan hallinta', copyPrompt: 'Kopioi ohje tekoälylle', copy: 'Kopioi', copied: 'Kopioitu', save: 'Tallenna', saved: 'Tallennettu.',
@@ -229,6 +239,15 @@ entry: index.html
         nothingToPublish: 'Julkaistavaa ei ole vielä.', publishedN: 'Julkaistuja tuotteita: {n}.', publishedPages: 'Julkaistu: {pages}', publishFailed: 'Julkaisu epäonnistui.',
         privacy: 'tietosuoja', terms: 'ehdot', delivery: 'toimitus',
         stockHint: 'Kunkin tuotteen määrä. Varaus vähentää määrää yhdellä heti, kun ostaja aloittaa ostamisen.', addFirst: 'Lisää ensin myytävät tuotteet.',
+        contactFailed: 'Yhteydenottolomaketta ei voitu avata. Yritä hetken päästä uudelleen.', contactFailedWhy: 'Yhteydenottolomaketta ei voitu avata: {why}',
+        err_NOT_SIGNED_IN: 'Et ole enää kirjautunut sisään. Kirjaudu ja yritä uudelleen.',
+        err_OWNER_UNKNOWN: 'Kauppa ei saanut selville, kuka sen omistaa. Asenna kauppa uudelleen Paketit-sivulta.',
+        err_NOT_SHOP_OWNER: 'Kauppaa voi muuttaa vain se, joka asensi sen. Kirjaudu sillä tilillä.',
+        err_CATALOG_INVALID: 'Tuoteluettelo ei ole muodossa, jonka kauppa voi julkaista. Pyydä tekoälyäsi kirjoittamaan se uudelleen.',
+        err_PAGE_EMPTY: 'Tällä sivulla ei ole vielä tekstiä: {page}. Kirjoita teksti ja julkaise uudelleen.',
+        err_NOTHING_TO_PUBLISH: 'Julkaistavaa ei ole vielä.',
+        err_UNITS_NEGATIVE: 'Varastosaldo ei voi olla alle nollan. Tarkista tuote {sku}.',
+        err_INVENTORY_BUSY: 'Ostajat muuttavat varastoa juuri nyt. Yritä uudelleen.',
       },
       es: {
         title: 'Administración de la tienda', copyPrompt: 'Copiar instrucciones para la IA', copy: 'Copiar', copied: 'Copiado', save: 'Guardar', saved: 'Guardado.',
@@ -255,6 +274,15 @@ entry: index.html
         nothingToPublish: 'Todavía no hay nada que publicar.', publishedN: 'Productos publicados: {n}.', publishedPages: 'Publicado: {pages}', publishFailed: 'No se pudo publicar.',
         privacy: 'privacidad', terms: 'términos', delivery: 'entrega',
         stockHint: 'Cuántas unidades tienes de cada producto. Una reserva descuenta una en cuanto alguien empieza a comprar.', addFirst: 'Primero agrega lo que vendes.',
+        contactFailed: 'No se pudo abrir el formulario de contacto. Inténtalo de nuevo en un momento.', contactFailedWhy: 'No se pudo abrir el formulario de contacto: {why}',
+        err_NOT_SIGNED_IN: 'Tu sesión ya no está iniciada. Inicia sesión e inténtalo de nuevo.',
+        err_OWNER_UNKNOWN: 'La tienda no pudo saber de quién es. Instálala de nuevo desde la página Paquetes.',
+        err_NOT_SHOP_OWNER: 'Solo quien instaló esta tienda puede cambiarla. Inicia sesión con esa cuenta.',
+        err_CATALOG_INVALID: 'La lista de productos no tiene un formato que la tienda pueda publicar. Pídele a tu IA que la escriba de nuevo.',
+        err_PAGE_EMPTY: 'Esta página todavía no tiene texto: {page}. Escríbelo y publica de nuevo.',
+        err_NOTHING_TO_PUBLISH: 'Todavía no hay nada que publicar.',
+        err_UNITS_NEGATIVE: 'Las existencias no pueden ser menores que cero. Revisa el producto {sku}.',
+        err_INVENTORY_BUSY: 'Los compradores están cambiando las existencias en este momento. Inténtalo de nuevo.',
       },
     };
     var LANGS = ['en', 'fi', 'es'];
@@ -263,6 +291,13 @@ entry: index.html
     function t(k, v) {
       var s = T[lang][k] || T.en[k] || k;
       return s.replace(/\{(\w+)\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; });
+    }
+    /** Why the shop said no, in the page's language. The shop's own `error` is English and written
+     *  for an AI, so it is never shown: a code without words here, or no code, gets the general text. */
+    function refusal(res, general) {
+      var k = 'err_' + ((res && res.code) || '');
+      if (!T.en[k]) return t(general);
+      return t(k, Object.assign({}, res, res.page ? { page: t(res.page) } : null));
     }
     /** The words that are in the page itself, and the button that names the language it changes to. */
     function words() {
@@ -465,7 +500,7 @@ entry: index.html
         if (name === null) return;
         var res = await AIMEAT.shop.admin(session, 'configure', { name: name, currency: 'EUR' });
         shopMeta = await AIMEAT.shop.shop();
-        if (!res || !res.ok) alert((res && res.error) || t('saveFailed'));
+        if (!res || !res.ok) alert(refusal(res, 'saveFailed'));
         return paintHome();
       }
       if (act === 'contact') {
@@ -491,10 +526,12 @@ entry: index.html
           var saved = await AIMEAT.shop.admin(session, 'configure', {
             contact: { org: CTX.org, ws: CTX.ws, formId: form.form_id },
           });
-          if (!saved || !saved.ok) throw new Error((saved && saved.error) || t('saveFailed'));
+          if (!saved || !saved.ok) alert(refusal(saved, 'contactFailed'));
           shopMeta = await AIMEAT.shop.shop();
         } catch (err) {
-          alert(String((err && err.message) || err));
+          // The node refused to open the form. Its own text is the only detail there is, so it
+          // stands after the sentence in the page's language.
+          alert(err && err.message ? t('contactFailedWhy', { why: err.message }) : t('contactFailed'));
         }
         return paintHome();
       }
@@ -570,7 +607,7 @@ entry: index.html
       if (!doc) return void ($('pub-msg').textContent = t('nothingToPublish'));
       var res = await AIMEAT.shop.admin(session, 'publish_catalog', { catalog: doc });
       $('pub-msg').className = 'text-sm ' + (res && res.ok ? 'text-success' : 'text-error');
-      $('pub-msg').textContent = res && res.ok ? t('publishedN', { n: res.items }) : ((res && res.error) || t('publishFailed'));
+      $('pub-msg').textContent = res && res.ok ? t('publishedN', { n: res.items }) : refusal(res, 'publishFailed');
     }
 
     async function publishPages(itemsIn) {
@@ -583,7 +620,7 @@ entry: index.html
       });
       var res = await AIMEAT.shop.admin(session, 'publish_pages', { pages: pages });
       $('pub-msg').className = 'text-sm ' + (res && res.ok ? 'text-success' : 'text-error');
-      $('pub-msg').textContent = res && res.ok ? t('publishedPages', { pages: res.pages.map(function (p) { return t(p); }).join(', ') }) : ((res && res.error) || t('publishFailed'));
+      $('pub-msg').textContent = res && res.ok ? t('publishedPages', { pages: res.pages.map(function (p) { return t(p); }).join(', ') }) : refusal(res, 'publishFailed');
     }
 
     async function paintStock() {
@@ -608,7 +645,7 @@ entry: index.html
         });
         var res = await AIMEAT.shop.admin(session, 'set_stock', { units: out });
         $('stock-msg').className = 'text-sm ' + (res && res.ok ? 'text-success' : 'text-error');
-        $('stock-msg').textContent = res && res.ok ? t('saved') : ((res && res.error) || t('saveFailed'));
+        $('stock-msg').textContent = res && res.ok ? t('saved') : refusal(res, 'saveFailed');
       };
     }
 

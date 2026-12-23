@@ -11,6 +11,8 @@
  * @structure sheetRows(ctx, o) · appApprovalBlock(ctx, o, key, own)
  * @usage <${Facts} rows=${[...sheetRows(ctx, { group }), appApprovalBlock(ctx, { group }, group, false)]} />
  * @version-history
+ *   v1.5.0 — 2026-12-23 — The prompts of a bundled package are shown in the page's language
+ *     (js/services/seeded-text.js).
  *   v1.4.0 — 2026-12-14 — The guides a set install opens to the members of its shared place have a row
  *     of their own (`guidesForMembers`; fourth chat walk C5).
  *   v1.3.0 — 2026-12-05 — Moved with the offers to Get apps (the Packages page redesign): sheetRows in
@@ -27,6 +29,7 @@ import htm from 'htm';
 import { Check } from '/components/Check.js';
 import { t } from '/js/i18n.js';
 import { areaLine } from '/js/consent-vocab.js';
+import { packageSheetText } from '/js/services/seeded-text.js';
 import { cronWords } from '/views/profile/scheduler/cron-words.js';
 import { x } from './frame.js';
 
@@ -43,7 +46,7 @@ export function sheetRows(ctx, o) {
   const s = ctx.sheets?.[o.group];
   if (!s) return [];
   return [
-    s.prompts?.length && { k: x('sheetAskK'), v: lines(s.prompts), sub: x('sheetAskSub') },
+    s.prompts?.length && { k: x('sheetAskK'), v: lines(packageSheetText(o.group, s).prompts), sub: x('sheetAskSub') },
     s.agents?.length && { k: x('sheetAgentsK'), v: lines(s.agents.map((a) => `${a.name} (${a.app})${a.purpose ? ': ' + a.purpose : ''}`)), sub: x('sheetAgentsSub') },
     s.tools?.length && { k: x('sheetToolsK'), v: lines(s.tools.map((tool) => `${tool.name} (${tool.app})${tool.description ? ': ' + tool.description : ''}`)), sub: x('sheetToolsSub') },
     s.runsOnItsOwn?.length && { k: x('sheetRunsK'), v: lines(s.runsOnItsOwn.map((r) => `${r.component}: ${r.what}${r.when ? ` (${cronWords(r.when)})` : ''}`)), sub: x('sheetRunsSub') },

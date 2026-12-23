@@ -6,12 +6,15 @@ export default async function (ctx, input) {
 
   // WHO OWNS THIS BRAIN IS NOT A RACE. `ctx.extension.owner` is resolved by the node from the
   // extension's own record and cannot be reached by anything a caller sends, so the brain belongs
-  // to whoever installed it from the first second. Absent means the road did not know the record,
+  // to whoever installed it from the first second. Absent means the code that ran the action did not know the record,
   // and that reads as "not the owner", never as permission.
   const brainOwner = (ctx.extension && ctx.extension.owner) || null;
-  if (!brainOwner) return { ok: false, error: 'this brain cannot tell who owns it' };
+  // A refusal carries two things: `error`, the English sentence an AI or a developer reads, and
+  // `code`, which never changes with the wording. The app shows its own words for the code, in the
+  // page's language, with the values that stand beside it (kind, id).
+  if (!brainOwner) return { ok: false, code: 'OWNER_UNKNOWN', error: 'this brain cannot tell who owns it' };
   if ((ctx.caller && ctx.caller.owner) !== brainOwner) {
-    return { ok: false, error: 'only the owner of this brain may do that' };
+    return { ok: false, code: 'NOT_BRAIN_OWNER', error: 'only the owner of this brain may do that' };
   }
 
   const MAX_RETRIES = 5;
@@ -32,7 +35,7 @@ export default async function (ctx, input) {
       'workspace', 'memory', 'email'];
     const kind = String((raw && raw.kind) || prev.kind || 'chat');
     if (kinds.indexOf(kind) < 0) {
-      return { error: 'unknown kind: ' + kind + '. One of: ' + kinds.join(', ') };
+      return { code: 'SOURCE_KIND_UNKNOWN', error: 'unknown kind: ' + kind + '. One of: ' + kinds.join(', '), kind: kind };
     }
     const days = Number((raw && raw.cadence_days) != null ? raw.cadence_days : prev.cadence_days);
     return {
@@ -74,7 +77,7 @@ export default async function (ctx, input) {
         { ifVersion: read ? read.version : 0, visibility: 'private' });
       if (wrote.ok) return { ok: true, sources: next };
     }
-    return { ok: false, error: 'too much contention on the register — try again' };
+    return { ok: false, code: 'REGISTER_BUSY', error: 'too much contention on the register — try again' };
   }
 
   // ── state ────────────────────────────────────────────────────────────────
@@ -112,8 +115,8 @@ export default async function (ctx, input) {
   // ── put_source ───────────────────────────────────────────────────────────
   if (op === 'put_source') {
     const raw = (input && input.source) || null;
-    if (!raw || typeof raw !== 'object') return { ok: false, error: 'source must be an object' };
-    if (!raw.id) return { ok: false, error: 'source.id required' };
+    if (!raw || typeof raw !== 'object') return { ok: false, code: 'SOURCE_INVALID', error: 'source must be an object' };
+    if (!raw.id) return { ok: false, code: 'SOURCE_ID_REQUIRED', error: 'source.id required' };
     return await withRegister(function (items) {
       const at = items.findIndex(function (s) { return s && s.id === raw.id; });
       const merged = cleanSource(raw, at >= 0 ? items[at] : null);
@@ -128,7 +131,7 @@ export default async function (ctx, input) {
   // ── remove_source ────────────────────────────────────────────────────────
   if (op === 'remove_source') {
     const id = String((input && input.id) || '');
-    if (!id) return { ok: false, error: 'id required' };
+    if (!id) return { ok: false, code: 'SOURCE_ID_REQUIRED', error: 'id required' };
     return await withRegister(function (items) {
       return items.filter(function (s) { return !s || s.id !== id; });
     });
@@ -139,11 +142,11 @@ export default async function (ctx, input) {
   // without moving the clock, which is what makes the next sweep call it broken rather than late.
   if (op === 'touch_source') {
     const id = String((input && input.id) || '');
-    if (!id) return { ok: false, error: 'id required' };
+    if (!id) return { ok: false, code: 'SOURCE_ID_REQUIRED', error: 'id required' };
     const failure = (input && input.error) ? String(input.error) : null;
     return await withRegister(function (items) {
       const at = items.findIndex(function (s) { return s && s.id === id; });
-      if (at < 0) return { error: 'no such source: ' + id };
+      if (at < 0) return { code: 'SOURCE_NOT_FOUND', error: 'no such source: ' + id, id: id };
       const s = Object.assign({}, items[at]);
       if (failure) { s.last_error = failure; s.status = 'broken'; }
       else { s.last_ok_at = now; s.last_error = null; s.status = 'ok'; }
@@ -218,5 +221,5 @@ export default async function (ctx, input) {
     return { ok: true, report: report };
   }
 
-  return { ok: false, error: 'unknown op: ' + op };
+  return { ok: false, code: 'UNKNOWN_OP', error: 'unknown op: ' + op };
 }

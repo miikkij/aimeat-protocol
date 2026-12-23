@@ -10,12 +10,14 @@
  *   text its owner changed and a text without a key are shown as stored.
  * @usage cd aimeat && pnpm exec vitest run test/unit/seeded-text.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The outcome and the prompts of a package's sheet are shipped texts too.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { getExamplePackages } from '../../src/data/example-packages.js';
 import { BASIC_AGENTS } from '../../src/data/basic-agents.js';
+import { sheetOfManifest } from '../../src/services/packages/compose/package-sheet.js';
 
 function flatten(o: Record<string, unknown>, p = '', out: Record<string, string> = {}): Record<string, string> {
     for (const [k, v] of Object.entries(o)) {
@@ -43,6 +45,9 @@ function shippedTexts(): Record<string, string> {
         out[`${key}.title`] = p.templateListing.title;
         out[`${key}.summary`] = p.description;
         out[`${key}.description`] = p.templateListing.description;
+        const sheet = sheetOfManifest(p.manifest);
+        if (sheet.outcome) out[`${key}.sheet.outcome`] = sheet.outcome;
+        sheet.prompts.forEach((prompt, i) => { out[`${key}.sheet.prompt.${i + 1}`] = prompt; });
         // A part of the functions package is a function, whose title is its label.
         if (p.name !== FUNCTIONS_PACKAGE) for (const c of p.components) out[`${key}.part.${c.id}`] = c.label;
     }
@@ -89,7 +94,7 @@ vi.mock('/js/i18n.js', () => ({
     tEn: (k: string) => files.en[k] ?? k,
 }));
 // @ts-expect-error a browser module under public/ with no declaration file
-const { packageText, packageSummary, packagePart, functionText, basicAgentText } = await import('../../public/js/services/seeded-text.js');
+const { packageText, packageName, packageSummary, packagePart, packageSheetText, functionText, basicAgentText } = await import('../../public/js/services/seeded-text.js');
 
 describe('seeded-text.js', () => {
     const iam = getExamplePackages().find((p) => p.name === 'aimeat-iam')!;
@@ -104,6 +109,27 @@ describe('seeded-text.js', () => {
         expect(packagePart('aimeat-functions::system', 'classify', 'Classify a text')).toBe(files.fi['seeded.fn.classify.title']);
         expect(functionText('aifn:alice@node/classify', 'in.text', 'The text to classify.')).toBe(files.fi['seeded.fn.classify.in.text']);
         expect(basicAgentText('concierge', BASIC_AGENTS.find((a) => a.name === 'concierge')!.description)).toBe(files.fi['seeded.agent.concierge.description']);
+    });
+
+    it('shows the sheet of a bundled package in the page\'s language, and a changed prompt as stored', () => {
+        const starter = getExamplePackages().find((p) => p.name === 'business-starter')!;
+        const sheet = sheetOfManifest(starter.manifest);
+        expect(sheet.prompts).toHaveLength(2);
+        const key = 'seeded.package.business-starter.sheet';
+        expect(packageSheetText('business-starter::system', sheet)).toEqual({
+            outcome: files.fi[`${key}.outcome`], prompts: [files.fi[`${key}.prompt.1`], files.fi[`${key}.prompt.2`]],
+        });
+        expect(packageSheetText('business-starter::alice', { outcome: 'Ours.', prompts: ['Show our prices.'] })).toEqual({ outcome: 'Ours.', prompts: ['Show our prices.'] });
+        expect(packageSheetText('bobs-package::bob', undefined).prompts).toEqual([]);
+    });
+
+    it('names a bundled package by its title when the record holds only its identifier', () => {
+        for (const p of getExamplePackages()) {
+            expect(packageName(`${p.name}::system`, p.name)).toBe(files.fi[`seeded.package.${p.name}.title`]);
+        }
+        expect(packageName('digital-signage::alice', 'digital-signage')).toBe('digital-signage');
+        expect(packageName('digital-signage::system', 'Our screens')).toBe('Our screens');
+        expect(packageName('bobs-package::system', 'bobs-package')).toBe('bobs-package');
     });
 
     it('shows a text its owner or author changed as stored', () => {

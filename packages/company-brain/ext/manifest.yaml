@@ -1,4 +1,4 @@
-# The brain's only clock, and it costs nothing to run. A `kind: extension` job executes a sandbox
+# The brain's only schedule, and it costs nothing to run. A `kind: extension` job executes a sandbox
 # action server-side with no model call at all, so the weekly caretaker spends no tokens and needs
 # no key of the owner's. Anything that WOULD spend tokens — reading the web, drafting text — is the
 # owner's switch to throw, never ours to assume on their behalf.
@@ -23,7 +23,9 @@ schedules:
 
 metadata:
   name: company-brain
-  version: 1.0.0
+  # 1.1.0 (2026-12-23): every refusal carries `code` beside `error`. `error` is the English sentence
+  # for an AI; `code` is fixed, and the app shows its own words for it in the page's language.
+  version: 1.1.0
   description: The brain's caretaker — the register of what feeds this company's knowledge, and the weekly check that says which feed has gone quiet.
   author: operator
 required_apis:
@@ -38,5 +40,5 @@ actions:
     # a POINTER the page resolves against the owner's own schedule list when it renders; this
     # extension never reads it, because a sandboxed action cannot see the owner's schedules and
     # should not pretend to.
-    output: { type: object, properties: { ok: { type: boolean }, error: { type: string } } }
+    output: { type: object, properties: { ok: { type: boolean }, code: { type: string }, error: { type: string } } }
     script: admin.js

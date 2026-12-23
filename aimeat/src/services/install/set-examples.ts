@@ -22,12 +22,16 @@
  * @usage
  *   const refs = await writeExampleRows(deps, owner, orgId, wsId, ws);   // after provisionWorkspace
  * @version-history
+ *   v1.1.0 — 2026-12-23 — placesOfComponents takes the reader's language, so what a person sees before
+ *     an install is named as the install will name it (set-texts.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
+import type { Locale } from '../../i18n.js';
 import type { Storage } from '../../storage/interface.js';
 import { bundleOfComponents, type InstallBundle, type BundleWorkspace } from './set-spec.js';
+import { bundleInLanguage } from './set-texts.js';
 import { appendRows, WorkspaceRowError } from '../workspace-rows/row-service.js';
 import { resolveRowSpace, type RowObjectType } from '../workspace-rows/row-space.js';
 import { stableStringify } from '../../utils/stable-json.js';
@@ -125,11 +129,12 @@ export interface BundlePlace {
 
 /**
  * The places a package's install makes, from its parts: empty for a package with no install bundle,
- * and for a bundle that does not parse (the install refuses that one with its own reason).
+ * and for a bundle that does not parse (the install refuses that one with its own reason). `lang` is the
+ * language of the reader's account (set-texts.ts ownerLanguage), the one an install would write in.
  */
-export function placesOfComponents(components: Array<{ type: string; content: string }> | undefined): BundlePlace[] {
+export function placesOfComponents(components: Array<{ type: string; content: string }> | undefined, lang: Locale = 'en'): BundlePlace[] {
     const parsed = bundleOfComponents(components ?? []);
-    return parsed?.ok ? placesOfBundle(parsed.value) : [];
+    return parsed?.ok ? placesOfBundle(bundleInLanguage(parsed.value, lang)) : [];
 }
 
 /** The places of a bundle, read from the bundle alone: what an install will make, before it makes anything. */

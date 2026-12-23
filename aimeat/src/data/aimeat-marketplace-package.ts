@@ -20,6 +20,9 @@
  *   Install rewrites `marketplace` → the scoped name in both /v1/ext/… and "ext:…" refs
  *   (component-registrar.rewriteComponentRefs).
  * @version-history
+ *   v1.2.0 - 2026-12-23 - A refusal carries a fixed `code` beside its English `error`, and the storefront
+ *     says it in the page's language; a refused removal is shown instead of nothing. Extension manifest
+ *     1.1.0, app manifest 1.2.0.
  *   v1.1.0 - 2026-12-23 - The storefront in English, Finnish and Spanish, with a language button. App
  *     manifest 1.1.0.
  *   v1.0.0 — 2026-06-26 — initial: extension (post/remove) + multi-seller storefront app.
@@ -32,10 +35,11 @@
 import type { ExamplePackageDef } from './example-packages.js';
 
 // ── Extension `marketplace` — shared multi-writer store (V8 sandbox: export default async (ctx, input)) ──
-// The app generates id + at and passes them in, so the sandbox needs no Date/Math.
+// The app generates id + at and passes them in, so the sandbox needs no Date/Math. A refusal is
+// { ok: false, code, error }: error is English for an AI, code is what the app words per language.
 
 const SCRIPT_POST = `export default async function (ctx, input) {
-  if (!input || !input.title) return { ok: false, error: 'title required' };
+  if (!input || !input.title) return { ok: false, code: 'TITLE_REQUIRED', error: 'title required' };
   var listings = (await ctx.memory.get('listings')) || [];
   var listing = {
     id: String(input.id || (listings.length + '-' + (input.at || ''))),
@@ -55,7 +59,7 @@ const SCRIPT_POST = `export default async function (ctx, input) {
 const SCRIPT_REMOVE = `export default async function (ctx, input) {
   var caller = (ctx.caller && ctx.caller.gaii) || null;
   var id = input && input.id;
-  if (!id) return { ok: false, error: 'id required' };
+  if (!id) return { ok: false, code: 'ID_REQUIRED', error: 'id required' };
   var listings = (await ctx.memory.get('listings')) || [];
   var before = listings.length;
   // Server-enforced: only the seller can remove their own listing.
@@ -68,7 +72,7 @@ const EXTENSION_MARKETPLACE = JSON.stringify({
   manifest: [
     'metadata:',
     '  name: marketplace',
-    '  version: 1.0.0',
+    '  version: 1.1.0',
     '  description: Multi-seller marketplace shared store (listings).',
     '  author: operator',
     'required_apis:',
@@ -79,14 +83,14 @@ const EXTENSION_MARKETPLACE = JSON.stringify({
     '    path: /post',
     '    description: Publish a listing. Any authenticated user; the seller is the caller.',
     '    input: { type: object, properties: { title: { type: string }, price: { type: string }, desc: { type: string }, imageUrl: { type: string }, id: { type: string }, at: { type: string } }, required: [title] }',
-    '    output: { type: object, properties: { ok: { type: boolean }, id: { type: string } } }',
+    '    output: { type: object, properties: { ok: { type: boolean }, id: { type: string }, code: { type: string }, error: { type: string } } }',
     '    script: post.js',
     '  - id: remove',
     '    method: POST',
     '    path: /remove',
     '    description: Remove your own listing by id (server-enforced by caller match).',
     '    input: { type: object, properties: { id: { type: string } }, required: [id] }',
-    '    output: { type: object, properties: { ok: { type: boolean }, removed: { type: number } } }',
+    '    output: { type: object, properties: { ok: { type: boolean }, removed: { type: number }, code: { type: string }, error: { type: string } } }',
     '    script: remove.js',
   ].join('\n'),
   scripts: {
@@ -100,7 +104,7 @@ const EXTENSION_MARKETPLACE = JSON.stringify({
 const APP_MARKETPLACE = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: marketplace
-version: 1.1.0
+version: 1.2.0
 description: A multi-seller marketplace — browse + search listings, log in to post your own.
 entry: index.html
 -->
@@ -159,19 +163,25 @@ entry: index.html
         title: 'Marketplace', search: 'Search…', post: '+ Post', none: 'No listings yet.', postTitle: 'Post a listing',
         fTitle: 'Title', fPrice: 'Price (e.g. 20 €)', fDesc: 'Description', cancel: 'Cancel', publish: 'Publish',
         publishing: 'Publishing…', seller: 'Seller: {who}', remove: 'Remove', close: 'Close',
-        removeFailed: 'Could not remove: {why}', publishFailed: 'Could not publish: {why}', postFailed: 'post failed'
+        removeFailed: 'Could not remove: {why}', publishFailed: 'Could not publish: {why}', postFailed: 'post failed',
+        notDone: 'the store did not accept it', err_TITLE_REQUIRED: 'the title is missing. Write one and publish again.',
+        err_ID_REQUIRED: 'the listing has no id. Reload the page and try again.'
       },
       fi: {
         title: 'Kauppapaikka', search: 'Hae…', post: '+ Uusi ilmoitus', none: 'Ilmoituksia ei vielä ole.', postTitle: 'Tee myynti-ilmoitus',
         fTitle: 'Otsikko', fPrice: 'Hinta (esim. 20 €)', fDesc: 'Kuvaus', cancel: 'Peruuta', publish: 'Julkaise',
         publishing: 'Julkaistaan…', seller: 'Myyjä: {who}', remove: 'Poista', close: 'Sulje',
-        removeFailed: 'Ilmoitusta ei voitu poistaa: {why}', publishFailed: 'Ilmoitusta ei voitu julkaista: {why}', postFailed: 'tallennus epäonnistui'
+        removeFailed: 'Ilmoitusta ei voitu poistaa: {why}', publishFailed: 'Ilmoitusta ei voitu julkaista: {why}', postFailed: 'tallennus epäonnistui',
+        notDone: 'kauppapaikka ei hyväksynyt pyyntöä', err_TITLE_REQUIRED: 'otsikko puuttuu. Kirjoita otsikko ja julkaise uudelleen.',
+        err_ID_REQUIRED: 'ilmoituksen tunniste puuttuu. Lataa sivu uudelleen ja yritä sitten.'
       },
       es: {
         title: 'Mercado', search: 'Buscar…', post: '+ Publicar', none: 'Todavía no hay anuncios.', postTitle: 'Publica un anuncio',
         fTitle: 'Título', fPrice: 'Precio (p. ej., 20 €)', fDesc: 'Descripción', cancel: 'Cancelar', publish: 'Publicar',
         publishing: 'Publicando…', seller: 'Vende: {who}', remove: 'Eliminar', close: 'Cerrar',
-        removeFailed: 'No se pudo eliminar el anuncio: {why}', publishFailed: 'No se pudo publicar el anuncio: {why}', postFailed: 'no se guardó'
+        removeFailed: 'No se pudo eliminar el anuncio: {why}', publishFailed: 'No se pudo publicar el anuncio: {why}', postFailed: 'no se guardó',
+        notDone: 'el mercado no aceptó la solicitud', err_TITLE_REQUIRED: 'falta el título. Escríbelo y publica de nuevo.',
+        err_ID_REQUIRED: 'el anuncio no tiene identificador. Vuelve a cargar la página e inténtalo de nuevo.'
       }
     };
     var LANGS = ['en', 'fi', 'es'];
@@ -179,6 +189,12 @@ entry: index.html
     if (LANGS.indexOf(lang) === -1) lang = 'en';
     function nextLang() { return LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]; }
     function t(k, v) { return T[lang][k].replace(/\\{(\\w+)\\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; }); }
+    // Why the store said no, in the page's language. A code without words here gets the general
+    // text, and the store's own English after it, because these messages already show the detail.
+    function refusal(d, general) {
+      var k = 'err_' + ((d && d.code) || '');
+      return T.en[k] ? t(k, d) : t(general) + (d && d.error ? ' (' + d.error + ')' : '');
+    }
     function words() {
       document.documentElement.lang = lang;
       document.title = t('title');
@@ -245,7 +261,12 @@ entry: index.html
     document.getElementById('search').addEventListener('input', render);
 
     async function removeListing(id) {
-      try { var r = await extCall('remove', { id: id }); if (r && r.data && r.data.ok) { hide('detail'); await load(); } }
+      try {
+        var r = await extCall('remove', { id: id });
+        var d = (r && r.data) || {};
+        if (!d.ok) throw new Error(refusal(d, 'notDone'));
+        hide('detail'); await load();
+      }
       catch (e) { alert(t('removeFailed', { why: e.message || e })); }
     }
 
@@ -267,7 +288,7 @@ entry: index.html
           imageUrl: imageUrl
         });
         var d = (r && r.data) || {};
-        if (!d.ok) throw new Error(d.error || t('postFailed'));
+        if (!d.ok) throw new Error(refusal(d, 'postFailed'));
         document.getElementById('post-form').reset(); hide('post'); await load();
       } catch (e) { alert(t('publishFailed', { why: e.message || e })); }
       btn.disabled = false; btn.textContent = t('publish');

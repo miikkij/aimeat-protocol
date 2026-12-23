@@ -18,6 +18,8 @@
  *   (services/install/bundle-owner.ts) instead of writing the component as a record.
  * @structure businessStarterPackage()
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The bundle carries its place, workspace, readme and example rows in Finnish
+ *     and Spanish too (`texts`), so an owner gets them in the language of their account.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
  */
 import type { ExamplePackageDef } from './example-packages.js';
@@ -101,6 +103,78 @@ const WORKSPACE = {
   },
 };
 
+/**
+ * The same place, workspace, readme and example rows in Finnish and Spanish, by the bundle's own keys
+ * (services/install/set-texts.ts). An install writes them for an owner whose account is in that
+ * language. Prices, minutes, contacts and row ids are the ones above; the content is as invented.
+ */
+const TEXTS = {
+  fi: { organisms: { business: {
+    name: 'Oma yritykseni',
+    description: 'Oma paikkasi yrityksesi perustiedoille. Vain sinä luet sitä, kunnes kutsut jonkun mukaan.',
+    workspaces: { basics: {
+      name: 'Yrityksen perustiedot',
+      summary: WORKSPACE.manifest.i18n.fi.summary,
+      readme: [
+        '# Yrityksen perustiedot',
+        '',
+        'Yhden yrityksen perustiedot yhdessä paikassa: kuka olet, mitä myyt ja mihin hintaan, ja keitä asiakkaasi ovat. Tekoälysi lukee nämä listat ennen kuin se vastaa yritystäsi koskevaan kysymykseen.',
+        '',
+        '## Mikä on ajan tasalla',
+        '',
+        'Rivit ovat paketin esimerkkejä. Pyydä tekoälyäsi vaihtamaan niiden tilalle omat tietosi.',
+        '',
+      ].join('\n'),
+      rows: {
+        business: { business: { name: 'Esimerkkipaja', what: 'Polkupyörien korjaus ja huolto', address: 'Esimerkkikatu 1, 00100 Esimerkkilä', opening_hours: 'Maanantaista perjantaihin klo 9–17' } },
+        service: {
+          'basic-service': { name: 'Perushuolto', notes: 'Jarrut, vaihteet ja rengaspaineet tarkistetaan ja säädetään.' },
+          'puncture-repair': { name: 'Rengasrikon korjaus', notes: 'Hintaan sisältyy uusi sisärengas.' },
+          'full-service': { name: 'Täyshuolto', notes: 'Kaikki, mitä perushuoltoon kuuluu, sekä laakerit ja ketju.' },
+          'wheel-truing': { name: 'Vanteen rihtaus' },
+        },
+        customer: {
+          alice: { name: 'Alice Esimerkki', notes: 'Kaupunkipyörä. Käy huollossa joka kevät.' },
+          bob: { name: 'Bob Esimerkki', notes: 'Pyysi tarjouksen täyshuollosta.' },
+          carol: { name: 'Carol Esimerkki' },
+        },
+      },
+    } },
+  } } },
+  es: { organisms: { business: {
+    name: 'Mi negocio',
+    description: 'Un lugar propio para lo básico de tu negocio. Solo tú lo lees hasta que invites a alguien.',
+    workspaces: { basics: {
+      name: 'Lo básico del negocio',
+      summary: WORKSPACE.manifest.i18n.es.summary,
+      readme: [
+        '# Lo básico del negocio',
+        '',
+        'Lo básico de un negocio en un solo lugar: quién eres, qué vendes y a qué precio, y quiénes son tus clientes. Tu IA lee estas listas antes de responder una pregunta sobre tu negocio.',
+        '',
+        '## Qué está al día',
+        '',
+        'Las filas son ejemplos del paquete. Pídele a tu IA que las reemplace con tus propios datos.',
+        '',
+      ].join('\n'),
+      rows: {
+        business: { business: { name: 'Taller Ejemplo', what: 'Reparación y mantenimiento de bicicletas', address: 'Calle Ejemplo 1, 00100 Ciudad Ejemplo', opening_hours: 'Lunes a viernes de 9 a 17' } },
+        service: {
+          'basic-service': { name: 'Servicio básico', notes: 'Se revisan y ajustan los frenos, los cambios y la presión de las llantas.' },
+          'puncture-repair': { name: 'Reparación de pinchazo', notes: 'Incluye una cámara de aire nueva.' },
+          'full-service': { name: 'Servicio completo', notes: 'Todo lo del servicio básico, además de los rodamientos y la cadena.' },
+          'wheel-truing': { name: 'Centrado de rueda' },
+        },
+        customer: {
+          alice: { name: 'Alice Ejemplo', notes: 'Bicicleta urbana. Viene cada primavera.' },
+          bob: { name: 'Bob Ejemplo', notes: 'Pidió una cotización del servicio completo.' },
+          carol: { name: 'Carol Ejemplo' },
+        },
+      },
+    } },
+  } } },
+};
+
 const BUNDLE = {
   spec: 'aimeat.install-bundle/1',
   name: 'Business starter',
@@ -112,6 +186,7 @@ const BUNDLE = {
     workspaces: [WORKSPACE],
   }],
   agents: [],
+  texts: TEXTS,
 };
 
 export function businessStarterPackage(): ExamplePackageDef {

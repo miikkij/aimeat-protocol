@@ -21,6 +21,8 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-23 — `places` and the sheet name what an install makes in the language of the reader's
+ *     account, as the install writes it (services/install/set-texts.ts).
  *   2026-12-11 — The selling node's place purchase routes (routes/packages/place-purchases.ts).
  *   2026-12-06 — The package download is named through attachmentDisposition.
  *   2026-12-06 — GET /v1/packages/tab reads the caller's set installs by callerOf(), not req.auth.owner.
@@ -94,7 +96,7 @@
  */
 
 import { logger } from '../utils/logger.js';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { randomUUID } from 'node:crypto';
 import Busboy from 'busboy';
 import type { AimeatConfig } from '../config.js';
@@ -136,6 +138,7 @@ import { isOperatorCaller } from '../services/operator/override.js';
 import { readRemoteTemplates } from '../services/federation/remote-templates.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 import { placesOfComponents } from '../services/install/set-examples.js';
+import { ownerLanguage } from '../services/install/set-texts.js';
 import { ownerSetInstalls } from '../services/install/set-view.js';
 
 // The version generator, the content hash and the per-author ceiling used to live here, one copy
@@ -175,6 +178,8 @@ export function packagesRouter(
   // federation-templates call stays separate (best-effort outbound). Owner-scope: requires 'owner' role.
   // MUST be registered before GET /v1/packages/:groupId. The individual endpoints stay for re-fetches.
   const packagesTabDb = createPackagesTabService(storage);
+  /** The language an install would name its places in for this reader: their account's, English for nobody signed in. */
+  const readerLanguage = (req: Request) => ownerLanguage(storage, req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage).ownerGhii : undefined);
   router.get('/v1/packages/tab', requireAuth(), requireRole('owner'), async (req, res) => {
     const data = await packagesTabDb.overview(req.auth!.owner as string);
     // `remote`: the other nodes' template listings this node stored at its last sync (POST
@@ -188,8 +193,9 @@ export function packagesRouter(
     // `places` on a package: the shared places and workspaces its install makes for the person, when it
     // carries an install bundle. `sets`: the caller's own set installs as they stand now, with what
     // each made and what its removal would take (services/install/set-examples.ts, set-view.ts).
+    const lang = await readerLanguage(req);
     const withPlaces = (list: unknown[]) => (list as PackageRecord[]).map(p => {
-      const places = placesOfComponents(p.components);
+      const places = placesOfComponents(p.components, lang);
       return places.length ? { ...p, places } : p;
     });
     res.json(success(config.nodeId, {
@@ -421,8 +427,9 @@ export function packagesRouter(
     });
 
     // `places` on a package whose install makes shared places and workspaces (services/install/set-examples.ts).
+    const lang = await readerLanguage(req);
     res.json(success(config.nodeId, {
-      packages: result.packages.map(p => { const places = placesOfComponents(p.components); return places.length ? { ...p, places } : p; }),
+      packages: result.packages.map(p => { const places = placesOfComponents(p.components, lang); return places.length ? { ...p, places } : p; }),
       total: result.total,
     }));
   });
@@ -712,7 +719,7 @@ export function packagesRouter(
 
     // The "what you get" sheet travels with the record, so the page and an AI read the same thing
     // before installing (services/packages/compose/package-sheet.ts).
-    res.json(success(config.nodeId, { ...pkg, catalog: catalogOf(pkg.manifest), sheet: packageSheet(pkg, config), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }, [
+    res.json(success(config.nodeId, { ...pkg, catalog: catalogOf(pkg.manifest), sheet: packageSheet(pkg, config, await readerLanguage(req)), ...(sale ? { sale: saleView(sale), entitled: true } : {}) }, [
       { description: 'List all versions', method: 'GET', url: `/v1/packages/${encodeURIComponent(groupId)}/versions` },
       { description: 'Export as ZIP', method: 'GET', url: `/v1/packages/${encodeURIComponent(groupId)}/export` },
     ]));

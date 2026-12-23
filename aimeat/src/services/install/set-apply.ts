@@ -35,6 +35,8 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-23 — The places are made with the bundle's texts in the language of the set's owner, when
+ *     the bundle has them (set-texts.ts); an account the apply creates has no language, so English.
  *   2026-12-21 — An installed package is the set's package only when its group is the group the set
  *     names, or its package record is a copy of that group from the set's node (isSetPackageInstance,
  *     package-own-copy.ts). The local group was taken from the name alone, so the owner's own `notes`,
@@ -122,6 +124,7 @@ import type { Storage, PackageRecord, PackageComponent, InstalledComponent, Pack
 import type { Scheduler } from '../scheduler.js';
 import type { PeerInfo } from '../federation.js';
 import { parseInstallSet, parseGroupConfig, bundleOfComponents, type InstallSet, type InstallBundle, type BundlePackage } from './set-spec.js';
+import { bundleForOwner } from './set-texts.js';
 import { registerSkillComponent } from '../packages/install/package-skill-component.js';
 import { checkOwner, ensureOwner, joinMember, ownerToWelcome, welcomeCreated, type MemberOutcome, type CreatedOrganisms } from './set-people.js';
 import { installPackage, type PackageInstallCaller, type PackageInstallPreview } from '../packages/install/package-install.js';
@@ -483,7 +486,7 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
     const parsedBundle = bundleOfComponents(reached.components);
     if (!parsedBundle) return { ok: false, status: 400, code: 'NOT_A_BUNDLE', message: `${shape.value.bundle.groupId} is a package, and it has no install bundle (a memory component with spec "aimeat.install-bundle/1").` };
     if (!parsedBundle.ok) return { ok: false, status: 400, code: 'INVALID_BUNDLE', message: parsedBundle.message };
-    const bundle = parsedBundle.value;
+    const bundle = await bundleForOwner(storage, `${ownerName}@${config.nodeId}`, parsedBundle.value);
     const full = parseInstallSet(input.installSet, bundle);
     if (!full.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: full.message };
     for (const g of Object.keys(secrets)) {

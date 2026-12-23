@@ -19,6 +19,8 @@
  * @structure PackageSheet · packageSheet(pkg) · sheetOfManifest(manifest)
  * @usage const sheet = packageSheet(pkg, config);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — `places` are named in the language the caller asks for: that of the reader's
+ *     account, in which an install writes them (services/install/set-texts.ts).
  *   v1.4.0 — 2026-12-14 — `guidesForMembers`: the guides a set install opens to the members of the
  *     shared place it makes (fourth chat walk C5).
  *   v1.3.0 — 2026-12-05 — `places`: the shared places and workspaces the install makes, with their
@@ -36,6 +38,7 @@ import { questionsOf } from './package-config-needs.js';
 import { packageCapabilities } from '../install/package-capabilities.js';
 import { skillOrganismRequestOf } from '../install/package-skill-component.js';
 import type { AimeatConfig } from '../../../config.js';
+import type { Locale } from '../../../i18n.js';
 import { placesOfComponents, type BundlePlace } from '../../install/set-examples.js';
 
 export interface PackageSheet {
@@ -131,8 +134,8 @@ function extensionSchedules(c: PackageComponent): Array<{ what: string; when: st
     });
 }
 
-/** The sheet, derived from the package's own components and the author's manifest fields. */
-export function packageSheet(pkg: PackageRecord, config: AimeatConfig): PackageSheet {
+/** The sheet, derived from the package's own components and the author's manifest fields; `lang` names its places. */
+export function packageSheet(pkg: PackageRecord, config: AimeatConfig, lang: Locale = 'en'): PackageSheet {
     const author = sheetOfManifest(pkg.manifest);
     const sheet: PackageSheet = {
         outcome: author.outcome || text(pkg.description, 300),
@@ -140,7 +143,7 @@ export function packageSheet(pkg: PackageRecord, config: AimeatConfig): PackageS
         apps: [], data: [], dataUnmapped: [], agents: [], tools: [], runsOnItsOwn: [], guides: [], guidesForMembers: [], asks: [],
         expects: expectsOf(pkg.manifest),
         appAccess: [],
-        places: placesOfComponents(pkg.components),
+        places: placesOfComponents(pkg.components, lang),
     };
     const labelOfApp = new Map((pkg.components ?? []).filter(c => c.type === 'app')
         .map(c => [c.id, text(((c.meta ?? {}) as Record<string, Record<string, unknown>>).app?.name, 120) || c.label]));

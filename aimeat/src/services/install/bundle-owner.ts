@@ -28,6 +28,9 @@
  *   install of one of its packages that carries no set install, as it always counted one as present.
  * @structure bundleInstallOf() · installSetForOwner() · setInstallKeyOf()
  * @version-history
+ *   2026-12-23 — The plan and the install use the bundle's texts in the language of the owner's
+ *     account, when the bundle has them (set-texts.ts). A place the install made before keeps its own
+ *     name, description and workspace names in the plan, whatever the account's language is now.
  *   2026-12-21 — presentIn keeps an install only when it is the set's package (set-apply.ts
  *     isSetPackageInstance): the owner's own package of the same name, or a copy of another author's,
  *     is no longer `present`, adopted or stamped with the set install, so removing the set leaves it
@@ -63,9 +66,11 @@
  */
 import type { InstallBundle } from './set-spec.js';
 import { bundleOfComponents } from './set-spec.js';
+import { bundleForOwner } from './set-texts.js';
 import { getPackageFor } from '../packages/compose/package-read.js';
 import { installOrRequest, type PackageActCaller } from '../packages/install/package-install-requests.js';
 import { installPackage } from '../packages/install/package-install.js';
+import { listOrganismWorkspaceEntries } from '../workspace/meta.js';
 import { checkWorkspaceManifest } from '../workspace/provision.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
@@ -146,7 +151,7 @@ async function presentIn(storage: ApplyDeps['storage'], owner: string, groupId: 
 
 /**
  * The places the plan names, as the install will meet them: a place this owner's earlier install of
- * the set made is `exists`, and a place another of the owner's sets made under the same key, which
+ * the set made is `exists` and has the names it has now, and a place another of the owner's sets made under the same key, which
  * the install joins (set-apply.ts createOrganisms, one organism per key), is `joins` with that place's
  * name. Before 2026-12-07 the plan named the bundle's own place as new while the install added the
  * workspaces to the other set's place.
@@ -160,7 +165,13 @@ async function plannedPlaces(
     for (const p of placesOfBundle(bundle)) {
         const name = typeof names[p.key] === 'string' ? names[p.key] as string : p.name;
         const own = applied?.organisms[p.key];
-        if (own && await storage.getOrganism(own.id)) { out.push({ ...p, name, exists: true }); continue; }
+        const made = own ? await storage.getOrganism(own.id) : null;
+        if (own && made) {
+            const nameNow = new Map((await listOrganismWorkspaceEntries(storage, own.id)).map(w => [w.id, w.name]));
+            const workspaces = p.workspaces.map(w => ({ ...w, name: nameNow.get(own.workspaces[w.key] ?? '') ?? w.name }));
+            out.push({ ...p, name: made.name, ...(made.description ? { description: made.description } : {}), workspaces, exists: true });
+            continue;
+        }
         const joined = await sharedOrganismOf(storage, owner, p.key, probe);
         const org = joined ? await storage.getOrganism(joined.id) : null;
         out.push(org ? { ...p, name: org.name, joins: { id: org.id, name: org.name, workspaces_there: Object.keys(joined!.workspaces).length } } : { ...p, name });
@@ -179,7 +190,8 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
     const found = await bundleInstallOf(deps, input.groupId, caller.owner);
     if (!found) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${input.groupId}` };
     if ('error' in found) return { ok: false, status: 400, code: 'INVALID_BUNDLE', message: found.error };
-    const { bundle, authorGroup } = found;
+    const { authorGroup } = found;
+    const bundle = await bundleForOwner(storage, `${caller.owner}@${deps.config.nodeId}`, found.bundle);
     // A set pulled from the package repository the settings name takes its packages from there too
     // (set-apply.ts reach): a person who installs it from the Apps view needs no package federation.
     const repoNode = defaultRepository(deps.config)?.nodeId;

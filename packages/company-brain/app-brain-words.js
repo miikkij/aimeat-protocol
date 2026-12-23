@@ -1,4 +1,4 @@
-    // The words of the page, one dictionary per language. What goes to an AI (the setup prompt, the
+    // The words of the page, one dictionary per language, and the functions that read it. What goes to an AI (the setup prompt, the
     // agent prompt) is in app-brain.html and stays in English. Written into the app's script by
     // packages/build-company-brain-pkg.mjs, where app-brain.html has its APP-BRAIN-WORDS line.
     var T = {
@@ -51,6 +51,14 @@
         everyDays: 'Every N days', noSchedule: 'No schedule',
         copyPrompt: 'Copy agent prompt', promptHint: 'Give this to your own AI and it can feed this brain from any chat.',
         foundBy: 'Found by {who}.', promoted: 'Promoted from a finding.',
+        sourcesFailed: 'The sources could not be read. Reload the page in a moment.',
+        sourceFailed: 'The source could not be added. Try again in a moment.', checkFailed: 'The check could not be run. Try again in a moment.',
+        err_OWNER_UNKNOWN: 'The company brain could not find out who owns it. Install it again from the Packages page.',
+        err_NOT_BRAIN_OWNER: 'Only the person who installed this company brain can open and change its sources. Sign in with that account.',
+        err_SOURCE_KIND_UNKNOWN: 'The company brain does not know this kind of source: {kind}. Choose a kind from the list.',
+        err_SOURCE_ID_REQUIRED: 'Give the source a short name first.',
+        err_SOURCE_NOT_FOUND: 'There is no source called {id} any more. Reload the page.',
+        err_REGISTER_BUSY: 'The sources are being changed somewhere else right now. Try again.',
       },
       fi: {
         title: 'Yrityksen muisti', copy: 'Kopioi', copied: 'Kopioitu', add: 'Lisää',
@@ -101,6 +109,14 @@
         everyDays: 'Päivien väli', noSchedule: 'Ei ajastusta',
         copyPrompt: 'Kopioi ohje tekoälylle', promptHint: 'Anna ohje omalle tekoälyllesi, niin se voi lisätä tietoja muistiin mistä tahansa keskustelusta.',
         foundBy: 'Löytäjä: {who}.', promoted: 'Vahvistettu löydöksestä.',
+        sourcesFailed: 'Lähteitä ei voitu lukea. Lataa sivu hetken päästä uudelleen.',
+        sourceFailed: 'Lähdettä ei voitu lisätä. Yritä hetken päästä uudelleen.', checkFailed: 'Tarkistus ei onnistunut. Yritä hetken päästä uudelleen.',
+        err_OWNER_UNKNOWN: 'Yrityksen muisti ei saanut selville, kuka sen omistaa. Asenna se uudelleen Paketit-sivulta.',
+        err_NOT_BRAIN_OWNER: 'Vain se, joka asensi yrityksen muistin, voi avata ja muuttaa sen lähteitä. Kirjaudu sillä tilillä.',
+        err_SOURCE_KIND_UNKNOWN: 'Yrityksen muisti ei tunne tällaista lähdettä: {kind}. Valitse laji luettelosta.',
+        err_SOURCE_ID_REQUIRED: 'Anna lähteelle ensin lyhyt nimi.',
+        err_SOURCE_NOT_FOUND: 'Lähdettä {id} ei enää ole. Lataa sivu uudelleen.',
+        err_REGISTER_BUSY: 'Lähteitä muutetaan juuri nyt muualla. Yritä uudelleen.',
       },
       es: {
         title: 'Memoria de la empresa', copy: 'Copiar', copied: 'Copiado', add: 'Agregar',
@@ -151,5 +167,29 @@
         everyDays: 'Cada N días', noSchedule: 'Sin programación',
         copyPrompt: 'Copiar instrucciones para la IA', promptHint: 'Dáselas a tu propia IA y podrá agregar datos a esta memoria desde cualquier conversación.',
         foundBy: 'Encontrado por {who}.', promoted: 'Confirmado a partir de un hallazgo.',
+        sourcesFailed: 'No se pudieron leer las fuentes. Vuelve a cargar la página en un momento.',
+        sourceFailed: 'No se pudo agregar la fuente. Inténtalo de nuevo en un momento.', checkFailed: 'No se pudo hacer la comprobación. Inténtalo de nuevo en un momento.',
+        err_OWNER_UNKNOWN: 'La memoria de la empresa no pudo saber de quién es. Instálala de nuevo desde la página Paquetes.',
+        err_NOT_BRAIN_OWNER: 'Solo quien instaló esta memoria puede abrir y cambiar sus fuentes. Inicia sesión con esa cuenta.',
+        err_SOURCE_KIND_UNKNOWN: 'La memoria de la empresa no conoce este tipo de fuente: {kind}. Elige un tipo de la lista.',
+        err_SOURCE_ID_REQUIRED: 'Primero ponle un nombre corto a la fuente.',
+        err_SOURCE_NOT_FOUND: 'La fuente {id} ya no existe. Vuelve a cargar la página.',
+        err_REGISTER_BUSY: 'Las fuentes se están cambiando en otro lugar en este momento. Inténtalo de nuevo.',
       },
     };
+    var LANGS = ['en', 'fi', 'es'];
+    var lang = (navigator.language || 'en').slice(0, 2);
+    if (LANGS.indexOf(lang) === -1) lang = 'en';
+    function t(k, v) {
+      var s = T[lang][k] || T.en[k] || String(k);
+      return s.replace(/\{(\w+)\}/g, function (m, n) { return v && v[n] != null ? String(v[n]) : m; });
+    }
+    /** Why the brain said no, in the page's language. Its own `error` is English and written for an
+     *  AI, so it is never shown: a code without words here, or no code, gets the general text. */
+    function refusal(res, general) {
+      var k = 'err_' + ((res && res.code) || '');
+      return T.en[k] ? t(k, res) : t(general);
+    }
+    /** A word of the dictionary as HTML text. */
+    function h(k, v) { return esc(t(k, v)); }
+
