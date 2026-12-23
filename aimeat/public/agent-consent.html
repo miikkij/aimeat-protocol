@@ -8,6 +8,9 @@
     the shared scope model and the shared consent vocabulary, so its presets and sentences can never
     diverge from the SPA's AgentConsent panel again.
   @version-history
+    2026-12-24 — After the approval the page tells the person to go back to the program that asked, and
+        that the page can be closed. The agent's ID and the token endpoint are behind a fold, for
+        somebody who connects an agent by hand.
     2026-12-23 — The browser tab's title is in the page's language (agentConsentPage.title).
     2026-12-02 — "Full, without payments" is offered beside the other levels, as on the MCP consent page
         and the SPA's panel; this page's preselection is unchanged.
@@ -149,7 +152,8 @@
     .denied-msg h2 { color:var(--muted); margin-bottom:.5rem; }
     .expired-msg { text-align:center; padding:1.5rem 0; }
     .expired-msg h2 { color:var(--danger); margin-bottom:.5rem; }
-    .polling-guidance { margin-top:1.25rem; text-align:left; }
+    .polling-guidance { margin-top:1.75rem; text-align:left; }
+    .polling-guidance summary { font-size:.85rem; color:var(--muted); cursor:pointer; padding:.5rem 0; }
     .polling-guidance-note { font-size:.85rem; color:var(--muted); margin-bottom:.75rem; line-height:1.5; }
     .gaii-block { margin:.75rem 0; }
     .gaii-label { font-size:.8rem; color:var(--muted); margin-bottom:.3rem; }
@@ -500,7 +504,8 @@
           <h2>${escHtml(t('approved'))}</h2>
           <p>${escHtml(t('approvedMsg'))}</p>
           ${data?.gaii ? `
-          <div class="polling-guidance">
+          <details class="polling-guidance">
+            <summary>${escHtml(t('byHand'))}</summary>
             <p class="polling-guidance-note">${escHtml(t('pollingNote'))}</p>
             <div class="gaii-block">
               <div class="gaii-label">${escHtml(t('agentGaii'))}</div>
@@ -509,7 +514,7 @@
             <div class="polling-hint">
               ${escHtml(t('pollingHint'))} <code>${escHtml(t('pollingHintCode'))}</code> ${escHtml(t('pollingHintSuffix'))}
             </div>
-          </div>` : ''}
+          </details>` : ''}
         </div>
       `;
     }
