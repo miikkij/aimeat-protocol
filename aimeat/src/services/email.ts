@@ -61,6 +61,7 @@
 
 import type { AimeatConfig } from '../config.js';
 import { addressOf, nodeFromAddress } from './email/node-transport.js';
+import { mailServerReady } from '../config/smtp.js';
 import { liveTransport } from './email/live-transport.js';
 import { noteMailServer } from './email/server-notice.js';
 import { logger } from '../utils/logger.js';
@@ -135,7 +136,7 @@ export function createEmailService(config: AimeatConfig, storage?: Storage | nul
   };
   const sendMail = async (mail: MailPayload): Promise<boolean> => {
     if (enabled()) return sender!(mail);
-    logger.warn(`Email service disabled: a mail of the type ${mail.type} was not sent, because no mail transport is configured`);
+    logger.warn(`Email service disabled: a mail of the type ${mail.type} was not sent, because ${mailServerReady(config) ? 'email.enabled is false' : 'no mail transport is configured'}`);
     return false;
   };
   enabled();

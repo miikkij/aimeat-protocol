@@ -24,7 +24,8 @@
  *   v2.0.0 — 2026-12-23 — The fixed subfolder, the marker and the list of folders that were in use: the
  *     sweep and the erasure removed every second-level folder under the chosen one, and missed the
  *     exports of a folder used before (security review portion 50, F-9f64360749 and F-34e806e9c1). A
- *     plain file among the folders no longer stops the listing.
+ *     plain file among the folders no longer stops the listing, and a folder used before that cannot be
+ *     read any more no longer stops the exports of the folder in use.
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import { mkdir, readdir, readFile, rm, rmdir, stat, statfs, writeFile } from 'node:fs/promises';
@@ -102,14 +103,21 @@ async function isJobFolder(config: FolderConfig, path: string, folder: string): 
   return (await entriesOf(path)).every(e => e.isFile() && (e.name === EXPORT_MARKER || VOLUME.test(e.name)));
 }
 
-/** Where job `<owner>/<id>` has a folder of this node's, in any export folder. */
+/**
+ * Where job `<owner>/<id>` has a folder of this node's, in any export folder. One that cannot be read is
+ * passed over: the sweep lists the folders on the disk, so it removes what is there once it can read it.
+ */
 async function placesOf(config: FolderConfig, folder: string, roots: readonly ExportRoot[]): Promise<string[]> {
   const [owner, id] = folder.split('/');
   const out: string[] = [];
   for (const parent of accountParents(roots)) {
     const path = under(parent, folder);
-    const there = (await entriesOf(join(parent, owner))).some(e => e.name === id && e.isDirectory());
-    if (there && await isJobFolder(config, path, folder)) out.push(path);
+    try {
+      const there = (await entriesOf(join(parent, owner))).some(e => e.name === id && e.isDirectory());
+      if (there && await isJobFolder(config, path, folder)) out.push(path);
+    } catch (err) {
+      logger.warn('owner export: an export folder could not be read', { folder: parent, error: String(err) });
+    }
   }
   return out;
 }

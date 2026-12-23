@@ -79,6 +79,27 @@ describe('a hook binding on a node of several processes', () => {
     expect([there.extensionHooks[HOOK], there.extensionHooks.post_settlement, whenMissingOf(there, HOOK)]).toEqual([[REF], [], 'refuse']);
   });
 
+  it.each([['bound', [], [REF]], ['cleared', [REF], []]])('that is %s here while the rows are read keeps what was saved here', async (_name, first, then) => {
+    await setHookActions(there, storage, HOOK, first);
+    await other.prime();
+    // The rows are read now, and the answer arrives later, as over a database connection.
+    let open: () => void = () => {};
+    let gate: Promise<void> | null = new Promise<void>(r => { open = r; });
+    const slow = new Proxy(storage, {
+      get: (t, k) => (k === 'getAllConfigValues' ? async () => { const rows = await t.getAllConfigValues(); await gate; return rows; } : Reflect.get(t, k)),
+    });
+    const reload = createStoredConfigReload(there, slow);
+    const reading = reload.reload();
+    await new Promise(r => setImmediate(r));
+    await setHookActions(there, storage, HOOK, then);
+    gate = null;
+    open();
+    await reading;
+    expect(there.extensionHooks[HOOK]).toEqual(then);
+    await reload.reload();
+    expect(there.extensionHooks[HOOK]).toEqual(then);
+  });
+
   it('is unchanged when the store does not take the write', async () => {
     await setHookActions(here, storage, HOOK, [REF]);
     const away = new Proxy(storage, {

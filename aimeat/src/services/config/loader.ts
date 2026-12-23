@@ -215,11 +215,12 @@ const ENV_QUOTES = ["'", '"', '`'];
 /**
  * A value as the text after `NAME=` in a .env file, or null when no form of it reads back. One plain
  * line stays as it is; a line break, a number sign, outer spaces or a quote sign at the start go
- * inside a quote sign the value does not hold, which `node --env-file` reads the same way.
+ * inside a quote sign the value does not hold, which `node --env-file` reads the same way. Node reads
+ * the characters \n inside double quotes as a line break, so a value that holds them never gets those.
  */
 export function envFileText(value: string): string | null {
   if (!/[\n\r#]/.test(value) && value === value.trim() && !ENV_QUOTES.includes(value[0])) return value;
-  const quote = ENV_QUOTES.find(q => !value.includes(q));
+  const quote = ENV_QUOTES.find(q => !value.includes(q) && !(q === '"' && value.includes('\\n')));
   return quote ? `${quote}${value}${quote}` : null;
 }
 

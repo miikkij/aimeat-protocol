@@ -15,7 +15,7 @@
  */
 import type { SendMailOptions, Transporter } from 'nodemailer';
 import type { AimeatConfig } from '../../config.js';
-import { mailIsOn } from '../../config/smtp.js';
+import { mailIsOn, mailServerReady } from '../../config/smtp.js';
 import { logger } from '../../utils/logger.js';
 import { createNodeTransport, graphSettingsMissing } from './node-transport.js';
 import { noteMailFailure } from './transport-health.js';
@@ -43,7 +43,10 @@ export function liveTransport(config: AimeatConfig, onServer?: () => void): Live
     // so createNodeTransport() is asked and its refusal recorded below.
     const graphIncomplete = config.emailTransport === 'graph' && graphSettingsMissing(config).length > 0;
     if (!mailIsOn(config) && !graphIncomplete) {
-      logger.info('Email service disabled (no mail transport configured)');
+      // A mail server with the switch off sends nothing, sign-in mail included. Until 2026-12-23 the switch
+      // in the environment did nothing, so a node that has both must hear of it at its first start since.
+      if (mailServerReady(config)) logger.warn('Email service disabled: a mail server is set, and email.enabled (AIMEAT_EMAIL_ENABLED) is false. No mail is sent, sign-in mail included');
+      else logger.info('Email service disabled (no mail transport configured)');
       return null;
     }
     try {

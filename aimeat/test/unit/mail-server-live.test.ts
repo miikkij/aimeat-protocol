@@ -12,7 +12,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, C3 and F-ffd883bcca).
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,6 +26,7 @@ import { MAIL_SERVER_INCIDENT_TYPE, noteMailServer } from '../../src/services/em
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { logger } from '../../src/utils/logger.js';
 import { startFakeSmtp, type FakeSmtp } from '../helpers/fake-smtp.js';
 
 const freePort = () => new Promise<number>((resolve, reject) => {
@@ -80,6 +81,16 @@ describe('whether the node sends mail', () => {
   ])('%s', (_name, env, on) => {
     const config = start(env as Record<string, string>);
     expect([mailIsOn(config), createEmailService(config).enabled]).toEqual([on, on]);
+  });
+
+  it('says at the start that the switch is off although a server is set, and only then', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const said = () => warn.mock.calls.filter(c => String(c[0]).includes('AIMEAT_EMAIL_ENABLED')).length;
+    createEmailService(start({}));
+    expect(said()).toBe(0);
+    createEmailService(start({ AIMEAT_SMTP_HOST: 'mail.example', AIMEAT_EMAIL_ENABLED: 'false' }));
+    expect(said()).toBe(1);
+    warn.mockRestore();
   });
 
   it('is the same from the stored settings at start as from the environment', async () => {

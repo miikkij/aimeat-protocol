@@ -22,6 +22,7 @@
  * @version-history
  *   v1.2.0 — 2026-12-23 — A hook binding cleared on one process is cleared on the others: they went on
  *     calling the action, and refusing by its answer, until a restart (security review portion 50, C4).
+ *     A binding made here while the rows are read makes the reload read them again.
  *   v1.1.0 — 2026-11-19 — A `hooks.<name>.when_missing` row is applied as at boot (services/hooks/when-missing.ts).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  */
@@ -51,6 +52,20 @@ export function createStoredConfigReload(config: AimeatConfig, storage: ConfigSt
 
   const read = async (): Promise<Record<string, string>> =>
     storage.supportsConfigPersistence() ? storage.getAllConfigValues() : {};
+
+  /**
+   * The stored rows, read again when a hook was bound or cleared here during the read: those rows may be
+   * older than the binding, and applying them would undo it on this process alone. `own` holds the hooks
+   * that changed during every read; their binding stays as this process has it.
+   */
+  const readWithHooks = async (): Promise<{ rows: Record<string, string>; own: Set<string> }> => {
+    for (let left = 5; ; left--) {
+      const before = { ...config.extensionHooks };
+      const rows = await read();
+      const own = new Set((Object.keys(before) as HookName[]).filter(n => config.extensionHooks[n] !== before[n]).map(n => `${HOOK_PREFIX}${n}`));
+      if (own.size === 0 || left === 1) return { rows, own };
+    }
+  };
 
   /** One changed row. Answers true when the running config took it. */
   const apply = (path: string, raw: string): boolean => {
@@ -94,17 +109,17 @@ export function createStoredConfigReload(config: AimeatConfig, storage: ConfigSt
       for (const [path, raw] of Object.entries(await read())) seen.set(path, raw);
     },
     async reload() {
-      const rows = await read();
+      const { rows, own } = await readWithHooks();
       const applied: string[] = [];
       for (const [path, raw] of Object.entries(rows)) {
-        if (seen.get(path) === raw) continue;
+        if (seen.get(path) === raw || own.has(path)) continue;
         seen.set(path, raw);
         if (apply(path, raw)) applied.push(path);
       }
       for (const path of [...seen.keys()]) if (!(path in rows)) seen.delete(path);
       for (const name of storage.supportsConfigPersistence() ? Object.keys(config.extensionHooks) as HookName[] : []) {
         const path = `${HOOK_PREFIX}${name}`;
-        if (path in rows || config.extensionHooks[name].length === 0) continue;
+        if (path in rows || own.has(path) || config.extensionHooks[name].length === 0) continue;
         config.extensionHooks[name] = [];
         applied.push(path);
       }

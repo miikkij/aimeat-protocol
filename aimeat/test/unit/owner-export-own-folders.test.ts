@@ -16,7 +16,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, F-9f64360749 and F-34e806e9c1).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID, webcrypto } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,9 +27,21 @@ import type { Storage } from '../../src/storage/interface.js';
 import { scheduleOwnerExports, sweepExports } from '../../src/services/owner-export/runner.js';
 import { resolveDownload } from '../../src/services/owner-export/ops.js';
 import { ensureExportFolder, exportDiskUse } from '../../src/services/owner-export/folders.js';
+import { exportRoots } from '../../src/services/owner-export/export-roots.js';
 import { claimExportJob, readExportJob, type ExportJob } from '../../src/services/owner-export/job-store.js';
 import { generateDownloadToken, initDownloadTokenKeys } from '../../src/services/download-token.js';
 import { emitAccountErased } from '../../src/services/event-bus.js';
+
+/** Folders the node's user may not read, with everything under them. */
+const refused = vi.hoisted(() => new Set<string>());
+vi.mock('node:fs/promises', async importOriginal => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>();
+  const readdir = async (path: string, ...rest: unknown[]): Promise<unknown> => {
+    if ([...refused].some(r => String(path).startsWith(r))) throw Object.assign(new Error(`EACCES: permission denied, scandir '${path}'`), { code: 'EACCES' });
+    return (fs.readdir as (...a: unknown[]) => Promise<unknown>)(path, ...rest);
+  };
+  return { ...fs, readdir };
+});
 
 const NODE = 'folders-node';
 const BYTES = 'the volume of an export';
@@ -173,6 +185,25 @@ describe('the export folder changed while an export waited', () => {
     expect(await goneSoon(dir)).toBe(true);
     // The account's name does not stay as the name of an empty folder, which goes after what was in it.
     expect(await goneSoon(dirname(dir))).toBe(true);
+  });
+});
+
+describe('a folder used before that cannot be read any more', () => {
+  it('leaves the exports of the folder in use working, and its own are removed once it can be read', async () => {
+    const old = await ready(`bob${hex()}`, asNow, -1000);
+    refused.add(disk);
+    config.exportDir = join(base, 'in-use');
+    try {
+      const kept = await ready(`alice${hex()}`, async f => ensureExportFolder(config, f, await exportRoots(storage, config)));
+      const over = await ready(`carol${hex()}`, async f => ensureExportFolder(config, f, await exportRoots(storage, config)), -1000);
+      expect(await download(kept.job)).toMatchObject({ ok: true, path: join(kept.dir, volumeOf(kept.job.owner)) });
+      await sweepExports({ storage, config });
+      expect([existsSync(over.dir), existsSync(kept.dir), existsSync(old.dir)]).toEqual([false, true, true]);
+    } finally {
+      refused.clear();
+    }
+    await sweepExports({ storage, config });
+    expect(existsSync(old.dir)).toBe(false);
   });
 });
 

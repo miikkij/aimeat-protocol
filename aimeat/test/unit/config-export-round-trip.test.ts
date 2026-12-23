@@ -14,9 +14,10 @@
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, C1).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { loadConfig } from '../../src/config.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { ALL_CONFIG_MAP, CONFIG_FIELDS, readConfigField, type ConfigFieldDef } from '../../src/services/config/schema.js';
@@ -131,6 +132,13 @@ describe('a text no line of an environment file holds as it is', () => {
     const config = startWith({ [free().envVar]: text });
     expect(readConfigField(config, free())).toBe(text);
     for (const format of FORMATS) expect(changed(config, startWith({}, await exported(config, format))), format).toEqual([]);
+  });
+
+  it('an apostrophe, a number sign and the characters backslash and n are the same text to Node itself', async () => {
+    const text = "it's\\new#1";
+    const config = startWith({ [free().envVar]: text });
+    expect(parseEnv(readFileSync(await exported(config, 'env'), 'utf8'))[free().envVar]).toBe(text);
+    expect(changed(config, startWith({}, await exported(config, 'env')))).toEqual([]);
   });
 
   it('a value with one quote sign and no partner is still the line it was', () => {
