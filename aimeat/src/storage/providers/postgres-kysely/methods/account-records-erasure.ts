@@ -10,6 +10,7 @@
  * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseNamedPlacesDb(db, name, ghiis, holderSince)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.1 — 2026-12-23 — stopUsageRunsDb: a usage summary run beside the erasure writes nothing back (change-prover, security review portion 49).
  *   v1.4.0 — 2026-12-23 — eraseCounterpartiesDb: the usage rows of other accounts name the person by the
  *     pseudonym (security review portion 49).
  *   v1.3.0 — 2026-12-22 — The person leaves the member lists and invitations of every group thread
@@ -112,11 +113,23 @@ async function eraseCounterpartiesDb(db: Kysely<DB>, ids: Array<{ identity: stri
   return touched;
 }
 
+/**
+ * Move both cursors of the usage summaries by nothing: a run that read its rows before the
+ * erasure writes only while the cursor stands where it read them (advanceUsageRollup), so it writes none of
+ * them, and the next run reads the rows as the erasure left them. A longer id sorts after the last counted
+ * row and before every other one. Before the rows go, so a run that is writing now ends first.
+ */
+async function stopUsageRunsDb(db: Kysely<DB>): Promise<void> {
+  await sql`INSERT INTO "UsageRollupState" ("stream", "lastTs", "lastId", "updatedAt") VALUES ('call', '', '0', ${new Date().toISOString()}), ('llm', '', '0', ${new Date().toISOString()})
+    ON CONFLICT ("stream") DO UPDATE SET "lastId" = "UsageRollupState"."lastId" || '0'`.execute(db);
+}
+
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
 export async function eraseAccountRecordsDb(
   db: Kysely<DB>, name: string, ghiis: string[], actors: string[], pseudonym: string,
 ): Promise<number> {
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
+  await stopUsageRunsDb(db);
   let touched = await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);
   // A credential and other people's names leave a row that stays, before it takes the pseudonym.
   // The table and the columns come from the fixed list, never from a caller.

@@ -34,6 +34,8 @@
  *   const refused = await refuseTriggerStart({ storage, config }, ownerGhii, def);
  *   if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
  * @version-history
+ *   2026-12-23 — An agent's words are the ones its requests hold now (agentScopesNow), so a scheduled run of
+ *     an operator service's agent reads nothing private after that read ended (security review portion 49).
  *   2026-12-23 -- runRefusedAsOwner starts the definition it compared, not the one stored when the start reads it
  *     (security review portion 39, F-871db78284).
  *   2026-12-22 -- forgetRefusalsOf(): an erased account's open refusals go with it (security review portion 31).
@@ -64,6 +66,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { agentScopesNow } from '../../auth/effective-scopes.js';
 import { isGEAI, parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notify, type NotifAction } from '../notify.js';
@@ -99,8 +102,8 @@ export function saverOfDef(def: Pick<WorkflowDef, 'savedBy' | 'createdBy'>): Wor
 export interface SaverNow { name: string; gone: boolean; scopes: string[]; approveLink: string }
 
 /**
- * The saver as the node holds it today. An agent's words are its record's, which is what the owner
- * edits; a scoped access token has no agent record and is found among the owner's live tokens; an
+ * The saver as the node holds it today. An agent's words are the ones its own requests hold now, from the
+ * record its owner edits; a scoped access token has no agent record and is found among the owner's live tokens; an
  * ecosystem app counts while approved; a hosted app while its grant is not revoked.
  */
 export async function saverAuthority(storage: Storage, saver: WorkflowSaver): Promise<SaverNow> {
@@ -110,7 +113,7 @@ export async function saverAuthority(storage: Storage, saver: WorkflowSaver): Pr
     const owner = saver.id.includes('@') ? localAccountOf(saver.id) : null;
     const record = saver.id ? await storage.getAgent(saver.id) : null;
     if (record) {
-      return { name: record.name, gone: false, scopes: record.defaultScopes ?? [], approveLink: `/v1/profile?tab=agents&agent=${encodeURIComponent(record.name)}` };
+      return { name: record.name, gone: false, scopes: await agentScopesNow(storage, record.gaii), approveLink: `/v1/profile?tab=agents&agent=${encodeURIComponent(record.name)}` };
     }
     const pat = owner
       ? (await storage.listPats(owner)).find(p => p.gaii === saver.id && !p.revoked && (!p.expiresAt || Date.parse(p.expiresAt) > Date.now()))

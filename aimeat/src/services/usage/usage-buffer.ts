@@ -28,7 +28,8 @@
  *   recordUsageCall({ ownerGhii, surface: 'mcp', coordinate: toolName, outcome: 'ok', durationMs });
  * @version-history
  *   2026-12-23 — The final flush waits for a write in progress; an erasure stores the waiting calls of
- *     others first, so the ones that name the account get its pseudonym (security review portion 49).
+ *     others first, so the ones that name the account get its pseudonym, and a call of another recorded
+ *     while the erasure runs names a pseudonym at once (security review portion 49).
  *   2026-12-16 — pendingUsageCalls asks UsageCallFilter.mcpServerId as the storage does (security review
  *     portion 21, coherence C3).
  *   2026-11-24 — A call records `answerChars`, the size of the text it answered with (0 when the
@@ -45,6 +46,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, UsageCallRecord, UsageCallInput, UsageCallFilter } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
 /**
@@ -94,6 +96,9 @@ export function recordUsageCall(input: UsageCallInput): void {
   try {
     // A call of an account being erased: the cascade deletes its calls, so none is started again.
     if (erasing.covers(input.ownerGhii)) return;
+    // Somebody else's call that names that account stays theirs; the cascade may have passed already.
+    const unnamed = (identity: string): string => (erasing.covers(identity) ? erasedPartyPseudonym() : identity);
+    const inspected = input.meta?.inspected;
     const record: UsageCallRecord = {
       id: randomUUID(),
       ts: input.ts ?? new Date().toISOString(),
@@ -103,7 +108,7 @@ export function recordUsageCall(input: UsageCallInput): void {
       surface: input.surface,
       coordinate: input.coordinate,
       appId: input.appId ?? '',
-      counterpartyGhii: input.counterpartyGhii ?? '',
+      counterpartyGhii: unnamed(input.counterpartyGhii ?? ''),
       outcome: input.outcome ?? 'ok',
       reason: input.reason ?? '',
       durationMs: Math.max(0, Math.round(input.durationMs ?? 0)),
@@ -113,7 +118,7 @@ export function recordUsageCall(input: UsageCallInput): void {
       currency: input.currency ?? '',
       entitlementId: input.entitlementId ?? '',
       runId: input.runId ?? '',
-      meta: input.meta ?? {},
+      meta: typeof inspected === 'string' ? { ...input.meta, inspected: unnamed(inspected) } : input.meta ?? {},
     };
     buffer.push(record);
     for (const listener of listeners) {

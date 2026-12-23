@@ -12,13 +12,16 @@
  *     - a term that begins while the agent is there (an approval that gives the private read, a setting
  *       change that makes the service required): `operator_service_terms`, the terms that hold now.
  *   A line told before 2026-12-23 does not say what of, so a term that holds on it is told once more.
- *   Marked only after the notice was stored, so a failed one is tried at the next approval or sweep.
+ *   Marked only after the notice was stored, so a failed one is tried at the next approval or sweep. One
+ *   approval or sweep tells a person at a time, on every process of the node (spendOnce).
  *
  *   Called by the approval (routes/agents/device-auth-operator-service.ts) and by the sweep (./sweep.ts).
  * @structure asSentence · sentenceIn · policyParts · firstNotice · requiredNotice · termsNotice ·
  *   tellPerson · tellTermsNow
  * @usage await tellPerson(storage, config, entry, account, heldScopes, { requiredNow });
  * @version-history
+ *   v1.0.1 — 2026-12-23 — An approval takes an ended term off the mark, and of two notices at the same moment
+ *     one goes out (change-prover, security review portion 49).
  *   v1.0.0 — 2026-12-23 — Moved out of routes/agents/device-auth-operator-service.ts, and the terms are
  *     told when they begin (security review portion 49, F-b2100d2fd3).
  */
@@ -27,6 +30,7 @@ import type { Storage } from '../../storage/interface.js';
 import { PRIVATE_READ_WORD } from '../../config/operator-services.js';
 import { createT, type Locale } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
+import { spendOnce, unspend } from '../ephemeral-claims.js';
 import { notify } from '../notify.js';
 import { recipientLocale, fillNotifTemplate } from '../notifications/recipient-words.js';
 import { plainPermission } from '../permission-ask.js';
@@ -156,24 +160,34 @@ function termsNotice(entry: ServiceEntryNow, scopes: readonly string[], locale: 
 const begun = (line: LedgerLine, terms: ToldTerms): boolean =>
   (terms.private_read && !line.told?.private_read) || (terms.required && !line.told?.required);
 
+/** The place one approval or sweep holds while it tells a person, and how long one that stopped half-way holds it. */
+const TELLING = 'operator-service-telling';
+const TELLING_MS = 60_000;
+
 /**
- * After an approval: tell the person what they have not been told. `scopes`: what the agent holds;
+ * After an approval: tell the person what they have not been told. A term that ended is taken off the mark. `scopes`: what the agent holds;
  * `requiredNow`: the approval went over their own off. Never throws.
  */
 export async function tellPerson(
   storage: Storage, config: AimeatConfig, entry: ServiceEntryNow, account: string, scopes: readonly string[], opts: { requiredNow?: boolean } = {},
 ): Promise<void> {
+  const place = `${config.nodeId} ${entry.id} ${account}`;
+  let mine = false;
   try {
+    mine = await spendOnce(TELLING, place, Date.now() + TELLING_MS);
+    if (!mine) return;
     const line = await readLine(storage, config.nodeId, entry.id, account);
     if (!line) return;
     const terms = termsNow(entry, scopes);
     const say = opts.requiredNow ? requiredNotice : !line.told_at ? firstNotice : begun(line, terms) ? termsNotice : null;
-    if (!say) return;
+    if (!say) { await endTold(storage, config.nodeId, entry.id, account, terms); return; }
     const ghii = `${account}@${config.nodeId}`;
     const r = await notify(storage, ghii, say(entry, scopes, await recipientLocale(storage, ghii)));
     if (r.stored) await markTold(storage, config.nodeId, entry.id, account, terms);
   } catch (err) {
     logger.warn('operator services: the person was not told of the service\'s agent; the next approval or sweep tries again', { service: entry.id, account, error: String(err) });
+  } finally {
+    if (mine) await unspend(TELLING, place).catch((err: unknown) => logger.debug('operator services: the place of a notice ends by itself', { service: entry.id, error: String(err) }));
   }
 }
 

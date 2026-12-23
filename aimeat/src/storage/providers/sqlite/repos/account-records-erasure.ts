@@ -10,6 +10,7 @@
  * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseNamedPlaces(db, name, ghiis, upTo)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.1 — 2026-12-23 — stopUsageRuns: a usage summary run beside the erasure writes nothing back (change-prover, security review portion 49).
  *   v1.4.0 — 2026-12-23 — eraseCounterparties: the usage rows of other accounts name the person by the
  *     pseudonym (security review portion 49).
  *   v1.3.0 — 2026-12-22 — The person leaves the member lists and invitations of every group thread
@@ -92,11 +93,24 @@ function eraseCounterparties(db: Database.Database, ids: Array<{ identity: strin
   return touched;
 }
 
+/**
+ * Move both cursors of the usage summaries by nothing: a run that read its rows before the
+ * erasure writes only while the cursor stands where it read them (advanceUsageRollup), so it writes none of
+ * them, and the next run reads the rows as the erasure left them. A longer id sorts after the last counted
+ * row and before every other one. Before the rows go, so a run that is writing now ends first.
+ */
+function stopUsageRuns(db: Database.Database): void {
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO usage_rollup_state (stream, lastTs, lastId, updatedAt) VALUES ('call', '', '0', ?), ('llm', '', '0', ?)
+    ON CONFLICT(stream) DO UPDATE SET lastId = lastId || '0'`).run(now, now);
+}
+
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
 export function eraseAccountRecords(
   db: Database.Database, name: string, ghiis: string[], actors: string[], pseudonym: string,
 ): number {
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
+  stopUsageRuns(db);
   let touched = eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis);
   // A credential and other people's names leave a row that stays, before it takes the pseudonym.
   for (const c of ERASED_ACCOUNT_CLEARED) {
