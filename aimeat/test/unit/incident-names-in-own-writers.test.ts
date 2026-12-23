@@ -9,6 +9,7 @@
  *   another account keeps its name.
  * @usage cd aimeat && pnpm exec vitest run test/unit/incident-names-in-own-writers.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A name with a pattern character in it is read as text (CodeQL js/regex-injection).
  *   v1.2.0 — 2026-12-23 — Addresses with an account, the members of a write role, and more names of other
  *     things (change-prover, security review portion 45, round 3).
  *   v1.1.0 — 2026-12-23 — The sentences of the start steps, and the names of other things in them
@@ -104,6 +105,26 @@ describe('where an incident names a person', () => {
       });
       expect(forget(name, before), name).toEqual(before);
     }
+  });
+
+  // Every place renamer() replaces a name in, with the text the name stands in.
+  const places = (name: string) => value({
+    detail: `x "${name}", ${name}/notes.html, tell#${name}, (granted by ${name}); receiver:${name}/sensor@${NODE}`, params: { writers: `${name}, bob` },
+  });
+  const line = (name: string) => ({ left: [`${name}: shop -> shop.html`] });
+
+  it('a name is read as text: one with a pattern character in it matches no other account', () => {
+    const r = renamer({ name: 'al.ce', ghii: `al.ce@${NODE}` }, 'erased:x');
+    expect(r.incident(places('alice'))).toEqual({ ...places('alice'), createdAt: expect.any(String) });
+    expect(r.record(line('alice'), true, true)).toEqual(line('alice'));
+  });
+
+  it('a name that is no valid pattern is replaced in every place', () => {
+    const r = renamer({ name: 'al(ce', ghii: `al(ce@${NODE}` }, 'erased:x');
+    const v = r.incident(places('al(ce'));
+    expect(v.detail).toBe('x "erased:x", erased:x/notes.html, tell#erased:x, (granted by erased:x); erased:x');
+    expect(v.params).toEqual({ writers: 'erased:x, bob' });
+    expect(r.record(line('al(ce'), true, true)).toEqual(line('erased:x'));
   });
 });
 

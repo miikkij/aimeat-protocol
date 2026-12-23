@@ -380,18 +380,17 @@ fn live_connect() {
     let program = Program { node: env("AIMEAT_LIVE_NODE").into(), entry: env("AIMEAT_LIVE_ENTRY").into() };
     let address = parse_address(&env("AIMEAT_LIVE_URL")).unwrap();
     let home = home_of(&place, &address, &env("AIMEAT_LIVE_OWNER"));
-    let mut accounts = Vec::new();
     // The second time finds the permission it holds and opens no page.
     for pages in [1, 0] {
         let (started, opened) = (Instant::now(), std::cell::Cell::new(0));
         let node = keep_node(&place, &program.node).unwrap();
-        accounts.push(sign_in(&program, &address, &env("AIMEAT_LIVE_OWNER"), &home, Duration::from_secs(60), |url| {
+        sign_in(&program, &address, &env("AIMEAT_LIVE_OWNER"), &home, Duration::from_secs(60), |url| {
             opened.set(opened.get() + 1);
             assert!(Command::new("node").arg(env("AIMEAT_LIVE_APPROVE")).arg(url).status().unwrap().success());
             Ok(())
-        }).unwrap());
+        }).unwrap();
         write_entry(&place, &address, "aimeat-local", &home, &node, &program.entry).unwrap();
-        println!("signed in as {} in {:.1} s", accounts[0], started.elapsed().as_secs_f32());
+        println!("the sign-in took {:.1} s", started.elapsed().as_secs_f32());
         assert_eq!(opened.get(), pages);
     }
     let found = entries(&place, &address.base_url, Some(&program)).unwrap();

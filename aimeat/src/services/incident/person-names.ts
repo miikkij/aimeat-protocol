@@ -16,6 +16,7 @@
  * @structure renamer(person, pseudonym) -> { names, incident, record } · RESERVED_NAME_TYPE
  * @usage const next = renamer({ name, ghii }, pseudonym).incident(value);
  * @version-history
+ *   v1.2.1 — 2026-12-24 — The name and the pseudonym are escaped before they go into a pattern (CodeQL js/regex-injection).
  *   v1.2.0 — 2026-12-23 — The account of an extension's address (`alice/weather/forecast`) and of an app whose
  *     file name starts with a capital; the members a write role incident names; `record` for the records
  *     of the start steps. The name of a space, an organism or a run stays (change-prover, security
@@ -61,24 +62,28 @@ const BEFORE_ACTION = ['which names ', ' on ', ', ref '];
 /** What stands before the quoted name of another kind of thing. */
 const OTHER_THING = ['extension', 'cortex', 'schedule', 'address', 'workflow', 'workspace', 'organism', 'space', 'run', 'in', 'workspace \\S+ of'];
 
+/** The text as a pattern that matches only that text. */
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** The replacements for one person: `names` tells whether a value is them, `incident` rewrites one. */
 export function renamer(person: { name: string; ghii: string }, pseudonym: string) {
   // An account name and a node id hold only a-z, 0-9 and a hyphen, so another account whose name ends or
-  // starts the same way is not matched.
-  const literal = person.ghii.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // starts the same way is not matched. The patterns read both as text whatever they hold.
+  const literal = escapeRegExp(person.ghii);
+  const name = escapeRegExp(person.name);
   const node = literal.slice(literal.indexOf('@'));
-  const webhook = `receiver:${person.name}/[a-z0-9_.-]{1,64}${node}`;
+  const webhook = `receiver:${name}/[a-z0-9_.-]{1,64}${node}`;
   const full = new RegExp(`(?<![a-z0-9-])(?:${webhook}|(?:(?:eco:)?[a-z0-9_.-]{1,64}#)?${literal})(?![a-z0-9-])`, 'g');
   // A quoted word after the name of another kind of thing is that thing's name.
   // So is one with its place in brackets after it (`"charter" (Charter, Place)`).
-  const quoted = new RegExp(`(?<=")(?<!\\b(?:${OTHER_THING.join('|')}) ")${person.name}(?="(?! \\())`, 'g');
+  const quoted = new RegExp(`(?<=")(?<!\\b(?:${OTHER_THING.join('|')}) ")${name}(?="(?! \\())`, 'g');
   // A capability of the person's own names their extension, so its `ref` is theirs with one slash too.
-  const ofAnother = `(?<=${BEFORE_ACTION.join('|')})(?<!\\(owner ${pseudonym}, ref )${person.name}/[\\w.-]+(?![\\w./-])`;
-  const beforeSlash = new RegExp(`(?<![a-z0-9/-])(?!${ofAnother})${person.name}/(?=[a-zA-Z0-9"])`, 'g');
+  const ofAnother = `(?<=${BEFORE_ACTION.join('|')})(?<!\\(owner ${escapeRegExp(pseudonym)}, ref )${name}/[\\w.-]+(?![\\w./-])`;
+  const beforeSlash = new RegExp(`(?<![a-z0-9/-])(?!${ofAnother})${name}/(?=[a-zA-Z0-9"])`, 'g');
   // `agent#name` and a hook's `action#name`; with a node after it, it is a full identity or another node's.
-  const afterHash = new RegExp(`(?<=[a-z0-9_.-]#)${person.name}(?![a-z0-9@-])`, 'g');
-  const inSentence = new RegExp(NAMED_IN.map(([before, after]) => `(?<=\\b${before})${person.name}(?=${after})`).join('|'), 'g');
-  const recordLine = new RegExp(`^${person.name}(?=${RECORD_LINE_AFTER})`);
+  const afterHash = new RegExp(`(?<=[a-z0-9_.-]#)${name}(?![a-z0-9@-])`, 'g');
+  const inSentence = new RegExp(NAMED_IN.map(([before, after]) => `(?<=\\b${before})${name}(?=${after})`).join('|'), 'g');
+  const recordLine = new RegExp(`^${name}(?=${RECORD_LINE_AFTER})`);
 
   const names = (id: string): boolean => id === person.name || (id !== '' && id.replace(full, '') === '');
   const text = (s: string, bare: boolean): string => {
@@ -86,7 +91,7 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
     if (!bare) return swapped;
     return swapped.replace(quoted, pseudonym).replace(beforeSlash, `${pseudonym}/`).replace(afterHash, pseudonym).replace(inSentence, pseudonym);
   };
-  const inList = new RegExp(`(?<=^(?:[^\\s,]+, )*)${person.name}(?=(?:, [^\\s,]+)*(?: and \\d+ more)?$)`, 'g');
+  const inList = new RegExp(`(?<=^(?:[^\\s,]+, )*)${name}(?=(?:, [^\\s,]+)*(?: and \\d+ more)?$)`, 'g');
   const list = (v: unknown): unknown => (Array.isArray(v) ? v.map(list) : typeof v === 'string' ? text(v, true).replace(inList, pseudonym) : walk(v, true));
   const field = (k: string, v: unknown, bare: boolean, ids: boolean): unknown => {
     if (bare && v === person.name && ACCOUNT_FIELDS.has(k)) return pseudonym;
