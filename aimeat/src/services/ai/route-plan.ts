@@ -28,9 +28,17 @@
  *   section 5). An owner whose own provider cannot answer is told why; the node's key does not
  *   quietly step in. That is also exactly what the node did before providers existed: a person with
  *   a key of their own never had the node's key spent for them.
+ *
+ *   A LIST WITH NO KEY IS AN EMPTY LIST. A provider record stays when the owner removes only its key.
+ *   When every provider of the owner's list lacks a key (the owner's and the calling agent's), the
+ *   node's default follows it, as for an owner with no provider (nodeDefaultsAfterKeyless). A call that
+ *   names the provider or a role is still told that the key is missing, and a list with a provider on
+ *   this machine stays on it unless the owner's rules allow leaving it.
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   v1.14.0 — 2026-12-23 — The node's default follows a list whose every provider has no key: removing
+ *     only the key of the owner's provider stopped every agent run and the chat with NO_API_KEY.
  *   v1.13.0 — 2026-11-07 — `modelsLocked`: under the operator's lock a model the owner set on a provider
  *     of their own is set aside, and the policy picks (Jouni, 2026-11-07).
  *   v1.12.0 — 2026-11-01 — `requires.tools`: a call that sends tools does not go to a region whose
@@ -342,6 +350,24 @@ function byAppPreference(list: RawEntry[], prefer: string[]): RawEntry[] {
   return out;
 }
 
+/**
+ * The node's providers for a call whose every listed provider was rejected because it has no key: none
+ * when the caller named the provider or a role, when the call must stay on this machine, or when a
+ * rejected provider is on this machine and the owner's rules keep a fallback there.
+ */
+function nodeDefaultsAfterKeyless(input: RoutePlanInput, list: RawEntry[], chosenBy: ChosenBy, rejected: RejectedCandidate[]): RawEntry[] {
+  if (!list.length || chosenBy === 'call-provider' || chosenBy === 'role' || input.requires?.local) return [];
+  if (rejected.length !== list.length || !rejected.every(r => r.reason === 'no-key')) return [];
+  if (!list.every(([p]) => p.source === 'owner' && (p.leaves || input.rules.fallbackMayLeaveMachine))) return [];
+  const { capability } = input;
+  // A model named with its type already has the node's providers of that type in the list.
+  if (input.requested) {
+    const { type } = parseModelRef(input.requested);
+    return input.providers.node.filter(p => (!type || p.type === type) && serves(p, capability)).map((p): RawEntry => [p, 'call-model']);
+  }
+  return input.providers.node.filter(p => serves(p, capability) && modelOf(p, capability, input)).map((p): RawEntry => [p, 'node-default']);
+}
+
 /** Plan the call: the candidates in order and every rejection with its reason. */
 export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
   const { storage, config, gaii, capability, rules } = input;
@@ -358,8 +384,12 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
   const deferred: Array<{ candidate: AiCandidate; message: string }> = [];
   const lastResort: AiCandidate[] = [];
 
-  for (const [p, by, sameModelRef] of list) {
-    if (candidates.length >= wanted) break;
+  const order = [...list];
+  for (let i = 0; candidates.length < wanted; i++) {
+    // The end of the owner's list, once: the node's default follows when no listed provider has a key.
+    if (i === list.length) order.push(...nodeDefaultsAfterKeyless(input, list, chosenBy, rejected));
+    if (i >= order.length) break;
+    const [p, by, sameModelRef] = order[i];
     const requested = sameModelRef ?? input.requested;
     if (p.problem) { reject(p, 'problem', p.problem); continue; }
     if (!typeAllowed(config, p.type)) { reject(p, 'type-not-allowed', `This server does not allow ${p.type} providers.`); continue; }
@@ -568,6 +598,9 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
     if (skip) { deferred.push({ candidate, message: `${p.title}'s ${capability} is skipped: ${skip}.` }); continue; }
     candidates.push(candidate);
   }
+  // The node's default was tried after a list with no key and refused too: its reason (a spent balance,
+  // a policy) is the answer, as for an owner with no provider, and the missing keys come after it.
+  if (order.length > list.length) rejected.push(...rejected.splice(0, list.length));
   // SKIPPING IS FOR GOING ROUND, never for refusing. The health state exists so that a call moves past
   // a failing provider to one that works; with nothing to move to, skipping would only turn a passing
   // fault into a refusal for five minutes, so the failing one is tried: it is the probe the wait was
