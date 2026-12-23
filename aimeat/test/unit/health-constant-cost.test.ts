@@ -9,9 +9,11 @@
  *   the same numbers, and the build (secaudit2026oct26, bootstrap/health:per-call-owner-and-mailbox-scan).
  * @usage cd aimeat && pnpm exec vitest run test/unit/health-constant-cost.test.ts
  * @version-history
+ *   2026-12-23 — Each case starts with an empty cache, because the callers share the reads of the
+ *     personal nodes for 10 seconds (security review portion 45); a case for the shared read.
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -20,6 +22,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { bootstrapRouter } from '../../src/routes/bootstrap.js';
 import type { TunnelManager } from '../../src/services/personal-tunnel.js';
+import { clearCache } from '../../src/services/cache.js';
 
 const NODE_ID = 'aimeat-test-health-cost';
 const calls: Array<{ name: string; args: unknown[] }> = [];
@@ -66,6 +69,8 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
+beforeEach(() => clearCache());
+
 afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())); });
 
 describe('GET /v1/health', () => {
@@ -95,5 +100,14 @@ describe('GET /v1/health', () => {
     const mailboxReads = calls.filter(c => c.name === 'listMailboxItems');
     expect(mailboxReads).toHaveLength(2);
     for (const c of mailboxReads) expect((c.args[1] as { limit?: number } | undefined)?.limit).toBe(1);
+  });
+
+  it('gives the next caller the same figures from the same reads', async () => {
+    const first = await (await fetch(`${url}/v1/health`)).json() as { data: Record<string, any> };
+    calls.length = 0;
+    const next = await (await fetch(`${url}/v1/health`)).json() as { data: Record<string, any> };
+    expect(next.data.subsystems.mailbox.items_total).toBe(first.data.subsystems.mailbox.items_total);
+    expect(calls.map(c => c.name)).not.toContain('listPersonalNodes');
+    expect(calls.map(c => c.name)).not.toContain('listMailboxItems');
   });
 });
