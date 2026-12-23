@@ -36,7 +36,7 @@ const ACCOUNT_SHARE = 0.5;
 
 /** What a live job holds that takes memory. */
 export interface HeldPrompt {
-    job: Pick<AiJobRecord, 'owner' | 'prompt' | 'system_prompt'>;
+    job: Pick<AiJobRecord, 'id' | 'owner' | 'prompt' | 'system_prompt'>;
     prompt: string;
 }
 
@@ -59,15 +59,19 @@ export function promptMemory(prompt: string, job: Pick<AiJobRecord, 'prompt' | '
 
 /**
  * Refuse a start whose prompt does not fit beside the prompts already held. `starting` holds the
- * prompts of starts that are past this check and not yet in the live map.
+ * prompts of starts that are past this check and not yet in the live map. `parentJob` is the job whose
+ * on_done starts this one: it ends when its callback ends, so waiting for its room would stop the chain.
+ * A start that holds no text (a transcription, an AI function) takes no room.
  */
 export function assertPromptRoom(
-    config: AimeatConfig, live: Iterable<HeldPrompt>, starting: StartPlaces, account: string, size: number,
+    config: AimeatConfig, live: Iterable<HeldPrompt>, starting: StartPlaces, account: string, size: number, parentJob?: string,
 ): void {
+    if (size === 0) return;
     const max = config.aiJobMaxHeldPromptBytes;
     let all = starting.count();
     let own = starting.count(account);
     for (const held of live) {
+        if (held.job.id === parentJob) continue;
         const memory = promptMemory(held.prompt, held.job);
         all += memory;
         if (ownerGhiiOf(held.job.owner) === account) own += memory;

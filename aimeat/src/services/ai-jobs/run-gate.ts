@@ -37,6 +37,7 @@
  *   if (gate.action === 'wait') ...; if (gate.action === 'end') ...; if (gate.action === 'drop') ...; entry.job = gate.job;
  *   if (!await stillHeld(deps, entry.job)) ...stop without paying...
  * @version-history
+ *   2026-12-23 -- accountGone moved to store.ts, which asks it when a job is folded into its day log.
  *   2026-12-23 -- waitingForBudget and ACCOUNT_RECHECK_MS moved here from service.ts, unchanged (max-file-lines).
  *   v1.2.0 -- 2026-12-22 -- A stored job with an on_done its starter could not bind ends before anything is
  *     paid, whether or not the starter's permissions changed (security review portion 33, F-c71e16ab30).
@@ -52,16 +53,16 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { credentialKind } from '../caller-facts.js';
 import { intersectScopes } from '../../auth/effective-scopes.js';
-import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
+
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { localAccountOf } from '../../utils/gaii.js';
+
 import type { BudgetHeldError } from '../ai/budget-hold.js';
 import { deactivatedAccountOf } from '../account/deactivated.js';
 import { saverAuthority, type SaverNow } from '../workflow/trigger-authority.js';
 import { allowAddressFor } from '../permission-ask.js';
 import { singleProcess, sameProcess, thisProcess } from '../process-lease.js';
 import { starterMayInvokeExtensions, onDoneScopeRefusal } from './starter.js';
-import { readJob, readActiveIndex } from './store.js';
+import { accountGone, readJob, readActiveIndex } from './store.js';
 import type { AiJobRecord, AiJobStartedBy } from './types.js';
 
 /** How often a job of a deactivated account asks again whether the account was reactivated. */
@@ -122,23 +123,6 @@ async function starterNow(deps: GateDeps, s: AiJobStartedBy, kind: StarterKind):
     return saverAuthority(deps.storage, { kind, id: s.principal });
 }
 
-/**
- * Why the job's account no longer acts, or null while it does. Two kinds of positive evidence, never
- * the absence of a read alone: no account holds the name AND the job's own stored record is gone
- * (services/owner/erasure.ts deletes both), or the account that holds the name now was made after the
- * job was queued, so the job was left by a previous holder of the released name.
- */
-async function accountGone(deps: GateDeps, job: AiJobRecord): Promise<string | null> {
-    const name = localAccountOf(job.owner);
-    if (!name) return null;
-    const account = await deps.storage.getOwner(name);
-    if (account) {
-        return madeAfter(account.createdAt, recordIssuedAt(job.queued_at))
-            ? `the account "${name}" was registered after this job was queued, by a new holder of the name`
-            : null;
-    }
-    return await readJob(deps.storage, job.owner, job.id) ? null : `the account "${name}" was erased`;
-}
 
 /** The SCOPE_DENIED sentence for a starter that lost ai:use, with the page where the owner gives it back. */
 function aiUseRefusal(deps: GateDeps, s: AiJobStartedBy, kind: StarterKind, now: SaverNow): string {
@@ -171,7 +155,7 @@ export async function runGate(deps: GateDeps, job: AiJobRecord): Promise<RunGate
         };
     }
     // Asked only of an account that is not deactivated; a failed read runs the job as before.
-    const gone = await accountGone(deps, job).catch((err: unknown) => {
+    const gone = await accountGone(deps.storage, job).catch((err: unknown) => {
         logger.warn('[ai-jobs] whether the account still exists could not be read; the job runs', { jobId: job.id, error: String(err) });
         return null;
     });

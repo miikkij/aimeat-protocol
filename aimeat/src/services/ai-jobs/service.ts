@@ -287,7 +287,7 @@ export class AiJobService implements AiJobStarter {
 
             // The prompt is held until the job ends, so all held prompts together have a limit (queue-room.ts).
             const size = promptMemory(prepared.prompt, input);
-            assertPromptRoom(this.config, this.live.values(), this.startingPrompts, account, size);
+            assertPromptRoom(this.config, this.live.values(), this.startingPrompts, account, size, ctx.parentJob);
             giveBackPrompt = this.startingPrompts.take(account, size);
 
             // The account's AI call limit (services/account/limits.ts): POST /v1/ai/jobs and
@@ -723,7 +723,7 @@ export class AiJobService implements AiJobStarter {
         this.live.delete(jobId);
 
         try {
-            await foldIntoLog(this.storage, finishedJob);
+            if (!await foldIntoLog(this.storage, finishedJob)) return; // its account was erased meanwhile
             await removeFromActiveIndex(this.storage, this.config.nodeId, jobId);
         } catch (err) {
             logger.error(`[ai-jobs] could not fold job ${jobId} into its day log`, { error: String(err) });

@@ -24,6 +24,7 @@
  *   2026-12-23 -- The changes of the live index and of one day log wait for each other in this process
  *     (serialByKey). More than ten jobs starting or ending together used up the attempts of the
  *     conditional write, and a start answered 500 with its queue place taken (security review portion 33).
+ *     foldIntoLog writes no day log for an account erased meanwhile (change prover, portion 40).
  *   v1.4.0 -- 2026-12-22 -- A job in an agent's or ecosystem app's namespace is started by that principal,
  *     whatever its record says, and a finished job read from a day log belongs to the namespace that
  *     holds the log (security review portion 33, F-c71e16ab30).
@@ -41,7 +42,8 @@ import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { sameProcess, type ProcessRef } from '../process-lease.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, localAccountOf } from '../../utils/gaii.js';
+import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import type { AiJobRecord, AiJobLogEntry, AiJobStartedBy } from './types.js';
 
 export const AI_JOB_KEY_PREFIX = 'ai.jobs.';
@@ -155,8 +157,11 @@ function summarise(job: AiJobRecord): AiJobLogEntry {
  * The fold happens first and the delete second. In the other order a crash between them loses the
  * job entirely; in this one it leaves a live record that the next restart reconciles, which is a
  * duplicate rather than a hole.
+ *
+ * Answers false, and leaves nothing behind, when the job's account was erased while the job ended: the
+ * erasure deleted its records, and a day log written after it would be kept under the erased name.
  */
-export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<void> {
+export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<boolean> {
     const day = dayOf(job.finished_at ?? new Date().toISOString());
     const key = logKeyFor(day);
     const entry = summarise(job);
@@ -164,9 +169,16 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<v
     // On the day record's version, so a job another process folded in meanwhile stays, and one at a time
     // here, so many jobs ending together do not use up the attempts.
     let dropped = 0;
+    let erased = false;
+    const isErased = async (): Promise<boolean> => !!await accountGone(storage, job).catch((err: unknown) => {
+        logger.warn('[ai-jobs] whether the account still exists could not be read; the job is logged', { jobId: job.id, error: String(err) });
+        return null;
+    });
     await serialByKey(`ai-job-log ${job.owner} ${day}`, () => updateRecord(storage, job.owner, key,
         (v) => (Array.isArray(v) ? [...(v as AiJobLogEntry[])] : []),
-        (entries) => {
+        async (entries) => {
+            erased = await isErased();
+            if (erased) return UNCHANGED;
             entries.push(entry);
             // Bound the day. Oldest first out, and SAID OUT LOUD: a cap nobody is told about reads
             // as "everything is here".
@@ -178,6 +190,12 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<v
             return entries;
         },
         { tag: 'ai', tags: ['ai', 'ai-job-log'], visibility: 'private' }));
+    if (erased) return false;
+    // The erasure can be stored between the question and the write: what this job wrote goes again.
+    if (await isErased()) {
+        await takeOutOfLog(storage, job, key);
+        return false;
+    }
     if (dropped > 0) {
         logger.warn(`[ai-jobs] ${key} is full: dropped ${dropped} of the oldest entries to stay under the per-value ceiling`, {
             owner: job.owner, day,
@@ -185,6 +203,33 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<v
     }
 
     await deleteJob(storage, job.owner, job.id);
+    return true;
+}
+
+/** Take one job's entry out of a day log, and the log itself when nothing else is in it. */
+async function takeOutOfLog(storage: Storage, job: AiJobRecord, key: string): Promise<void> {
+    const left = await updateRecord<AiJobLogEntry[]>(storage, job.owner, key, (v) => (Array.isArray(v) ? v as AiJobLogEntry[] : []),
+        (entries) => (entries.some(e => e?.id === job.id) ? entries.filter(e => e?.id !== job.id) : UNCHANGED),
+        { tag: 'ai', tags: ['ai', 'ai-job-log'], visibility: 'private' });
+    if (!left.length) await storage.deleteMemory(job.owner, key);
+}
+
+/**
+ * Why the job's account no longer acts, or null while it does. Two kinds of positive evidence, never
+ * the absence of a read alone: no account holds the name AND the job's own stored record is gone
+ * (services/owner/erasure.ts deletes both), or the account that holds the name now was made after the
+ * job was queued, so the job was left by a previous holder of the released name.
+ */
+export async function accountGone(storage: Storage, job: AiJobRecord): Promise<string | null> {
+    const name = localAccountOf(job.owner);
+    if (!name) return null;
+    const account = await storage.getOwner(name);
+    if (account) {
+        return madeAfter(account.createdAt, recordIssuedAt(job.queued_at))
+            ? `the account "${name}" was registered after this job was queued, by a new holder of the name`
+            : null;
+    }
+    return await readJob(storage, job.owner, job.id) ? null : `the account "${name}" was erased`;
 }
 
 /** Find a finished job by id across the retained day logs (newest day first). */

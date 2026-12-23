@@ -141,6 +141,18 @@ describe('what stays as it was', () => {
         await expect(start(service, ALICE)).resolves.toMatchObject({ state: 'queued' });
     });
 
+    it('a transcription holds no prompt, so it starts beside prompts that fill the limit', async () => {
+        const storage = memoryStorage();
+        (storage as unknown as { getStorageFileMeta: unknown }).getStorageFileMeta = async (owner: string, key: string) =>
+            ({ ownerGaii: owner, key, mimeType: 'audio/webm', size: 1000, visibility: 'private' });
+        const service = new AiJobService(config, storage);
+        await startMany(service, ALICE, 4);
+        await startMany(service, BOB, 4);
+        const audio = (who: string) => service.startJob({ op: 'transcribe', audio_key: 'talk.webm', result_key: `out.${++n}` }, { ownerGhii: who, createdBy: who });
+        await expect(audio(ALICE)).resolves.toMatchObject({ state: 'queued' });
+        await expect(audio(CAROL)).resolves.toMatchObject({ state: 'queued' });
+    });
+
     it('a prompt larger than the whole limit starts when the account has no other job', async () => {
         const service = fresh({ aiJobMaxHeldPromptBytes: 1000 });
         await expect(start(service, ALICE)).resolves.toMatchObject({ state: 'queued' });
