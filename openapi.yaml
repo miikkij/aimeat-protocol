@@ -7024,6 +7024,18 @@ components:
             by: { type: string, description: The principal that accepted. }
             at: { type: string, format: date-time }
             marks: { type: integer, description: How many of the item's marks are accepted. }
+        unchecked:
+          type: object
+          description: >
+            Present when the check of this item is not complete. `part`: the text is longer than the check
+            reads, or it has more marked phrases than are listed; the item is then `use: prepare-only` until
+            a person accepts exactly these words. `waiting`: the item's own check has not run yet, in a place
+            whose rule is to hold marked content. `words`: the words of this file were not checked, in such a
+            place. The content is in the answer in all three cases.
+          required: [reason, note]
+          properties:
+            reason: { type: string, enum: [waiting, part, words] }
+            note: { type: string, description: The same in one sentence for the reading AI. }
     ContentRiskMarks:
       type: object
       description: The marks kept beside one item (facts.risk of a person's file or memory record), bound to its hash.
@@ -7035,7 +7047,9 @@ components:
         at: { type: string, format: date-time }
         marks: { type: array, items: { $ref: '#/components/schemas/ContentRiskMark' } }
         kinds: { type: array, items: { type: string } }
-        truncatedAt: { type: integer }
+        truncatedAt: { type: integer, description: Set when only the first part of a long text was read. }
+        more: { type: boolean, description: True when the text has more phrases of a kind than are marked. }
+        scan: { type: integer, description: Which way of reading a value made the entry; 2 reads every string of it. }
         model: { type: string }
         modelSkipped: { type: string }
         hold:
@@ -7052,6 +7066,7 @@ components:
             fps: { type: array, items: { type: string }, description: The fingerprints of the accepted marks. }
             by: { type: string }
             at: { type: string, format: date-time }
+            hash: { type: string, description: The contentHash of the words that were accepted. }
         writtenBy: { type: string }
         expiresAt: { type: string, format: date-time }
     ContentRiskSettings:
@@ -24879,6 +24894,10 @@ paths:
                                 owner_gaii: { type: string, description: The identity the record is stored under. }
                                 value: {}
                                 bytes: { type: integer, description: "With include=meta, the value's size in place of the value." }
+                                content_risk:
+                                  allOf:
+                                    - $ref: '#/components/schemas/ContentRisk'
+                                  description: For an AI reader, when the item has a value that somebody else wrote.
                                 visibility: { $ref: '#/components/schemas/Visibility' }
                                 zone: { type: string }
                                 tags:
@@ -24899,6 +24918,9 @@ paths:
                                   type: object
                                   additionalProperties: true
                                   description: Present when the record is classified with a warning an AI is to be told.
+                          content_risk_warning:
+                            type: string
+                            description: For an AI reader, one line when an item with a value has content risk marks and the reader's setting warns.
                           total:
                             type: integer
                             description: Every matching key, also when `limit` cut the list. Absent on a cursor page.
@@ -64964,7 +64986,11 @@ paths:
         public while an open workspace share serves the record to anyone. Absence means UNSTATED, never
         "a human wrote it". An AI shown a warning-classified record (TARGET-082) finds
         `_classificationWarning` (ClassificationWarning) on it, and `classificationWarnings` lists
-        every such record of the read, the manifest and readme included.
+        every such record of the read, the manifest and readme included. An AI also finds
+        `_contentRisk` (ContentRisk) on a record or draft that somebody else wrote, and
+        `content_risk_warning` over the answer when one is marked and its setting warns. A record held
+        from this reader stays in the list with its `id`, `_contentRisk` (with `held`) and the
+        underscore-prefixed fields, and without its content.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -65033,6 +65059,9 @@ paths:
                               type: array
                               items: {}
                             description: Records keyed by the manifest's objectType name
+                          content_risk_warning:
+                            type: string
+                            description: For an AI reader, one line when a record or draft has content risk marks and the reader's setting warns.
                           truncated:
                             type: boolean
                             description: >
@@ -76408,6 +76437,9 @@ paths:
         (objectType), instance id, title, and a snippet around the hit. Honours the same
         workspace-level read authorization as the workspace read; the caller must be an active
         member (or organism agent). Results are capped (`truncated` flags when the cap is hit).
+        For an AI reader a match in somebody else's text has `content_risk` (ContentRisk), and the
+        answer has `content_risk_warning` when its setting warns. A match held from this reader has its
+        id as the title and an empty snippet.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -87263,7 +87295,9 @@ paths:
 
 
         A workflow whose publisher no longer reads the workspace starts no run, and its `installed` has
-        `stopped: true`. A manager publishes it again to run it in their own name.
+        `stopped: true`. A manager publishes it again to run it in their own name. When the published
+        version names an owner who no longer reads the workspace, the member who publishes it again
+        without a new draft is its owner from then on, and `warnings` says so.
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -94368,7 +94402,7 @@ paths:
           description: Only items of this status.
       responses:
         '200':
-          description: '`items`: each with `ref`, `where`, `subject_id`, `status`, `kinds` (of the marks nobody accepted), `marks` and `accepted_marks` (how many), `since`, `written_by`, `point` and `accepted` (by, at). The newest 50 also include `place` (where the item is, in words) and `phrases` (each mark''s `kind`, `rule`, `accepted` and `excerpt`, the words it matched, read from the item itself), or `changed: true` when the item changed after it was marked and its words cannot be shown.'
+          description: '`items`: each with `ref`, `where`, `subject_id`, `status`, `kinds` (of the marks nobody accepted), `marks` and `accepted_marks` (how many), `since`, `written_by`, `point`, `accepted` (by, at), `content_hash` (send it back with an accept or a release), `partly_checked` (true when the check did not cover the whole item) and `model_skipped` (why the AI model''s part did not run). The newest 50 also include `place` (where the item is, in words) and `phrases` (each mark''s `kind`, `rule`, `accepted` and `excerpt`, the words it matched, read from the item itself), or `changed: true` when the item changed after it was marked and its words cannot be shown.'
           content:
             application/json:
               schema:
@@ -94404,6 +94438,7 @@ paths:
               required: [ref]
               properties:
                 ref: { type: string, description: 'The ref GET /v1/content/risk/items or a read''s content_risk.ref gave: p:<id> or w:<organism>:<workspace>:<id>.' }
+                content_hash: { type: string, maxLength: 200, description: 'The content_hash the list or the read gave with the item. The decision then applies to those words only.' }
       responses:
         '200':
           description: '`{ ref, accepted: true, marks, at }`: marks is how many of the item''s marks are now accepted.'
@@ -94419,6 +94454,8 @@ paths:
           description: A token without memory:write-reserved, or the operator does not let marks be accepted (ACCEPT_OFF).
         '404':
           description: No marked item of yours, or of a workspace you decide for, has that ref; or content risk marks are off.
+        '409':
+          description: CONTENT_CHANGED. The item was marked again for other words than content_hash names; nothing was accepted.
   /v1/content/risk/unaccept:
     post:
       operationId: unacceptContentRisk
@@ -94472,6 +94509,7 @@ paths:
               required: [ref]
               properties:
                 ref: { type: string, description: 'The ref GET /v1/content/risk/items gave: p:<id> or w:<organism>:<workspace>:<id>.' }
+                content_hash: { type: string, maxLength: 200, description: 'The content_hash the list or the read gave with the item. The release then applies to those words only.' }
       responses:
         '200':
           description: '`{ ref, released: true, at }`.'
@@ -94487,6 +94525,8 @@ paths:
           description: A token without memory:write-reserved.
         '404':
           description: No held item of yours, or of a workspace you decide for, has that ref; or content risk marks are off.
+        '409':
+          description: CONTENT_CHANGED. The item was marked again for other words than content_hash names; nothing was released.
   /v1/content/classes:
     get:
       operationId: listContentClasses

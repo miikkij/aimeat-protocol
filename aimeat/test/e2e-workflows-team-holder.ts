@@ -175,14 +175,11 @@ await test('the workspace keeps the workflow, says that it stopped, and its mana
 });
 
 await test('a manager publishes it again: it runs in the manager\'s name and the mark is gone', async () => {
-    // The version names D its owner, so it is not the manager's to run as it is: the refusal says what to do.
-    const named = await post(A, `/v1/workflows/lasku/publish?${q()}`, { draft_version: 0 });
-    assert(named.status === 400 && short(named.body).includes('Save a draft that names another member'), `the version that names D: ${named.status} ${short(named.body)}`);
-    assert((await save(A, 'lasku', ask({ owner: A.name }, 'Third?'))).status === 200, 'a draft that names nobody the owner');
-    const out = await post(A, `/v1/workflows/lasku/publish?${q()}`);
-    assert(out.status === 200, `publish again: ${out.status} ${short(out.body)}`);
+    // The version names D its owner. D is gone, so the manager who takes it over is its owner from now on.
+    const out = await post(A, `/v1/workflows/lasku/publish?${q()}`, { draft_version: 0 });
+    assert(out.status === 200 && short(out.body.data.warnings).includes(`${A.name} is its owner now`), `publish again: ${out.status} ${short(out.body)}`);
     const shown = await read(A, 'lasku');
-    assert(shown.installed?.holder === A.name && !shown.installed.stopped, `the installed copy: ${short(shown.installed)}`);
+    assert(shown.installed?.holder === A.name && !shown.installed.stopped && shown.owner === A.name, `the installed copy: ${short(shown.installed)} owner ${shown.owner}`);
     const run = await post(A, `/v1/workflows/lasku/run?${q()}`, { mode: 'full', target: 'live' });
     assert(run.status === 200, `it runs again: ${run.status} ${short(run.body)}`);
     const runId = run.body.data.runId ?? run.body.data.run_id;

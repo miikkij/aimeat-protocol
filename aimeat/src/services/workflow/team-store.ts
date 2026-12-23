@@ -14,6 +14,8 @@
  *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.5.1 -- 2026-12-23 -- A published version whose named owner no longer reads the workspace can be taken over as it is:
+ *     the member who publishes it is its owner. It was refused, so the page's "take into use" did nothing.
  *   v1.5.0 -- 2026-12-23 -- The publish asks every check of the save first (C3), publishes only the draft that was checked
  *     and, when the caller names one, only the draft it read (F-7bcc39bd37), and writes the index entry over the one it
  *     read, so of two publishes at once one copy is left (F-4696a070b8). An installed copy whose holder no longer reads
@@ -349,6 +351,11 @@ export async function publishTeamWorkflow(
   // workspace's published record.
   const candidate = inputOf((rec.draft ?? rec.latest)!.value);
   if ('errors' in candidate) return refuse(400, 'INVALID_INPUT', candidate.errors.join('; '), { errors: candidate.errors });
+  // The published version is taken over as it is, and the owner it names no longer reads the workspace: the member who
+  // publishes it is its owner from now on. A draft that names such an owner is refused below, for its writer to change.
+  const named = candidate.input.owner;
+  const goneOwner = !rec.draft && named && !await holderReads(deps, `${named}@${config.nodeId}`, where) ? named : undefined;
+  if (goneOwner) delete candidate.input.owner;
   // The owner the version names, or the member who publishes it (validateWorkflow checks a named one).
   const scopeAt = (version: number): WorkflowScope => ({ organism: where.organism, ws: where.ws, id, version, publishedBy: who.ownerGhii, owner: candidate.input.owner ?? who.owner });
   const prepared = await prepareWorkflowSave(storage, config, who.ownerGhii, who.owner, installedId, candidate.input, caller,
@@ -421,7 +428,10 @@ export async function publishTeamWorkflow(
       consents.push({ step: step.id, owner, state: asked.state, ...(asked.requestId ? { request_id: asked.requestId } : {}) });
     }
   }
-  const warnings = [...(saved.warnings ?? []), ...(await hooks.afterInstall(saved.def, who.ownerGhii, saved.version) ?? [])];
+  const warnings = [
+    ...(goneOwner ? [`${goneOwner}, the owner this version names, no longer reads the workspace, so ${who.owner} is its owner now.`] : []),
+    ...(saved.warnings ?? []), ...(await hooks.afterInstall(saved.def, who.ownerGhii, saved.version) ?? []),
+  ];
   return { ok: true, data: { id, version, installedId, holderGhii: who.ownerGhii, def: saved.def, consents, ...(movedFrom ? { movedFrom } : {}), ...(warnings.length ? { warnings } : {}) } };
 }
 
