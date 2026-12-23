@@ -15,15 +15,20 @@
  *   the node's), a decision provider's key, the older key `openrouter.apikey` and the agents' older
  *   keys. The older ones follow the rules of the migration (provider-store.ts bindLegacyKeys).
  *
- *   WHAT IS LEFT. A key whose provider names no address (the provider is gone, the extension is not
- *   installed) is counted and left unbound: nothing sends it today, and the first use binds it. So does
- *   a key that arrives after this step without hosts, from an import or a restored backup.
+ *   NO ADDRESS TO READ. A key whose provider names none (the provider is gone, the extension is not
+ *   installed) is given for no host and counted: nothing sends it today, and when its provider gets an
+ *   address the key is held until the owner allows that address, as after a change of address (the AI
+ *   models page, PUT /v1/ai/providers/:id/key, aimeat_ai_provider_key_allow). Until 2026-12-23 it was
+ *   left unbound, and its first use bound it to whatever address the provider had by then. Only a key
+ *   that arrives after this step without hosts, from a restored backup, is still bound at its first use.
  *
  *   A key that has its hosts is never touched, so a run that stopped in the middle goes on from where
  *   it was, and a key set or allowed meanwhile stays as the owner left it.
  * @structure BIND_STORED_AI_KEYS_KEY · bindStoredAiKeysOnce
  * @usage await bindStoredAiKeysOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A key whose provider has no address to read is held until the owner allows one;
+ *     it was left for its first use to bind (security review portion 31, D7).
  *   v1.0.1 — 2026-12-22 — A key of an id that the owner and the node both have is bound to the owner's
  *     provider, which a call uses first; it was bound to the node's and then held (security review portion 31).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, the key kept its old address only from its first use).
@@ -80,15 +85,17 @@ export async function bindStoredAiKeysOnce(
       return await storedProvider(storage, r.ownerGaii, PROVIDER_PREFIX, id) ?? (ofAnAgent ? nodeProviders.get(id) : undefined) ?? {};
     };
 
+    let unknown = 0;
     const byOwner = new Map<string, MemoryRecord[]>();
     for (const r of before) byOwner.set(r.ownerGaii, [...(byOwner.get(r.ownerGaii) ?? []), r]);
     const bindAccount = async ([owner, records]: [string, MemoryRecord[]]): Promise<void> => {
       // The older keys first: a copy of the older key in a migrated provider is bound with it.
       if (records.some(r => isOlder(r.key))) await bindLegacyKeys(storage, config, owner);
       for (const r of records) {
-        if (isOlder(r.key)) continue;
-        const hosts = await keyHostsOf(storage, owner, await destination(r));
-        if (hosts) await bindKey(storage, owner, r.key, hosts);
+        // An older key the migration could bind has its hosts by now, and bindKey leaves it as it is.
+        const hosts = isOlder(r.key) ? null : await keyHostsOf(storage, owner, await destination(r));
+        const stored = await bindKey(storage, owner, r.key, hosts ?? []);
+        if (!boundHostsOf(stored)?.length) unknown++;
       }
     };
     // Accounts side by side, because the node waits for this step; one account's keys in order.
@@ -97,9 +104,8 @@ export async function bindStoredAiKeysOnce(
       await Promise.all(accounts.slice(i, i + ACCOUNTS_AT_ONCE).map(bindAccount));
     }
 
-    const unknown = (await unbound()).length;
-    const bound = Math.max(0, before.length - unknown);
-    if (before.length) logger.info('[ai] the stored AI keys are bound to the addresses they go to now', { bound, unknown });
+    const bound = before.length - unknown;
+    if (before.length) logger.info('[ai] the stored AI keys are bound to the addresses they go to now; one whose provider has none waits for the owner', { bound, unknown });
     await claim.finish({ at: new Date().toISOString(), bound, unknown });
     return { ran: true, bound, unknown };
   } catch (err) {

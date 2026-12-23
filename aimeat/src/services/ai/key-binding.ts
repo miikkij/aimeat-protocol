@@ -21,6 +21,12 @@
  *   the provider, a change the migrated provider follows and a replaced or removed extension
  *   (bindExtensionProviderKeys) also bind what is still unbound, to the hosts from before the change.
  *
+ *   A KEY WHOSE PROVIDER HAS NO ADDRESS TO READ is given for no host (`hosts: []`) and held. One found at
+ *   the start of the node waits for the owner to allow the address the provider gets later. One the owner
+ *   saves while there is no address carries `awaits_address` as well: it goes to the first address saved
+ *   for the provider through its settings (bindAwaitingKeys), so the key first and the address after it
+ *   needs no extra step. An address written by any other way does not bind it.
+ *
  *   THE OLDER KEY (`openrouter.apikey`) has no provider id: the older settings record says where it goes.
  *   Its hosts are on the record itself, and olderKeyHosts answers them for a copy of it. A key that
  *   nothing tells the hosts of, in an account whose provider has moved before, gets an empty list: it
@@ -34,11 +40,15 @@
  *   same rule through the same functions (services/decide/providers.ts).
  * @structure keyHostsOf · boundHostsOf · isKeyHeld · storedProvider · SendTo · openStoredKey ·
  *   openDecisionModelKey · assertHostsConfirmed · releaseHeldKeys · bindKey ·
- *   providerKeyRecords · bindUnboundKeys · olderKeyHosts · olderAgentKeyHosts ·
- *   bindOlderAgentKeys · bindExtensionProviderKeys · isKeyNowHeld · HeldKey · heldKeysOf · heldKeyMessage ·
+ *   keyGivenFor · providerKeyRecords · bindUnboundKeys · bindAwaitingKeys · olderKeyHosts · olderAgentKeyHosts ·
+ *   bindOlderAgentKeys · bindExtensionProviderKeys · isKeyNowHeld · HeldKey · heldKeysOf ·
  *   heldKeyRefusal · PROVIDER_KEY_PREFIX · AGENT_KEY_PREFIX · OLDER_AGENT_KEY_PREFIX · OPENROUTER_HOST
  * @usage const key = await openStoredKey(storage, encKey, ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`, p);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — keyGivenFor and bindAwaitingKeys: a key saved while its provider has no address
+ *     goes to the first address the provider's settings then get. heldKeyRefusal takes the words of what
+ *     is held, so a key nothing says the address of is not refused as one whose address changed
+ *     (security review portion 31, D7).
  *   v1.4.0 — 2026-12-22 — One function opens a stored key (openStoredKey) and asks for the address the
  *     request goes to; no readable host means held; a provider record that names another id than its key
  *     is no provider (storedProvider). Until now the key was compared with the provider record read again,
@@ -184,6 +194,12 @@ export async function bindKey(storage: Storage, ownerGhii: string, key: string, 
     cur => (!cur || boundHostsOf(cur) ? UNCHANGED : { ...cur, hosts }), stored => stored?.tags ?? ['ai', 'secret']);
 }
 
+/** What a key being saved now carries about where it may go: the hosts of the provider, or the mark that it waits for its first address. */
+export async function keyGivenFor(storage: Storage, ownerGhii: string, p: KeyDestination): Promise<{ hosts: string[]; awaits_address?: true }> {
+  const hosts = await keyHostsOf(storage, ownerGhii, p);
+  return hosts?.length ? { hosts } : { hosts: [], awaits_address: true };
+}
+
 /** The key records of one provider: the owner's, then its agents'. */
 export async function providerKeyRecords(storage: Storage, ownerGhii: string, id: string): Promise<MemoryRecord[]> {
   const own = await storage.getMemory(ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`);
@@ -213,6 +229,19 @@ export async function isKeyNowHeld(
 export async function bindUnboundKeys(storage: Storage, ownerGhii: string, id: string, hosts: string[]): Promise<void> {
   for (const rec of await providerKeyRecords(storage, ownerGhii, id)) {
     if (!boundHostsOf(rec.value)) await bindKey(storage, ownerGhii, rec.key, hosts);
+  }
+}
+
+/** The provider's settings get their first address: the keys saved while there was none (keyGivenFor) go to it. */
+export async function bindAwaitingKeys(storage: Storage, ownerGhii: string, id: string, hosts: string[]): Promise<void> {
+  for (const rec of await providerKeyRecords(storage, ownerGhii, id)) {
+    if (!isObj(rec.value) || rec.value.awaits_address !== true) continue;
+    await updatePrivateRecord(storage, ownerGhii, rec.key, cur => {
+      if (!cur || cur.awaits_address !== true || boundHostsOf(cur)?.length) return UNCHANGED;
+      const { awaits_address: _waited, ...rest } = cur;
+      void _waited;
+      return { ...rest, hosts };
+    }, stored => stored?.tags ?? ['ai', 'secret']);
   }
 }
 
@@ -287,17 +316,18 @@ export interface HeldKey {
   message: string;
 }
 
-export const heldKeyMessage = (title: string, sendsTo: string[]): string =>
+const heldKeyMessage = (title: string, sendsTo: string[]): string =>
   `The address of ${title} changed. The saved key was given for another address, so it is not sent to ${sendsTo.join(', ')}. `
   + 'Set the key again, or confirm on the AI models page that the saved key may be used there.';
 
 /**
  * The refusal of a call whose saved key is held: the code of a missing key, with the provider named in
  * `rejected` as `key-held`, so the words beside it say to allow the key and not to add one
- * (ai-fix-words.ts, reason KEY_HELD).
+ * (ai-fix-words.ts, reason KEY_HELD). `message` is the held key's own (heldKeysOf), when it was read.
  */
-export const heldKeyRefusal = (p: { id: string; title: string }, sendsTo: string[]): AiCompletionError => {
-  const message = heldKeyMessage(p.title, sendsTo);
+export const heldKeyRefusal = (
+  p: { id: string; title: string }, sendsTo: string[], message = heldKeyMessage(p.title, sendsTo),
+): AiCompletionError => {
   return new AiCompletionError('NO_API_KEY', 400, message, { rejected: [{ provider: p.id, title: p.title, reason: 'key-held', message }] });
 };
 

@@ -13,6 +13,9 @@
  *   The calls are real ones through the gate; only the outbound transport is replaced by a recorder.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-key-move.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A key whose provider has no address at the start of the node is held until the
+ *     owner allows one; the case that said it was left as it was follows that decision
+ *     (decision-security-review-portion-31-six-follow-up-changes-approved, D7).
  *   v1.1.0 — 2026-12-22 — Thirty first calls at once after a change of the older settings.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, FX2).
  */
@@ -42,7 +45,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { encrypt, getEncryptionKey } from '../../src/services/encryption.js';
 import * as store from '../../src/services/ai/provider-store.js';
 import { completeForOwner } from '../../src/services/ai/completion.js';
-import { putOwnerProvider, readOwnerProviderKey } from '../../src/services/decide/providers.js';
+import { confirmOwnerProviderKeyHosts, putOwnerProvider, readOwnerProviderKey } from '../../src/services/decide/providers.js';
 import { bindStoredAiKeysOnce } from '../../src/services/ai/bind-stored-keys-once.js';
 
 const NODE = 'node-test';
@@ -289,13 +292,80 @@ describe('the start of the node binds the keys already stored (bindStoredAiKeysO
     expect(await call({ provider: 'openrouter' })).toEqual({ host: 'openrouter.ai', key: 'sk-or-alice-1' });
   });
 
-  it('use kept: a key with its hosts stays as it is, and one whose provider names no address is left and counted', async () => {
+  it('use kept: a key with its hosts stays as it is, and one whose provider names no address is counted and given for none (D7)', async () => {
     await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('alpha.test'));
     await put('ai.apikey.provider.alpha', { ...older('sk-alpha-old'), hosts: ['beta.test'] });
     await put('ai.apikey.provider.gone', older('sk-gone'));
     expect(await bindStoredAiKeysOnce(storage, config)).toMatchObject({ ran: true, bound: 0, unknown: 1 });
     expect((await valueOf('ai.apikey.provider.alpha'))?.hosts).toEqual(['beta.test']);
-    expect((await valueOf('ai.apikey.provider.gone'))?.hosts).toBeUndefined();
+    expect((await valueOf('ai.apikey.provider.gone'))?.hosts).toEqual([]);
+  });
+
+  /** A provider record whose address does not read, as a write through the memory API can leave it. */
+  const noAddress = async (id: string) => put(`ai.providers.${id}`, { ...await valueOf(`ai.providers.${id}`), baseUrl: '' });
+
+  it('a key whose provider has no address then is held when the provider gets one, and the owner allows it (D7)', async () => {
+    await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('alpha.test'));
+    await noAddress('alpha');
+    await put('ai.apikey.provider.alpha', older('sk-alpha-old'));
+    await put('ai.apikey.agent.scout.alpha', older('sk-scout-old'));
+    await put('decide.apikey.provider.mine', older('sk-decide-old'));
+    expect(await bindStoredAiKeysOnce(storage, config)).toMatchObject({ ran: true, bound: 0, unknown: 3 });
+
+    // RED ON THE OLD CODE: the first use bound the key to the address the provider has by now and sent it.
+    await put('ai.providers.alpha', { ...await valueOf('ai.providers.alpha'), baseUrl: 'https://other.test/v1' });
+    expect(await call({ provider: 'alpha' })).toBe('NO_API_KEY');
+    expect(await call({ provider: 'alpha', agent: 'scout' })).toBe('NO_API_KEY');
+    expect(await heldOf('alpha')).toMatchObject({ given_for: [], sends_to: ['other.test'], own: true, agents: ['scout'] });
+    const refusal = await completeForOwner(storage, config, ALICE, { prompt: 'Say ok.', caller: 'owner', provider: 'alpha' } as never).then(() => '', (e: Error) => e.message);
+    expect(refusal).toContain('Nothing says for which address the saved key of Alpha was given');
+    expect(refusal).not.toContain('changed');
+
+    expect(await store.confirmProviderKeyHosts(storage, ALICE, 'alpha', ['other.test'])).toBe(true);
+    expect(await call({ provider: 'alpha' })).toEqual({ host: 'other.test', key: 'sk-alpha-old' });
+    expect(await call({ provider: 'alpha', agent: 'scout' })).toEqual({ host: 'other.test', key: 'sk-scout-old' });
+
+    // A decision provider made after the start, under the id an old key was left at.
+    const decider = await putOwnerProvider(storage, config, ALICE, 'mine', { title: 'Mine', kind: 'hosted', url: 'https://decide.test/v1/systemone', model: 'mine-1', auth: { type: 'key' } });
+    expect(await readOwnerProviderKey(storage, config, ALICE, decider)).toBeNull();
+    expect(await confirmOwnerProviderKeyHosts(storage, ALICE, 'mine', ['decide.test'])).toBe(true);
+    expect(await readOwnerProviderKey(storage, config, ALICE, decider)).toBe('sk-decide-old');
+  });
+
+  it('the older key of settings with no address too (D7)', async () => {
+    await put('openrouter.settings', { provider: 'custom', model: 'stub/model', daily_budget_usd: 5 });
+    await put('openrouter.apikey', older('sk-older-1'));
+    expect(await bindStoredAiKeysOnce(storage, config)).toMatchObject({ ran: true, bound: 0, unknown: 1 });
+    await put('openrouter.settings', MOVED);
+    expect(await call({ provider: 'custom' })).toBe('NO_API_KEY');
+    expect(await heldOf('custom')).toMatchObject({ given_for: [], sends_to: ['other.test'], own: true });
+    expect(await store.confirmProviderKeyHosts(storage, ALICE, 'custom', ['other.test'])).toBe(true);
+    expect(await call({ provider: 'custom' })).toEqual({ host: 'other.test', key: 'sk-older-1' });
+  });
+
+  it('use kept: the key first and the address after it, both saved on the page, needs no extra step (D7)', async () => {
+    await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('alpha.test'));
+    await noAddress('alpha');
+    await store.setOwnerProviderKey(storage, config, ALICE, 'alpha', 'sk-alpha-new');
+    await store.setAgentProviderKey(storage, config, ALICE, 'scout', 'alpha', 'sk-scout-new');
+    await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('beta.test'));
+    expect(await call({ provider: 'alpha' })).toEqual({ host: 'beta.test', key: 'sk-alpha-new' });
+    expect(await call({ provider: 'alpha', agent: 'scout' })).toEqual({ host: 'beta.test', key: 'sk-scout-new' });
+    // That was its first address. The next one waits for the owner, as every change does.
+    await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('gamma.test'));
+    expect(await call({ provider: 'alpha' })).toBe('NO_API_KEY');
+  });
+
+  it('an address written through the memory API does not bind a key that waits for one (D7)', async () => {
+    await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('alpha.test'));
+    await noAddress('alpha');
+    await store.setOwnerProviderKey(storage, config, ALICE, 'alpha', 'sk-alpha-new');
+    await put('ai.providers.alpha', { ...await valueOf('ai.providers.alpha'), baseUrl: 'https://other.test/v1' });
+    expect(await call({ provider: 'alpha' })).toBe('NO_API_KEY');
+    // A save of the settings that keeps that address does not either: the owner allows it by name.
+    await store.putOwnerAiProvider(storage, config, ALICE, 'alpha', at('other.test'));
+    expect(await call({ provider: 'alpha' })).toBe('NO_API_KEY');
+    expect(await heldOf('alpha')).toMatchObject({ given_for: [], sends_to: ['other.test'] });
   });
 });
 

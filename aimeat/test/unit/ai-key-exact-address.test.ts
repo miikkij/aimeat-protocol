@@ -14,6 +14,9 @@
  *   The calls are real ones through the gate; only the outbound transport is replaced by a recorder.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-key-exact-address.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The owner's key with no provider of theirs is held until the owner allows an
+ *     address, where the start of the node left it unbound
+ *     (decision-security-review-portion-31-six-follow-up-changes-approved, D7).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, FX2).
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -195,12 +198,12 @@ describe('an owner\'s provider with the same id as one of the node\'s', () => {
     expect(await call({ agent: 'scout' })).toEqual({ host: 'alpha.test', key: 'sk-scout-house' });
   });
 
-  it('the owner\'s key with no provider of theirs is left unbound, not bound to the node\'s address', async () => {
+  it('the owner\'s key with no provider of theirs is given for no address, not for the node\'s (D7)', async () => {
     await put('ai.apikey.provider.house', older('sk-alice-house'));
     await storage.deleteMemory(ALICE, 'ai.providers.house');
     config = house('node-house.test');
     expect(await bindStoredAiKeysOnce(storage, config)).toEqual({ ran: true, bound: 0, unknown: 1 });
-    expect((await valueOf('ai.apikey.provider.house')).hosts).toBeUndefined();
+    expect((await valueOf('ai.apikey.provider.house')).hosts).toEqual([]);
   });
 
   it('a held key is shown on the owner\'s row alone and allowed for the address that row names', async () => {

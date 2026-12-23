@@ -37,6 +37,8 @@
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   2026-12-23 — The refusal of a held key carries that key's own words (key-binding.ts; security review
+ *     portion 31, D7).
  *   v1.15.2 — 2026-12-23 — The same model for a fallback is asked with its date and `:free`
  *     (catalog/equivalence.ts answersAsSameModel; security review portion 38, F-53615d6e54).
  *   v1.15.1 — 2026-12-22 — A provider whose saved key cannot be used now is not one without a key, and an
@@ -635,7 +637,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
         const held = saved.length ? heldKeysOf(p.id, p.title, saved, await keyHostsOf(storage, gaii, p)) : undefined;
         const nodeHost = p.legacy?.provider === 'openrouter' && p.type !== 'openrouter' && !!nodeOpenRouterKey(config);
         if (held) {
-          reject(p, 'key-held', held.message, { error: heldKeyRefusal(p, held.sends_to) });
+          reject(p, 'key-held', held.message, { error: heldKeyRefusal(p, held.sends_to, held.message) });
         } else if (nodeHost) {
           const message = 'This server\'s shared AI key is sent only to OpenRouter. To use another address, add your own API key in your AI settings.';
           reject(p, 'node-key-host', message, { error: new AiCompletionError('NODE_KEY_HOST', 403, message) });

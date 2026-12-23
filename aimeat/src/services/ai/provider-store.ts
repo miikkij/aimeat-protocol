@@ -29,6 +29,8 @@
  *   setOwnerProviderKey · deleteOwnerProviderKey · ownerKeyIds · setAgentProviderKey ·
  *   agentProviderKeys · providerViewWithKeys · aiProvidersView · knownProviderIds · persistHealth
  * @version-history
+ *   2026-12-23 — A key saved while its provider has no address goes to the first address saved for the
+ *     provider here (key-binding.ts bindAwaitingKeys; security review portion 31, D7).
  *   2026-12-22 — A key is read for the provider the call was planned with, never for the record read again,
  *     and the keys of an id the owner and the node both have belong to the owner's provider in the view,
  *     the confirmation and an agent's keys (security review portion 31).
@@ -86,6 +88,7 @@ import { recordAiKeyChanged, recordAiSettingsApplied } from './settings-trail.js
 import {
   PROVIDER_KEY_PREFIX, AGENT_KEY_PREFIX, bindKey, bindUnboundKeys, bindOlderAgentKeys, boundHostsOf, heldKeysOf, isKeyHeld, keyHostsOf,
   olderAgentKeyHosts, olderKeyHosts, openStoredKey, providerKeyRecords, storedProvider, assertHostsConfirmed, releaseHeldKeys,
+  bindAwaitingKeys, keyGivenFor,
 } from './key-binding.js';
 import { resolveModelFor, type ModelRole } from './model-defaults.js';
 import { logger } from '../../utils/logger.js';
@@ -474,6 +477,7 @@ export async function putOwnerAiProvider(
     const before = await keyHostsOf(storage, ownerGhii, existing.value) ?? [];
     const after = await keyHostsOf(storage, ownerGhii, provider) ?? [];
     if (before.join() !== after.join()) await bindUnboundKeys(storage, ownerGhii, id, before);
+    if (!before.length && after.length) await bindAwaitingKeys(storage, ownerGhii, id, after);
   }
   const { source: _s, dataStatement: _d, leaves: _l, ...stored } = provider;
   void _s; void _d; void _l;
@@ -633,10 +637,10 @@ export async function setOwnerProviderKey(
     throw new AiCompletionError('INVALID_BODY', 400, 'api_key: one token as the provider issued it, no spaces.');
   }
   const encrypted = encrypt(apiKey.trim(), encKeyOf(config));
-  const hosts = await keyHostsOf(storage, ownerGhii, provider) ?? [];
+  const givenFor = await keyGivenFor(storage, ownerGhii, provider);
   await endLegacyKey(storage, ownerGhii, id);
   await upsertPrivateRecord(storage, ownerGhii, `${PROVIDER_KEY_PREFIX}${id}`,
-    { encrypted, set_at: new Date().toISOString(), hosts }, ['ai', 'secret']);
+    { encrypted, set_at: new Date().toISOString(), ...givenFor }, ['ai', 'secret']);
   clearHealth(ownerGhii, id);
   await recordAiKeyChanged(storage, ownerGhii, { action: 'set', provider: id, title: titleIn(provider), by: acting.by });
   emitChange('ai-providers', ownerGhii);
@@ -719,9 +723,9 @@ export async function setAgentProviderKey(
     if (typeof apiKey !== 'string' || apiKey.trim().length < 8 || apiKey.length > 512 || /\s/.test(apiKey.trim())) {
       throw new AiCompletionError('INVALID_BODY', 400, `providers.${id}.api_key must be the key as issued: one token, no spaces.`);
     }
-    const hosts = await keyHostsOf(storage, ownerGhii, known) ?? [];
+    const givenFor = await keyGivenFor(storage, ownerGhii, known);
     await upsertPrivateRecord(storage, ownerGhii, record,
-      { encrypted: encrypt(apiKey.trim(), encKeyOf(config)), set_at: new Date().toISOString(), hosts }, ['ai', 'secret', 'agent']);
+      { encrypted: encrypt(apiKey.trim(), encKeyOf(config)), set_at: new Date().toISOString(), ...givenFor }, ['ai', 'secret', 'agent']);
   }
   clearHealth(ownerGhii, id);
   await recordAiKeyChanged(storage, ownerGhii, {

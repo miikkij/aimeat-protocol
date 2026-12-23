@@ -41,6 +41,8 @@
  *   const { provider, chosenBy } = await selectProvider(storage, config, { ownerGhii, agent, named });
  *   const problems = providerViolations(provider, state, questions);
  * @version-history
+ *   2026-12-23 — A key saved for a provider with no address to read is held, never stored without the mark
+ *     that says so (ai/key-binding.ts; security review portion 31, D7).
  *   2026-12-22 — A stored record that names another id than its key is no provider, an address is text, and
  *     the key is opened for the address the request goes to (openStoredKey; security review portion 31).
  *   2026-12-22 — An owner's provider key goes only to the host it was saved for (services/ai/key-binding.ts):
@@ -598,7 +600,7 @@ async function storeOwnerProviderKey(
 ): Promise<void> {
   const hosts = await keyHostOf(storage, ownerGhii, p.url);
   await upsertPrivateRecord(storage, ownerGhii, `${PROVIDER_KEY_PREFIX}${p.id}`,
-    { encrypted: encrypt(key, encKey), set_at: new Date().toISOString(), ...(hosts ? { hosts } : {}) }, ['decide', 'secret']);
+    { encrypted: encrypt(key, encKey), set_at: new Date().toISOString(), hosts: hosts ?? [] }, ['decide', 'secret']);
   await recordAiKeyChanged(storage, ownerGhii, { action: 'set', provider: `decide:${p.id}`, title: p.title, by: acting.by });
 }
 
