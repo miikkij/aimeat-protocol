@@ -18,10 +18,13 @@
  * @usage
  *   try { await sendWebPush(webpush, sub, wire, 86400); } catch (err) { await settlePushFailure(err, max, device); }
  * @version-history
+ *   v1.0.1 -- 2026-12-23 -- A push that meets a kept connection the push service has closed is sent once
+ *     more. The notice was lost, and the device got a failure it had not earned.
  *   v1.0.0 -- 2026-12-22 -- Initial (security review portion 32, F-bdb03560f2, F-c2ad8746e3; coherence C6).
  */
 import type { WebPushError } from 'web-push';
 import { readBodyPrefix } from '../../utils/read-capped.js';
+import { isStaleConnection } from '../../utils/stale-connection.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 
@@ -86,9 +89,16 @@ export async function sendWebPush(
       // fetch sets the length of the body itself.
       if (name.toLowerCase() !== 'content-length') headers[name] = String(value);
     }
-    resp = await safeFetch(request.endpoint, {
-      method: 'POST', headers, body: new Uint8Array(request.body), maxRedirects: 0,
-      signal: AbortSignal.timeout(PUSH_SEND_TIMEOUT_MS),
+    // One deadline for both tries.
+    const signal = AbortSignal.timeout(PUSH_SEND_TIMEOUT_MS);
+    const post = () => safeFetch(request.endpoint, {
+      method: 'POST', headers, body: new Uint8Array(request.body), maxRedirects: 0, signal,
+    });
+    // The push service closes a kept connection after some idle seconds, and a push that leaves on it
+    // at that moment is lost. It is sent once more; a second reset is a failure of the service.
+    resp = await post().catch((err: unknown) => {
+      if (!isStaleConnection(err)) throw err;
+      return post();
     });
   } catch (err) {
     const cause = (err as { cause?: { message?: string } }).cause?.message;

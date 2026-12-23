@@ -10,6 +10,8 @@
  *   which devices receive
  * @usage cd aimeat && pnpm exec vitest run test/unit/push-delivery.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A kept connection the receiver closed. The deactivated account's test failed
+ *     now and then on a busy machine, because its send met one (read ECONNRESET).
  *   v1.0.0 — 2026-12-22 — Initial (F-bdb03560f2, F-c2ad8746e3, F-63b2dd0aa4, F-37dd88f612, F-4b7742f766,
  *     and the push to a deactivated account's devices).
  */
@@ -54,6 +56,10 @@ function browserKeys(): { p256dh: string; auth: string } {
 let receiver: Server;
 let port = 0;
 const hits: string[] = [];
+/** Requests the receiver closed the connection on, unanswered. */
+const dropped: string[] = [];
+/** Connections that have answered a request. */
+const served = new WeakSet<Socket>();
 const sockets = new Set<Socket>();
 const env = { ...process.env };
 let storage: SqliteStorage;
@@ -65,6 +71,13 @@ beforeAll(async () => {
   process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
   receiver = createServer(selfSignedLoopbackCert(), (req, res) => {
+    // A connection that has served a request is closed under the next one, and /drop closes every one.
+    if (req.url?.startsWith('/drop') || (req.url?.startsWith('/closing') && served.has(req.socket))) {
+      dropped.push(req.url);
+      req.socket.destroy();
+      return;
+    }
+    served.add(req.socket);
     hits.push(req.url ?? '');
     req.resume();
     req.on('end', () => {
@@ -95,6 +108,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   hits.length = 0;
+  dropped.length = 0;
   storage = new SqliteStorage(':memory:');
   push = createPushService(config, storage);
   const now = new Date().toISOString();
@@ -111,6 +125,22 @@ describe('one send', () => {
     const [row] = await storage.listPushSubscriptionsByOwner('alice');
     expect(row.lastUsedAt).not.toBeNull();
     expect(row.failureCount).toBe(0);
+  });
+
+  it('a kept connection the push service has closed costs no notice: it is sent again on a new one', async () => {
+    await push.subscribe('alice', { endpoint: endpoint('/closing'), keys: browserKeys() });
+    // The first send leaves its connection open. The second meets it closed.
+    for (let i = 0; i < 2; i++) expect(await push.sendNotification('alice', PAYLOAD)).toBe(true);
+    expect(dropped).toContain('/closing');
+    expect(hits).toEqual(['/closing', '/closing']);
+    expect((await storage.listPushSubscriptionsByOwner('alice'))[0].failureCount).toBe(0);
+  });
+
+  it('a push service that closes every connection is asked twice, and that is one failure', async () => {
+    await push.subscribe('alice', { endpoint: endpoint('/drop'), keys: browserKeys() });
+    expect(await push.sendNotification('alice', PAYLOAD)).toBe(false);
+    expect(dropped).toEqual(['/drop', '/drop']);
+    expect((await storage.listPushSubscriptionsByOwner('alice'))[0].failureCount).toBe(1);
   });
 
   it('a push service that never answers ends at the deadline, and the other devices receive', async () => {
