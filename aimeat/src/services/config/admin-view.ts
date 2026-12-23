@@ -18,6 +18,7 @@
  * @usage const view = buildConfigView({ config, storage, provenance });
  *        const r = await changeNodeSettings({ config, storage, provenance }, req.auth!, changes);
  * @version-history
+ *   2026-12-23 — A refusal names the settings it is about (`refusedPaths`; security review portion 50, C4).
  *   2026-12-23 — The checks of a request are made in the turn that saves it (apply.ts), so two requests at the
  *     same time cannot each pass on the settings the other is changing (security review portion 50, C4).
  *   2026-12-23 — changeNodeSettings normalises the values before the first check, so a list sent as text is
@@ -67,7 +68,7 @@ import { recordSettingsChange } from './settings-trail.js';
 import { emitChange } from '../event-bus.js';
 import { CLASSIFICATION_MODE_PATH, recordSwitchChange, type SwitchCaller } from '../classification-run/switch.js';
 import { offerDefaultCapsWhenSwitchedOn } from '../classification/default-caps.js';
-import { credentialSettingRefusal } from '../operator-services/config-write.js';
+import { credentialSettingRefusal, OPERATOR_SERVICES_PATH } from '../operator-services/config-write.js';
 import { TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, passwordOffLockoutRefusal, twoStepWithoutTotpRefusal } from '../sign-in-policy.js';
 import { requestLooseningRefusal, resetRefusal, tightenOnlyRank, type TightenRefusal } from './strictness.js';
 
@@ -212,7 +213,9 @@ export function buildConfigView({ config, storage, provenance }: ConfigViewDeps,
 
 export type ChangeSettingsResult =
     | { ok: true; applied: ConfigApplyResult['applied']; errors?: ConfigApplyResult['errors']; note: string }
-    | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; sealed?: boolean };
+    | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; sealed?: boolean;
+        /** The settings the refusal is about, when it is about some of the request: the Consul import leaves these out. */
+        refusedPaths?: readonly string[] };
 
 /**
  * The most changes one request may carry. The Config page sends the few settings a person edited, and
@@ -310,7 +313,7 @@ async function requestRefusal(
 ): Promise<Extract<ChangeSettingsResult, { ok: false }> | null> {
     // An operator service's own agent does not write the operator services (services/operator-services/config-write.ts, S6).
     const credential = credentialSettingRefusal(config, caller, { changes });
-    if (credential) return { ok: false, ...credential, message: `${credential.message} Nothing in this request was applied.` };
+    if (credential) return { ok: false, ...credential, refusedPaths: [OPERATOR_SERVICES_PATH], message: `${credential.message} Nothing in this request was applied.` };
 
     // A setting an AI may only make stricter (its row's `aiMayOnlyTighten`: the classification switch,
     // the sign-in policy, who is asked before another account's capability uses a person's sign-in, and
@@ -320,7 +323,7 @@ async function requestRefusal(
     // answered before its two cross-checks below and the later groups after them, the order these
     // checks had when each was written out here, so a request with two refusals gets the same answer.
     const loosening = requestLooseningRefusal(caller, config, changes);
-    const refusedRequest = (r: TightenRefusal): Extract<ChangeSettingsResult, { ok: false }> => ({ ok: false, status: r.status, code: r.code,
+    const refusedRequest = (r: TightenRefusal): Extract<ChangeSettingsResult, { ok: false }> => ({ ok: false, status: r.status, code: r.code, refusedPaths: [r.path],
         ...(r.details ? { details: r.details } : {}), message: `${r.message} Nothing in this request was applied.` });
     if (loosening && loosening.rank <= tightenOnlyRank(TWO_STEP_REQUIRED_PATH)) return refusedRequest(loosening);
 

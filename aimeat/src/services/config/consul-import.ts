@@ -13,6 +13,8 @@
  * @structure ConsulImportResult · importConsulValues(deps, caller, loaded)
  * @usage const r = await importConsulValues({ config, storage, provenance }, req.auth!, await consulService.loadAll());
  * @version-history
+ *   2026-12-23 — A refusal the save itself gives, because another request changed a setting meanwhile, leaves
+ *     out the setting it is about and imports the rest (security review portion 50, C4).
  *   2026-12-23 — recordSettingsChange comes from settings-trail.ts (security review portion 50, C2).
  *   v1.0.0 — 2026-12-23 — Moved from routes/admin/config.ts, onto changeNodeSettings: the import stored a
  *     value above a stated limit, skipped the sign-in cross-checks and left no trail (security review
@@ -103,7 +105,7 @@ export async function importConsulValues(
                 heldBack.push(...(r.errors ?? []));
                 break;
             }
-            const judged = CROSS_CHECKED[r.code] ?? changes.map(c => c.path);
+            const judged = r.refusedPaths ?? CROSS_CHECKED[r.code] ?? changes.map(c => c.path);
             const reason = withoutRequestNote(r.message);
             const perSetting = new Map((r.details?.errors as LeftOut[] | undefined)?.map(e => [e.path, e.reason]));
             heldBack.push(...changes.filter(c => judged.includes(c.path)).map(c => ({ path: c.path, reason: perSetting.get(c.path) ?? reason })));

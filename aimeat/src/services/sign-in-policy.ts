@@ -38,11 +38,14 @@
  *   signInPolicyLoosens() · signInPolicyChangeRefusal() · twoStepCovers() · hasIdentityProviderLink() ·
  *   hasStrongWayIn() · passwordSignInRefusal() · passwordWayInRefusal() · newPasswordRefusal() ·
  *   operatorsWithAnotherWayIn() · passwordOffLockoutRefusal() · passwordOffLockoutWarning() ·
- *   TOTP_ENABLED_PATH · twoStepWithoutTotpRefusal() · twoStepWithoutTotpWarning()
+ *   TOTP_ENABLED_PATH · twoStepWithoutTotpRefusal() · twoStepWriteRefusal() · twoStepWriteOrder() ·
+ *   twoStepWithoutTotpWarning()
  * @usage
  *   const off = passwordSignInRefusal(config);           // before the password is read
  *   if (off) { res.status(off.status).json(error(config.nodeId, off.code, off.message)); return; }
  * @version-history
+ *   v1.5.0 — 2026-12-23 — twoStepWriteOrder and twoStepWriteRefusal: a request that is saved only in part
+ *     leaves no two-step sign-in required without TOTP (security review portion 50, C4).
  *   v1.4.0 — 2026-11-04 — The three settings' order and the refusal's words moved onto their rows
  *     (config-schema-access.ts), judged by config-strictness.ts, which every config write and reset path
  *     asks; the answers are the same (codebase analysis 2026-11-03, item B4).
@@ -196,6 +199,30 @@ export function twoStepWithoutTotpRefusal(
     message: changed === TOTP_ENABLED_PATH
       ? `Two-step sign-in is required (${TWO_STEP_REQUIRED_PATH} is ${String(twoStepRequired)}), so ${TOTP_ENABLED_PATH} cannot be switched off: people it covers could not set up their app and sign in. Set ${TWO_STEP_REQUIRED_PATH} to off first.`
       : `Two-step sign-in is switched off on this server (${TOTP_ENABLED_PATH} is false), so ${TWO_STEP_REQUIRED_PATH} cannot require it: people it covers could not set up their app and sign in. Switch ${TOTP_ENABLED_PATH} on first, or in the same request.` };
+}
+
+/**
+ * The same refusal for one setting as it is written, judged from what the node runs with then: a request
+ * may change both, and the first of them may not have been saved (services/config/apply.ts).
+ */
+export function twoStepWriteRefusal(config: Pick<AimeatConfig, 'twoStepRequired' | 'totpEnabled'>, path: string, value: unknown): PolicyRefusal | null {
+  if (path === TWO_STEP_REQUIRED_PATH) return twoStepWithoutTotpRefusal(value, config.totpEnabled, path);
+  if (path === TOTP_ENABLED_PATH) return twoStepWithoutTotpRefusal(config.twoStepRequired, value, path);
+  return null;
+}
+
+/**
+ * The changes in the order they are written: TOTP is switched on before anything else and switched off
+ * after everything else, so no write of the request passes through the state the refusal is about. When a
+ * request names TOTP more than once, its last valid value says which, and the entries stay together.
+ */
+export function twoStepWriteOrder<T extends { path?: unknown; value?: unknown }>(changes: readonly T[]): readonly T[] {
+  const isTotp = (c: T): boolean => c?.path === TOTP_ENABLED_PATH;
+  const totp = changes.filter(isTotp);
+  const last = totp.filter((c) => typeof c.value === 'boolean').at(-1);
+  if (!last) return changes;
+  const rest = changes.filter((c) => !isTotp(c));
+  return last.value ? [...totp, ...rest] : [...rest, ...totp];
 }
 
 /** At start: the posture warning for two-step sign-in required while TOTP is off, or null. Warn-only. */

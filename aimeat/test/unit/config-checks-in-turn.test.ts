@@ -16,6 +16,7 @@ import { changeNodeSettings } from '../../src/services/config/admin-view.js';
 import { credentialSettingRefusal } from '../../src/services/operator-services/config-write.js';
 import { BUILTIN_RULES } from '../../src/services/usage-watch/rules-builtin.js';
 import { saveCustomRule } from '../../src/services/usage-watch/save-rule.js';
+import { importConsulValues } from '../../src/services/config/consul-import.js';
 import { applyConfigChanges, resetConfigValue } from '../../src/services/config/apply.js';
 import { setClassificationSwitch } from '../../src/services/classification-run/switch.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
@@ -133,6 +134,58 @@ describe('two requests at the same time', () => {
     await tick(); open();
     await one;
     expect(await two).toBe('403 PERSON_REQUIRED');
+  });
+});
+
+const entry = { id: 'desk-helper', display_name: 'Desk Helper', description: 'Writes a summary of each desk question for you.', credential_agent: 'desk-service', scopes: ['memory:read'], enabled: true };
+
+describe('Consul import beside a save', () => {
+  const others = { 'usage.hot_days': '45', 'usage_watch.retention_days': '14' };
+  for (const together of [false, true]) {
+    it(`loosening (${together ? 'together' : 'control'})`, async () => {
+      const config = node({ classificationMode: 'owner' } as never); const { storage, open } = slow();
+      const one = changeNodeSettings({ config, storage }, person, [{ path: 'classification.mode', value: 'all' }]);
+      await tick(); if (!together) { open(); await one; }
+      const two = importConsulValues({ config, storage }, ai, { 'classification.mode': 'owner', ...others });
+      await tick(); open(); await one; const r = await two;
+      expect({ imported: r.imported, held: r.held_back?.map(h => h.path) }).toEqual({ imported: 2, held: ['classification.mode'] });
+    });
+    it(`operator services (${together ? 'together' : 'control'})`, async () => {
+      const config = node({ operatorServices: [] } as never); const { storage, open } = slow();
+      const one = changeNodeSettings({ config, storage }, person, [{ path: 'agents.operator_services', value: [entry] }]);
+      await tick(); if (!together) { open(); await one; }
+      const two = importConsulValues({ config, storage }, ai, { 'agents.operator_services': JSON.stringify([{ ...entry, credential_agent: 'other-agent' }]), ...others });
+      await tick(); open(); await one; const r = await two;
+      expect({ imported: r.imported, held: r.held_back?.map(h => `${h.path}: ${h.reason}`) }).toEqual({ imported: 2, held: [expect.stringContaining('agents.operator_services')] });
+    });
+  }
+});
+
+describe('saved in part', () => {
+  for (const fails of [false, true]) it(`TOTP on and two-step required in one request, the first row ${fails ? 'fails' : 'is saved'}`, async () => {
+    const config = node({ totpEnabled: false, twoStepRequired: 'off' } as never);
+    const storage = withMethod('setConfigValue', async (p: string, v: string) => { if (fails && p === 'totp.enabled') throw new Error('down'); await raw.setConfigValue(p, v); });
+    await changeNodeSettings({ config, storage }, person, [{ path: 'totp.enabled', value: true }, { path: 'auth.two_step_required', value: 'everyone' }]);
+    expect(config.twoStepRequired !== 'off' && config.totpEnabled === false).toBe(false);
+  });
+  it('a request that names a setting twice ends at its last values', async () => {
+    const T = 'totp.enabled', R = 'auth.two_step_required';
+    const end = async (totp: boolean, required: string, changes: Array<[string, unknown]>) => {
+      const config = node({ totpEnabled: totp, twoStepRequired: required } as never);
+      await changeNodeSettings({ config, storage: raw }, person, changes.map(([path, value]) => ({ path, value })));
+      return [config.totpEnabled, config.twoStepRequired];
+    };
+    expect(await end(false, 'off', [[R, 'everyone'], [T, true], [T, true]])).toEqual([true, 'everyone']);
+    expect(await end(false, 'off', [[R, 'everyone'], [T, true], [T, null]])).toEqual([true, 'everyone']);
+    expect(await end(false, 'off', [[R, 'everyone'], [T, false], [T, true]])).toEqual([true, 'everyone']);
+    expect(await end(true, 'everyone', [[T, false], [T, false], [R, 'off']])).toEqual([false, 'off']);
+  });
+  it('TOTP on after two-step required in one request is saved, and two-step off before TOTP off too', async () => {
+    const config = node({ totpEnabled: false, twoStepRequired: 'off' } as never);
+    const on = await changeNodeSettings({ config, storage: raw }, person, [{ path: 'auth.two_step_required', value: 'everyone' }, { path: 'totp.enabled', value: true }]);
+    expect([on.ok, on.ok && on.errors, config.totpEnabled, config.twoStepRequired]).toEqual([true, undefined, true, 'everyone']);
+    const off = await changeNodeSettings({ config, storage: raw }, person, [{ path: 'totp.enabled', value: false }, { path: 'auth.two_step_required', value: 'off' }]);
+    expect([off.ok, off.ok && off.errors, config.totpEnabled, config.twoStepRequired]).toEqual([true, undefined, false, 'off']);
   });
 });
 
