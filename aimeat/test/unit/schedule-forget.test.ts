@@ -22,6 +22,7 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 });
 
 import { NODE, people, twoProviders, type People } from './erasure-test-kit.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { exportAccountRecords } from '../../src/services/owner-export/export-records.js';
@@ -30,6 +31,7 @@ import { HOLD_PREFIX, readInstructionHold } from '../../src/services/schedule/in
 import { createScheduleRecord, deleteScheduleRecord, updateScheduleRecord, type ScheduleWriteCaller } from '../../src/services/schedule/write.js';
 import { readPublishRequest } from '../../src/services/publish-requests/store.js';
 
+requirePostgresWhenAsked('schedule-forget');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const EARLIER = 'EARLIER-INSTRUCTION';
 

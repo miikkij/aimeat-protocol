@@ -56,6 +56,7 @@ import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTre
 import {
   validateWorkflow, validatorOf, prepareWorkflowSave, writePreparedSave, getWorkflow, deleteWorkflow, listRuns, defKey, type PreparedSave, type SaveResult,
 } from './store.js';
+import { readWorkflow } from './def-versions.js';
 import type { WorkflowCaller } from './step-authority.js';
 import { costGuardAtSave } from './cost-save.js';
 import type { CostView, TasksView } from './cost-estimate.js';
@@ -298,9 +299,9 @@ const installedByOther = (id: string, version: number, current: TeamEntry | null
  */
 async function dropInstalledCopy(deps: TeamDeps, holderGhii: string, installedId: string, version: number, beforeMove?: PublishHooks['beforeMove']): Promise<void> {
   try {
-    const rec = await deps.storage.getMemory(holderGhii, defKey(installedId));
-    if (rec && ((rec.value as WorkflowDef).scope?.version ?? 0) > version) return;
-    if (rec && !await deps.storage.deleteMemoryIfVersion(holderGhii, rec.key, rec.version)) return;
+    const copy = await readWorkflow(deps.storage, holderGhii, installedId);
+    if (copy && (copy.def.scope?.version ?? 0) > version) return;
+    if (copy && !await deps.storage.deleteMemoryIfVersion(holderGhii, defKey(installedId), copy.version)) return;
     await beforeMove?.(installedId, holderGhii);
   } catch (err) {
     logger.warn(`workspace workflow copy "${installedId}" under ${localAccountName(holderGhii)} was not removed`, { error: String(err) });

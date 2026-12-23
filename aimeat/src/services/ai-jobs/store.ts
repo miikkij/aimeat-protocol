@@ -17,7 +17,7 @@
  *   The per-day log record is itself bounded: a memory value may hold 1024 kB, so a day that
  *   overflows drops its OLDEST entries and says so in the log. A silent truncation would read as
  *   "everything is here" when it is not.
- * @structure liveKey · logKeyFor · readJob · writeJob · deleteJob · listLiveJobs · foldIntoLog ·
+ * @structure liveKey · logKeyFor · readJob · writeJob · deleteJob · listLiveJobs · foldIntoLog · foldInTurn ·
  *   findInLogs · pruneLogs · readActiveIndex · addToActiveIndex · removeFromActiveIndex · claimActiveEntry
  * @usage import { writeJob, foldIntoLog } from './store.js';
  * @version-history
@@ -166,15 +166,14 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<b
     const key = logKeyFor(day);
     const entry = summarise(job);
 
-    // On the day record's version, so a job another process folded in meanwhile stays, and one at a time
-    // here, so many jobs ending together do not use up the attempts.
+    // On the day record's version, so a job folded in meanwhile stays.
     let dropped = 0;
     let erased = false;
     const isErased = async (): Promise<boolean> => !!await accountGone(storage, job).catch((err: unknown) => {
         logger.warn('[ai-jobs] whether the account still exists could not be read; the job is logged', { jobId: job.id, error: String(err) });
         return null;
     });
-    await serialByKey(`ai-job-log ${job.owner} ${day}`, () => updateRecord(storage, job.owner, key,
+    await updateRecord(storage, job.owner, key,
         (v) => (Array.isArray(v) ? [...(v as AiJobLogEntry[])] : []),
         async (entries) => {
             erased = await isErased();
@@ -189,7 +188,7 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<b
             }
             return entries;
         },
-        { tag: 'ai', tags: ['ai', 'ai-job-log'], visibility: 'private' }));
+        { tag: 'ai', tags: ['ai', 'ai-job-log'], visibility: 'private' });
     if (erased) return false;
     // The erasure can be stored between the question and the write: what this job wrote goes again.
     if (await isErased()) {
@@ -204,6 +203,14 @@ export async function foldIntoLog(storage: Storage, job: AiJobRecord): Promise<b
 
     await deleteJob(storage, job.owner, job.id);
     return true;
+}
+
+/**
+ * foldIntoLog, one job of an account at a time in this process: many jobs that end together would use up
+ * the attempts of the day record's update. What the node itself calls when a job ends.
+ */
+export function foldInTurn(storage: Storage, job: AiJobRecord): Promise<boolean> {
+    return serialByKey(`ai-job-log ${job.owner}`, () => foldIntoLog(storage, job));
 }
 
 /** Take one job's entry out of a day log, and the log itself when nothing else is in it. */

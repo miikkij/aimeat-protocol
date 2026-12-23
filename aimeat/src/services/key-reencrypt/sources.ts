@@ -299,7 +299,6 @@ function sharedMapOf(config: unknown, key: Buffer, extension: string): Record<st
  */
 export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/commerce/psp-secrets.ts': 'payment provider secrets',
-  'src/routes/openrouter.ts': 'OpenRouter keys',
   'src/services/agent/ai-keys.ts': 'OpenRouter keys, decision provider keys',
   'src/services/ai/provider-store.ts': 'AI provider keys',
   'src/services/decide/providers.ts': 'decision provider keys',

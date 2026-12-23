@@ -35,7 +35,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { thisProcess, sameProcess, holderAlive, processLeaseReady, singleProcess } from '../process-lease.js';
 import { restartDecision } from './restart.js';
-import { readJob, writeJob, foldIntoLog, readActiveIndex, removeFromActiveIndex, claimActiveEntry } from './store.js';
+import { readJob, writeJob, foldInTurn, readActiveIndex, removeFromActiveIndex, claimActiveEntry } from './store.js';
 import type { AiJobRecord } from './types.js';
 
 /** How often a running process looks for jobs whose process ended. */
@@ -84,7 +84,7 @@ export async function reclaimJobs(deps: ReclaimDeps, mode: 'boot' | 'adopt'): Pr
                 job = decision.job;
                 await writeJob(storage, job);
             } else {
-                await foldIntoLog(storage, {
+                await foldInTurn(storage, {
                     ...job, state: 'failed', finished_at: new Date().toISOString(),
                     error: { code: 'node_restarted', message: decision.message },
                 });
@@ -99,7 +99,7 @@ export async function reclaimJobs(deps: ReclaimDeps, mode: 'boot' | 'adopt'): Pr
                 await deps.enqueue(job);
                 requeued++;
             } catch (err) {
-                await foldIntoLog(storage, {
+                await foldInTurn(storage, {
                     ...job, state: 'failed', finished_at: new Date().toISOString(),
                     error: { code: 'node_restarted', message: `The node restarted and this queued job could not be rebuilt: ${(err as Error).message}` },
                 });

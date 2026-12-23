@@ -261,7 +261,7 @@ const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
 const MCP_AI_APP_ID: string[] = [
   'aimeat_ai_job_start.app_id', 'aimeat_decide.app_id', 'aimeat_decision_list.app_id', 'aimeat_decide_run.app_id',
   'aimeat_voice_reply.app_id', 'aimeat_voice_speak.app_id', 'aimeat_ai_capabilities.app_id', 'aimeat_ai_transcribe.app_id',
-  'aimeat_ai_embed.app_id', 'aimeat_image_generate.app_id',
+  'aimeat_ai_embed.app_id', 'aimeat_image_generate.app_id', 'aimeat_operator_ai_config.app_allowlist',
 ];
 
 /** A field value to try per field, when `shop`, `alice/shop` and `app:alice/shop` do not fit its shape. */

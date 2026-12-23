@@ -357,13 +357,12 @@ schedules:
     input: { full: false }       # optional; the same input on every fire
 \`\`\`
 
-A schedule names an \`action\` the manifest declares. Its \`cron\` must parse, has at most 120 characters
-and runs within the next 50 years, its \`timezone\` is a known one, and its \`input\` stays under
-\`schedules.max_input_kb\` (256 kB by default); an install is refused otherwise, with the reason. A manifest schedule meets the limits every schedule meets: it runs at most once every
-\`schedules.min_interval_seconds\` (60 by default, so \`* * * * *\` is the most often; refused with
-\`SCHEDULE_TOO_FREQUENT\`), and the owner keeps at most \`schedules.max_per_owner\` schedules (1000 by
-default; a job past it is not registered, and the activate answer names it in a \`SCHEDULE_LIMIT\`
-warning).
+A schedule names an \`action\` the manifest declares. Its \`cron\` has at most 120 characters and a run
+within 50 years, its \`timezone\` is a known one, and its \`input\` stays under \`schedules.max_input_kb\`
+(256 kB by default); an install is refused otherwise. It runs at most once every
+\`schedules.min_interval_seconds\` (60 by default, else \`SCHEDULE_TOO_FREQUENT\`), and the owner keeps at
+most \`schedules.max_per_owner\` schedules (1000 by default; the activate answer names a job past it in
+a \`SCHEDULE_LIMIT\` warning).
 
 A schedule names an \`action\`; an action id has no special meaning. A manifest schedule runs for the
 extension, not per instance: an instance's schedule is created with \`aimeat_schedule_create\` (kind

@@ -167,7 +167,7 @@ import { processLeaseReady, thisProcess } from '../process-lease.js';
 import { provideNodeService } from '../node/context.js';
 import { emitAiJobCancel, onAiJobCancelEvent, isRemoteEvent, type AiJobCancelEvent } from '../event-bus.js';
 import {
-    readJob, writeJob, deleteJob, foldIntoLog, findInLogs, listLiveJobs, listLogged, pruneLogs,
+    readJob, writeJob, deleteJob, foldInTurn, findInLogs, listLiveJobs, listLogged, pruneLogs,
     addToActiveIndex, removeFromActiveIndex, readActiveIndex,
 } from './store.js';
 import {
@@ -477,7 +477,7 @@ export class AiJobService implements AiJobStarter {
             const stored = await readJob(this.storage, ownerGhii, jobId);
             if (stored) {
                 const cancelled: AiJobRecord = { ...stored, state: 'cancelled', finished_at: new Date().toISOString() };
-                await foldIntoLog(this.storage, cancelled);
+                await foldInTurn(this.storage, cancelled);
                 await removeFromActiveIndex(this.storage, this.config.nodeId, jobId);
                 emitAiJobCancel({ nodeId: this.config.nodeId, jobId });
                 return cancelled;
@@ -723,7 +723,7 @@ export class AiJobService implements AiJobStarter {
         this.live.delete(jobId);
 
         try {
-            if (!await foldIntoLog(this.storage, finishedJob)) return; // its account was erased meanwhile
+            if (!await foldInTurn(this.storage, finishedJob)) return; // its account was erased meanwhile
             await removeFromActiveIndex(this.storage, this.config.nodeId, jobId);
         } catch (err) {
             logger.error(`[ai-jobs] could not fold job ${jobId} into its day log`, { error: String(err) });
