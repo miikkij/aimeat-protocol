@@ -23,6 +23,8 @@
  *   const { technical, text, textFrom } = await readTechnicalFacts({ config, storage },
  *     { bytes, mimeType, filename, aiProvenanceId, ffprobePath: config.ffprobePath });
  * @version-history
+ *   v1.0.2 — 2026-12-23 — The facts are cut to a length per value and a size per item (meta-text.ts), and
+ *     say so in `cut` (security review portion 41, F-f520882a6c).
  *   v1.0.1 — 2026-11-01 — readImageFacts and readC2pa get the node's media read limits
  *     (secaudit2026oct31w2 round 12).
  *   v1.0.0 — 2026-10-20 — Initial.
@@ -38,6 +40,7 @@ import { mediaReadLimits } from './media-read-bounded.js';
 import { probeVideo } from './extract-video.js';
 import { measureText } from './extract-text.js';
 import { aiMarksOf } from './provenance-read.js';
+import { boundTechnical } from './meta-text.js';
 import type { AiMarks, TechnicalFacts, TextFacts } from './types.js';
 
 /** The file name's extension, lower case, without the dot; '' when there is none. */
@@ -147,7 +150,8 @@ export async function readTechnicalFacts(
 
   technical.ai = aiMarksOf({ nodeRecord, digitalSourceType, c2pa, software });
   if (Object.keys(errors).length) technical.errors = errors;
-  const result: { technical: TechnicalFacts; text: string | null; textFrom?: TextFacts['from'] } = { technical, text };
+  // Every reader's values pass one limit here: the file's maker chose them and their length.
+  const result: { technical: TechnicalFacts; text: string | null; textFrom?: TextFacts['from'] } = { technical: boundTechnical(technical), text };
   if (textFrom) result.textFrom = textFrom;
   return result;
 }

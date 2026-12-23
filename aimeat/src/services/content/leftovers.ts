@@ -14,7 +14,7 @@
  *   - A private file in one of the pipeline's two folders (`contentclass-text/`, `contentclass-profile/`)
  *     that no remaining facts entry names (`textKey`, `profile.detailKey`), at least MIN_AGE_MS old, and
  *     that is the pipeline's own: a removed loop entry named it, or its key has exactly the shape the
- *     pipeline gives its files (`<folder>/<24 hex>.txt|.json`, facts-store.ts isPipelineFileKey). Nothing
+ *     pipeline gives its files (`<folder>/<24 hex>.txt|.json`, own-files.ts isPipelineFileKey). Nothing
  *     reads such a file except through the facts entry that names it, so one no entry names is
  *     unreachable. The age leaves alone a file the pipeline wrote a moment ago and is about to name.
  *   The facts and files of the person's real items, and the files those name, stay. So does a file
@@ -24,9 +24,11 @@
  *
  *   BY ITSELF. It runs once when the node starts and with the daily file store sweep (core-jobs.ts);
  *   on a node with nothing left it reads the facts records' keys and stops.
- * @structure MIN_AGE_MS · LeftoverResult · removeFingerprintLoopLeftovers
+ * @structure MIN_AGE_MS · LeftoverResult · removeFingerprintLoopLeftovers · pruneFactsOfGoneItems
  * @usage const r = await removeFingerprintLoopLeftovers({ storage, config });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — pruneFactsOfGoneItems, once a day: the facts of an item that is not stored any
+ *     more go without a scan the owner has to ask for (security review portion 41, F-d52d69b5cf).
  *   v1.0.1 — 2026-11-08 — A file is removed only on evidence that the pipeline wrote it: one of its two
  *     folders, private, and named by a removed loop entry or carrying the pipeline's own key shape. A
  *     key that only starts with `contentclass-` was enough before, and a person's own file under it was
@@ -35,15 +37,14 @@
  */
 import { logger } from '../../utils/logger.js';
 import { emitChange, emitRecordChange } from '../event-bus.js';
-import { allFacts, deleteFactsWhere, isPipelineFileKey, SHARD_PREFIX } from './facts-store.js';
+import { allFacts, deleteFactsWhere, pruneFacts, SHARD_PREFIX } from './facts-store.js';
+import { isPipelineFileKey, OWN_FILE_PREFIX, PROFILE_PREFIX, TEXT_PREFIX } from './own-files.js';
 import type { ContentDeps } from './classes.js';
 
 /** A `contentclass-` file younger than this is never removed: its facts entry may be about to name it. */
 export const MIN_AGE_MS = 60 * 60 * 1000;
-/** The prefix of every file the pipeline stores; a source under it is one of the pipeline's own files. */
-const OWN_FILE_PREFIX = 'contentclass-';
 /** The only folders the pipeline writes files to (facts-store.ts textKeyOf, profileKeyOf). */
-const OWN_FOLDERS = ['contentclass-text/', 'contentclass-profile/'];
+const OWN_FOLDERS = [TEXT_PREFIX, PROFILE_PREFIX];
 const inOwnFolder = (key: string): boolean => OWN_FOLDERS.some(p => key.startsWith(p));
 
 export interface LeftoverResult { owner: string; facts: number; files: number; failed: number }
@@ -103,4 +104,27 @@ export async function removeFingerprintLoopLeftovers(deps: ContentDeps, opts: { 
     logger.info('contentclass: the fingerprint loop\'s leftovers were removed', { results });
   }
   return results;
+}
+
+/**
+ * Remove what is kept about items that are not stored any more, for every account that has facts. A
+ * removed file and a removed memory record take their facts with them at once (intake.ts); this daily run
+ * is for a removal that did not reach that step: a record whose time ended, a node that stopped between
+ * the two, facts from before 2026-12-23. Answers how many entries went.
+ */
+export async function pruneFactsOfGoneItems(deps: ContentDeps): Promise<number> {
+  let removed = 0;
+  const owners = [...new Set((await deps.storage.listMemoryKeysByPrefix(SHARD_PREFIX)).map(r => r.ownerGaii))];
+  for (const owner of owners) {
+    try {
+      const n = await pruneFacts(deps, owner);
+      if (n) emitChange('contentclass', owner);
+      removed += n;
+    } catch (err) {
+      logger.warn('contentclass: the facts of gone items were not all removed for one owner; the next run tries again', {
+        owner, error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return removed;
 }

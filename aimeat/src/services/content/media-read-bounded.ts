@@ -37,7 +37,13 @@
  *   const limits = mediaReadLimits(config);
  *   const { parsed, iccRefused } = await readExifrBounded(bytes, options, keep, limits);
  *   const answer = await readC2paBounded(bytes, limits, () => { found = true; });
+ *
+ *   WHO WAITS. A read past POOL_SIZE waits in the order it came, on the caller's own bytes: the worker's
+ *   copy is made when the read starts. How many files of one account and of the node are loaded and read
+ *   at a time is bounded before they are loaded (read-turns.ts).
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The copy is made when the read starts, so a waiting read holds none (security
+ *     review portion 41, F-d1257f001b).
  *   v1.0.0 — 2026-11-01 — Initial (secaudit2026oct31w2 round 12: readImageFacts:exifr-heif-zero-length-box-unbounded-loop,
  *     exifr-icc-mluc-unbounded-entry-loop, exifr-png-iccp-inflate-unbounded-output,
  *     exifr-tiff-value-count-aliasing-amplification; readC2pa:jumbf-superbox-nesting-quadratic-copy).
@@ -229,7 +235,7 @@ type Answer = { id: number; found?: boolean; ok?: boolean; out?: unknown; name?:
 
 interface Job {
   kind: 'exifr' | 'c2pa';
-  bytes: ArrayBuffer;
+  bytes: Buffer;
   payload: Record<string, unknown>;
   limits: MediaReadLimits;
   resolve: (v: unknown) => void;
@@ -342,7 +348,10 @@ function start(slot: Slot, job: Job): void {
       }, () => undefined);
     }, POLL_MS);
   }
-  slot.worker.postMessage({ id: slot.jobId, kind: job.kind, bytes: job.bytes, ...job.payload }, [job.bytes]);
+  // The worker gets its own copy, taken now and not while the read waited; the caller's buffer is not touched.
+  const { buffer, byteOffset, length } = job.bytes;
+  const copy = buffer.slice(byteOffset, byteOffset + length) as ArrayBuffer;
+  slot.worker.postMessage({ id: slot.jobId, kind: job.kind, bytes: copy, ...job.payload }, [copy]);
 }
 
 function pump(): void {
@@ -354,10 +363,8 @@ function pump(): void {
 }
 
 function run<T>(kind: Job['kind'], bytes: Buffer, payload: Record<string, unknown>, limits: MediaReadLimits, onFound?: () => void): Promise<T> {
-  // The worker gets its own copy; the caller's buffer is not touched.
-  const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer;
   return new Promise<T>((resolve, reject) => {
-    queue.push({ kind, bytes: copy, payload, limits, resolve: resolve as (v: unknown) => void, reject, onFound });
+    queue.push({ kind, bytes, payload, limits, resolve: resolve as (v: unknown) => void, reject, onFound });
     pump();
   });
 }

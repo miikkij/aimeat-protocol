@@ -14,6 +14,7 @@
  *   dropDocumentCopyRiskEntries · pruneRowRiskEntries
  * @usage await dropWorkspaceRiskEntry(storage, nodeId, org, ws, `comment:${key}`);
  * @version-history
+ *   2026-12-23 — dropPersonRiskPrefix takes `before`, for the removal of an agent (security review portion 41).
  *   2026-12-16 — dropDocumentCopyRiskEntries: a document's draft and bare copy keep their marks in the
  *     workspace's record, so the publish that consumes a draft and the delete of a copy remove its entry
  *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -44,11 +45,15 @@ export async function dropPersonRiskEntry(storage: Storage, ownerGhii: string, i
   await drop(storage, ownerGhii, personRiskKey, id);
 }
 
-/** Remove every entry of a person's record whose id starts with `prefix` (`board:<board>:` when a board goes). */
-export async function dropPersonRiskPrefix(storage: Storage, ownerGhii: string, prefix: string): Promise<void> {
+/**
+ * Remove every entry of a person's record whose id starts with `prefix` (`board:<board>:` when a board
+ * goes, `agent-message:<agent>:` when an agent does); with `before`, only the entries made until then.
+ */
+export async function dropPersonRiskPrefix(storage: Storage, ownerGhii: string, prefix: string, before?: string): Promise<void> {
   if (!(await storage.getMemory(ownerGhii, personRiskKey))) return;
   await updateRecord(storage, ownerGhii, personRiskKey, parse, (cur) => {
-    const gone = Object.keys(cur.items).filter((id) => id.startsWith(prefix));
+    const later = (id: string): boolean => before !== undefined && String((cur.items[id] as { at?: unknown } | null)?.at ?? '') > before;
+    const gone = Object.keys(cur.items).filter((id) => id.startsWith(prefix) && !later(id));
     for (const id of gone) delete cur.items[id];
     return gone.length ? cur : UNCHANGED;
   }, { tag: 'contentrisk', visibility: 'private' });

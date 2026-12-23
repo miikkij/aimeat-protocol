@@ -16,6 +16,9 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   2026-12-23 — The answer carries content_risk to an AI reader, and the value of a record held from
+ *     that reader is null, as GET /v1/memory/:key answers (security review portion 41, C2). A caller
+ *     without a session is not asked.
  *   2026-12-16 — The workspace links of an app behind an access code answer as a missing key to anyone
  *     but the app's account and an operator (services/app/tools-manifest-reach.ts; decision 2026-12-17).
  *   v1.2.0 — 2026-12-11 — A reader the access guard refuses gets 404 NOT_FOUND (or the soft 200), the
@@ -56,6 +59,7 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { warningField } from '../../services/classification-exits.js';
 import { readStoredRecord } from '../../services/memory/record-read.js';
+import { recordsForReader } from '../../services/content/risk-read.js';
 import { ownDoorRefusal } from '../../utils/own-door-keys.js';
 import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { type MemoryRouteCtx, visibilityToZone } from './shared.js';
@@ -138,9 +142,14 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     stats?.increment('memory_reads');
 
     const ddc = { flagCount: record.flagCount ?? 0, version: record.version, freshness: record.updatedAt, visibility: record.visibility };
+    const { records: [asked], warning } = isAnonymousReader
+      ? { records: [{ value: record.value, risk: null }], warning: null }
+      : await recordsForReader({ storage, config }, callerOf(req, config.nodeId, storage), [record]);
     const body = {
+      ...(warning ? { content_risk_warning: warning } : {}),
       key: record.key,
-      value: record.value,
+      value: asked!.value,
+      ...(asked!.risk ? { content_risk: asked!.risk } : {}),
       visibility: record.visibility,
       zone: visibilityToZone(record.visibility),
       tags: record.tags,

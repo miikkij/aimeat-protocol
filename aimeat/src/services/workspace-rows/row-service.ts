@@ -34,6 +34,9 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-23 — A row that a member, an app or an extension writes, and a revision put back, is checked
+ *     for content risks as a shared document and a comment are: only receivers, bookings and the refinery
+ *     asked for it, so a workspace that holds marked writes held no row of a member (security review portion 41).
  *   2026-12-22 — A row's label is looked up at the space's namespace, so a rename of the space or a slash
  *     in its name no longer takes the label off its rows (classification/row-address.ts).
  *   2026-12-13 — Cleanup (review portion 7 remarks 18 and 19): the rowSpaceSchema comment no longer names
@@ -154,8 +157,8 @@ import { lockedRowSchema, checkRowBodies } from './row-schema.js';
 import { teamDeleteGate } from '../team/action-gate.js';
 import { agentActHold } from '../organism/agent-policy.js';
 import { dropWorkspaceRiskEntry, pruneRowRiskEntries } from '../content/risk-keys.js';
-import { riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
-import { contentRiskTextOf } from '../content/risk-intake.js';
+import { withRisk } from '../content/risk-read.js';
+import { markWrittenRows, riskOfRows } from './row-risk.js';
 import type { ContentRisk } from '../content/risk-types.js';
 
 export { WorkspaceRowError } from './row-space.js';
@@ -508,6 +511,8 @@ export interface AppendRowsInput {
   wsId: string;
   space: string;
   rows: Array<{ rowId?: unknown; occurredAt?: unknown; body?: unknown }>;
+  /** The rows hold content from outside the node, and the caller marks them at the intake point itself. */
+  marksAsIntake?: true;
 }
 
 /** Append rows, then apply the space's retention. Every gate above runs first, in order. */
@@ -587,6 +592,7 @@ export async function appendRows(
   const revisionsKept = revisions.map(v => v.rowId);
   // The data counts: rows of these sizes were shared into the organism (services/value/data-buffer.ts).
   for (const r of deduped) recordDataWrite({ ownerGaii: caller.identity, principal: caller.identity, kind: 'row', bytes: r.bytes });
+  if (!input.marksAsIntake) markWrittenRows(deps, caller, { organismId, wsId, namespace: space.namespace }, deduped);
 
   const pruned = await sweepRows(deps, organismId, wsId, space);
   await sweepRevisions(deps, organismId, wsId, space);
@@ -713,13 +719,7 @@ export async function readRows(
 async function rowsAsRead(
   deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, space: RowSpace, rows: WorkspaceRowRecord[],
 ): Promise<{ warning: string | null; rows: ReadRowsResult['rows'] }> {
-  const ownerGhii = caller.owner.includes('@') ? caller.owner : `${caller.owner}@${deps.config.nodeId}`;
-  // An owner's REST `sub` is a bare name, which made the account holder in person read as an AI and get
-  // the field (risk-read.ts, WHO IS AN AI); it is completed with the node. Every other principal (an
-  // agent's GAII, an app, an extension, a receiver) is asked as it is.
-  const principal = caller.principal.includes('@') || caller.principal.includes(':') ? caller.principal : `${caller.principal}@${deps.config.nodeId}`;
-  const rr = await riskForRead(deps, riskReaderOf({ principal, ownerGhii, roles: caller.app ? [...caller.roles, 'app'] : caller.roles, ...(caller.extension ? { extension: caller.extension } : {}) }),
-    rows.map(r => ({ subject: { kind: 'row' as const, org: organismId, ws: wsId, space: space.namespace, id: r.rowId }, text: contentRiskTextOf(r.body), from: lastWriterOf(r) })));
+  const rr = await riskOfRows(deps, caller, { organismId, wsId, namespace: space.namespace }, rows);
   return {
     warning: rr.warning,
     rows: rows.map((r, i) => withRisk(publicRow(r) as unknown as Record<string, unknown>, rr.items[i] ?? null, ['body']) as unknown as ReadRowsResult['rows'][number]),
@@ -860,6 +860,7 @@ export async function restoreRowRevision(
   await enforceQuota(deps, organismId, wsId, [record]);
   await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rowId, revisionId }, `restore row ${rowId} in ${space.name} to an earlier revision`);
   await writeWithinQuota(deps, [record], current ? [revisionOf(current, caller.identity, now)] : []);
+  markWrittenRows(deps, caller, { organismId, wsId, namespace: space.namespace }, [record]);
   await sweepRevisions(deps, organismId, wsId, space);
   emitChange('organisms', undefined);
   emitRowsAppended({

@@ -10,6 +10,8 @@
  * @structure contentRouter(config, storage)
  * @usage app.use(contentRouter(config, storage));
  * @version-history
+ *   v1.6.0 — 2026-12-23 — The accept and release routes take `content_hash`, the words the decision was
+ *     made on (security review portion 41).
  *   v1.5.0 — 2026-11-21 — GET /v1/content/risk/held became GET /v1/content/risk/items (by status); POST
  *     /v1/content/risk/accept and /unaccept (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.4.0 — 2026-11-21 — GET /v1/content/risk/held and POST /v1/content/risk/release (content risk marks).
@@ -43,6 +45,8 @@ import {
 
 /** POST /v1/content/risk/accept, /unaccept and /release: the ref GET /v1/content/risk/items or a read's content_risk.ref gave. */
 const RefBody = z.object({ ref: z.string().min(3).max(INPUT_LIMITS.url) }).strict();
+/** An acceptance or a release may name the hash of the words the person saw: other words by then are refused (409). */
+const DecisionBody = RefBody.extend({ content_hash: z.string().max(200).optional() }).strict();
 
 export function contentRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -61,6 +65,8 @@ export function contentRouter(config: AimeatConfig, storage: Storage): Router {
         return;
       }
       if (err instanceof ContentError || err instanceof ContentClassError) {
+        const wait = err instanceof ContentError ? err.details?.retry_after_sec : undefined;
+        if (typeof wait === 'number') res.setHeader('Retry-After', String(wait));
         res.status(err.status).json(error(config.nodeId, err.code, err.message));
         return;
       }
@@ -151,16 +157,18 @@ export function contentRouter(config: AimeatConfig, storage: Storage): Router {
     ]));
   }));
   // ── POST /v1/content/risk/accept ── { ref }: the item's current marks stop warning and stop making it prepare-only.
-  router.post('/v1/content/risk/accept', requireAuth(), requireScope('storage:read'), validateBody(RefBody, config.nodeId), run(async (req, res) => {
-    res.json(success(config.nodeId, await acceptFor(deps, callerOf(req, config.nodeId, storage), (req.body ?? {}).ref)));
+  router.post('/v1/content/risk/accept', requireAuth(), requireScope('storage:read'), validateBody(DecisionBody, config.nodeId), run(async (req, res) => {
+    const { ref, content_hash: hash } = req.body ?? {};
+    res.json(success(config.nodeId, await acceptFor(deps, callerOf(req, config.nodeId, storage), ref, hash)));
   }));
   // ── POST /v1/content/risk/unaccept ── { ref }: the item's marks warn again.
   router.post('/v1/content/risk/unaccept', requireAuth(), requireScope('storage:read'), validateBody(RefBody, config.nodeId), run(async (req, res) => {
     res.json(success(config.nodeId, await unacceptFor(deps, callerOf(req, config.nodeId, storage), (req.body ?? {}).ref)));
   }));
   // ── POST /v1/content/risk/release ── { ref }: other people's AIs then get the content, with its marks.
-  router.post('/v1/content/risk/release', requireAuth(), requireScope('storage:read'), validateBody(RefBody, config.nodeId), run(async (req, res) => {
-    res.json(success(config.nodeId, await releaseFor(deps, callerOf(req, config.nodeId, storage), (req.body ?? {}).ref)));
+  router.post('/v1/content/risk/release', requireAuth(), requireScope('storage:read'), validateBody(DecisionBody, config.nodeId), run(async (req, res) => {
+    const { ref, content_hash: hash } = req.body ?? {};
+    res.json(success(config.nodeId, await releaseFor(deps, callerOf(req, config.nodeId, storage), ref, hash)));
   }));
 
   // ── GET /v1/content/classes ── the built-in and the owner's content classes.

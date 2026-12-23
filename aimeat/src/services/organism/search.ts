@@ -9,7 +9,7 @@
  *   workspace read), resolved to their {workspace, space, instance} via the manifest's declared
  *   namespaces, de-duplicated (latest over bare), ranked by relevance, and returned with a snippet.
  *   Shared by the REST route (GET /v1/organisms/:id/search) and the MCP tool (aimeat_organism_search).
- * @structure searchOrganismContent(storage, config, organism, callerGaii, q, onlyWs?) -> { results, truncated }
+ * @structure searchOrganismContent(storage, config, organism, callerGaii, q, onlyWs?) -> { results, truncated, warning }
  * @version-history
  *   v1.0.0 -- 2026-06-09 -- Initial: extracted from the search route so the MCP tool can reuse it.
  *   v1.1.0 -- 2026-06-22 -- Indexed FTS backing (searchText + keyPrefix) instead of an O(n) per-workspace
@@ -29,6 +29,8 @@
  *     manifest declares over it (secaudit2026nov08 round 14).
  *   2026-12-11 -- Workspace names come from the registry copy that counts (workspaceRegistrations), not
  *     the first copy the store returned (F-52703ee65b).
+ *   2026-12-23 -- A hit carries content_risk to an AI reader, and a hit held from that reader gives its id
+ *     and no title or snippet, as GET /v1/memory/search answers (security review portion 41, C2).
  */
 import type { ArchiveFilter, Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import { withoutFlagHiddenMemory } from '../moderation-flags.js';
@@ -40,6 +42,8 @@ import { decideWorkspaceRead } from '../workspace/access.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { recordRowAt, isNodeReservedPart } from '../workspace/record-key.js';
+import { recordsForReader, riskReaderOfContent } from '../content/risk-read.js';
+import type { ContentRisk } from '../content/risk-types.js';
 
 export interface OrganismSearchHit {
   ws: string;
@@ -50,6 +54,8 @@ export interface OrganismSearchHit {
   title: string;
   snippet: string;
   score: number;
+  /** The risk marks of the document, for an AI reader. Held: the title is the id and the snippet is empty. */
+  content_risk?: ContentRisk;
 }
 
 const MAX_RESULTS = 100;
@@ -73,7 +79,7 @@ export async function searchOrganismContent(
   q: string,
   onlyWs: string | undefined,
   opts: { archived?: ArchiveFilter; reader: ContentReader },
-): Promise<{ results: OrganismSearchHit[]; truncated: boolean }> {
+): Promise<{ results: OrganismSearchHit[]; truncated: boolean; warning: string | null }> {
   const id = organism.id;
   const needle = q.toLowerCase();
 
@@ -155,16 +161,19 @@ export async function searchOrganismContent(
     if (better) byInstance.set(k, { ws: parsed.ws, space: ot.name, namespace: ot.ns, id: instanceId, rec: hit.record, role, score: hit.score });
   }
 
-  const results: OrganismSearchHit[] = [...byInstance.values()]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_RESULTS)
-    .map(h => {
-      const v = h.rec.value as Record<string, unknown> | string | undefined;
-      const obj = (v && typeof v === 'object') ? v as Record<string, unknown> : { value: v };
-      const title = String(obj.title ?? obj.name ?? obj.label ?? obj.summary ?? h.id);
-      const snippet = snippetOf(typeof obj.markdown === 'string' ? obj.markdown : JSON.stringify(obj));
-      return { ws: h.ws, wsName: wsName.get(h.ws), space: h.space, namespace: h.namespace, id: h.id, title, snippet, score: h.score };
-    });
+  const top = [...byInstance.values()].sort((a, b) => b.score - a.score).slice(0, MAX_RESULTS);
+  const asked = await recordsForReader({ storage, config }, riskReaderOfContent(opts.reader), top.map(h => h.rec));
+  const results = top.map((h, i): OrganismSearchHit => {
+    const place = { ws: h.ws, wsName: wsName.get(h.ws), space: h.space, namespace: h.namespace, id: h.id };
+    const risk = asked.records[i]!.risk;
+    const marks = risk ? { content_risk: risk } : {};
+    if (risk?.held) return { ...place, title: h.id, snippet: '', score: h.score, ...marks };
+    const v = h.rec.value as Record<string, unknown> | string | undefined;
+    const obj = (v && typeof v === 'object') ? v as Record<string, unknown> : { value: v };
+    const title = String(obj.title ?? obj.name ?? obj.label ?? obj.summary ?? h.id);
+    const snippet = snippetOf(typeof obj.markdown === 'string' ? obj.markdown : JSON.stringify(obj));
+    return { ...place, title, snippet, score: h.score, ...marks };
+  });
 
-  return { results, truncated: byInstance.size > MAX_RESULTS };
+  return { results, truncated: byInstance.size > MAX_RESULTS, warning: asked.warning };
 }

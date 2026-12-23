@@ -39,6 +39,8 @@
  *   v1.5.0 — 2026-11-21 — The `risk` stage, ContentFacts.risk and ContentSettings.risk (wish
  *     wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-); SETTING_STAGES are the stages
  *     the owner switches.
+ *   v1.6.0 — 2026-12-23 — ContentFacts.textHash and .corrected, `byPerson` on corrected values,
+ *     TechnicalFacts.cut, ClassProposal.waits, StageState.with (security review portion 41).
  */
 import type { RiskLayer, RiskMarks } from './risk-types.js';
 
@@ -123,7 +125,11 @@ export interface ContentProfile {
    * sections by `n`. A person's correction wins over the model's, and a run of the model on the
    * same words keeps it.
    */
-  corrected?: { by: string; at: string; sections: number[] };
+  corrected?: {
+    by: string; at: string; sections: number[];
+    /** In a person's own facts: the sections the person set, not an agent of theirs (correct.ts). Absent: all are of `by`. */
+    byPerson?: number[];
+  };
 }
 
 /** One piece of a text as profile.ts cut it, before anything labelled it. */
@@ -284,6 +290,8 @@ export interface TechnicalFacts {
   ai: AiMarks;
   /** Readers that failed, by name, with the reason; the others still answered. */
   errors?: Record<string, string>;
+  /** Set when values the item says about itself were longer than what is kept, and were cut (meta-text.ts). */
+  cut?: true;
 }
 
 /** One content class an item was judged to belong to. */
@@ -295,12 +303,27 @@ export interface ClassMembership {
   decisionId?: string;
 }
 
+/** How one stage went. */
+export interface StageState {
+  at: string;
+  ok: boolean;
+  note?: string;
+  /** The risk stage with an AI model: the words' hash and the rules it ran with (marks-stage.ts). */
+  with?: string;
+}
+
 /** The facts the pipeline keeps about one source. */
 export interface ContentFacts {
   source: ContentSource;
   sourceId: string;
   /** "contentclass-text/<sourceHash>.txt" when a text was kept for this source. */
   textKey?: string;
+  /**
+   * sha256 of the kept text as it was written, "sha256:<hex>": a stored text with another hash is not
+   * the item's words and is not read as them (facts-store.ts keptTextOf). Absent on facts from before
+   * 2026-12-23.
+   */
+  textHash?: string;
   technical: TechnicalFacts;
   /** System 2's description: alt text for a picture, a summary for a long text or a video. */
   description?: { text: string; altText?: string; model: string; provenanceId?: string; at: string };
@@ -312,15 +335,22 @@ export interface ContentFacts {
     confidence: number;
     provenanceId?: string;
     at: string;
-    /** Set when a person (or their AI) corrected values: those properties keep their value when the class is extracted again. */
-    corrected?: { by: string; at: string; properties: string[] };
+    /**
+     * Set when a person (or their AI) corrected values: those properties keep their value when the class
+     * is extracted again. `by` is who corrected last; `byPerson` names the properties whose value the
+     * account's own person set, which their agent changes only when it may write as the owner
+     * (correct.ts). Absent on an entry from before 2026-12-23: every property is of `by`.
+     */
+    corrected?: { by: string; at: string; properties: string[]; byPerson?: string[] };
   }>;
+  /** Who set the class list by hand last, and when. Absent: nobody has. */
+  corrected?: { classes?: { by: string; at: string } };
   /** The fingerprint: what kind of material the item is and how far it can be trusted (profile.ts). */
   profile?: ContentProfile;
   /** The risk marks, beside the item and bound to the hash they were read from (risk.ts). */
   risk?: RiskMarks;
   /** Which stages ran, when; a stage left out did not run. */
-  stages: Partial<Record<StageName, { at: string; ok: boolean; note?: string }>>;
+  stages: Partial<Record<StageName, StageState>>;
   /** The hash the facts were read from. Differs from the source's current hash: stale. */
   readFrom: string;
   updatedAt: string;
@@ -423,4 +453,9 @@ export interface ClassProposal {
   at: string;
   decidedAt?: string;
   decidedBy?: string;
+  /**
+   * Why this one waits for the owner although the settings approve proposals by themselves: the item it
+   * came from has risk marks nobody accepted, and a class becomes part of the prompts of later items.
+   */
+  waits?: string;
 }

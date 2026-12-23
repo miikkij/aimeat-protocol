@@ -8,7 +8,8 @@
  *   work) is here once (CLAUDE.md, Backend: one capability, one implementation).
  *
  *   PERMISSION WORDS. Reading an item's facts or text needs the word that reads the item itself
- *   (storage:read for a file, memory:read for a memory record). Running a stage that calls a model
+ *   (storage:read for a file, memory:read for a memory record), and is answered only for an item the
+ *   caller may see at that moment (item-access.ts). Running a stage that calls a model
  *   needs ai:use as well, because it spends the owner's AI allowance. Changing the settings, a class
  *   or a proposal needs memory:write-reserved, as the AI policy does (routes/ai-policy.ts): the
  *   settings decide what spends the owner's key. The account holder in person holds every word.
@@ -18,6 +19,12 @@
  *   ontologyFor · overviewFor · listFactsFor · riskItemsFor · acceptFor · unacceptFor · releaseFor · RESERVED_WORD
  * @usage const out = await inspectFor(deps, caller, { source: { kind: 'file', key: 'a.pdf' } });
  * @version-history
+ *   2026-12-23 — The facts, the kept text, a correction, the list, the marked items, the proposals and a
+ *     scan's state are answered under the item's own read rule, asked at the read (item-access.ts,
+ *     marked-item-access.ts); a scan with keys beside memory_prefix asks storage:read too (security
+ *     review portion 41, F-833d3bb048, F-9240ab0ad0, F-311bc316f7, F-c559e30b7b, F-d52d69b5cf). A scan
+ *     whose risk rules ask a model needs ai:use (F-b9768ed797), a correction answers what was `kept`
+ *     (F-2db910aeb6), and accept and release take the content hash they were decided on.
  *   2026-12-14 — requireWord tells an agent whose person already allowed the word, and whose token
  *     predates it, to renew the token, with no allow address (services/permission-ask.ts heldNotOnToken).
  *   v1.6.0 — 2026-11-21 — heldFor became riskItemsFor (every marked item the caller decides, by status);
@@ -46,14 +53,14 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
-import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { itemsSeen, ownsPlace, readsRecord, readWord, seesItem, seesWholeAccount } from './item-access.js';
+import { openRef, riskItemsAsSeen, type RiskItemView } from './marked-item-access.js';
 import { allowAddressFor, heldNotOnToken, renewTokenText } from '../permission-ask.js';
 import { noteAgentRefusal } from '../agent/refusals.js';
 import { inspectSource, stagesToRun, ContentError, type InspectResult } from './pipeline.js';
-import { startScan, getScan, runningScanOf, type ScanOptions, type ScanState } from './scan.js';
-import { correctFacts } from './correct.js';
-import { getFacts, getText, getProfileDetail, listFacts, coverage, sourceIdOf, isStale, type FactsFilter } from './facts-store.js';
+import { startScan, getScan, runningScanOf, startedBy, type ScanOptions, type ScanState } from './scan.js';
+import { correctFacts, type KeptCorrections } from './correct.js';
+import { getFacts, keptTextOf, getProfileDetail, listFacts, coverage, sourceIdOf, isStale, type FactsFilter } from './facts-store.js';
 import { readSettings, writeSettings } from './settings.js';
 import { fingerprintTag } from './profile.js';
 import {
@@ -62,9 +69,9 @@ import {
 } from './shared-profile.js';
 import { sharedSettingsFor, updateSharedSettingsFor, type SharedProfileSettings } from './shared-profile-settings.js';
 import { resolveForHome } from './risk-core.js';
-import { homeOf } from './risk-store.js';
+import { homeOf, type RiskHome } from './risk-store.js';
 import {
-  listRiskItemsFor, acceptRiskFor, unacceptRiskFor, releaseHeldFor, DECIDE_WORD, type RiskItem, type RiskItemStatus,
+  listRiskItemsFor, acceptRiskFor, unacceptRiskFor, releaseHeldFor, DECIDE_WORD, type RiskItemStatus,
 } from './risk-hold.js';
 import type { ResolvedRisk } from './risk-types.js';
 import {
@@ -130,10 +137,18 @@ export function parseSource(caller: CallerContext, input: unknown): ContentSourc
   if (!key || key.length > KEY_MAX) refuse('INVALID_INPUT', 400, 'source.key names the stored file or the memory record.');
   const owner = typeof o.owner === 'string' && o.owner.trim() ? o.owner.trim() : caller.principal;
   const agentOfOwner = caller.kind === 'agent' && kind === 'memory' && owner === caller.ownerGhii;
-  if (owner !== caller.principal && !agentOfOwner && !(caller.inPerson && ownerGhiiOf(owner) === caller.ownerGhii)) {
-    refuse('NOT_FOUND', 404, `Nothing of yours is stored as ${kind} "${key}".`);
-  }
+  if (!agentOfOwner && !ownsPlace(caller, { owner })) refuseAbsent({ kind, key });
   return { kind, owner, key };
+}
+
+/** The answer an item that is not stored gets, and one this caller may not see. */
+function refuseAbsent(source: Pick<ContentSource, 'kind' | 'key'>): never {
+  refuse('NOT_FOUND', 404, `Nothing of yours is stored as ${source.kind} "${source.key}".`);
+}
+
+/** Refused as absent unless the caller may see what is known of the item now (item-access.ts). */
+async function assertSeen(deps: Deps, caller: CallerContext, source: ContentSource): Promise<void> {
+  if (!(await seesItem(deps, caller, source))) refuseAbsent(source);
 }
 
 /**
@@ -155,13 +170,9 @@ async function sourceFor(deps: Deps, caller: CallerContext, input: unknown): Pro
   if (!named && !(await deps.storage.getMemory(caller.principal, source.key))) target = { ...source, owner: caller.ownerGhii };
   if (target.owner === caller.principal) return target;
   const rec = await deps.storage.getMemory(target.owner, target.key);
-  if (!rec || !(readsAsOwner(caller) || visibleToSameOwnerReader(rec, caller.principal))) {
-    refuse('NOT_FOUND', 404, `Nothing of yours is stored as memory "${source.key}".`);
-  }
+  if (!rec || !readsRecord(caller, rec)) refuseAbsent(source);
   return target;
 }
-
-function readWord(source: ContentSource): string { return source.kind === 'file' ? 'storage:read' : 'memory:read'; }
 
 /**
  * A published workspace document named as a source, checked: its fingerprint is the shared one
@@ -189,6 +200,7 @@ export async function factsFor(deps: Deps, caller: CallerContext, sourceInput: u
   assertOn(deps); assertLocal(caller);
   const source = await sourceFor(deps, caller, sourceInput);
   requireWord(deps, caller,readWord(source), 'Reading what is known about an item');
+  await assertSeen(deps, caller, source);
   const f = await getFacts(deps.storage, caller.ownerGhii, sourceIdOf(source));
   if (!f) refuse('NOT_FOUND', 404, `Nothing has been read from ${source.kind} "${source.key}" yet. Inspect it first.`);
   return f;
@@ -218,7 +230,8 @@ export async function factsViewFor(
 /** The text kept for one item (a PDF's text layer, the words a model read from a picture, a transcript). */
 export async function textFor(deps: Deps, caller: CallerContext, sourceInput: unknown): Promise<{ text: string; from: string }> {
   const f = await factsFor(deps, caller, sourceInput);
-  const text = f.textKey ? await getText(deps.storage, caller.ownerGhii, f.textKey) : null;
+  const text = await keptTextOf(deps.storage, caller.ownerGhii, f);
+  if (text === null && f.textKey) refuse('NOT_FOUND', 404, 'The text kept for this item is gone or was changed. Inspect the item again and its text is taken out of it again.');
   if (text === null) refuse('NOT_FOUND', 404, 'No text was kept for this item: it has no words a reader or a model could take out of it.');
   return { text, from: f.technical.text?.from ?? 'file' };
 }
@@ -268,7 +281,7 @@ export async function inspectFor(
 export async function correctFor(
   deps: Deps, caller: CallerContext,
   input: { source?: unknown; classes?: unknown; fields?: unknown; extract?: unknown; profile?: unknown }, appRef?: string,
-): Promise<{ facts: ContentFacts; review: unknown; fingerprint?: ReturnType<typeof fingerprintTag>; profile_sections?: ProfileSection[] | null; shared?: SharedMeta }> {
+): Promise<{ facts: ContentFacts; review: unknown; kept?: KeptCorrections; fingerprint?: ReturnType<typeof fingerprintTag>; profile_sections?: ProfileSection[] | null; shared?: SharedMeta }> {
   assertOn(deps); assertLocal(caller);
   const source = await sourceFor(deps, caller, input.source);
   requireWord(deps, caller,readWord(source), 'Correcting what is known about an item');
@@ -281,44 +294,72 @@ export async function correctFor(
   // A workspace document's fingerprint is the shared one; the rest of the call corrects the
   // caller's own facts, as it always has.
   const wsProfile = input.profile !== undefined && source.kind === 'memory' && isWorkspaceDocKey(source.key);
+  const own = input.classes !== undefined || input.fields !== undefined || input.extract === true;
+  if (!wsProfile || own) await assertSeen(deps, caller, source);
   let shared: Awaited<ReturnType<typeof correctSharedProfile>> | null = null;
   if (wsProfile) {
     const p = (input.profile && typeof input.profile === 'object' ? input.profile : {}) as { sections?: unknown };
     shared = await correctSharedProfile(deps, caller, source.key, p.sections);
-    if (input.classes === undefined && input.fields === undefined && input.extract !== true) return { ...shared, review: null };
+    if (!own) return { ...shared, review: null };
   }
   const out = await correctFacts(deps, caller, source, { ...asked, ...(!wsProfile && input.profile !== undefined ? { profile: input.profile } : {}) });
   const facts = input.extract === true
     ? (await inspectSource(deps, caller, source, { stages: ['extract'], force: true, ...(appRef ? { appRef } : {}) })).facts
     : out.facts;
-  if (shared) return { ...shared, facts: { ...facts, ...(shared.facts.profile ? { profile: shared.facts.profile } : {}) }, review: out.review };
-  return { facts, review: out.review, ...(facts.profile ? { fingerprint: fingerprintTag(facts.profile) } : {}) };
+  // What stayed as the person set it, when an agent's correction named it (correct.ts).
+  const kept = out.kept ? { kept: out.kept } : {};
+  if (shared) return { ...shared, facts: { ...facts, ...(shared.facts.profile ? { profile: shared.facts.profile } : {}) }, review: out.review, ...kept };
+  return { facts, review: out.review, ...kept, ...(facts.profile ? { fingerprint: fingerprintTag(facts.profile) } : {}) };
 }
 
 /** Start a scan of the caller's account. */
 export async function scanFor(deps: Deps, caller: CallerContext, input: Record<string, unknown>): Promise<{ scan: ScanState; already: boolean }> {
   assertOn(deps); assertLocal(caller);
   const memoryPrefix = typeof input.memory_prefix === 'string' ? input.memory_prefix.trim() : '';
-  requireWord(deps, caller,memoryPrefix ? 'memory:read' : 'storage:read', 'A scan');
+  const keys = Array.isArray(input.keys) ? (input.keys as unknown[]).filter((k): k is string => typeof k === 'string' && !!k && k.length <= KEY_MAX) : undefined;
+  // Each kind of item the scan reads asks its own word: keys name stored files, memory_prefix memory records.
+  if (memoryPrefix) requireWord(deps, caller, 'memory:read', 'A scan of memory records');
+  if (!memoryPrefix || keys?.length) requireWord(deps, caller, 'storage:read', 'A scan of stored files');
   const stages = parseStages(input.stages);
   const effective = stagesToRun(await readSettings(deps.storage, caller.ownerGhii), stages, false);
-  if (effective.some((s) => (AI_STAGES as readonly string[]).includes(s))) requireWord(deps, caller,'ai:use', 'A scan with a stage that calls an AI model');
-  const keys = Array.isArray(input.keys) ? (input.keys as unknown[]).filter((k): k is string => typeof k === 'string' && !!k && k.length <= KEY_MAX) : undefined;
+  let usesAi = effective.some((s) => (AI_STAGES as readonly string[]).includes(s));
+  if (usesAi) requireWord(deps, caller,'ai:use', 'A scan with a stage that calls an AI model');
+  // The risk step calls a model where the rules in force say rules+ai: the caller's own content, or the
+  // workspace the prefix names. An item with other rules is asked when its turn comes (marks-stage.ts).
+  if (!usesAi && effective.includes('risk')) {
+    const at = /^organism\.([^.]+)\.w\.([^.]+)\./.exec(memoryPrefix);
+    const homes: RiskHome[] = [
+      ...(!memoryPrefix || keys?.length || !at ? [{ kind: 'person' as const, owner: caller.ownerGhii }] : []),
+      ...(at ? [{ kind: 'workspace' as const, org: at[1], ws: at[2] }] : []),
+    ];
+    for (const home of homes) usesAi ||= (await resolveForHome(deps, home)).detect === 'rules+ai';
+    if (usesAi) requireWord(deps, caller, 'ai:use', 'A scan with the risk step and an AI model');
+  }
   const kinds = Array.isArray(input.kinds) ? (input.kinds as unknown[]).filter((k): k is ContentKind => (KINDS as readonly unknown[]).includes(k)) : undefined;
   const limit = Number.isInteger(input.limit) ? Number(input.limit) : undefined;
   const opts: ScanOptions = {
     ...(keys?.length ? { keys } : {}), ...(kinds?.length ? { kinds } : {}), ...(memoryPrefix ? { memoryPrefix } : {}),
     ...(stages ? { stages } : {}), ...(limit ? { limit } : {}),
     missingOnly: input.missing_only !== false, force: input.force === true, prune: input.prune === true,
+    needs: [...(memoryPrefix ? ['memory:read'] : []), ...(!memoryPrefix || keys?.length ? ['storage:read'] : []), ...(usesAi ? ['ai:use'] : [])],
+    mayUseAi: caller.has('ai:use'),
   };
-  return startScan(deps, caller, opts);
+  const { scan, already } = startScan(deps, caller, opts);
+  return { scan: scanAsSeen(caller, scan), already };
+}
+
+/** A scan's state as this caller may read it: the keys of its items only for the caller that started
+ *  it and for one that reads the whole account; its progress and its counts for everyone. */
+function scanAsSeen(caller: CallerContext, s: ScanState): ScanState {
+  if (startedBy(caller, s) || seesWholeAccount(caller)) return s;
+  return { ...s, current: '', failures: [], ...(s.error ? { error: 'failed' } : {}) };
 }
 
 export function scanStatusFor(deps: Deps, caller: CallerContext, id: string): ScanState {
   assertOn(deps); assertLocal(caller);
   const s = getScan(id, caller.ownerGhii);
   if (!s) refuse('NOT_FOUND', 404, 'No such scan. A finished scan is kept for an hour; the facts it wrote stay.');
-  return s;
+  return scanAsSeen(caller, s);
 }
 
 /** A workspace or an organism named for its shared fingerprint settings; null for the owner's own. */
@@ -354,13 +395,25 @@ function assertRiskOn(deps: Deps): void {
 
 const RISK_STATUSES: readonly RiskItemStatus[] = ['held', 'open', 'accepted'];
 
-/** The marked items the caller decides (risk-hold.ts); with `status` (held, open, accepted), only those. */
-export async function riskItemsFor(deps: Deps, caller: CallerContext, status?: unknown): Promise<RiskItem[]> {
+/**
+ * The marked items the caller decides (risk-hold.ts); with `status` (held, open, accepted), only those.
+ * An item the caller may not read by its own kind's rule is listed without its words, place and key
+ * (marked-item-access.ts).
+ */
+export async function riskItemsFor(deps: Deps, caller: CallerContext, status?: unknown): Promise<RiskItemView[]> {
   assertRiskOn(deps); assertLocal(caller);
   if (status !== undefined && status !== null && status !== '' && !RISK_STATUSES.includes(status as RiskItemStatus)) {
     refuse('INVALID_INPUT', 400, `status must be one of ${RISK_STATUSES.join(', ')}.`);
   }
-  return listRiskItemsFor(deps, caller, (status || undefined) as RiskItemStatus | undefined);
+  return riskItemsAsSeen(deps, caller, await listRiskItemsFor(deps, caller, (status || undefined) as RiskItemStatus | undefined));
+}
+
+/** One decision on the item a ref names; the answer names the ref the caller gave. */
+async function decideOn<T extends { ref: string }>(
+  deps: Deps, caller: CallerContext, ref: unknown,
+  decide: (deps: Deps, caller: CallerContext, ref: unknown, contentHash?: unknown) => Promise<T>, contentHash?: unknown,
+): Promise<T> {
+  return { ...(await decide(deps, caller, await openRef(ref, () => listRiskItemsFor(deps, caller)), contentHash)), ref: String(ref) };
 }
 
 /**
@@ -368,24 +421,24 @@ export async function riskItemsFor(deps: Deps, caller: CallerContext, status?: u
  * must not decide on that text's say; the account holder in person holds every word. An agent's
  * refusal carries the address where its person allows the word with one press.
  */
-export async function acceptFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; accepted: true; marks: number; at: string }> {
+export async function acceptFor(deps: Deps, caller: CallerContext, ref: unknown, contentHash?: unknown): Promise<{ ref: string; accepted: true; marks: number; at: string }> {
   assertRiskOn(deps); assertLocal(caller);
   requireWord(deps, caller, DECIDE_WORD, 'Accepting marked content, so an AI uses it normally,');
-  return acceptRiskFor(deps, caller, ref);
+  return decideOn(deps, caller, ref, acceptRiskFor, contentHash);
 }
 
 /** Take an acceptance back: the item's marks warn again. */
 export async function unacceptFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; accepted: false; at: string }> {
   assertRiskOn(deps); assertLocal(caller);
   requireWord(deps, caller, DECIDE_WORD, 'Taking back an acceptance of marked content');
-  return unacceptRiskFor(deps, caller, ref);
+  return decideOn(deps, caller, ref, unacceptRiskFor);
 }
 
 /** Release one held item to other people's AIs. */
-export async function releaseFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; released: true; at: string }> {
+export async function releaseFor(deps: Deps, caller: CallerContext, ref: unknown, contentHash?: unknown): Promise<{ ref: string; released: true; at: string }> {
   assertRiskOn(deps); assertLocal(caller);
   requireWord(deps, caller, DECIDE_WORD, 'Releasing held content to other people\'s AIs');
-  return releaseHeldFor(deps, caller, ref);
+  return decideOn(deps, caller, ref, releaseHeldFor, contentHash);
 }
 
 function writerOf(caller: CallerContext) {
@@ -409,17 +462,54 @@ export async function removeClassFor(deps: Deps, caller: CallerContext, id: stri
   await removeOwnerClass(deps, { ...writerOf(caller), principal: caller.ownerGhii, roles: ['owner'] }, id);
 }
 
-export async function proposalsFor(deps: Deps, caller: CallerContext, status?: string): Promise<ClassProposal[]> {
-  assertOn(deps); assertLocal(caller);
-  const s = status === 'pending' || status === 'approved' || status === 'rejected' ? status : undefined;
-  return listProposals(deps.storage, caller.ownerGhii, s);
+/** A proposal as this caller may read it: `sourceId` and `why` say what one item holds, so they are
+ *  absent for a caller that may not see that item. */
+export type ProposalView = Omit<ClassProposal, 'sourceId' | 'why'> & Partial<Pick<ClassProposal, 'sourceId' | 'why'>>;
+
+/** The caller's own item a proposal came from, or null when it is another identity's. */
+function ownItemOf(caller: CallerContext, sourceId: string): ContentSource | null {
+  for (const kind of ['file', 'memory'] as const) {
+    const prefix = `${kind}:${caller.principal}:`;
+    if (sourceId.startsWith(prefix)) return { kind, owner: caller.principal, key: sourceId.slice(prefix.length) };
+  }
+  return null;
 }
 
-export async function decideProposalFor(deps: Deps, caller: CallerContext, id: string, decision: unknown): Promise<ClassProposal> {
+/** Each proposal with whether the caller may see the item it came from. */
+async function proposalsAsSeen(deps: Deps, caller: CallerContext, list: readonly ClassProposal[]): Promise<Array<{ p: ClassProposal; seen: boolean }>> {
+  if (seesWholeAccount(caller)) return list.map((p) => ({ p, seen: true }));
+  const own = list.flatMap((p, i) => { const s = ownItemOf(caller, p.sourceId); return s ? [{ s, i }] : []; });
+  const shown = await itemsSeen(deps, caller, own.map((o) => o.s));
+  const seen = new Set(own.filter((_, n) => shown[n]).map((o) => o.i));
+  return list.map((p, i) => ({ p, seen: seen.has(i) }));
+}
+
+function withoutItem(p: ClassProposal): ProposalView {
+  const out: ProposalView = { ...p };
+  delete out.sourceId;
+  delete out.why;
+  return out;
+}
+
+/**
+ * The classes and properties a model proposed. A proposal that came from an item the caller may not
+ * see is left out; a caller that decides proposals (RESERVED_WORD) gets it without its item's name
+ * and the reason, which is written from the item's words.
+ */
+export async function proposalsFor(deps: Deps, caller: CallerContext, status?: string): Promise<ProposalView[]> {
+  assertOn(deps); assertLocal(caller);
+  const s = status === 'pending' || status === 'approved' || status === 'rejected' ? status : undefined;
+  const list = await proposalsAsSeen(deps, caller, await listProposals(deps.storage, caller.ownerGhii, s));
+  return list.flatMap(({ p, seen }) => (seen ? [p] : caller.has(RESERVED_WORD) ? [withoutItem(p)] : []));
+}
+
+export async function decideProposalFor(deps: Deps, caller: CallerContext, id: string, decision: unknown): Promise<ProposalView> {
   assertOn(deps); assertLocal(caller);
   requireWord(deps, caller,RESERVED_WORD, 'Approving or rejecting a proposed class');
   if (decision !== 'approve' && decision !== 'reject') refuse('INVALID_INPUT', 400, 'decision is "approve" or "reject".');
-  return decideProposal(deps, { ...writerOf(caller), principal: caller.ownerGhii, roles: ['owner'] }, id, decision, caller.principal);
+  const done = await decideProposal(deps, { ...writerOf(caller), principal: caller.ownerGhii, roles: ['owner'] }, id, decision, caller.principal);
+  const [{ seen }] = await proposalsAsSeen(deps, caller, [done]);
+  return seen ? done : withoutItem(done);
 }
 
 /** The owner's content classes as an OWL ontology in JSON-LD. */
@@ -435,7 +525,8 @@ export async function overviewFor(deps: Deps, caller: CallerContext): Promise<Re
     coverage(deps.storage, caller.ownerGhii), readSettings(deps.storage, caller.ownerGhii),
     listProposals(deps.storage, caller.ownerGhii, 'pending'),
   ]);
-  return { coverage: cov, settings, pending_proposals: pending.length, scan: runningScanOf(caller.ownerGhii) };
+  const scan = runningScanOf(caller.ownerGhii);
+  return { coverage: cov, settings, pending_proposals: pending.length, scan: scan ? scanAsSeen(caller, scan) : null };
 }
 
 /** One item of a listing by key prefix: the compact fingerprint, without its sections. */
@@ -446,17 +537,23 @@ export interface CompactFactsItem {
   stale: boolean | null;
 }
 
+/** Entries a list left out because the caller lacks the word that reads their kind. */
+export interface LeftOut { count: number; needs: string; allow_url?: string; one_press?: boolean }
+
 const boolOf = (v: unknown): boolean | undefined => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : undefined);
 
 /**
- * A page of facts, newest first, filtered. Facts only of items the caller may read. With `prefix`
+ * A page of facts, newest first, filtered. Facts only of items the caller may see now (item-access.ts):
+ * the account holder's own and their agents', anyone else's own; a memory record only for a caller with
+ * memory:read, and `left_out` says how many the missing word keeps back. `total` counts the entries of
+ * the caller's own places, before the classification of each is asked. With `prefix`
  * the page is compact (the key, the fingerprint without its sections, and whether it is stale), and
  * a workspace's prefix (`organism.<org>.w.<ws>.`) lists that workspace's documents with their
  * shared fingerprints, read with the workspace's read rule (shared-profile.ts).
  */
 export async function listFactsFor(
   deps: Deps, caller: CallerContext, q: Record<string, unknown>,
-): Promise<{ items: ContentFacts[]; total: number; next?: string } | { items: Array<CompactFactsItem | SharedListItem>; total: number; next?: string }> {
+): Promise<({ items: ContentFacts[] } | { items: Array<CompactFactsItem | SharedListItem> }) & { total: number; next?: string; left_out?: LeftOut }> {
   assertOn(deps); assertLocal(caller);
   const prefix = typeof q.prefix === 'string' ? q.prefix.trim() : '';
   if (prefix.length > KEY_MAX) refuse('INVALID_INPUT', 400, `prefix is at most ${KEY_MAX} characters.`);
@@ -477,9 +574,20 @@ export async function listFactsFor(
     ...(limit ? { limit } : {}),
     ...(after ? { after } : {}),
   };
-  const page = await listFacts(deps.storage, caller.ownerGhii, filter);
-  // An agent sees the facts of its own items; the account holder sees all of theirs.
-  const items = caller.inPerson ? page.items : page.items.filter((f) => f.source.owner === caller.principal);
+  let count = 0;
+  const all = await listFacts(deps.storage, caller.ownerGhii, {
+    ...filter,
+    only: (f) => {
+      if (!f.source || !ownsPlace(caller, f.source)) return false;
+      if (caller.has(readWord(f.source))) return true;
+      count += 1;
+      return false;
+    },
+  });
+  const seen = await itemsSeen(deps, caller, all.items.map((f) => f.source));
+  const items = all.items.filter((_, i) => seen[i]);
+  const ask = count && caller.kind === 'agent' ? allowAddressFor(deps.config.baseUrl, caller.principal, ['memory:read']) : null;
+  const page = { ...all, ...(count ? { left_out: { count, needs: 'memory:read', ...(ask ?? {}) } } : {}) };
   if (!prefix) return { ...page, items };
   return {
     ...page,

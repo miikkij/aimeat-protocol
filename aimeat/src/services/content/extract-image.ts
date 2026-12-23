@@ -20,9 +20,12 @@
  *   (content_class.media_read_seconds, content_class.media_read_memory_mb). Past a limit the picture
  *   keeps its format and size, and `errors.exif` names the limit and the setting. A PNG colour profile
  *   that unpacks past half the memory limit is not read (`errors.icc`); the rest of the PNG is.
- * @structure EXIF_READ · iccRefusedText · readImageFacts · opensAsSvg · readSvgFacts · svgRootAttributes · svgTitle · svgMetadata · svgLength · webpMetadataAsJpeg · app1 · pngHeader · isoOf · textOf
+ * @structure EXIF_READ · iccRefusedText · readImageFacts · opensAsSvg · readSvgFacts · svgRootAttributes · svgTitle · svgMetadata · svgLength · webpMetadataAsJpeg · app1 · pngHeader · isoOf
  * @usage const { facts, digitalSourceType, software, errors } = await readImageFacts(bytes, 'image/png');
  * @version-history
+ *   2026-12-23 — An SVG's root attributes, viewBox and metadata block are read only so far, because this
+ *     read runs on the node's one event loop: 32 MB of numbers in a viewBox took 1.9 s (security review
+ *     portion 41, F-773fee768a). The value-to-string reader is meta-text.ts, shared with the PDF.
  *   2026-11-01 — exifr runs in a worker under a time and a memory limit, and only the values in EXIF_READ
  *     come back; a PNG colour profile that unpacks past half the memory limit is passed by
  *     (secaudit2026oct31w2 round 12: readImageFacts:exifr-heif-zero-length-box-unbounded-loop,
@@ -45,6 +48,7 @@
 import { sniffImage } from '../openrouter.js';
 import { xmpIsBounded } from './xmp-shape.js';
 import { DEFAULT_MEDIA_READ_LIMITS, readExifrBounded, type MediaReadLimits } from './media-read-bounded.js';
+import { metaText as textOf } from './meta-text.js';
 import type { ImageFacts } from './types.js';
 
 type Seg = Record<string, unknown>;
@@ -91,22 +95,6 @@ const EXIF_COLOR: Record<number, string> = { 1: 'sRGB', 2: 'Adobe RGB', 65535: '
 function pngHeader(b: Buffer): { width: number; height: number; bitDepth: number; colorType: number } | null {
   if (b.length < 29 || !b.subarray(0, 8).equals(PNG_SIG) || b.toString('latin1', 12, 16) !== 'IHDR') return null;
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20), bitDepth: b[24], colorType: b[25] };
-}
-
-/**
- * A metadata value as one string: a string or number as is, an XMP language alternative's value,
- * an XMP list joined with ", ". Anything else gives undefined.
- */
-function textOf(v: unknown): string | undefined {
-  if (v === null || v === undefined) return undefined;
-  if (typeof v === 'string') return v.trim() || undefined;
-  if (typeof v === 'number') return String(v);
-  if (Array.isArray(v)) {
-    const parts = v.map(textOf).filter((x): x is string => !!x);
-    return parts.length ? parts.join(', ') : undefined;
-  }
-  if (typeof v === 'object' && 'value' in (v as Seg)) return textOf((v as Seg).value);
-  return undefined;
 }
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -157,7 +145,11 @@ function svgLength(v: string | undefined): number | undefined {
 }
 
 /** How much of the <metadata> block the AI mark and the creator tool are looked for in. An XMP packet is a few kilobytes. */
-const SVG_XMP_MAX = 1024 * 1024;
+const SVG_XMP_MAX = 256 * 1024;
+/** How much of the <svg> element's own attributes is read. Its size and its namespaces take some hundred characters. */
+const SVG_ROOT_MAX = 16 * 1024;
+/** A viewBox is four numbers. */
+const VIEW_BOX_MAX = 200;
 
 /*
  * The three tags below are found with a literal search and indexOf, in one pass. They give what the
@@ -172,7 +164,7 @@ function svgRootAttributes(svg: string): string {
   const open = /<svg\b/gi.exec(svg);
   if (!open) return '';
   const end = svg.indexOf('>', open.index + 4);
-  return end < 0 ? '' : svg.slice(open.index + 4, end);
+  return end < 0 ? '' : svg.slice(open.index + 4, Math.min(end, open.index + 4 + SVG_ROOT_MAX));
 }
 
 /** The text of the first `<title ...>text</title>` whose text is 1 to 300 characters with no '<'. */
@@ -214,7 +206,7 @@ export function readSvgFacts(svg: string): { facts: ImageFacts; digitalSourceTyp
   const attr = (name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(root)?.[1];
   let width = svgLength(attr('width'));
   let height = svgLength(attr('height'));
-  const box = attr('viewBox')?.trim().split(/[\s,]+/).map(Number);
+  const box = attr('viewBox')?.trim().slice(0, VIEW_BOX_MAX).split(/[\s,]+/).map(Number);
   if ((!width || !height) && box?.length === 4 && box.every(Number.isFinite)) { width = width ?? Math.round(box[2]); height = height ?? Math.round(box[3]); }
   if (width) facts.width = width;
   if (height) facts.height = height;
@@ -222,8 +214,9 @@ export function readSvgFacts(svg: string): { facts: ImageFacts; digitalSourceTyp
   if (title) facts.title = title;
   const meta = svgMetadata(svg).slice(0, SVG_XMP_MAX);
   // Bounded runs that cannot overlap: a value is one run up to its delimiter, trimmed afterwards.
-  const dst = /DigitalSourceType(?:\s*=\s*["']([^"']{1,2000})["']|>\s*([^<\s]{1,2000})\s*<)/i.exec(meta);
-  const tool = /CreatorTool(?:\s*=\s*["']([^"']{1,2000})["']|>([^<]{1,2000})<)/i.exec(meta);
+  // The run is short because it is tried once per name: a block that repeats the name costs the product.
+  const dst = /DigitalSourceType(?:\s*=\s*["']([^"']{1,300})["']|>\s*([^<\s]{1,300})\s*<)/i.exec(meta);
+  const tool = /CreatorTool(?:\s*=\s*["']([^"']{1,300})["']|>([^<]{1,300})<)/i.exec(meta);
   return {
     facts, errors: {},
     ...(dst ? { digitalSourceType: (dst[1] ?? dst[2]).trim() } : {}),

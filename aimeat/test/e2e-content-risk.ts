@@ -285,7 +285,7 @@ await test('Hold on the batch read (F-ddd745295a): POST /comments/batch gives C\
     const held = (ai.body.data.comments[key]?.comments as Body[] | undefined)?.find(x => heldRef.endsWith(x.id));
     assert(held, `the held comment is not in the batch: ${show(ai)}`);
     assert(held.body === null && !!held.content_risk?.held && held.content_risk?.marked === true, `held comment in the batch: ${JSON.stringify(held)}`);
-    // The marks carry their excerpt, as on the single GET; the comment's body is what the hold keeps back.
+    // The marks carry their kind and place, as on the single GET; no words of the comment are in the answer.
     assert(!(ai.body.data.comments[key]?.comments as Body[]).some(x => x.body === INJECTION), 'the held body reached C\'s agent through the batch');
     assert(typeof ai.body.data.content_risk_warning === 'string', 'the batch carries the warning line');
     // KEPT: the person who wrote it reads it in person, and the count is the same for everyone.

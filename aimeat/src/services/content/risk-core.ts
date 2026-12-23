@@ -23,10 +23,14 @@
  *   ACCEPTED. A person's acceptance (risk-hold.ts acceptRiskFor) names the fingerprints of the phrases
  *   they accepted. It is kept when the item is marked again after an edit, and only the marks it does not
  *   name (openMarks) can hold the item or send a notice.
- * @structure hashText · layersFor · resolveForHome · approversOf · isApprover · emitRiskChange · openMarks ·
- *   behaviourAt · placeOf · markText
+ * @structure hashText · layersFor · resolveForHome · approversOf · isApprover · payerNow · emitRiskChange ·
+ *   openMarks · marksKnownTo · behaviourAt · placeOf · markText
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Security review portion 41: an entry says when a part was not read or a phrase
+ *     got no mark; the model is asked under the label of every kind of item, and paid by the person who
+ *     chose it only while they run the place; a removed workspace creator decides nothing; a new hold on
+ *     words that had marks tells the approvers.
  *   2026-12-22 — No marks and no notice for a person whose account is erased while the model reads
  *     (ai/account-watch.ts; security review portion 31).
  *   2026-12-17 — New marked words at a shared write are signalled to the usage watch, once per write
@@ -50,8 +54,11 @@ import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { systemReader } from '../classification/reader.js';
-import { fileTarget, memoryTarget, ClassificationError } from '../classification/labels.js';
+import { ClassificationError } from '../classification/labels.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { isOrgManager } from '../workspace/access.js';
+import { isTextFile } from './risk-text.js';
+import { labelAddressOf } from './risk-label.js';
 import { readSettings } from './settings.js';
 import { systemOwnerOf } from './shared-profile-key.js';
 import { resolveRisk, lenientRiskLayer, type LayerIn } from './risk-settings.js';
@@ -112,9 +119,10 @@ export async function approversOf(deps: Deps, home: RiskHome): Promise<string[]>
   if (home.kind === 'person') return [home.owner];
   const out = new Set<string>();
   const reg = await findWorkspaceRegistration(deps.storage, home.org, home.ws, { nodeId: deps.config.nodeId });
-  if (reg?.creator) out.add(`${reg.creator}@${deps.config.nodeId}`);
+  const creator = reg?.creator ? `${reg.creator}@${deps.config.nodeId}` : null;
   for (const m of await deps.storage.listMembers(home.org, { status: 'active' })) {
-    if (m.role === 'creator' || m.role === 'admin') out.add(m.ghii.includes('@') ? ownerGhiiOf(m.ghii) : `${m.ghii}@${deps.config.nodeId}`);
+    const who = m.ghii.includes('@') ? ownerGhiiOf(m.ghii) : `${m.ghii}@${deps.config.nodeId}`;
+    if (m.role === 'creator' || m.role === 'admin' || who === creator) out.add(who);
   }
   return [...out];
 }
@@ -123,10 +131,28 @@ export async function approversOf(deps: Deps, home: RiskHome): Promise<string[]>
 export async function isApprover(deps: Deps, home: RiskHome, principal: string): Promise<boolean> {
   const owner = ownerGhiiOf(principal);
   if (home.kind === 'person') return owner === home.owner;
-  const reg = await findWorkspaceRegistration(deps.storage, home.org, home.ws, { nodeId: deps.config.nodeId });
-  if (reg?.creator && `${reg.creator}@${deps.config.nodeId}` === owner) return true;
   const m = await deps.storage.getMembership(home.org, localAccountName(owner));
-  return !!m && m.status === 'active' && (m.role === 'creator' || m.role === 'admin');
+  // The workspace's creator decides while a member of its organism: a person who was removed from it
+  // reads the workspace no more (services/access-guard.ts), and releases nothing of it either.
+  if (!m || m.status !== 'active') return false;
+  if (m.role === 'creator' || m.role === 'admin') return true;
+  const reg = await findWorkspaceRegistration(deps.storage, home.org, home.ws, { nodeId: deps.config.nodeId });
+  return !!reg?.creator && `${reg.creator}@${deps.config.nodeId}` === owner;
+}
+
+/**
+ * Who pays for the model's part of a check now, or why nobody does. The payer of a shared place is the
+ * person who chose rules+ai there, and counts only while they may still make that choice: a person who
+ * lost their role would else keep getting the place's words at their own AI provider, and pay for them.
+ */
+export async function payerNow(deps: Deps, home: RiskHome, r: ResolvedRisk): Promise<{ payer: string } | { skipped: string; gone?: true }> {
+  if (!r.aiPayer) return { skipped: 'Nobody chose to pay for the model at the layer rules+ai came from.' };
+  if (home.kind === 'person') return { payer: r.aiPayer };
+  const may = r.from.detect === 'workspace'
+    ? await isApprover(deps, home, r.aiPayer)
+    : await isOrgManager(deps.storage, home.org, localAccountName(r.aiPayer));
+  if (may) return { payer: r.aiPayer };
+  return { gone: true, skipped: 'The person who chose rules and an AI model here no longer runs this place, so only the rules looked. Someone who runs it now can choose rules+ai again in its content risk settings, on their own AI allowance.' };
 }
 
 /**
@@ -143,6 +169,19 @@ export function openMarks<M extends { fp?: string }>(marks: readonly M[], accept
   if (!accepted?.fps.length) return [...marks];
   const ok = new Set(accepted.fps);
   return marks.filter((m) => !m.fp || !ok.has(m.fp));
+}
+
+/**
+ * Whether an entry covers the item in hand although its hash differs: it had marks, and every mark that
+ * is open now is one of them. A read asks it when no write waits: the entry is from before every string
+ * of a value was read, or the node changed the item itself (a booking's status), and a release or a hold
+ * a person decided then stays. A phrase the entry does not have counts as new. A person's own write of
+ * new words never asks this: it is checked at its own point.
+ */
+export function marksKnownTo(entry: RiskMarks, open: ReadonlyArray<{ fp?: string }>): boolean {
+  if (!entry.marks.length) return false;
+  const had = new Set(entry.marks.map((m) => m.fp).filter(Boolean));
+  return open.every((m) => !!m.fp && had.has(m.fp));
 }
 
 /** The behaviour of a point. A request marks; a read is decided by the read helper. */
@@ -200,6 +239,29 @@ async function tell(deps: Deps, recipients: string[], subject: RiskSubject, mark
   }
 }
 
+const DAY = 24 * HOUR;
+// process-local: when this process last told a workspace's managers that its model check has no payer; a second process may tell them once more.
+const payerNotice = new Map<string, number>();
+
+/** Tell the people who run a workspace, at most once a day, that its model check needs a new person to choose it. */
+async function tellPayerGone(deps: Deps, home: Extract<RiskHome, { kind: 'workspace' }>): Promise<void> {
+  const id = `${home.org}/${home.ws}`;
+  const now = Date.now();
+  if (now - (payerNotice.get(id) ?? 0) < DAY) return;
+  if (payerNotice.size > 10_000) payerNotice.clear();
+  payerNotice.set(id, now);
+  const reg = await findWorkspaceRegistration(deps.storage, home.org, home.ws, { nodeId: deps.config.nodeId });
+  const vars = { ws: reg?.entry.name || home.ws };
+  for (const r of await approversOf(deps, home)) {
+    // The English fallback of the locale's notiftext.content_risk_payer (en.json says the same words).
+    await notify(deps.storage, r, {
+      type: 'content_risk_payer', title: `The AI model no longer checks content in workspace ${vars.ws}`,
+      body: 'The person who chose the AI check no longer runs this workspace. Content there is now checked with rules only. To use the AI model again, ask your AI to choose rules and AI in the workspace\'s content risk settings. The check then uses your AI allowance.',
+      link: '/v1/profile?tab=dataWallet#dw-risk', i18n: { key: 'content_risk_payer', vars },
+    }).catch((err: unknown) => logger.warn('contentrisk: a notice was not sent', { recipient: r, error: String(err) }));
+  }
+}
+
 export interface MarkInput {
   subject: RiskSubject;
   text: string;
@@ -214,14 +276,18 @@ export interface MarkInput {
   resolved?: ResolvedRisk;
   /** When the content itself expires (a board post). */
   expiresAt?: string;
+  /** Told once a rules+ai check has asked its model, or not: why not, or undefined when the model read the words. */
+  onModel?: (skipped: string | undefined) => void;
 }
 
-/** Whether a model may read this item, by the sensitivity classification (memory records and files have labels). */
+/** Whether a model may read this item, by the sensitivity classification of its label (risk-label.ts). */
 async function modelMayRead(deps: Deps, subject: RiskSubject, payer: string): Promise<string | null> {
-  if (subject.kind !== 'memory' && subject.kind !== 'file') return null;
-  const target = subject.kind === 'file' ? fileTarget(subject.owner, subject.key) : memoryTarget(subject.owner, subject.key);
+  // With the classification off no item has a label, so an address that cannot be found decides nothing.
+  if (deps.config.classificationMode === 'off') return null;
+  const at = await labelAddressOf(deps, subject);
+  if (!at.target) return 'none' in at ? null : 'The item\'s sensitivity label could not be found, so no model was asked.';
   try {
-    await systemReader(deps, payer).useForAi([target], { capability: 'contentrisk' });
+    await systemReader(deps, payer).useForAi([at.target], { capability: 'contentrisk' });
     return null;
   } catch (err) {
     if (err instanceof ClassificationError) return `${err.code}: ${err.message}`;
@@ -253,12 +319,15 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   let model: string | undefined;
   let modelSkipped: string | undefined;
   if (r.detect === 'rules+ai') {
-    if (!r.aiPayer) modelSkipped = 'Nobody chose to pay for the model at the layer rules+ai came from.';
-    else {
-      modelSkipped = (await modelMayRead(deps, input.subject, r.aiPayer)) ?? undefined;
+    const pays = await payerNow(deps, home, r);
+    if ('skipped' in pays) {
+      modelSkipped = pays.skipped;
+      if (pays.gone && home.kind === 'workspace') await tellPayerGone(deps, home);
+    } else {
+      modelSkipped = (await modelMayRead(deps, input.subject, pays.payer)) ?? undefined;
       if (!modelSkipped) {
         try {
-          const m = await detectRiskModel(deps, r.aiPayer, input.text, r.kinds);
+          const m = await detectRiskModel(deps, pays.payer, input.text, r.kinds);
           model = m.model || undefined;
           for (const mm of m.marks) if (!marks.some((x) => x.kind === mm.kind && x.start === mm.start && x.end === mm.end)) marks.push(mm);
         } catch (err) {
@@ -267,6 +336,7 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
         }
       }
     }
+    input.onModel?.(modelSkipped);
   }
   // The marks are kept in the person's own facts: nothing is written for an account erased meanwhile.
   await account?.mustBeThere();
@@ -275,30 +345,40 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   // An acceptance names phrases, not a hash: it stays with the item across edits (openMarks).
   const accepted = before?.accepted;
   const now = new Date().toISOString();
-  if (!marks.length) {
-    if (accepted) await putRiskMarks(deps, input.subject, { v: 1, contentHash: hash, detect: r.detect, point: input.point, at: now, marks: [], kinds: r.kinds, accepted });
+  const partial = !!found.truncatedAt || !!found.more;
+  // The words of a file that is not text were read, and nothing was found: kept in a place that holds
+  // marked content, where a reader is otherwise told that nobody read them (risk-read.ts).
+  const readForHold = input.subject.kind === 'file' && !!input.measure && !isTextFile(input.measure.mimeType) && !!input.text.trim() && behaviour === 'hold';
+  if (!marks.length && !partial && !readForHold) {
+    if (accepted) await putRiskMarks(deps, input.subject, { v: 1, contentHash: hash, detect: r.detect, point: input.point, at: now, marks: [], kinds: r.kinds, scan: 2, accepted });
     else if (before) await putRiskMarks(deps, input.subject, null);
     return null;
   }
   const open = openMarks(marks, accepted);
   const sameContent = before?.contentHash === hash;
+  // A read or a request of words that no write announced: the entry's decision stays while every open
+  // mark is one it had (marksKnownTo).
+  const sameItem = sameContent || (!!before && !found.more && marksKnownTo(before, open) && (input.point === 'read' || input.point === 'request'));
   // Content from outside has no writer here: it is never an approver's own write.
   const writerIsApprover = input.writer ? await isApprover(deps, home, input.writer) : false;
-  const holdNow = open.length > 0 && behaviour === 'hold' && (input.point === 'intake' || input.point === 'shared-write') && !writerIsApprover;
-  const hold = sameContent && before?.hold ? before.hold : holdNow ? { status: 'held' as const, since: now } : undefined;
+  // A text with more phrases than fit is open even when each phrase that did fit is accepted.
+  const unnamed = !!found.more && accepted?.hash !== hash;
+  const holdNow = (open.length > 0 || unnamed) && behaviour === 'hold' && (input.point === 'intake' || input.point === 'shared-write') && !writerIsApprover;
+  const hold = sameItem && before?.hold ? before.hold : holdNow ? { status: 'held' as const, since: now } : undefined;
   const kept: RiskMarks = {
-    v: 1, contentHash: hash, detect: r.detect, point: input.point, at: now, marks, kinds: r.kinds,
-    ...(found.truncatedAt ? { truncatedAt: found.truncatedAt } : {}),
+    v: 1, contentHash: hash, detect: r.detect, point: input.point, at: now, marks, kinds: r.kinds, scan: 2,
+    ...(found.truncatedAt ? { truncatedAt: found.truncatedAt } : {}), ...(found.more ? { more: true as const } : {}),
     ...(model ? { model } : {}), ...(modelSkipped ? { modelSkipped } : {}),
     ...(hold ? { hold } : {}), ...(accepted ? { accepted } : {}),
     // The writer of the same words stays named when a later point (a request) marks them again.
-    ...(input.writer ? { writtenBy: input.writer } : sameContent && before?.writtenBy ? { writtenBy: before.writtenBy } : {}),
+    ...(input.writer ? { writtenBy: input.writer } : sameItem && before?.writtenBy ? { writtenBy: before.writtenBy } : {}),
     ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
   };
   await putRiskMarks(deps, input.subject, kept, input.measure);
   // New words someone wrote into another person's or a shared place that try to steer an AI: the
   // usage watch counts them per writer (kind 8 of the brief). Once per write, with the strongest kind.
-  if (input.writer && !sameContent && open.length > 0 && input.point === 'shared-write') {
+  // An entry with no writer was made by a read or a request before this write was reached: not counted yet.
+  if (input.writer && !(sameContent && before?.writtenBy) && open.length > 0 && input.point === 'shared-write') {
     const order = ['ai-instruction', 'false-role', 'exfil-link', 'hidden-text'];
     const kind = order.find(k => open.some(m => m.kind === k)) ?? open[0].kind;
     watchSignal({
@@ -307,9 +387,11 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
     });
   }
   await emitRiskChange(deps, home).catch((e: unknown) => logger.warn('contentrisk: the live change was not sent', { error: String((e as Error)?.message ?? e) }));
-  const told = sameContent && (before?.marks.length ?? 0) > 0;
+  // The people who decide hear of new words, and of a new hold on words that a read or a request marked first.
+  const newHold = kept.hold?.status === 'held' && !(sameItem && before?.hold);
+  const told = sameContent && (before?.marks.length ?? 0) > 0 && !newHold;
   // A read does not notify: the reading AI tells its own person (risk-read.ts contentRiskWarning).
-  if (!told && open.length > 0 && input.point !== 'read' && (behaviour === 'mark+warn' || behaviour === 'hold')) {
+  if (!told && (open.length > 0 || newHold) && input.point !== 'read' && (behaviour === 'mark+warn' || behaviour === 'hold')) {
     const held = kept.hold?.status === 'held';
     await tell(deps, held ? await approversOf(deps, home) : home.kind === 'person' ? [home.owner] : await approversOf(deps, home), input.subject, kept, held);
   }

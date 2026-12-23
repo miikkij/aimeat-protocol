@@ -23,6 +23,8 @@
  *   removeSignatory · linkSignatoryAccount
  * @usage const p = await proposeSignatories(deps, caller, companyId, { storage_key });
  * @version-history
+ *   v1.0.3 — 2026-12-23 — A model reads an extract that is shared into a workspace only when the label the
+ *     organism gave it allows it (security review portion 41, u004's lead).
  *   v1.0.2 — 2026-12-22 — An account erased while the model reads the extract ends the proposal with
  *     ACCOUNT_GONE (ai/account-watch.ts; security review portion 31).
  *   v1.0.1 — 2026-12-22 — The answer's JSON is found by llm-strip.ts jsonObjectIn, in linear time.
@@ -85,13 +87,13 @@ function extractPrompt(company: CompanyRecord): string {
 interface Reading { entries: SignatoryProposal['entries']; extractDate: string | null; businessId: string | null; ruleText: string | null; note: string | null; readBy: string | null }
 
 /** The model's reading of the extract, or an empty one that says why there is none. */
-async function readExtract(deps: VerificationDeps, caller: CallerContext, company: CompanyRecord, file: { data: Buffer; mimeType: string; owner: string; key: string }, account: AccountWatch): Promise<Reading> {
+async function readExtract(deps: VerificationDeps, caller: CallerContext, company: CompanyRecord, file: { data: Buffer; mimeType: string; owner: string; key: string; workspaceRef?: string | null }, account: AccountWatch): Promise<Reading> {
   const none = (note: string): Reading => ({ entries: [], extractDate: null, businessId: null, ruleText: null, note, readBy: null });
   const isPdf = file.mimeType === 'application/pdf';
   if (!isPdf && !file.mimeType.startsWith('image/')) return none('The file is not a PDF or a picture, so no model read it. Type the signatories from the extract yourself.');
   try {
     await readerFor({ storage: deps.storage, config: deps.config }, caller.auth)
-      .useForAi([fileTarget(file.owner, file.key)], { capability: isPdf ? 'files' : 'image' });
+      .useForAi([fileTarget(file.owner, file.key, file.workspaceRef)], { capability: isPdf ? 'files' : 'image' });
   } catch (err) {
     return none(`No model may read this file (${String((err as Error).message ?? err).slice(0, 200)}). Type the signatories from the extract yourself.`);
   }
@@ -142,7 +144,7 @@ export async function proposeSignatories(deps: VerificationDeps, caller: CallerC
   let file;
   try { file = await readOwnFile(deps, caller, key); }
   catch (err) { throw new CompanyError((err as { code?: string }).code ?? 'NOT_FOUND', (err as { status?: number }).status ?? 404, (err as Error).message); }
-  const reading = await readExtract(deps, caller, company, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key }, account);
+  const reading = await readExtract(deps, caller, company, { data: file.data, mimeType: file.mimeType, owner: caller.principal, key, workspaceRef: meta?.workspaceRef }, account);
   await account.mustBeThere();
   const own = finnishBusinessId(company.businessId);
   const onExtract = reading.businessId ? (finnishBusinessId(reading.businessId) ?? reading.businessId) : null;

@@ -21,6 +21,8 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-23 — A delete and a restore tell the removal hooks (./removal-hooks.ts), so what the content
+ *     pipeline read from a record goes with it (security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — `holder` names the one identity whose copy a delete means, for a workflow's `fresh`
  *     (services/workflow/fresh-clear.ts; security review portion 39, F-540bfd58ab).
  *   2026-12-23 — A restore of a crew's model choice (crews.llm.*) answers to the crew route's check
@@ -137,6 +139,7 @@ import { isSecretRecordKey, secretRecordBinRefusal } from '../secret/records.js'
 import { legacyPacingWriteRefusal, type LegacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { decisionToolRefusal, type DecisionToolRefusal } from '../app-tools/decision-binding.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
+import { memoryRemoved, memoryRestored } from './removal-hooks.js';
 import { memoryCapRefusal, memoryWriterAsk } from './publish-gate.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { memoryTarget } from '../classification/label-rows.js';
@@ -490,6 +493,7 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
   // Only the extension delete recorded one, so the count stayed 0 for every delete made over REST
   // or MCP (feature-list audit #50).
   recordMemoryTouch({ ownerGaii: found, key: req.key, writerPrincipal: req.caller, kind: 'delete' });
+  memoryRemoved({ storage: deps.storage, config: deps.config }, found, req.key);
   // A publish request still waiting on this record is settled `outdated` now: what the owner was
   // asked about is gone, and a write at the same key afterwards starts again at version 1, so the old
   // request must not publish it (secaudit 2026-10, apply-memory.ts:applyMemoryPublish:version-restarts-on-bin-takeover).
@@ -675,6 +679,7 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
   await afterDocumentKeyBack(deps, { principal: req.caller, owner: req.ownerName, roles: req.roles ?? [], scopes: req.scopes }, req.key);
   emitRecordChange('memory', found, level ?? visibility);
   notifyListChanged(found);
+  memoryRestored({ storage: deps.storage, config: deps.config }, found, req.key);
   return { ok: true, key: req.key, ownerGaii: found, restorableUntil: null, graceDays: deps.config.memoryDeleteGraceDays };
 }
 

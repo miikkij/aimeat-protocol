@@ -10,6 +10,8 @@
  * @structure registerCoreResources(mcp, storage, config, agentGaii)
  * @usage registerCoreResources(mcp, storage, config, agentGaii);  // from registerCoreTools
  * @version-history
+ *   2026-12-23 — A memory entry read as a resource carries its risk marks in `_meta.content_risk`, and
+ *     no words when it is held from the reader (security review portion 41, C2).
  *   2026-12-15 — A listed storage file marked federate says so in its description.
  *   2026-11-13 — The file read is readStoredFileShownTo (services/datapackage/source-labels.ts), the read
  *     and ask GET /v1/memory/files/:key calls (structure programme 2026-11, unit 2b).
@@ -28,6 +30,8 @@ import { presentMemory } from '../services/classification/present-memory.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { memoryTarget } from '../services/classification/labels.js';
 import { readStoredFileShownTo, storedFilesShownTo } from '../services/datapackage/source-labels.js';
+import { recordsForReader } from '../services/content/risk-read.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
 
 export function registerCoreResources(mcp: McpServer, storage: Storage, config: AimeatConfig, agentGaii: string): void {
     // Resource template: memory entries
@@ -54,7 +58,12 @@ export function registerCoreResources(mcp: McpServer, storage: Storage, config: 
             const stored = await storage.getMemory(agentGaii, key);
             const record = stored ? await presentMemory(readerForAgent({ storage, config }, agentGaii), stored) : null;
             if (!record) return { contents: [{ uri: uri.toString(), text: 'Not found' }] };
-            return { contents: [{ uri: uri.toString(), text: JSON.stringify(record.value), mimeType: 'application/json' }] };
+            // The text is the value alone, so the risk marks that aimeat_memory_read gives beside the
+            // value travel in the content's `_meta`. Held from this reader: the text is null.
+            const { records: [asked], warning } = await recordsForReader({ storage, config },
+                { principal: agentGaii, ownerGhii: ownerGhiiOf(agentGaii), inPerson: false }, [record]);
+            const marks = asked!.risk ? { _meta: { content_risk: asked!.risk, ...(warning ? { content_risk_warning: warning } : {}) } } : {};
+            return { contents: [{ uri: uri.toString(), text: JSON.stringify(asked!.value), mimeType: 'application/json', ...marks }] };
         },
     );
 

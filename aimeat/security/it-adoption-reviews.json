@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:5e95cabe336794ad76f248cf"
+      "digest": "sha256:197280f5cb68a6411b3e2f4a"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-22",
@@ -175,7 +175,7 @@
       "digest": "sha256:e0dccdaa71b5bf07a580715c"
     },
     "08-threat-model.md": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "docs/security/threat-model.md",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -186,7 +186,7 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:964eb22f37398880946a020b"
+      "digest": "sha256:cb4b4566b8ffeaa9f553d5a9"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-23",
@@ -515,9 +515,9 @@
       "aimeat/src/services/connections/drive-files.ts": "2b1c734af0fe2717",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/owner-export/export-records.ts": "5b0bd43b54de5bfe",
-      "aimeat/src/services/content/risk-store.ts": "2b018e4694eb2704",
-      "aimeat/src/services/content/risk-keys.ts": "b0eb7a31c11ed260",
-      "aimeat/src/services/content/risk-erasure.ts": "3f43dfe241bd2f3f",
+      "aimeat/src/services/content/risk-store.ts": "3f4d06f5fc9ae69d",
+      "aimeat/src/services/content/risk-keys.ts": "2358391410b3f177",
+      "aimeat/src/services/content/risk-erasure.ts": "038c850833fcbb4c",
       "aimeat/src/services/workspace/place-held.ts": "a3bbb2c1a0f9c6b9",
       "aimeat/src/storage/erased-account-records.ts": "a28d409d0f70b424",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
@@ -559,8 +559,8 @@
     "08-threat-model.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
-      "aimeat/src/services/content/risk-core.ts": "616626542a535318",
-      "aimeat/src/services/content/risk-read.ts": "a54497e0a2a57e61",
+      "aimeat/src/services/content/risk-core.ts": "6a16a6b3d6a8bdc6",
+      "aimeat/src/services/content/risk-read.ts": "f87ce63c1d94e26a",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",

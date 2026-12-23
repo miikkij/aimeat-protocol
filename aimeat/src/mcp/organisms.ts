@@ -11,6 +11,8 @@
  *   import { registerOrganismsTools } from './organisms.js';
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-23 — aimeat_organism_search answers the content_risk_warning of its hits, as GET
+ *     /v1/organisms/:id/search does (security review portion 41, C2).
  *   2026-12-15 — The organism resource, aimeat_organism_get and aimeat_organism_members take the rows a
  *     hidden roster shows from accountabilityRows (services/organism/privacy.ts), the rule GET
  *     /v1/organisms/:id/members asks; each carried its own copy with fewer terms. The answers are the
@@ -518,9 +520,9 @@ export function registerOrganismsTools(
             if (!gate.ok) return { content: [{ type: 'text' as const, text: gate.code === 'NOT_FOUND' ? 'Organism not found' : 'Not an active member of this organism' }], isError: true };
             const organism = gate.organism;
             // Caller identity for the workspace read gate: the full GAII (agent) resolves via same-owner.
-            const { results, truncated } = await searchOrganismContent(storage, config, organism, agentGaii, query, ws,
+            const { results, truncated, warning } = await searchOrganismContent(storage, config, organism, agentGaii, query, ws,
                 { archived, reader: readerForAgent({ storage, config }, agentGaii) });
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ query, results, total: results.length, truncated, archived: archived ?? 'exclude' }) }] };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ ...(warning ? { content_risk_warning: warning } : {}), query, results, total: results.length, truncated, archived: archived ?? 'exclude' }) }] };
         },
     );
 

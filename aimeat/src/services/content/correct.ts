@@ -21,9 +21,21 @@
  *     corrected in shared-profile.ts, which asks for the right to edit the document.
  *   - `extract: true` extracts the classes that have no entity yet (a class the person just added),
  *     which calls a model and so needs ai:use (service.ts asks it).
- * @structure CorrectInput · correctFacts
+ *
+ *   THE PERSON'S OWN CORRECTION STANDS ABOVE THEIR AGENT'S. Each correction names who made it. What the
+ *   person set in person stays when an agent corrects the item, unless the agent may write as the owner
+ *   (memory:write-as-owner); the rest of the agent's correction is stored, and the answer lists what
+ *   stayed (`kept`). Nothing else changes for an agent: it corrects a model's conclusion, and an earlier
+ *   correction of an agent, as before.
+ *
+ *   The change is made on the entry as it is stored at the write (facts-store.ts changeFacts), so what
+ *   an inspection or the risk marks store meanwhile stays.
+ * @structure CorrectInput · KeptCorrections · correctFacts
  * @usage const { facts, review } = await correctFacts(deps, caller, source, { classes: ['invoice'] });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The correction is made on the entry stored at the write (F-f930c0e47f), and what
+ *     the person corrected in person stays above an agent's correction (F-2db910aeb6; security review
+ *     portion 41).
  *   v1.1.0 — 2026-11-03 — `profile`: a person corrects a section's kind of text or mark in the
  *     fingerprint; the profile names who corrected which sections (profile.ts correctSections).
  *   v1.0.1 — 2026-10-31 — The model's decision is reviewed after the fields are checked and the facts
@@ -34,15 +46,17 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
+import { UNCHANGED } from '../record-cas.js';
 import { reviewDecision } from '../decide/service.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { getFacts, putFacts, getProfileDetail, putProfileDetail, sourceIdOf } from './facts-store.js';
+import { allowAddressFor } from '../permission-ask.js';
+import { getFacts, changeFacts, ownWriter, getProfileDetail, putProfileDetail, sourceIdOf } from './facts-store.js';
 import { listClasses, entityFor } from './classes.js';
 import { ContentError } from './pipeline.js';
 import { fieldsOf } from './correct-fields.js';
-import { correctSections } from './profile.js';
-import type { ContentFacts, ContentSource, ContentClass, ClassMembership, ProfileSection } from './types.js';
+import { correctSections, withSections } from './profile.js';
+import type { ContentFacts, ContentProfile, ContentSource, ContentClass, ClassMembership, ProfileSection } from './types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type FieldValue = string | number | boolean | null;
@@ -53,6 +67,14 @@ export interface CorrectInput {
   classes?: string[];
   fields?: Record<string, Record<string, FieldValue>>;
 }
+
+/** What an agent's correction left as the person set it: the parts by name, and how to change them. */
+export interface KeptCorrections { parts: string[]; why: string; needed: string[]; allow_url?: string }
+
+/** The word with which an agent changes what its person corrected in person. */
+const OVER_THE_PERSON = 'memory:write-as-owner';
+/** How often a fingerprint's correction is made again when another write got between its read and its store. */
+const ATTEMPTS = 5;
 
 const bad = (message: string) => new ContentError('INVALID_INPUT', 400, message);
 
@@ -89,34 +111,48 @@ async function reviewModelDecision(
   }
 }
 
-/**
- * Apply a correction to one item's facts. Answers the facts as stored and the decision record after
- * its review (null when there was none to review).
- */
-export async function correctFacts(
-  deps: Deps, caller: CallerContext, source: ContentSource, input: CorrectInput,
-): Promise<{ facts: ContentFacts; review: unknown }> {
-  if (input.classes === undefined && input.fields === undefined && input.profile === undefined) throw bad('Send classes, fields, profile, or any of them.');
-  const sourceId = sourceIdOf(source);
-  const found = await getFacts(deps.storage, caller.ownerGhii, sourceId);
-  if (!found) throw new ContentError('NOT_FOUND', 404, `Nothing has been read from ${source.kind} "${source.key}" yet. Inspect it first.`);
+/** Who corrects, as the change needs it. */
+interface Corrector { principal: string; ownerGhii: string; isPerson: boolean; over: boolean; now: string }
+
+type Corrected<T> = { by: string; byPerson?: T[] } | undefined;
+/** The parts the person set in person. An entry from before each part named its author is of `by`. */
+const personsOwn = <T>(c: Corrected<T>, all: T[], ownerGhii: string): T[] => (!c ? [] : c.byPerson ?? (c.by === ownerGhii ? all : []));
+/** The person's parts after this correction: the person's grow, and an agent's that writes over them is the agent's. */
+const personsAfter = <T>(before: T[], named: T[], who: Corrector): T[] =>
+  (who.isPerson ? [...new Set([...before, ...named])] : before.filter((x) => !named.includes(x)));
+
+/** The classes and the fields of one entry as the correction leaves them. Throws when a part is refused. */
+function correctEntry(
+  deps: Deps, found: ContentFacts, input: CorrectInput, known: Map<string, ContentClass>, who: Corrector,
+): { facts: ContentFacts; kept: string[]; classesBefore: ClassMembership[] | null } {
   const facts = structuredClone(found);
-  const known = new Map((await listClasses(deps.storage, caller.ownerGhii)).map((c) => [c.id, c]));
-  const now = new Date().toISOString();
-  // The classes as the model left them, when this call changes them. The decision is reviewed only
-  // after every part of the call is checked and the facts are stored: a call whose fields are
-  // refused must not leave a decision record saying a person corrected the classes.
+  const kept: string[] = [];
   let classesBefore: ClassMembership[] | null = null;
+  const valuesOfPerson = (classId: string): string[] => {
+    const c = facts.entities?.[classId]?.corrected;
+    return personsOwn(c, c?.properties ?? [], who.ownerGhii);
+  };
 
   if (input.classes !== undefined) {
     const before = facts.classes ?? [];
-    classesBefore = before;
-    facts.classes = nextClasses(before, input.classes, known);
-    const keep = new Set(facts.classes.map((m) => m.id));
+    let next = nextClasses(before, input.classes, known);
+    if (!who.over && facts.corrected?.classes?.by === who.ownerGhii) {
+      if (JSON.stringify(next.map((m) => m.id).sort()) !== JSON.stringify(before.map((m) => m.id).sort())) kept.push('classes');
+      next = before;
+    } else if (!who.over) {
+      // A class whose values the person corrected does not go with an agent's list.
+      for (const m of before) if (!next.some((x) => x.id === m.id) && valuesOfPerson(m.id).length) { next.push(m); kept.push(`class ${m.id}`); }
+    }
+    if (!kept.includes('classes')) {
+      classesBefore = before;
+      facts.corrected = { ...facts.corrected, classes: { by: who.over || facts.corrected?.classes?.by !== who.ownerGhii ? who.principal : who.ownerGhii, at: who.now } };
+    }
+    facts.classes = next;
+    const keep = new Set(next.map((m) => m.id));
     if (facts.entities) for (const id of Object.keys(facts.entities)) if (!keep.has(id)) delete facts.entities[id];
     // A class added without its fields leaves the extract step undone, so the next inspection with
     // the step on picks them out (the values a person corrected stay, pipeline.ts).
-    if (facts.classes.some((m) => !facts.entities?.[m.id] && known.get(m.id)?.process && known.get(m.id)!.properties.length)) delete facts.stages.extract;
+    if (next.some((m) => !facts.entities?.[m.id] && known.get(m.id)?.process && known.get(m.id)!.properties.length)) delete facts.stages.extract;
   }
 
   if (input.fields !== undefined) {
@@ -126,47 +162,131 @@ export async function correctFacts(
       if (!cls || !(facts.classes ?? []).some((m) => m.id === classId)) throw bad(`The item is not in the content class "${classId}"; correct its classes first.`);
       if (!values || typeof values !== 'object' || Array.isArray(values)) throw bad(`fields.${classId} is an object of property values.`);
       const props = new Set(cls.properties.map((p) => p.name));
-      const named = Object.keys(values);
-      const unknown = named.filter((n) => !props.has(n));
+      const unknown = Object.keys(values).filter((n) => !props.has(n));
       if (unknown.length) throw bad(`The class "${classId}" has no property ${unknown.map((x) => `"${x}"`).join(', ')}. Its properties: ${[...props].join(', ')}.`);
       const prev = facts.entities?.[classId];
       const merged = { ...fieldsOf(prev?.entity, classId) };
+      const persons = valuesOfPerson(classId);
+      const named: string[] = [];
       for (const [n, v] of Object.entries(values)) {
-        if (v === null || v === '') delete merged[n]; else merged[n] = v;
+        const clears = v === null || v === '';
+        if (!who.over && persons.includes(n)) {
+          if (clears ? n in merged : merged[n] !== v) kept.push(`${classId}.${n}`);
+          continue;
+        }
+        named.push(n);
+        if (clears) delete merged[n]; else merged[n] = v;
       }
+      if (!named.length && Object.keys(values).length) continue;
       facts.entities = { ...(facts.entities ?? {}) };
       facts.entities[classId] = {
-        entity: entityFor(cls, merged, { sourceId, baseUrl: deps.config.baseUrl }),
+        entity: entityFor(cls, merged, { sourceId: facts.sourceId, baseUrl: deps.config.baseUrl }),
         model: prev?.model ?? '', confidence: prev?.confidence ?? 1,
-        ...(prev?.provenanceId ? { provenanceId: prev.provenanceId } : {}), at: prev?.at ?? now,
-        corrected: { by: caller.principal, at: now, properties: [...new Set([...(prev?.corrected?.properties ?? []), ...named])] },
+        ...(prev?.provenanceId ? { provenanceId: prev.provenanceId } : {}), at: prev?.at ?? who.now,
+        corrected: {
+          by: who.principal, at: who.now, properties: [...new Set([...(prev?.corrected?.properties ?? []), ...named])],
+          byPerson: personsAfter(persons, named, who),
+        },
       };
     }
   }
+  return { facts, kept, classesBefore };
+}
 
-  // The fingerprint: a section's kind of text or mark as the person says it is (profile.ts).
-  let profileSections: ProfileSection[] | null = null;
-  if (input.profile !== undefined) {
-    const p = facts.profile;
-    const stored = p?.detailKey ? await getProfileDetail(deps.storage, caller.ownerGhii, p.detailKey) : null;
-    if (!p || !stored) throw new ContentError('NOT_FOUND', 404, `${source.kind} "${source.key}" has no fingerprint to correct yet.`);
-    const asked = (input.profile && typeof input.profile === 'object' ? input.profile : {}) as { sections?: unknown };
-    try {
-      const c = correctSections(p, stored, asked.sections, caller.principal, now);
-      facts.profile = { ...c.profile, detailKey: p.detailKey };
-      profileSections = c.sections;
-    } catch (err) {
-      const e = err as { code?: string; message?: string };
-      if (e.code === 'INVALID_INPUT') throw bad(String(e.message));
-      throw err;
-    }
+/**
+ * The fingerprint with a section's kind of text or mark as the person says it is (profile.ts). The
+ * sections' file is written before the facts name the correction, so the sections take their labels from
+ * the facts first: they are what is stored, and a correction that did not get stored left none there.
+ */
+function correctProfile(p: ContentProfile, stored: ProfileSection[], raw: unknown, who: Corrector): { profile: ContentProfile; sections: ProfileSection[]; kept: string[] } {
+  const asked = ((raw && typeof raw === 'object' ? raw : {}) as { sections?: unknown }).sections;
+  const labelled = stored.map((s, i) => (p.sections[i] ? { ...s, genre: p.sections[i][0], mark: p.sections[i][3] } : s));
+  const persons = personsOwn(p.corrected, p.corrected?.sections ?? [], who.ownerGhii);
+  const kept: string[] = [];
+  let mine = asked;
+  if (!who.over && Array.isArray(asked)) {
+    mine = asked.filter((c: { n?: unknown; genre?: unknown; mark?: unknown } | null) => {
+      if (!persons.includes(c?.n as number)) return true;
+      const s = labelled.find((x) => x.n === c!.n);
+      if (s && ((c!.genre !== undefined && c!.genre !== s.genre) || (c!.mark !== undefined && c!.mark !== s.mark))) kept.push(`section ${s.n}`);
+      return false;
+    });
+    if (asked.length && !(mine as unknown[]).length) return { ...withSections(p, labelled), kept };
   }
+  try {
+    const c = correctSections(p, labelled, mine, who.principal, who.now);
+    const named = (mine as Array<{ n: number }>).map((x) => x.n);
+    return {
+      profile: { ...c.profile, corrected: { ...c.profile.corrected!, byPerson: personsAfter(persons, named, who) } }, sections: c.sections, kept,
+    };
+  } catch (err) {
+    const e = err as { code?: string; message?: string };
+    if (e.code === 'INVALID_INPUT') throw bad(String(e.message));
+    throw err;
+  }
+}
 
-  facts.updatedAt = now;
-  const writer = { principal: caller.ownerGhii, ownerGhii: caller.ownerGhii, scopes: [] as string[], roles: ['owner'] };
-  if (profileSections) await putProfileDetail(deps, writer, sourceId, profileSections);
-  await putFacts(deps, writer, facts);
-  const review = classesBefore ? await reviewModelDecision(deps, caller, classesBefore, facts.classes ?? []) : null;
-  emitChange('contentclass', caller.ownerGhii);
-  return { facts, review };
+/**
+ * Apply a correction to one item's facts. Answers the facts as stored and the decision record after
+ * its review (null when there was none to review), and for an agent what stayed as the person set it.
+ */
+export async function correctFacts(
+  deps: Deps, caller: CallerContext, source: ContentSource, input: CorrectInput,
+): Promise<{ facts: ContentFacts; review: unknown; kept?: KeptCorrections }> {
+  if (input.classes === undefined && input.fields === undefined && input.profile === undefined) throw bad('Send classes, fields, profile, or any of them.');
+  const sourceId = sourceIdOf(source);
+  const known = new Map((await listClasses(deps.storage, caller.ownerGhii)).map((c) => [c.id, c]));
+  const isPerson = caller.principal === caller.ownerGhii;
+  const who: Corrector = {
+    principal: caller.principal, ownerGhii: caller.ownerGhii, isPerson, over: isPerson || caller.has(OVER_THE_PERSON), now: new Date().toISOString(),
+  };
+  const writer = ownWriter(caller.ownerGhii);
+  const nothingRead = () => new ContentError('NOT_FOUND', 404, `Nothing has been read from ${source.kind} "${source.key}" yet. Inspect it first.`);
+
+  for (let attempt = 1; ; attempt += 1) {
+    const read = await getFacts(deps.storage, caller.ownerGhii, sourceId);
+    if (!read) throw nothingRead();
+    let fingerprint: ReturnType<typeof correctProfile> | null = null;
+    if (input.profile !== undefined) {
+      // The other parts are checked first, so a refused call has written nothing.
+      correctEntry(deps, read, input, known, who);
+      const p = read.profile;
+      const sections = p?.detailKey ? await getProfileDetail(deps.storage, caller.ownerGhii, p.detailKey) : null;
+      if (!p || !sections) throw new ContentError('NOT_FOUND', 404, `${source.kind} "${source.key}" has no fingerprint to correct yet.`);
+      fingerprint = correctProfile(p, sections, input.profile, who);
+      await putProfileDetail(deps, writer, sourceId, fingerprint.sections);
+    }
+    let moved = false;
+    // The classes as the model left them, when this call changes them. The decision is reviewed only
+    // after every part of the call is checked and the facts are stored: a call whose fields are
+    // refused must not leave a decision record saying a person corrected the classes.
+    let classesBefore = null as ClassMembership[] | null;
+    let kept: string[] = [];
+    const facts = await changeFacts(deps, writer, sourceId, (cur) => {
+      if (!cur) throw nothingRead();
+      moved = !!fingerprint && JSON.stringify(cur.profile) !== JSON.stringify(read.profile);
+      if (moved) return UNCHANGED;
+      const c = correctEntry(deps, cur, input, known, who);
+      classesBefore = c.classesBefore;
+      kept = [...c.kept, ...(fingerprint?.kept ?? [])];
+      if (fingerprint) c.facts.profile = { ...fingerprint.profile, detailKey: cur.profile!.detailKey };
+      c.facts.updatedAt = who.now;
+      return c.facts;
+    });
+    if (moved) {
+      if (attempt < ATTEMPTS) continue;
+      throw new ContentError('CONFLICT', 409, 'The fingerprint changed while it was corrected. Read it again and correct it again.');
+    }
+    const review = classesBefore ? await reviewModelDecision(deps, caller, classesBefore, facts!.classes ?? []) : null;
+    emitChange('contentclass', caller.ownerGhii);
+    if (!kept.length) return { facts: facts!, review };
+    const ask = allowAddressFor(deps.config.baseUrl, caller.principal, [OVER_THE_PERSON]);
+    return {
+      facts: facts!, review,
+      kept: {
+        parts: kept, needed: [OVER_THE_PERSON], ...(ask ? { allow_url: ask.allow_url } : {}),
+        why: 'The person corrected these themselves, so they stay as the person set them. The person can change them, or allow you to write in their name.',
+      },
+    };
+  }
 }

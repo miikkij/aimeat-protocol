@@ -22,6 +22,9 @@
  * @structure useContentRisk() → risk · riskCount(risk) · secContentRisk(ctx, num)
  * @usage const risk = useContentRisk({ federated, confirm, toast }); … secContentRisk({ ...ctx, risk }, '08')
  * @version-history
+ *   v1.2.0 — 2026-12-23 — An accept or a release names the words the person saw (content_hash), and an item
+ *     that changed meanwhile says so and is read again; an item that was not checked to its end says so
+ *     (security review portion 41).
  *   v1.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.1.0 — 2026-11-27 — The section is one of the page's closed rows (foldOf), its state words the row's.
  *   v1.0.0 — 2026-11-22 — Initial (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
@@ -82,10 +85,14 @@ export function useContentRisk({ federated, confirm, toast }) {
   const decide = async (item, action, done) => {
     setBusy(item.ref);
     try {
-      await apiPost(`/v1/content/risk/${action}`, { ref: item.ref });
+      // An accept or a release names the words the person saw; an item marked again meanwhile answers 409.
+      const words = action !== 'unaccept' && item.content_hash ? { content_hash: item.content_hash } : {};
+      await apiPost(`/v1/content/risk/${action}`, { ref: item.ref, ...words });
       toast(cr(done));
       await load();
-    } catch (e) { toast(errText(e, cr('failed')), true); }
+    } catch (e) {
+      if (e?.status === 409) { toast(cr('changedNow'), true); await load(); } else toast(errText(e, cr('failed')), true);
+    }
     setBusy(null);
   };
   const accept = (item) => confirm(cr('confirmAccept'), () => decide(item, 'accept', 'accepted'));
@@ -126,9 +133,10 @@ function placeWords(item, names) {
 /** The phrases each mark found: what the person reads before deciding. */
 function phrases(item) {
   if (item.changed) return html`<${Note} kind="hint">${cr('changed')}<//>`;
+  const part = item.partly_checked ? html`<${Note} kind="hint">${cr('partly')}<//>` : null;
   const list = item.phrases || [];
-  if (!list.length) return html`<${Note} kind="hint">${cr('noPhrases')}<//>`;
-  return html`<${Facts} flush rows=${list.map((m) => ({
+  if (!list.length) return part || html`<${Note} kind="hint">${cr('noPhrases')}<//>`;
+  return html`${part}<${Facts} flush rows=${list.map((m) => ({
     k: cr('kind.' + m.kind),
     v: m.excerpt ? cr('quoted', { text: m.excerpt }) : cr('noExcerpt'),
     ...(m.accepted ? { sub: cr('isAccepted') } : {}),
@@ -145,7 +153,7 @@ function itemRow(risk, item, names) {
   return html`
     <${Row} key=${item.ref} below=${phrases(item)}>
       <${Name} meta=${cr('status.' + item.status)} desc=${meta}>${placeWords(item, names)}<//>
-      <${Desc}>${kinds || cr('allAccepted')}<//>
+      <${Desc}>${kinds || (item.status === 'accepted' ? cr('allAccepted') : cr('partlyWord'))}<//>
       <${Doors}>
         ${item.status !== 'accepted' ? html`<${Action} small soft disabled=${busy} onClick=${() => risk.accept(item)}>${cr('accept')}<//>` : null}
         ${item.status === 'held' ? html`<${Action} small soft disabled=${busy} onClick=${() => risk.release(item)}>${cr('release')}<//>` : null}

@@ -20,6 +20,8 @@
  *   clearStep(scope, left, what, run, note) · deleteFrom(storage, ownerGaii, key, before)
  * @usage await clearStep(scope, left, 'goals', () => forgetAgentInGoals(deps, ownerGhii, agent), { agent: gaii });
  * @version-history
+ *   2026-12-23 — The step 'content facts' (security review portion 41, F-f7fd1ba68d).
+ *   2026-12-23 — The step 'message marks' (security review portion 41).
  *   v2.0.0 — 2026-12-22 — REMOVAL_STEPS names every step and whether it holds the name; `done` tells which
  *     step finished. The agent's record is gone during the clearing (security review portion 31, round 11).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 10).
@@ -55,6 +57,8 @@ export const REMOVAL_STEPS = {
   'purchase limit': 'grants',
   'scope use': 'nothing',          // which permissions it was seen using
   'tool limit notice': 'nothing',  // which notice its owner got: left behind, the next agent's first is not sent
+  'message marks': 'nothing',      // the content risk marks of messages it was sent, which went with it
+  'content facts': 'grants',       // what the node read from its files and records: an agent of the name reads it as its own
   // What names it inside a record (forget-agent-grants.ts).
   'company pages': 'grants',
   'living documents': 'grants',

@@ -1037,13 +1037,33 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/content/intake.ts :: let :: worker": {
+    "src/services/content/intake.ts :: map :: queued": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The items that arrived in this process and wait to be read, per account. An item is read by the process that stored it; when that process stops first, a scan with missing_only reads it."
     },
-    "src/services/content/intake.ts :: map :: pendingByOwner": {
+    "src/services/content/intake.ts :: let :: total": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "How many items this process's own queue holds."
+    },
+    "src/services/content/intake.ts :: set :: busy": {
+      "count": 1,
+      "reason": "The accounts whose item a worker of this process reads now; a second process has its own workers, and the facts are stored on the record's version."
+    },
+    "src/services/content/intake.ts :: set :: workers": {
+      "count": 1,
+      "reason": "The workers of this process's own queue."
+    },
+    "src/services/content/intake.ts :: let :: removals": {
+      "count": 1,
+      "reason": "The removals of facts this process does one after another; a removal of another process is stored on the record's version, so neither undoes the other."
+    },
+    "src/services/content/read-turns.ts :: map :: held": {
+      "count": 1,
+      "reason": "How many files each account has in this process's memory; a second process bounds its own memory with its own count."
+    },
+    "src/services/content/read-turns.ts :: let :: total": {
+      "count": 1,
+      "reason": "How many files this process holds for reading, the sum of its own counts."
     },
     "src/services/content/intake.ts :: map :: waiting": {
       "count": 1,
@@ -2165,9 +2185,21 @@
       "count": 1,
       "reason": "Each process counts its own content risk notices per recipient, so N active processes allow N times the hourly limit; one active process plus a standby keeps it."
     },
-    "src/services/content/risk-intake.ts :: map :: perHome": {
+    "src/services/content/risk-core.ts :: map :: payerNotice": {
       "count": 1,
-      "reason": "The content risk queue of the process that took the write, as content/intake.ts keeps its own; its items are marked there, and a read still carries the rules' marks when that process stops first."
+      "reason": "When this process last told a workspace's managers that its model check has no payer; a second process may tell them once more."
+    },
+    "src/services/content/risk-intake.ts :: map :: queues": {
+      "count": 1,
+      "reason": "The content risk queue of the process that took the write, as content/intake.ts keeps its own; its items are marked there, and a read decides by the rules on an item that process never reached (content/risk-held.ts)."
+    },
+    "src/services/content/risk-intake.ts :: map :: waiting": {
+      "count": 1,
+      "reason": "The items of this process's own content risk queue by their id, the one in progress included."
+    },
+    "src/services/content/risk-intake.ts :: map :: withWords": {
+      "count": 1,
+      "reason": "How many items of this process's own content risk queue keep their words in memory."
     },
     "src/services/content/risk-intake.ts :: let :: worker": {
       "count": 1,
@@ -2177,7 +2209,7 @@
       "count": 1,
       "reason": "How many items this process left unmarked, for its own log line."
     },
-    "src/services/content/risk-read.ts :: map :: cache": {
+    "src/services/content/risk-held.ts :: map :: cache": {
       "count": 1,
       "reason": "The rules' marks for a hash are the same in every process; a second process computes its own once."
     },

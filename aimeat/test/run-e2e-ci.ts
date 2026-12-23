@@ -1825,6 +1825,8 @@ const ALL_SUITES = [
     // The content risk marks: intake, shared write and read, the layers, the hold and its release, on
     // the runner's server (rules only, no model).
     'test/e2e-content-risk.ts',
+    'test/e2e-content-risk-reads.ts',          // every read of a workspace's words asks the hold (portion 41, C2 and C3)
+    'test/e2e-content-access.ts',              // who gets the facts, the marked items and a correction; what a removal takes (portion 41)
     // The model policy (System 2, V2): its own node on 28438 with a recommended list set the way an
     // operator sets it, and the OpenAI-compatible stub on an ephemeral port, so the model the node
     // sent is read from what arrived. Follows the runner's backend.

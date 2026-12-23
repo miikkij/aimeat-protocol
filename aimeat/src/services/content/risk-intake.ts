@@ -8,12 +8,19 @@
  *   OFF THE REQUEST PATH. contentRiskAfterWrite puts the item in an in-process list and returns; one
  *   worker started with setImmediate marks the items one at a time (intake.ts does the same for the
  *   content classes). The write never awaits it, and a failure logs a warning and never reaches the
- *   write. The list is bounded; an item past the bound is not marked now, and its read still carries
- *   the rules' marks (risk-read.ts). With content_risk.mode off the call returns before reading anything.
+ *   write. With content_risk.mode off the call returns before reading anything.
+ *
+ *   ONE LIST PER HOME, AND THEY TAKE TURNS. Each person and each workspace has a list of their own and
+ *   the worker takes one item of each in turn, so an account that writes a thousand items waits for
+ *   itself and nobody else waits for it. An item waits once: a later write of the same item takes its
+ *   place, since only the words that stand now matter. Past MAX_WORDS items of one home (or of all) an
+ *   item is kept without its words, which are read from the store when its turn comes, so a long list
+ *   costs little memory. Past MAX_PENDING_PER_HOME the item is not queued; its read decides then
+ *   (risk-held.ts), and so does the read of an item that still waits (contentRiskWaiting).
  *
  *   WHAT IS READ. The hook passes the text when it has it (a comment, a message, a post, a row). A memory
  *   record is read as its words (risk-text.ts riskTextOf); a stored file whose type is text is read
- *   whole up to MAX_TEXT_FILE_BYTES; any other file (a PDF, a picture with words) goes through the content
+ *   whole up to risk-excerpts.ts MAX_TEXT_FILE_BYTES; any other file (a PDF, a picture with words) goes through the content
  *   pipeline's technical read with the `risk` stage, which marks the text that read took out of it.
  *
  *   A SHARED WRITE is marked only when the writer is not the home's owner (risk-core.ts decides the
@@ -21,15 +28,19 @@
  *   the workspace's creator or an organism admin is not "someone other than the owner".
  *
  *   A READ that marked an item with no entry for its words queues it too (contentRiskAfterRead), so the
- *   marks are kept and the item gets a ref a person can accept; the same list, the same bounds.
- * @structure contentRiskAfterWrite · contentRiskAfterRead · contentRiskTextOf · contentRiskMessageText · holdContentRiskForErasure · flushContentRisk · pendingContentRisk · MAX_TEXT_FILE_BYTES
+ *   marks are kept and the item gets a ref a person can accept; the same lists, the same bounds. When
+ *   the read held the item for its home's rule, it is queued at the point it arrived at, so the hold is
+ *   kept and the people who release it are told.
+ * @structure contentRiskAfterWrite · contentRiskAfterRead · contentRiskWaiting · contentRiskTextOf · contentRiskMessageText ·
+ *   holdContentRiskForErasure · flushContentRisk · contentRiskSettled · pendingContentRisk
  * @usage contentRiskAfterWrite(deps, { kind: 'comment', org, ws, key }, { point: 'shared-write', writer, text });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — One list per home, served in turn; an item waits once; a long list keeps items
+ *     without their words instead of dropping them; contentRiskWaiting (security review portion 41).
  *   v1.1.0 — 2026-11-21 — contentRiskAfterRead: a read's marks are kept off the request path
  *     (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
-import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
@@ -37,26 +48,35 @@ import { logger } from '../../utils/logger.js';
 import { callerFromAuth } from '../caller-context.js';
 import { inspectSource } from './pipeline.js';
 import { riskTextOf } from './risk-text.js';
-import { markText, isApprover } from './risk-core.js';
-import { homeOf, subjectIdOf, type RiskSubject } from './risk-store.js';
+import { emitRiskChange, hashText, markText, isApprover, type MarkInput } from './risk-core.js';
+import { wordsOf } from './risk-excerpts.js';
+import { getRiskMarks, homeOf, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
 import type { ResolvedRisk, RiskPoint } from './risk-types.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
-/** A stored text file larger than this is read through the pipeline's bounded reader instead. */
-export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_PENDING = 1000;
-const MAX_PENDING_PER_HOME = 50;
+/** How many waiting items keep their words in memory, of one home and in all. */
+const MAX_WORDS_PER_HOME = 50;
+const MAX_WORDS = 1000;
+/** How many items wait, of one home and in all. */
+const MAX_PENDING_PER_HOME = 5000;
+const MAX_PENDING = 50_000;
 
+type QueuedPoint = Exclude<RiskPoint, 'request'>;
 interface Pending {
-  deps: Deps; subject: RiskSubject; point: Exclude<RiskPoint, 'request'>; writer?: string; text?: string; expiresAt?: string;
+  deps: Deps; subject: RiskSubject; point: QueuedPoint; writer?: string; text?: string; expiresAt?: string;
   /** A read's: the hash of the words it read, and the rules in force for that reader. */
   hash?: string; resolved?: ResolvedRisk;
+  /** Its words did not fit in memory: they are read from the store when its turn comes. */
+  late?: true;
 }
-const pending: Pending[] = [];
-// process-local: the queue of the process that took the write; its items are marked there, and the read still carries the rules' marks if that process stops before them.
-const perHome = new Map<string, number>();
+// process-local: the queue of the process that took the write; its items are marked there, and a read decides on an item this process never reached (risk-held.ts).
+const queues = new Map<string, Pending[]>();
+// process-local: the items of this process's own queue by their id, the one in progress included.
+const waiting = new Map<string, Pending>();
+// process-local: how many items of this process's queue keep their words, by home; '' counts them all.
+const withWords = new Map<string, number>();
 // process-local: the worker of this process's own queue.
 let worker: Promise<void> | null = null;
 // process-local: how many items this process left unmarked, for its log line only.
@@ -75,40 +95,48 @@ const coveredItem = (p: Pending): boolean => {
 };
 
 const homeId = (s: RiskSubject): string => { const h = homeOf(s); return h.kind === 'person' ? h.owner : `${h.org}/${h.ws}`; };
+/** One waiting item's name: its home and the id its marks are kept under. */
+const waitId = (s: RiskSubject): string => `${homeId(s)}\u0000${subjectIdOf(s)}`;
 
-const TEXT_TYPES = /^(?:text\/|application\/(?:json|xml|xhtml\+xml|ld\+json|x-ndjson|javascript)|message\/rfc822)/iu;
+/** A board post's end, for an item that was queued without it: its marks go when it does. */
+async function expiryOf(deps: Deps, subject: RiskSubject): Promise<string | undefined> {
+  if (subject.kind !== 'board') return undefined;
+  return (await deps.storage.getPost(subject.boardId, subject.id))?.ttlExpiresAt ?? undefined;
+}
 
 async function markOne(item: Pending): Promise<void> {
   const { deps, subject, point, writer } = item;
   // A write by the home's owner (or, in a workspace, its creator or an organism admin) is not shared.
-  if (point === 'shared-write' && writer && await isApprover(deps, homeOf(subject), writer)) return;
-  if (item.text !== undefined) {
+  // The item now says what they wrote, so a hold on its earlier words ends; the same words written again
+  // stay held until somebody releases them.
+  if (point === 'shared-write' && writer && await isApprover(deps, homeOf(subject), writer)) {
+    const entry = await getRiskMarks(deps, subject);
+    if (entry?.hold?.status !== 'held') return;
+    const now = item.text !== undefined && subject.kind !== 'file' ? hashText(item.text) : (await wordsOf(deps, subject))?.hash;
+    if (!now || now === entry.contentHash) return;
+    await putRiskMarks(deps, subject, { ...entry, hold: { ...entry.hold, status: 'released', decidedBy: writer, decidedAt: new Date().toISOString() } });
+    await emitRiskChange(deps, homeOf(subject));
+    return;
+  }
+  let text = item.text;
+  let hash = item.hash;
+  let measure: MarkInput['measure'];
+  if (text === undefined) {
+    const words = await wordsOf(deps, subject);
+    text = words?.text;
+    hash = subject.kind === 'file' ? words?.hash : undefined;
+    measure = words?.measure;
+  }
+  if (text !== undefined) {
+    if (item.late && !text.trim()) return;
+    const expiresAt = item.expiresAt ?? await expiryOf(deps, subject);
     await markText(deps, {
-      subject, text: item.text, point, ...(writer ? { writer } : {}), ...(item.expiresAt ? { expiresAt: item.expiresAt } : {}),
-      ...(item.hash ? { hash: item.hash } : {}), ...(item.resolved ? { resolved: item.resolved } : {}),
+      subject, text, point, ...(writer ? { writer } : {}), ...(expiresAt ? { expiresAt } : {}),
+      ...(hash ? { hash } : {}), ...(item.resolved ? { resolved: item.resolved } : {}), ...(measure ? { measure } : {}),
     });
     return;
   }
-  if (subject.kind === 'memory') {
-    const rec = await deps.storage.getMemory(subject.owner, subject.key);
-    if (!rec) return;
-    const text = riskTextOf(rec.value);
-    await markText(deps, { subject, text, point, ...(writer ? { writer } : {}), measure: { mimeType: typeof rec.value === 'string' ? 'text/plain' : 'application/json', size: Buffer.byteLength(text, 'utf8') } });
-    return;
-  }
-  if (subject.kind !== 'file') return;
-  const meta = await deps.storage.getStorageFileMeta(subject.owner, subject.key);
-  if (!meta) return;
-  if (TEXT_TYPES.test(meta.mimeType ?? '') && meta.size <= MAX_TEXT_FILE_BYTES) {
-    const file = await deps.storage.getStorageFile(subject.owner, subject.key);
-    if (!file?.data) return;
-    const bytes = Buffer.from(file.data);
-    await markText(deps, {
-      subject, text: bytes.toString('utf8'), point, ...(writer ? { writer } : {}),
-      hash: `sha256:${createHash('sha256').update(bytes).digest('hex')}`, measure: { mimeType: meta.mimeType, size: meta.size },
-    });
-    return;
-  }
+  if (subject.kind !== 'file' || !(await deps.storage.getStorageFileMeta(subject.owner, subject.key))) return;
   // A PDF or another file whose words need reading: the pipeline's technical read, then the risk stage.
   if (deps.config.contentClassMode === 'off') return;
   const name = localAccountName(ownerGhiiOf(subject.owner));
@@ -116,19 +144,69 @@ async function markOne(item: Pending): Promise<void> {
   await inspectSource(deps, caller, { kind: 'file', owner: subject.owner, key: subject.key }, { stages: ['technical', 'risk'], riskPoint: point });
 }
 
+/** Count an item's words in (+1) or out (-1) of what this process keeps in memory. */
+function countWords(id: string, by: 1 | -1): void {
+  for (const k of [id, '']) {
+    const n = (withWords.get(k) ?? 0) + by;
+    if (n > 0) withWords.set(k, n); else withWords.delete(k);
+  }
+}
+
+/** Take an item out of its home's list. */
+function unqueue(id: string, list: Pending[], at: number): Pending {
+  const [item] = list.splice(at, 1);
+  if (item!.text !== undefined) countWords(id, -1);
+  if (!list.length) queues.delete(id);
+  return item!;
+}
+
+/** The next item: one of the home whose turn it is, which then goes last. */
+function nextItem(): Pending | null {
+  const first = queues.entries().next();
+  if (first.done) return null;
+  const [id, list] = first.value;
+  const item = unqueue(id, list, 0);
+  if (list.length) { queues.delete(id); queues.set(id, list); }
+  return item;
+}
+
 async function drain(): Promise<void> {
-  for (let item = pending.shift(); item; item = pending.shift()) {
-    const id = homeId(item.subject);
-    const n = (perHome.get(id) ?? 1) - 1;
-    if (n > 0) perHome.set(id, n); else perHome.delete(id);
+  for (let item = nextItem(); item; item = nextItem()) {
+    const key = waitId(item.subject);
     // Queued before an erasure began and reached after it: the erased person's item is not marked.
-    if (coveredItem(item)) continue;
+    if (coveredItem(item)) { if (waiting.get(key) === item) waiting.delete(key); continue; }
     try {
       await erasing.track(markOne(item));
     } catch (e) {
       logger.warn('contentrisk: marking an item failed; the write stands', { kind: item.subject.kind, point: item.point, error: String((e as Error)?.message ?? e) });
+    } finally {
+      // A later write of the same item may wait by now: that one stays.
+      if (waiting.get(key) === item) waiting.delete(key);
     }
   }
+}
+
+/** Put an item in its home's list, in the place of an earlier write of it. Answers false when the list is full. */
+function enqueue(item: Pending): boolean {
+  const id = homeId(item.subject);
+  const key = waitId(item.subject);
+  const list = queues.get(id) ?? [];
+  const before = waiting.get(key);
+  const at = before ? list.indexOf(before) : -1;
+  if (at < 0 && (waiting.size >= MAX_PENDING || list.length >= MAX_PENDING_PER_HOME)) return false;
+  if (at >= 0 && before!.text !== undefined) countWords(id, -1);
+  let next = item;
+  if (item.text !== undefined) {
+    if ((withWords.get(id) ?? 0) >= MAX_WORDS_PER_HOME || (withWords.get('') ?? 0) >= MAX_WORDS) {
+      next = { ...item, late: true };
+      delete next.text; delete next.hash;
+    } else countWords(id, 1);
+  }
+  if (at >= 0) list[at] = next; else list.push(next);
+  queues.set(id, list);
+  waiting.set(key, next);
+  if (!worker) startWorker();
+  return true;
 }
 
 function startWorker(): void {
@@ -136,7 +214,7 @@ function startWorker(): void {
     .then(drain)
     .finally(() => {
       worker = null;
-      if (pending.length) startWorker();
+      if (queues.size) startWorker();
     });
 }
 
@@ -150,33 +228,41 @@ export function contentRiskAfterWrite(
   if (deps.config.contentRiskMode === 'off') return;
   if (opts.text !== undefined && !opts.text.trim()) return;
   if (coveredItem({ deps, subject, point: opts.point, ...(opts.writer ? { writer: opts.writer } : {}) })) return;
-  const id = homeId(subject);
-  if (pending.length >= MAX_PENDING || (perHome.get(id) ?? 0) >= MAX_PENDING_PER_HOME) {
-    dropped += 1;
-    if (dropped === 1 || dropped % 200 === 0) logger.info('contentrisk: too many items wait; this one is marked on read only', { kind: subject.kind, dropped });
-    return;
-  }
-  pending.push({
+  const taken = enqueue({
     deps, subject, point: opts.point, ...(opts.writer ? { writer: opts.writer } : {}), ...(opts.text !== undefined ? { text: opts.text } : {}),
     ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}),
   });
-  perHome.set(id, (perHome.get(id) ?? 0) + 1);
-  if (!worker) startWorker();
+  if (taken) return;
+  dropped += 1;
+  if (dropped === 1 || dropped % 200 === 0) logger.info('contentrisk: too many items wait; this one is checked when an AI reads it', { kind: subject.kind, dropped });
 }
+
+/** The point an item arrived at, and who wrote it. */
+export interface ArrivedAt { point: 'intake' | 'shared-write'; writer?: string }
 
 /**
  * A read marked an item that has no entry for these words: keep the marks, so the item has a ref a
  * person can accept (risk-read.ts). Returns at once; a read does not notify anybody (risk-core.ts).
+ * With `arrived` the read held the item for its home's rule (risk-held.ts): it is marked at that point,
+ * so the hold is kept and the people who release it are told.
  */
-export function contentRiskAfterRead(deps: Deps, subject: RiskSubject, opts: { text: string; hash: string; resolved: ResolvedRisk }): void {
+export function contentRiskAfterRead(
+  deps: Deps, subject: RiskSubject, opts: { text: string; hash: string; resolved: ResolvedRisk; arrived?: ArrivedAt },
+): void {
   if (deps.config.contentRiskMode === 'off' || subject.kind === 'external' || !opts.text.trim()) return;
   if (coveredItem({ deps, subject, point: 'read' })) return;
-  const id = homeId(subject);
-  if (pending.length >= MAX_PENDING || (perHome.get(id) ?? 0) >= MAX_PENDING_PER_HOME) return;
-  if (pending.some((p) => p.point === 'read' && p.hash === opts.hash && subjectIdOf(p.subject) === subjectIdOf(subject))) return;
-  pending.push({ deps, subject, point: 'read', text: opts.text, hash: opts.hash, resolved: opts.resolved });
-  perHome.set(id, (perHome.get(id) ?? 0) + 1);
-  if (!worker) startWorker();
+  // A write that waits is marked at its own point, with its own writer.
+  if (waiting.has(waitId(subject))) return;
+  enqueue(opts.arrived
+    ? { deps, subject, point: opts.arrived.point, ...(opts.arrived.writer ? { writer: opts.arrived.writer } : {}), text: opts.text, hash: opts.hash }
+    : { deps, subject, point: 'read', text: opts.text, hash: opts.hash, resolved: opts.resolved });
+}
+
+/** Where a written item came from while its marking still waits or runs in this process, or null. */
+export function contentRiskWaiting(subject: RiskSubject): ArrivedAt | null {
+  if (subject.kind === 'external') return null;
+  const item = waiting.get(waitId(subject));
+  return item && item.point !== 'read' ? { point: item.point, ...(item.writer ? { writer: item.writer } : {}) } : null;
 }
 
 /**
@@ -197,6 +283,33 @@ export async function flushContentRisk(): Promise<void> {
   while (worker) await worker;
 }
 
+/** How long a decision waits for the check of the item it is about. */
+const DECISION_WAIT_MS = 10_000;
+
+/**
+ * Mark one waiting item next and answer when it is done, or after DECISION_WAIT_MS. `id` is the id its
+ * marks are kept under (risk-store.ts subjectIdOf). For a person's decision on an item a read just
+ * marked: it waits for that item alone, and for nothing when the item does not wait.
+ */
+export async function contentRiskSettled(home: RiskHome, id: string): Promise<void> {
+  const list = home.kind === 'person' ? home.owner : `${home.org}/${home.ws}`;
+  const key = `${list}\u0000${id}`;
+  const item = waiting.get(key);
+  if (!item) return;
+  const mine = queues.get(list);
+  const at = mine?.indexOf(item) ?? -1;
+  if (mine && at >= 0) {
+    mine.splice(at, 1);
+    mine.unshift(item);
+    const others = [...queues].filter(([k]) => k !== list);
+    queues.clear();
+    queues.set(list, mine);
+    for (const [k, v] of others) queues.set(k, v);
+  }
+  const end = Date.now() + DECISION_WAIT_MS;
+  while (waiting.has(key) && Date.now() < end) await new Promise((r) => { setTimeout(r, 20); });
+}
+
 /**
  * An account erasure, before its cascade: no item of the account is queued from now on, its waiting
  * items are dropped, and the marking in progress answers first, so the cascade sees what it wrote.
@@ -205,13 +318,13 @@ export async function flushContentRisk(): Promise<void> {
  */
 export async function holdContentRiskForErasure(account: ErasedAccount): Promise<() => void> {
   const release = erasing.hold(account);
-  for (let i = pending.length - 1; i >= 0; i--) {
-    const item = pending[i]!;
-    if (!itemOf(item, account)) continue;
-    pending.splice(i, 1);
-    const id = homeId(item.subject);
-    const n = (perHome.get(id) ?? 1) - 1;
-    if (n > 0) perHome.set(id, n); else perHome.delete(id);
+  for (const [id, list] of [...queues]) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (!itemOf(list[i]!, account)) continue;
+      const item = unqueue(id, list, i);
+      const key = waitId(item.subject);
+      if (waiting.get(key) === item) waiting.delete(key);
+    }
   }
   await erasing.currentWritesSettled();
   return release;
@@ -219,5 +332,7 @@ export async function holdContentRiskForErasure(account: ErasedAccount): Promise
 
 /** How many items wait, the one in progress included. */
 export function pendingContentRisk(): number {
-  return pending.length + (worker ? 1 : 0);
+  let n = worker ? 1 : 0;
+  for (const list of queues.values()) n += list.length;
+  return n;
 }

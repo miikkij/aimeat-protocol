@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:09b0842c75a861876bef8f61"
+      "digest": "sha256:3d2f95a9aed8989a02fce598"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-23",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:af0057db759963a6bcbb9651"
+      "digest": "sha256:fe4fcff35f4cdf03488067c1"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-23",
@@ -1009,7 +1009,7 @@
       "aimeat/src/services/workspace-rows/row-quota.ts": "82a2c74bebc0d262",
       "aimeat/src/services/workspace-rows/row-revisions.ts": "1a4b65426b012b66",
       "aimeat/src/services/workspace-rows/row-schema.ts": "c8a64f7c54e77b0d",
-      "aimeat/src/services/workspace-rows/row-service.ts": "826f4334e84c7a10",
+      "aimeat/src/services/workspace-rows/row-service.ts": "8a7081f3cdb5fbf7",
       "aimeat/src/services/workspace-rows/row-space.ts": "bbcfc29e1cc0a741",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",
@@ -1195,7 +1195,7 @@
       "aimeat/src/services/mailbox.ts": "875c3ab5d59dccba",
       "aimeat/src/services/refinery/definition-ask.ts": "53b8b6449a3ffb4e",
       "aimeat/src/services/refinery/message.ts": "06d362ede7aa00b4",
-      "aimeat/src/services/refinery/pipeline.ts": "540a9046d0c914f7",
+      "aimeat/src/services/refinery/pipeline.ts": "1ac0ce760169b48b",
       "aimeat/src/services/refinery/runs.ts": "061c13b0a4b75717",
       "aimeat/src/services/refinery/schedule-input.ts": "0bd52a64f9284078",
       "aimeat/src/services/refinery/scheduled-job.ts": "0edfa3c9bf212605",

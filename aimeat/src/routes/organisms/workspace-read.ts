@@ -96,6 +96,10 @@
  *   2026-11-01 — GET /v1/organisms/:id/workspace reads a record's id from the end of its key
  *     (spaceRowAt), so a record or page whose id holds a dot is listed under its whole id; it was
  *     left out (secaudit2026oct31w2 round 10b, dotted record ids).
+ *   2026-12-23 — GET /v1/organisms/:id/workspace asks the risk marks for each published copy and draft it
+ *     gives an AI reader: `_contentRisk` on the item, `content_risk_warning` over the answer, and no
+ *     words of an item held from that reader; GET /v1/organisms/:id/search does the same on its hits
+ *     (security review portion 41, C2).
  */
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
@@ -117,7 +121,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { searchOrganismContent } from '../../services/organism/search.js';
 import { scanOrganismDanglingRefs } from '../../services/dangling-refs.js';
 import { canAccessWorkspaceComments, addComment, listComments, commentPrefix, type WorkspaceComment } from '../../services/organism/comments.js';
-import { riskForRead, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
+import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
 import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/comments.js';
 import { buildOrganismOverview, buildWorkspaceOverview, listWorkspaces, collectWorkspaceSummary } from '../../services/structure/overview.js';
 import { buildInstructionBlocks } from '../../services/hello-mcp.js';
@@ -233,12 +237,14 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const objects: Record<string, unknown[]> = {};
     const drafts: Record<string, unknown[]> = {};
     const prefixes = spacePrefixesOf(nsRoot.slice(0, -1), objectTypes);
+    type Slot = { bare?: MemoryRecord; latest?: MemoryRecord; draft?: MemoryRecord };
+    const spaces: Array<{ name: string; instances: Map<string, Slot> }> = [];
     for (const ot of objectTypes) {
       const name = typeof ot.name === 'string' ? ot.name : undefined;
       const namespace = typeof ot.namespace === 'string' ? ot.namespace : undefined;
       if (!name || !namespace || !isMemoryBackedSpace(ot)) continue;
       const nsPrefix = `${nsRoot}${namespace}.`;
-      const instances = new Map<string, { bare?: MemoryRecord; latest?: MemoryRecord; draft?: MemoryRecord }>();
+      const instances = new Map<string, Slot>();
       for (const r of readable) {
         // The id is read from the end of the key (spaceRowAt), so a record whose id holds a dot is
         // read under its whole id; split on the first dot it was an empty slot and left out
@@ -253,6 +259,15 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
         else slot.latest = fresherRec(slot.latest, r);
         instances.set(row.id, slot);
       }
+      spaces.push({ name, instances });
+    }
+    // What the risk marks say of each copy this answer gives an AI reader, asked once for the whole
+    // read (services/content/risk-read.ts). A person in the browser gets no field and every word.
+    const copies = spaces.flatMap(s => [...s.instances.values()].flatMap(slot =>
+      [slot.latest ?? slot.bare, slot.draft].filter((r): r is MemoryRecord => r !== undefined)));
+    const asked = await recordsForReader({ storage, config }, callerOf(req, config.nodeId, storage), copies);
+    const riskOf = new Map(asked.records.map(r => [r.record, r.risk]));
+    for (const { name, instances } of spaces) {
       // Surface the record's timestamps on the returned value (when it's an object) as `_createdAt`/
       // `_updatedAt`/`_version` — so a client can show "created / last saved / published" without an
       // extra read. Underscore-prefixed so they never collide with manifest-declared fields; the
@@ -264,8 +279,12 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       // second request per record to find out. It is the SERVED projection (AIMEAT_AI_PROVENANCE_
       // DETAIL applies) and the caller has already passed the workspace read gate above, which is
       // the authorization argument: provenance travels with the content it describes.
-      const withMeta = (rec: MemoryRecord): unknown => {
-        const v = rec.value;
+      //
+      // `_contentRisk` carries the item's risk marks to an AI reader. An item held from this reader
+      // stays in the list with its id, that field and the timestamps, and without its words.
+      const withMeta = (rec: MemoryRecord, id: string): unknown => {
+        const risk = riskOf.get(rec);
+        const v = risk?.held ? { id } : rec.value;
         if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
         const prov = rec.aiProvenanceId ? provenanceById.get(rec.aiProvenanceId) : undefined;
         const warned = classificationWarningOf(rec);
@@ -279,14 +298,15 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
           ...(prov ? { _aiProvenance: prov.record, _aiProvenanceUrl: prov.recordUrl } : {}),
           // TARGET-082: an AI shown a warning-classified record is told so, on the record it reads.
           ...(warned ? { _classificationWarning: warned } : {}),
+          ...(risk ? { _contentRisk: risk } : {}),
         };
       };
       const current: unknown[] = [];
       const draftList: unknown[] = [];
-      for (const slot of instances.values()) {
+      for (const [instanceId, slot] of instances) {
         const pub = slot.latest ?? slot.bare;
-        if (pub !== undefined) current.push(withMeta(pub));
-        if (slot.draft !== undefined) draftList.push(withMeta(slot.draft));
+        if (pub !== undefined) current.push(withMeta(pub, instanceId));
+        if (slot.draft !== undefined) draftList.push(withMeta(slot.draft, instanceId));
       }
       objects[name] = current;
       if (draftList.length) drafts[name] = draftList;
@@ -328,6 +348,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const opened = ws && canReadWorkspace ? await readOpened(storage, config, id, ws) : {};
 
     res.json(success(config.nodeId, {
+      ...(asked.warning ? { content_risk_warning: asked.warning } : {}),
       manifest, readme, apps, objects, drafts, decisions, resources, todos,
       ...(Object.keys(opened).length ? { opened } : {}),
       // Every warning-classified record this read showed an AI, the manifest and readme included.
@@ -608,9 +629,9 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const callerGaii = resolveIdentity(req.auth!, config.nodeId);
     // Default excludes archived; ?archived=only is "archive search"; ?includeArchived=true searches both.
     const archived = req.query.archived === 'only' ? 'only' : (req.query.includeArchived === 'true' ? 'include' : undefined);
-    const { results, truncated } = await searchOrganismContent(storage, config, organism, callerGaii, q, onlyWs,
+    const { results, truncated, warning } = await searchOrganismContent(storage, config, organism, callerGaii, q, onlyWs,
       { archived, reader: readerFor({ storage, config }, req.auth) });
-    res.json(success(config.nodeId, { query: q, results, total: results.length, truncated, archived: archived ?? 'exclude' }));
+    res.json(success(config.nodeId, { ...(warning ? { content_risk_warning: warning } : {}), query: q, results, total: results.length, truncated, archived: archived ?? 'exclude' }));
   });
 
   /* ── Comments / threads on workspace records + documents ──

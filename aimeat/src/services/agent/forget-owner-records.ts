@@ -12,11 +12,14 @@
  *     - the workspace its finished work is shared to: `agent-workplace.<n>`
  *     - how much money it may spend in a day: `commerce.agent-limits`
  *     - which permissions it was seen using, which the offer to narrow `*` is made from: `scope-use.agents`
+ *     - the content risk marks of the messages it was sent, which are deleted with it: `contentclass.risk`
  *   What it spent today (`commerce.agent-spend`) stays: it is what the money was used for, and the record
  *   starts over at the next day.
  * @structure forgetAgentOwnerRecords(storage, ownerGhii, agent)
  * @usage await forgetAgentOwnerRecords(storage, ownerGhiiOf(agent.gaii), agent);
  * @version-history
+ *   v1.4.0 — 2026-12-23 — The marks of its messages: they stayed in the owner's list of marked content with
+ *     no message behind them (security review portion 41).
  *   v1.3.0 — 2026-12-22 — The steps have the names of clearing.ts REMOVAL_STEPS (security review portion 31, round 11).
  *   v1.2.0 — 2026-12-22 — Takes how far the clearing reaches (clearing.ts; security review portion 31, round 10).
  *   v1.1.0 — 2026-12-22 — Answers the keys it could not clear, so the next start tries again.
@@ -26,6 +29,7 @@ import type { AgentRecord, Storage } from '../../storage/interface.js';
 import { LIMITS_KEY } from '../../commerce/agent-purchase-limit.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import { isObj } from '../ai/provider-common.js';
+import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 import { forgetToolLimitNotice } from '../crews/tool-limit-notice.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { flushScopeUse, SCOPE_USE_KEY } from '../scope/use.js';
@@ -59,5 +63,6 @@ export async function forgetAgentOwnerRecords(
     await takeOut(SCOPE_USE_KEY, 'agents', agent.name);
   });
   await step('tool limit notice', () => forgetToolLimitNotice(storage, ownerGhii, agent.name));
+  await step('message marks', () => dropPersonRiskPrefix(storage, ownerGhii, `agent-message:${agent.gaii}:`, scope.before));
   return left;
 }

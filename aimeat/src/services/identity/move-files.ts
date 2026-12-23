@@ -16,12 +16,15 @@
  *   const page = await filesPage(deps, move, msg.body);              // the old home
  *   const counts = await pullFiles(deps, peer, move, ownerOf);       // the new home
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The content pipeline's own files (a kept text, a fingerprint's sections) are not
+ *     taken over: only the pipeline writes them, and it makes them again here (security review portion 41).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
 import type { StorageFileRecord } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { logger } from '../../utils/logger.js';
 import { writeStorageFile } from '../stored-files/write.js';
+import { isPipelineFileKey } from '../content/own-files.js';
 import type { MoveDeps } from './move-home.js';
 import type { KeptBack, MoveIn, MoveOut } from './move-store.js';
 import { sendMove } from './move-wire.js';
@@ -99,6 +102,8 @@ export async function pullFiles(
     open = null;
     const owner = ownerOf.get(f.owner);
     if (!owner || f.got !== f.size) { refused++; keptBack.push({ owner: f.owner, key: f.key, kind: 'file' }); return; }
+    // What the old home read from another file: this node makes its own when it reads that file.
+    if (isPipelineFileKey(f.key)) return;
     const written = await writeStorageFile({ storage: deps.storage, config: deps.config }, owner, {
       key: f.key, data: Buffer.concat(f.parts), mimeType: f.slice.mime_type || 'application/octet-stream',
       visibility: levelHere(f.slice.visibility), tags: f.slice.tags.filter(t => typeof t === 'string').slice(0, 50),

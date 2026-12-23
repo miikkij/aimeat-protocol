@@ -39,6 +39,8 @@
  *   const { profile, sections } = await profileItem(ctx, item, 'Report.pdf');
  *   const tag = fingerprintTag(profile);
  * @version-history
+ *   v1.2.2 — 2026-12-23 — The document's title is redacted and cut before a model reads it, as its text is
+ *     (security review portion 41, F-87a36f9415).
  *   v1.2.1 — 2026-12-22 — No fallback to the text model when the account was erased while the decision
  *     model labelled (security review portion 31).
  *   v1.2.0 — 2026-11-03 — withSections() and correctSections(): a person corrects a section's kind of
@@ -203,8 +205,8 @@ const clampAxis = (v: unknown): number => {
 };
 const zeroAxes = (): Record<ProfileAxis, number> => ({ fakta: 0, konkr: 0, aika: 0, toim: 0, yks: 0, varm: 0 });
 
-/** The model's answer laid over the sections that were sent; an answer missing half of them is refused. */
-function readAnswer(json: Json, given: TextSection[]): { kind: string; topics: string[]; sections: ProfileSection[] } {
+/** What counts of a model's answer: its topic names, at least one, and its sections by their number (the first of each). */
+function topicsAndSections(json: Json): { topics: string[]; byN: Map<number, Json> } {
   const topics = (Array.isArray(json.topics) ? json.topics : [])
     .map((t) => String(t ?? '').trim().slice(0, 60)).filter(Boolean).slice(0, MAX_TOPICS);
   if (!topics.length) topics.push('—');
@@ -214,6 +216,12 @@ function readAnswer(json: Json, given: TextSection[]): { kind: string; topics: s
     const n = Number(o.n);
     if (Number.isInteger(n) && !byN.has(n)) byN.set(n, o);
   }
+  return { topics, byN };
+}
+
+/** The model's answer laid over the sections that were sent; an answer missing half of them is refused. */
+function readAnswer(json: Json, given: TextSection[]): { kind: string; topics: string[]; sections: ProfileSection[] } {
+  const { topics, byN } = topicsAndSections(json);
   let missing = 0;
   const sections = given.map((g): ProfileSection => {
     const o = byN.get(g.n);
@@ -282,7 +290,7 @@ export async function profileItem(
   if (whole.length < MIN_PROFILE_CHARS) throw Object.assign(new Error('The item has too few words to profile.'), { code: 'NO_TEXT' });
   const text = whole.slice(0, MAX_PROFILE_CHARS);
   const cut = segmentText(text);
-  const docTitle = cut.title || title;
+  const docTitle = redact((cut.title || title).slice(0, 200)).text;
   const doc = `Document title: ${docTitle}\n\n` + cut.sections.map((s) =>
     `=== Section ${s.n} ===\nGiven heading: ${s.heading || '(none)'}\n${redact(s.text).text}`).join('\n\n');
   // The owner's own fingerprint model, else the node's (content_class.profile_model), else the
@@ -403,15 +411,7 @@ export function keepCorrections(
 function readTextAnswer(
   json: Json, given: TextSection[], labels: Map<number, { genre: ProfileGenre; mark: ProfileMark; certainty: number; axes: Record<ProfileAxis, number> }>,
 ): { kind: string; topics: string[]; sections: ProfileSection[] } {
-  const topics = (Array.isArray(json.topics) ? json.topics : [])
-    .map((t) => String(t ?? '').trim().slice(0, 60)).filter(Boolean).slice(0, MAX_TOPICS);
-  if (!topics.length) topics.push('—');
-  const byN = new Map<number, Json>();
-  for (const s of Array.isArray(json.sections) ? json.sections : []) {
-    const o = (s && typeof s === 'object' ? s : {}) as Json;
-    const n = Number(o.n);
-    if (Number.isInteger(n) && !byN.has(n)) byN.set(n, o);
-  }
+  const { topics, byN } = topicsAndSections(json);
   const sections = given.map((g): ProfileSection => {
     const s = byN.get(g.n) ?? {};
     const l = labels.get(g.n);

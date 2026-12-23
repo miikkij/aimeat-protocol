@@ -30,6 +30,9 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-23 — A draft opened beside its published copy carries its own content risk marks
+ *     (`draft_content_risk`), and a held draft is left out: only the published copy was asked, so another
+ *     member's draft reached an AI with no mark and no hold (security review portion 41).
  *   2026-12-23 — publishWorkspaceOp takes `expectDraft`, the draft the caller checked; another one answers 409
  *     DRAFT_CHANGED (security review portion 40, F-7bcc39bd37).
  *   2026-12-23 — A record an open share serves to anyone names the label it owes in the MCP read, as in
@@ -215,8 +218,7 @@ import { memoryContentBytes, documentContentBytes } from '../../utils/memory-con
 import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from './record-key.js';
 import { logger } from '../../utils/logger.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../html-page.js';
-import { riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
-import { contentRiskTextOf } from '../content/risk-intake.js';
+import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
 import { isPageStale } from './opened.js';
 import { directiveFields } from '../organism/directives.js';
 import { pageIndex, pageLimitOf, decodeCursor, type BoundedRead } from './read-page.js';
@@ -381,6 +383,8 @@ export async function readWorkspaceOp(
         const found: Array<Record<string, unknown>> = [];
         const missing: string[] = [];
         const shown: MemoryRecord[] = [];
+        /** The draft answered beside a published copy, for each entry of `found`; its words are its author's. */
+        const draftOf: Array<MemoryRecord | undefined> = [];
         // A bounded read opens records in the order asked until the answer reaches the tool answer
         // budget, and names the rest: 60 records asked in one call answered with 171 000 characters
         // (2026-11-24). The first record is always opened, whatever its size.
@@ -411,17 +415,26 @@ export async function readWorkspaceOp(
                 chars += size + 1;
             }
             shown.push(cur);
+            draftOf.push(latest ? draft : undefined);
             found.push(item);
             askedOf.push(asked);
         }
         // The content risk marks travel with each item to an AI reader; a held item's value and draft
         // are not in this answer (services/content/risk-read.ts). The record's provenance names its
-        // writer, which tells the read whether the words came from the reader's own person.
-        const riskOf = () => riskForRead(deps, riskReaderOf(caller), shown.map(r => ({
-            subject: { kind: 'memory' as const, owner: r.ownerGaii, key: r.key }, text: contentRiskTextOf(r.value), provenanceId: r.aiProvenanceId,
-        })));
+        // writer, which tells the read whether the words came from the reader's own person. A draft
+        // beside a published copy is another person's words with marks and a hold of its own.
+        const riskOf = async () => {
+            const drafts = draftOf.flatMap((d, i) => (d ? [{ d, i }] : []));
+            const read = await riskForRead(deps, riskReaderOf(caller), [...shown, ...drafts.map(x => x.d)].map(recordRiskItem));
+            const ofDraft = new Map(drafts.map((x, n) => [x.i, read.items[shown.length + n] ?? null]));
+            return { warning: read.warning, items: found.map((it, i) => {
+                const item = withRisk(it, read.items[i] ?? null, ['value', 'draft']);
+                const dr = ofDraft.get(i);
+                return dr ? { ...item, draft_content_risk: dr, ...(dr.held ? { draft: null } : {}) } : item;
+            }) };
+        };
         let rr = await riskOf();
-        let items = found.map((it, i) => withRisk(it, rr.items[i] ?? null, ['value', 'draft']));
+        let items = rr.items;
         if (bounded) {
             // The marks are part of each item (a mark with its excerpt is over a thousand characters),
             // so the cut that counts is made on the items as they are answered. When it drops some,
@@ -438,8 +451,9 @@ export async function readWorkspaceOp(
                 notOpened.unshift(...askedOf.slice(keep));
                 shown.length = keep;
                 found.length = keep;
+                draftOf.length = keep;
                 rr = await riskOf();
-                items = found.map((it, i) => withRisk(it, rr.items[i] ?? null, ['value', 'draft']));
+                items = rr.items;
             }
         }
         // A reader other than the maker opened an AI-made record: a use (services/value/signal-buffer.ts).

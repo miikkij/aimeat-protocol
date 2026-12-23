@@ -24,14 +24,19 @@
  *   read from the words the reader gets (risk-read.ts). A deleted item's entry is removed by its delete
  *   path (risk-keys.ts).
  *   An item with no marks stores nothing, and its earlier marks are removed, unless a person accepted
- *   marks of it: that entry stays with no marks, so the acceptance outlives an edit. A record past
- *   RECORD_LIMIT_BYTES drops its oldest entries that are not held, the accepted ones last; a held entry
- *   is never dropped. Every write is on the version that was read (record-cas.ts / classes.ts
+ *   marks of it: that entry stays with no marks, so the acceptance outlives an edit. Two more entries stay
+ *   with no marks: a text that was not checked to its end, and, in a place that holds, a file whose
+ *   words were read. A record past
+ *   RECORD_LIMIT_BYTES drops its oldest entries that are not held, the accepted ones last. Held entries
+ *   keep to half of it, so they never push the others out; a held entry that has to go is held again by
+ *   the rules on its next read (fitRiskItems). Every write is on the version that was read (record-cas.ts / classes.ts
  *   updateOwnRecord).
  * @structure RiskSubject · RiskHome · homeOf · subjectIdOf · getRiskMarks · getRiskMarksMany · putRiskMarks ·
- *   listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
+ *   fitRiskItems · isPartial · isDecidable · listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
  * @usage await putRiskMarks(deps, subject, marks, { mimeType: 'text/plain', size: 120 });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — Held entries keep to half of a record, sizes are counted once per write, and an
+ *     entry whose check is not complete is one a person decides (security review portion 41).
  *   2026-12-16 — homeOf and subjectIdOf read a workspace document's draft and bare key as the workspace's,
  *     as its `.latest` key: the workspace's and the organism's locked settings apply to all three, never
  *     the reader's or the writer's own (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -159,19 +164,85 @@ const KIND_OF_MIME = (mime: string): ContentKind =>
   mime === 'application/pdf' ? 'pdf' : mime.startsWith('image/') ? 'image' : mime.startsWith('video/') || mime.startsWith('audio/') ? 'video'
     : mime.startsWith('text/') || mime.includes('json') || mime.includes('xml') ? 'text' : 'other';
 
-/** Drop the entries whose content expired, then the oldest entries that are not held until the record fits. */
-function fit(items: Record<string, RiskMarks>): void {
+/** What held entries may take of a record before they give up room themselves: the rest is other items'. */
+const HELD_LIMIT_BYTES = RECORD_LIMIT_BYTES / 2;
+
+const isHeld = (m: RiskMarks): boolean => m.hold?.status === 'held';
+
+/** A held entry with one mark of each kind: enough to know it by, and its release does not name marks. */
+function shorter(m: RiskMarks): RiskMarks {
+  const kinds = new Set<string>();
+  const marks = m.marks.filter((x) => !kinds.has(x.kind) && !!kinds.add(x.kind));
+  return marks.length < m.marks.length ? { ...m, marks, more: true } : m;
+}
+
+/**
+ * Make a record fit. Entries whose content expired go first. Held entries then keep to their half of
+ * the record: the writer who has the most of it gives up room first, the marks past one of a kind and
+ * after that whole entries, newest first. An entry goes only when the rules marked it, because a read
+ * then finds the same marks and holds the item again (risk-held.ts); one that a model marked stays.
+ * Last, the entries that are not held go, oldest first, those a person accepted after the others.
+ *
+ * Held entries once never gave up room, so one writer's held items pushed out every decision and every
+ * mark of the other items. Each entry's size is counted once; the record was once written out again
+ * for every entry that went.
+ */
+export function fitRiskItems(items: Record<string, RiskMarks>): void {
   const now = new Date().toISOString();
   for (const [id, m] of Object.entries(items)) if (m.expiresAt && m.expiresAt < now) delete items[id];
-  const size = () => Buffer.byteLength(JSON.stringify({ v: 1, items }), 'utf8');
-  if (size() <= RECORD_LIMIT_BYTES) return;
+  const size = new Map<string, number>();
+  let total = 0;
+  let held = 0;
+  const count = (id: string): void => {
+    const m = items[id];
+    const n = m ? Buffer.byteLength(`${JSON.stringify(id)}:${JSON.stringify(m)},`, 'utf8') : 0;
+    const d = n - (size.get(id) ?? 0);
+    total += d;
+    if (m ? isHeld(m) : heldIds.has(id)) held += d;
+    if (n) size.set(id, n); else size.delete(id);
+  };
+  const heldIds = new Set(Object.entries(items).filter(([, m]) => isHeld(m)).map(([id]) => id));
+  for (const id of Object.keys(items)) count(id);
+  if (total + 20 <= RECORD_LIMIT_BYTES) return;
+
+  if (held > HELD_LIMIT_BYTES) {
+    const byWriter = new Map<string, { bytes: number; ids: string[] }>();
+    for (const id of heldIds) {
+      const w = items[id]!.writtenBy ?? '';
+      const e = byWriter.get(w) ?? { bytes: 0, ids: [] };
+      e.bytes += size.get(id)!; e.ids.push(id);
+      byWriter.set(w, e);
+    }
+    for (const w of byWriter.values()) w.ids.sort((a, b) => (items[a]!.at < items[b]!.at ? 1 : -1));
+    const most = (): { bytes: number; ids: string[] } | undefined =>
+      [...byWriter.values()].filter((w) => w.ids.length).sort((a, b) => b.bytes - a.bytes)[0];
+    for (const id of heldIds) {
+      if (held <= HELD_LIMIT_BYTES) break;
+      const was = size.get(id)!;
+      items[id] = shorter(items[id]!);
+      count(id);
+      byWriter.get(items[id]!.writtenBy ?? '')!.bytes += size.get(id)! - was;
+    }
+    for (let w = most(); w && held > HELD_LIMIT_BYTES; w = most()) {
+      // This writer's newest, down to a tenth of the half at a time, so that the writer is chosen again.
+      const stop = held - Math.max(1, HELD_LIMIT_BYTES / 10);
+      while (w.ids.length && held > HELD_LIMIT_BYTES && held > stop) {
+        const id = w.ids.shift()!;
+        if (!items[id]!.marks.some((x) => x.by === 'rules')) continue;
+        w.bytes -= size.get(id)!;
+        delete items[id];
+        count(id);
+      }
+    }
+  }
   // An entry a person decided (accepted) goes after every entry nobody decided, oldest first in each.
   const decided = (m: RiskMarks): number => (m.accepted ? 1 : 0);
-  const oldest = Object.entries(items).filter(([, m]) => m.hold?.status !== 'held')
+  const oldest = Object.entries(items).filter(([, m]) => !isHeld(m))
     .sort((a, b) => decided(a[1]) - decided(b[1]) || (a[1].at < b[1].at ? -1 : 1));
   for (const [id] of oldest) {
+    if (total + 20 <= RECORD_LIMIT_BYTES) return;
     delete items[id];
-    if (size() <= RECORD_LIMIT_BYTES) return;
+    count(id);
   }
 }
 
@@ -218,19 +289,30 @@ export async function putRiskMarks(
     if (!marks) {
       if (!(id in cur.items)) return UNCHANGED;
       delete cur.items[id];
-      fit(cur.items);
+      fitRiskItems(cur.items);
       return cur;
     }
     cur.items[id] = marks;
-    fit(cur.items);
+    fitRiskItems(cur.items);
     return cur;
   }, { tag: 'contentrisk', visibility: 'private' });
 }
 
-/** Every entry of one record that carries marks or an acceptance, with its id. For the decider's list. */
+/** Whether the check of an entry's words is not complete: a part was not read, or a phrase got no mark. */
+export function isPartial(m: Pick<RiskMarks, 'truncatedAt' | 'more' | 'scan'>): boolean {
+  // An entry with no `scan` is from before anything read this: it keeps the answer it had.
+  return !!m.scan && (!!m.truncatedAt || !!m.more);
+}
+
+/** Whether an entry is one a person decides: it has marks, an acceptance, or a part that was not checked. */
+export function isDecidable(m: RiskMarks | null | undefined): m is RiskMarks {
+  return isMarks(m) && (m.marks.length > 0 || !!m.accepted || isPartial(m));
+}
+
+/** Every entry of one record that a person decides, with its id. For the decider's list. */
 export async function listKept(storage: Storage, owner: string, key: string): Promise<Array<{ id: string; marks: RiskMarks }>> {
   const rec: MemoryRecord | null = await storage.getMemory(owner, key);
   return Object.entries(parseItems(rec?.value).items)
-    .filter(([, m]) => isMarks(m) && (m.marks.length > 0 || !!m.accepted))
+    .filter(([, m]) => isDecidable(m))
     .map(([id, marks]) => ({ id, marks }));
 }

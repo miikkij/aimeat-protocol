@@ -14,6 +14,8 @@
  *   - exportWorkspace(storage, config, { orgId, ws, exporterGaii, callerSub, exportedAt }) -> { buffer, filename }
  * @usage import { exportWorkspace } from './export.js';
  * @version-history
+ *   2026-12-23 -- The hold question gets each record with its words, so an item not checked yet and the
+ *     version copy of a held document stay out of an AI exporter's bundle too (security review portion 41).
  *   2026-12-13 -- A record or row held from an AI exporter for its content risk marks stays out of the
  *     bundle and is named in leftOut (transfer-rows.ts leaveHeld); the organism export gave a plain
  *     member's agent a held row's body (portion 7, held content in the export).
@@ -79,6 +81,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { leaveMemories, leftOutOf, type LeftOut } from '../classification-exits.js';
 import { logger } from '../../utils/logger.js';
 import { collectRowSpaces, leaveHeld, type ExportRow, type ExportTruncation } from './transfer-rows.js';
+import { recordRiskItem } from '../content/risk-read.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 
 export type { ExportRow, ExportTruncation } from './transfer-rows.js';
@@ -207,7 +210,11 @@ export async function collectWorkspace(
   // A comment's marks are kept under the comment subject (content/risk-read.ts commentRiskItems).
   const commentRoot = `organism.${orgId}.w.${ws}.meta.comments.`;
   const { kept, leftOut: held } = await leaveHeld({ storage, config }, reader, leaving,
-    r => (r.key.startsWith(commentRoot) ? { kind: 'comment', org: orgId, ws, key: r.key } : { kind: 'memory', owner: r.ownerGaii, key: r.key }), r => r.key);
+    r => {
+      if (!r.key.startsWith(commentRoot)) return recordRiskItem({ ...r, value: shownMemoryValue(r.key, r.value) });
+      const c = (r.value ?? {}) as { body?: unknown; author?: unknown };
+      return { subject: { kind: 'comment', org: orgId, ws, key: r.key }, text: String(c.body ?? ''), from: typeof c.author === 'string' ? c.author : null };
+    }, r => r.key);
   leftOut.push(...held);
   // A record that holds a credential leaves with the credential replaced, exactly as every other
   // read door shows it (services/secret/records.ts). The workspace share record carries the scrypt

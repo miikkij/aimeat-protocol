@@ -8,9 +8,10 @@
  *   the data arrives, on or off, and the same pipeline on request for what is
  *   already there (scan.ts).
  *
- *   OFF THE REQUEST PATH. The hooks only put the item in an in-process list and return; one worker,
- *   started with setImmediate, works through the list one item at a time. The write never awaits
- *   it, and a failure logs a warning with the key and never reaches the write. The list is bounded
+ *   OFF THE REQUEST PATH. The hooks only put the item in an in-process list and return; WORKERS
+ *   workers, started with setImmediate, take the next item of the account that was served longest ago,
+ *   one item of an account at a time, so one account's slow files do not hold the others back. The write
+ *   never awaits it, and a failure logs a warning with the key and never reaches the write. The list is bounded
  *   (MAX_PENDING, MAX_PENDING_PER_OWNER); an item past the bound is not inspected on arrival, and the
  *   scan's "missing only" run picks it up later.
  *
@@ -26,10 +27,13 @@
  *   the kept text and a fingerprint's sections),
  *   the node's reserved and server-written keys, app icons and screenshots, the node's own and
  *   anonymous namespaces, and an extension's or ecosystem app's namespace.
- * @structure contentAfterStore · contentAfterRemove · installContentIntake · flushContentIntake ·
- *   pendingContentIntake · holdContentIntakeForErasure
+ * @structure contentAfterStore · contentAfterRemove · contentAfterMemoryRemove · contentAfterMemoryRestore ·
+ *   installContentIntake · flushContentIntake · pendingContentIntake · holdContentIntakeForErasure
  * @usage contentAfterStore({ storage, config }, file.ownerGaii, file.key);
  * @version-history
+ *   v1.5.0 — 2026-12-23 — The queue is one list per account, served in turn by two workers (F-5569fb8acc);
+ *     a deleted memory record takes its facts with it as a file does, and one put back from the bin is
+ *     read again (F-d52d69b5cf; security review portion 41).
  *   2026-11-20 — The class an arrived item is given is counted in the data counts (services/value/data-buffer.ts), never the item.
  *   v1.4.0 — 2026-11-14 — holdContentIntakeForErasure: before the erasure cascade, the account's
  *     waiting items are dropped and the inspection in progress answers, and no item of the account is
@@ -51,12 +55,14 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { isReservedServerKey, isServerWrittenKey } from '../../utils/reserved-keys.js';
-import { onMemoryWrittenEvent, isRemoteEvent, type MemoryWriteEvent } from '../event-bus.js';
+import { emitChange, onMemoryWrittenEvent, isRemoteEvent, type MemoryWriteEvent } from '../event-bus.js';
+import { setMemoryRemovalHooks } from '../memory/removal-hooks.js';
 import { callerFromAuth } from '../caller-context.js';
 import { setStorageFileHooks } from '../stored-files/write.js';
-import { inspectSource, memoryValueText } from './pipeline.js';
+import { inspectSource, isTextValue, memoryValueText } from './pipeline.js';
 import { readSettings } from './settings.js';
-import { getFacts, deleteFacts, deleteText, deleteProfileDetail, sourceIdOf } from './facts-store.js';
+import { removeFactsOf, sourceIdOf, sourceStored } from './facts-store.js';
+import { NOT_READ_PREFIXES, OWN_FILE_PREFIX } from './own-files.js';
 import { makeSharedProfile } from './shared-profile.js';
 import { autoProfileOn } from './shared-profile-settings.js';
 import { workspaceDocOfKey } from './shared-profile-key.js';
@@ -65,23 +71,27 @@ import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
-const MAX_PENDING = 1000;
+const MAX_PENDING = 5000;
 const MAX_PENDING_PER_OWNER = 50;
+/** How many items are read at once, each of another account. */
+const WORKERS = 2;
 
 interface Pending { deps: Deps; source: ContentSource }
-const pending: Pending[] = [];
-const pendingByOwner = new Map<string, number>();
-let worker: Promise<void> | null = null;
+/** The waiting items per account. The account whose turn is next is first; a served one goes last. */
+const queued = new Map<string, Pending[]>();
+let total = 0;
+/** The accounts one of whose items is being read: the next one of the same account waits for it. */
+const busy = new Set<string>();
+const workers = new Set<Promise<void>>();
+/** The removals of facts, one after another: many at once would write the same shard against each other. */
+let removals: Promise<void> = Promise.resolve();
 let dropped = 0;
 let installed = false;
 /** The accounts whose erasure runs now, whose items are not queued, and the inspection in progress
  *  an erasure waits for (holdContentIntakeForErasure). */
 const erasing = new ErasureHolds();
 
-/** `contentclass-` covers every file the pipeline stores itself: its kept text (`contentclass-text/`)
- *  and a fingerprint's sections (`contentclass-profile/`). Reading one of them would make a new one. */
-const OWN_FILE_PREFIX = 'contentclass-';
-const SKIP_FILE_PREFIXES = [OWN_FILE_PREFIX, 'apps/icons/', 'apps/screenshots/', 'anonymous/'];
+const SKIP_FILE_PREFIXES = [...NOT_READ_PREFIXES, 'anonymous/'];
 
 /** The account an identity belongs to, when it is a local person or one of their agents; else null. */
 function ownerOf(identity: string, nodeId: string): string | null {
@@ -94,16 +104,31 @@ function ownerOf(identity: string, nodeId: string): string | null {
 function enqueue(deps: Deps, source: ContentSource, ownerGhii: string): void {
   // An item of an account being erased: the cascade deletes its facts, so none is read again.
   if (erasing.covers(ownerGhii)) return;
-  if (pending.length >= MAX_PENDING || (pendingByOwner.get(ownerGhii) ?? 0) >= MAX_PENDING_PER_OWNER) {
+  const own = queued.get(ownerGhii) ?? [];
+  if (total >= MAX_PENDING || own.length >= MAX_PENDING_PER_OWNER) {
     dropped += 1;
     if (dropped === 1 || dropped % 200 === 0) {
       logger.info('contentclass: too many items wait; this one is left for a scan', { key: source.key, dropped });
     }
     return;
   }
-  pending.push({ deps, source });
-  pendingByOwner.set(ownerGhii, (pendingByOwner.get(ownerGhii) ?? 0) + 1);
-  if (!worker) startWorker();
+  own.push({ deps, source });
+  queued.set(ownerGhii, own);
+  total += 1;
+  if (workers.size < WORKERS) startWorker();
+}
+
+/** The next item of the account that was served longest ago and has none being read; null when there is none. */
+function nextItem(): { owner: string; item: Pending } | null {
+  for (const [owner, own] of queued) {
+    if (busy.has(owner)) continue;
+    const item = own.shift()!;
+    total -= 1;
+    queued.delete(owner);
+    if (own.length) queued.set(owner, own);
+    return { owner, item };
+  }
+  return null;
 }
 
 async function inspectOne(item: Pending): Promise<void> {
@@ -149,23 +174,23 @@ async function sharedProfileOnPublish(deps: Deps, caller: ReturnType<typeof call
 }
 
 async function drain(): Promise<void> {
-  for (let item = pending.shift(); item; item = pending.shift()) {
-    const owner = ownerOf(item.source.owner, item.deps.config.nodeId) ?? '';
-    const n = (pendingByOwner.get(owner) ?? 1) - 1;
-    if (n > 0) pendingByOwner.set(owner, n); else pendingByOwner.delete(owner);
+  for (let next = nextItem(); next; next = nextItem()) {
     // Queued before an erasure began and reached after it: the erased person's item is not read.
-    if (erasing.covers(owner)) continue;
-    await erasing.track(inspectOne(item));
+    if (erasing.covers(next.owner)) continue;
+    busy.add(next.owner);
+    try { await erasing.track(inspectOne(next.item)); } finally { busy.delete(next.owner); }
   }
 }
 
 function startWorker(): void {
-  worker = new Promise<void>(resolve => setImmediate(resolve))
+  const worker = new Promise<void>(resolve => setImmediate(resolve))
     .then(drain)
     .finally(() => {
-      worker = null;
-      if (pending.length) startWorker();
+      workers.delete(worker);
+      // Queued between this one's last look and now, for an account no other worker serves.
+      if (workers.size < WORKERS && [...queued.keys()].some((owner) => !busy.has(owner))) startWorker();
     });
+  workers.add(worker);
 }
 
 /** A file was stored under `ownerGaii`. Returns at once; with the pipeline off this does nothing. */
@@ -178,28 +203,32 @@ export function contentAfterStore(deps: Deps, ownerGaii: string, key: string): v
 }
 
 /**
- * A file was removed: its facts and its kept text go with it. Awaited by nobody; a failure is logged.
- * This is the lifecycle's first half; the scan's prune removes facts whose memory record is gone.
+ * A file or a memory record was removed: its facts and its kept text go with it. Awaited by nobody; a
+ * failure is logged and the daily run removes what stayed (leftovers.ts pruneFactsOfGoneItems). An item
+ * stored again under the same name by then keeps its facts.
  */
-export function contentAfterRemove(deps: Deps, ownerGaii: string, key: string): void {
-  if (key.startsWith(OWN_FILE_PREFIX)) return;
-  const ownerGhii = ownerOf(ownerGaii, deps.config.nodeId);
+function removed(deps: Deps, source: ContentSource): void {
+  const ownerGhii = ownerOf(source.owner, deps.config.nodeId);
   if (!ownerGhii) return;
-  const sourceId = sourceIdOf({ kind: 'file', owner: ownerGaii, key });
-  void (async () => {
-    const facts = await getFacts(deps.storage, ownerGhii, sourceId);
-    if (!facts) return;
-    const writer = { principal: ownerGhii, ownerGhii, scopes: [] as string[], roles: ['owner'] };
-    if (facts.textKey) await deleteText(deps, ownerGhii, facts.textKey);
-    if (facts.profile?.detailKey) await deleteProfileDetail(deps, ownerGhii, facts.profile.detailKey);
-    await deleteFacts(deps, writer, sourceId);
-  })().catch((e: unknown) => logger.warn('contentclass: the facts of a removed file were not removed', { key, error: String((e as Error)?.message ?? e) }));
+  removals = removals.then(async () => {
+    if (await sourceStored(deps.storage, source)) return;
+    if (await removeFactsOf(deps, ownerGhii, sourceIdOf(source))) emitChange('contentclass', ownerGhii);
+  }).catch((e: unknown) => {
+    logger.warn('contentclass: the facts of a removed item were not removed', { kind: source.kind, key: source.key, error: String((e as Error)?.message ?? e) });
+  });
 }
 
-/** A memory value that is words: a string, or a document ({ title?, markdown }). */
-function isTextValue(value: unknown): boolean {
-  return typeof value === 'string' || (!!value && typeof value === 'object' && typeof (value as { markdown?: unknown }).markdown === 'string');
+export function contentAfterRemove(deps: Deps, ownerGaii: string, key: string): void {
+  if (!key.startsWith(OWN_FILE_PREFIX)) removed(deps, { kind: 'file', owner: ownerGaii, key });
 }
+
+/** The same for a memory record that was deleted (services/memory/removal-hooks.ts). */
+export function contentAfterMemoryRemove(deps: Deps, ownerGaii: string, key: string): void {
+  if (!key.startsWith('contentclass.')) removed(deps, { kind: 'memory', owner: ownerGaii, key });
+}
+
+/** A memory record came back from the bin: read as a written one is, under the owner's settings. */
+export function contentAfterMemoryRestore(deps: Deps, ownerGaii: string, key: string): void { memoryArrived(deps, ownerGaii, key); }
 
 /**
  * How long a memory record must stay unwritten before it is read. A note saved every few seconds
@@ -213,9 +242,11 @@ const waiting = new Map<string, ReturnType<typeof setTimeout>>();
 function onMemoryWritten(deps: Deps, evt: MemoryWriteEvent): void {
   // The process that wrote reads it, once: a write another process made is that process's to read
   // (event-bus.ts, the origin rule).
-  if (isRemoteEvent(evt)) return;
+  if (!isRemoteEvent(evt)) memoryArrived(deps, evt.ownerGaii, evt.key);
+}
+
+function memoryArrived(deps: Deps, ownerGaii: string, key: string): void {
   if (deps.config.contentClassMode === 'off') return;
-  const { key, ownerGaii } = evt;
   if (key.startsWith('contentclass.') || isReservedServerKey(key) || isServerWrittenKey(key)) return;
   if (key.startsWith('organism.') && !key.endsWith('.latest')) return;
   const ownerGhii = ownerOf(ownerGaii, deps.config.nodeId);
@@ -242,11 +273,13 @@ export function installContentIntake(deps: Deps): void {
   installed = true;
   setStorageFileHooks({ afterStore: contentAfterStore, afterRemove: contentAfterRemove });
   onMemoryWrittenEvent((evt) => onMemoryWritten(deps, evt));
+  setMemoryRemovalHooks({ afterRemove: contentAfterMemoryRemove, afterRestore: contentAfterMemoryRestore });
 }
 
-/** Resolves when every arrived item has been inspected. For tests and an orderly shutdown. */
+/** Resolves when every arrived item has been inspected and the facts of every removed one are gone. For tests and an orderly shutdown. */
 export async function flushContentIntake(): Promise<void> {
-  while (worker) await worker;
+  while (workers.size) await Promise.all([...workers]);
+  await removals;
 }
 
 /**
@@ -258,13 +291,10 @@ export async function flushContentIntake(): Promise<void> {
  */
 export async function holdContentIntakeForErasure(account: ErasedAccount): Promise<() => void> {
   const release = erasing.hold(account);
-  for (let i = pending.length - 1; i >= 0; i--) {
-    const item = pending[i]!;
-    if (!ErasureHolds.isOf(item.source.owner, account)) continue;
-    pending.splice(i, 1);
-    const owner = ownerOf(item.source.owner, item.deps.config.nodeId) ?? '';
-    const n = (pendingByOwner.get(owner) ?? 1) - 1;
-    if (n > 0) pendingByOwner.set(owner, n); else pendingByOwner.delete(owner);
+  for (const [owner, own] of [...queued]) {
+    if (!ErasureHolds.isOf(owner, account)) continue;
+    total -= own.length;
+    queued.delete(owner);
   }
   for (const [id, timer] of [...waiting]) {
     if (!ErasureHolds.isOf(id.split('\u0000')[0], account)) continue;
@@ -277,5 +307,5 @@ export async function holdContentIntakeForErasure(account: ErasedAccount): Promi
 
 /** How many arrived items wait, the one in progress and the memory records still settling included. */
 export function pendingContentIntake(): number {
-  return pending.length + (worker ? 1 : 0) + waiting.size;
+  return total + workers.size + waiting.size;
 }

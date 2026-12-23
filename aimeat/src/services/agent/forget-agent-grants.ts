@@ -10,6 +10,7 @@
  *   forget-ai-settings.ts and forget-owner-records.ts; the tables that name it (consents, organism agent
  *   lists, boards, sharing groups, who registered an agent) are cleared by storage.deleteAgent. Here is
  *   what names it INSIDE a record, each through the module that owns the record:
+ *     - the facts and the kept text the node read from its files and records, which its own identity reads
  *     - who may change a company's page, and whose living document may use the owner's AI
  *     - the owner's "Allow always" setting: which words it gave the agent
  *     - goals: coordinator, substitute, who takes the works, who may spend the AI allowance
@@ -39,6 +40,7 @@
  * @structure forgetAgentGrants(deps, agent, scope) · forgetRemovedAgent(deps, agent, scope)
  * @usage const left = await forgetRemovedAgent({ storage, config }, agent);   // [] when all of it went
  * @version-history
+ *   2026-12-23 — The content facts of its files and records go too (security review portion 41, F-f7fd1ba68d).
  *   v1.3.0 — 2026-12-22 — Runs when the agent's record is gone, and forgetRemovedAgent starts with what it
  *     left running (stop-removed-agent.ts; security review portion 31, round 11).
  *   v1.2.0 — 2026-12-22 — Takes how far the clearing reaches (clearing.ts): a retry runs the failed steps
@@ -57,6 +59,7 @@ import { forgetStandingAgent } from '../ai-standing/settings.js';
 import { forgetAgentMscRoles } from '../app/msc-roles/records.js';
 import { forgetCompanyPageWriter } from '../company/company-page-key.js';
 import { forgetPlacement } from '../connector/registry.js';
+import { removeFactsWhere } from '../content/facts-store.js';
 import { takeRemovedAgentOutOfGroups } from '../conversation/group-manage.js';
 import { forgetAgentInGoals } from '../goals/goals-agent-removed.js';
 import { forgetLivingSpender } from '../living/pulse-spend.js';
@@ -103,6 +106,7 @@ export async function forgetAgentGrants(deps: Deps, agent: Pick<AgentRecord, 'na
   const ownerGhii = ownerGhiiOf(gaii);
   const owner = localAccountName(ownerGhii);
   const steps: Partial<Record<RemovalStep, () => Promise<unknown>>> = {
+    'content facts': () => removeFactsWhere(deps, ownerGhii, (f) => f.source?.owner === gaii && (scope.before === undefined || f.updatedAt <= scope.before)),
     'company pages': () => forgetCompanyPageWriter(deps, ownerGhii, gaii),
     'living documents': () => forgetLivingSpender(deps, ownerGhii, gaii),
     'allow always': () => forgetStandingAgent(storage, ownerGhii, gaii),

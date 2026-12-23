@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — GET /v1/memory with values gives each item's content_risk to an AI reader, as the search
+ *     does (security review portion 41, C2).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyMessage).
  *   2026-12-22 — The listing and the search show a notice of a direct message without the message to a
  *     caller who may not read the owner's messages (security review portion 32, F-70a23f8c4b).
@@ -126,7 +128,7 @@ import type { MemoryMetaRow } from '../../storage/repositories/memory.repository
 import { memoryPageWithValues, shownMemoryBytes } from '../../services/memory/list-page.js';
 import { sortMetaRows } from '../../services/db/memory-tab-summary.js';
 import { memoryVisibilityDefault } from '../../services/content-defaults.js';
-import { riskForRead, withRisk } from '../../services/content/risk-read.js';
+import { recordsForReader, riskForRead, withRisk } from '../../services/content/risk-read.js';
 import { contentRiskTextOf } from '../../services/content/risk-intake.js';
 
 export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
@@ -587,11 +589,15 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       }
     }
 
+    // Each item says whether its record carries risk marks, for an AI reader, as the search below does.
+    const asked = await recordsForReader({ storage, config }, callerOf(req, config.nodeId, storage), records);
     res.json(success(config.nodeId, {
-      items: records.map(r => ({
+      ...(asked.warning ? { content_risk_warning: asked.warning } : {}),
+      items: asked.records.map(({ record: r, value, risk }) => ({
         key: r.key,
         owner_gaii: r.ownerGaii,
-        value: r.value,
+        value,
+        ...(risk ? { content_risk: risk } : {}),
         visibility: r.visibility,
         zone: visibilityToZone(r.visibility),
         tags: r.tags,

@@ -31,15 +31,25 @@
  *   the facts of whoever made it. When that person next reads the document or lists its workspace
  *   and no shared one exists, theirs becomes the shared one and leaves their own facts (a move, on
  *   positive evidence: they made it, and they may read the document now).
+ *
+ *   A HELD DOCUMENT. When the content risk rules hold a document from an AI (risk-read.ts), its headings,
+ *   topics and claims are held too: the AI gets the marks and the hold (`content_risk`) in place of the
+ *   fingerprint, and has none made. The writer's own AI, the people who release it, their AIs, and a
+ *   person in the browser get the fingerprint.
+ *
+ *   OTHERS WRITE MEANWHILE. A run works for a minute. It stores its result only when the document still
+ *   has the words it read, and never over a fingerprint or a correction of those words that somebody
+ *   stored since; a correction is made on the fingerprint as it is stored at that moment.
  * @structure SharedProfile · SharedMeta · isWorkspaceDocKey · openWorkspaceDoc · sharedViewFor ·
  *   makeSharedProfile · correctSharedProfile · listSharedProfiles
  * @usage const view = await sharedViewFor(deps, caller, 'organism.o.w.ws.shared.notes.doc-1.latest', true);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A held document's fingerprint is held from the same AIs (F-b52be63584); a run and a
+ *     correction keep what was stored meanwhile (F-b9768ed797; security review portion 41).
  *   v1.0.1 — 2026-12-22 — A fingerprint whose maker's account is erased while the model reads is not
  *     stored (ai/account-watch.ts; security review portion 31).
  *   v1.0.0 — 2026-11-03 — Initial.
  */
-import { createHash } from 'node:crypto';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
@@ -55,7 +65,10 @@ import { aiCallerFromCredential, OWNER_CALLER } from '../ai/caller-context.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { emitWorkspaceChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { ContentError, memoryValueText } from './pipeline.js';
+import { ContentError, isTextValue, memoryValueText } from './pipeline.js';
+import { hashText } from './risk-core.js';
+import { recordRiskItem, riskForRead } from './risk-read.js';
+import type { ContentRisk } from './risk-types.js';
 import { measureText } from './extract-text.js';
 import { aiMarksOf } from './provenance-read.js';
 import { getFacts, putFacts, getProfileDetail, deleteProfileDetail, listFacts, sourceIdOf } from './facts-store.js';
@@ -106,15 +119,17 @@ interface OpenedDoc {
   title: string;
   sharedKey: string;
   reader: ContentReader;
+  /** The document's risk field when it is held from this caller, else null. */
+  held: ContentRisk | null;
 }
 
+/** Why a held document has no fingerprint in an AI's answer. */
+const HELD = 'This document is held until its owner or a workspace admin releases it, so its fingerprint is not given to you and none is made for you.';
+
 const notFound = (key: string) => new ContentError('NOT_FOUND', 404, `No workspace document you may read is stored as "${key}".`);
-const hashText = (t: string): string => `sha256:${createHash('sha256').update(t, 'utf8').digest('hex')}`;
 const namespacesOf = (manRec: MemoryRecord | null): string[] =>
   (((manRec?.value as { objectTypes?: Array<{ namespace?: unknown }> } | null)?.objectTypes) ?? [])
     .map((o) => o?.namespace).filter((n): n is string => typeof n === 'string' && !!n);
-const isWords = (v: unknown): boolean => typeof v === 'string'
-  || (!!v && typeof v === 'object' && typeof (v as { markdown?: unknown }).markdown === 'string');
 
 function parseShared(v: unknown): SharedProfile | null {
   const s = v as SharedProfile | null;
@@ -124,14 +139,20 @@ function parseShared(v: unknown): SharedProfile | null {
 /** True for the key of a published workspace document (`organism.<org>.w.<ws>.<namespace>.<id>.latest`). */
 export function isWorkspaceDocKey(key: string): boolean { return !!workspaceDocOfKey(key); }
 
-function opened(at: { organismId: string; ws: string }, inst: { namespace: string; instance: string }, key: string, rec: MemoryRecord, reader: ContentReader): OpenedDoc {
+function opened(at: { organismId: string; ws: string }, inst: { namespace: string; instance: string }, key: string, rec: MemoryRecord, reader: ContentReader, held: ContentRisk | null = null): OpenedDoc {
   const text = memoryValueText(rec.value);
   const t = (rec.value as { title?: unknown } | null)?.title;
   return {
     organismId: at.organismId, ws: at.ws, namespace: inst.namespace, id: inst.instance, key, record: rec, text,
     hash: hashText(text), title: typeof t === 'string' && t.trim() ? t.trim() : inst.instance,
-    sharedKey: sharedProfileKeyOf(at.organismId, at.ws, inst.namespace, inst.instance), reader,
+    sharedKey: sharedProfileKeyOf(at.organismId, at.ws, inst.namespace, inst.instance), reader, held,
   };
+}
+
+/** For each document, its risk field when it is held from this caller. A person in the browser is never held from. */
+async function heldFields(deps: Deps, caller: CallerContext, recs: readonly MemoryRecord[]): Promise<Array<ContentRisk | null>> {
+  if (caller.inPerson || !recs.length) return recs.map(() => null);
+  return (await riskForRead(deps, caller, recs.map(recordRiskItem))).items.map((r) => (r?.held ? r : null));
 }
 
 /**
@@ -152,17 +173,28 @@ export async function openWorkspaceDoc(deps: Deps, caller: CallerContext, key: s
   const r = reader ?? readerFor(deps, caller.auth);
   const [shown] = await r.show([rec], (x) => memoryTarget(x.ownerGaii, x.key));
   if (!shown) throw notFound(key);
-  return opened(at, inst, key, shown, r);
+  return opened(at, inst, key, shown, r, (await heldFields(deps, caller, [shown]))[0]);
 }
 
 async function getShared(deps: Deps, key: string): Promise<SharedProfile | null> {
   return parseShared((await deps.storage.getMemory(systemOwnerOf(deps.config.nodeId), key))?.value);
 }
 
-/** Store `next` as the document's shared fingerprint; `onlyIfAbsent` keeps one that is there. */
-async function putShared(deps: Deps, key: string, next: SharedProfile, onlyIfAbsent = false): Promise<SharedProfile> {
+/**
+ * Change the document's shared fingerprint: `change` gets the one stored at that moment and answers
+ * what it becomes, or UNCHANGED. It runs again when another write got in between, and may throw to refuse.
+ */
+async function changeShared(
+  deps: Deps, key: string, change: (cur: SharedProfile | null) => SharedProfile | typeof UNCHANGED,
+): Promise<SharedProfile | null> {
   return (await updateRecord(deps.storage, systemOwnerOf(deps.config.nodeId), key, parseShared,
-    (cur) => (onlyIfAbsent && cur ? UNCHANGED : next), { tag: 'contentclass', visibility: 'private' })) ?? next;
+    change, { tag: 'contentclass', visibility: 'private' })) ?? null;
+}
+
+/** Whether the document is still stored with the words that were read: null when it is gone. */
+async function sameWordsNow(deps: Deps, d: OpenedDoc): Promise<boolean | null> {
+  const rec = await findWorkspaceRecord(deps.storage, d.key);
+  return rec && !rec.archived ? hashText(memoryValueText(rec.value)) === d.hash : null;
 }
 
 function metaOf(s: SharedProfile, hash: string): SharedMeta {
@@ -214,16 +246,17 @@ async function moveOwn(deps: Deps, caller: CallerContext, d: OpenedDoc, own: Con
     const sections = await getProfileDetail(deps.storage, caller.ownerGhii, own.profile.detailKey);
     if (!sections) return null;
     const { detailKey, ...profile } = own.profile;
-    const stored = await putShared(deps, d.sharedKey, {
+    const mine: SharedProfile = {
       v: 1, doc: { organismId: d.organismId, ws: d.ws, namespace: d.namespace, id: d.id, key: d.key },
       readFrom: own.readFrom, docVersion: own.readFrom === d.hash ? d.record.version : 0,
       profile, sections, madeBy: caller.principal, madeAt: own.profile.at,
-    }, true);
+    };
+    const stored = await changeShared(deps, d.sharedKey, (cur) => (cur ? UNCHANGED : mine));
     const writer = { principal: caller.ownerGhii, ownerGhii: caller.ownerGhii, scopes: [] as string[], roles: ['owner'] };
     const rest: ContentFacts = { ...own, stages: { ...own.stages }, updatedAt: new Date().toISOString() };
     delete rest.profile;
     delete rest.stages.profile;
-    await putFacts(deps, writer, rest);
+    await putFacts(deps, writer, rest, { base: own });
     await deleteProfileDetail(deps, caller.ownerGhii, detailKey);
     logger.info('contentclass: a reader\'s own fingerprint of a workspace document became the shared one', { key: d.key });
     return stored;
@@ -246,11 +279,14 @@ export interface SharedView {
   fingerprint?: ReturnType<typeof fingerprintTag>;
   profile_sections?: ProfileSection[] | null;
   shared?: SharedMeta;
+  /** The marks and the hold of a document held from this reader, in place of its fingerprint. */
+  content_risk?: ContentRisk;
 }
 
 /** One workspace document's facts as a reader sees them, with the shared fingerprint. NOT_FOUND when there is nothing. */
 export async function sharedViewFor(deps: Deps, caller: CallerContext, key: string, withProfile: boolean): Promise<SharedView> {
   const d = await openWorkspaceDoc(deps, caller, key);
+  if (d.held) return { facts: factsOf(d, null, null), content_risk: d.held };
   const own = await ownFactsOf(deps, caller, key);
   const shared = (await getShared(deps, d.sharedKey)) ?? (await moveOwn(deps, caller, d, own));
   const ownNow = shared && own?.profile ? await ownFactsOf(deps, caller, key) : own;
@@ -270,6 +306,7 @@ export interface SharedInspect {
   skipped: Partial<Record<StageName, string>>;
   proposals: [];
   shared?: SharedMeta;
+  content_risk?: ContentRisk;
 }
 
 /**
@@ -283,6 +320,7 @@ export async function makeSharedProfile(
   const automatic = opts.automatic === true;
   const account = watchAccount(deps.storage, caller.ownerGhii);
   const d = await openWorkspaceDoc(deps, caller, key, automatic ? systemReader(deps, caller.ownerGhii) : undefined);
+  if (d.held) return { facts: factsOf(d, null, null), ran: [], skipped: { profile: HELD }, proposals: [], content_risk: d.held };
   const own = await ownFactsOf(deps, caller, key);
   const existing = (await getShared(deps, d.sharedKey)) ?? (await moveOwn(deps, caller, d, own));
   const skipped: Partial<Record<StageName, string>> = {};
@@ -332,12 +370,28 @@ export async function makeSharedProfile(
   }
   // The record names who made it: nothing is stored for an account that was erased meanwhile.
   await account.mustBeThere();
-  if (current && existing) made = keepCorrections(existing, made);
-  const stored = await putShared(deps, d.sharedKey, {
-    v: 1, doc: { organismId: d.organismId, ws: d.ws, namespace: d.namespace, id: d.id, key },
-    readFrom: d.hash, docVersion: d.record.version, profile: made.profile, sections: made.sections,
-    madeBy: automatic ? caller.ownerGhii : caller.principal, madeAt: made.profile.at,
+  const same = await sameWordsNow(deps, d);
+  if (same === null) throw new ContentError('NOT_FOUND', 404, `"${key}" was removed while its fingerprint was made, so none is kept.`);
+  if (!same) {
+    skipped.profile = 'The document changed while its fingerprint was made, so this one was not kept. Make it again for the present words.';
+    return answer(await getShared(deps, d.sharedKey));
+  }
+  let kept = false;
+  const stored = await changeShared(deps, d.sharedKey, (cur) => {
+    // Somebody made one of the same words while this one was made: theirs, with any correction, stays.
+    kept = !!cur && cur.readFrom === d.hash && cur.madeAt !== existing?.madeAt;
+    if (kept) return UNCHANGED;
+    const next = cur && cur.readFrom === d.hash ? keepCorrections(cur, made) : made;
+    return {
+      v: 1, doc: { organismId: d.organismId, ws: d.ws, namespace: d.namespace, id: d.id, key },
+      readFrom: d.hash, docVersion: d.record.version, profile: next.profile, sections: next.sections,
+      madeBy: automatic ? caller.ownerGhii : caller.principal, madeAt: next.profile.at,
+    };
   });
+  if (kept) {
+    skipped.profile = 'Someone else made the fingerprint of these words in the meantime, so theirs stays.';
+    return answer(stored);
+  }
   emitWorkspaceChange(d.organismId, d.ws);
   return answer(stored, ['profile']);
 }
@@ -345,21 +399,27 @@ export async function makeSharedProfile(
 /** A person corrects sections of the shared fingerprint; it takes the right to edit the document. */
 export async function correctSharedProfile(deps: Deps, caller: CallerContext, key: string, asked: unknown): Promise<SharedView> {
   const d = await openWorkspaceDoc(deps, caller, key);
+  if (d.held) throw new ContentError('CONTENT_HELD', 409, HELD);
   const own = await ownFactsOf(deps, caller, key);
   const shared = (await getShared(deps, d.sharedKey)) ?? (await moveOwn(deps, caller, d, own));
   if (!shared) throw new ContentError('NOT_FOUND', 404, `"${key}" has no fingerprint to correct yet.`);
   if (!(await mayEdit(deps, caller, key))) {
     throw new ContentError('ACCESS_DENIED', 403, 'Correcting the fingerprint changes it for everyone who reads the document, so it takes the right to edit the document.');
   }
-  let c: { profile: ContentProfile; sections: ProfileSection[] };
-  try {
-    c = correctSections(shared.profile, shared.sections, asked, caller.principal);
-  } catch (err) {
-    const e = err as { code?: string; message?: string };
-    if (e.code === 'INVALID_INPUT') throw new ContentError('INVALID_INPUT', 400, String(e.message));
-    throw err;
-  }
-  const stored = await putShared(deps, d.sharedKey, { ...shared, profile: c.profile, sections: c.sections });
+  const stored = (await changeShared(deps, d.sharedKey, (cur) => {
+    // The sections are numbered in the words the caller saw: those of other words are others.
+    if (!cur || cur.readFrom !== shared.readFrom) {
+      throw new ContentError('CONFLICT', 409, 'The fingerprint was made again of other words in the meantime. Read it again and correct it again.');
+    }
+    try {
+      const c = correctSections(cur.profile, cur.sections, asked, caller.principal);
+      return { ...cur, profile: c.profile, sections: c.sections };
+    } catch (err) {
+      const e = err as { code?: string; message?: string };
+      if (e.code === 'INVALID_INPUT') throw new ContentError('INVALID_INPUT', 400, String(e.message));
+      throw err;
+    }
+  }))!;
   emitWorkspaceChange(d.organismId, d.ws);
   return { facts: factsOf(d, stored, await ownFactsOf(deps, caller, key)), fingerprint: fingerprintTag(stored.profile), profile_sections: stored.sections, shared: metaOf(stored, d.hash) };
 }
@@ -376,6 +436,8 @@ export interface SharedListItem {
   stale: boolean | null;
   made_by: string | null;
   corrected_by: string | null;
+  /** The document is held from this reader: `profile` is null whether or not it has a fingerprint. */
+  held?: true;
 }
 
 const fresher = (a: MemoryRecord, b: MemoryRecord): boolean => (a.version !== b.version ? a.version > b.version : a.updatedAt > b.updatedAt);
@@ -399,7 +461,7 @@ export async function listSharedProfiles(
   const namespaces = namespacesOf(got.manRec);
   const docs = new Map<string, { rec: MemoryRecord; inst: { namespace: string; instance: string } }>();
   for (const r of got.items) {
-    if (!r.key.startsWith(prefix) || r.archived || !workspaceDocOfKey(r.key) || !isWords(r.value)) continue;
+    if (!r.key.startsWith(prefix) || r.archived || !workspaceDocOfKey(r.key) || !isTextValue(r.value)) continue;
     const inst = instanceFromKey(root, namespaces, r.key);
     if (!inst) continue;
     const prev = docs.get(r.key);
@@ -439,6 +501,9 @@ export async function listSharedProfiles(
   }).filter((i) => opts.hasProfile === undefined || (i.profile !== null) === opts.hasProfile);
   const limit = Math.min(1000, Math.max(1, Math.floor(opts.limit ?? 100)));
   const start = opts.after && /^\d+$/.test(opts.after) ? Number(opts.after) : 0;
-  const items = all.slice(start, start + limit);
+  const page = all.slice(start, start + limit);
+  const held = await heldFields(deps, caller, page.map((i) => docs.get(i.key)!.rec));
+  // A held document's title is among its words: it is named by its id, as its key is.
+  const items = page.map((i, n): SharedListItem => (held[n] ? { ...i, title: i.id, profile: null, held: true } : i));
   return { items, total: all.length, ...(start + limit < all.length ? { next: String(start + limit) } : {}) };
 }

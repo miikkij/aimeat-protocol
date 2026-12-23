@@ -18,6 +18,8 @@
  * @structure RefineryDefinition · RefineryCaller · RunState · Ctx · loadDefinition · readAttachments · runBatch
  * @usage const run = await runBatch(deps, caller, 'mail', { onProgress });
  * @version-history
+ *   2026-12-23 — A filed message's row is marked at the intake point only: appendRows marks rows too since
+ *     then (security review portion 41).
  *   v1.2.4 — 2026-12-22 — A message's call is held against what is really spent today, so the owner's
  *     calls in flight do not fail the message (ai/budget-hold.ts; security review portion 31, round 5).
  *   v1.2.3 — 2026-12-22 — A batch whose account is erased while it runs stops with ACCOUNT_GONE: no row,
@@ -359,7 +361,7 @@ async function processOne(ctx: BatchCtx, run: RunState, id: string, tick: () => 
   };
   const rc = rowCaller(ctx.caller);
   const filed = await appendRows(ctx.deps, rc, { organismId: ctx.def.organismId, wsId: ctx.def.workspaceId, space: ctx.def.spaces.items,
-    rows: [{ rowId: rowIdOf(ctx.def, msg.id), occurredAt: msg.date || undefined, body: row }] });
+    rows: [{ rowId: rowIdOf(ctx.def, msg.id), occurredAt: msg.date || undefined, body: row }], marksAsIntake: true });
   // A message from outside: the row's risk marks are written beside it, off this batch (content/risk-intake.ts).
   contentRiskAfterWrite(ctx.deps, { kind: 'row', org: ctx.def.organismId, ws: ctx.def.workspaceId, space: filed.namespace, id: rowIdOf(ctx.def, msg.id) },
     { point: 'intake', text: contentRiskTextOf(row) });

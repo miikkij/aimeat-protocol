@@ -86,8 +86,10 @@ e2e-compliance-lia
 e2e-compliance-records
 e2e-compliance-report-mail
 e2e-compliance-usecase-patch
+e2e-content-access
 e2e-content-defaults
 e2e-content-risk
+e2e-content-risk-reads
 e2e-crew-model-write-check
 e2e-crew-runtime
 e2e-cross-owner-roster

@@ -37,6 +37,9 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.24.0 — 2026-12-23 — A general write to a key of exactly the content pipeline's own shape is refused
+ *     (content/own-files.ts): the pipeline read it back as the words of another file (security review
+ *     portion 41, F-fe9e7db167). `pipelineFile` is the pipeline's own write; a delete stays open.
  *   v1.23.0 — 2026-12-23 — `alreadyPaid`: a generated picture is not lost to the ceiling for one uploaded
  *     file, nor to an account with less room than the picture (change prover, security review portion 33).
  *   2026-12-22 — Files stored at the same moment do not each take the last room (services/quota/room.ts).
@@ -165,6 +168,7 @@ import { pageKeyWriteRefusal, pageWriterOf, pageWriterMeta, notePageKeyChange, t
 // Moved to storage-file-provenance.ts (800-line limit); re-exported so the importers are unchanged.
 export { storageProvenanceMintRefusal };
 export type { StorageProvenanceInput, ProvenanceRefusalCode };
+import { isPipelineFileKey, PIPELINE_FILE_REFUSAL } from '../content/own-files.js';
 import { ownExtensionFileKey } from '../component/address.js';
 import { organismVisibilityRefusal, isStoredVisibility } from '../organism/visibility.js';
 import { unknownGroupRefusal } from '../../storage/memory-sharing.js';
@@ -302,6 +306,11 @@ export interface StorageFileInput {
      * there is any room, as the caller asked before the payment (services/ai/image-store.ts).
      */
     alreadyPaid?: boolean;
+    /**
+     * Set only by the content pipeline when it stores a kept text or a fingerprint's sections
+     * (services/content/facts-store.ts), never from a request: the write to those keys is its own.
+     */
+    pipelineFile?: boolean;
 }
 
 /** A refusal when the named store cannot take a file of `ownerGaii`; null when it can, or none was named. */
@@ -365,6 +374,8 @@ const APP_OWNED_KEYS: ReadonlyArray<{ prefix: string; holds: string; door: strin
  * removable.
  */
 export function appOwnedKeyRefusal(key: string): KeyRefusal | null {
+    // The files the content pipeline keeps its own readings in: read back as another file's words.
+    if (isPipelineFileKey(String(key ?? ''))) return { ok: false, status: 403, code: 'FORBIDDEN', message: PIPELINE_FILE_REFUSAL };
     const owned = APP_OWNED_KEYS.find(k => String(key ?? '').startsWith(k.prefix));
     if (!owned) return null;
     return {
@@ -450,7 +461,7 @@ export async function writeStorageFile(
 
     // A key a page origin serves asks what that page's own route asks (storage-page-keys.ts).
     const writer = input.pageWriter ?? pageWriterOf(deps, input.publishGate);
-    const fenced = checkKey(ownerGaii, input.key, input.extension) ?? appOwnedKeyRefusal(input.key)
+    const fenced = checkKey(ownerGaii, input.key, input.extension) ?? (input.pipelineFile ? null : appOwnedKeyRefusal(input.key))
         ?? await pageKeyWriteRefusal(deps, ownerGaii, input.key, writer);
     if (fenced) return fenced;
 

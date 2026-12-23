@@ -18,9 +18,11 @@
  *
  *   INPUT GUARD. Every run reads its input with `-protocol_whitelist file` and a format_whitelist
  *   of media containers (INPUT_GUARD), so a playlist or concat file cannot make FFmpeg open other
- *   files on the host.
+ *   files on the host. The same options bound the memory a small file can ask for by declaring very
+ *   large pictures: the largest single block, the largest picture a decoder opens (above 8K) and one
+ *   thread. They bound each reservation, not the process's sum; that is the operating system's to limit.
  * @structure probeVideo · videoFrames · videoAudio · withTempInput · run · parseFps · rotationOf ·
- *   mediaExt · probeArgs · INPUT_GUARD
+ *   mediaExt · probeArgs · ffmpegInput · INPUT_GUARD
  * @usage
  *   const facts = await probeVideo({ ffprobePath: 'ffprobe' }, bytes, 'mp4');
  *   const frames = await videoFrames({ ffmpegPath: 'ffmpeg' }, bytes, 'mp4', 4, facts.durationSeconds);
@@ -28,6 +30,8 @@
  *   v1.0.0 — 2026-10-20 — Initial.
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: the temp file is named from a fixed list of media
  *     extensions, and ffprobe and ffmpeg read it with a protocol and a format whitelist.
+ *   v1.2.0 — 2026-12-23 — Every run bounds its largest block, its largest picture and its threads
+ *     (security review portion 41, F-e4f0e3ccd4).
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -76,8 +80,24 @@ const MEDIA_EXTENSIONS = new Set([
  * not on the list, so whatever the bytes say, only the one temp file is read.
  */
 const FORMAT_WHITELIST = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,flv,ogg,mp3,wav,w64,flac,aac,asf,aiff,amr,caf,ac3,eac3';
-/** Input options placed before the input path on every run. */
-export const INPUT_GUARD = ['-protocol_whitelist', 'file', '-format_whitelist', FORMAT_WHITELIST];
+/** The largest picture a decoder opens: 8192 x 8192, above an 8K film (7680 x 4320). The file declares its own size. */
+const MAX_PIXELS = 8192 * 8192;
+/** The largest single block FFmpeg reserves: twice what one plane of the largest picture takes at 16 bits a sample. */
+const MAX_ALLOC_BYTES = 256 * 1024 * 1024;
+
+/**
+ * Input options placed before the input path on every run: what may be opened, and how much memory the
+ * file may ask for. One thread, because each decoder thread holds pictures of its own.
+ */
+export const INPUT_GUARD = [
+  '-protocol_whitelist', 'file', '-format_whitelist', FORMAT_WHITELIST,
+  '-max_alloc', String(MAX_ALLOC_BYTES), '-max_pixels', String(MAX_PIXELS), '-threads', '1',
+];
+
+/** The start of every ffmpeg run: `seek` (options of the input) and the guarded input. */
+export function ffmpegInput(input: string, seek: readonly string[] = []): string[] {
+  return ['-v', 'error', '-y', ...seek, ...INPUT_GUARD, '-i', input];
+}
 
 /** The extension the temp file gets: a known media container's, or "bin". */
 export function mediaExt(ext: string): string {
@@ -226,14 +246,14 @@ export async function videoFrames(
           const at = (durationSeconds * (i + 0.5)) / n;
           const out = join(dir, `frame-${i}.jpg`);
           await run(opts.ffmpegPath,
-            ['-v', 'error', '-y', '-ss', at.toFixed(3), ...INPUT_GUARD, '-i', input, '-frames:v', '1', '-vf', SCALE, '-q:v', '4', out], timeout);
+            [...ffmpegInput(input, ['-ss', at.toFixed(3)]), '-frames:v', '1', '-vf', SCALE, '-q:v', '4', out], timeout);
           frames.push(await readFile(out));
         }
         return frames;
       }
       const pattern = join(dir, 'frame-%03d.jpg');
       await run(opts.ffmpegPath,
-        ['-v', 'error', '-y', ...INPUT_GUARD, '-i', input, '-vf', `fps=1,${SCALE}`, '-frames:v', String(n), '-q:v', '4', pattern], timeout);
+        [...ffmpegInput(input), '-vf', `fps=1,${SCALE}`, '-frames:v', String(n), '-q:v', '4', pattern], timeout);
       // A clip shorter than n seconds gives fewer frames than asked; only the files written are read.
       for (let i = 1; i <= n; i++) {
         const file = join(dir, `frame-${String(i).padStart(3, '0')}.jpg`);
@@ -263,7 +283,7 @@ export async function videoAudio(
   const timeout = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   try {
     return await withTempInput(bytes, ext, async (input, dir) => {
-      const base = ['-v', 'error', '-y', ...INPUT_GUARD, '-i', input, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-t', String(seconds)];
+      const base = [...ffmpegInput(input), '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-t', String(seconds)];
       const mp3 = join(dir, 'audio.mp3');
       try {
         await run(opts.ffmpegPath, [...base, '-c:a', 'libmp3lame', '-b:a', '32k', mp3], timeout);

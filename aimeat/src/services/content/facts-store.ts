@@ -25,15 +25,21 @@
  *   have not run on it yet. Whether the source changed since the technical stage ran is the
  *   caller's to compare, since this file does not read sources.
  * @structure FACT_SHARDS · SHARD_PREFIX · SHARD_LIMIT_BYTES · sourceIdOf() · sourceHash() · shardKeyOf() ·
- *   getFacts() · putFacts() · deleteFacts() · deleteFactsWhere() · allFacts() · listFacts() · coverage() ·
- *   textKeyOf() · isPipelineFileKey() · putText() ·
- *   getText() · deleteText() · profileKeyOf() · putProfileDetail() · getProfileDetail() ·
+ *   ownWriter() · getFacts() · changeFacts() · putFacts() · deleteFacts() · deleteFactsWhere() · sourceStored() ·
+ *   removeFactsOf() · removeFactsWhere() · pruneFacts() · allFacts() · listFacts() · coverage() ·
+ *   textKeyOf() · textHashOf() · putText() ·
+ *   getText() · keptTextOf() · deleteText() · profileKeyOf() · putProfileDetail() · getProfileDetail() ·
  *   deleteProfileDetail()
  * @usage
  *   const id = sourceIdOf({ kind: 'file', owner, key: 'docs/a.pdf' });
  *   await putFacts(deps, writer, facts);
  *   const page = await listFacts(storage, ownerGhii, { kind: 'pdf', limit: 50 });
  * @version-history
+ *   2026-12-23 — changeFacts and putFacts `base`: an inspection keeps what others stored while it worked;
+ *     removeFactsOf, removeFactsWhere and pruneFacts are the one removal of an item's facts and files;
+ *     textHashOf and keptTextOf: a kept text that is not the one written is not read; listFacts takes
+ *     the reader's own test in `only`. isPipelineFileKey moved to own-files.ts (security review portion
+ *     41: F-f930c0e47f, F-fe9e7db167, F-82abdb6879, F-f7fd1ba68d, F-d52d69b5cf, F-9240ab0ad0).
  *   2026-11-08 — isPipelineFileKey: the exact shape of the pipeline's own file names, for the
  *     leftovers job (secaudit2026nov08b round 15).
  *   2026-11-08 — deleteFactsWhere removes every entry a test picks, one write per shard; allFacts and
@@ -50,14 +56,17 @@ import { UNCHANGED } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
 import { writeStorageFile, removeStorageFile } from '../stored-files/write.js';
 import { ContentClassError, updateOwnRecord, type ContentDeps, type ContentWriter } from './classes.js';
+import { mergeRun } from './facts-merge.js';
+import { isPipelineFileKey, PROFILE_PREFIX, TEXT_PREFIX } from './own-files.js';
 import type { ContentFacts, ContentKind, ContentSource, ProfileSection } from './types.js';
 
 export const FACT_SHARDS = 32;
 export const SHARD_PREFIX = 'contentclass.facts.';
 /** A shard is refused past this size, under the 1024 kB value ceiling. */
 export const SHARD_LIMIT_BYTES = 900 * 1024;
-const TEXT_PREFIX = 'contentclass-text/';
-const PROFILE_PREFIX = 'contentclass-profile/';
+
+/** The writer of the owner's own content records, for work the node does by itself. */
+export const ownWriter = (ownerGhii: string): ContentWriter => ({ principal: ownerGhii, ownerGhii, scopes: [], roles: ['owner'] });
 
 interface Shard { v: 1; items: Record<string, ContentFacts> }
 
@@ -88,13 +97,24 @@ export async function getFacts(storage: Storage, ownerGhii: string, sourceId: st
   return parseShard(rec?.value).items[sourceId] ?? null;
 }
 
-/** Store one source's facts in its shard, in place of any earlier facts of the same source. */
-export async function putFacts(deps: ContentDeps, writer: ContentWriter, facts: ContentFacts): Promise<ContentFacts> {
-  if (!facts || typeof facts.sourceId !== 'string' || !facts.sourceId) throw new ContentClassError('INVALID_INPUT', 400, 'facts.sourceId is required.');
-  const key = shardKeyOf(facts.sourceId);
+/**
+ * Change one source's facts: `change` gets the entry as it is stored at that moment (null when there is
+ * none) and answers what it becomes, or UNCHANGED. It runs again when another write got in between, and
+ * may throw to refuse. Answers the entry as stored.
+ */
+export async function changeFacts(
+  deps: ContentDeps, writer: ContentWriter, sourceId: string,
+  change: (cur: ContentFacts | null) => ContentFacts | typeof UNCHANGED,
+): Promise<ContentFacts | null> {
+  const key = shardKeyOf(sourceId);
+  let stored = null as ContentFacts | null;
   await updateOwnRecord(deps, writer, key, (cur) => {
     const shard = parseShard(cur);
-    shard.items[facts.sourceId] = facts;
+    const now = shard.items[sourceId] ?? null;
+    const next = change(now);
+    if (next === UNCHANGED) { stored = now; return UNCHANGED; }
+    stored = next as ContentFacts;
+    shard.items[sourceId] = stored;
     const bytes = Buffer.byteLength(JSON.stringify(shard), 'utf8');
     if (bytes > SHARD_LIMIT_BYTES) {
       const n = Object.keys(shard.items).length;
@@ -104,7 +124,21 @@ export async function putFacts(deps: ContentDeps, writer: ContentWriter, facts: 
     }
     return shard;
   });
-  return facts;
+  return stored;
+}
+
+/**
+ * Store one source's facts in its shard. With `base`, the entry the caller read before its work (null
+ * when there was none), what others stored meanwhile is kept (facts-merge.ts: the risk marks always, a
+ * correction made since, every part the caller did not change). Without it the entry is replaced.
+ * Answers the entry as stored.
+ */
+export async function putFacts(
+  deps: ContentDeps, writer: ContentWriter, facts: ContentFacts, opts: { base?: ContentFacts | null } = {},
+): Promise<ContentFacts> {
+  if (!facts || typeof facts.sourceId !== 'string' || !facts.sourceId) throw new ContentClassError('INVALID_INPUT', 400, 'facts.sourceId is required.');
+  const { base } = opts;
+  return (await changeFacts(deps, writer, facts.sourceId, (cur) => (base === undefined ? facts : mergeRun(base, facts, cur))))!;
 }
 
 /** Remove one source's facts. Nothing happens when there are none. */
@@ -142,6 +176,68 @@ export async function deleteFactsWhere(deps: ContentDeps, writer: ContentWriter,
   return removed;
 }
 
+/** Whether the item itself is stored now. */
+export async function sourceStored(storage: Storage, source: ContentSource): Promise<boolean> {
+  return source.kind === 'file'
+    ? !!(await storage.getStorageFileMeta(source.owner, source.key))
+    : !!(await storage.getMemory(source.owner, source.key));
+}
+
+/** The kept text and the fingerprint's sections of one source, as its facts name them and as the pipeline names them. */
+async function removeKeptFiles(deps: ContentDeps, ownerGhii: string, sourceId: string, f: ContentFacts | null): Promise<void> {
+  const keys = new Set([f?.textKey, f?.profile?.detailKey, textKeyOf(sourceId), profileKeyOf(sourceId)]);
+  for (const key of keys) if (key && isPipelineFileKey(key)) await deleteKept(deps, ownerGhii, key);
+}
+
+/**
+ * Remove everything kept about one source: its facts, its kept text and its fingerprint's sections.
+ * The one removal every path uses. The entry goes first, so no reader follows it to a missing file.
+ * Answers whether there were facts.
+ */
+export async function removeFactsOf(deps: ContentDeps, ownerGhii: string, sourceId: string): Promise<boolean> {
+  let was = null as ContentFacts | null;
+  await updateOwnRecord(deps, ownWriter(ownerGhii), shardKeyOf(sourceId), (cur) => {
+    const shard = parseShard(cur);
+    was = shard.items[sourceId] ?? null;
+    if (!was) return UNCHANGED;
+    delete shard.items[sourceId];
+    return shard;
+  });
+  if (!was) return false;
+  await removeKeptFiles(deps, ownerGhii, sourceId, was);
+  return true;
+}
+
+/** removeFactsOf for every entry `drop` answers true for, one write per shard. Answers how many. */
+export async function removeFactsWhere(deps: ContentDeps, ownerGhii: string, drop: (f: ContentFacts) => boolean): Promise<number> {
+  const gone = new Map<string, ContentFacts>();
+  const removed = await deleteFactsWhere(deps, ownWriter(ownerGhii), (f) => {
+    if (!drop(f)) return false;
+    gone.set(f.sourceId, f);
+    return true;
+  });
+  for (const [sourceId, f] of gone) await removeKeptFiles(deps, ownerGhii, sourceId, f);
+  return removed;
+}
+
+/**
+ * Remove what is kept about the owner's items that are not stored any more. Answers how many entries
+ * went. An item is asked again right before its removal, so one stored meanwhile keeps its facts.
+ */
+export async function pruneFacts(deps: ContentDeps, ownerGhii: string): Promise<number> {
+  let removed = 0;
+  const all = (await allFacts(deps.storage, ownerGhii)).filter((f) => f.source?.key && f.source.owner);
+  // One listing answers for the files, so the daily run does not read one record per file.
+  const files = new Set(Object.entries(await deps.storage.listStorageFilesForOwners(
+    [...new Set(all.filter((f) => f.source.kind === 'file').map((f) => f.source.owner))]))
+    .flatMap(([owner, list]) => list.map((x) => sourceIdOf({ kind: 'file', owner, key: x.key }))));
+  for (const f of all) {
+    if (files.has(sourceIdOf(f.source)) || await sourceStored(deps.storage, f.source)) continue;
+    if (await removeFactsOf(deps, ownerGhii, f.sourceId)) removed += 1;
+  }
+  return removed;
+}
+
 /** Every stored facts entry of the owner, read from the shards in one query. */
 export async function allFacts(storage: Storage, ownerGhii: string): Promise<ContentFacts[]> {
   const rows: Array<MemoryRecord | null> = await storage.getMemoryByKeys(ownerGhii, [...SHARD_KEYS]);
@@ -166,6 +262,8 @@ export interface FactsFilter {
   limit?: number;
   /** The `next` cursor of the previous page. */
   after?: string;
+  /** Only entries this answers true for: the reader's own limits, applied before the page is cut. */
+  only?: (f: ContentFacts) => boolean;
 }
 
 /** The facts were read from another version of the item than its technical facts name. */
@@ -181,6 +279,7 @@ export async function listFacts(storage: Storage, ownerGhii: string, filter: Fac
     .filter((f) => filter.stale === undefined || isStale(f) === filter.stale)
     .filter((f) => !filter.keyPrefix || (f.source?.key ?? '').startsWith(filter.keyPrefix))
     .filter((f) => filter.hasProfile === undefined || !!f.profile === filter.hasProfile)
+    .filter((f) => !filter.only || filter.only(f))
     .sort((a, b) => (a.updatedAt === b.updatedAt ? (a.sourceId < b.sourceId ? -1 : 1) : (a.updatedAt < b.updatedAt ? 1 : -1)));
   let start = 0;
   if (filter.after) {
@@ -221,20 +320,22 @@ export async function coverage(storage: Storage, ownerGhii: string): Promise<{
 /** The stored text file of a source: `contentclass-text/<sourceHash>.txt`. */
 export function textKeyOf(sourceId: string): string { return `${TEXT_PREFIX}${sourceHash(sourceId)}.txt`; }
 
-const OWN_TEXT_KEY = /^contentclass-text\/[0-9a-f]{24}\.txt$/;
-const OWN_PROFILE_KEY = /^contentclass-profile\/[0-9a-f]{24}\.json$/;
+/** "sha256:<hex>" of a text as it is stored. Kept in ContentFacts.textHash. */
+export function textHashOf(text: string): string {
+  return `sha256:${createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex')}`;
+}
 
-/** Whether a key has exactly the shape textKeyOf or profileKeyOf gives, the names this pipeline
- *  writes its own files under. A key that only starts with `contentclass-` is not one of them. */
-export function isPipelineFileKey(key: string): boolean { return OWN_TEXT_KEY.test(key) || OWN_PROFILE_KEY.test(key); }
+/** Store one of the pipeline's own files, private, in the owner's files. */
+async function putKept(deps: ContentDeps, ownerGhii: string, key: string, data: string, mimeType: string): Promise<string> {
+  const r = await writeStorageFile({ storage: deps.storage, config: deps.config }, ownerGhii,
+    { key, data: Buffer.from(data, 'utf8'), mimeType, visibility: 'private', pipelineFile: true });
+  if (!r.ok) throw new ContentClassError(r.code, r.status, r.message);
+  return key;
+}
 
 /** Store the text read from a source as a private file of the owner. Answers its key. */
 export async function putText(deps: ContentDeps, writer: ContentWriter, sourceId: string, text: string): Promise<string> {
-  const key = textKeyOf(sourceId);
-  const r = await writeStorageFile({ storage: deps.storage, config: deps.config }, writer.ownerGhii,
-    { key, data: Buffer.from(String(text ?? ''), 'utf8'), mimeType: 'text/plain; charset=utf-8', visibility: 'private' });
-  if (!r.ok) throw new ContentClassError(r.code, r.status, r.message);
-  return key;
+  return putKept(deps, writer.ownerGhii, textKeyOf(sourceId), String(text ?? ''), 'text/plain; charset=utf-8');
 }
 
 /** A stored text, or null when there is none. Reads only keys under contentclass-text/. */
@@ -244,16 +345,22 @@ export async function getText(storage: Storage, ownerGhii: string, key: string):
   return file?.data ? Buffer.from(file.data).toString('utf8') : null;
 }
 
+/**
+ * The kept text of one item, or null when there is none, when its file is gone, or when the file does
+ * not hold the text the pipeline wrote (`textHash`): the owner's files are theirs to change, and other
+ * words are not what was read from the item. Facts from before the hash was kept are taken as they are.
+ */
+export async function keptTextOf(storage: Storage, ownerGhii: string, f: Pick<ContentFacts, 'textKey' | 'textHash'>): Promise<string | null> {
+  const text = f.textKey ? await getText(storage, ownerGhii, f.textKey) : null;
+  return text !== null && f.textHash && textHashOf(text) !== f.textHash ? null : text;
+}
+
 /** The stored profile sections of a source: `contentclass-profile/<sourceHash>.json`. */
 export function profileKeyOf(sourceId: string): string { return `${PROFILE_PREFIX}${sourceHash(sourceId)}.json`; }
 
 /** Store a profile's sections (headings, claims, per-section axes) as a private file of the owner. Answers its key. */
 export async function putProfileDetail(deps: ContentDeps, writer: ContentWriter, sourceId: string, sections: ProfileSection[]): Promise<string> {
-  const key = profileKeyOf(sourceId);
-  const r = await writeStorageFile({ storage: deps.storage, config: deps.config }, writer.ownerGhii,
-    { key, data: Buffer.from(JSON.stringify({ v: 1, sections }), 'utf8'), mimeType: 'application/json', visibility: 'private' });
-  if (!r.ok) throw new ContentClassError(r.code, r.status, r.message);
-  return key;
+  return putKept(deps, writer.ownerGhii, profileKeyOf(sourceId), JSON.stringify({ v: 1, sections }), 'application/json');
 }
 
 /** A profile's stored sections, or null. Reads only keys under contentclass-profile/. */
@@ -271,20 +378,22 @@ export async function getProfileDetail(storage: Storage, ownerGhii: string, key:
   }
 }
 
-/** Remove a profile's stored sections. Answers false when there were none. */
-export async function deleteProfileDetail(deps: ContentDeps, ownerGhii: string, key: string): Promise<boolean> {
-  if (!key.startsWith(PROFILE_PREFIX)) throw new ContentClassError('INVALID_INPUT', 400, `${key} is not a content class profile file.`);
+/** Remove one of the pipeline's own files. Answers false when there was none. */
+async function deleteKept(deps: ContentDeps, ownerGhii: string, key: string): Promise<boolean> {
   const r = await removeStorageFile({ storage: deps.storage, config: deps.config }, ownerGhii, key);
   if (r.ok) return true;
   if (r.code === 'NOT_FOUND') return false;
   throw new ContentClassError(r.code, r.status, r.message);
 }
 
+/** Remove a profile's stored sections. Answers false when there were none. */
+export async function deleteProfileDetail(deps: ContentDeps, ownerGhii: string, key: string): Promise<boolean> {
+  if (!key.startsWith(PROFILE_PREFIX)) throw new ContentClassError('INVALID_INPUT', 400, `${key} is not a content class profile file.`);
+  return deleteKept(deps, ownerGhii, key);
+}
+
 /** Remove a stored text. Answers false when there was none. */
 export async function deleteText(deps: ContentDeps, ownerGhii: string, key: string): Promise<boolean> {
   if (!key.startsWith(TEXT_PREFIX)) throw new ContentClassError('INVALID_INPUT', 400, `${key} is not a content class text file.`);
-  const r = await removeStorageFile({ storage: deps.storage, config: deps.config }, ownerGhii, key);
-  if (r.ok) return true;
-  if (r.code === 'NOT_FOUND') return false;
-  throw new ContentClassError(r.code, r.status, r.message);
+  return deleteKept(deps, ownerGhii, key);
 }

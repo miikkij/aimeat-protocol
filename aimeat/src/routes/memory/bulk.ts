@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — A bulk delete tells the removal hooks per record (services/memory/removal-hooks.ts;
+ *     security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — A bulk write and an import refuse a crew's model choice (crews.llm.*) the crew route
  *     refuses, by entry (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-23 — POST /v1/memory/import takes `content_only`: settings, waiting jobs and notifications of
@@ -153,6 +155,7 @@ import { tallyWriterOf } from '../../services/data-map/tally-writer.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitMemoryWritten, emitRecordChange, emitRecordChangePriorUnknownAt } from '../../services/event-bus.js';
+import { memoryRemoved } from '../../services/memory/removal-hooks.js';
 import { isServiceOwnedKey, isOwnerRemovableServiceKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { SESSION_KEY_PREFIX, sessionRemovalRefusal, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
@@ -758,6 +761,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       if (await storage.deleteMemory(r.ownerGaii, r.key)) {
         deleted++;
         deletedVisibility.push(r.visibility);
+        memoryRemoved({ storage, config }, r.ownerGaii, r.key);
         emitResourceUpdated(r.ownerGaii, `aimeat://memory/${encodeURIComponent(r.key)}`);
       }
     }

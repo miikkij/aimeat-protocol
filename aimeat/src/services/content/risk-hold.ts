@@ -29,6 +29,11 @@
  * @structure RiskItem · listRiskItemsFor · acceptRiskFor · unacceptRiskFor · releaseHeldFor · DECIDE_WORD
  * @usage const items = await listRiskItemsFor(deps, caller, 'open'); await acceptRiskFor(deps, caller, items[0].ref);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — An accept and a release can name the words the caller read (content_hash) and
+ *     are refused with 409 CONTENT_CHANGED when the item was marked again for other words; the list gives
+ *     content_hash, partly_checked and model_skipped, and an item whose label address is not found shows
+ *     no words; a decision waits for its own item's check and not for the whole queue (security review
+ *     portion 41).
  *   v1.2.0 — 2026-11-22 — The list's newest items carry `place` and `phrases` (the words each mark found,
  *     risk-excerpts.ts) for the Data Wallet's marked-content section; every decision sends the live
  *     change; the acceptance notice links to that section.
@@ -49,10 +54,11 @@ import { updateOwnRecord } from './classes.js';
 import { allFacts, shardKeyOf } from './facts-store.js';
 import { systemOwnerOf } from './shared-profile-key.js';
 import { isApprover, approversOf, openMarks, placeOf, emitRiskChange } from './risk-core.js';
-import { flushContentRisk } from './risk-intake.js';
+import { contentRiskSettled } from './risk-intake.js';
 import { subjectFromEntry, wordsOf, marksWithWords, type MarkWords } from './risk-excerpts.js';
+import { labelAddressOf } from './risk-label.js';
 import { readerFor } from '../classification/reader.js';
-import { listKept, personRiskKey, workspaceRiskKey, type RiskHome } from './risk-store.js';
+import { isDecidable, isPartial, listKept, personRiskKey, workspaceRiskKey, type RiskHome } from './risk-store.js';
 import type { RiskMarks, RiskKind } from './risk-types.js';
 import { ContentError } from './pipeline.js';
 
@@ -86,6 +92,15 @@ export interface RiskItem {
   phrases?: MarkWords[];
   /** The item changed after it was marked: its phrases cannot be shown until it is marked again. */
   changed?: boolean;
+  /**
+   * The words the marks are about. A decision that names it applies to these words only: when the item
+   * was marked again meanwhile, the decision is refused with 409 CONTENT_CHANGED.
+   */
+  content_hash?: string;
+  /** The check did not cover the whole item, or had more marked phrases than it lists. */
+  partly_checked?: true;
+  /** Why the AI model's part of the check did not run, when the place asks for it. */
+  model_skipped?: string;
 }
 
 /** How many of the newest items carry their phrases: each costs one read of the item. */
@@ -93,6 +108,8 @@ const WITH_WORDS = 50;
 
 function statusOf(m: RiskMarks): RiskItemStatus {
   if (m.hold?.status === 'held') return 'held';
+  // An item that was not checked to its end is accepted for its exact words, not for the phrases alone.
+  if (isPartial(m) && m.accepted?.hash !== m.contentHash) return 'open';
   return openMarks(m.marks, m.accepted).length ? 'open' : 'accepted';
 }
 
@@ -104,10 +121,11 @@ const toItem = (ref: string, where: RiskItem['where'], subjectId: string, m: Ris
     since: m.hold?.status === 'held' ? m.hold.since : m.at, point: m.point,
     ...(m.writtenBy ? { written_by: m.writtenBy } : {}),
     ...(m.accepted ? { accepted: { by: m.accepted.by, at: m.accepted.at } } : {}),
+    content_hash: m.contentHash,
+    ...(isPartial(m) ? { partly_checked: true as const } : {}),
+    ...(m.modelSkipped ? { model_skipped: m.modelSkipped } : {}),
   };
 };
-
-const isKept = (m: RiskMarks | undefined): m is RiskMarks => !!m && Array.isArray(m.marks) && (m.marks.length > 0 || !!m.accepted);
 
 /**
  * Every kept item the caller decides, newest first; with `status`, only those. The newest WITH_WORDS
@@ -118,7 +136,7 @@ export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status
   const me = caller.ownerGhii;
   const self: RiskHome = { kind: 'person', owner: me };
   for (const f of await allFacts(deps.storage, me)) {
-    if (isKept(f.risk)) found.push({ item: toItem(`p:${f.sourceId}`, { kind: 'person' }, f.sourceId, f.risk), home: self, id: f.sourceId, entry: f.risk, source: f.source });
+    if (isDecidable(f.risk)) found.push({ item: toItem(`p:${f.sourceId}`, { kind: 'person' }, f.sourceId, f.risk), home: self, id: f.sourceId, entry: f.risk, source: f.source });
   }
   for (const h of await listKept(deps.storage, me, personRiskKey)) found.push({ item: toItem(`p:${h.id}`, { kind: 'person' }, h.id, h.marks), home: self, id: h.id, entry: h.marks });
   const name = localAccountName(me);
@@ -147,7 +165,10 @@ export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status
       logger.warn('contentrisk: the words of a marked item could not be read', { id: f.id, error: String((e as Error)?.message ?? e) });
       return null;
     });
-    if (words?.target && !(await reader.show([words], (w) => w.target ?? null)).length) words = null;
+    if (words) {
+      const at = await labelAddressOf(deps, subject);
+      if (at.target ? !(await reader.show([words], () => at.target)).length : 'unknown' in at) words = null;
+    }
     const { marks, changed } = marksWithWords(f.entry, words);
     f.item.phrases = marks;
     if (changed) f.item.changed = true;
@@ -168,6 +189,47 @@ function parseRef(ref: unknown): { home: RiskHome | 'self'; id: string; org?: st
 /** What a decision does to an entry: the entry as it then stands, null to remove it, or UNCHANGED. */
 type Change = (m: RiskMarks) => RiskMarks | null | typeof UNCHANGED;
 
+/** The hash a decision names, checked; undefined when the caller names none. */
+function wantedHash(given: unknown): string | undefined {
+  if (given === undefined || given === null || given === '') return undefined;
+  if (typeof given !== 'string' || given.length > 200) throw new ContentError('INVALID_INPUT', 400, 'content_hash is the content_hash that the list or the read\'s content_risk gave with the item.');
+  return given;
+}
+
+/** A decision on the words the caller saw: refused when the item was marked again for other words. */
+function onWords(wanted: string | undefined, change: Change): Change {
+  if (!wanted) return change;
+  return (m) => {
+    if (m.contentHash !== wanted) {
+      throw new ContentError('CONTENT_CHANGED', 409, 'The item changed after you read it, and its marks are about its new words. Nothing was decided. Read the item or the list again, and decide on what it says now.');
+    }
+    return change(m);
+  };
+}
+
+const isChanged = (e: unknown): boolean => e instanceof ContentError && e.code === 'CONTENT_CHANGED';
+
+/**
+ * One decision, asked again once after the item's own waiting check: a mark found on a read is kept off
+ * the request path, so the entry a read's answer is about can still wait in that queue.
+ */
+async function decide(
+  deps: Deps, caller: CallerContext, ref: unknown, contentHash: unknown, change: Change, done: () => boolean = () => true,
+): Promise<{ before: RiskMarks; home: RiskHome } | null> {
+  const checked = onWords(wantedHash(contentHash), change);
+  let first: { before: RiskMarks; home: RiskHome } | null = null;
+  try {
+    first = await changeEntry(deps, caller, ref, checked);
+  } catch (e) {
+    if (!isChanged(e)) throw e;
+  }
+  if (first && done()) return first;
+  const r = parseRef(ref);
+  if (r.home !== 'self' && !(await isApprover(deps, r.home, caller.principal))) return null;
+  await contentRiskSettled(r.home === 'self' ? { kind: 'person', owner: caller.ownerGhii } : r.home, r.id);
+  return changeEntry(deps, caller, ref, checked);
+}
+
 /**
  * Apply one decision to the entry a ref names, on the version that was read. Answers the entry before
  * the change, or null when the caller decides no such entry.
@@ -179,7 +241,7 @@ async function changeEntry(deps: Deps, caller: CallerContext, ref: unknown, chan
   let before: RiskMarks | null = null;
   const onItems = (items: Record<string, RiskMarks>): typeof UNCHANGED | void => {
     const cur = items[r.id];
-    if (!isKept(cur)) return UNCHANGED;
+    if (!isDecidable(cur)) return UNCHANGED;
     const next = change(cur);
     if (next === UNCHANGED) { before = cur; return UNCHANGED; }
     before = cur;
@@ -193,7 +255,7 @@ async function changeEntry(deps: Deps, caller: CallerContext, ref: unknown, chan
       const shard = { v: 1, items: { ...((cur as { items?: Record<string, { risk?: RiskMarks }> } | undefined)?.items ?? {}) } };
       const f = shard.items[r.id];
       const risk = f?.risk;
-      if (!f || !isKept(risk)) return UNCHANGED;
+      if (!f || !isDecidable(risk)) return UNCHANGED;
       const next = change(risk);
       before = risk;
       if (next === UNCHANGED) return UNCHANGED;
@@ -227,10 +289,11 @@ async function tellAccepted(deps: Deps, home: RiskHome, ref: string, by: string,
 
 /**
  * Accept every current mark of one item. A mark found on a read is kept off the request path, so a
- * ref given by a read that is not kept yet waits for that queue once. Answers how many marks are now
- * accepted.
+ * ref given by a read that is not kept yet waits for that check once. Answers how many marks are now
+ * accepted. With `contentHash` (the item's content_hash as the caller read it) the acceptance applies to
+ * those words only.
  */
-export async function acceptRiskFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; accepted: true; marks: number; at: string }> {
+export async function acceptRiskFor(deps: Deps, caller: CallerContext, ref: unknown, contentHash?: unknown): Promise<{ ref: string; accepted: true; marks: number; at: string }> {
   if (deps.config.contentRiskAccept === 'deny') {
     throw new ContentError('ACCEPT_OFF', 403, 'This node does not let anyone accept marked content: its operator decided every mark stays (content_risk.accept deny). A workspace or a person can still switch kinds off in their risk settings.');
   }
@@ -241,10 +304,9 @@ export async function acceptRiskFor(deps: Deps, caller: CallerContext, ref: unkn
     for (const x of m.marks) if (x.fp) fps.add(x.fp);
     count = m.marks.filter((x) => x.fp && fps.has(x.fp)).length;
     const hold = m.hold?.status === 'held' ? { ...m.hold, status: 'released' as const, decidedBy: caller.principal, decidedAt: at } : m.hold;
-    return { ...m, accepted: { fps: [...fps], by: caller.principal, at }, ...(hold ? { hold } : {}) };
+    return { ...m, accepted: { fps: [...fps], by: caller.principal, at, hash: m.contentHash }, ...(hold ? { hold } : {}) };
   };
-  let done = await changeEntry(deps, caller, ref, change);
-  if (!done) { await flushContentRisk(); done = await changeEntry(deps, caller, ref, change); }
+  const done = await decide(deps, caller, ref, contentHash, change);
   if (!done) throw notFound();
   if (!caller.inPerson) await tellAccepted(deps, done.home, String(ref), caller.principal, count);
   return { ref: String(ref), accepted: true, marks: count, at };
@@ -253,9 +315,10 @@ export async function acceptRiskFor(deps: Deps, caller: CallerContext, ref: unkn
 /** Take back an item's acceptance: its marks warn again. An entry left with no marks is removed. */
 export async function unacceptRiskFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; accepted: false; at: string }> {
   const at = new Date().toISOString();
+  // An acceptance is taken back whatever the item says now: it names no content_hash.
   const done = await changeEntry(deps, caller, ref, (m) => {
     if (!m.accepted) return UNCHANGED;
-    if (!m.marks.length) return null;
+    if (!m.marks.length && !isPartial(m)) return null;
     const rest = { ...m };
     delete rest.accepted;
     return rest;
@@ -264,15 +327,19 @@ export async function unacceptRiskFor(deps: Deps, caller: CallerContext, ref: un
   return { ref: String(ref), accepted: false, at };
 }
 
-/** Release one held item. The caller must decide it (its owner, or an approver of its workspace). */
-export async function releaseHeldFor(deps: Deps, caller: CallerContext, ref: unknown): Promise<{ ref: string; released: true; at: string }> {
+/**
+ * Release one held item. The caller must decide it (its owner, or an approver of its workspace). With
+ * `contentHash` (the item's content_hash as the caller read it) the release applies to those words only.
+ */
+export async function releaseHeldFor(deps: Deps, caller: CallerContext, ref: unknown, contentHash?: unknown): Promise<{ ref: string; released: true; at: string }> {
   const at = new Date().toISOString();
   let held = false;
-  const done = await changeEntry(deps, caller, ref, (m) => {
+  const done = await decide(deps, caller, ref, contentHash, (m) => {
+    held = false;
     if (m.hold?.status !== 'held') return UNCHANGED;
     held = true;
     return { ...m, hold: { ...m.hold, status: 'released', decidedBy: caller.principal, decidedAt: at } };
-  });
+  }, () => held);
   if (!done || !held) throw new ContentError('NOT_FOUND', 404, 'No held item of yours, or of a workspace you decide for, has that ref.');
   return { ref: String(ref), released: true, at };
 }

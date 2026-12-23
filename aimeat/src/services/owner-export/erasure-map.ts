@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-23 — content_names stays out of the export: a place's records that name who made them (security
+ *     review portion 41, F-167fe0c0a3).
  *   2026-12-23 — scheduled_jobs names the held instruction, which its section has on the schedule's row
  *     (security review portion 40, C7).
  *   2026-12-22 — capability_use, the person's calls and vouches in capabilities (security review portion 33).
@@ -64,6 +66,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   shared_records: { out: 'An app\'s roles, the node\'s lists of workflows and other people\'s grants are not the person\'s own records.' },
   node_agent_records: { out: 'The node\'s own work lists of agents by address: which had a default once, which a stop left running, which a removal has still to clear. The agents themselves are in the export.' },
   content_risk: { out: 'The marks are the risk register of the place the person wrote into, kept by that place; the person\'s own writing is in their memory records.' },
+  content_names: { out: 'The fingerprint of a workspace document and the content settings of a workspace or an organism are that place\'s records; they only name who made them.' },
   operator_service_lines: { sections: ['operator_service_lines'] },
   consents: { sections: ['ghii_consents_granted'] },
   organism_groups: { out: 'An organism\'s groups are the organism\'s; the person\'s memberships are in organism_memberships.' },

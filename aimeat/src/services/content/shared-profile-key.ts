@@ -24,6 +24,8 @@
  *   sharedProfilePrefixOf · systemOwnerOf
  * @usage const key = sharedProfileKeyOf('org1', 'ws-a', 'shared.notes', 'doc-1');
  * @version-history
+ *   2026-12-23 — A `~` inside a namespace or an id is escaped, so two documents never share one record
+ *     (security review portion 41, u007's open condition). The key of every other document is the same.
  *   2026-12-16 — workspaceDocCopyOfKey: a document's draft and bare key name the same workspace document
  *     as its `.latest` key (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   v1.0.0 — 2026-11-03 — Initial (wish-sormenj-lki-jaetuksi-yksi-per-ty-tilan-asiakirja-ja-ty-tilan).
@@ -68,9 +70,12 @@ export function workspaceDocCopyOfKey(key: string): { organismId: string; ws: st
   return { organismId: m[1], ws: m[2], rest, copy: draft ? 'draft' : 'bare' };
 }
 
+/** A namespace and an id may hold a `~` of their own, which is the separator here; every other name stays as it is. */
+const keyPart = (s: string): string => s.replace(/[%~]/g, (c) => (c === '~' ? '%7E' : '%25'));
+
 /** The shared fingerprint record of one workspace document. */
 export function sharedProfileKeyOf(organismId: string, ws: string, namespace: string, id: string): string {
-  return `organism.${organismId}.w.${ws}.${SHARED_PROFILE_PART}${namespace}~${id}`;
+  return `organism.${organismId}.w.${ws}.${SHARED_PROFILE_PART}${keyPart(namespace)}~${keyPart(id)}`;
 }
 
 /** Every shared fingerprint record of one workspace starts with this. */

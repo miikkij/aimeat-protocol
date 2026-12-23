@@ -30,6 +30,8 @@
  *   v1.0.0 — 2026-10-20 — Initial.
  *   v1.1.0 — 2026-10-21 — A property's optional label (fi, en, es; at most 80 characters each) is
  *     validated, and owlOntology answers it as the property's rdfs:label per language.
+ *   v1.1.1 — 2026-12-23 — A proposal keeps `waits`, why it is not approved by itself (security review
+ *     portion 41, F-567a44d8d7).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -259,6 +261,7 @@ export async function addProposal(
   } else {
     throw invalid('kind must be "class" or "properties".');
   }
+  if (input.waits) proposal.waits = str(input.waits).slice(0, 300);
   // Set inside the change, which may run more than once; declared wide so the read after it is not narrowed to null.
   let answer = null as ClassProposal | null;
   await updateOntology(deps, writer, (o) => {

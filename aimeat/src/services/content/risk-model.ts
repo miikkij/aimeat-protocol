@@ -16,6 +16,8 @@
  * @structure MAX_MODEL_CHARS · detectRiskModel()
  * @usage const r = await detectRiskModel(deps, payer, text, kinds);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — The model's reason is cleaned before it is kept (risk-rules.ts cleanWhy;
+ *     security review portion 41).
  *   v1.2.0 — 2026-12-15 — The `secret` kind is left to the rules: the model is not asked for it
  *     (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   v1.1.0 — 2026-11-21 — A model's mark carries its fingerprint, as a rule's does
@@ -26,7 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { completeForOwner } from '../ai/completion.js';
 import { parseJsonAnswer } from '../refinery/message.js';
-import { excerptOf, markFp } from './risk-rules.js';
+import { cleanWhy, excerptOf, markFp } from './risk-rules.js';
 import { RISK_KINDS, type RiskKind, type RiskMark } from './risk-types.js';
 
 /** The most text the model reads. */
@@ -84,10 +86,11 @@ export async function detectRiskModel(
     if (typeof quote !== 'string' || !quote.trim() || quote.length > 400) continue;
     const start = text.indexOf(quote);
     if (start < 0) continue;
+    const reason = cleanWhy(why);
     marks.push({
       kind: kind as RiskKind, rule: 'model', by: 'model', start, end: start + quote.length,
       excerpt: excerptOf(text, start, start + quote.length), fp: markFp(kind as RiskKind, 'model', quote),
-      ...(typeof why === 'string' && why.trim() ? { why: why.trim().slice(0, 300) } : {}),
+      ...(reason ? { why: reason } : {}),
     });
   }
   return { marks, model: r.model };

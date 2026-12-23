@@ -19,6 +19,8 @@
  * @structure XMP_MAX_DEPTH · xmpIsBounded
  * @usage if (xmpIsBounded(raw)) { ...parse it with exifr... }
  * @version-history
+ *   2026-12-23 — A quoted value that holds '<' is refused: the walk passed over it and exifr's search
+ *     started at every element name inside it (security review portion 41, F-b2108ba7d0).
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 
@@ -54,7 +56,11 @@ export function xmpIsBounded(xmp: string): boolean {
     let quote = '';
     for (; i < xmp.length; i++) {
       const c = xmp[i]!;
-      if (quote) { if (c === quote) quote = ''; } else if (c === '"' || c === '\'') quote = c; else if (c === '>') break;
+      if (quote) {
+        // XML has no '<' in an attribute value; exifr's search would start at every one of them.
+        if (c === '<') return false;
+        if (c === quote) quote = '';
+      } else if (c === '"' || c === '\'') quote = c; else if (c === '>') break;
     }
     if (i >= xmp.length) return false;
     if (closing) {

@@ -23,6 +23,8 @@
  *   const { rows, leftOut, truncated } = await collectRowSpaces(deps, { orgId, ws, manifest, reader });
  *   const plan = await prepareRowRestore(deps, { orgId, ws: newWs, manifest, rows, importerIdentity });
  * @version-history
+ *   2026-12-23 — leaveHeld takes each item with its words: an item whose check has not run yet, and the
+ *     `.version.N` copy of a held document, stay behind too (security review portion 41).
  *   2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
  *   2026-12-13 — leaveHeld: an export leaves out a row (and, through export.ts, a record) held from its AI
  *     exporter for its content risk marks and names it in leftOut; the bundle has no field to carry the
@@ -47,8 +49,9 @@ import { isRowBackedSpace } from './meta-read.js';
 import { resolveRowSpace, columnsForBody, WorkspaceRowError, type RowObjectType } from '../workspace-rows/row-space.js';
 import { enforceQuota } from '../workspace-rows/row-service.js';
 import { writeWithinQuota } from '../workspace-rows/row-quota.js';
-import { heldFromReaderMany, riskReaderOfContent } from '../content/risk-read.js';
-import type { RiskSubject } from '../content/risk-store.js';
+import { lastWriterOf } from '../workspace-rows/row-revisions.js';
+import { heldFromReaderMany, riskReaderOfContent, type ReadItem } from '../content/risk-read.js';
+import { contentRiskTextOf } from '../content/risk-intake.js';
 
 /** One row as a workspace export carries it. */
 export interface ExportRow {
@@ -73,9 +76,9 @@ const rowSpacesOf = (manifest: unknown): RowObjectType[] =>
  * home's owner, the writer and an approver (the workspace's creator, an organism admin) are not held.
  */
 export async function leaveHeld<T>(
-  deps: Deps, reader: ContentReader, items: readonly T[], subjectOf: (item: T) => RiskSubject, keyOf: (item: T) => string,
+  deps: Deps, reader: ContentReader, items: readonly T[], itemOf: (item: T) => ReadItem, keyOf: (item: T) => string,
 ): Promise<{ kept: T[]; leftOut: LeftOut[] }> {
-  const held = await heldFromReaderMany(deps, riskReaderOfContent(reader), items.map(subjectOf));
+  const held = await heldFromReaderMany(deps, riskReaderOfContent(reader), items.map(itemOf));
   return {
     kept: items.filter((_, i) => !held[i]),
     leftOut: items.filter((_, i) => held[i]).map((it) => ({
@@ -115,7 +118,8 @@ export async function collectRowSpaces(
       const { kept: leaving, left } = await reader.leave(shown, target, { kind: 'export', organismId: orgId });
       leftOut.push(...leftOutOf(left, (r) => `${space.namespace}/${r.rowId}`));
       const { kept, leftOut: held } = await leaveHeld(deps, reader, leaving,
-        (r) => ({ kind: 'row', org: orgId, ws, space: space.namespace, id: r.rowId }), (r) => `${space.namespace}/${r.rowId}`);
+        (r) => ({ subject: { kind: 'row', org: orgId, ws, space: space.namespace, id: r.rowId }, text: contentRiskTextOf(r.body), from: lastWriterOf(r) }),
+        (r) => `${space.namespace}/${r.rowId}`);
       leftOut.push(...held);
       for (const r of kept) {
         rows.push({ namespace: space.namespace, rowId: r.rowId, occurredAt: r.occurredAt, createdAt: r.createdAt, updatedAt: r.updatedAt, createdBy: r.createdBy, body: r.body });

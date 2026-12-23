@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-23 — tidyStoredFiles also removes the facts of items that are not stored any more
+ *     (services/content/leftovers.ts; security review portion 41, F-d52d69b5cf).
  *   2026-12-23 — file-store-sweep also removes the kept refused uploads that no incident names
  *     (services/security-incident.ts sweepIncidentFiles; security review portion 45, F-e48f789b31).
  *   2026-12-23 — The notice that a timed-out dispute waits for a ruling is in the operator's language
@@ -500,13 +502,15 @@ export function registerCoreHandlers(
 }
 
 /**
- * The content class pipeline's loop leftovers first (services/content/leftovers.ts), then every file a
+ * The content class pipeline's loop leftovers first, with the facts of items that are not stored any more
+ * (services/content/leftovers.ts), then every file a
  * store holds and would not take now back to the database (services/file-store/file-store-return.ts):
  * in this order, so a leftover is removed rather than moved first.
  */
 export async function tidyStoredFiles(config: AimeatConfig, storage: Storage): Promise<void> {
-  const { removeFingerprintLoopLeftovers } = await import('./content/leftovers.js');
+  const { removeFingerprintLoopLeftovers, pruneFactsOfGoneItems } = await import('./content/leftovers.js');
   await removeFingerprintLoopLeftovers({ storage, config });
+  await pruneFactsOfGoneItems({ storage, config });
   const { returnUntakenFiles } = await import('./file-store/file-store-return.js');
   await returnUntakenFiles({ storage, config });
 }

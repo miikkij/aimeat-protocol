@@ -24,6 +24,8 @@
  *   risk-settings.ts), changed by the same people with the same word; `locked` makes its values a floor
  *   for the layers under it.
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A change asks the read gate before it writes, and a workspace creator who was
+ *     removed from the organism changes nothing (F-dd7130aed4, security review portion 41).
  *   v1.1.0 — 2026-11-21 — The record carries `risk`; a patch may set autoProfile, risk or both, and the
  *     answer carries risk and risk_in_force (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  *   v1.0.0 — 2026-11-03 — Initial (wish-sormenj-lki-jaetuksi-yksi-per-ty-tilan-asiakirja-ja-ty-tilan).
@@ -35,8 +37,8 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { checkRiskLayer, lenientRiskLayer, resolveRisk, RiskSettingsError } from './risk-settings.js';
 import type { RiskLayer, ResolvedRisk } from './risk-types.js';
 import { decideWorkspaceRead, isOrgManager } from '../workspace/access.js';
-import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 import { ContentError } from './pipeline.js';
+import { isApprover } from './risk-core.js';
 import { systemOwnerOf } from './shared-profile-key.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -137,12 +139,12 @@ export async function updateSharedSettingsFor(
   if (extra.length || !profileOk || !('autoProfile' in p || 'risk' in p)) {
     throw new ContentError('INVALID_INPUT', 400, 'A workspace or organism takes two settings: { autoProfile: true | false | null } (null follows the organism, or the default off) and { risk: { ... } }, its layer of the content risk settings (null removes it).');
   }
-  const organism = await deps.storage.getOrganism(org);
-  if (!organism) throw new ContentError('NOT_FOUND', 404, `Organism not found: ${org}`);
-  const manager = await isOrgManager(deps.storage, org, caller.owner);
-  const creator = ws ? (await findWorkspaceRegistration(deps.storage, org, ws, { nodeId: deps.config.nodeId }))?.creator : undefined;
-  if (!manager && !(ws && creator === caller.owner)) {
-    await sharedSettingsFor(deps, caller, { organismId: org, ws });
+  // The read gate first: whoever may not read the settings changes nothing, and is answered as absent.
+  await sharedSettingsFor(deps, caller, { organismId: org, ws });
+  // For a workspace, the people who decide its content (risk-core.ts isApprover): a creator who was
+  // removed from the organism is not one of them.
+  const decides = ws ? await isApprover(deps, { kind: 'workspace', org, ws }, caller.principal) : await isOrgManager(deps.storage, org, caller.owner);
+  if (!decides) {
     throw new ContentError('ACCESS_DENIED', 403, ws
       ? 'Only the workspace\'s creator or an organism creator or admin changes whether its documents get a fingerprint when they are published.'
       : 'Only an organism creator or admin changes whether the organism\'s documents get a fingerprint when they are published.');

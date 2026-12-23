@@ -29,6 +29,8 @@
  *   ResolvedRisk
  * @usage import type { RiskMarks, ContentRisk } from './risk-types.js';
  * @version-history
+ *   v1.3.0 — 2026-12-23 — RiskMarks.more and scan, RiskAccepted.hash, ContentRisk.unchecked (security
+ *     review portion 41).
  *   v1.2.0 — 2026-12-15 — The seventh kind, `secret` (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   v1.1.0 — 2026-11-21 — RiskMark.fp and accepted, RiskAccepted, RiskMarks.accepted, ContentRisk.ref and
  *     accepted (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
@@ -91,6 +93,11 @@ export interface RiskAccepted {
   /** The principal that accepted: the person, or their agent holding memory:write-reserved. */
   by: string;
   at: string;
+  /**
+   * The hash of the words that were accepted. A text whose marks did not all fit, or whose end was not
+   * read, reads as accepted only while its words are these: its phrases cannot all be named.
+   */
+  hash?: string;
 }
 
 /** A hold: the item waits for the owner or the workspace admin before other people's AIs get it. */
@@ -115,6 +122,13 @@ export interface RiskMarks {
   kinds: RiskKind[];
   /** Set when only the first part of a long text was read. */
   truncatedAt?: number;
+  /** Set when the text has a phrase that got no mark, because the most marks of a kind were found. */
+  more?: true;
+  /**
+   * Which reading of a value made the entry: 2 reads every string of it (risk-text.ts). An entry with no
+   * number was made from fewer words, so its hash can differ while the item is the same (risk-held.ts).
+   */
+  scan?: 2;
   /** The model that added marks, when detect was rules+ai and it answered. */
   model?: string;
   /** Why the model's part did not run, when it was asked for and did not. */
@@ -156,6 +170,13 @@ export interface ContentRisk {
   ref?: string;
   /** Present when a person accepted marks of this item: who, when, and how many of its marks. */
   accepted?: { by: string; at: string; marks: number };
+  /**
+   * Present when the check of this item is not complete: `waiting` (its check has not run yet, in a
+   * place whose rule is to hold marked content), `part` (a part of a long text was not read, or it has
+   * more marks than are listed), `words` (the words of this file were not read). An item with a part
+   * not read is prepare-only until a person accepts these exact words.
+   */
+  unchecked?: { reason: 'waiting' | 'part' | 'words'; note: string };
 }
 
 /** One layer's choice. Every field is optional: a missing field follows the layer above. */

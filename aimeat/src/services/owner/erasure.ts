@@ -172,6 +172,9 @@
  *   2026-11-14 — The agent telemetry buffer holds the account for the length of the erasure
  *     (holdTelemetryForErasure): a flush in progress stored an agent's activity rows after the cascade
  *     (register finding f-2026-11-13-write-buffers-and-erasure).
+ *   2026-12-23 — Step content_names gives the pseudonym to the shared fingerprints and the content settings
+ *     of workspaces and organisms that name the person (content/names-erasure.ts; security review
+ *     portion 41, F-167fe0c0a3).
  *   2026-11-21 — The content risk queue holds the account for the length of the erasure
  *     (holdContentRiskForErasure), and step content_risk gives the pseudonym to the risk marks of what
  *     the person wrote into other people's places (content/risk-erasure.ts).
@@ -293,6 +296,7 @@ import { inSavepoint } from '../tolerant-step.js';
 import { evictAgentTelemetry } from '../telemetry-buffer.js';
 import { removeWithClassificationAudit, flushClassificationAudit } from '../classification/audit.js';
 import { holdWriteBuffersForErasure } from './erasure-holds.js';
+import { eraseContentNamesOf } from '../content/names-erasure.js';
 import { eraseContentRiskOf } from '../content/risk-erasure.js';
 import { purgeExceptions } from '../classification/exceptions.js';
 import { forgetQueueOf } from '../classification-run/queue-record.js';
@@ -492,6 +496,11 @@ export async function eraseOwner(
     await step('content_risk', async () => {
       const n = await eraseContentRiskOf(storage, nodeId, name, [name, ghii, ...agents.map(a => a.gaii)], logPseudonym);
       return n ? `content_risk:${n}` : null;
+    }, deletionLog, storage, failed);
+    // The shared fingerprints and the content settings of workspaces and organisms name who made them.
+    await step('content_names', async () => {
+      const n = await eraseContentNamesOf(storage, nodeId, ghii, logPseudonym);
+      return n ? `content_names:${n}` : null;
     }, deletionLog, storage, failed);
 
     // The person's line in every operator service's ledger, records of system@<node> keyed by their

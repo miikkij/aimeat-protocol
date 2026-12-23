@@ -16,9 +16,17 @@
  *   lives in this process for an hour after it finishes; what lasts is the facts it wrote. Progress
  *   is announced as a `contentclass` change on the owner's event stream, at most once a second, so a
  *   page follows it without polling.
- * @structure ScanOptions · ScanState · startScan · getScan · runningScanOf · MAX_SCAN_ITEMS
- * @usage const { scan } = startScan(deps, caller, { kinds: ['image'], stages: ['describe'] });
+ *
+ *   WHO STARTED IT, NOW. A scan can work for a long time after its start. Before each item an agent's or
+ *   an ecosystem app's scan asks whether its starter is still there and still holds what the scan needs
+ *   (workflow/trigger-authority.ts saverAuthority, which schedules ask too); when not, the scan ends
+ *   with the reason, and the facts already stored stay.
+ * @structure ScanOptions · ScanState · startScan · getScan · startedBy · runningScanOf · MAX_SCAN_ITEMS
+ * @usage const { scan } = startScan(deps, caller, { kinds: ['image'], stages: ['describe'], needs: ['storage:read', 'ai:use'] });
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The starter is asked again before each item; startedBy says whether a caller
+ *     started a scan; the removal of gone items' facts is facts-store.ts pruneFacts; `mayUseAi` (security
+ *     review portion 41: the open condition at scan.ts:189, F-9240ab0ad0, F-4565364089).
  *   v1.0.0 — 2026-10-20 — Initial (wish-sis-ll-n-purku-luokittelu-ja-owl).
  *   v1.0.1 — 2026-11-02 — prune removes a gone item's profile sections file too.
  *   v1.0.2 — 2026-11-08 — A scan passes over every `contentclass-` file, the fingerprint's sections
@@ -31,9 +39,13 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { saverAuthority } from '../workflow/trigger-authority.js';
 import { inspectSource, ContentError } from './pipeline.js';
 import { contentKindOf } from './kind.js';
-import { listFacts, getFacts, deleteFacts, deleteText, deleteProfileDetail, sourceIdOf } from './facts-store.js';
+import { getFacts, pruneFacts, sourceIdOf } from './facts-store.js';
+import { NOT_READ_PREFIXES } from './own-files.js';
 import type { ContentKind, ContentSource, StageName } from './types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -42,9 +54,6 @@ type Deps = { storage: Storage; config: AimeatConfig };
 export const MAX_SCAN_ITEMS = 2000;
 const KEEP_MS = 60 * 60 * 1000;
 const STALL_MS = 6 * 60 * 60 * 1000;
-/** `contentclass-` is every file the pipeline stores itself (its kept text and a fingerprint's
- *  sections); reading one would make a new one, as the arrival hook once did (intake.ts v1.3.0). */
-const SKIP_FILE_PREFIXES = ['contentclass-', 'apps/icons/', 'apps/screenshots/'];
 
 export interface ScanOptions {
   /** Exactly these stored files of the caller (keys). */
@@ -59,6 +68,10 @@ export interface ScanOptions {
   limit?: number;
   /** Remove the facts of items that no longer exist. */
   prune?: boolean;
+  /** The permission words the scan works on (service.ts scanFor): asked again of an agent before each item. */
+  needs?: string[];
+  /** false: the starter may not spend on an AI model, so no risk step asks one (marks-stage.ts). */
+  mayUseAi?: boolean;
 }
 
 export interface ScanState {
@@ -78,7 +91,27 @@ export interface ScanState {
   error?: string;
 }
 
-const scans = new Map<string, { owner: string; state: ScanState; finished?: number }>();
+interface Entry { owner: string; starter: string; state: ScanState; finished?: number }
+const scans = new Map<string, Entry>();
+
+/** A caller as a scan's starter: an app acts under the person's own name, so the kind is part of it. */
+const starterOf = (caller: CallerContext): string => `${caller.kind}:${caller.principal}`;
+
+/** Whether this caller started the scan. */
+export function startedBy(caller: CallerContext, state: ScanState): boolean {
+  return scans.get(state.id)?.starter === starterOf(caller);
+}
+
+/** Why the scan's starter may not go on, or null. A person in the browser and an app under the person's name go on. */
+async function starterStops(deps: Deps, caller: CallerContext, opts: ScanOptions, startedAt: string): Promise<string | null> {
+  if (caller.kind !== 'agent' && caller.kind !== 'ecosystem') return null;
+  const now = await saverAuthority(deps.storage, { kind: caller.kind, id: caller.principal });
+  const record = now.gone || caller.kind !== 'agent' ? null : await deps.storage.getAgent(caller.principal);
+  if (now.gone || madeAfter(record?.createdAt, recordIssuedAt(startedAt))) return 'The agent that started this scan was removed, so the scan ended.';
+  // The words its credential held at the start and does not hold now: what it never held is not asked here.
+  const lost = (opts.needs ?? []).filter((w) => caller.has(w) && !scopeIsCovered(now.scopes, w));
+  return lost.length ? `The agent that started this scan no longer has the permission ${lost.join(', ')}, so the scan ended.` : null;
+}
 
 function sweep(): void {
   const now = Date.now();
@@ -117,7 +150,7 @@ async function chooseItems(deps: Deps, caller: CallerContext, opts: ScanOptions)
     if (caller.inPerson) for (const a of await deps.storage.getAgentsByOwner(localAccountName(caller.ownerGhii))) identities.push(a.gaii);
     const byOwner = await deps.storage.listStorageFilesForOwners(identities);
     const files = Object.entries(byOwner).flatMap(([owner, fs]) => fs.map((f) => ({ owner, f })))
-      .filter(({ f }) => !SKIP_FILE_PREFIXES.some((p) => f.key.startsWith(p)))
+      .filter(({ f }) => !NOT_READ_PREFIXES.some((p) => f.key.startsWith(p)))
       .filter(({ f }) => !kinds || kinds.has(contentKindOf(f.mimeType ?? '', f.key)))
       .sort((a, b) => String(b.f.createdAt ?? '').localeCompare(String(a.f.createdAt ?? '')));
     for (const { owner, f } of files) out.push({ kind: 'file', owner, key: f.key });
@@ -137,30 +170,6 @@ async function chooseItems(deps: Deps, caller: CallerContext, opts: ScanOptions)
   return kept;
 }
 
-/** Remove the facts of items that are gone. Answers how many were removed. */
-async function prune(deps: Deps, caller: CallerContext): Promise<number> {
-  const writer = { principal: caller.ownerGhii, ownerGhii: caller.ownerGhii, scopes: [] as string[], roles: ['owner'] };
-  let removed = 0;
-  let after: string | undefined;
-  for (;;) {
-    const page = await listFacts(deps.storage, caller.ownerGhii, { limit: 500, ...(after ? { after } : {}) });
-    for (const f of page.items) {
-      const s = f.source;
-      const exists = s.kind === 'file'
-        ? !!(await deps.storage.getStorageFileMeta(s.owner, s.key))
-        : !!(await deps.storage.getMemory(s.owner, s.key));
-      if (exists) continue;
-      if (f.textKey) await deleteText(deps, caller.ownerGhii, f.textKey);
-      if (f.profile?.detailKey) await deleteProfileDetail(deps, caller.ownerGhii, f.profile.detailKey);
-      await deleteFacts(deps, writer, f.sourceId);
-      removed += 1;
-    }
-    if (!page.next) break;
-    after = page.next;
-  }
-  return removed;
-}
-
 /**
  * Start a scan for the caller's account; answers at once with its state. With one already running
  * for this owner, answers with that one and `already: true`.
@@ -174,7 +183,7 @@ export function startScan(deps: Deps, caller: CallerContext, opts: ScanOptions):
     id: `scan_${randomBytes(8).toString('hex')}`, status: 'running', startedAt: new Date().toISOString(), n: 0, i: 0, current: '',
     counts: { inspected: 0, skipped: 0, failed: 0, pruned: 0 }, failures: [], stages: opts.stages ?? 'settings', by: caller.principal,
   };
-  const entry: { owner: string; state: ScanState; finished?: number } = { owner: caller.ownerGhii, state };
+  const entry: Entry = { owner: caller.ownerGhii, starter: starterOf(caller), state };
   scans.set(state.id, entry);
   let last = 0;
   const tick = (force = false) => {
@@ -182,13 +191,17 @@ export function startScan(deps: Deps, caller: CallerContext, opts: ScanOptions):
     if (force || now - last >= 1000) { last = now; emitChange('contentclass', caller.ownerGhii); }
   };
   void (async () => {
-    if (opts.prune) state.counts.pruned = await prune(deps, caller);
+    if (opts.prune) state.counts.pruned = await pruneFacts(deps, caller.ownerGhii);
     const items = await chooseItems(deps, caller, opts);
     state.n = items.length; tick(true);
     for (const s of items) {
+      const stops = await starterStops(deps, caller, opts, state.startedAt);
+      if (stops) { state.status = 'failed'; state.error = stops; return; }
       state.i += 1; state.current = s.key; tick();
       try {
-        const r = await inspectSource(deps, caller, s, { ...(opts.stages ? { stages: opts.stages } : {}), ...(opts.force ? { force: true } : {}) });
+        const r = await inspectSource(deps, caller, s, {
+          ...(opts.stages ? { stages: opts.stages } : {}), ...(opts.force ? { force: true } : {}), ...(opts.mayUseAi === undefined ? {} : { mayUseAi: opts.mayUseAi }),
+        });
         if (r.ran.length) state.counts.inspected += 1; else state.counts.skipped += 1;
       } catch (err) {
         state.counts.failed += 1;

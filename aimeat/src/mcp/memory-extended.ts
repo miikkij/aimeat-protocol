@@ -11,6 +11,8 @@
  *   import { registerMemoryExtendedTools } from './memory-extended.js';
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-23 — aimeat_memory_read_public gives the record's content_risk, and a null value for a record
+ *     held from this reader, as GET /v1/memory/:gaii/:key does (security review portion 41, C2).
  *   2026-12-16 — aimeat_memory_read_public answers the workspace links of an app behind an access code as
  *     absent to anyone but the app's account and an operator, as the REST read does (decision 2026-12-17).
  *   2026-12-14 — aimeat_memory_search with neither a query nor a single type answers INVALID_INPUT, as
@@ -75,7 +77,7 @@ import { readProvenance } from '../services/ai/provenance-result.js';
 import { searchMemoryRecords } from '../services/memory/query.js';
 import { toolsManifestHiddenFrom } from '../services/app/tools-manifest-reach.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
-import { riskForRead, withRisk } from '../services/content/risk-read.js';
+import { recordsForReader, riskForRead, withRisk } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { readStoredRecord } from '../services/memory/record-read.js';
@@ -218,13 +220,16 @@ export function registerMemoryExtendedTools(
             // A record the classification reader hides answers as an absent one.
             if (!decision.ok) return notFound;
             const record = decision.record;
+            const { records: [asked], warning } = await recordsForReader({ storage, config }, session, [record]);
 
             return {
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
+                        ...(warning ? { content_risk_warning: warning } : {}),
                         key: record.key,
-                        value: record.value,
+                        value: asked!.value,
+                        ...(asked!.risk ? { content_risk: asked!.risk } : {}),
                         visibility: record.visibility,
                         tags: record.tags,
                         owner_gaii: record.ownerGaii,

@@ -26,6 +26,8 @@
  * @structure readPdfFacts · pdfDateToIso · mapSignatures · applyMeta · readBounded
  * @usage const { facts, text, errors } = await readPdfFacts(config, bytes, { online: false });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The value-to-string reader is meta-text.ts, shared with the pictures; its
+ *     limits are applied to all technical facts (technical.ts; security review portion 41, F-f520882a6c).
  *   v1.2.0 — 2026-10-29 — A PDF the budget cannot measure is read under the time and memory limits;
  *     past one, facts.textNotRead says which (secaudit2026oct26 round 8c, memory-b-09).
  *   v1.0.0 — 2026-10-20 — Initial.
@@ -39,6 +41,7 @@ import { extractFileText, pdfTextResult } from '../file-text/index.js';
 import { pdfDecodeMeasure } from '../file-text/pdf-budget.js';
 import { PdfLimitReached, limitsActive, pdfReadLimits, readPdfBounded, type PdfReadLimits } from '../file-text/pdf-bounded.js';
 import { validatePdf, type ValidationReport } from '../docsign/validate.js';
+import { metaText as textOf } from './meta-text.js';
 import type { PdfFacts } from './types.js';
 
 /** Text shorter than this, trimmed, is not counted as a text layer. */
@@ -65,18 +68,6 @@ export function pdfDateToIso(v: unknown): string | undefined {
   }
   // An XMP date is ISO 8601 already; anything else is kept as written.
   return s;
-}
-
-/** A metadata value as one string: arrays (XMP Seq, Bag, Alt) joined with ", ". */
-function textOf(v: unknown): string | undefined {
-  if (v === null || v === undefined) return undefined;
-  if (typeof v === 'string') return v.trim() || undefined;
-  if (typeof v === 'number') return String(v);
-  if (Array.isArray(v)) {
-    const parts = v.map(textOf).filter((x): x is string => !!x);
-    return parts.length ? parts.join(', ') : undefined;
-  }
-  return undefined;
 }
 
 /** The validatePdf report in the PdfFacts signature shape. */

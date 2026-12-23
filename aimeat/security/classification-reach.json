@@ -1750,11 +1750,13 @@
     },
     "src/services/content/facts-store.ts": {
       "reads": {
-        "getMemory": 1,
+        "getMemory": 2,
         "getMemoryByKeys": 1,
-        "getStorageFile": 2
+        "getStorageFile": 2,
+        "getStorageFileMeta": 1,
+        "listStorageFilesForOwners": 1
       },
-      "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: the owner's own contentclass.facts.<nn> shards and the text file the pipeline itself stored for an item. The item was shown to its reader by the pipeline (pipeline.ts loadItem, reader.show) before any fact or text was kept, and service.ts answers facts only to the item's own namespace or its account holder. 2026-11-02 (wish-aineiston-sormenj-lki-millaista-aineisto-on-yhdell-silm-ykse): the second getStorageFile reads the profile sections file the pipeline itself stored (contentclass-profile/<hash>.json, getProfileDetail, keys under that prefix only), on the same terms as the text file: written after reader.show and useForAi passed, answered by service.ts factsViewFor only to the item's own namespace or its account holder."
+      "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: the owner's own contentclass.facts.<nn> shards and the text file the pipeline itself stored for an item. The item was shown to its reader by the pipeline (pipeline.ts loadItem, reader.show) before any fact or text was kept, and service.ts answers facts only to the item's own namespace or its account holder. 2026-11-02 (wish-aineiston-sormenj-lki-millaista-aineisto-on-yhdell-silm-ykse): the second getStorageFile reads the profile sections file the pipeline itself stored (contentclass-profile/<hash>.json, getProfileDetail, keys under that prefix only), on the same terms as the text file: written after reader.show and useForAi passed, answered by service.ts factsViewFor only to the item's own namespace or its account holder. 2026-12-23 (security review portion 41): the second getMemory, getStorageFileMeta and listStorageFilesForOwners ask only whether an item is still stored (sourceStored, pruneFacts), so facts of a gone item are not kept; and service.ts now asks the item's own classification reader at each read of its facts (item-access.ts)."
     },
     "src/services/content/intake.ts": {
       "reads": {
@@ -1762,12 +1764,26 @@
       },
       "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: the length of an arrived memory record, to decide whether to inspect it; nothing is shown or sent from here, and the inspection reads it again through the classification reader (pipeline.ts)."
     },
+    "src/services/content/item-access.ts": {
+      "reads": {
+        "listStorageFilesForOwners": 1,
+        "getStorageFileMeta": 1,
+        "getMemoryByKeys": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 41): the record of each item a facts answer names (a file's record without bytes; a memory record's owner and visibility, its value dropped), asked to decide whether this caller may see the item now: the item's own read rule and the caller's classification reader (reader.show). Nothing of the record is answered."
+    },
     "src/services/content/leftovers.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 1,
+        "listMemoryKeysByPrefix": 2,
         "listStorageFiles": 1
       },
-      "why": "Reviewed 2026-11-08 (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post), the node's own read: the owners that have contentclass.facts.<nn> shards (keys only, no values) and each owner's file list without bytes, to delete the content class pipeline's own contentclass- files that no facts entry names. Nothing is shown or sent; no item content is read."
+      "why": "Reviewed 2026-11-08 (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post), the node's own read: the owners that have contentclass.facts.<nn> shards (keys only, no values) and each owner's file list without bytes, to delete the content class pipeline's own contentclass- files that no facts entry names. Nothing is shown or sent; no item content is read. 2026-12-23: the second listing names the same owners for the daily removal of the facts of gone items (pruneFactsOfGoneItems)."
+    },
+    "src/services/content/names-erasure.ts": {
+      "reads": {
+        "listMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-23 (security review portion 41), the node's own read during an account erasure: the keys, without values, of the shared fingerprints and the content settings of workspaces, held by system@<node>, to give the pseudonym to those that name the erased person. Nothing is shown to anyone."
     },
     "src/services/content/pipeline.ts": {
       "reads": {
@@ -1785,10 +1801,10 @@
     },
     "src/services/content/risk-erasure.ts": {
       "reads": {
-        "listAllMemory": 1,
-        "listMemory": 1
+        "listAllMemoryMeta": 1,
+        "listMemoryMeta": 1
       },
-      "why": "Written 2026-11-21 (content risk marks), the node's own read during an account erasure: every person's contentclass.risk record and the meta.contentrisk records of the workspaces of the erased person's organisms, to give the pseudonym to the entries naming them. The entries hold no words of any content, and nothing is shown to anyone."
+      "why": "Written 2026-11-21 (content risk marks), the node's own read during an account erasure: which contentclass.risk records of persons and which meta.contentrisk records of workspaces exist, listed without their values, to give the pseudonym to the entries naming the erased person. The entries hold no words of any content, and nothing is shown to anyone. 2026-12-23 (security review portion 41): every workspace's record on the node, a page at a time, also of an organism the person left."
     },
     "src/services/content/risk-excerpts.ts": {
       "reads": {
@@ -1800,13 +1816,23 @@
       },
       "why": "Written 2026-11-22 (content risk acceptance), a read that is classified in its caller: the words of a marked item, read for the list of the person who decides it (risk-hold.ts listRiskItemsFor: the caller's own items and those of the workspaces they run) to show the phrase each mark found. Each read answers the item's label address (`target`), and the list passes the words through the caller's classification reader (readerFor(caller.auth).show) before it shows any; an item the reader may not see, or a row whose space cannot be named, shows no words."
     },
+    "src/services/content/risk-held.ts": {
+      "reads": {
+        "listMemoryKeysByPrefix": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the keys and holders, without values, of one workspace document's version records, to name who published it last when its provenance names nobody. The answer decides only whether the document is held from the reader; no key and no holder is answered."
+    },
     "src/services/content/risk-intake.ts": {
       "reads": {
-        "getMemory": 1,
-        "getStorageFileMeta": 1,
-        "getStorageFile": 1
+        "getStorageFileMeta": 1
       },
-      "why": "Written 2026-11-21 (content risk marks), the node's own read: the item that was just stored at the intake or shared-write point, read once to find its marks with rules (no model). Nothing from it is shown to anyone here: the marks keep no words of it (risk-store.ts), the model part asks the classification's useForAi first (risk-core.ts modelMayRead), and a reader later gets the marks beside content its own read path passed through its classification reader."
+      "why": "Written 2026-11-21 (content risk marks), the node's own read: whether the file that was just stored at the intake or shared-write point still exists, its record without bytes, before the content pipeline reads its words. The words of any other item are read by risk-excerpts.ts wordsOf. Nothing is shown to anyone here: the marks keep no words of the item (risk-store.ts), the model part asks the classification's useForAi first (risk-core.ts modelMayRead), and a reader later gets the marks beside content its own read path passed through its classification reader."
+    },
+    "src/services/content/risk-label.ts": {
+      "reads": {
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: who holds one workspace document or comment, to name the address of its classification label for risk-core.ts modelMayRead and risk-excerpts.ts wordsOf. Only the holder is taken from the record; nothing of it is answered. An address that cannot be found answers unknown, and the words are then not sent to a model."
     },
     "src/services/content/risk-keys.ts": {
       "reads": {
@@ -1823,11 +1849,9 @@
     "src/services/content/scan.ts": {
       "reads": {
         "listStorageFilesForOwners": 1,
-        "listMemory": 1,
-        "getStorageFileMeta": 1,
-        "getMemory": 1
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: which keys exist in the owner's and their agents' namespaces (to choose the items of a scan, each then inspected through pipeline.ts and its reader) and whether an item still exists (prune). No content is read or shown here."
+      "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: which keys exist in the owner's and their agents' namespaces (to choose the items of a scan, each then inspected through pipeline.ts and its reader). No content is read or shown here."
     },
     "src/services/content/service.ts": {
       "reads": {
