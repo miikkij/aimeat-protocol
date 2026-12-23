@@ -25,6 +25,8 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-24 -- The identity that opened a socket renews its credential on it with an attach frame, as one
+ *     that joined does; the socket closed when it was the only one there.
  *   2026-12-17 -- The held identities are checked again every HELD_IDENTITY_RECHECK_MS on a node with one process
  *     too, so a session ended by its id, a deleted or re-keyed ecosystem app and an ended MCP OAuth grant close
  *     the tunnel socket; these ends call no tunnel hook (decision 2026-12-17, F-16a2f031d7).
@@ -382,7 +384,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
    * outright would take out every OTHER identity riding it, so the old session is detached and the
    * socket closes only if that identity was the last one on it.
    */
-  private replaceIdentity(principal: string, opts: { keepSubscriptions?: boolean } = {}): void {
+  private replaceIdentity(principal: string): void {
     const existing = this.connections.get(principal);
     if (existing) {
       this.connections.delete(principal);
@@ -393,7 +395,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       }
     }
     this.ackedDeliveries.delete(principal);
-    if (!opts.keepSubscriptions) this.clearSubscriptions(principal);
+    this.clearSubscriptions(principal);
     this.fairness.forget(principal);
   }
 
@@ -442,8 +444,10 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       // side and silent on ours, with no error on either. Each push re-checks read access with the
       // connection's current credential (connect-tunnel/push.ts), so keeping them grants nothing
       // the new credential does not. A move to another socket still starts from none.
+      // A renewal never leaves the socket on the way: the identity that opened it renews here too, and
+      // detaching the only identity on a socket closes the socket (replaceIdentity).
       const renewal = this.connections.get(payload.sub)?.socketId === socketId;
-      this.replaceIdentity(payload.sub, { keepSubscriptions: renewal });
+      if (renewal) { this.ackedDeliveries.delete(payload.sub); this.fairness.forget(payload.sub); } else this.replaceIdentity(payload.sub);
       this.sockets.attach(socketId, payload.sub);
       const conn: ConnectConnection = {
         principal: payload.sub, ws, socketId, identity: payload, rawToken: token,

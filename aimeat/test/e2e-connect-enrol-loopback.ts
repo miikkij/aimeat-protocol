@@ -22,11 +22,15 @@
  *     - the daemon lists each of them, online, on the loopback address (so each minted its own
  *       credential there), and each settings file names the loopback address;
  *     - an approved proposal answers attached, its record carries an enrolment, and the daemon
- *       lists it online too.
+ *       lists it online too;
+ *     - an agent moved to its own key while the daemon runs is still served after the node's next
+ *       check of the credentials it holds, and a long-poll that was waiting before the move gets a
+ *       task given after it: for the agent that opened the shared socket and for one that joined it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-enrol-loopback
  *     - an agent approved while the connector is stopped comes up on it when it starts again, with
  *       its own key, and nobody presses Attach.
  * @version-history
+ *   v1.2.0 — 2026-12-24 — Two agents on a stored bearer are moved to a key and are still served after it.
  *   v1.1.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.1.0 — 2026-10-08 — An agent approved while the connector is down is taken on at its next start.
  *   v1.0.0 — 2026-10-02 — Initial.
@@ -92,7 +96,8 @@ function waitForExit(child: ChildProcess, timeoutMs = 10_000): Promise<boolean> 
 
 // ─── State ───
 const stamp = Date.now();
-const home = resolve(process.cwd(), `test/.tmp-enrol-loopback-${stamp}`);
+let home = resolve(process.cwd(), `test/.tmp-enrol-loopback-${stamp}`);
+const homes = [home];
 const ownerName = `enrolloop${stamp}`;
 const firstAgent = 'loop-first';
 let ownerToken = '';
@@ -239,14 +244,87 @@ await test('an agent approved while the connector is down is taken on when it st
   assert(!!rec?.enrolled_at, `the record should carry an enrolment, got ${JSON.stringify(rec)}`);
 });
 
+// ─── A move to a key on a running connector ───
+const movers = ['mover-one', 'mover-two'];
+const moverOwner = `enrolmove${stamp}`;
+const moverGaii = (name: string) => `${name}#${moverOwner}@${NODE_ID}`;
+let moverToken = '';
+const authMover = () => ({ Authorization: `Bearer ${moverToken}` });
+
+await test('a second connector serves two agents, each on a stored bearer', async () => {
+  await stopDaemon();
+  home = resolve(process.cwd(), `test/.tmp-enrol-move-${stamp}`);
+  homes.push(home);
+  mkdirSync(join(home, 'tokens'), { recursive: true });
+  moverToken = (await registerOwner(BASE, moverOwner)).token;
+  for (const name of movers) {
+    const ag = await json(BASE, '/v1/agents', {
+      method: 'POST', headers: authMover(),
+      body: JSON.stringify({ name, owner: moverOwner, capabilities: ['memory', 'actions'], scopes: ['*'] }),
+    });
+    assert(ag.status === 201, `agent ${name} ${ag.status}: ${JSON.stringify(ag.body)}`);
+    mkdirSync(join(home, 'agents', name), { recursive: true });
+    writeFileSync(join(home, 'tokens', `${name}@${moverOwner}.token`), await tokenFor(ag.body.data.agent.gaii, ag.body.data.private_key), 'utf-8');
+    writeFileSync(join(home, 'agents', name, 'config.yaml'),
+      yamlStringify({ agent: name, owner: moverOwner, node_url: LOOPBACK, primary: name === movers[0] }), 'utf-8');
+  }
+  await startDaemon();
+  for (const name of movers) {
+    const row = await waitOnline(moverGaii(name));
+    assert(row?.tunnel_status === 'online', `${name} should be online, got ${JSON.stringify(row)}\n${daemonOut.slice(-2000)}`);
+  }
+});
+
+const waiting = new Map<string, Promise<{ status: number; body: any }>>();
+await test('each is moved to its own key, one press each, and the press says so', async () => {
+  // A crew runtime is waiting for work when its owner presses: the poll must outlive the move.
+  // What the node queued at the start (each new agent's onboarding task) is taken first.
+  for (const name of movers) {
+    for (let n = 0; n < 5; n++) if ((await json(daemonBase, `/local/tasks/next?wait=1500&agent=${name}`)).status === 204) break;
+  }
+  for (const name of movers) waiting.set(name,json(daemonBase, `/local/tasks/next?wait=110000&agent=${name}`));
+  await sleep(300);
+  for (const name of movers) {
+    const r = await json(BASE, '/v1/agents/v2/migrate', { method: 'POST', headers: authMover(), body: JSON.stringify({ agents: [name] }) });
+    assert(r.status === 200 && (r.body?.data?.moved ?? []).includes(name),
+      `move ${name}: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}\n${daemonOut.slice(-2000)}`);
+    assert(existsSync(join(home, 'keys', `${name}@${moverOwner}.key`)), `${name} should hold its own key`);
+  }
+});
+
+await test('after the node has checked the credentials it holds, both are still served and get their task', async () => {
+  // The node checks them every 30 seconds (services/connect-tunnel/recheck.ts) and drops an ended one.
+  await sleep(35_000);
+  const lost: string[] = [];
+  for (const name of movers) {
+    const row = await waitOnline(moverGaii(name), 10_000);
+    if (row?.tunnel_status !== 'online') lost.push(`${name}: ${JSON.stringify(row)}`);
+  }
+  assert(lost.length === 0, `both should be online after the move, lost ${lost.join(' and ')}\n--- daemon output ---\n${daemonOut.slice(-3000)}`);
+  for (const name of movers) {
+    const made = await json(BASE, `/v1/agents/${name}/tasks`, {
+      method: 'POST', headers: authMover(), body: JSON.stringify({ title: `Work for ${name}`, description: 'after the move', status: 'queued' }),
+    });
+    assert(made.status === 201, `task for ${name}: ${made.status} ${JSON.stringify(made.body?.error)}`);
+    const got = await waiting.get(name)!;
+    assert(got.status === 200 && got.body?.data?.task?.id === made.body.data.task.id,
+      `${name}'s waiting poll should get its task, got ${got.status} ${JSON.stringify(got.body)}`);
+    // And it acts as itself on the new credential, over the same connector.
+    const list = await json(daemonBase, '/v1/memory?limit=1', { headers: { 'X-Aimeat-Agent': name } });
+    assert(list.status === 200, `${name} reads through the connector: ${list.status} ${JSON.stringify(list.body?.error)}`);
+  }
+});
+
 // ─── Cleanup ───
 console.log('\nCleanup');
 await test('stop the daemon, delete the owner, remove the temp home', async () => {
   await stopDaemon();
   const del = await json(BASE, `/v1/owners/${encodeURIComponent(ownerName)}`, { method: 'DELETE', headers: authOwner() });
   assert(del.status === 200, `owner delete ${del.status}`);
+  const delMover = await json(BASE, `/v1/owners/${encodeURIComponent(moverOwner)}`, { method: 'DELETE', headers: authMover() });
+  assert(delMover.status === 200, `second owner delete ${delMover.status}`);
   await sleep(300);
-  rmSync(home, { recursive: true, force: true });
+  for (const h of homes) rmSync(h, { recursive: true, force: true });
 });
 
 console.log(`\n${'='.repeat(50)}`);

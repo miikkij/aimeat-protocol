@@ -30,6 +30,10 @@
  *   if (outcome === 'online') { const { status, body } = await client.forward('GET', '/v1/memory'); }
  *   await client.close();
  * @version-history
+ *   v1.18.0 -- 2026-12-24 -- renewCredential(): an identity whose key was just replaced presents its new
+ *     credential on this socket, the socket's own identity included. holdOwnVerdictDuring(): a refusal of
+ *     the socket's own old credential waits for the enrolment that replaces it. The node ends the old
+ *     credential at a move to a key, and the agent read auth_failed until the connector was restarted.
  *   v1.17.0 -- 2026-12-01 -- forward() takes `timeoutMs`: the call waits that long and asks the node for the same
  *     (`timeout_ms`), which the node grants on the LLM route only. Without it nothing changes.
  *   v1.16.0 -- 2026-10-31 -- An upgrade answered 429 or 5xx is 'unreachable' (a wait), not 'unsupported'.
@@ -121,6 +125,20 @@ export type {
   TunnelIdentity, TunnelStartOutcome, TunnelStatus,
 };
 
+/** How long a socket that must reconnect for a new credential stays up for the answer already on its way. */
+const RENEWAL_CLOSE_DELAY_MS = 1_000;
+
+/** The `exp` a JWT carries, unverified: it only times this client's own refresh. Null when it has none. */
+function tokenExpiry(token: string): number | null {
+  try {
+    const { exp } = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf-8')) as { exp?: unknown };
+    return typeof exp === 'number' ? exp : null;
+  } catch (err) {
+    logger.warn('tunnel: a credential without a readable expiry', { error: String(err) });
+    return null;
+  }
+}
+
 export class ConnectTunnelClient {
   private readonly opts: Required<Pick<ConnectTunnelClientOptions,
     'heartbeatIntervalMs' | 'requestTimeoutMs' | 'reconnectBaseMs' | 'reconnectMaxMs' | 'reconnectJitter' | 'tokenRefreshLeadMs'>> &
@@ -157,6 +175,8 @@ export class ConnectTunnelClient {
   /** The credential THIS socket is riding on, as handed over at connect. Kept so a permission change
    *  can ask whether a reconnect would actually produce a different one before paying for it. */
   private socketToken: string | null = null;
+  /** The enrolment running over this socket, while it may replace the socket's own credential. */
+  private replacing: Promise<void> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private tokenTimer: ReturnType<typeof setTimeout> | null = null;
@@ -267,6 +287,56 @@ export class ConnectTunnelClient {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     try { this.ws.send(JSON.stringify({ type: 'detach', agent: gaii })); }
     catch (err) { console.error(`[${this.label}] detach send failed: ${(err as Error).message}`); }
+  }
+
+  /**
+   * Present this identity's new credential on the socket it is on, in place of the one the node holds.
+   *
+   * For an agent whose key was just replaced (./enrolment.ts): the node has ended every credential issued
+   * before the new key, and it drops a socket identity that still stands on one at its next check
+   * (services/connect-tunnel/recheck.ts). The socket stays up, so waiting calls, the enrolment's own
+   * answer and the other identities are untouched. Answers false when there is no different credential
+   * to present, or this socket does not hold the identity.
+   */
+  async renewCredential(gaii: string): Promise<boolean> {
+    const attached = this.identities.get(gaii);
+    if (attached) return this.sendAttach(attached);
+    if (gaii !== this.opts.gaii) return false;
+    const token = await this.opts.getToken();
+    if (!token || token === this.socketToken) return false;
+    const ws = this.ws;
+    const renewed = await this.sendAttach({ gaii, getToken: this.opts.getToken }, token);
+    // Set in both cases: a held refusal of the old credential (ownCredentialRefused) is answered by it.
+    this.socketToken = token;
+    if (renewed) {
+      this.tokenExpiresAt = tokenExpiry(token) ?? this.tokenExpiresAt;
+      this.scheduleTokenRefresh();
+      return true;
+    }
+    // A node without `attach`, or one that refused it: the credential is presented at a new upgrade. Closed
+    // a moment later, so the answer this enrolment owes the node leaves first.
+    setTimeout(() => {
+      try { ws?.close(1000, 'credential_renewed'); } catch (err) { logger.warn('renewCredential: ignore', { error: String(err) }); }
+    }, RENEWAL_CLOSE_DELAY_MS).unref();
+    return true;
+  }
+
+  /**
+   * An enrolment runs over this socket. Between the node's write of a new key and renewCredential above,
+   * the node refuses the old credential of the agent it replaced. When that agent opened this socket, the
+   * refusal would stop the client and lose the enrolment's answer with it, so it waits until `work` ends.
+   */
+  holdOwnVerdictDuring(work: Promise<unknown>): void {
+    const done = () => { if (this.replacing === held) this.replacing = null; };
+    const held: Promise<void> = work.then(done, done);
+    this.replacing = held;
+  }
+
+  /** The node refused the socket's own credential: stop, unless a running enrolment replaces that credential. */
+  private ownCredentialRefused(message: string, reason?: string): void {
+    const refused = this.socketToken;
+    if (!this.replacing || reason) { this.authFailure(message, reason); return; }
+    void this.replacing.then(() => { if (this.socketToken === refused) this.authFailure(message); });
   }
 
   /** What ./tunnel-scopes-changed.ts borrows, built per frame: those arrive rarely. */
@@ -622,7 +692,7 @@ export class ConnectTunnelClient {
             // them presented. Logged and ignored: the identity is already gone.
             console.error(`[${this.label}] ${who}: ${msg} — not on this socket, ignored`);
           } else {
-            this.authFailure(msg);
+            this.ownCredentialRefused(msg);
           }
         }
         break;
@@ -696,7 +766,7 @@ export class ConnectTunnelClient {
         }
         // Server revoked the pinned bearer — stop + surface re-auth guidance (same path as a
         // forwarded 401). Removes the client's periodic auth-liveness probe.
-        this.authFailure(frame.message ?? 'Token revoked by server', frame.reason);
+        this.ownCredentialRefused(frame.message ?? 'Token revoked by server', frame.reason);
         break;
       }
       case 'error': {

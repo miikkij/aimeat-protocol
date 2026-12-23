@@ -8,6 +8,8 @@
  *   classification, forwarded-401 stop, proactive pre-expiry token reconnect,
  *   and the no-hot-loop guarantee on auth failure.
  * @version-history
+ *   v1.5.0 — 2026-12-24 — A new key's credential is presented on the open socket, and a refusal of the old
+ *     one waits for the enrolment that replaces it.
  *   v1.4.1 — 2026-12-14 — No millisecond bounds: each fast path is proved by its answer (503 against 504,
  *     false) or by a slow path longer than the test's own 20 s limit; the bounds measured machine load.
  *   v1.4.0 — 2026-12-01 — A call with `timeoutMs` sends `timeout_ms` and waits that long; one without sends nothing new.
@@ -777,6 +779,74 @@ describe('an error frame that answers a forward', () => {
  * put the identity back, and the call that met the refusal is sent once more. An identity that can
  * produce no different credential is given up exactly as before.
  */
+describe('an identity whose key was just replaced', () => {
+  const OPENER = 'concierge#alice@node';
+  const CRM = 'crm#alice@node';
+  const jwtUntil = (exp: number) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
+
+  it('presents its new credential on the open socket, the socket\'s own identity too', async () => {
+    const server = await startServer({ welcome: { multiplex: true } });
+    let crm = 'crm-old';
+    let own = 'own-old';
+    const { client } = makeClient(server, { gaii: OPENER, getToken: async () => own });
+    await client.start();
+    await client.attachIdentity({ gaii: CRM, getToken: async () => crm });
+    crm = 'crm-new';
+    own = jwtUntil(4_000_000_000);
+    expect(await client.renewCredential(CRM)).toBe(true);
+    expect(await client.renewCredential(OPENER)).toBe(true);
+    expect(server.framesOfType('attach').map(f => [f.agent, f.token])).toEqual([[CRM, 'crm-old'], [CRM, 'crm-new'], [OPENER, own]]);
+    expect(client.getTokenExpiresAt()).toBe(4_000_000_000);
+    expect(server.upgradeAttempts).toBe(1);
+    // Nothing new to present, and an identity this socket does not hold.
+    expect(await client.renewCredential(OPENER)).toBe(false);
+    expect(await client.renewCredential('other#alice@node')).toBe(false);
+  });
+
+  it('reconnects with it when the node does not take attach', async () => {
+    const server = await startServer();
+    let own = 'own-old';
+    const { client } = makeClient(server, { gaii: OPENER, getToken: async () => own });
+    await client.start();
+    own = 'own-new';
+    expect(await client.renewCredential(OPENER)).toBe(true);
+    await waitFor(() => server.upgradeAttempts === 2 && client.isOnline(), 5_000);
+    expect(server.authHeaders).toEqual(['Bearer own-old', 'Bearer own-new']);
+  });
+
+  it('a refusal of the old credential during the enrolment does not stop the client, and stops it when no new one came', async () => {
+    for (const replaced of [true, false]) {
+      const server = await startServer({ welcome: { multiplex: true } });
+      let own = 'own-old';
+      const failures: string[] = [];
+      const { client } = makeClient(server, { gaii: OPENER, getToken: async () => own, onAuthFailure: (m) => failures.push(m) });
+      await client.start();
+      let end!: () => void;
+      client.holdOwnVerdictDuring(new Promise<void>(r => { end = r; }));
+      server.send({ type: 'auth_revoked', agent: OPENER, message: 'Token revoked' });
+      await sleep(50);
+      expect(failures).toEqual([]);
+      expect((await client.forward('GET', '/v1/memory')).status).toBe(200);
+      if (replaced) { own = 'own-new'; await client.renewCredential(OPENER); }
+      end();
+      await sleep(50);
+      expect(failures.length).toBe(replaced ? 0 : 1);
+      expect(client.isOnline()).toBe(replaced);
+    }
+  });
+
+  it('a moved or deleted agent is let go at once, enrolment or not', async () => {
+    const server = await startServer({ welcome: { multiplex: true } });
+    const reasons: Array<string | undefined> = [];
+    const { client } = makeClient(server, { gaii: OPENER, onAuthFailure: (_m, r) => reasons.push(r) });
+    await client.start();
+    client.holdOwnVerdictDuring(new Promise<void>(() => { /* still running */ }));
+    server.send({ type: 'auth_revoked', agent: OPENER, message: 'Agent moved', reason: 'moved' });
+    await waitFor(() => reasons.length === 1);
+    expect(reasons).toEqual(['moved']);
+  });
+});
+
 describe('a credential verdict on an identity that can mint again', () => {
   const OPENER = 'concierge#alice@node';
   const CRM = 'crm#alice@node';

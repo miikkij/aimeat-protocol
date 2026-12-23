@@ -35,6 +35,9 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-24 -- An agent already served that gets a new key (a move to a key) presents it on its open
+ *     socket and keeps its channel. It was left on the credential the node had just ended, and read
+ *     auth_failed until a restart. And the REST proxy sends `?agent=` on when the header named the agent.
  *   2026-12-21 -- v2 turns and tasks and a mark on the agent's message go to GET /local/notices/next
  *     (local-notices.ts), and a delivery kind with no handler is logged once per kind; both were dropped.
  *   2026-12-20 -- GET /local/wake/next answers `wake` beside `woke`: the kinds and counts of the
@@ -301,7 +304,7 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
         // to add a tunnel — and queueing it would answer NO_HANDLER to an owner pressing a button.
         if (frame.capability === ENROL_CAPABILITY) {
           const id = frame.id;
-          void handleEnrolOffer(frame.input, {
+          const enrolment = handleEnrolOffer(frame.input, {
             // The identity whose socket carried this offer: the offer is checked against it (A9-2).
             receiver: entry,
             // Never `tunnel` directly: see the note above. A refusal naming the missing wire beats
@@ -312,7 +315,10 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
             },
             attach: (a) => attachNewAgent(a),
             version: freshness.stamp?.version ?? undefined,
-          }).then(r => { if (id) ch.tunnel?.replyInvoke(id, r.ok, r.result, entry.gaii); });
+          });
+          // The agent this enrols may be the one this socket stands on (a move to a key).
+          ch.tunnel?.holdOwnVerdictDuring(enrolment);
+          void enrolment.then(r => { if (id) ch.tunnel?.replyInvoke(id, r.ok, r.result, entry.gaii); });
           return;
         }
         stats.record(entry, 'invoke', frame);
@@ -466,15 +472,20 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
     // By GAII: another owner's agent of the same name is a different identity and must still attach.
     const already = registry.get(a.gaii);
     if (already) {
-      // A LIVE entry is left alone, as before. A DEAD one is not the same thing, and treating the
-      // two alike is what forced a daemon restart: delete an agent and recreate it under the same
-      // name, and this guard saw the GAII, said "already served" and declined — so the daemon went
-      // on holding the deleted agent's credential while the new one had nowhere to attach.
-      // `auth_failed` is the node's own verdict, arrived at through the tunnel's auth_revoked; it
-      // is not a liveness guess, so an idle or briefly disconnected agent never takes this branch.
-      const dead = channels.get(a.gaii)?.transportMode === 'auth_failed';
-      if (!dead) {
-        console.error(`[serve] ${a.agent}@${a.owner}: already served, leaving it alone`);
+      // A LIVE entry has just been given a new key (a move to a key), and the node ended the credential
+      // its socket identity stands on in the same write. It keeps its channel, its invoke queue and
+      // its socket, and presents the new credential there. An agent on direct HTTP has no socket: its
+      // next call reads the new credential by itself (../agent-key.ts resolveToken).
+      //
+      // A DEAD one is attached as new. Treating the two alike is what forced a daemon restart: delete
+      // an agent and recreate it under the same name, and the daemon went on holding the deleted
+      // agent's credential while the new one had nowhere to attach. `auth_failed` is the node's own
+      // verdict, arrived at through the tunnel's auth_revoked; it is not a liveness guess, so an idle
+      // or briefly disconnected agent never takes that branch.
+      const live = channels.get(a.gaii);
+      if (live && live.transportMode !== 'auth_failed') {
+        const renewed = await live.tunnel?.renewCredential(a.gaii);
+        console.error(`[serve] ${a.agent}@${a.owner}: already served, ${renewed ? 'now on its new credential' : 'and its next connection uses its new credential'}`);
         return;
       }
       console.error(`[serve] ${a.agent}@${a.owner}: replacing a credential the node has refused`);
@@ -709,8 +720,12 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
     const ch = channels.get(entry.gaii)!;
 
     const query: Record<string, string> = {};
+    // `?agent=` is this daemon's routing parameter only when the header did not name the agent
+    // (resolveAgent). With the header it is the route's own filter (GET /v1/ledger/usage?agent=), and
+    // without it the node answered the sum of every agent.
+    const routedByQuery = !req.headers['x-aimeat-agent'];
     for (const [k, v] of Object.entries(req.query)) {
-      if (k === 'agent') continue; // local routing parameter, not for the node
+      if (k === 'agent' && routedByQuery) continue;
       query[k] = Array.isArray(v) ? String(v[0]) : String(v);
     }
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD'

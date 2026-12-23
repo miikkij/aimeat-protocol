@@ -24,6 +24,7 @@
 //     stays up. A request with no secret is refused with 401 as well.
 //
 // Version history:
+//   2026-12-24 — The REST proxy sends ?agent= on when the header names the agent (a filtered usage read).
 //   2026-12-22 — The daemons' start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
 //   2026-12-15 — An odd proposal decision is refused INVALID_INPUT naming `decision` (the CLI value check, as on MCP).
 //   2026-11-14 — board_members over /local/call also accepts SCOPE_DENIED: PATCH /v1/boards/:id/members
@@ -1328,6 +1329,30 @@ await test('The REST proxy forwards each identity as ITSELF, not as whoever open
   // Belt and braces: if both answers were the opener's, each assertion above could only catch it
   // for the one identity that is NOT the opener, and this catches it whichever one that is.
   assert(seen[0] !== seen[1], `two identities got the same answer (${seen[0]}) — the stamp is missing`);
+});
+
+// `agent` is a filter on the node's own routes and a routing parameter of the daemon. The proxy dropped
+// it from every call, so a filtered read answered the sum of every agent, with no sign of it.
+await test('The REST proxy sends ?agent= on when the header names the agent, and keeps it when it did the routing', async () => {
+  const mine = `concierge#${acc3a!.ownerName}@${NODE_ID}`;
+  const other = `nobody#${acc3a!.ownerName}@${NODE_ID}`;
+  const spent = await json(BASE, '/v1/agents/concierge/telemetry', {
+    method: 'POST', headers: { Authorization: `Bearer ${acc3a!.ownerToken}` },
+    body: JSON.stringify({ type: 'llm_call', data: { model: 'gpt-4o-mini', provider: 'openai', prompt_tokens: 40, completion_tokens: 2 } }),
+  });
+  assert(spent.status < 300, `usage row: ${spent.status} ${JSON.stringify(spent.body?.error)}`);
+  const usage = async (agent: string, header?: string) => json(lb3, `/v1/ledger/usage?agent=${encodeURIComponent(agent)}`, header ? { headers: { 'X-Aimeat-Agent': header } } : {});
+
+  for (const [agent, tokens] of [[mine, 42], [other, 0]] as const) {
+    const direct = await json(BASE, `/v1/ledger/usage?agent=${encodeURIComponent(agent)}`, { headers: { Authorization: `Bearer ${acc3a!.agentToken}` } });
+    const proxied = await usage(agent, mine);
+    assert(direct.status === 200 && direct.body.data.totals.total_tokens === tokens, `direct ${agent}: ${direct.status} ${JSON.stringify(direct.body?.data?.totals ?? direct.body?.error)}`);
+    assert(proxied.status === 200 && proxied.body.data.agent === agent && proxied.body.data.totals.total_tokens === tokens,
+      `through the daemon the filter ${agent} should give ${tokens} tokens, got ${proxied.status} agent=${proxied.body?.data?.agent} ${JSON.stringify(proxied.body?.data?.totals ?? proxied.body?.error)}`);
+  }
+  const routed = await usage(mine);
+  assert(routed.status === 200 && routed.body.data.agent === null && routed.body.data.totals.total_tokens === 42,
+    `without the header ?agent= picks the agent and stays here: ${routed.status} ${JSON.stringify(routed.body?.data ?? routed.body?.error)}`);
 });
 
 // ─── A 401 about something else is not the agent's credential dying ───
