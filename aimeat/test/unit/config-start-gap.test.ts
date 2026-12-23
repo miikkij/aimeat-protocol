@@ -22,6 +22,14 @@ import { stopBusRelays } from '../../src/services/bus-relay.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { ownNodeDb } from '../helpers/own-node-db.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('config-start-gap');
+
+/** This file's own database: the settings are rows every file of a shared one would write. */
+let ownUrl: string | undefined;
+const pgUrl = async (): Promise<string> => ownUrl ??= (await ownNodeDb('cfg-start-gap', { backend: 'postgres-kysely' })).dbUrl as string;
 
 const HOOK = 'pre_owner_registration';
 const KEYS = ['registration.mode', `hooks.${HOOK}.when_missing`];
@@ -35,7 +43,7 @@ describe.each(backends)('a node of several processes on %s', provider => {
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'aimeat-start-gap-'));
     raw = provider === 'sqlite' ? new SqliteStorage(join(dir, 'node.db')) as unknown as Storage
-      : await createStorage({ provider: 'postgres-kysely', dbUrl: process.env.DATABASE_URL as string });
+      : await createStorage({ provider: 'postgres-kysely', dbUrl: await pgUrl() });
     await clean();
     // SQLite has no wire, so it gets one that carries nothing; PostgreSQL runs its own.
     storage = provider !== 'sqlite' ? raw : new Proxy(raw, { get: (t, k) => {

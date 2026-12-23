@@ -23,6 +23,14 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { ThemeService } from '../../src/services/themes/service.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { ownNodeDb } from '../helpers/own-node-db.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('config-checks-in-turn');
+
+/** This file's own database: the settings are rows every file of a shared one would write. */
+let ownUrl: string | undefined;
+const pgUrl = async (): Promise<string> => ownUrl ??= (await ownNodeDb('cfg-checks-in-turn', { backend: 'postgres-kysely' })).dbUrl as string;
 
 const NODE = 'turn-node';
 const person = { sub: `alice@${NODE}`, owner: 'alice', roles: ['owner', 'operator'] } as never;
@@ -191,7 +199,7 @@ describe('saved in part', () => {
 
 describe.skipIf(!process.env.DATABASE_URL)('PostgreSQL, no slowed store', () => {
   it('the second request arrives while the first is being saved', async () => {
-    const pg = await createStorage({ provider: 'postgres-kysely', dbUrl: process.env.DATABASE_URL as string });
+    const pg = await createStorage({ provider: 'postgres-kysely', dbUrl: await pgUrl() });
     const keys = ['totp.enabled', 'auth.two_step_required'];
     try {
       const config = node({ totpEnabled: true, twoStepRequired: 'off' } as never);
