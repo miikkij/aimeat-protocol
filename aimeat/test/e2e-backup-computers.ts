@@ -162,7 +162,7 @@ function proof(): { verifier: string; challenge: string } {
       remove: () => json(`${path}/export`, send('DELETE', bearer(pc.key))),
     };
   };
-  const ready = async (read: () => ReturnType<typeof json>): Promise<any> => {
+  const ready = async (read: () => Promise<{ body: any }>): Promise<any> => {
     for (let i = 0; i < 150; i++) {
       const e = (await read()).body?.data?.export;
       if (e?.state === 'ready') return e;
