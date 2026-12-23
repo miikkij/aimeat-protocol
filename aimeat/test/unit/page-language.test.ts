@@ -7,10 +7,13 @@
  *   stored by itself does not hold a Finnish visitor in English, and a person's pick always stays.
  * @usage cd aimeat && pnpm exec vitest run test/unit/page-language.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A pick changes a ?lang= in the address, on the pages and in the aimeat-i18n pack.
  *   v1.0.0 — 2026-11-02 — Initial (Jouni, 2.11: example's sign-in page opened in English).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { detectLocale, langPickedHere } from '../../public/js/utils.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { addressLang, detectLocale, langPickedHere } from '../../public/js/utils.js';
 
 function visitor(o: { languages?: string[]; language?: string; stored?: Record<string, string>; cookie?: string; search?: string; node?: string }) {
   const stored = o.stored ?? {};
@@ -69,5 +72,34 @@ describe('detectLocale', () => {
     expect(detectLocale()).toBe('fi');
     visitor({ languages: ['fi'], node: 'es', stored: { 'aimeat-lang': 'en', 'aimeat-lang-chosen': '1' } });
     expect(detectLocale()).toBe('en');
+  });
+
+  it('a pick changes the address\'s ?lang=, so a reload opens in the picked language (2026-12-24)', () => {
+    visitor({ languages: ['en-US'], search: '?code=A%20B&lang=en' });
+    const loc = { pathname: '/v1/home', search: '?code=A%20B&lang=en', hash: '#top' };
+    const urls: string[] = [];
+    const history = { state: null, replaceState: (_s: unknown, _t: string, url: string) => { urls.push(url); loc.search = url.slice(url.indexOf('?'), url.indexOf('#')); } };
+    vi.stubGlobal('window', { location: loc, history });
+    addressLang('fi');
+    expect(urls).toEqual(['/v1/home?code=A%20B&lang=fi#top']);
+    expect(detectLocale()).toBe('fi');
+    loc.search = '?code=1';
+    addressLang('es');
+    expect(urls).toHaveLength(1);
+  });
+});
+
+describe('the aimeat-i18n pack', () => {
+  it('setLocale changes the address\'s ?lang= too', async () => {
+    const urls: string[] = [];
+    const win: any = {
+      AIMEAT: {}, localStorage: { getItem: () => null, setItem: () => { /* kept elsewhere */ } }, dispatchEvent: () => true,
+      location: { pathname: '/', search: '?lang=en', hash: '' }, history: { state: null, replaceState: (_s: unknown, _t: string, url: string) => { urls.push(url); } },
+    };
+    vi.stubGlobal('document', { cookie: '' });
+    new Function('window', readFileSync(fileURLToPath(new URL('../../public/cortex-bundled/aimeat-i18n.js', import.meta.url)), 'utf8'))(win);
+    await win.AIMEAT.i18n.init({ translations: { en: {}, fi: {} } });
+    expect(await win.AIMEAT.i18n.setLocale('fi')).toBe('fi');
+    expect(urls).toEqual(['/?lang=fi']);
   });
 });

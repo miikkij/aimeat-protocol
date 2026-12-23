@@ -25,7 +25,7 @@ spec:
   # The version is what makes an ALREADY-INSTALLED cortex refresh: the seeder skips one whose stored
   # version matches the bundled manifest, so shipping new library code without moving this line
   # leaves every existing node serving the old file forever.
-  version: "1.4.3"
+  version: "1.4.4"
   license: MIT
   components:
     - type: prompt

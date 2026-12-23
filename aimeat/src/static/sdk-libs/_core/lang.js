@@ -29,11 +29,13 @@
  *   (src/i18n.ts pickedLocale), because 'aimeat-lang' alone can be a detected language. The
  *   'aimeat-lang-change' event stays with the caller: each library announces a change its own way.
  * @structure LANG_KEY · LANG_CHOSEN_KEY · readLocales(opts) · storedLang() · servedPageLang() ·
- *   declaredDefaultLang() · readLang(locales) · pageLang() · writeLang(lang)
+ *   declaredDefaultLang() · readLang(locales) · pageLang() · writeLang(lang) · addressLang(lang)
  * @usage import { readLang, pageLang, writeLang } from '../_core/lang.js';
  *   readLang(['en', 'fi', 'es']);   // a library that ships three languages
  *   pageLang();                     // the page's declared languages, or any language
  * @version-history
+ *   v1.4.0 — 2026-12-24 — writeLang changes a `?lang=` in the address to the pick (addressLang), so a
+ *     reload keeps the language the person chose.
  *   v1.3.0 — 2026-11-21 — `<meta name="aimeat-default-lang" content="fi">`: the app's own default
  *     answers after the person's choices (address, storage, cookie) and before the node's language and
  *     the browser (appdev pitfalls app/atelier-lang-follows-navigator,
@@ -176,4 +178,21 @@ export function writeLang(lang) {
     localStorage.setItem(LANG_KEY, lang);
     localStorage.setItem(LANG_CHOSEN_KEY, '1');
   } catch { /* storage blocked */ }
+  addressLang(lang);
+}
+
+/**
+ * A `?lang=` in the address wins over every stored choice, so it follows the person's pick: left as
+ * it was, a reload brought the old language back. The rest of the address stays as it is, and an
+ * address without the parameter gets none. The same function as in public/js/utils.js.
+ * @param {string} lang  a two-letter code
+ */
+export function addressLang(lang) {
+  try {
+    const search = location.search.replace(/([?&]lang=)[^&]*/, '$1' + lang);
+    if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash);
+  } catch (err) {
+    // A sandboxed frame can refuse the change. The stored choice stands; only a reload of this address misses it.
+    console.warn('[aimeat] the language in the address was not changed:', err);
+  }
 }

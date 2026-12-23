@@ -36,8 +36,9 @@
  *     keeps winning (Chief of Staff 2.11 02.00, rk-testi fi on aimeat.io).
  *   v1.5.0 — 2026-12-05 — localText(): a localized value ({ fi_FI, en_US }) in the page's language,
  *     else English, else its first non-empty string; a workspace record's title drew "[object Object]".
+ *   v1.6.0 — 2026-12-24 — switchLocale() changes a `?lang=` in the address to the pick, so a reload keeps it.
  */
-import { detectLocale, persistLocale, langPickedHere, LANG_CHOSEN_KEY } from './utils.js';
+import { detectLocale, persistLocale, addressLang, langPickedHere, LANG_CHOSEN_KEY } from './utils.js';
 import { swallowed } from '/js/swallowed.js';
 
 /** Flatten a nested object into dot-notation keys. */
@@ -248,6 +249,7 @@ export async function switchLocale(newLocale) {
   try { localStorage.setItem(LANG_CHOSEN_KEY, '1'); } catch (err) { swallowed('i18n: mark the choice', err); }
   // The same mark as a cookie: the server's front page reads it (src/i18n.ts pickedLocale).
   document.cookie = `${LANG_CHOSEN_KEY}=1;path=/;max-age=31536000;SameSite=Lax`;
+  addressLang(newLocale);
   await applyLocale(newLocale);
 }
 

@@ -26,6 +26,7 @@
  *   AIMEAT.fmt.{use,useProfile,region,timezone,number,date,time,dateTime,relative,money,morsels,
  *               resolvedTimeZone,zoneLabel}
  * @version-history
+ *   v1.4.4 — 2026-12-24 — setLocale changes a `?lang=` in the address to the pick, so a reload keeps it.
  *   v1.4.3 — 2026-12-19 — LanguageSwitcher colours fall back to the Atelier theme tokens; its border
  *     reads --color-base-300, never --border (a width in the theme).
  *   v1.4.2 — 2026-11-28 — Comments only: t, setLocale, getLocale, locales, available,
@@ -130,6 +131,12 @@
       state.locale = locale;
       try { window.localStorage.setItem(STORE_KEY, locale); } catch (e) { /* ignore */ }
       try { document.cookie = 'aimeat-lang=' + locale + ';path=/;max-age=31536000;SameSite=Lax'; } catch (e) { /* ignore */ }
+      // A ?lang= in the address wins over the stored choice in the sign-in library and the kits, so it
+      // follows the pick (the same function as _core/lang.js addressLang).
+      try {
+        var search = window.location.search.replace(/([?&]lang=)[^&]*/, '$1' + locale);
+        if (search !== window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname + search + window.location.hash);
+      } catch (e) { /* no address to change */ }
       try { window.dispatchEvent(new CustomEvent('aimeat-lang-change', { detail: { lang: locale } })); } catch (e) { /* ignore */ }
       try { window.dispatchEvent(new CustomEvent('aimeat-i18n-changed', { detail: { locale: locale } })); } catch (e) { /* ignore */ }
       return locale;

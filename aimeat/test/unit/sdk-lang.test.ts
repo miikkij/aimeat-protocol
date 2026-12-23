@@ -7,6 +7,7 @@
  *   fallback. With a list a source counts only when it names a listed language; without one any
  *   source counts. Each case removes the source above it to show the next one answers.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — writeLang changes a ?lang= in the address to the pick.
  *   v1.2.0 — 2026-11-12 — The language of a page the node picked comes first, and writeLang sets
  *     the pick mark the server's front page reads.
  *   v1.1.0 — 2026-10-31 — The node's own language (the prelude's defaultLocale) after the cookie and
@@ -179,6 +180,22 @@ describe('readLocales, storedLang and writeLang', () => {
       'aimeat-lang-chosen=1;path=/;max-age=31536000;SameSite=Lax',
     ]);
     expect(readLang(['en', 'es'])).toBe('es');
+  });
+
+  it('changes a ?lang= in the address to the pick and nothing else there, so a reload keeps it (2026-12-24)', () => {
+    page({ search: '?tab=home&lang=en&q=a%20b', stored: 'en' });
+    const moved: string[] = [];
+    g.location = { pathname: '/v1/home', search: '?tab=home&lang=en&q=a%20b', hash: '#x' };
+    g.history = { state: { n: 1 }, replaceState: (_s: unknown, _t: string, url: string) => { moved.push(url); g.location.search = url.slice(url.indexOf('?'), url.indexOf('#')); } };
+    try {
+      writeLang('fi');
+      expect(moved).toEqual(['/v1/home?tab=home&lang=fi&q=a%20b#x']);
+      expect(readLang(['en', 'fi'])).toBe('fi');
+      // An address without the parameter gets none; a parameter that only ends in lang is not it.
+      g.location = { pathname: '/', search: '?slang=en', hash: '' };
+      writeLang('es');
+      expect(moved).toHaveLength(1);
+    } finally { delete g.history; }
   });
 
   it('still writes both cookies when storage is blocked', () => {

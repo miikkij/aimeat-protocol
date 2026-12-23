@@ -21,6 +21,7 @@ import { relative } from '/js/format.js';
  *   - downloadNameOf: the name the node gave a fetched file (its Content-Disposition)
  *
  * @version-history
+ *   v1.5.0 — 2026-12-24 — addressLang(): a `?lang=` in the address follows the person's pick.
  *   v1.4.0 — 2026-12-05 — downloadNameOf(): a file fetched with the session's token is saved under the
  *     name the node gave it, so a quote or an invoice PDF is not saved as "tarjous.pdf".
  *   v1.3.0 — 2026-11-02 — detectLocale: a browser that lists Finnish anywhere gets Finnish, and a stored
@@ -191,6 +192,18 @@ export function detectLocale() {
 export function persistLocale(locale) {
   localStorage.setItem('aimeat-lang', locale);
   document.cookie = `aimeat-lang=${locale};path=/;max-age=31536000;SameSite=Lax`;
+}
+
+/**
+ * A `?lang=` in the address wins over every stored choice (detectLocale), so it follows the person's
+ * pick: left as it was, a reload brought the old language back. The rest of the address stays as it
+ * is, and an address without the parameter gets none. The same function as in the served libraries'
+ * src/static/sdk-libs/_core/lang.js, which this page cannot import.
+ */
+export function addressLang(locale) {
+  const { pathname, search, hash } = window.location;
+  const followed = search.replace(/([?&]lang=)[^&]*/, `$1${locale}`);
+  if (followed !== search) window.history.replaceState(window.history.state, '', pathname + followed + hash);
 }
 
 /** Strip HTML tags, allowing only a safe whitelist. */
