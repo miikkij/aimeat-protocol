@@ -9,11 +9,16 @@
  *   writes the same records.
  *
  *   A DELETED ITEM TAKES ITS MARKS WITH IT. The marks keep no words of the content (risk-store.ts
- *   strips the excerpt), but their entry names the item and who wrote it, so it goes with the item.
+ *   strips the excerpt), but their entry names the item and who wrote it, so it goes with the item. A
+ *   memory record goes into the bin and can come back, so its entry goes there with it, marked `binned`,
+ *   and is removed with the record (risk-bin.ts); a delete and a restore would else end a hold.
  * @structure personRiskKey · workspaceRiskKey · dropPersonRiskEntry · dropPersonRiskPrefix · dropWorkspaceRiskEntry ·
- *   dropDocumentCopyRiskEntries · pruneRowRiskEntries
- * @usage await dropWorkspaceRiskEntry(storage, nodeId, org, ws, `comment:${key}`);
+ *   binnedRisk · isInMemoryBin · binWorkspaceRiskEntries · binDocumentCopyRiskEntries · pruneRowRiskEntries
+ * @usage await dropWorkspaceRiskEntry(storage, nodeId, org, ws, `row:${namespace}:${id}`);
  * @version-history
+ *   2026-12-23 — The entries of a document's copy and of a comment stay with the record in the bin:
+ *     binWorkspaceRiskEntries, and binDocumentCopyRiskEntries in place of dropDocumentCopyRiskEntries;
+ *     binnedRisk and isInMemoryBin (security review portion 41).
  *   2026-12-23 — dropPersonRiskPrefix takes `before`, for the removal of an agent (security review portion 41).
  *   2026-12-16 — dropDocumentCopyRiskEntries: a document's draft and bare copy keep their marks in the
  *     workspace's record, so the publish that consumes a draft and the delete of a copy remove its entry
@@ -22,6 +27,10 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import type { RiskMarks } from './risk-types.js';
+
+/** Rows of the bin read per page. */
+const BIN_PAGE = 100;
 
 /** A person's record of the marks of their messages, posts and agent messages. */
 export const personRiskKey = 'contentclass.risk';
@@ -65,11 +74,52 @@ export async function dropWorkspaceRiskEntry(storage: Storage, nodeId: string, o
 }
 
 /**
- * Remove the entries of workspace document copies whose rows are gone (`memory:<key>` for a consumed or
- * deleted `.draft`, a deleted bare key or `.latest`), one write per workspace record. A key outside a
- * workspace is passed over. The caller names only keys it removed.
+ * What is kept of an entry while its record is in the deleted-memory bin: the entry with `binned`
+ * (risk-entry.ts), or null when it says nothing a restore must bring back.
  */
-export async function dropDocumentCopyRiskEntries(storage: Storage, nodeId: string, keys: readonly string[]): Promise<void> {
+export function binnedRisk(entry: unknown): RiskMarks | null {
+  const m = entry as RiskMarks | null | undefined;
+  if (!m || typeof m !== 'object' || m.v !== 1 || !Array.isArray(m.marks)) return null;
+  return m.marks.length || m.hold || m.accepted ? { ...m, binned: true } : null;
+}
+
+/** Whether a record of this key is in the deleted-memory bin, under `owner` or, without it, under anyone. */
+export async function isInMemoryBin(storage: Storage, key: string, owner?: string): Promise<boolean> {
+  // The prefix read also answers longer keys, newest first, so every page is read until the key is found.
+  for (let offset = 0; ; offset += BIN_PAGE) {
+    const { items } = await storage.listAllDeletedMemory({ prefix: key, limit: BIN_PAGE, offset, ...(owner ? { ownerPrefix: owner } : {}) });
+    if (items.some((r) => r.key === key && (!owner || r.ownerGaii === owner))) return true;
+    if (items.length < BIN_PAGE) return false;
+  }
+}
+
+/**
+ * The entries of records of a workspace that went into the deleted-memory bin (`memory:<key>`,
+ * `comment:<key>`): a hold, an acceptance and a release go with the record, so a restore brings them back,
+ * and an entry with none of them goes. The entry goes for good with the record (risk-bin.ts).
+ */
+export async function binWorkspaceRiskEntries(storage: Storage, nodeId: string, org: string, ws: string, ids: readonly string[]): Promise<void> {
+  const owner = `system@${nodeId}`;
+  const key = workspaceRiskKey(org, ws);
+  if (!(await storage.getMemory(owner, key))) return;
+  await updateRecord(storage, owner, key, parse, (cur) => {
+    let changed = false;
+    for (const id of ids) {
+      if (!(id in cur.items) || (cur.items[id] as RiskMarks | null)?.binned) continue;
+      const kept = binnedRisk(cur.items[id]);
+      if (kept) cur.items[id] = kept; else delete cur.items[id];
+      changed = true;
+    }
+    return changed ? cur : UNCHANGED;
+  }, { tag: 'contentrisk', visibility: 'private' });
+}
+
+/**
+ * The same for workspace document copies whose rows went (`memory:<key>` for a consumed or deleted
+ * `.draft`, a deleted bare key or `.latest`), one write per workspace record. A key outside a workspace
+ * is passed over. The caller names only keys it removed.
+ */
+export async function binDocumentCopyRiskEntries(storage: Storage, nodeId: string, keys: readonly string[]): Promise<void> {
   const byWs = new Map<string, { org: string; ws: string; ids: string[] }>();
   for (const key of keys) {
     const m = /^organism\.([^.]+)\.w\.([^.]+)\./.exec(key);
@@ -79,16 +129,7 @@ export async function dropDocumentCopyRiskEntries(storage: Storage, nodeId: stri
     entry.ids.push(`memory:${key}`);
     byWs.set(k, entry);
   }
-  const owner = `system@${nodeId}`;
-  for (const { org, ws, ids } of byWs.values()) {
-    const key = workspaceRiskKey(org, ws);
-    if (!(await storage.getMemory(owner, key))) continue;
-    await updateRecord(storage, owner, key, parse, (cur) => {
-      const gone = ids.filter((id) => id in cur.items);
-      for (const id of gone) delete cur.items[id];
-      return gone.length ? cur : UNCHANGED;
-    }, { tag: 'contentrisk', visibility: 'private' });
-  }
+  for (const { org, ws, ids } of byWs.values()) await binWorkspaceRiskEntries(storage, nodeId, org, ws, ids);
 }
 
 /**

@@ -5,6 +5,7 @@
  * @description Who is told that a memory record was removed or put back from the bin, after the fact:
  *   the same as stored-files/hooks.ts is for files. The content class pipeline listens, because what it
  *   read from a record (its description, extracted values, fingerprint, kept text) must not outlive it.
+ *   What a person decided on its risk marks goes into the bin with it (content/risk-bin.ts).
  *
  *   Set at boot and not imported: the pipeline writes its own records through the memory service, so a
  *   static import would close an import cycle. A write is told on the event bus (onMemoryWrittenEvent).

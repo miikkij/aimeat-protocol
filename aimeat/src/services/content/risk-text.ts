@@ -18,9 +18,11 @@
  *   the main ones, at any depth, and so does an object key that holds words and not a field's name. A
  *   field beside `markdown` was once left out, and an instruction in it carried no mark, no warning and
  *   no hold. The length is limited in one place only, risk-rules.ts MAX_SCAN_CHARS, which says so.
- * @structure isTextFile · riskTextOf
+ * @structure isTextFile · riskTextOf · olderRiskTextOf
  * @usage const text = riskTextOf(record.value);
  * @version-history
+ *   2026-12-23 — olderRiskTextOf: the words as they were read before v1.1.0, to recognise an entry of an
+ *     item that did not change (security review portion 41).
  *   v1.1.0 — 2026-12-23 — Every string of a value and the keys that hold words are read, at any depth
  *     (security review portion 41).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
@@ -81,4 +83,45 @@ export function riskTextOf(value: unknown): string {
     }
   }
   return strings(value).join('\n');
+}
+
+/** How deep into an object, and how many strings of it, were read before 2026-12-23. */
+const OLDER_DEPTH = 8;
+const OLDER_PARTS = 20_000;
+
+/**
+ * The words of a value as they were read before 2026-12-23, and `added`: the words riskTextOf reads in
+ * addition. A marks entry from before then has the hash of the older words, so an item nobody changed is
+ * recognised by them (risk-entry.ts). For a value that is not an object the two are the same.
+ */
+export function olderRiskTextOf(value: unknown): { text: string; added: string } {
+  if (!value || typeof value !== 'object') return { text: riskTextOf(value), added: '' };
+  if (!Array.isArray(value)) {
+    const v = value as Record<string, unknown>;
+    const s = (k: string) => (typeof v[k] === 'string' ? (v[k] as string).trim() : '');
+    const older = typeof v.markdown === 'string' ? [s('title'), v.markdown]
+      : v.type === 'aimeat.context/v1' && typeof v.core === 'string' ? [s('name') ? `# ${s('name')}` : '', s('summary'), s('core'), s('material')] : null;
+    if (older) {
+      const text = older.filter(Boolean).join('\n\n');
+      return { text, added: riskTextOf(value).slice(text.length).trim() };
+    }
+  }
+  const read: string[] = [];
+  const leaves = (v: unknown, depth: number): void => {
+    if (read.length >= OLDER_PARTS) return;
+    if (typeof v === 'string') { if (v.trim()) read.push(v); return; }
+    if (depth >= OLDER_DEPTH || !v || typeof v !== 'object') return;
+    if (Array.isArray(v)) { for (const x of v) leaves(x, depth + 1); return; }
+    const o = v as Record<string, unknown>;
+    for (const k of Object.keys(o).sort()) leaves(o[k], depth + 1);
+  };
+  leaves(value, 0);
+  const had = new Map<string, number>();
+  for (const x of read) had.set(x, (had.get(x) ?? 0) + 1);
+  const added = strings(value).filter((x) => {
+    const n = had.get(x) ?? 0;
+    if (n) had.set(x, n - 1);
+    return !n;
+  });
+  return { text: read.join('\n'), added: added.join('\n') };
 }

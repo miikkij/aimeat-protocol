@@ -85,6 +85,17 @@ describe('another member\'s draft beside a published copy', () => {
     expect(JSON.stringify(item.draft)).toContain(PHRASE);
   });
 
+  it('with ordinary words adds no field, also where the workspace holds', async () => {
+    await w.put(ghii('bob'), `${ROOT}.shared.notes.n1.draft`, { title: 'Plan', markdown: 'The plan for summer.' });
+    await flushContentRisk();
+    for (const hold of [false, true]) {
+      if (hold) await w.workspaceRisk({ on_shared_write: 'hold' });
+      const item = await open('carol');
+      expect(Object.keys(item)).not.toContain('draft_content_risk');
+      expect(JSON.stringify(item.draft)).toContain('The plan for summer.');
+    }
+  });
+
   it('is left out where the workspace holds, and the published copy is given', async () => {
     await w.workspaceRisk({ on_shared_write: 'hold' });
     const item = await open('carol');

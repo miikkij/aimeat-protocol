@@ -31,6 +31,8 @@
  *   installContentIntake · flushContentIntake · pendingContentIntake · holdContentIntakeForErasure
  * @usage contentAfterStore({ storage, config }, file.ownerGaii, file.key);
  * @version-history
+ *   2026-12-23 — What was decided on a deleted memory record's risk marks stays with it in the bin and
+ *     counts again after a restore (risk-bin.ts; security review portion 41).
  *   v1.5.0 — 2026-12-23 — The queue is one list per account, served in turn by two workers (F-5569fb8acc);
  *     a deleted memory record takes its facts with it as a file does, and one put back from the bin is
  *     read again (F-d52d69b5cf; security review portion 41).
@@ -63,6 +65,9 @@ import { inspectSource, isTextValue, memoryValueText } from './pipeline.js';
 import { readSettings } from './settings.js';
 import { removeFactsOf, sourceIdOf, sourceStored } from './facts-store.js';
 import { NOT_READ_PREFIXES, OWN_FILE_PREFIX } from './own-files.js';
+import { riskBackFromBin, settleRiskOf } from './risk-bin.js';
+import { isInMemoryBin } from './risk-keys.js';
+import { getRiskMarks, homeOf } from './risk-store.js';
 import { makeSharedProfile } from './shared-profile.js';
 import { autoProfileOn } from './shared-profile-settings.js';
 import { workspaceDocOfKey } from './shared-profile-key.js';
@@ -205,14 +210,22 @@ export function contentAfterStore(deps: Deps, ownerGaii: string, key: string): v
 /**
  * A file or a memory record was removed: its facts and its kept text go with it. Awaited by nobody; a
  * failure is logged and the daily run removes what stayed (leftovers.ts pruneFactsOfGoneItems). An item
- * stored again under the same name by then keeps its facts.
+ * stored again under the same name by then keeps its facts. What was decided on a memory record's risk
+ * marks stays with it while it is in the bin (risk-bin.ts).
  */
 function removed(deps: Deps, source: ContentSource): void {
   const ownerGhii = ownerOf(source.owner, deps.config.nodeId);
   if (!ownerGhii) return;
   removals = removals.then(async () => {
-    if (await sourceStored(deps.storage, source)) return;
-    if (await removeFactsOf(deps, ownerGhii, sourceIdOf(source))) emitChange('contentclass', ownerGhii);
+    const memory = source.kind === 'memory' ? { kind: 'memory' as const, owner: source.owner, key: source.key } : null;
+    if (await sourceStored(deps.storage, source)) {
+      // The marks of the deleted words are not about the words another write stored at the key.
+      const entry = memory && homeOf(memory).kind === 'person' ? await getRiskMarks(deps, memory) : null;
+      if (memory && entry) await settleRiskOf(deps, memory, entry);
+      return;
+    }
+    const forGood = !memory || !(await isInMemoryBin(deps.storage, source.key, source.owner));
+    if (await removeFactsOf(deps, ownerGhii, sourceIdOf(source), { forGood })) emitChange('contentclass', ownerGhii);
   }).catch((e: unknown) => {
     logger.warn('contentclass: the facts of a removed item were not removed', { kind: source.kind, key: source.key, error: String((e as Error)?.message ?? e) });
   });
@@ -227,8 +240,17 @@ export function contentAfterMemoryRemove(deps: Deps, ownerGaii: string, key: str
   if (!key.startsWith('contentclass.')) removed(deps, { kind: 'memory', owner: ownerGaii, key });
 }
 
-/** A memory record came back from the bin: read as a written one is, under the owner's settings. */
-export function contentAfterMemoryRestore(deps: Deps, ownerGaii: string, key: string): void { memoryArrived(deps, ownerGaii, key); }
+/**
+ * A memory record came back from the bin: what was decided on its risk marks is its again, whatever the
+ * pipeline's own switch says, and it is read as a written one is, under the owner's settings.
+ */
+export function contentAfterMemoryRestore(deps: Deps, ownerGaii: string, key: string): void {
+  // After the removal, which may still be waiting: the restore can follow the delete at once.
+  removals = removals.then(() => riskBackFromBin(deps, ownerGaii, key)).catch((e: unknown) => {
+    logger.warn('contentrisk: the marks of a restored record were not settled; the next daily run tries again', { key, error: String((e as Error)?.message ?? e) });
+  });
+  memoryArrived(deps, ownerGaii, key);
+}
 
 /**
  * How long a memory record must stay unwritten before it is read. A note saved every few seconds

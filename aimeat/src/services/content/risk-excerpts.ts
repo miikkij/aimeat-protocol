@@ -22,6 +22,8 @@
  * @structure subjectFromEntry · wordsOf · marksWithWords
  * @usage const s = subjectFromEntry(home, id, source); const w = s && await wordsOf(deps, s);
  * @version-history
+ *   2026-12-23 — A record's and a row's value is read in one place (risk-entry.ts itemValueOf; security
+ *     review portion 41).
  *   v1.1.0 — 2026-12-23 — The label address moved to risk-label.ts, for every kind of item; a phrase is
  *     masked in the whole text (security review portion 41).
  *   v1.0.1 — 2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
@@ -30,10 +32,9 @@
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { shownMemoryValue } from '../secret/records.js';
 import { isTextFile, riskTextOf } from './risk-text.js';
 import { phraseOf } from './risk-rules.js';
-import { hashText, openMarks } from './risk-core.js';
+import { hashText, itemValueOf, openMarks } from './risk-entry.js';
 import type { RiskHome, RiskSubject } from './risk-store.js';
 import type { RiskMarks, RiskKind } from './risk-types.js';
 
@@ -83,13 +84,10 @@ export async function wordsOf(deps: Deps, s: RiskSubject): Promise<ItemWords | n
   const asText = (text: string): ItemWords => ({ text, hash: hashText(text) });
   switch (s.kind) {
     case 'memory': {
-      const rec = s.owner
-        ? await deps.storage.getMemory(s.owner, s.key)
-        : (await deps.storage.getMemoryByKeysAnyOwner([s.key]))[0] ?? null;
-      if (!rec) return null;
       // A record that holds a credential is read as every other read shows it: the stored value goes to
-      // no model and into no excerpt.
-      const value = shownMemoryValue(rec.key, rec.value);
+      // no model and into no excerpt (risk-entry.ts itemValueOf).
+      const value = await itemValueOf(deps.storage, s);
+      if (value === undefined) return null;
       const text = riskTextOf(value);
       return { ...asText(text), measure: { mimeType: typeof value === 'string' ? 'text/plain' : 'application/json', size: Buffer.byteLength(text, 'utf8') } };
     }
@@ -110,8 +108,8 @@ export async function wordsOf(deps: Deps, s: RiskSubject): Promise<ItemWords | n
       return typeof body === 'string' ? asText(body) : null;
     }
     case 'row': {
-      const row = await deps.storage.getWorkspaceRow(s.org, s.ws, s.space, s.id);
-      return row ? asText(riskTextOf(row.body)) : null;
+      const body = await itemValueOf(deps.storage, s);
+      return body === undefined ? null : asText(riskTextOf(body));
     }
     case 'dm': {
       const m = await deps.storage.getDirectMessage(s.id, s.owner);

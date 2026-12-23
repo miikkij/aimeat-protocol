@@ -29,6 +29,7 @@
  *   ResolvedRisk
  * @usage import type { RiskMarks, ContentRisk } from './risk-types.js';
  * @version-history
+ *   2026-12-23 — RiskMarks.binned (security review portion 41).
  *   v1.3.0 — 2026-12-23 — RiskMarks.more and scan, RiskAccepted.hash, ContentRisk.unchecked (security
  *     review portion 41).
  *   v1.2.0 — 2026-12-15 — The seventh kind, `secret` (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
@@ -140,6 +141,11 @@ export interface RiskMarks {
   writtenBy?: string;
   /** When the content itself expires (a board post): the entry goes at the record's next write after it. */
   expiresAt?: string;
+  /**
+   * The item's record went into the deleted-memory bin (risk-bin.ts). The entry is about those words only:
+   * it counts again when they come back, and never for other words written at the same key.
+   */
+  binned?: true;
 }
 
 /**

@@ -15,6 +15,8 @@
  *   - deleteComment(...) -- author or creator/admin removes one comment
  *   - removeDocumentThread(...) -- the bin sweep removes a purged document's whole thread
  * @version-history
+ *   2026-12-23 -- A deleted comment's content risk entry stays with it while it is in the bin
+ *     (content/risk-keys.ts; security review portion 41).
  *   v1.6.0 -- 2026-12-16 -- removeDocumentThread(): the thread of a document whose last copy the bin
  *     sweep purged goes, by the same removal step deleteComment takes (removeCommentRow); it stayed
  *     for good (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -42,7 +44,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { classificationWarningOf } from '../classification/present-memory.js';
 import { isOrganismOwner } from './ownership.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
-import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
+import { binWorkspaceRiskEntries } from '../content/risk-keys.js';
 
 export interface CommentAnchor { section?: string; quote?: string }
 export interface WorkspaceComment {
@@ -148,7 +150,7 @@ export async function deleteComment(
  */
 async function removeCommentRow(storage: Storage, config: AimeatConfig, organismId: string, ws: string, ownerGaii: string, key: string): Promise<void> {
   await storage.deleteMemory(ownerGaii, key);
-  await dropWorkspaceRiskEntry(storage, config.nodeId, organismId, ws, `comment:${key}`);
+  await binWorkspaceRiskEntries(storage, config.nodeId, organismId, ws, [`comment:${key}`]);
 }
 
 /**

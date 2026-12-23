@@ -29,6 +29,9 @@
  * @structure RiskItem · listRiskItemsFor · acceptRiskFor · unacceptRiskFor · releaseHeldFor · DECIDE_WORD
  * @usage const items = await listRiskItemsFor(deps, caller, 'open'); await acceptRiskFor(deps, caller, items[0].ref);
  * @version-history
+ *   2026-12-23 — An entry made from fewer words of an unchanged item is listed with its phrases and decided
+ *     by the hash a read gives; the entry of a record in the bin is not listed and not decided (security
+ *     review portion 41).
  *   v1.3.0 — 2026-12-23 — An accept and a release can name the words the caller read (content_hash) and
  *     are refused with 409 CONTENT_CHANGED when the item was marked again for other words; the list gives
  *     content_hash, partly_checked and model_skipped, and an item whose label address is not found shows
@@ -55,10 +58,11 @@ import { allFacts, shardKeyOf } from './facts-store.js';
 import { systemOwnerOf } from './shared-profile-key.js';
 import { isApprover, approversOf, openMarks, placeOf, emitRiskChange } from './risk-core.js';
 import { contentRiskSettled } from './risk-intake.js';
+import { entryFor } from './risk-entry.js';
 import { subjectFromEntry, wordsOf, marksWithWords, type MarkWords } from './risk-excerpts.js';
 import { labelAddressOf } from './risk-label.js';
 import { readerFor } from '../classification/reader.js';
-import { isDecidable, isPartial, listKept, personRiskKey, workspaceRiskKey, type RiskHome } from './risk-store.js';
+import { isDecidable, isPartial, listKept, personRiskKey, riskEntryOf, workspaceRiskKey, type RiskHome } from './risk-store.js';
 import type { RiskMarks, RiskKind } from './risk-types.js';
 import { ContentError } from './pipeline.js';
 
@@ -127,15 +131,42 @@ const toItem = (ref: string, where: RiskItem['where'], subjectId: string, m: Ris
   };
 };
 
+type Source = { kind: string; owner: string; key: string };
+interface Found { item: RiskItem; home: RiskHome; id: string; entry: RiskMarks; source?: Source }
+
+/**
+ * An entry as it stands for the item's present words (risk-entry.ts), with those words; `about` null when
+ * it is about another item that had the same key, or about one that is not stored now.
+ */
+async function standing(deps: Deps, e: { home: RiskHome; id: string; entry: RiskMarks; source?: Source }): Promise<{ about: RiskMarks | null; hash?: string }> {
+  const subject = subjectFromEntry(e.home, e.id, e.source);
+  const words = subject ? await wordsOf(deps, subject) : null;
+  if (!subject || !words) return { about: e.entry.binned ? null : e.entry };
+  return { about: await entryFor(deps, subject, e.entry, words, e.entry.kinds), hash: words.hash };
+}
+
+/** Without the entries that stay with a record in the bin, whose item is not there to decide. */
+async function withoutBinned(deps: Deps, found: readonly Found[]): Promise<Found[]> {
+  const keyOf = (f: Found): string => { const s = subjectFromEntry(f.home, f.id, f.source); return s && 'key' in s ? s.key : ''; };
+  const keys = [...new Set(found.filter((f) => f.entry.binned).map(keyOf).filter(Boolean))];
+  // One lookup first: most of them are in the bin, and their words are then not asked one by one.
+  const stored = new Set(keys.length ? (await deps.storage.getMemoryByKeysAnyOwner(keys)).map((r) => r.key) : []);
+  const out: Found[] = [];
+  for (const f of found) {
+    if (!f.entry.binned || (stored.has(keyOf(f)) && (await standing(deps, f)).about)) out.push(f);
+  }
+  return out;
+}
+
 /**
  * Every kept item the caller decides, newest first; with `status`, only those. The newest WITH_WORDS
  * carry where they are and the phrase of each mark, read from the item itself (risk-excerpts.ts).
  */
 export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status?: RiskItemStatus): Promise<RiskItem[]> {
-  const found: Array<{ item: RiskItem; home: RiskHome; id: string; entry: RiskMarks; source?: { kind: string; owner: string; key: string } }> = [];
+  const found: Found[] = [];
   const me = caller.ownerGhii;
   const self: RiskHome = { kind: 'person', owner: me };
-  for (const f of await allFacts(deps.storage, me)) {
+  for (const f of await allFacts(deps.storage, me, { binned: true })) {
     if (isDecidable(f.risk)) found.push({ item: toItem(`p:${f.sourceId}`, { kind: 'person' }, f.sourceId, f.risk), home: self, id: f.sourceId, entry: f.risk, source: f.source });
   }
   for (const h of await listKept(deps.storage, me, personRiskKey)) found.push({ item: toItem(`p:${h.id}`, { kind: 'person' }, h.id, h.marks), home: self, id: h.id, entry: h.marks });
@@ -154,7 +185,7 @@ export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status
       }
     }
   }
-  const shown = found.filter((f) => !status || f.item.status === status).sort((a, b) => (a.item.since < b.item.since ? 1 : -1));
+  const shown = (await withoutBinned(deps, found.filter((f) => !status || f.item.status === status))).sort((a, b) => (a.item.since < b.item.since ? 1 : -1));
   // The words pass the caller's classification reader, as any other read of the content does.
   const reader = readerFor(deps, caller.auth);
   await Promise.all(shown.slice(0, WITH_WORDS).map(async (f) => {
@@ -169,7 +200,8 @@ export async function listRiskItemsFor(deps: Deps, caller: CallerContext, status
       const at = await labelAddressOf(deps, subject);
       if (at.target ? !(await reader.show([words], () => at.target)).length : 'unknown' in at) words = null;
     }
-    const { marks, changed } = marksWithWords(f.entry, words);
+    const entry = words ? await entryFor(deps, subject, f.entry, words, f.entry.kinds) : null;
+    const { marks, changed } = marksWithWords(entry ?? f.entry, words);
     f.item.phrases = marks;
     if (changed) f.item.changed = true;
   }));
@@ -196,11 +228,14 @@ function wantedHash(given: unknown): string | undefined {
   return given;
 }
 
-/** A decision on the words the caller saw: refused when the item was marked again for other words. */
-function onWords(wanted: string | undefined, change: Change): Change {
+/**
+ * A decision on the words the caller saw: refused when the item was marked again for other words.
+ * `same` is the entry's own hash when it is about the words `wanted` names (madeForWords).
+ */
+function onWords(wanted: string | undefined, same: string | undefined, change: Change): Change {
   if (!wanted) return change;
   return (m) => {
-    if (m.contentHash !== wanted) {
+    if (m.contentHash !== wanted && m.contentHash !== same) {
       throw new ContentError('CONTENT_CHANGED', 409, 'The item changed after you read it, and its marks are about its new words. Nothing was decided. Read the item or the list again, and decide on what it says now.');
     }
     return change(m);
@@ -210,24 +245,44 @@ function onWords(wanted: string | undefined, change: Change): Change {
 const isChanged = (e: unknown): boolean => e instanceof ContentError && e.code === 'CONTENT_CHANGED';
 
 /**
+ * What the entry of a ref is about, when its own hash does not say it. `none`: a deleted item's entry,
+ * and no item with its words is stored. `same`: the entry's hash, when it was made from fewer words of
+ * the item (risk-entry.ts) and the item's present words are the ones `wanted` names: a read gives their
+ * hash, not the entry's.
+ */
+async function madeForWords(deps: Deps, home: RiskHome, id: string, wanted: string | undefined): Promise<{ none?: true; same?: string }> {
+  const kept = await riskEntryOf(deps, home, id);
+  const entry = kept?.marks;
+  if (!entry || (!entry.binned && (entry.scan || !wanted || wanted === entry.contentHash))) return {};
+  const now = await standing(deps, { home, id, entry, source: kept.source });
+  if (!now.about) return { none: true };
+  return wanted && now.hash === wanted && now.about.contentHash === wanted ? { same: entry.contentHash } : {};
+}
+
+/**
  * One decision, asked again once after the item's own waiting check: a mark found on a read is kept off
  * the request path, so the entry a read's answer is about can still wait in that queue.
  */
 async function decide(
   deps: Deps, caller: CallerContext, ref: unknown, contentHash: unknown, change: Change, done: () => boolean = () => true,
 ): Promise<{ before: RiskMarks; home: RiskHome } | null> {
-  const checked = onWords(wantedHash(contentHash), change);
+  const wanted = wantedHash(contentHash);
+  const r = parseRef(ref);
+  const home: RiskHome = r.home === 'self' ? { kind: 'person', owner: caller.ownerGhii } : r.home;
+  if (r.home !== 'self' && !(await isApprover(deps, r.home, caller.principal))) return null;
+  const once = async (): Promise<{ before: RiskMarks; home: RiskHome } | null> => {
+    const at = await madeForWords(deps, home, r.id, wanted);
+    return at.none ? null : changeEntry(deps, caller, ref, onWords(wanted, at.same, change));
+  };
   let first: { before: RiskMarks; home: RiskHome } | null = null;
   try {
-    first = await changeEntry(deps, caller, ref, checked);
+    first = await once();
   } catch (e) {
     if (!isChanged(e)) throw e;
   }
   if (first && done()) return first;
-  const r = parseRef(ref);
-  if (r.home !== 'self' && !(await isApprover(deps, r.home, caller.principal))) return null;
-  await contentRiskSettled(r.home === 'self' ? { kind: 'person', owner: caller.ownerGhii } : r.home, r.id);
-  return changeEntry(deps, caller, ref, checked);
+  await contentRiskSettled(home, r.id);
+  return once();
 }
 
 /**

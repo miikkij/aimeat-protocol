@@ -16,6 +16,8 @@
  * @structure RiskStageInput · RiskStageResult · runRiskStage · openMarksNow
  * @usage const r = await runRiskStage(deps, { source, hash, text, facts, ... });
  * @version-history
+ *   2026-12-23 — openMarksNow leaves out the marks of an earlier item at the same key (security review
+ *     portion 41).
  *   v1.0.0 — 2026-12-23 — Initial: moved from pipeline.ts, with the marks of an item whose words cannot
  *     be read kept (security review portion 41, F-fe9e7db167) and one model call for the same words
  *     (F-4565364089).
@@ -25,6 +27,7 @@ import type { AimeatConfig } from '../../config.js';
 import { UNCHANGED } from '../record-cas.js';
 import { changeFacts, ownWriter } from './facts-store.js';
 import { hashText, markText, openMarks, resolveForHome } from './risk-core.js';
+import { entryFor } from './risk-entry.js';
 import { detectRiskRules } from './risk-rules.js';
 import { getRiskMarks, homeOf } from './risk-store.js';
 import { riskTextOf } from './risk-text.js';
@@ -114,9 +117,11 @@ export async function runRiskStage(deps: Deps, i: RiskStageInput): Promise<RiskS
 export async function openMarksNow(deps: Deps, source: ContentSource, text: string | null): Promise<boolean> {
   if (deps.config.contentRiskMode === 'off') return false;
   const subject = { kind: source.kind, owner: source.owner, key: source.key };
-  const stored = await getRiskMarks(deps, subject);
+  const kept = await getRiskMarks(deps, subject);
+  const { kinds } = await resolveForHome(deps, homeOf(subject));
+  // Marks of an earlier item at this key say nothing about these words (risk-entry.ts).
+  const stored = kept?.binned ? await entryFor(deps, subject, kept, { text: text ?? '', hash: hashText(text ?? '') }, kinds) : kept;
   if (stored && openMarks(stored.marks, stored.accepted).length) return true;
   if (!text?.trim()) return false;
-  const { kinds } = await resolveForHome(deps, homeOf(subject));
   return openMarks(detectRiskRules(text, kinds).marks, stored?.accepted).length > 0;
 }

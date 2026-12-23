@@ -21,6 +21,8 @@
  * @structure sweepMemoryBin(storage, config)
  * @usage started by server-bootstrap/service-init.ts on a timer
  * @version-history
+ *   2026-12-23 — A purged record takes the content risk marks that stayed with it in the bin
+ *     (services/content/risk-bin.ts; security review portion 41).
  *   2026-12-16 — A workspace document the sweep ends for good (no copy left live or in the bin) takes
  *     its comment thread (services/workspace/document-purge.ts); the thread stayed for ever
  *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -31,6 +33,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
+import { binnedRowsBefore, settleRiskOfPurged } from './content/risk-bin.js';
 import { binnedDocumentsBefore, dropThreadsOfPurgedDocuments } from './workspace/document-purge.js';
 
 /**
@@ -52,7 +55,16 @@ export async function sweepMemoryBin(storage: Storage, config: AimeatConfig): Pr
     const cutoff = new Date(Date.now() - graceMs).toISOString();
     // The workspace documents among the rows about to go, read first: the purge answers a count.
     const docs = config.nodeId ? await binnedDocumentsBefore(storage, cutoff) : [];
+    const rows = config.nodeId ? await binnedRowsBefore(storage, cutoff).catch((err: unknown) => {
+      logger.warn('memory bin: the records about to go were not listed; their risk marks go with the daily run', { error: String(err) });
+      return [];
+    }) : [];
     const removed = await storage.purgeDeletedMemory(cutoff);
+    if (rows.length) {
+      // What was decided on a record's risk marks goes with the record (services/content/risk-bin.ts).
+      await settleRiskOfPurged({ storage, config }, rows).catch((err: unknown) =>
+        logger.warn('memory bin: the risk marks of purged records stay until the daily run', { error: String(err) }));
+    }
     if (docs.length) {
       // A document no copy of which is left takes its comment thread (services/workspace/document-purge.ts).
       const comments = await dropThreadsOfPurgedDocuments(storage, config, docs).catch((err: unknown) => {

@@ -1793,6 +1793,13 @@
       },
       "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl): loadItem reads the item and passes it through the caller's classification reader (reader.show) before anything is read from it, and every model step asks reader.useForAi first; the bytes of a file are loaded only after show admitted its record."
     },
+    "src/services/content/risk-bin.ts": {
+      "reads": {
+        "listAllDeletedMemory": 2,
+        "listMemoryMeta": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the holder and key of the records the bin sweep is about to remove, and the names of the workspaces' meta.contentrisk records held by system@<node>, to settle the risk marks of deleted records. No value is used, and nothing is answered to anyone."
+    },
     "src/services/content/risk-core.ts": {
       "reads": {
         "getMemory": 2
@@ -1805,6 +1812,14 @@
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the current copies of the one organism item a write is about, only when the value written is null or has nothing but an id, to decide whether the item is held from the writer. The answer is a refusal or none; no word, holder or version of the item is answered."
     },
+    "src/services/content/risk-entry.ts": {
+      "reads": {
+        "getMemory": 1,
+        "getMemoryByKeysAnyOwner": 1,
+        "getWorkspaceRow": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), moved from risk-excerpts.ts: the value of a marked item (itemValueOf). entryFor hashes it to tell whether a marks entry is about the item's present words and answers only the entry, which holds no words; risk-excerpts.ts wordsOf gives the words to the list of the person who decides the item, which passes them through the caller's classification reader before it shows any."
+    },
     "src/services/content/risk-erasure.ts": {
       "reads": {
         "listAllMemoryMeta": 1,
@@ -1814,11 +1829,9 @@
     },
     "src/services/content/risk-excerpts.ts": {
       "reads": {
-        "getMemory": 1,
-        "getMemoryByKeysAnyOwner": 2,
+        "getMemoryByKeysAnyOwner": 1,
         "getStorageFileMeta": 1,
-        "getStorageFile": 1,
-        "getWorkspaceRow": 1
+        "getStorageFile": 1
       },
       "why": "Written 2026-11-22 (content risk acceptance), a read that is classified in its caller: the words of a marked item, read for the list of the person who decides it (risk-hold.ts listRiskItemsFor: the caller's own items and those of the workspaces they run) to show the phrase each mark found. Each read answers the item's label address (`target`), and the list passes the words through the caller's classification reader (readerFor(caller.auth).show) before it shows any; an item the reader may not see, or a row whose space cannot be named, shows no words."
     },
@@ -1827,6 +1840,12 @@
         "listMemoryKeysByPrefix": 1
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the keys and holders, without values, of one workspace document's version records, to name who published it last when its provenance names nobody. The answer decides only whether the document is held from the reader; no key and no holder is answered."
+    },
+    "src/services/content/risk-hold.ts": {
+      "reads": {
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: which of the caller's deleted items with risk marks are stored again, so the list leaves out the ones in the bin. Only the keys of the records found are used; no value is read or answered."
     },
     "src/services/content/risk-intake.ts": {
       "reads": {
@@ -1842,9 +1861,10 @@
     },
     "src/services/content/risk-keys.ts": {
       "reads": {
-        "getMemory": 4
+        "getMemory": 4,
+        "listAllDeletedMemory": 1
       },
-      "why": "Written 2026-11-21 (content risk marks), the node's own read: whether a person's contentclass.risk or a workspace's meta.contentrisk record exists before one entry is removed from it. The entries hold no words of any content. 2026-12-16: dropDocumentCopyRiskEntries reads the workspace's record once to remove the entries of a deleted or published-over document copy; same kind of read."
+      "why": "Written 2026-11-21 (content risk marks), the node's own read: whether a person's contentclass.risk or a workspace's meta.contentrisk record exists before an entry of it is changed or removed. The entries hold no words of any content. 2026-12-23 (security review portion 41): isInMemoryBin asks whether one key is in the deleted-memory bin and answers yes or no; no value of the record is used."
     },
     "src/services/content/risk-store.ts": {
       "reads": {

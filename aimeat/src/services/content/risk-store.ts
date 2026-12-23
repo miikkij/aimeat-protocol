@@ -22,7 +22,7 @@
  *     wherever the workspace's keys go; the `meta.` part keeps it out of the workspace read and search.
  *   No entry keeps words of the content: the excerpts are stripped before a write and built again on a
  *   read from the words the reader gets (risk-read.ts). A deleted item's entry is removed by its delete
- *   path (risk-keys.ts).
+ *   path (risk-keys.ts); a memory record's goes into the bin with it and comes back with it (risk-bin.ts).
  *   An item with no marks stores nothing, and its earlier marks are removed, unless a person accepted
  *   marks of it: that entry stays with no marks, so the acceptance outlives an edit. Two more entries stay
  *   with no marks: a text that was not checked to its end, and, in a place that holds, a file whose
@@ -31,10 +31,12 @@
  *   keep to half of it, so they never push the others out; a held entry that has to go is held again by
  *   the rules on its next read (fitRiskItems). Every write is on the version that was read (record-cas.ts / classes.ts
  *   updateOwnRecord).
- * @structure RiskSubject · RiskHome · homeOf · subjectIdOf · getRiskMarks · getRiskMarksMany · putRiskMarks ·
- *   fitRiskItems · isPartial · isDecidable · listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
+ * @structure RiskSubject · RiskHome · homeOf · subjectIdOf · riskEntryOf · getRiskMarks · getRiskMarksMany · putRiskMarks ·
+ *   fitRiskItems · settleRiskMarks · isPartial · isDecidable · listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
  * @usage await putRiskMarks(deps, subject, marks, { mimeType: 'text/plain', size: 120 });
  * @version-history
+ *   2026-12-23 — settleRiskMarks; an entry of a record in the bin gives up room before the others
+ *     (security review portion 41).
  *   2026-12-23 — A workspace's readme is an item of the workspace, not of the account that holds the record
  *     (security review portion 41).
  *   v1.2.0 — 2026-12-23 — Held entries keep to half of a record, sizes are counted once per write, and an
@@ -51,9 +53,8 @@ import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { updateOwnRecord } from './classes.js';
-import { shardKeyOf, sourceIdOf } from './facts-store.js';
+import { isBinnedOnly, marksOnlyFacts, shardKeyOf, sourceIdOf } from './facts-store.js';
 import { workspaceItemOfKey, systemOwnerOf } from './shared-profile-key.js';
-import { aiMarksOf } from './provenance-read.js';
 import { personRiskKey, workspaceRiskKey } from './risk-keys.js';
 import type { ContentFacts, ContentKind } from './types.js';
 import type { RiskMarks } from './risk-types.js';
@@ -130,17 +131,20 @@ function recordOf(deps: Deps, subject: RiskSubject): { owner: string; key: strin
 
 const isMarks = (v: unknown): v is RiskMarks => !!v && typeof v === 'object' && (v as RiskMarks).v === 1 && Array.isArray((v as RiskMarks).marks);
 
+/** The entry kept in one home under one id, or null; with the item's `source` for a person's own record or file. */
+export async function riskEntryOf(deps: Deps, home: RiskHome, id: string): Promise<{ marks: RiskMarks; source?: ContentFacts['source'] } | null> {
+  const facts = home.kind === 'person' && /^(?:file|memory):/u.test(id);
+  const [owner, key] = home.kind === 'workspace' ? [systemOwnerOf(deps.config.nodeId), workspaceRiskKey(home.org, home.ws)]
+    : [home.owner, facts ? shardKeyOf(id) : personRiskKey];
+  const item: unknown = parseItems((await deps.storage.getMemory(owner, key))?.value).items[id];
+  const f = facts ? item as ContentFacts | undefined : null;
+  const marks = f === null ? item : f?.risk;
+  return isMarks(marks) ? { marks, ...(f ? { source: f.source } : {}) } : null;
+}
+
 /** One item's stored marks, or null. */
 export async function getRiskMarks(deps: Deps, subject: RiskSubject): Promise<RiskMarks | null> {
-  if (inFacts(subject)) {
-    const sourceId = sourceIdOf(subject);
-    const rec = await deps.storage.getMemory(ownerGhiiOf(subject.owner), shardKeyOf(sourceId));
-    const f = (rec?.value as { items?: Record<string, ContentFacts> } | undefined)?.items?.[sourceId];
-    return isMarks(f?.risk) ? f!.risk! : null;
-  }
-  const { owner, key } = recordOf(deps, subject);
-  const m = parseItems((await deps.storage.getMemory(owner, key))?.value).items[subjectIdOf(subject)];
-  return isMarks(m) ? m : null;
+  return (await riskEntryOf(deps, homeOf(subject), subjectIdOf(subject)))?.marks ?? null;
 }
 
 /** Many items' stored marks, one read per record they live in. */
@@ -237,8 +241,9 @@ export function fitRiskItems(items: Record<string, RiskMarks>): void {
       }
     }
   }
-  // An entry a person decided (accepted) goes after every entry nobody decided, oldest first in each.
-  const decided = (m: RiskMarks): number => (m.accepted ? 1 : 0);
+  // An entry a person decided (accepted) goes after every entry nobody decided, oldest first in each; one
+  // whose record is in the bin goes before both.
+  const decided = (m: RiskMarks): number => (m.binned ? 0 : m.accepted ? 2 : 1);
   const oldest = Object.entries(items).filter(([, m]) => !isHeld(m))
     .sort((a, b) => decided(a[1]) - decided(b[1]) || (a[1].at < b[1].at ? -1 : 1));
   for (const [id] of oldest) {
@@ -265,22 +270,16 @@ export async function putRiskMarks(
       const f = shard.items[sourceId];
       if (!marks) {
         if (!f?.risk) return UNCHANGED;
+        // The entry held the marks of a deleted record and nothing else: nothing is left of it.
+        if (isBinnedOnly(f)) { delete shard.items[sourceId]; return shard; }
         const rest = { ...f };
         delete rest.risk;
         shard.items[sourceId] = rest;
         return shard;
       }
-      const now = new Date().toISOString();
-      shard.items[sourceId] = f
-        ? { ...f, risk: marks, stages: { ...f.stages, risk: { at: now, ok: true } } }
-        : {
-          source: { kind: subject.kind, owner: subject.owner, key: subject.key }, sourceId,
-          technical: {
-            kind: subject.kind === 'memory' ? 'text' : KIND_OF_MIME(measure.mimeType), mimeType: measure.mimeType, size: measure.size,
-            contentHash: marks.contentHash, ai: aiMarksOf({ nodeRecord: null }),
-          },
-          stages: { risk: { at: now, ok: true } }, readFrom: marks.contentHash, updatedAt: now, risk: marks,
-        };
+      shard.items[sourceId] = f && !isBinnedOnly(f)
+        ? { ...f, risk: marks, stages: { ...f.stages, risk: { at: new Date().toISOString(), ok: true } } }
+        : marksOnlyFacts(subject, marks, { kind: subject.kind === 'memory' ? 'text' : KIND_OF_MIME(measure.mimeType), mimeType: measure.mimeType, size: measure.size });
       return shard;
     });
     return;
@@ -296,6 +295,50 @@ export async function putRiskMarks(
     }
     cur.items[id] = marks;
     fitRiskItems(cur.items);
+    return cur;
+  }, { tag: 'contentrisk', visibility: 'private' });
+}
+
+/**
+ * What becomes of an entry after its record was in the bin (risk-bin.ts). `keep`: the record is stored
+ * with the words the entry is about, so the entry is the item's as before the delete and an edit keeps
+ * an acceptance again. Otherwise the entry goes. Nothing happens to an entry that is about other words
+ * than `contentHash` by now: another write replaced it.
+ */
+export async function settleRiskMarks(deps: Deps, subject: RiskSubject, contentHash: string, keep: boolean): Promise<void> {
+  /** The entry as it becomes, null to remove it, undefined to leave it. */
+  const settled = (m: RiskMarks | undefined): RiskMarks | null | undefined => {
+    if (!isMarks(m) || m.contentHash !== contentHash) return undefined;
+    if (!keep) return null;
+    if (!m.binned) return undefined;
+    const rest = { ...m };
+    delete rest.binned;
+    return rest;
+  };
+  if (inFacts(subject)) {
+    const ownerGhii = ownerGhiiOf(subject.owner);
+    const sourceId = sourceIdOf(subject);
+    await updateOwnRecord(deps, { principal: ownerGhii, ownerGhii, scopes: [], roles: ['owner'] }, shardKeyOf(sourceId), (cur) => {
+      const shard = { v: 1, items: { ...((cur as { items?: Record<string, ContentFacts> } | undefined)?.items ?? {}) } };
+      const f = shard.items[sourceId];
+      const risk = settled(f?.risk);
+      if (!f || risk === undefined) return UNCHANGED;
+      const rest = { ...f };
+      delete rest.risk;
+      if (risk) shard.items[sourceId] = { ...f, risk };
+      else if (isBinnedOnly(f)) delete shard.items[sourceId];
+      else shard.items[sourceId] = rest;
+      return shard;
+    });
+    return;
+  }
+  const { owner, key } = recordOf(deps, subject);
+  if (!(await deps.storage.getMemory(owner, key))) return;
+  const id = subjectIdOf(subject);
+  await updateRecord(deps.storage, owner, key, parseItems, (cur) => {
+    const risk = settled(cur.items[id]);
+    if (risk === undefined) return UNCHANGED;
+    if (risk) cur.items[id] = risk; else delete cur.items[id];
     return cur;
   }, { tag: 'contentrisk', visibility: 'private' });
 }

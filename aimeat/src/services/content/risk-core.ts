@@ -23,10 +23,12 @@
  *   ACCEPTED. A person's acceptance (risk-hold.ts acceptRiskFor) names the fingerprints of the phrases
  *   they accepted. It is kept when the item is marked again after an edit, and only the marks it does not
  *   name (openMarks) can hold the item or send a notice.
- * @structure hashText · layersFor · resolveForHome · approversOf · isApprover · payerNow · emitRiskChange ·
- *   openMarks · marksKnownTo · behaviourAt · placeOf · markText
+ * @structure layersFor · resolveForHome · approversOf · isApprover · payerNow · emitRiskChange ·
+ *   behaviourAt · placeOf · markText (hashText, openMarks and marksKnownTo from risk-entry.ts)
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   2026-12-23 — markText asks risk-entry.ts which words the kept entry is about; hashText, openMarks and
+ *     marksKnownTo moved there (security review portion 41).
  *   v1.3.0 — 2026-12-23 — Security review portion 41: an entry says when a part was not read or a phrase
  *     got no mark; the model is asked under the label of every kind of item, and paid by the person who
  *     chose it only while they run the place; a removed workspace creator decides nothing; a new hold on
@@ -46,7 +48,6 @@
  *     (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
-import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
@@ -58,6 +59,7 @@ import { ClassificationError } from '../classification/labels.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 import { isOrgManager } from '../workspace/access.js';
 import { isTextFile } from './risk-text.js';
+import { entryFor, hashText, marksKnownTo, openMarks } from './risk-entry.js';
 import { labelAddressOf } from './risk-label.js';
 import { readSettings } from './settings.js';
 import { systemOwnerOf } from './shared-profile-key.js';
@@ -65,16 +67,13 @@ import { resolveRisk, lenientRiskLayer, type LayerIn } from './risk-settings.js'
 import { detectRiskRules } from './risk-rules.js';
 import { detectRiskModel } from './risk-model.js';
 import { homeOf, getRiskMarks, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
-import type { ResolvedRisk, RiskAccepted, RiskBehaviour, RiskMarks, RiskPoint } from './risk-types.js';
+import type { ResolvedRisk, RiskBehaviour, RiskMarks, RiskPoint } from './risk-types.js';
 import { watchSignal } from '../usage-watch/watch.js';
 import { watchAccount } from '../ai/account-watch.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
-/** "sha256:<hex>" of a text, the way the pipeline hashes a memory record's words. */
-export function hashText(text: string): string {
-  return `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
-}
+export { hashText, openMarks, marksKnownTo };
 
 /**
  * The organism's and the workspace's layers: the `risk` field of the records shared-profile-settings.ts
@@ -162,26 +161,6 @@ export async function payerNow(deps: Deps, home: RiskHome, r: ResolvedRisk): Pro
 export async function emitRiskChange(deps: Deps, home: RiskHome): Promise<void> {
   if (home.kind === 'person') { emitChange('contentclass', home.owner); return; }
   for (const who of await approversOf(deps, home)) emitChange('contentclass', who);
-}
-
-/** The marks a person has not accepted: their fingerprint is not in the item's acceptance. */
-export function openMarks<M extends { fp?: string }>(marks: readonly M[], accepted: RiskAccepted | undefined): M[] {
-  if (!accepted?.fps.length) return [...marks];
-  const ok = new Set(accepted.fps);
-  return marks.filter((m) => !m.fp || !ok.has(m.fp));
-}
-
-/**
- * Whether an entry covers the item in hand although its hash differs: it had marks, and every mark that
- * is open now is one of them. A read asks it when no write waits: the entry is from before every string
- * of a value was read, or the node changed the item itself (a booking's status), and a release or a hold
- * a person decided then stays. A phrase the entry does not have counts as new. A person's own write of
- * new words never asks this: it is checked at its own point.
- */
-export function marksKnownTo(entry: RiskMarks, open: ReadonlyArray<{ fp?: string }>): boolean {
-  if (!entry.marks.length) return false;
-  const had = new Set(entry.marks.map((m) => m.fp).filter(Boolean));
-  return open.every((m) => !!m.fp && had.has(m.fp));
 }
 
 /** The behaviour of a point. A request marks; a read is decided by the read helper. */
@@ -311,7 +290,7 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   // A read keeps marks only for words nothing marked yet: a read queued before the intake or
   // shared-write point ran must not overwrite that point's entry (its writer, its point, its hold).
   if (input.point === 'read') {
-    const kept = await getRiskMarks(deps, input.subject);
+    const kept = await entryFor(deps, input.subject, await getRiskMarks(deps, input.subject), { text: input.text, hash }, r.kinds);
     if (kept && kept.contentHash === hash) return kept;
   }
   const found = detectRiskRules(input.text, r.kinds);
@@ -341,7 +320,9 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   // The marks are kept in the person's own facts: nothing is written for an account erased meanwhile.
   await account?.mustBeThere();
   marks.sort((a, b) => a.start - b.start || a.end - b.end);
-  const before = await getRiskMarks(deps, input.subject);
+  const stored = await getRiskMarks(deps, input.subject);
+  // What is kept about this item: not what was kept about another one that had its key (risk-entry.ts).
+  const before = await entryFor(deps, input.subject, stored, { text: input.text, hash }, r.kinds);
   // An acceptance names phrases, not a hash: it stays with the item across edits (openMarks).
   const accepted = before?.accepted;
   const now = new Date().toISOString();
@@ -350,8 +331,11 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   // marked content, where a reader is otherwise told that nobody read them (risk-read.ts).
   const readForHold = input.subject.kind === 'file' && !!input.measure && !isTextFile(input.measure.mimeType) && !!input.text.trim() && behaviour === 'hold';
   if (!marks.length && !partial && !readForHold) {
+    // The same words, held for a phrase that this check did not find (an AI model found it, and was not
+    // asked or did not answer now): only a person's decision or other words end a hold.
+    if (before?.contentHash === hash && before.hold?.status === 'held') return before;
     if (accepted) await putRiskMarks(deps, input.subject, { v: 1, contentHash: hash, detect: r.detect, point: input.point, at: now, marks: [], kinds: r.kinds, scan: 2, accepted });
-    else if (before) await putRiskMarks(deps, input.subject, null);
+    else if (stored) await putRiskMarks(deps, input.subject, null);
     return null;
   }
   const open = openMarks(marks, accepted);

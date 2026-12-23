@@ -26,6 +26,7 @@
  *   caller's to compare, since this file does not read sources.
  * @structure FACT_SHARDS · SHARD_PREFIX · SHARD_LIMIT_BYTES · sourceIdOf() · sourceHash() · shardKeyOf() ·
  *   ownWriter() · getFacts() · changeFacts() · putFacts() · deleteFacts() · deleteFactsWhere() · sourceStored() ·
+ *   isBinnedOnly() · marksOnlyFacts() ·
  *   removeFactsOf() · removeFactsWhere() · pruneFacts() · allFacts() · listFacts() · coverage() ·
  *   textKeyOf() · textHashOf() · putText() ·
  *   getText() · keptTextOf() · deleteText() · profileKeyOf() · putProfileDetail() · getProfileDetail() ·
@@ -35,6 +36,9 @@
  *   await putFacts(deps, writer, facts);
  *   const page = await listFacts(storage, ownerGhii, { kind: 'pdf', limit: 50 });
  * @version-history
+ *   2026-12-23 — The risk marks of a deleted memory record stay with it while it is in the bin, and no read
+ *     of facts shows them (isBinnedOnly); removeFactsOf `forGood` removes them too. A delete and a restore
+ *     ended a hold (security review portion 41).
  *   2026-12-23 — changeFacts and putFacts `base`: an inspection keeps what others stored while it worked;
  *     removeFactsOf, removeFactsWhere and pruneFacts are the one removal of an item's facts and files;
  *     textHashOf and keptTextOf: a kept text that is not the one written is not read; listFacts takes
@@ -58,6 +62,9 @@ import { writeStorageFile, removeStorageFile } from '../stored-files/write.js';
 import { ContentClassError, updateOwnRecord, type ContentDeps, type ContentWriter } from './classes.js';
 import { mergeRun } from './facts-merge.js';
 import { isPipelineFileKey, PROFILE_PREFIX, TEXT_PREFIX } from './own-files.js';
+import { aiMarksOf } from './provenance-read.js';
+import { binnedRisk, isInMemoryBin } from './risk-keys.js';
+import type { RiskMarks } from './risk-types.js';
 import type { ContentFacts, ContentKind, ContentSource, ProfileSection } from './types.js';
 
 export const FACT_SHARDS = 32;
@@ -91,10 +98,28 @@ function parseShard(v: unknown): Shard {
   return { v: 1, items: { ...items } };
 }
 
+/**
+ * An entry with nothing but the risk marks of a record that went into the deleted-memory bin
+ * (removeFactsOf): no facts are known of the item, so every read of facts leaves it out. The marks are
+ * read where all marks are (risk-store.ts), and an inspection of the item starts from nothing.
+ */
+export const isBinnedOnly = (f: ContentFacts | null | undefined): boolean => !!f?.risk?.binned && !f.stages?.technical;
+
 /** One source's facts, or null. */
 export async function getFacts(storage: Storage, ownerGhii: string, sourceId: string): Promise<ContentFacts | null> {
   const rec = await storage.getMemory(ownerGhii, shardKeyOf(sourceId));
-  return parseShard(rec?.value).items[sourceId] ?? null;
+  const f = parseShard(rec?.value).items[sourceId] ?? null;
+  return isBinnedOnly(f) ? null : f;
+}
+
+/** The entry of an item that has risk marks and no other facts. */
+export function marksOnlyFacts(source: ContentSource, marks: RiskMarks, technical: { kind: ContentKind; mimeType: string; size: number }): ContentFacts {
+  const now = new Date().toISOString();
+  return {
+    source: { kind: source.kind, owner: source.owner, key: source.key }, sourceId: sourceIdOf(source),
+    technical: { ...technical, contentHash: marks.contentHash, ai: aiMarksOf({ nodeRecord: null }) },
+    stages: { risk: { at: now, ok: true } }, readFrom: marks.contentHash, updatedAt: now, risk: marks,
+  };
 }
 
 /**
@@ -190,17 +215,23 @@ async function removeKeptFiles(deps: ContentDeps, ownerGhii: string, sourceId: s
 }
 
 /**
- * Remove everything kept about one source: its facts, its kept text and its fingerprint's sections.
+ * Remove what is kept about one source: its facts, its kept text and its fingerprint's sections.
  * The one removal every path uses. The entry goes first, so no reader follows it to a missing file.
  * Answers whether there were facts.
+ *
+ * A deleted memory record is in the bin and can come back, so what was decided on its risk marks (a hold,
+ * a release, an acceptance) stays with it: a delete and a restore would else end a hold without the
+ * permission a release needs. `forGood`: the record is not in the bin either, and that goes too.
  */
-export async function removeFactsOf(deps: ContentDeps, ownerGhii: string, sourceId: string): Promise<boolean> {
+export async function removeFactsOf(deps: ContentDeps, ownerGhii: string, sourceId: string, opts: { forGood?: boolean } = {}): Promise<boolean> {
   let was = null as ContentFacts | null;
   await updateOwnRecord(deps, ownWriter(ownerGhii), shardKeyOf(sourceId), (cur) => {
     const shard = parseShard(cur);
     was = shard.items[sourceId] ?? null;
-    if (!was) return UNCHANGED;
-    delete shard.items[sourceId];
+    if (!was || (!opts.forGood && isBinnedOnly(was))) { was = null; return UNCHANGED; }
+    const marks = !opts.forGood && was.source?.kind === 'memory' ? binnedRisk(was.risk) : null;
+    if (marks) shard.items[sourceId] = marksOnlyFacts(was.source, marks, { kind: 'text', mimeType: 'text/plain', size: 0 });
+    else delete shard.items[sourceId];
     return shard;
   });
   if (!was) return false;
@@ -222,31 +253,36 @@ export async function removeFactsWhere(deps: ContentDeps, ownerGhii: string, dro
 
 /**
  * Remove what is kept about the owner's items that are not stored any more. Answers how many entries
- * went. An item is asked again right before its removal, so one stored meanwhile keeps its facts.
+ * went. An item is asked again right before its removal, so one stored meanwhile keeps its facts. A record
+ * in the deleted-memory bin keeps what was decided on its risk marks until it leaves the bin.
  */
 export async function pruneFacts(deps: ContentDeps, ownerGhii: string): Promise<number> {
   let removed = 0;
-  const all = (await allFacts(deps.storage, ownerGhii)).filter((f) => f.source?.key && f.source.owner);
+  const all = (await allFacts(deps.storage, ownerGhii, { binned: true })).filter((f) => f.source?.key && f.source.owner);
   // One listing answers for the files, so the daily run does not read one record per file.
   const files = new Set(Object.entries(await deps.storage.listStorageFilesForOwners(
     [...new Set(all.filter((f) => f.source.kind === 'file').map((f) => f.source.owner))]))
     .flatMap(([owner, list]) => list.map((x) => sourceIdOf({ kind: 'file', owner, key: x.key }))));
   for (const f of all) {
     if (files.has(sourceIdOf(f.source)) || await sourceStored(deps.storage, f.source)) continue;
-    if (await removeFactsOf(deps, ownerGhii, f.sourceId)) removed += 1;
+    const forGood = f.source.kind === 'file' || !(await isInMemoryBin(deps.storage, f.source.key, f.source.owner));
+    if (await removeFactsOf(deps, ownerGhii, f.sourceId, { forGood })) removed += 1;
   }
   return removed;
 }
 
-/** Every stored facts entry of the owner, read from the shards in one query. */
-export async function allFacts(storage: Storage, ownerGhii: string): Promise<ContentFacts[]> {
+/**
+ * Every stored facts entry of the owner, read from the shards in one query. `binned`: with the entries
+ * that hold the risk marks of a record in the bin and nothing else (isBinnedOnly).
+ */
+export async function allFacts(storage: Storage, ownerGhii: string, opts: { binned?: boolean } = {}): Promise<ContentFacts[]> {
   const rows: Array<MemoryRecord | null> = await storage.getMemoryByKeys(ownerGhii, [...SHARD_KEYS]);
   const out: ContentFacts[] = [];
   for (const r of rows) {
     if (!r || !r.key.startsWith(SHARD_PREFIX)) continue;
     for (const f of Object.values(parseShard(r.value).items)) if (f && typeof f === 'object' && typeof f.sourceId === 'string') out.push(f);
   }
-  return out;
+  return opts.binned ? out : out.filter((f) => !isBinnedOnly(f));
 }
 
 export interface FactsFilter {

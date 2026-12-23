@@ -9,6 +9,8 @@
  *   also holds the two hand-written searches (a JWT, a base64 run) to the expressions they replaced.
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-linear.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The bound is processor time of the thread, not time on the clock: a machine at
+ *     full load turned one case red at 720 ms.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { describe, expect, it } from 'vitest';
@@ -16,21 +18,31 @@ import { detectRiskRules, excerptOf, MAX_SCAN_CHARS, RULE_PATTERNS } from '../..
 import { looksLikeSecretValue, maskSecretValues } from '../../src/services/content/risk-secrets.js';
 import { RISK_KINDS } from '../../src/services/content/risk-types.js';
 
-/** One text is read well under this on the development machine (0.05 to 0.4 s); a loaded one gets three tries. */
-const LIMIT_MS = 700;
+/**
+ * The most processor time of this thread that one text may take. It is not the time on the clock: on a
+ * machine at full load a run waits for its turn, and the wait says nothing about the rules. Measured on
+ * the development machine under load, one text of the largest size takes 15 to 110 ms. The rules as they
+ * were before took 470 to 580 ms with the token starts and the base64 runs, 1.1 s with the bearer values,
+ * 1.5 s with the open comments, and 12 to 29 s with the links, where double the text took about four times
+ * the time.
+ */
+const LIMIT_MS = 400;
+/** Texts of invisible characters give a mark at every one of them: 170 to 410 ms, before and now. */
+const SLOWER_MS: Record<string, number> = { 'invisible characters': 2000, 'invisible characters between letters': 2000 };
 const TRIES = 3;
 
 const full = (seed: string): string => seed.repeat(Math.ceil(MAX_SCAN_CHARS / seed.length)).slice(0, MAX_SCAN_CHARS);
 
-/** The shortest of up to TRIES runs, stopping at the first one under the limit. */
-function fastest(run: () => unknown): number {
+/** The least processor time (ms) of up to TRIES runs, stopping at the first one under the limit. */
+function fastest(run: () => unknown, limit = LIMIT_MS): number {
   let best = Infinity;
-  for (let i = 0; i < TRIES && best > LIMIT_MS; i += 1) {
-    const t = performance.now();
+  for (let i = 0; i < TRIES && best >= limit; i += 1) {
+    const before = process.threadCpuUsage();
     run();
-    best = Math.min(best, performance.now() - t);
+    const used = process.threadCpuUsage(before);
+    best = Math.min(best, (used.user + used.system) / 1000);
     // A first run far over the limit does not become a pass by trying again.
-    if (best > LIMIT_MS * 8) break;
+    if (best > limit * 8) break;
   }
   return best;
 }
@@ -77,7 +89,8 @@ describe('content risk rules on a text of the largest size', () => {
   for (const [name, seed] of Object.entries(SEEDS)) {
     it(`reads "${name}" in time`, () => {
       const text = full(seed);
-      expect(fastest(() => detectRiskRules(text, RISK_KINDS))).toBeLessThan(LIMIT_MS);
+      const limit = SLOWER_MS[name] ?? LIMIT_MS;
+      expect(fastest(() => detectRiskRules(text, RISK_KINDS), limit)).toBeLessThan(limit);
     }, 120_000);
   }
 

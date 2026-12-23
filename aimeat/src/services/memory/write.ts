@@ -29,6 +29,9 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-23 — A write that waits for the owner's answer goes on from the version of a key in the bin, as
+ *     every other write does; it started again at version 1 and the history lost the value it replaced
+ *     (security review portion 41).
  *   2026-12-23 — A write that waits for the owner's answer stores the level and the values it kept on the
  *     version it read, and is made again when the record changed meanwhile: an owner's change in between
  *     was put back (security review portion 42).
@@ -708,7 +711,14 @@ async function writeOnVersionRead(
         if (onVersion === undefined) {
             landed = await storage.setMemory(prepared);
         } else if (onVersion === 0) {
-            landed = await storage.createMemoryIfAbsent(prepared);
+            // A key in the bin goes on at its next version and keeps its history, as setMemory gives a
+            // write that nobody is asked about; createMemoryIfAbsent starts such a key again at 1, and
+            // its next version is then one the history already has. One writer alone takes a row out of
+            // the bin, so a second one still finds the key taken. A caller that named version 0 asked
+            // for a new record.
+            landed = input.expectedVersion === undefined && await storage.restoreMemory(caller.targetGaii, input.key)
+                ? await storage.setMemory(prepared)
+                : await storage.createMemoryIfAbsent(prepared);
             // A record past its time to live is absent to every read, and its row takes the key until it
             // is removed. The caller named no version and nothing is there to put back: write over it.
             if (!landed && input.expectedVersion === undefined && !(await storage.getMemory(caller.targetGaii, input.key))) {

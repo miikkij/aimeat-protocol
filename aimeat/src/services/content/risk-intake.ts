@@ -35,6 +35,8 @@
  *   holdContentRiskForErasure · flushContentRisk · contentRiskSettled · pendingContentRisk
  * @usage contentRiskAfterWrite(deps, { kind: 'comment', org, ws, key }, { point: 'shared-write', writer, text });
  * @version-history
+ *   2026-12-23 — An approver who saves the same words again does not end a hold from before every field was
+ *     read (risk-entry.ts; security review portion 41).
  *   v1.2.0 — 2026-12-23 — One list per home, served in turn; an item waits once; a long list keeps items
  *     without their words instead of dropping them; contentRiskWaiting (security review portion 41).
  *   v1.1.0 — 2026-11-21 — contentRiskAfterRead: a read's marks are kept off the request path
@@ -47,6 +49,7 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { callerFromAuth } from '../caller-context.js';
 import { inspectSource } from './pipeline.js';
+import { entryFor } from './risk-entry.js';
 import { riskTextOf } from './risk-text.js';
 import { emitRiskChange, hashText, markText, isApprover, type MarkInput } from './risk-core.js';
 import { wordsOf } from './risk-excerpts.js';
@@ -112,8 +115,10 @@ async function markOne(item: Pending): Promise<void> {
   if (point === 'shared-write' && writer && await isApprover(deps, homeOf(subject), writer)) {
     const entry = await getRiskMarks(deps, subject);
     if (entry?.hold?.status !== 'held') return;
-    const now = item.text !== undefined && subject.kind !== 'file' ? hashText(item.text) : (await wordsOf(deps, subject))?.hash;
-    if (!now || now === entry.contentHash) return;
+    const now = item.text !== undefined && subject.kind !== 'file' ? { text: item.text, hash: hashText(item.text) } : await wordsOf(deps, subject);
+    if (!now) return;
+    const about = await entryFor(deps, subject, entry, now, entry.kinds);
+    if (!about || about.contentHash === now.hash) return;
     await putRiskMarks(deps, subject, { ...entry, hold: { ...entry.hold, status: 'released', decidedBy: writer, decidedAt: new Date().toISOString() } });
     await emitRiskChange(deps, homeOf(subject));
     return;

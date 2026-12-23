@@ -27,6 +27,8 @@
  * @structure MIN_AGE_MS · LeftoverResult · removeFingerprintLoopLeftovers · pruneFactsOfGoneItems
  * @usage const r = await removeFingerprintLoopLeftovers({ storage, config });
  * @version-history
+ *   2026-12-23 — The daily run settles the risk marks that stay with a deleted record in the bin
+ *     (security review portion 41).
  *   v1.1.0 — 2026-12-23 — pruneFactsOfGoneItems, once a day: the facts of an item that is not stored any
  *     more go without a scan the owner has to ask for (security review portion 41, F-d52d69b5cf).
  *   v1.0.1 — 2026-11-08 — A file is removed only on evidence that the pipeline wrote it: one of its two
@@ -39,6 +41,7 @@ import { logger } from '../../utils/logger.js';
 import { emitChange, emitRecordChange } from '../event-bus.js';
 import { allFacts, deleteFactsWhere, pruneFacts, SHARD_PREFIX } from './facts-store.js';
 import { isPipelineFileKey, OWN_FILE_PREFIX, PROFILE_PREFIX, TEXT_PREFIX } from './own-files.js';
+import { settlePersonRisk, settleWorkspaceRisks } from './risk-bin.js';
 import type { ContentDeps } from './classes.js';
 
 /** A `contentclass-` file younger than this is never removed: its facts entry may be about to name it. */
@@ -110,7 +113,8 @@ export async function removeFingerprintLoopLeftovers(deps: ContentDeps, opts: { 
  * Remove what is kept about items that are not stored any more, for every account that has facts. A
  * removed file and a removed memory record take their facts with them at once (intake.ts); this daily run
  * is for a removal that did not reach that step: a record whose time ended, a node that stopped between
- * the two, facts from before 2026-12-23. Answers how many entries went.
+ * the two, facts from before 2026-12-23. The risk marks that stay with a record in the bin are settled in
+ * the same run (risk-bin.ts). Answers how many entries went.
  */
 export async function pruneFactsOfGoneItems(deps: ContentDeps): Promise<number> {
   let removed = 0;
@@ -120,11 +124,13 @@ export async function pruneFactsOfGoneItems(deps: ContentDeps): Promise<number> 
       const n = await pruneFacts(deps, owner);
       if (n) emitChange('contentclass', owner);
       removed += n;
+      await settlePersonRisk(deps, owner);
     } catch (err) {
       logger.warn('contentclass: the facts of gone items were not all removed for one owner; the next run tries again', {
         owner, error: err instanceof Error ? err.message : String(err),
       });
     }
   }
+  await settleWorkspaceRisks(deps).catch((err: unknown) => logger.warn('contentrisk: the marks of deleted workspace items were not settled; the next run tries again', { error: String(err) }));
   return removed;
 }

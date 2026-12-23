@@ -39,6 +39,9 @@
  *   agentMessageRiskItems · boardRiskItems · heldFromReader · heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
+ *   2026-12-23 — Every read asks risk-entry.ts which words the kept entry is about: an item nobody changed
+ *     keeps the hold and the marks it had before every field was read, and another item at a deleted key
+ *     takes neither (security review portion 41).
  *   2026-12-23 — heldFromReaderMany reads the words only of an item that can be held: the lists of titles
  *     ask it for all their items (risk-titles.ts; security review portion 41).
  *   2026-12-23 — Hands the hold question to the write paths (risk-echo.ts setHeldFromWriter), which refuse
@@ -61,6 +64,7 @@ import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { cleanWhy, excerptOf } from './risk-rules.js';
 import { hashText, resolveForHome, openMarks } from './risk-core.js';
+import { entryFor } from './risk-entry.js';
 import { contentRiskAfterRead } from './risk-intake.js';
 import { wordsOf } from './risk-excerpts.js';
 import { setHeldFromWriter } from './risk-echo.js';
@@ -203,7 +207,7 @@ export async function riskForRead(deps: Deps, reader: RiskReader, items: readonl
     // Nothing of the reader's own person is held from their AIs, so with on_read off nothing is left to ask.
     if (!live && inOwnHome) { out.push(null); continue; }
     const hash = it.hash ?? hashText(it.text);
-    const prev = stored[i] ?? null;
+    const prev = await entryFor(deps, it.subject, stored[i] ?? null, { text: it.text, hash }, r.kinds);
     const from = writers[i];
     const hold = await holds.decide({ place, stored: prev, text: it.text, hash, resolved: r, from });
     if (!live) {
@@ -337,13 +341,16 @@ export async function heldFromReader(deps: Deps, reader: RiskReader, subject: Ri
   const place = placeOfItem(subject);
   const holds = new HoldRead(deps, reader);
   const stored = await getRiskMarks(deps, place.subject);
-  if (stored?.hold?.status === 'held' && !place.version) return !(await holds.exempt(place.home, stored.writtenBy));
+  const held = stored?.hold?.status === 'held';
+  if (held && !place.version && !stored.binned) return !(await holds.exempt(place.home, stored.writtenBy));
   if (place.home.kind === 'person' && place.home.owner === reader.ownerGhii) return false;
   const resolved = await resolveForHome(deps, place.home);
-  if (resolved.on_intake !== 'hold' && resolved.on_shared_write !== 'hold' && !place.version) return false;
+  // An entry that was in the bin with its item counts for its own words only, so they are read (risk-entry.ts).
+  if (resolved.on_intake !== 'hold' && resolved.on_shared_write !== 'hold' && !place.version && !(held && stored.binned)) return false;
   const words = await wordsOf(deps, subject);
   if (!words) return false;
-  const hold = await holds.decide({ place, stored, text: words.text, hash: words.hash, resolved });
+  const about = await entryFor(deps, subject, stored, words, resolved.kinds);
+  const hold = await holds.decide({ place, stored: about, text: words.text, hash: words.hash, resolved });
   if (hold.arrived) keepFound(deps, place, { subject, text: words.text }, words.hash, resolved, hold);
   return hold.since !== null;
 }
@@ -367,7 +374,8 @@ export async function heldFromReaderMany(deps: Deps, reader: RiskReader, items: 
     const it = items[i]!;
     const { text } = it;
     const hash = it.hash ?? hashText(text);
-    const hold = await holds.decide({ place: places[i]!, stored: stored[i] ?? null, text, hash, resolved: rules[i]!, from: from[n] });
+    const about = await entryFor(deps, it.subject, stored[i] ?? null, { text, hash }, rules[i]!.kinds);
+    const hold = await holds.decide({ place: places[i]!, stored: about, text, hash, resolved: rules[i]!, from: from[n] });
     if (hold.arrived) keepFound(deps, places[i]!, it, hash, rules[i]!, hold);
     out[i] = hold.since !== null;
   }

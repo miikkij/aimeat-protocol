@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-23 — An item opened beside its draft has `draft_content_risk` only when the draft is marked,
+ *     held or not completely checked (security review portion 41).
  *   2026-12-23 — The index names an entry held from an AI reader by its id, with `held` and no title, and
  *     `q` does not find it by its title (content/risk-titles.ts; security review portion 41).
  *   2026-12-23 — writeWorkspaceDraftsOp refuses a held item written back without its words (409
@@ -437,7 +439,9 @@ export async function readWorkspaceOp(
             return { warning: read.warning, items: found.map((it, i) => {
                 const item = withRisk(it, read.items[i] ?? null, ['value', 'draft']);
                 const dr = ofDraft.get(i);
-                return dr ? { ...item, draft_content_risk: dr, ...(dr.held ? { draft: null } : {}) } : item;
+                // Only when it says something of the draft: a mark (also an accepted one), a hold, or a
+                // check that is not complete. An ordinary draft adds no field to the item.
+                return dr && (dr.marks.length || dr.held || dr.unchecked) ? { ...item, draft_content_risk: dr, ...(dr.held ? { draft: null } : {}) } : item;
             }) };
         };
         let rr = await riskOf();

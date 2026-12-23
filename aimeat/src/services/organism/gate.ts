@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-23 — The draft's content risk entry stays with the draft while it is in the bin
+ *     (content/risk-keys.ts; security review portion 41).
  *   2026-12-16 — A publish that consumes a draft removes the draft's content risk entry from the
  *     workspace's record (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   2026-12-14 —shareGateDenied decides "a member of the organism" (the 'organism' access, and a
@@ -177,7 +179,7 @@ import { checkMemoryQuotaAlarmFromTotals } from '../quota-alarm.js';
 import { valueBytes } from '../value/signal-buffer.js';
 import { holderLivingStatus } from '../living/config-publish.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
-import { dropDocumentCopyRiskEntries } from '../content/risk-keys.js';
+import { binDocumentCopyRiskEntries } from '../content/risk-keys.js';
 import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from './draft-binding.js';
 import { archiveTrimmedDecisions, dropExpiredArchive } from './decision-archive.js';
 
@@ -196,11 +198,11 @@ export interface BatchPublishItemResult {
 export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   // ── Gate primitive helpers ──
 
-  // A consumed draft takes its content risk entry with it: the workspace's record keeps a draft's
+  // A consumed draft takes its content risk entry with it into the bin: the workspace's record keeps a draft's
   // marks (content/risk-store.ts homeOf). Housekeeping after the publish stood, so it never throws.
   const dropConsumedDraftMarks = async (draftKeys: string[]): Promise<void> => {
     if (!draftKeys.length) return;
-    await dropDocumentCopyRiskEntries(storage, config.nodeId, draftKeys).catch((e: unknown) =>
+    await binDocumentCopyRiskEntries(storage, config.nodeId, draftKeys).catch((e: unknown) =>
       logger.warn('publish: the content risk entry of a consumed draft stays', { error: String((e as Error)?.message ?? e) }));
   };
 
