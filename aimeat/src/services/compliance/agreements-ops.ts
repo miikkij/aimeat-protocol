@@ -224,7 +224,7 @@ export async function newVersionOp(deps: Deps, caller: CallerContext, id: string
     if (v.status === 'draft' || v.status === 'sent' || v.status === 'review') return UNCHANGED;
     const sources = { ...v.sources };
     const annexes: AgreementAnnexes = structuredClone(v.annexes);
-    if (a.ourRole === 'processor') annexes.I.processor = { ...annexes.I.processor, ...operatorParty(deps.config) };
+    if (a.ourRole === 'processor') annexes.I.processor = { ...annexes.I.processor, ...operatorParty(deps.config, a.language) };
     const fresh = measuresFromConfig(deps.config, a.language);
     const keep = annexes.III.measures.filter(m => m.source !== 'evidence');
     annexes.III.measures = [...fresh.filter(f => !keep.some(k => k.area === f.area)).map(m => ({ ...m, source: 'evidence' as const })), ...keep];

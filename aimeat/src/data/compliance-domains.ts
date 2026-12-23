@@ -23,12 +23,13 @@
  *
  *   NOT LEGAL ADVICE. The law references say where to read, and the report serves the same
  *   NOT_LEGAL_ADVICE sentence as the AI Act question set.
- * @structure ComplianceDomain · COMPLIANCE_DOMAINS · complianceDomainById() · RegulatedAiMode ·
+ * @structure ComplianceDomain · COMPLIANCE_DOMAINS · DOMAIN_REQUIRES · complianceDomainById() · RegulatedAiMode ·
  *   REGULATED_AI_MODES · stricterAiMode() · parseAiModeEntry() · aiModesOf()
  * @usage
  *   const d = complianceDomainById('health');   // { minLabel: 'erittain-luottamuksellinen', dpiaRequired: true, ... }
  *   aiModesOf(['health=local'])                 // { health: 'local' }
  * @version-history
+ *   v1.2.2 — 2026-12-23 — DOMAIN_REQUIRES: what each domain asks for, in Finnish and Spanish.
  *   v1.2.1 — 2026-12-03 — defence-classified names the EU classes and Council Decision 2013/488/EU;
  *     law 588/2004 under its statute title.
  *   v1.2.0 — 2026-11-21 — The mode drop, between protect and local: identifying details removed.
@@ -152,6 +153,57 @@ export const COMPLIANCE_DOMAINS: readonly ComplianceDomain[] = [
     jurisdictions: ['fi', 'eu'],
   },
 ];
+
+/**
+ * Each domain's `requires` in Finnish and Spanish, with the terms of the official versions of the
+ * acts. GET /v1/compliance/catalog serves it as the domain's `translations`.
+ */
+export const DOMAIN_REQUIRES: Readonly<Record<string, { fi: string; es: string }>> = {
+  health: {
+    fi: 'GDPR:n 9 artiklan 2 kohdan mukainen oikeusperuste, vaikutustenarviointi ja HIPAAn mukaan liitännäistoimijan sopimus (business associate agreement) jokaisen tietojen käsittelijän kanssa.',
+    es: 'Una base jurídica según el art. 9.2 del RGPD, una evaluación de impacto y, según la HIPAA, un contrato de socio comercial (business associate agreement) con cada encargado del tratamiento.',
+  },
+  'special-category': {
+    fi: 'Etninen alkuperä, poliittinen mielipide, uskonto, ammattiliiton jäsenyys tai seksuaalinen suuntautuminen: 9 artiklan 2 kohdan mukainen oikeusperuste ja vaikutustenarviointi.',
+    es: 'Origen étnico, opiniones políticas, religión, afiliación sindical u orientación sexual: una base jurídica según el art. 9.2 y una evaluación de impacto.',
+  },
+  'biometric-genetic': {
+    fi: '9 artiklan 2 kohdan mukainen oikeusperuste ja vaikutustenarviointi. Biometrinen luokittelu tekoälyllä voi olla kielletty.',
+    es: 'Una base jurídica según el art. 9.2 y una evaluación de impacto. La categorización biométrica mediante IA puede estar prohibida.',
+  },
+  children: {
+    fi: 'Huoltajan suostumus alle 13-vuotiaalta Suomessa, ei profilointia mainontaa varten, ja vaikutustenarviointi.',
+    es: 'El consentimiento del tutor para menores de 13 años en Finlandia, ninguna elaboración de perfiles con fines publicitarios y una evaluación de impacto.',
+  },
+  criminal: {
+    fi: 'Käsittely vain silloin, kun laki sallii sen. Nimeä se laki oikeusperusteeksi.',
+    es: 'Tratamiento solo cuando una ley lo permita; indica esa ley como base jurídica.',
+  },
+  employment: {
+    fi: 'Vain työsuhteen kannalta välittömästi tarpeelliset tiedot. Työntekijöille kerrotaan, mitä kerätään ja miksi.',
+    es: 'Solo los datos directamente necesarios para la relación laboral; se informa a los empleados de qué se recoge y por qué.',
+  },
+  'payment-financial': {
+    fi: 'Korttinumeroita ei koskaan tallenneta tänne. Finanssiyhteisö vastaa myös DORAn kysymyksiin.',
+    es: 'Los números de tarjeta nunca se guardan aquí; una entidad financiera responde también a las preguntas de DORA.',
+  },
+  'public-authority': {
+    fi: 'Nimeä jokaisen salassa pidettävän asiakirjan salassapitoperuste ja turvallisuusluokka, jos asiakirjalla on sellainen.',
+    es: 'Indica el motivo del secreto de cada documento secreto, y la clase de seguridad cuando el documento tenga una.',
+  },
+  'defence-classified': {
+    fi: 'Jokaisella asiakirjalla on TL-, EU- tai NATO-luokka. Lukijalla on oltava turvallisuusselvitys ja tiedonsaantitarve. Tätä palvelinta ei ole hyväksytty luokitellun tiedon käsittelyyn.',
+    es: 'Cada documento tiene su clase TL, UE u OTAN; los lectores necesitan una habilitación de seguridad y tener necesidad de conocer. Este servidor no es un sistema acreditado.',
+  },
+  'export-controlled': {
+    fi: 'Lukijoina vain ne ihmiset, jotka lupa sallii (ITARissa yhdysvaltalaiset henkilöt), ja palvelimen sijainti tarkistetaan luvasta.',
+    es: 'Lectores limitados a las personas que permite la licencia (en ITAR, personas estadounidenses), y la ubicación del servidor comprobada con la licencia.',
+  },
+  'privileged-trade-secret': {
+    fi: 'Kohtuulliset toimenpiteet tiedon pitämiseksi salassa: rajattu lukijaluettelo, eikä tietoa jaeta organismin ulkopuolelle.',
+    es: 'Medidas razonables para mantenerlo en secreto: una lista limitada de lectores y sin compartirlo fuera del organismo.',
+  },
+};
 
 /** The domain with this id, or undefined. */
 export function complianceDomainById(id: string): ComplianceDomain | undefined {

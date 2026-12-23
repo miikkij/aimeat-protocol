@@ -12,7 +12,7 @@
  *     who can see the data                  the data map's location and readers columns (app-reach.ts)
  *     the privacy notice                    the app's own legal page
  *     the safeguards of the server          the configuration, as the data processing agreement's
- *                                           Annex III reads it (agreements-generate.ts)
+ *                                           Annex III reads it (measures-es.ts for a Spanish test)
  *   A minimisation proposal names the personal key families the data map itself says the app does not
  *   work from: a copy, a cache, a family kept only for an older version. It is a proposal a person
  *   checks, never a finding.
@@ -26,6 +26,7 @@
  * @structure liaFacts() · nodeLiaFacts() · liaDraftItem() · nodeLiaDraftItem() · liaIdFor()
  * @usage const item = liaDraftItem(config, reading, register, 'fi');
  * @version-history
+ *   v1.1.1 — 2026-12-23 — A Spanish test names the server's safeguards in Spanish (measures-es.ts).
  *   v1.1.0 — 2026-12-17 — nodeLiaFacts() and nodeLiaDraftItem(): the test of a register of the node itself.
  *   v1.0.0 — 2026-11-13 — Initial.
  */
@@ -34,7 +35,7 @@ import { missingOperatorConfig } from '../../config/operator.js';
 import type { LiaLang } from '../../data/compliance-lia.js';
 import { LIA_SECTIONS } from '../../data/compliance-lia.js';
 import type { DataMapRow } from '../data-map/data-map-types.js';
-import { measuresFromConfig } from './agreements-generate.js';
+import { measuresInLanguage } from './measures-es.js';
 import type { ComplianceRegister } from './docs-schemas.js';
 import type { ComplianceLia, ComplianceLiaFacts } from './lia-schemas.js';
 import type { AppLiaReading } from './lia-need.js';
@@ -115,8 +116,7 @@ export function liaFacts(config: AimeatConfig, reading: AppLiaReading, reg: Comp
     aiEvidence: reading.signals.aiEvidence.map(s => s.slice(0, 300)).slice(0, 20),
     reach: reading.reach.reach,
     privacyNotice: !!reading.app?.manifest?.legal?.privacy,
-    // The Annex III sentences exist in Finnish and English; a Spanish test prints the English ones.
-    nodeSafeguards: measuresFromConfig(config, lang === 'fi' ? 'fi' : 'en').map(m => ({ area: m.area, text: m.text.slice(0, 1000) })).slice(0, 40),
+    nodeSafeguards: measuresInLanguage(config, lang).map(m => ({ area: m.area, text: m.text.slice(0, 1000) })).slice(0, 40),
     reminders: domains.flatMap(d => (REMINDERS[d] ? [REMINDERS[d]![lang]] : [])),
     readAt: new Date().toISOString(),
   };
@@ -163,7 +163,7 @@ export function nodeLiaFacts(config: AimeatConfig, reg: ComplianceRegister, lang
     ...(reg.recipients?.length ? { recipients: reg.recipients.slice(0, 50) } : {}),
     ...(retention ? { retention: retention.slice(0, 300) } : {}),
     privacyNotice: !!config.operator && missingOperatorConfig(config.operator).length === 0,
-    nodeSafeguards: measuresFromConfig(config, lang === 'fi' ? 'fi' : 'en').map(m => ({ area: m.area, text: m.text.slice(0, 1000) })).slice(0, 40),
+    nodeSafeguards: measuresInLanguage(config, lang).map(m => ({ area: m.area, text: m.text.slice(0, 1000) })).slice(0, 40),
     reminders: domains.flatMap(d => (REMINDERS[d] ? [REMINDERS[d]![lang]] : [])),
     readAt: new Date().toISOString(),
   };

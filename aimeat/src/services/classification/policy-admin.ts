@@ -24,6 +24,8 @@
  * @usage
  *   const out = await writePolicy(deps, actor, 'owner', null, { enabled: true });
  * @version-history
+ *   v1.9.1 — 2026-12-23 — The node level's view carries `labelDescriptions`, the Finnish and Spanish
+ *     descriptions of the shipped labels, which the Security page shows (label-descriptions.ts).
  *   v1.9.0 — 2026-12-14 — A stored rule says which agent or app added it (addedBy, set here and never
  *     taken from the input), so such a rule runs on a time budget of its own; a rule a person adds or
  *     approves in their own session carries no mark (secaudit 2026-12, F-eddbbc17b6).
@@ -62,6 +64,7 @@ import { isOrgManager } from '../workspace/access.js';
 import { askOperator } from '../operator/principal.js';
 import type { ClassificationPolicy } from './defaults.js';
 import { appNameOf, ClassificationError, isAppActor, type ClassificationDeps, type LabelActor } from './labels.js';
+import { shippedDescriptions, type LabelDescriptions } from './label-descriptions.js';
 import { ownerScopeLabelView, READ_AS_OWNER_NOTE } from './owner-scope-labels.js';
 import { levelScope, recordAutoException } from './exceptions.js';
 import { ruleAuthorOf, withRuleAuthors } from './rule-authors.js';
@@ -91,6 +94,8 @@ export interface PolicyView {
    * the normalised layer, so sending it back with a change saves.
    */
   dropped: string[];
+  /** At the node level: the translations of the labels whose description is still the shipped one. */
+  labelDescriptions?: LabelDescriptions;
 }
 
 function subjectOf(level: PolicyLevel, actor: LabelActor, organismId: string | null | undefined, nodeId: string): string {
@@ -165,9 +170,11 @@ async function view(deps: ClassificationDeps, level: PolicyLevel, subject: strin
   const layer = level === 'node' ? null : rec.policy as PolicyLayer | null;
   const mode = config.classificationMode;
   const active = mode === 'all' || (mode === 'owner' && level !== 'node' && layer?.enabled === true);
+  const effective = mergePolicy(node, layer);
   return {
-    level, subject, mode, active, stored: rec.policy, effective: mergePolicy(node, layer),
+    level, subject, mode, active, stored: rec.policy, effective,
     proposal: rec.proposal, history: rec.history.slice(-10), dropped: rec.dropped,
+    ...(level === 'node' ? { labelDescriptions: shippedDescriptions(effective.labels) } : {}),
   };
 }
 

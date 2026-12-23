@@ -19,10 +19,16 @@
  *   OBLIGATIONS. Each class lists what it asks of the organisation, one short line each, which the
  *   report and the admin page show beside the verdict. They say where to look, not what a court
  *   would decide; NOT_LEGAL_ADVICE is served with every verdict.
+ *
+ *   LANGUAGES. The questions and the class labels are in the locales (admin.compliance.records.q.*,
+ *   .verdict.*); the notes, the help, the option labels and the obligations are in Finnish and Spanish
+ *   in compliance-frameworks-words.ts, which GET /v1/compliance/catalog serves as `translations`.
  * @structure ComplianceFramework · COMPLIANCE_FRAMEWORKS · frameworkById()
  * @usage
  *   const verdict = classifyUseCase({ id: 'nis2', title: 'NIS2', answers }, frameworkById('nis2')!.questionnaire);
  * @version-history
+ *   v1.1.1 — 2026-12-23 — The Finnish and Spanish text of the notes, help, options and obligations
+ *     (compliance-frameworks-words.ts).
  *   v1.1.0 — 2026-11-19 — The anti-money-laundering regulation (AMLR), at the node and organism
  *     scopes: one yes makes the organisation an obliged entity (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C6.1–C6.8).

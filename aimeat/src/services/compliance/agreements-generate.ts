@@ -21,6 +21,8 @@
  * @structure GeneratedAnnexes · generateAnnexes() · operatorParty() · measuresFromConfig() · subprocessorsFor() · DEFAULT_PROCESSING
  * @usage const g = await generateAnnexes({ storage, config }, input);
  * @version-history
+ *   v1.0.5 — 2026-12-23 — The operator's placeholder and the registration and federation settings are
+ *     written in the document's language, and five Finnish terms are corrected.
  *   v1.0.4 — 2026-11-22 — generateAnnexes reads the product's default processing only from a key the
  *     table holds itself, and answers 400 INVALID_INPUT for any other (CodeQL
  *     js/unvalidated-dynamic-method-call, alert 1831).
@@ -54,11 +56,24 @@ export interface GeneratedAnnexes {
 
 const L = (lang: Lang, fi: string, en: string): string => (lang === 'fi' ? fi : en);
 
-/** This node's side of Annex I, from the operator settings. */
-export function operatorParty(config: Pick<AimeatConfig, 'operator'>): AgreementParty {
+/** The two settings Annex III names, as words: [fi, en] per stored value. */
+const REGISTRATION: Record<AimeatConfig['registrationMode'], [string, string]> = {
+  open: ['avoin kaikille', 'open to everyone'],
+  oauth: ['vain tunnistuspalvelun kautta tai kutsulla', 'only through an identity provider or by invitation'],
+  invite: ['vain kutsulla', 'by invitation only'],
+  closed: ['suljettu', 'closed to new accounts'],
+};
+const FEDERATION: Record<AimeatConfig['federationAuthPolicy'], [string, string]> = {
+  disabled: ['ei käytössä', 'off'],
+  all_peers: ['kaikki aktiiviset palvelimet', 'all active servers'],
+  specific_peers: ['vain nimetyt palvelimet', 'named servers only'],
+};
+
+/** This node's side of Annex I, from the operator settings; `lang` is the document's. */
+export function operatorParty(config: Pick<AimeatConfig, 'operator'>, lang: Lang): AgreementParty {
   const op = config.operator;
   return {
-    name: op?.name || '[operator name]',
+    name: op?.name || L(lang, '[palvelun ylläpitäjän nimi]', '[operator name]'),
     type: op?.type === 'natural_person' ? 'natural_person' : 'company',
     ...(op?.businessId ? { businessId: op.businessId } : {}),
     ...(op?.address ? { address: op.address } : {}),
@@ -84,7 +99,7 @@ export const DEFAULT_PROCESSING: Record<AgreementCreateInput['product'], (lang: 
   }),
   box: lang => ({
     subjects: [L(lang, 'asiakkaan käyttäjät', "the customer's users")],
-    categories: [L(lang, 'terveystiedot ja lokien loppuosat, joista avaimet on poistettu', 'health facts and log tails with keys removed')],
+    categories: [L(lang, 'palvelimen toimintakuntotiedot ja lokien viimeiset rivit, joista avaimet on poistettu', "the server's operating state and the last lines of its logs, with keys removed")],
     sensitive: L(lang, 'Ei käsitellä.', 'None processed.'),
     nature: L(lang, 'Asiakkaan omalla palvelimella toimivan AIMEATin etäylläpito: asennus, päivitys, varmuuskopio ja diagnostiikka. Data pysyy asiakkaan palvelimella.', "Remote care of AIMEAT on the customer's own server: installation, updates, backup and diagnostics. The data stays on the customer's server."),
     purposes: L(lang, 'Ympäristön pitäminen toimintakunnossa.', 'Keeping the environment running.'),
@@ -125,11 +140,11 @@ export function measuresFromConfig(config: AimeatConfig, lang: Lang): Array<{ ar
   out.push({
     area: 'transmission',
     text: https
-      ? L(lang, 'Kaikki liikenne kulkee HTTPS:n yli, ja palvelin lähettää HSTS-otsakkeen (max-age vuosi, alitunnukset mukaan lukien).', 'All traffic is carried over HTTPS, and the server sends an HSTS header (max-age one year, subdomains included).')
+      ? L(lang, 'Kaikki liikenne kulkee HTTPS:n yli, ja palvelin lähettää HSTS-otsakkeen (max-age vuosi, aliverkkotunnukset mukaan lukien).', 'All traffic is carried over HTTPS, and the server sends an HSTS header (max-age one year, subdomains included).')
       : L(lang, 'Palvelimen osoite ei ole HTTPS. Salaus siirrossa riippuu edessä olevasta välityspalvelimesta.', "The server's address is not HTTPS. Encryption in transit depends on the proxy in front of it."),
   });
   if (config.encryptionKey || config.encryptionKey1) {
-    out.push({ area: 'encryption', text: L(lang, 'Salaisuudet (rajapinta-avaimet, yhteystunnukset) salataan levyllä AES-256-GCM:llä.', 'Secrets (API keys, connection tokens) are encrypted at rest with AES-256-GCM.') });
+    out.push({ area: 'encryption', text: L(lang, 'Salaisuudet (rajapinta-avaimet, yhteyksien avaimet) salataan levyllä AES-256-GCM:llä.', 'Secrets (API keys, connection tokens) are encrypted at rest with AES-256-GCM.') });
   }
   const signIn = [
     L(lang, 'Salasanat tallennetaan vain scrypt-tiivisteinä.', 'Passwords are stored only as scrypt hashes.'),
@@ -146,13 +161,16 @@ export function measuresFromConfig(config: AimeatConfig, lang: Lang): Array<{ ar
   if (config.classificationMode && config.classificationMode !== 'off') {
     out.push({ area: 'minimisation', text: L(lang, 'Tietojen luokittelu on käytössä: luokka rajaa, kuka tietoa näkee, mihin se saa lähteä ja saako ulkoinen tekoäly lukea sen.', 'Data classification is on: a label limits who sees the data, where it may go and whether an outside AI model may read it.') });
   }
+  // A value outside the table (a setting typed wrong in the environment) is written as it is stored.
+  const registration = REGISTRATION[config.registrationMode] ?? [config.registrationMode, config.registrationMode];
+  const federation = FEDERATION[config.federationAuthPolicy] ?? [config.federationAuthPolicy, config.federationAuthPolicy];
   out.push({
     area: 'configuration',
-    text: L(lang, `Rekisteröityminen: ${config.registrationMode}. Federaatio muihin AIMEAT-palvelimiin: ${config.federationAuthPolicy}. Uusi data on oletuksena yksityistä.`, `Registration: ${config.registrationMode}. Federation with other AIMEAT servers: ${config.federationAuthPolicy}. New data is private by default.`),
+    text: L(lang, `Rekisteröityminen: ${registration[0]}. Federaatio muihin AIMEAT-palvelimiin: ${federation[0]}. Uusi data on oletuksena yksityistä.`, `Registration: ${registration[1]}. Federation with other AIMEAT servers: ${federation[1]}. New data is private by default.`),
   });
   out.push({
     area: 'retention',
-    text: L(lang, `Suostumusloki säilytetään ${config.consentAuditRetentionDays} päivää. Muut säilytysajat ovat käsittelytoimien rekisterissä.`, `The consent ledger is kept for ${config.consentAuditRetentionDays} days. Other retention periods are in the records of processing.`),
+    text: L(lang, `Suostumusloki säilytetään ${config.consentAuditRetentionDays} päivää. Muut säilytysajat ovat selosteessa käsittelytoimista.`, `The consent ledger is kept for ${config.consentAuditRetentionDays} days. Other retention periods are in the records of processing.`),
   });
   out.push({
     area: 'portability',
@@ -160,7 +178,7 @@ export function measuresFromConfig(config: AimeatConfig, lang: Lang): Array<{ ar
   });
   out.push({
     area: 'accountability',
-    text: L(lang, 'Palvelin pitää käsittelytoimien rekisteriä, tekoälyn käyttötapausten rekisteriä ja tekoälyn tuottaman sisällön alkuperätietueita.', 'The server keeps records of processing, a register of AI use cases and provenance records of AI-generated content.'),
+    text: L(lang, 'Palvelin pitää selostetta käsittelytoimista, tekoälyn käyttötapausten rekisteriä ja tekoälyn tuottaman sisällön alkuperätietueita.', 'The server keeps records of processing, a register of AI use cases and provenance records of AI-generated content.'),
   });
   return out;
 }
@@ -187,7 +205,7 @@ export function subprocessorsFor(product: AgreementCreateInput['product'], proce
 export async function generateAnnexes(deps: Deps, input: Pick<AgreementCreateInput, 'counterparty' | 'product' | 'language' | 'ourRole' | 'registerId'>): Promise<GeneratedAnnexes> {
   const lang = input.language;
   const sources: Record<string, Source> = {};
-  const us = operatorParty(deps.config);
+  const us = operatorParty(deps.config, lang);
   sources['I.processor'] = 'evidence';
   sources['I.controller'] = 'human';
   const parties = input.ourRole === 'processor' ? { controller: input.counterparty, processor: us } : { controller: us, processor: input.counterparty };

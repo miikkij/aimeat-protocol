@@ -21,9 +21,14 @@
  *
  *   PURE. No storage and no model: the same map and posture always give the same answer, which is
  *   what lets an auditor reproduce it.
- * @structure DOMAIN_WORDS · ANNEX3_BY_DOMAIN · AppAiSignals · appAiSignals()
+ *
+ *   THE SENTENCES ARE ENGLISH, AND STORED. A document in another language prints them through
+ *   aiEvidenceInLanguage(), and the admin pages through evidenceText() (compliance-tab.print.js). Both
+ *   match the sentences written here, so a changed sentence changes both.
+ * @structure DOMAIN_WORDS · ANNEX3_BY_DOMAIN · AppAiSignals · appAiSignals() · aiEvidenceInLanguage()
  * @usage const s = appAiSignals(map, app.manifest?.aiPosture);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — aiEvidenceInLanguage(): a balancing test prints the AI use in its own language.
  *   v1.0.3 — 2026-11-05 — Moved unchanged from src/services/compliance-app-signals.ts to src/services/compliance/app-signals.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.2 — 2026-10-29 — "candidates" alone and "fingerprint" alone no longer read as employment or
  *     biometric data: on aimeat.io's maps they were a comic's image candidates and a game save's
@@ -183,4 +188,41 @@ export function appAiSignals(map: DataMap | null, posture?: Partial<AppAiPosture
     personalRowsWithoutDomain: withoutDomain,
     domains, annex3,
   };
+}
+
+/** The evidence sentences in Finnish and Spanish, in the words the admin pages use for them. */
+const EVIDENCE: Record<'fi' | 'es', { asks: string; machinery: string; generates: string; sendsOne: string; sends: string; keeps: string; media: Record<string, string> }> = {
+  fi: {
+    asks: 'sovellus pyytää luvan käyttää tekoälyä',
+    machinery: 'datakartan mukaan sovellus tuottaa sisältöä tekoälyllä',
+    generates: 'sovellus kertoo tuottavansa: {what}',
+    sendsOne: 'datakartan mukaan sovellus lähettää yhden asian tekoälypalveluun',
+    sends: 'datakartan mukaan sovellus lähettää {what} asiaa tekoälypalveluun',
+    keeps: 'datakartan mukaan sovellus säilyttää tekoälyn tekemää sisältöä ({what})',
+    media: { text: 'tekstiä', image: 'kuvia', audio: 'ääntä', video: 'videota' },
+  },
+  es: {
+    asks: 'la aplicación pide permiso para usar IA',
+    machinery: 'según el mapa de datos, la aplicación genera contenido con IA',
+    generates: 'la aplicación declara que genera: {what}',
+    sendsOne: 'según el mapa de datos, la aplicación envía una cosa a un servicio de IA',
+    sends: 'según el mapa de datos, la aplicación envía {what} cosas a un servicio de IA',
+    keeps: 'según el mapa de datos, la aplicación guarda contenido hecho con IA ({what})',
+    media: { text: 'texto', image: 'imágenes', audio: 'audio', video: 'video' },
+  },
+};
+
+/** One `aiEvidence` sentence in the language of a document. A sentence this file did not write stays as it is. */
+export function aiEvidenceInLanguage(sentence: string, lang: 'en' | 'fi' | 'es'): string {
+  if (lang === 'en') return sentence;
+  const w = EVIDENCE[lang];
+  const fill = (text: string, what: string): string => text.replace('{what}', () => what);
+  if (sentence === 'the app asks for permission to use AI (ai:use)') return w.asks;
+  if (sentence === 'the data map lists ai-generation in its machinery') return w.machinery;
+  const generates = /^the app declares it generates (.+)$/.exec(sentence);
+  if (generates) return fill(w.generates, generates[1]!.split(', ').map(m => (Object.hasOwn(w.media, m) ? w.media[m]! : m)).join(', '));
+  const sends = /^the data map sends (?:one thing|(\d+) things) to an AI service$/.exec(sentence);
+  if (sends) return sends[1] ? fill(w.sends, sends[1]) : w.sendsOne;
+  const keeps = /^the data map keeps AI-generated data \((.+)\)$/.exec(sentence);
+  return keeps ? fill(w.keeps, keeps[1]!) : sentence;
 }

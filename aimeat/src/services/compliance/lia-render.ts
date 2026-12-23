@@ -17,6 +17,7 @@
  * @structure LiaRenderContext · LiaRow · liaRows() · liaMarkdown() · printable() · renderLiaPdf() · renderLiaXlsx()
  * @usage const pdf = await renderLiaPdf(lia, { app: 'crm.html', registerTitle: 'Customers', standing: 'approved' });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The AI use row is printed in the document's language, for stored tests too.
  *   v1.2.0 — 2026-12-17 — A test of the node's own register (`node` in the context): the server in place
  *     of the app, the rows recipients and retention, and no AI use or reach row when the facts have none.
  *   v1.1.1 — 2026-12-05 — printable() is exported: the approvals export's PDF summary sets its text
@@ -30,6 +31,7 @@ import { ZipArchive } from 'archiver';
 import { LIA_LABELS, LIA_SECTIONS, type LiaLang } from '../../data/compliance-lia.js';
 import { complianceDomainById } from '../../data/compliance-domains.js';
 import { escapeHtml } from '../../utils/html-escape.js';
+import { aiEvidenceInLanguage } from './app-signals.js';
 import type { ComplianceLia } from './lia-schemas.js';
 
 export interface LiaRenderContext {
@@ -93,7 +95,7 @@ export function liaRows(lia: ComplianceLia, ctx: LiaRenderContext): LiaRow[] {
       { kind: 'fact', label: t.domains, value: join(f.domains.map(d => complianceDomainById(d)?.name[lang] ?? d)), source: evidence },
       { kind: 'fact', label: t.subjects, value: join(f.subjects), source: evidence },
       // AI use and who sees the data are read from an app's data map; a node register states recipients and retention.
-      ...(f.usesAi !== undefined ? [{ kind: 'fact' as const, label: t.ai, value: f.usesAi ? `${t.yes}: ${f.aiEvidence.join('; ')}` : t.none, source: evidence }] : []),
+      ...(f.usesAi !== undefined ? [{ kind: 'fact' as const, label: t.ai, value: f.usesAi ? `${t.yes}: ${f.aiEvidence.map(s => aiEvidenceInLanguage(s, lang)).join('; ')}` : t.none, source: evidence }] : []),
       ...(f.reach ? [{ kind: 'fact' as const, label: t.reach, value: t.reaches[f.reach], source: evidence }] : []),
       ...(f.recipients ? [{ kind: 'fact' as const, label: base.node.recipients, value: join(f.recipients), source: evidence }] : []),
       ...(f.retention ? [{ kind: 'fact' as const, label: base.node.retention, value: f.retention, source: evidence }] : []),

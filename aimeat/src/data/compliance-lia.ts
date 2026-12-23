@@ -21,6 +21,7 @@
  * @structure LiaLang · LiaQuestion · LiaSection · LIA_SECTIONS · LIA_QUESTION_IDS · LIA_LABELS · liaQuestionById()
  * @usage for (const s of LIA_SECTIONS) for (const q of s.questions) print(q.text[lang]);
  * @version-history
+ *   v1.2.1 — 2026-12-23 — The approved headings and labels in the three languages; no question changed.
  *   v1.2.0 — 2026-12-17 — LIA_LABELS `node`: the words of a test of the node's own register (the
  *     server in place of the app, recipients, retention, the operator in place of the owner).
  *   v1.1.0 — 2026-11-14 — byAgent, byApp and requestedBy: the files say when an agent or an app approved.
@@ -51,7 +52,7 @@ export interface LiaSection {
 export const LIA_SECTIONS: readonly LiaSection[] = [
   {
     id: 'basis',
-    title: { en: '1. Is legitimate interests the fitting legal basis', fi: '1. Onko oikeutettu etu sopivin käsittelyperuste', es: '1. ¿Es el interés legítimo la base jurídica adecuada?' },
+    title: { en: '1. Choice of the legal basis', fi: '1. Käsittelyperusteen valinta', es: '1. Elección de la base jurídica' },
     asks: {
       en: 'Why no other legal basis fits this processing.',
       fi: 'Miksi mikään muu käsittelyperuste ei sovi tähän käsittelyyn.',
@@ -66,7 +67,7 @@ export const LIA_SECTIONS: readonly LiaSection[] = [
   },
   {
     id: 'interest',
-    title: { en: '2. The interest', fi: '2. Perusvaatimukset', es: '2. El interés' },
+    title: { en: '2. The interest', fi: '2. Etu', es: '2. El interés' },
     asks: {
       en: 'What the interest is and whose it is.',
       fi: 'Mikä etu on ja kenen etu se on.',
@@ -111,7 +112,7 @@ export const LIA_SECTIONS: readonly LiaSection[] = [
   },
   {
     id: 'safeguards',
-    title: { en: '5. Safeguards', fi: '5. Lisäsuojat', es: '5. Garantías' },
+    title: { en: '5. Safeguards', fi: '5. Lisäsuojatoimet', es: '5. Garantías' },
     asks: {
       en: 'What this app does on top of the safeguards of the server.',
       fi: 'Mitä tämä sovellus tekee palvelimen omien suojatoimien lisäksi.',
@@ -151,17 +152,17 @@ export const LIA_LABELS: Record<LiaLang, {
 }> = {
   en: {
     title: 'Balancing test (legitimate interests)', app: 'App', register: 'Register', status: 'Status', draft: 'Draft', approved: 'Approved', reopened: 'Approved, open again',
-    yes: 'Yes', no: 'No', unanswered: 'Not answered', facts: 'What the server reads from the app', reasoning: 'Reasoning', question: 'Question', answer: 'Answer', note: 'Note', source: 'Source',
-    purpose: 'Purpose', basis: 'Legal basis in the register', categories: 'Data', minimisation: 'Data the app may not need', domains: 'Regulated data', subjects: 'The people the data is about', ai: 'AI use', reach: 'Who can see the data',
+    yes: 'Yes', no: 'No', unanswered: 'Not answered', facts: 'Facts read from the app', reasoning: 'Reasoning', question: 'Question', answer: 'Answer', note: 'Note', source: 'Source',
+    purpose: 'Purpose', basis: 'Legal basis in the register', categories: 'Data', minimisation: 'Data the app may not need', domains: 'Regulated data', subjects: 'The people the data is about', ai: 'AI use', reach: 'Visibility of the data',
     nodeSafeguards: 'Safeguards of the server', appSafeguards: 'Safeguards of this app', reminders: 'To check',
     outcome: 'Outcome', suitable: 'Legitimate interests fit this processing', notSuitable: 'Legitimate interests do not fit this processing', summary: 'Summary', approvedBy: 'Approved by', approvedAt: 'Approved on', reviewAt: 'Review by', preparedBy: 'Last edited by',
     sources: { human: 'a person', ai: 'an AI', evidence: 'read from the app', proposed: 'proposed by the server' },
     notLegalAdvice: 'The server filled in what it reads from the app. Each answer says who gave it, and the last rows say who approved the test. This document is not legal advice.', none: 'None.',
     bases: { consent: 'Consent', contract: 'Contract', 'legal-obligation': 'Legal obligation', 'vital-interests': 'Vital interests', 'public-task': 'Public task', 'legitimate-interests': 'Legitimate interests' },
-    reaches: { none: 'Nobody: the data is not kept on the server', self: 'Only the person who uses the app', shared: 'Named people or an organism', exposed: 'Anyone, the maker or an outside service', unknown: 'The data map does not say' },
+    reaches: { none: 'Nobody: the data is not kept on the server', self: 'Only the person who uses the app', shared: 'Named people or a shared place', exposed: 'Anyone, the maker or an outside service', unknown: 'Not stated in the data map' },
     byAgent: "an AI agent acting for the app's owner", byApp: "an app acting for the app's owner", requestedBy: 'Asked for by',
     node: {
-      server: 'Server', facts: 'What the server reads from its own register', evidence: 'read from the register', recipients: 'Recipients', retention: 'Kept for',
+      server: 'Server', facts: "Facts read from the server's own register", evidence: 'read from the register', recipients: 'Recipients', retention: 'Kept for',
       ownSafeguards: 'Safeguards of this processing', safeguardsAsks: 'What is done in this processing on top of the general safeguards of the server.',
       byAgent: "an AI agent acting for the server's operator", byApp: "an app acting for the server's operator",
       notLegalAdvice: 'The server filled in what it reads from its own register and settings. Each answer says who gave it, and the last rows say who approved the test. This document is not legal advice.',
@@ -169,17 +170,17 @@ export const LIA_LABELS: Record<LiaLang, {
   },
   fi: {
     title: 'Tasapainotesti (oikeutettu etu)', app: 'Sovellus', register: 'Rekisteri', status: 'Tila', draft: 'Luonnos', approved: 'Hyväksytty', reopened: 'Hyväksytty, avattu uudelleen',
-    yes: 'Kyllä', no: 'Ei', unanswered: 'Ei vastattu', facts: 'Mitä palvelin lukee sovelluksesta', reasoning: 'Perustelu', question: 'Kysymys', answer: 'Vastaus', note: 'Huomio', source: 'Lähde',
-    purpose: 'Käyttötarkoitus', basis: 'Rekisterin käsittelyperuste', categories: 'Tiedot', minimisation: 'Tiedot, joita sovellus ei ehkä tarvitse', domains: 'Säännelty tieto', subjects: 'Rekisteröidyt', ai: 'Tekoälyn käyttö', reach: 'Kuka näkee tiedot',
+    yes: 'Kyllä', no: 'Ei', unanswered: 'Ei vastattu', facts: 'Sovelluksesta luetut tiedot', reasoning: 'Perustelu', question: 'Kysymys', answer: 'Vastaus', note: 'Huomio', source: 'Lähde',
+    purpose: 'Käyttötarkoitus', basis: 'Rekisterin käsittelyperuste', categories: 'Tiedot', minimisation: 'Tiedot, joita sovellus ei ehkä tarvitse', domains: 'Säännelty tieto', subjects: 'Rekisteröidyt', ai: 'Tekoälyn käyttö', reach: 'Tietojen näkyvyys',
     nodeSafeguards: 'Palvelimen suojatoimet', appSafeguards: 'Tämän sovelluksen suojatoimet', reminders: 'Tarkistettavaa',
     outcome: 'Lopputulos', suitable: 'Oikeutettu etu soveltuu tähän käsittelyyn', notSuitable: 'Oikeutettu etu ei sovellu tähän käsittelyyn', summary: 'Yhteenveto', approvedBy: 'Hyväksyjä', approvedAt: 'Hyväksytty', reviewAt: 'Tarkistettava viimeistään', preparedBy: 'Viimeksi muokannut',
     sources: { human: 'ihminen', ai: 'tekoäly', evidence: 'luettu sovelluksesta', proposed: 'palvelimen ehdotus' },
     notLegalAdvice: 'Palvelin täytti sen, minkä se lukee sovelluksesta. Jokaisen vastauksen kohdalla lukee, kuka sen antoi, ja viimeisillä riveillä, kuka testin hyväksyi. Tämä asiakirja ei ole oikeudellista neuvontaa.', none: 'Ei ole.',
     bases: { consent: 'Suostumus', contract: 'Sopimus', 'legal-obligation': 'Lakisääteinen velvoite', 'vital-interests': 'Elintärkeä etu', 'public-task': 'Yleisen edun mukainen tehtävä', 'legitimate-interests': 'Oikeutettu etu' },
-    reaches: { none: 'Ei kukaan: tietoja ei säilytetä palvelimella', self: 'Vain käyttäjä itse', shared: 'Nimetyt ihmiset tai organismi', exposed: 'Kuka tahansa, tekijä tai ulkoinen palvelu', unknown: 'Datakartta ei kerro' },
+    reaches: { none: 'Ei kukaan: tietoja ei säilytetä palvelimella', self: 'Vain käyttäjä itse', shared: 'Nimetyt ihmiset tai yhteinen paikka', exposed: 'Kuka tahansa, tekijä tai ulkoinen palvelu', unknown: 'Ei merkintää datakartassa' },
     byAgent: 'sovelluksen omistajan puolesta toimiva tekoälyagentti', byApp: 'sovelluksen omistajan puolesta toimiva sovellus', requestedBy: 'Hyväksyntää pyysi',
     node: {
-      server: 'Palvelin', facts: 'Mitä palvelin lukee omasta rekisteristään', evidence: 'luettu rekisteristä', recipients: 'Vastaanottajat', retention: 'Säilytysaika',
+      server: 'Palvelin', facts: 'Palvelimen rekisteristä luetut tiedot', evidence: 'luettu rekisteristä', recipients: 'Vastaanottajat', retention: 'Säilytysaika',
       ownSafeguards: 'Tämän käsittelyn suojatoimet', safeguardsAsks: 'Mitä tässä käsittelyssä tehdään palvelimen yleisten suojatoimien lisäksi.',
       byAgent: 'palvelimen ylläpitäjän puolesta toimiva tekoälyagentti', byApp: 'palvelimen ylläpitäjän puolesta toimiva sovellus',
       notLegalAdvice: 'Palvelin täytti sen, minkä se lukee omasta rekisteristään ja asetuksistaan. Jokaisen vastauksen kohdalla lukee, kuka sen antoi, ja viimeisillä riveillä, kuka testin hyväksyi. Tämä asiakirja ei ole oikeudellista neuvontaa.',
@@ -187,17 +188,17 @@ export const LIA_LABELS: Record<LiaLang, {
   },
   es: {
     title: 'Prueba de ponderación (interés legítimo)', app: 'Aplicación', register: 'Registro', status: 'Estado', draft: 'Borrador', approved: 'Aprobada', reopened: 'Aprobada, abierta de nuevo',
-    yes: 'Sí', no: 'No', unanswered: 'Sin responder', facts: 'Lo que el servidor lee de la aplicación', reasoning: 'Justificación', question: 'Pregunta', answer: 'Respuesta', note: 'Nota', source: 'Fuente',
-    purpose: 'Finalidad', basis: 'Base jurídica en el registro', categories: 'Datos', minimisation: 'Datos que la aplicación quizá no necesita', domains: 'Datos regulados', subjects: 'Las personas a las que se refieren los datos', ai: 'Uso de IA', reach: 'Quién puede ver los datos',
+    yes: 'Sí', no: 'No', unanswered: 'Sin responder', facts: 'Datos leídos de la aplicación', reasoning: 'Justificación', question: 'Pregunta', answer: 'Respuesta', note: 'Nota', source: 'Fuente',
+    purpose: 'Finalidad', basis: 'Base jurídica en el registro', categories: 'Datos', minimisation: 'Datos que la aplicación quizá no necesita', domains: 'Datos regulados', subjects: 'Las personas a las que se refieren los datos', ai: 'Uso de IA', reach: 'Visibilidad de los datos',
     nodeSafeguards: 'Garantías del servidor', appSafeguards: 'Garantías de esta aplicación', reminders: 'Por revisar',
     outcome: 'Resultado', suitable: 'El interés legítimo es adecuado para este tratamiento', notSuitable: 'El interés legítimo no es adecuado para este tratamiento', summary: 'Resumen', approvedBy: 'Aprobada por', approvedAt: 'Aprobada el', reviewAt: 'Revisar antes del', preparedBy: 'Última edición de',
     sources: { human: 'una persona', ai: 'una IA', evidence: 'leído de la aplicación', proposed: 'propuesta del servidor' },
     notLegalAdvice: 'El servidor completó lo que lee de la aplicación. Cada respuesta dice quién la dio, y las últimas filas dicen quién aprobó la prueba. Este documento no es asesoría legal.', none: 'Ninguna.',
     bases: { consent: 'Consentimiento', contract: 'Contrato', 'legal-obligation': 'Obligación legal', 'vital-interests': 'Intereses vitales', 'public-task': 'Misión de interés público', 'legitimate-interests': 'Interés legítimo' },
-    reaches: { none: 'Nadie: los datos no se guardan en el servidor', self: 'Solo la persona que usa la aplicación', shared: 'Personas nombradas o un organismo', exposed: 'Cualquiera, el autor o un servicio externo', unknown: 'El mapa de datos no lo dice' },
+    reaches: { none: 'Nadie: los datos no se guardan en el servidor', self: 'Solo la persona que usa la aplicación', shared: 'Personas nombradas o un lugar compartido', exposed: 'Cualquiera, el autor o un servicio externo', unknown: 'Sin indicación en el mapa de datos' },
     byAgent: 'un agente de IA que actúa por el propietario de la aplicación', byApp: 'una aplicación que actúa por el propietario de la aplicación', requestedBy: 'Lo pidió',
     node: {
-      server: 'Servidor', facts: 'Lo que el servidor lee de su propio registro', evidence: 'leído del registro', recipients: 'Destinatarios', retention: 'Plazo de conservación',
+      server: 'Servidor', facts: 'Datos leídos del registro del servidor', evidence: 'leído del registro', recipients: 'Destinatarios', retention: 'Plazo de conservación',
       ownSafeguards: 'Garantías de este tratamiento', safeguardsAsks: 'Qué se hace en este tratamiento además de las garantías generales del servidor.',
       byAgent: 'un agente de IA que actúa por el operador del servidor', byApp: 'una aplicación que actúa por el operador del servidor',
       notLegalAdvice: 'El servidor completó lo que lee de su propio registro y de su configuración. Cada respuesta dice quién la dio, y las últimas filas dicen quién aprobó la prueba. Este documento no es asesoría legal.',

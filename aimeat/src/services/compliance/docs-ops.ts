@@ -20,6 +20,7 @@
  * @usage
  *   const out = await writeDocOp(deps, caller, 'registers', { scope: 'organism', organism_id }, body, { dryRun });
  * @version-history
+ *   2026-12-23 — catalogOp gives each domain and framework its Finnish and Spanish text (`translations`).
  *   2026-12-17 — The node's own balancing tests (`lias` at scope node): read with where each stands,
  *     written through lia-write.ts as an app's are, so a caller's status or facts are never stored.
  *   2026-12-10 — A PATCH's "now" in a date field one level down is the node's clock too, so a DPIA's
@@ -41,8 +42,9 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { COMPLIANCE_DOMAINS } from '../../data/compliance-domains.js';
+import { COMPLIANCE_DOMAINS, DOMAIN_REQUIRES } from '../../data/compliance-domains.js';
 import { COMPLIANCE_FRAMEWORKS } from '../../data/compliance-frameworks.js';
+import { FRAMEWORK_WORDS } from '../../data/compliance-frameworks-words.js';
 import { NOT_LEGAL_ADVICE } from '../../data/compliance-questionnaire.js';
 import { readNodePolicy } from '../classification/policy.js';
 import { packStatus } from '../classification/packs.js';
@@ -312,8 +314,8 @@ export async function gapsOp(deps: Deps, caller: OperatorCaller, input: ScopeInp
 /** The reference data a person or their AI fills the documents from. Any signed-in caller reads it. */
 export async function catalogOp(deps: Deps): Promise<Record<string, unknown>> {
   return {
-    domains: COMPLIANCE_DOMAINS,
-    frameworks: COMPLIANCE_FRAMEWORKS.map(f => ({ id: f.id, name: f.name, laws: f.laws, jurisdictions: f.jurisdictions, scopes: f.scopes, questionnaire: f.questionnaire, obligations: f.obligations })),
+    domains: COMPLIANCE_DOMAINS.map(d => ({ ...d, translations: { fi: { requires: DOMAIN_REQUIRES[d.id]?.fi }, es: { requires: DOMAIN_REQUIRES[d.id]?.es } } })),
+    frameworks: COMPLIANCE_FRAMEWORKS.map(f => ({ id: f.id, name: f.name, laws: f.laws, jurisdictions: f.jurisdictions, scopes: f.scopes, questionnaire: f.questionnaire, obligations: f.obligations, translations: FRAMEWORK_WORDS[f.id] })),
     packs: packStatus(await readNodePolicy(deps.storage, deps.config.nodeId)),
     kinds: COMPLIANCE_DOC_KINDS.map(k => ({ kind: k, scopes: SCOPES_OF[k] })),
     note: NOT_LEGAL_ADVICE,

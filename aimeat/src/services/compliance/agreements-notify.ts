@@ -27,6 +27,8 @@
  * @structure AgreementEvent · tellAgreement()
  * @usage const told = await tellAgreement(deps, agreement, 'sent', { pdf });
  * @version-history
+ *   2026-12-23 — The Finnish notices address the other company in the plural, and a name is no longer
+ *     inflected with a colon.
  *   2026-11-05 — Moved unchanged from src/services/compliance-agreements-notify.ts to src/services/compliance/agreements-notify.ts (codebase analysis 2026-11-03, item D-h).
  *   2026-11-04 — The running mail service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveEmailService (codebase analysis 2026-11-03, item D-i).
@@ -79,10 +81,10 @@ function words(a: Agreement, ev: AgreementEvent, x: TellExtra, day: DayFn): { cp
   const cp = a.counterparty.name;
   switch (ev) {
     case 'sent': return {
-      cp: { subject: L(lang, 'Käsittelysopimus odottaa allekirjoitustasi', 'A data processing agreement waits for your signature'), lines: [
-        L(lang, `${opName} käsittelee henkilötietojanne palvelun tuottamiseksi. Laki vaatii siitä kirjallisen sopimuksen. Sopimus on EU-komission vakiomalli, ja siihen on täytetty palvelunne tiedot.`,
+      cp: { subject: L(lang, 'Käsittelysopimus odottaa allekirjoitustanne', 'A data processing agreement waits for your signature'), lines: [
+        L(lang, `${opName} käsittelee henkilötietoja puolestanne palvelun tuottamiseksi. Laki vaatii siitä kirjallisen sopimuksen. Sopimus on EU-komission vakiomalli, ja siihen on täytetty palvelunne tiedot.`,
           `${opName} processes personal data on your behalf to provide the service. The law requires a written agreement for that. The agreement is the European Commission's standard model, filled in with your service's details.`),
-        L(lang, 'Voit allekirjoittaa AIMEAT-tunnuksellasi, EU:n digitaalisella lompakolla, omalla allekirjoituspalvelullanne (esimerkiksi DocuSign) tai paperilla.',
+        L(lang, 'Voitte allekirjoittaa AIMEAT-tilillä, EU:n digitaalisen identiteetin lompakolla, omalla allekirjoituspalvelullanne (esimerkiksi DocuSign) tai paperilla.',
           'You can sign with your AIMEAT account, the EU Digital Identity Wallet, your own signing service (for example DocuSign) or on paper.'),
       ] },
     };
@@ -93,19 +95,19 @@ function words(a: Agreement, ev: AgreementEvent, x: TellExtra, day: DayFn): { cp
       ...(x.days && x.days >= 7 ? { op: { subject: L(lang, `${cp} ei ole allekirjoittanut ${x.days} päivässä`, `${cp} has not signed in ${x.days} days`), lines: [L(lang, 'Voit lähettää henkilökohtaisen viestin tai soittaa.', 'You can send a personal message or call.')] } } : {}),
     };
     case 'counterparty-signed': return {
-      cp: { subject: L(lang, 'Allekirjoituksesi on vastaanotettu', 'Your signature has been received'), lines: [L(lang, `Odotamme vielä ${opName}:n allekirjoitusta. Saat valmiin sopimuksen tähän osoitteeseen.`, `We are waiting for ${opName}'s signature. You will receive the finished agreement at this address.`)] },
-      op: { subject: L(lang, `${cp} allekirjoitti. Allekirjoita sinä.`, `${cp} signed. Your signature is next.`), lines: [L(lang, 'Sopimus tulee voimaan, kun sinäkin olet allekirjoittanut.', 'The agreement takes effect once you have signed too.')] },
+      cp: { subject: L(lang, 'Allekirjoituksesi on vastaanotettu', 'Your signature has been received'), lines: [L(lang, `Toisen osapuolen allekirjoitus puuttuu vielä: ${opName}. Saatte valmiin sopimuksen tähän osoitteeseen.`, `We are waiting for ${opName}'s signature. You will receive the finished agreement at this address.`)] },
+      op: { subject: L(lang, `Sopimus odottaa allekirjoitustasi: ${cp} on allekirjoittanut`, `${cp} signed. Your signature is next.`), lines: [L(lang, 'Sopimus tulee voimaan, kun sinäkin olet allekirjoittanut.', 'The agreement takes effect once you have signed too.')] },
     };
     case 'copy-received': return {
-      cp: { subject: L(lang, 'Allekirjoitettu kopio vastaanotettu', 'Signed copy received'), lines: [L(lang, 'Tarkistamme sen, ja saat tiedon tähän osoitteeseen.', 'We are checking it, and you will hear from us at this address.')] },
-      op: { subject: L(lang, `${cp}:n allekirjoitettu kopio odottaa: vahvista tai hylkää`, `${cp}'s signed copy waits: confirm or reject`), lines: [L(lang, 'Tarkistuksen raportti on sopimuksen sivulla.', "The check's report is on the agreement's page.")] },
+      cp: { subject: L(lang, 'Allekirjoitettu kopio vastaanotettu', 'Signed copy received'), lines: [L(lang, 'Tarkistamme kopion ja ilmoitamme tuloksen tähän osoitteeseen.', 'We are checking it, and you will hear from us at this address.')] },
+      op: { subject: L(lang, `Vahvista tai hylkää allekirjoitettu kopio: ${cp}`, `${cp}'s signed copy waits: confirm or reject`), lines: [L(lang, 'Tarkistusraportti on sopimuksen sivulla.', "The check's report is on the agreement's page.")] },
     };
     case 'copy-rejected': return {
       cp: { subject: L(lang, 'Allekirjoitettua kopiota ei voitu hyväksyä', 'The signed copy could not be accepted'), lines: [x.reason ?? '', L(lang, 'Voit allekirjoittaa uudelleen samasta linkistä.', 'You can sign again from the same link.')] },
     };
     case 'in-force': return {
       cp: { subject: L(lang, 'Käsittelysopimus on voimassa', 'The data processing agreement is in force'), lines: [L(lang, `Sopimus on voimassa ${day(inForce(a)?.effectiveFrom, lang)} alkaen. Allekirjoitettu sopimus on liitteenä.`, `The agreement is in force from ${day(inForce(a)?.effectiveFrom, lang)}. The signed agreement is attached.`)] },
-      op: { subject: L(lang, `Sopimus ${cp}:n kanssa on voimassa`, `The agreement with ${cp} is in force`), lines: [L(lang, 'Valmis sopimus on liitteenä.', 'The finished agreement is attached.')] },
+      op: { subject: L(lang, `Sopimus on voimassa: ${cp}`, `The agreement with ${cp} is in force`), lines: [L(lang, 'Valmis sopimus on liitteenä.', 'The finished agreement is attached.')] },
     };
     case 'notice': return {
       cp: { subject: L(lang, `Alikäsittelijä muuttuu ${day(v.notice?.objectionUntil, lang)}`, `A sub-processor changes on ${day(v.notice?.objectionUntil, lang)}`), lines: [
@@ -113,27 +115,27 @@ function words(a: Agreement, ev: AgreementEvent, x: TellExtra, day: DayFn): { cp
           `Under our agreement we tell you ${v.options.noticeDays} days in advance when the sub-processors change. You need to do nothing if the change suits you. If it does not, you can object until ${day(v.notice?.objectionUntil, lang)}.`),
         ...changedSubprocessors(a, lang),
       ] },
-      op: { subject: L(lang, `Ilmoitus muutoksesta lähti: ${cp}`, `Change notice sent: ${cp}`), lines: [L(lang, `Vastustusaika päättyy ${day(v.notice?.objectionUntil, lang)}.`, `The objection period ends on ${day(v.notice?.objectionUntil, lang)}.`)] },
+      op: { subject: L(lang, `Ilmoitus muutoksesta lähetettiin: ${cp}`, `Change notice sent: ${cp}`), lines: [L(lang, `Vastustusaika päättyy ${day(v.notice?.objectionUntil, lang)}.`, `The objection period ends on ${day(v.notice?.objectionUntil, lang)}.`)] },
     };
     case 'notice-reminder': return {
       cp: { subject: L(lang, `Muistutus: alikäsittelijä muuttuu ${day(v.notice?.objectionUntil, lang)}`, `Reminder: a sub-processor changes on ${day(v.notice?.objectionUntil, lang)}`), lines: changedSubprocessors(a, lang) },
     };
     case 'objection': return {
-      op: { subject: L(lang, `${cp} vastustaa alikäsittelijän muutosta`, `${cp} objects to the sub-processor change`), lines: [x.reason ?? '', L(lang, 'Muutos ei tule voimaan tälle asiakkaalle ennen kuin asia on ratkaistu.', 'The change does not take effect for this customer until it is settled.')] },
+      op: { subject: L(lang, `${cp} vastustaa alikäsittelijän muutosta`, `${cp} objects to the sub-processor change`), lines: [x.reason ?? '', L(lang, 'Muutos ei tule voimaan tälle asiakkaalle, ennen kuin asia on ratkaistu.', 'The change does not take effect for this customer until it is settled.')] },
     };
     case 'breach': return {
       cp: { subject: L(lang, 'Tietoturvaloukkaus, joka koskee tietojanne', 'A personal data breach that concerns your data'), lines: [
         x.breach?.title ?? '', L(lang, `Havaittu: ${day(x.breach?.discoveredAt, lang)}.`, `Discovered: ${day(x.breach?.discoveredAt, lang)}.`), x.breach?.summary ?? '',
-        L(lang, 'Kuittaa tämä viesti, koska teidän 72 tunnin määräaikanne valvojalle alkaa.', 'Please acknowledge this message: your 72-hour deadline towards the supervisory authority starts.'),
+        L(lang, 'Kuitatkaa tämä viesti. Teidän 72 tunnin määräaikanne ilmoittaa loukkauksesta valvontaviranomaiselle alkaa.', 'Please acknowledge this message: your 72-hour deadline towards the supervisory authority starts.'),
       ] },
-      op: { subject: L(lang, `Loukkausilmoitus lähti: ${cp}`, `Breach notice sent: ${cp}`), lines: [x.breach?.title ?? ''] },
+      op: { subject: L(lang, `Ilmoitus tietoturvaloukkauksesta lähetettiin: ${cp}`, `Breach notice sent: ${cp}`), lines: [x.breach?.title ?? ''] },
     };
     case 'ended': return {
-      cp: { subject: L(lang, 'Käsittelysopimus päättyy', 'The data processing agreement ends'), lines: [
+      cp: { subject: L(lang, 'Käsittelysopimus päättyi', 'The data processing agreement ended'), lines: [
         L(lang, `Sopimus päättyi ${day(a.endedAt, lang)}. Tiedot ${a.deletion?.choice === 'return' ? 'palautetaan' : 'poistetaan'} viimeistään ${day(a.deletion?.dueAt, lang)}, ja saatte siitä vahvistuksen.`,
           `The agreement ended on ${day(a.endedAt, lang)}. The data will be ${a.deletion?.choice === 'return' ? 'returned' : 'deleted'} by ${day(a.deletion?.dueAt, lang)}, and you will receive a confirmation.`),
       ] },
-      op: { subject: L(lang, `Sopimus ${cp}:n kanssa päättyi: poista tiedot ${day(a.deletion?.dueAt, lang)} mennessä`, `The agreement with ${cp} ended: delete the data by ${day(a.deletion?.dueAt, lang)}`), lines: [] },
+      op: { subject: L(lang, `Sopimus päättyi: ${cp}. Poista tiedot ${day(a.deletion?.dueAt, lang)} mennessä.`, `The agreement with ${cp} ended: delete the data by ${day(a.deletion?.dueAt, lang)}`), lines: [] },
     };
     case 'deletion-done': return {
       cp: { subject: L(lang, 'Vahvistus: tiedot on poistettu', 'Confirmation: the data has been deleted'), lines: [
