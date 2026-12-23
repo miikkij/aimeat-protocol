@@ -6,6 +6,8 @@
  *   work for their AI: the profile first (an interview that becomes their business card), then a
  *   shared place, an agent, a schedule or an app, with the result shown at home.
  * @version-history
+ *   v1.10.0 — 2026-12-23 — The task "Finish something left unfinished" (past), after the profile: the
+ *     person's AI looks through their earlier conversations and finishes one thing with them.
  *   v1.9.1 — 2026-12-03 — RoadChooser gets no chatEnabled: the free road that used it is gone.
  *   v1.9.0 — 2026-11-28 — `nextAbove`: on a new person's home the next step stands at the top of the
  *     page (NextStep or the wish card), so the path here leaves out its own "Next:" line.
@@ -74,8 +76,8 @@ import { JourneyPath, RoadChooser, ConnectBox, refreshHome as refresh } from './
 import { BuyerSteps, buyerSteps } from './buyer-steps.js';
 
 const html = htm.bind(h);
-const actions = ['profile', 'place', 'agent', 'schedule', 'app'];
-const targets = { profile: 'portfolio', place: 'organisms', agent: 'agents', schedule: 'scheduler', app: 'apps' };
+const actions = ['profile', 'past', 'place', 'agent', 'schedule', 'app'];
+const targets = { profile: 'portfolio', past: 'past-chats', place: 'organisms', agent: 'agents', schedule: 'scheduler', app: 'apps' };
 /** The profile's line is the path's own line for that stage, so the two cannot say different things. */
 const hintKey = (id) => (id === 'profile' ? 'homeJourney.stepFirstResultDesc' : 'homeJourney.' + id + 'Hint');
 /** The same read and key the home's shared-spaces row uses (surface/blocks-home.js), so it is one read. */

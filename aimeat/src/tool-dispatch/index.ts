@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-23 -- learnedRuleCliTools: aimeat_learned_rule (tool-call-defs-learned-rules.ts).
+ *   2026-12-23 -- matterCliTools: aimeat_matter (tool-call-defs-matters.ts).
  *   2026-12-17 -- usageWatchCliTools: the usage watch tools (tool-call-defs-usage-watch.ts).
  *   2026-12-16 -- The value check names each issue's code as the node's validation does (nul_byte,
  *     too_long, …; models/validation-issues.ts), in `issues` and in the message.
@@ -89,6 +91,8 @@ import { skillTools } from './tool-call-defs-skills.js';
 import { secretTools } from './tool-call-defs-secrets.js';
 import { secretShareCliTools } from './tool-call-defs-secret-shares.js';
 import { helpCliTools } from './tool-call-defs-help.js';
+import { matterCliTools } from './tool-call-defs-matters.js';
+import { learnedRuleCliTools } from './tool-call-defs-learned-rules.js';
 import { organismTools } from './tool-call-defs-organism.js';
 import { appTools } from './tool-call-defs-apps.js';
 import { extensionTools } from './tool-call-defs-extensions.js';
@@ -183,6 +187,8 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...secretTools,
     ...secretShareCliTools,
     ...helpCliTools,
+    ...matterCliTools,
+    ...learnedRuleCliTools,
     ...organismTools,
     ...appTools,
     ...extensionTools,

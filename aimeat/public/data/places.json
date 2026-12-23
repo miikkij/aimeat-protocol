@@ -34,6 +34,9 @@
           { "id": "ctx-core", "num": "02", "labelKey": "contexts.core" },
           { "id": "ctx-views", "num": "03", "labelKey": "contexts.views" }
         ] },
+        { "id": "learned-rules", "labelKey": "profile.tabs.learnedRules", "sections": [
+          { "id": "lr-in-force", "num": "01", "labelKey": "learnedRules.inForceTitle" }
+        ] },
         { "id": "notebook", "labelKey": "profile.tabs.notebook", "sections": [
           { "id": "nb-inbox", "num": "01", "labelKey": "profile.notebook.inboxTitle" },
           { "id": "nb-librarian", "num": "02", "labelKey": "profile.notebook.librarianTitle" },
@@ -122,6 +125,7 @@
           { "id": "ct-agents", "num": "03", "labelKey": "contacts.cover.secAgents" },
           { "id": "ct-add", "num": "04", "labelKey": "contacts.cover.add" }
         ] },
+        { "id": "matters", "labelKey": "profile.tabs.matters" },
         { "id": "help", "labelKey": "profile.tabs.help", "sections": [
           { "id": "hp-asked", "num": "01", "labelKey": "help.page.secAsked" },
           { "id": "hp-mine", "num": "02", "labelKey": "help.page.secMine" },
@@ -141,7 +145,10 @@
           { "id": "em-address", "num": "03", "labelKey": "emailpage.secAddress" },
           { "id": "em-letters", "num": "04", "labelKey": "emailpage.lettersTitle" }
         ] },
-        { "id": "chatsessions", "labelKey": "profile.tabs.chatSessions" }
+        { "id": "chatsessions", "labelKey": "profile.tabs.chatSessions" },
+        { "id": "past-chats", "labelKey": "profile.tabs.pastChats", "sections": [
+          { "id": "pc-bring", "num": "01", "labelKey": "pastChats.bringTitle" }
+        ] }
       ] },
       { "titleKey": "profile.landing.menuBusiness", "items": [
         { "id": "companies", "labelKey": "profile.tabs.companies", "sections": [

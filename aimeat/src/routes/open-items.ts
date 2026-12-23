@@ -14,6 +14,7 @@
  *   DELETE /v1/open-items/:id
  * @usage app.use(openItemsRouter(config, storage))
  * @version-history
+ *   v1.2.0 — 2026-12-23 — POST and PATCH take `detail` (where the thing was left, what comes next).
  *   2026-12-02 — GET /v1/open-items/count is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   2026-11-04 — announce() uses emitRecordChangePriorUnknown: the same streams hear it, and the read
  *     cache drops as before (codebase analysis 2026-11-03, item C4).
@@ -34,13 +35,22 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { emitRecordChangePriorUnknown } from '../services/event-bus.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
 import {
-    ITEM_KINDS, CLOSES_CHECKS, MAX_ITEMS, OpenItemsConflict,
+    ITEM_KINDS, CLOSES_CHECKS, MAX_ITEMS, MAX_DETAIL, OpenItemsConflict,
     showItems, openCount, addItem, patchItem, closeItem, getItem, itemStats,
     type ItemKind, type ClosesCheck, type ItemPatch, type ItemStatus, type FlippedBy,
 } from '../services/open-items.js';
 import { readerFor } from '../services/classification/reader.js';
 
 const MAX_TITLE = 200;
+
+/** `detail` from a request: the trimmed text, null when it is empty or absent, or why it is refused. */
+function detailOf(raw: unknown): { detail: string | null } | { refusal: string } {
+    if (raw === undefined || raw === null) return { detail: null };
+    if (typeof raw !== 'string') return { refusal: 'detail must be text' };
+    const detail = raw.trim();
+    if (detail.length > MAX_DETAIL) return { refusal: `detail must be ${MAX_DETAIL} characters or fewer` };
+    return { detail: detail || null };
+}
 
 export function openItemsRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -115,6 +125,11 @@ export function openItemsRouter(config: AimeatConfig, storage: Storage): Router 
                 `title must be ${MAX_TITLE} characters or fewer`));
             return;
         }
+        const said = detailOf(body.detail);
+        if ('refusal' in said) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', said.refusal));
+            return;
+        }
         if (body.kind !== undefined && body.kind !== null
             && !ITEM_KINDS.includes(body.kind as ItemKind)) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
@@ -131,6 +146,7 @@ export function openItemsRouter(config: AimeatConfig, storage: Storage): Router 
         try {
             const item = await addItem(storage, resolve(req), {
                 title,
+                detail: said.detail,
                 kind: (body.kind as ItemKind) ?? null,
                 prompt_ref: typeof body.prompt_ref === 'string' ? body.prompt_ref : null,
                 prompt_args: (body.prompt_args && typeof body.prompt_args === 'object')
@@ -165,6 +181,14 @@ export function openItemsRouter(config: AimeatConfig, storage: Storage): Router 
                 return;
             }
             patch.title = title;
+        }
+        if (body.detail !== undefined) {
+            const said = detailOf(body.detail);
+            if ('refusal' in said) {
+                res.status(400).json(error(config.nodeId, 'INVALID_INPUT', said.refusal));
+                return;
+            }
+            patch.detail = said.detail;
         }
         if (body.status !== undefined) {
             if (body.status !== 'open' && body.status !== 'working') {

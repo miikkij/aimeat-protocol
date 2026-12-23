@@ -16,6 +16,8 @@
  * @structure GUIDED_JOURNEY_SKILL_ENTRY
  * @usage import { GUIDED_JOURNEY_SKILL_ENTRY } from './builtin-skills.guided-journey.js';
  * @version-history
+ *   v2.3.0 — 2026-12-23 — After the profile, the offer to finish something left unfinished in earlier
+ *     AI conversations (skill aimeat-past-conversations).
  *   v2.2.1 — 2026-12-14 — Stage 5 says to work in the workspaces the create names, and to give no shape
  *     when a package or an app makes its own workspace (as aimeat_organism_create and the skill
  *     aimeat-organisms say; third walk, 14.12).
@@ -111,6 +113,9 @@ done is never written: the node works it out from what the account holds, so it 
 - **Choose from their answers.** The profile interview is what the next offers come from: a shared
   place for work they share with others, an app for a need, an agent for the work they repeat, a
   clear write-up for what is unclear.
+- **Start from what they already began.** When they have used an AI elsewhere, offer once, after the
+  profile, to find what they left unfinished there and to finish one thing with them now. The skill
+  \`aimeat-past-conversations\` has the steps. It is no stage of the path: it is work done.
 - **Say it once.** If they say no or not now, write the stage into \`declined\` with today's date and
   do not offer it again. They can ask for it any time.
 - **Do the stage with them.** A stage is finished when something exists that they can open: a link,

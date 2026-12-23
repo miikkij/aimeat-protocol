@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-23 — "Rules for your AI" (learned-rules) in Information, after Contexts.
+ *   2026-12-23 — "Past conversations" (past-chats) in Activity, after the chat sessions.
+ *   2026-12-23 — "Shared matters" (matters) in Activity, before Ask someone who knows.
  *   2026-12-13 — The AI spending group's fallback title is "Spending (30 d)".
  *   2026-12-04 — "My parts" (cultivar) in Build & Share after Libraries.
  *   2026-12-04 — The Packages item is named Packages again: Get apps is now the Apps page's view.
@@ -632,6 +635,8 @@ export const SIDEBAR_GROUPS = [
     /* A person's contexts: one memory record each, kept and shaped by their AI in chat; the page
      * shows them and holds who can read each one, archive and delete. */
     { id: 'contexts', labelKey: 'profile.tabs.contexts', mark: 'layers' },
+    /* What the person corrected once and every AI of theirs follows from then on (2026-12-23). */
+    { id: 'learned-rules', labelKey: 'profile.tabs.learnedRules', mark: 'checklist' },
     { id: 'notebook', labelKey: 'profile.tabs.notebook', mark: 'note' },
     { id: 'living', labelKey: 'profile.tabs.living', mark: 'file' },
     { id: 'knowledge', labelKey: 'knowledge.tabLabel', mark: 'book' },
@@ -653,12 +658,16 @@ export const SIDEBAR_GROUPS = [
   ] },
   { titleKey: 'profile.landing.menuActivity', items: [      // communication + events
     { id: 'contacts', labelKey: 'contacts.tabLabel', mark: 'person' },
+    /* One thing settled with another person, each through their own AI (2026-12-23). */
+    { id: 'matters', labelKey: 'profile.tabs.matters', mark: 'person-check' },
     /* Ask someone who knows: questions between members of this node (design canvas "Apu-sivu",
      * 2026-11-14). */
     { id: 'help', labelKey: 'profile.tabs.help', mark: 'question' },
     { id: 'notifications', labelKey: 'profile.tabs.notifications', mark: 'bell' },
     { id: 'email', labelKey: 'profile.tabs.email', mark: 'at' },
     { id: 'chatsessions', labelKey: 'profile.tabs.chatSessions', mark: 'chat' },
+    /* What the person left unfinished with an AI elsewhere, found and brought here (2026-12-23). */
+    { id: 'past-chats', labelKey: 'profile.tabs.pastChats', mark: 'checklist' },
   ] },
   { titleKey: 'profile.landing.menuBusiness', items: [     // the company and its money
     { id: 'companies', labelKey: 'profile.tabs.companies', mark: 'building' },

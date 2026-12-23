@@ -31,6 +31,9 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2026-12-23 — rules:write (covered by memory:write) and rules:approve (outside the wildcard): learned rules.
+ *   2026-12-23 — matters:write and matters:agree (MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE), outside the
+ *     wildcard: an agent works on a shared matter, or agrees to a proposal, in its owner's name.
  *   2026-12-22 — datapackage:read:<name>, the word for one data package, is covered by storage:read.
  *   2026-12-05 — packages:publish is covered by packages:write (COVERED_BY_WIDER_WORD): publishing the
  *     owner's packages, split out of the install word, so a release key installs nothing.
@@ -302,6 +305,24 @@ export const HELP_ASK_SCOPE = 'help:ask';
 export const HELP_ANSWER_SCOPE = 'help:answer';
 
 /**
+ * A shared matter (services/matters/): one thing two people settle together, each through their own AI.
+ * matters:write starts and answers one in the owner's name; matters:agree says yes to a proposal, or
+ * sends work, in their name, which binds them, so it is a word apart. Both act toward another person,
+ * so neither rides along with "Full access" (2026-12-23).
+ */
+export const MATTERS_WRITE_SCOPE = 'matters:write';
+export const MATTERS_AGREE_SCOPE = 'matters:agree';
+
+/**
+ * Learned rules (services/learned-rules/): one sentence every AI of the owner follows. rules:write reads
+ * them, proposes one and records how one worked; memory:write covers it, because a proposal changes
+ * nothing until the owner approves it. rules:approve puts one in force: words one AI wrote then
+ * instruct every other AI of the owner, so it is a tick of its own and outside the wildcard (2026-12-23).
+ */
+export const RULES_WRITE_SCOPE = 'rules:write';
+export const RULES_APPROVE_SCOPE = 'rules:approve';
+
+/**
  * Attaching another MCP server to this account, or removing one.
  *
  * THREE WORDS, AND ONLY THIS ONE IS OUT. `mcp:read` (what is attached) and `mcp:use` (call a tool
@@ -444,7 +465,7 @@ const OWN_TICK_SCOPES = [
 export const SCOPES_OUTSIDE_WILDCARD: readonly string[] = [
     WRITE_RESERVED_SCOPE, ACCOUNT_SECURITY_SCOPE, OPERATOR_ORGANISM_REPAIR_SCOPE, OPERATOR_ADMIN_SCOPE,
     OPERATOR_SERVICE_PROVISION_SCOPE, COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, SURFACE_LAYOUT_WRITE_SCOPE, THEME_WRITE_SCOPE, SECRETS_MANAGE_SCOPE,
-    SECRETS_SHARE_SCOPE, MCP_MANAGE_SCOPE, HELP_ASK_SCOPE, HELP_ANSWER_SCOPE,
+    SECRETS_SHARE_SCOPE, MCP_MANAGE_SCOPE, HELP_ASK_SCOPE, HELP_ANSWER_SCOPE, MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE, RULES_APPROVE_SCOPE,
     ...OWN_TICK_SCOPES,
 ];
 
@@ -467,6 +488,8 @@ const COVERED_BY_WIDER_WORD: Readonly<Record<string, readonly string[]>> = {
     // packages, apps and their AI instructions no longer needs a word that opens all memory. Whoever held
     // memory:write, or memory:*, writes skills as before.
     'skills:write': ['memory:write', 'memory:*'],
+    // Proposing a rule writes a wish the owner approves or not, which is less than writing their memory.
+    'rules:write': ['memory:write', 'memory:*'],
     // Publishing packages was part of packages:write until 2026-12-05: a release key publishes the
     // owner's packages and installs nothing. Whoever held packages:write publishes as before.
     'packages:publish': ['packages:write'],

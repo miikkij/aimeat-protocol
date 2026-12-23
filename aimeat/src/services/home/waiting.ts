@@ -32,6 +32,9 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-23 — Kind `learned_rule`: a rule an AI proposed, or one in force to look at again
+ *     (services/learned-rules/view.ts).
+ *   2026-12-23 — Kind `matter`: a shared matter that needs the person (services/matters/view.ts).
  *   2026-12-15 — A reply row whose last message came from outside the account carries its content risk
  *     marks for an AI reader, from the conversation list (services/owner/mailbox-reads.ts, F-93689d5dd5).
  *   2026-12-13 — The invitations source leaves out an organism that does not admit the calling agent
@@ -66,7 +69,9 @@ import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName, localAccountOf } from '../../utils/gaii.js';
-import { HELP_ASK_SCOPE, HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
+import { HELP_ASK_SCOPE, HELP_ANSWER_SCOPE, MATTERS_WRITE_SCOPE, RULES_WRITE_SCOPE } from '../../utils/scope-coverage.js';
+import { listMatters, matterPath, type MatterWait } from '../matters/view.js';
+import { readRules, rulePath } from '../learned-rules/view.js';
 import { listProposals } from '../agent/proposals.js';
 import { mailboxReaderOf, readOwnerConversations, readOwnerInbox } from '../owner/mailbox-reads.js';
 import { listInbox } from '../help/questions.js';
@@ -91,7 +96,7 @@ import { appDisplayName } from '../app/agent-surfaces.js';
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
     | 'invitation' | 'publish_request' | 'workflow_input' | 'open_item' | 'unread'
-    | 'approval' | 'join_request' | 'agent_task';
+    | 'approval' | 'join_request' | 'agent_task' | 'matter' | 'learned_rule';
 
 /** decide: a yes or no · answer: someone waits for words · look: a count to open. */
 export type WaitingGroup = 'decide' | 'answer' | 'look';
@@ -115,6 +120,11 @@ export interface HomeWaitingItem {
     detail?: string;
     /** ISO time it began to wait. */
     at?: string;
+    /**
+     * What a `matter` row waits for first (joining, an answer, approval, a new proposal, or a task that is
+     * due), and whether a `learned_rule` row is a proposal to approve or a rule in force to look at again.
+     */
+    needs?: MatterWait['what'] | 'approve' | 'look';
     /** How many, on `look` rows, team rows and approval rows. */
     count?: number;
     /** The path on this node where a person opens it. */
@@ -303,6 +313,57 @@ const replies: WaitingSource = {
             url: conversationAddress(deps.config.baseUrl, c.conversationId),
             act_with: 'aimeat_dm_send_as_owner',
         }, c.content_risk ?? null, ['subject', 'detail']));
+    },
+};
+
+/**
+ * GET /v1/matters: one row per shared matter that needs this person, with what it needs first. A task
+ * of an agreement waits here from its due day on; before that it is on the matter's own page.
+ */
+const sharedMatters: WaitingSource = {
+    kind: 'matter',
+    readable: c => c.has(MATTERS_WRITE_SCOPE),
+    async read(deps, caller) {
+        const today = new Date().toISOString().slice(0, 10);
+        const { matters } = await listMatters(deps, caller);
+        return matters.flatMap(m => {
+            const now = m.waits_for_you.filter(w => w.what !== 'task' || (!!w.due && w.due <= today));
+            if (!now.length) return [];
+            const decide = ['join', 'agree', 'send', 'take'].includes(now[0].what);
+            return [{
+                kind: 'matter' as const, id: m.id, group: decide ? 'decide' as const : 'answer' as const,
+                from: m.with.name, subject: clip(m.title, DETAIL_MAX),
+                ...detailOf(now[0].text), needs: now[0].what,
+                at: m.updated_at,
+                href: matterPath(m.id), url: m.url,
+                act_with: 'aimeat_matter',
+                ...(m.content_risk ? { content_risk: m.content_risk } : {}),
+            }];
+        });
+    },
+};
+
+/**
+ * GET /v1/learned-rules: a rule an AI proposed waits for a yes or a no, and a rule in force that is old
+ * or did not suit waits for a look. A proposal the person wrote themselves waits on its page only.
+ */
+const learnedRules: WaitingSource = {
+    kind: 'learned_rule',
+    readable: c => c.has(RULES_WRITE_SCOPE) && c.kind !== 'ecosystem',
+    async read(deps, caller) {
+        const { rules } = await readRules(deps, caller, { corrections: false });
+        return rules.flatMap(r => {
+            const proposed = r.state === 'proposed' && r.proposed.ai;
+            if (!proposed && !r.look_again) return [];
+            return [{
+                kind: 'learned_rule' as const, id: r.id, group: proposed ? 'decide' as const : 'look' as const,
+                ...(proposed && r.proposed.name ? { from: r.proposed.name, from_kind: 'agent' as const } : {}),
+                subject: clip(r.when ? `${r.when}: ${r.text}` : r.text, DETAIL_MAX), ...(proposed ? detailOf(r.why) : {}),
+                needs: proposed ? 'approve' as const : 'look' as const, count: 1,
+                at: proposed ? r.created_at : r.confirmed_at ?? r.updated_at,
+                href: rulePath(r.id), act_with: 'aimeat_learned_rule',
+            }];
+        });
     },
 };
 
@@ -538,7 +599,7 @@ const unread: WaitingSource = {
 /** Every source, in the order the kinds are listed in `by_kind`. */
 export const WAITING_SOURCES: readonly WaitingSource[] = [
     agentProposals, agentSignIns, agentTasks, invitations, publishRequests, approvals, joinRequests,
-    replies, helpQuestions, workflowInputs, teams,
+    sharedMatters, learnedRules, replies, helpQuestions, workflowInputs, teams,
     openItems, unread,
 ];
 

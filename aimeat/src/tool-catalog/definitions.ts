@@ -13,6 +13,8 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-23 -- learnedRuleTools: aimeat_learned_rule (definitions/learned-rules.ts).
+ *   v1.x -- 2026-12-23 -- matterTools: aimeat_matter (definitions/matters.ts).
  *   v1.x -- 2026-12-17 -- usageWatchTools: aimeat_admin_usage_watch and aimeat_admin_usage_watch_decide (definitions/usage-watch.ts).
  *   v1.x -- 2026-12-15 -- organismDeleteTools: aimeat_organism_delete and aimeat_workspace_delete (definitions/organism-delete.ts).
  *   v1.x -- 2026-12-13 -- The tools a home node forwards to a member-account node take `node`
@@ -191,6 +193,8 @@ import { accountRightsTools } from './definitions/account-rights.js';
 import { secretAddressTools } from './definitions/secret-addresses.js';
 import { secretShareTools } from './definitions/secret-shares.js';
 import { helpTools } from './definitions/help.js';
+import { matterTools } from './definitions/matters.js';
+import { learnedRuleTools } from './definitions/learned-rules.js';
 import { dataProductTools } from './definitions/dataproduct.js';
 import { partyTools } from './definitions/party.js';
 import { receiverTools } from './definitions/receivers.js';
@@ -283,6 +287,8 @@ const CATALOG: CatalogTool[] = [
     ...secretAddressTools,
     ...secretShareTools,
     ...helpTools,
+    ...matterTools,
+    ...learnedRuleTools,
     ...dataProductTools,
     ...partyTools,
     ...receiverTools,
@@ -340,7 +346,7 @@ export type CatalogTool =
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
-    | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number]
+    | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number] | (typeof matterTools)[number] | (typeof learnedRuleTools)[number]
     | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
     | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof csmTools)[number]

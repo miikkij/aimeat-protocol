@@ -90,7 +90,7 @@
       "digest": "sha256:3d42b8bdbd29b60542febffa"
     },
     "5. Memory, files and search": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-23",
       "watches": [
         "aimeat/src/routes/memory.ts",
         "aimeat/src/routes/memory/history.ts",
@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:9ce9b857d3dfe2c27eb7c0c1"
+      "digest": "sha256:03e2cdc008c2c6197c5680d9"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-23",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:1b6f46dcf794675c31a70744"
+      "digest": "sha256:acbfd6b48a8c7c3ee4bf01bc"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-23",
@@ -989,7 +989,7 @@
       "aimeat/src/services/librarian.ts": "49bd69ef98a000db",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",
       "aimeat/src/routes/content.ts": "d08ccb790176e192",
-      "aimeat/src/services/open-items.ts": "7f41fc9dab8fd03a"
+      "aimeat/src/services/open-items.ts": "9f8036c9748e2f72"
     },
     "6. Organisms, workspaces and knowledge": {
       "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "406c9e9b6b2968b7",
@@ -1233,7 +1233,7 @@
       "aimeat/src/services/notifications/push-send.ts": "037686397c11088d",
       "aimeat/src/services/notifications/recipient-words.ts": "be5e735aefd98343",
       "aimeat/src/services/notifications/retention.ts": "20388a33e06b95a2",
-      "aimeat/src/services/notifications/settings.ts": "c56720b64472bff0",
+      "aimeat/src/services/notifications/settings.ts": "7e7b6446749b26db",
       "aimeat/src/services/notifications/sweeps.ts": "b6e674d6d473c2db",
       "aimeat/src/services/notifications/templates.ts": "8d329af5a9a412d2",
       "aimeat/src/services/notifications/withheld.ts": "842bcc47eaeefc25",

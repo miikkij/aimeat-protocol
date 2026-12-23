@@ -15,6 +15,7 @@
  *   import { instructionsFor } from './instructions.js';
  *   new McpServer({ name, version }, { capabilities, instructions: instructionsFor(role, { guidance }) });
  * @version-history
+ *   v1.12.0 — 2026-12-23 — The rules the person approved for every AI they use, right after CORE.
  *   v1.11.0 — 2026-12-23 — The discover paragraph starts from what the person wants done, with scope "all".
  *   v1.10.0 — 2026-12-14 — The memory ground names owner_scope true for the person's memory and says
  *     where a write without it lands: a chat's first write went to its own agent memory. The list
@@ -192,6 +193,11 @@ export interface InstructionsOptions {
      * session that cannot read memory, and the instructions stay as they were.
      */
     contexts?: string | null;
+    /**
+     * The rules the person approved for every AI they use (services/learned-rules/index-line.ts), as many
+     * as fit in its budget. Null or absent for a person with none, and for an ecosystem app.
+     */
+    rules?: string | null;
 }
 
 /**
@@ -209,6 +215,10 @@ export function instructionsFor(role: SurfaceRole | 'all', opts: InstructionsOpt
     // agent, which is who hears that an app turned out well.
     const hasKeep = role === 'all' || role === 'full' || role === 'agent' || role === 'chat';
     const parts: string[] = [hasKeep ? CORE : CORE.replace(KEEP_SENTENCE, '')];
+    // The person's own rules come before every other line about the node: they say how the work is
+    // done, whatever it is. aimeat_handbook_get has all of them for a client that cuts here.
+    const rules = opts.rules?.trim();
+    if (rules) parts.push(rules);
 
     // The address is unchanged and the agent does the same thing with it. What this adds is only
     // the answer to "did that actually go anywhere".

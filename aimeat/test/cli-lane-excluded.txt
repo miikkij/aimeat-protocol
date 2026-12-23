@@ -38,6 +38,8 @@ e2e-federation-two-real-nodes  MCP-only or answer shape; first difference: the s
 e2e-help  MCP-only or answer shape; first difference: 13. switched off by the operator, nobody asks or reads and the skill is not taught; switched on again, it works: the handbook names the skil
 e2e-home-welcome  MCP-only or answer shape; first difference: 1. a new account's welcome is open, and its AI's handbook asks it to acknowledge it: the handbook carries the welcome section
 e2e-html-pages  MCP-only or answer shape; first difference: the run ended red without a test failure line (a crash or a timeout)
+e2e-learned-rules  MCP-only: the refusal names the address where the person allows the permission; the CLI handler gives the route's SCOPE_DENIED (step 2). The suite calls the CLI handler itself in its own steps.
+e2e-matters  MCP-only: the refusal names the address where the person allows the permission; the CLI handler gives the route's SCOPE_DENIED (step 9). The suite calls the CLI handler itself in its own steps.
 e2e-mcp-admin-tools  MCP-only or answer shape; first difference: aimeat_admin_sso_list: refused to an ordinary owner's agent holding operator:admin; the operator's agent reads it: member sso_list: the refu
 e2e-mcp-admin-usage-reports  MCP-only or answer shape; first difference: The ordinary owner's agent holding operator:admin is refused, as the route refuses it: tool: ACCESS_DENIED: Node operator required
 e2e-mcp-agent-self-tools  MCP-only or answer shape; first difference: 2c. agent activity: the agent reads its own stats and a daily history: activity: {"activity_stats":{},"history":[],"scheduled_jobs":[],"reco

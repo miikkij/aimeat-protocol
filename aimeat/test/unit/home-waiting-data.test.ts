@@ -4,12 +4,14 @@
  *   waiting thing is counted on (the count on a side menu row), and the cache key and address the
  *   home band, the top bar and the side menu share so a page asks the node once.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A rule for the person's AIs counts on its page.
+ *   v1.1.0 — 2026-12-23 — A shared matter counts on the Shared matters page.
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error a browser module under public/ with no declaration file
-import { waitingByTab, waitingKey, waitingPath, WAITING_MAX } from '../../public/views/home/waiting-data.js';
+import { waitingByTab, waitingKey, waitingPath, WAITING_DOMAINS, WAITING_MAX } from '../../public/views/home/waiting-data.js';
 
 describe('waitingByTab', () => {
     it('counts each kind on the page where the person acts on it', () => {
@@ -24,6 +26,16 @@ describe('waitingByTab', () => {
 
     it("counts an organism's approvals and a request to join one on the Organisms row", () => {
         expect(waitingByTab({ by_kind: { approval: 2, join_request: 1, invitation: 1 } })).toEqual({ organisms: 4 });
+    });
+
+    it('counts a shared matter on its own page, and reads the list again when one changes', () => {
+        expect(waitingByTab({ by_kind: { matter: 2, invitation: 1 } })).toEqual({ matters: 2, organisms: 1 });
+        expect(WAITING_DOMAINS).toContain('matters');
+    });
+
+    it("counts a rule for the person's AIs on its own page, and reads the list again when one changes", () => {
+        expect(waitingByTab({ by_kind: { learned_rule: 2 } })).toEqual({ 'learned-rules': 2 });
+        expect(WAITING_DOMAINS).toContain('learned-rules');
     });
 
     it('leaves out the kinds that are acted on elsewhere: a message in Messages, an open item on the overview', () => {

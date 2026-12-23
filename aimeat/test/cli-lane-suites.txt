@@ -142,6 +142,7 @@ e2e-knowledge-create-mcp
 e2e-knowledge-link-owner
 e2e-kyc
 e2e-living-author-mcp
+e2e-matters-work
 e2e-mcp-appdev-limits
 e2e-mcp-appdev-pitfalls
 e2e-mcp-crew
@@ -166,6 +167,7 @@ e2e-package-sale
 e2e-party
 e2e-party-access-ends
 e2e-party-invite
+e2e-past-chats
 e2e-privacy-proof
 e2e-production-posture
 e2e-proposal-def-check

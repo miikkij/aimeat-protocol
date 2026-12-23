@@ -16,6 +16,7 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.7.0 — 2026-12-23 — `work`: what the members handed to each other, as counts without names.
  *   v1.6.2 — 2026-12-23 — An open invitation is shown as a lead's only while it still makes one (leads.ts
  *     leadInvitationHolds; security review portion 37).
  *   v1.6.1 — 2026-12-11 — The team context is the freshest copy the reader may see, as a workspace read
@@ -35,6 +36,8 @@ import { leadInvitationHolds } from './leads.js';
 import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from './record.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
+import { localAccountOf } from '../../utils/gaii.js';
+import { teamWorkDigest, type TeamWorkDigest } from '../matters/work.js';
 import { teamWeekRecords } from './weekly-report.js';
 import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 
@@ -71,6 +74,12 @@ export interface TeamStatus {
     week: { decided: number; open: number; waiting: number };
     /** On: an AI's delete in the team, and a send or payment by an agent working for it, waits for a lead (T7). */
     approval_gate: boolean;
+    /**
+     * Work the members handed to each other in the last 30 days, as counts without names
+     * (services/matters/work.ts). Null until there is enough of it to be about the team, and in the
+     * list of every team, because it reads each member's own matters.
+     */
+    work: TeamWorkDigest | null;
     /**
      * The team's AI onboarding (T11, onboarding.ts): how many members confirmed they went through it,
      * how many of them the current version of the guide, and when you did. A lead also sees who.
@@ -144,6 +153,7 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
         depends_on: team.dependsOn ?? [],
         week: { decided: counts.decided.length, open: counts.open, waiting: counts.waiting },
         approval_gate: teamGateOn(team),
+        work: null,
         ai_onboarding: {
             done: literacy.done, current: literacy.current, of: literacy.of, you: literacy.latest.get(caller)?.at ?? null,
             tool_names_kept: team.aiToolNames === true, tools_answered: answers.answered.has(caller),
@@ -175,7 +185,11 @@ export async function teamStatusFor(storage: Storage, config: AimeatConfig, read
         const membership = await storage.getMembership(orgId, owner);
         const organism = membership?.status === 'active' ? await storage.getOrganism(orgId) : null;
         const team = organism && !organism.archived ? await readTeamRecord(storage, orgId) : null;
-        return organism && team ? [await statusOf(storage, config, reader, organism, team, owner, locale)] : null;
+        if (!organism || !team) return null;
+        const status = await statusOf(storage, config, reader, organism, team, owner, locale);
+        // The members are account names; a shared matter names its people by their full identity.
+        const people = status.members.map(m => localAccountOf(m.account)).filter(a => a !== null).map(a => `${a}@${config.nodeId}`);
+        return [{ ...status, work: await teamWorkDigest(storage, people) }];
     }
     const teams = await listTeamsOf(storage, owner);
     const out: TeamStatus[] = [];

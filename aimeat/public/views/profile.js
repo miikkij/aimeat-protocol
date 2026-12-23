@@ -10,6 +10,9 @@
  *   updateStats, navigate, renderTab) rendering LandingPage + a toast pill.
  * @usage Lazy-loaded route component for /v1/profile.
  * @version-history
+ *   2026-12-23 — The "Past conversations" tab (views/profile/past-chats-tab.js, id 'past-chats').
+ *   2026-12-23 — The "Rules for your AI" tab (views/profile/learned-rules-tab.js, id 'learned-rules').
+ *   2026-12-23 — The "Shared matters" tab (views/profile/matters-tab.js, id 'matters').
  *   2026-12-17 — The "Publications" tab (views/profile/publications-tab.js, id 'publications'): what the
  *     person publishes to partner companies, the feedback partners sent back, and what they follow (federation phase E).
  *   2026-12-04 — The "My parts" tab (views/profile/cultivar-parts.js, id 'cultivar'): the person's
@@ -131,6 +134,10 @@ const TABS = [
   { id: 'contacts',      key: 'contacts.tabLabel',           load: () => import('./profile/contacts-tab.js').then(byDefault),       minTier: 'new' },
   // Ask someone who knows: questions asked of the person, their own, the shared list, their choices.
   { id: 'help',          key: 'profile.tabs.help',           load: () => import('./profile/help-tab.js').then(byDefault),           minTier: 'new' },
+  // Shared matters: one thing settled with another person, each through their own AI.
+  { id: 'matters',       key: 'profile.tabs.matters',        load: () => import('./profile/matters-tab.js').then(byDefault),        minTier: 'new' },
+  // Past conversations: what the person left unfinished with an AI elsewhere.
+  { id: 'past-chats',    key: 'profile.tabs.pastChats',      load: () => import('./profile/past-chats-tab.js').then(byDefault),     minTier: 'new' },
   { id: 'discover',      key: 'discover.tabLabel',           load: () => import('./profile/discover-tab.js').then(byDefault),       minTier: 'new' },
   { id: 'portfolio',     key: 'portfolio.tabLabel',          load: () => import('./profile/portfolio-tab.js').then(byDefault),      minTier: 'active' },
   { id: 'fleet',         key: 'profile.tabs.fleet',          load: () => import('./profile/fleet-tab.js').then(byDefault),          minTier: 'active' },
@@ -156,6 +163,8 @@ const TABS = [
   { id: 'organisms',     key: 'profile.tabs.organisms',      load: () => import('./profile/organisms-tab.js').then(byDefault),      minTier: 'active' },
   { id: 'memory',        key: 'profile.tabs.memory',         load: () => import('./profile/memory-tab.js').then(byDefault),         minTier: 'new' },
   { id: 'contexts',      key: 'profile.tabs.contexts',       load: () => import('./profile/contexts-tab.js').then(byDefault),       minTier: 'new' },
+  // Rules for your AI: what the person corrected once and every AI of theirs follows from then on.
+  { id: 'learned-rules', key: 'profile.tabs.learnedRules',   load: () => import('./profile/learned-rules-tab.js').then(byDefault),  minTier: 'new' },
   { id: 'notebook',      key: 'profile.tabs.notebook',       load: () => import('./profile/notebook-tab.js').then(byDefault),       minTier: 'new' },
   { id: 'living',        key: 'profile.tabs.living',         load: () => import('./profile/living-tab.js').then(byDefault),         minTier: 'new' },
   { id: 'work',          key: 'profile.tabs.work',           load: () => import('./profile/work-tab.js').then(byDefault),           minTier: 'active' },

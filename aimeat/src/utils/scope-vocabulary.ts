@@ -15,6 +15,7 @@
  * @structure SCOPE_VOCABULARY_DOMAINS · SCOPE_VOCABULARY · isVocabularyWord
  * @usage if (!isVocabularyWord(word)) refuse();
  * @version-history
+ *   v1.5.0 — 2026-12-23 — matters:write and matters:agree, rules:write and rules:approve, as the agent page lists them.
  *   v1.4.0 — 2026-12-23 — packages:install-code, as the agent page's packages row lists it.
  *   v1.3.0 — 2026-12-05 — packages:publish, as the agent page's packages row lists it.
  *   v1.2.0 — 2026-12-04 — skills:write, as the agent page's skills row lists it.
@@ -55,6 +56,8 @@ export const SCOPE_VOCABULARY_DOMAINS: Readonly<Record<string, readonly string[]
   skills: ['write'],
   secrets: ['manage', 'share'],
   help: ['ask', 'answer'],
+  matters: ['write', 'agree'],
+  rules: ['write', 'approve'],
   publish: ['public'],
   party: ['manage'],
   csm: ['write'],

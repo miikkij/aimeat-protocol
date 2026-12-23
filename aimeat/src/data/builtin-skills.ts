@@ -11,6 +11,9 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-23 -- +aimeat-learned-rules (builtin-skills.learned-rules.ts).
+ *   2026-12-23 -- +aimeat-past-conversations (builtin-skills.past-conversations.ts).
+ *   2026-12-23 -- +aimeat-shared-matter (builtin-skills.shared-matter.ts).
  *   2026-12-21 -- aimeat-node-guide: POST /v1/ghii/login also takes an invitation code alone as `key`.
  *   2026-12-17 -- use-app-bound-skills: a new bound skill of an app opened only to signed-in people or to
  *     one organism takes that audience's level (decision d of security review portion 23).
@@ -354,6 +357,9 @@ import { GOAL_RECIPES_SKILL_ENTRY } from './builtin-skills.goal-recipes.js';
 import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
 import { PACKAGE_FILL_SKILL_ENTRY } from './builtin-skills.package-fill.js';
 import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
+import { SHARED_MATTER_SKILL_ENTRY } from './builtin-skills.shared-matter.js';
+import { PAST_CONVERSATIONS_SKILL_ENTRY } from './builtin-skills.past-conversations.js';
+import { LEARNED_RULES_SKILL_ENTRY } from './builtin-skills.learned-rules.js';
 import { AI_ONBOARDING_SKILL_ENTRY } from './builtin-skills.ai-onboarding.js';
 import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
 
@@ -373,6 +379,9 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   ...CONVERSATION_SKILL_ENTRIES,
   GUIDED_JOURNEY_SKILL_ENTRY,
   ASK_SOMEONE_SKILL_ENTRY,
+  SHARED_MATTER_SKILL_ENTRY,
+  PAST_CONVERSATIONS_SKILL_ENTRY,
+  LEARNED_RULES_SKILL_ENTRY,
   AI_ONBOARDING_SKILL_ENTRY,
   HANDOVER_SKILL_ENTRY,
   ORGANISMS_SKILL_ENTRY,

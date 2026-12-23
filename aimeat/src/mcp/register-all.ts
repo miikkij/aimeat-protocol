@@ -24,6 +24,8 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-23 — registerLearnedRuleTool (aimeat_learned_rule: a correction as a rule for every AI, mcp/learned-rules.ts).
+ *   2026-12-23 — registerMatterTool (aimeat_matter: one thing two people settle together, mcp/matters.ts).
  *   2026-12-22 — registerAppTemplateProposalTools takes the session's caller, for the room in a full bin.
  *   2026-12-17 — registerInvokeTool gets the caller's account name, so a tool run with aimeat_invoke reads the caller's own things.
  *   2026-12-16 — registerAgentV2MessagingTools gets credentialIssuedAt, so a delivery target set over
@@ -263,6 +265,8 @@ import { registerCalibratorTools } from './calibrator.js';
 import { registerSecretTools } from './secrets.js';
 import { registerSecretShareTools } from './secret-shares.js';
 import { registerHelpTools } from './help.js';
+import { registerMatterTool } from './matters.js';
+import { registerLearnedRuleTool } from './learned-rules.js';
 import { registerCsmTool } from './csm.js';
 import type { SurfaceRole } from '../tool-catalog/surfaces.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
@@ -356,6 +360,8 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerSecretTools(mcp, storage, config, agentGaii);
     registerSecretShareTools(mcp, storage, config, caller);
     registerHelpTools(mcp, storage, config, caller);
+    registerMatterTool(mcp, storage, config, caller);
+    registerLearnedRuleTool(mcp, storage, config, caller);
     registerCommerceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerExchangeTools(mcp, storage, config, agentGaii);
     registerExchangeRunTools(mcp, storage, config, agentGaii, getToken, scopes, caller);

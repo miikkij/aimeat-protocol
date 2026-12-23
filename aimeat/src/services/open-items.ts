@@ -37,6 +37,9 @@
  *   const open = await listItems(storage, config, ownerGhii, owner);
  *   const shown = await showItems(storage, config, readerFor({ storage, config }, req.auth), owner);
  * @version-history
+ *   v1.3.0 — 2026-12-23 — `detail`: where the thing was left and what comes next, in at most
+ *     MAX_DETAIL characters, so an item found in a past conversation can be picked up without the
+ *     conversation (skill aimeat-past-conversations).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.2.2 — 2026-11-01 — The hello_mcp check leaves out a proof key the node's own chat or basic agents wrote.
@@ -71,6 +74,9 @@ export const ENVELOPE_VERSION = 1;
 /** How many items one list may hold. A list nobody can read is not a feature. */
 export const MAX_ITEMS = 200;
 
+/** How long an item's `detail` may be. A longer one is a document, and belongs in one. */
+export const MAX_DETAIL = 600;
+
 /** Retries on a write conflict before giving up. Three writers, so a collision is possible. */
 const WRITE_ATTEMPTS = 4;
 
@@ -94,6 +100,8 @@ export type ClosesCheck = typeof CLOSES_CHECKS[number];
 export interface OpenItem {
     id: string;
     title: string;
+    /** Where it was left and what comes next, in a sentence or two. */
+    detail: string | null;
     kind: ItemKind | null;
     prompt_ref: string | null;
     prompt_args: Record<string, unknown> | null;
@@ -134,6 +142,7 @@ export interface OpenItemsList {
 /** What a caller may set. Everything else is the server's to decide. */
 export interface ItemInput {
     title: string;
+    detail?: string | null;
     kind?: ItemKind | null;
     prompt_ref?: string | null;
     prompt_args?: Record<string, unknown> | null;
@@ -156,6 +165,8 @@ function toItem(value: unknown): OpenItem | null {
     return {
         id: v.id,
         title: v.title,
+        // An AI writes the record directly, so the length is held here as well as on the endpoint.
+        detail: str(v.detail)?.slice(0, MAX_DETAIL) ?? null,
         kind: typeof v.kind === 'string' ? v.kind as ItemKind : null,
         prompt_ref: str(v.prompt_ref),
         prompt_args: (v.prompt_args && typeof v.prompt_args === 'object')
@@ -415,6 +426,7 @@ export async function addItem(
     const item: OpenItem = {
         id: randomUUID(),
         title: input.title,
+        detail: input.detail ?? null,
         kind: input.kind ?? null,
         prompt_ref: input.prompt_ref ?? null,
         prompt_args: input.prompt_args ?? null,
@@ -436,7 +448,7 @@ export async function addItem(
 
 /** Fields a patch may move. `id`, `createdAt` and the owner are not among them. */
 export type ItemPatch = Partial<Pick<OpenItem,
-    'title' | 'kind' | 'prompt_ref' | 'prompt_args' | 'status' | 'object' | 'agent' | 'taskId'>>;
+    'title' | 'detail' | 'kind' | 'prompt_ref' | 'prompt_args' | 'status' | 'object' | 'agent' | 'taskId'>>;
 
 export async function patchItem(
     storage: Storage, ownerGhii: string, id: string, patch: ItemPatch,

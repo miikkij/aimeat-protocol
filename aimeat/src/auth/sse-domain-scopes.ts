@@ -22,6 +22,8 @@
  *   const allow = allowedDomains(req.auth!.scopes);        // Set<string> | null (null = all)
  *   const visible = filterDomains(['memory', 'wallet'], allow);
  * @version-history
+ *   2026-12-23 — `learned-rules` → rules:write (learned rules).
+ *   2026-12-23 — `matters` → matters:write (shared matters).
  *   2026-12-22 — One data package has a domain of its own, `datapackage:<name>`: heard with
  *     datapackage:read:<name>, or with storage:read as `datapackages` is.
  *   2026-12-15 — A '*' principal hears `secrets`, `secret-shares`, `help` and `kyc` only while it holds
@@ -186,6 +188,10 @@ export const DOMAIN_SCOPE: Readonly<Record<string, string>> = Object.freeze({
   // Ask someone who knows (services/help/): a question asked of this account, or one it asked,
   // changed. A principal that may answer for the owner hears it; the owner in person always does.
   help: 'help:answer',
+  // Shared matters (services/matters/): one of this account's matters changed, by either person.
+  matters: 'matters:write',
+  // Learned rules (services/learned-rules/): a rule of this account was proposed, decided, checked or removed.
+  'learned-rules': 'rules:write',
 
   // Remote MCP servers. Gated on the READ word rather than the manage word, because the event says
   // "the set of attached servers changed" and that is what a reader of the list needs to hear —

@@ -1,0 +1,81 @@
+/**
+ * @file test/unit/shared-work-dispatch.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description aimeat_matter and aimeat_learned_rule on the CLI dispatch: each action reaches its route
+ *   (routes/matters/matters.ts, routes/learned-rules/learned-rules.ts) with every parameter it takes, and
+ *   with no parameter of another action. cli-tool-param-forwarding.test.ts holds one action of each tool,
+ *   so the fields of the other actions are measured here.
+ * @usage pnpm exec vitest run test/unit/shared-work-dispatch.test.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-23 — Initial.
+ */
+import { describe, it, expect } from 'vitest';
+import { CONNECT_CLI_TOOLS } from '../../src/cli/connect/tool-call.js';
+import type { JsonObject } from '../../src/tool-dispatch/tool-call-helpers.js';
+
+interface Sent { method: string; path: string; body?: unknown }
+
+async function run(name: string, input: JsonObject): Promise<Sent[]> {
+  const sent: Sent[] = [];
+  const ok = { ok: true, data: {} } as never;
+  const push = (method: string, path: string, body?: unknown) => { sent.push({ method, path, body }); return Promise.resolve(ok); };
+  const ctx = {
+    client: { get: (p: string) => push('GET', p), post: (p: string, b?: unknown) => push('POST', p, b) },
+    config: { agent: 'probe', owner: 'prober', node_url: 'http://node.test' },
+    agentPath: 'probe',
+  };
+  const tool = CONNECT_CLI_TOOLS.find(t => t.name === name);
+  if (!tool) throw new Error(`${name} is not in the CLI dispatch table`);
+  await tool.handler(ctx as never, input);
+  return sent;
+}
+
+describe('aimeat_matter on the CLI dispatch', () => {
+  const matter = (input: JsonObject) => run('aimeat_matter', input);
+
+  it('list reads the open matters, and the closed ones when asked', async () => {
+    expect(await matter({})).toEqual([{ method: 'GET', path: '/v1/matters', body: undefined }]);
+    expect(await matter({ action: 'list', include_closed: true })).toEqual([{ method: 'GET', path: '/v1/matters?include_closed=true', body: undefined }]);
+  });
+
+  it('start sends who, the title, the goal, the first points, the note and the work', async () => {
+    const body = { with: 'bob', title: 'Delivery date', goal: 'A date both can keep', points: [{ text: 'May suits us' }], note: 'for me only', work: { text: 'draft' }, agree: true };
+    expect(await matter({ action: 'start', ...body })).toEqual([{ method: 'POST', path: '/v1/matters', body }]);
+  });
+
+  it('read names the matter in the path and the earlier entries in the query', async () => {
+    expect(await matter({ action: 'read', id: 'm 1' })).toEqual([{ method: 'GET', path: '/v1/matters/m%201', body: undefined }]);
+    expect(await matter({ action: 'read', id: 'm1', before: 40 })).toEqual([{ method: 'GET', path: '/v1/matters/m1?before=40', body: undefined }]);
+  });
+
+  it('an act names the matter in the path, and the body holds the action and its fields only', async () => {
+    expect(await matter({ action: 'return', id: 'm1', rev: 3, why: 'no_source', reason: 'Where is this from?', title: 'not an act field' }))
+      .toEqual([{ method: 'POST', path: '/v1/matters/m1/act', body: { action: 'return', rev: 3, why: 'no_source', reason: 'Where is this from?' } }]);
+  });
+});
+
+describe('aimeat_learned_rule on the CLI dispatch', () => {
+  const rule = (input: JsonObject) => run('aimeat_learned_rule', input);
+
+  it('list reads the rules, and the declined ones when asked', async () => {
+    expect(await rule({})).toEqual([{ method: 'GET', path: '/v1/learned-rules', body: undefined }]);
+    expect(await rule({ action: 'list', include_declined: true })).toEqual([{ method: 'GET', path: '/v1/learned-rules?include_declined=true', body: undefined }]);
+  });
+
+  it('propose sends the rule, its cases, the matter it comes from and the rule it replaces', async () => {
+    const body = { text: 'Name the source', when: 'a figure', why: 'returned twice', cases: [{ asked: 'a', wrong: 'b', right: 'c' }], matter: 'm1', replaces: 'r0', approve: true };
+    expect(await rule({ action: 'propose', ...body })).toEqual([{ method: 'POST', path: '/v1/learned-rules', body }]);
+  });
+
+  it('read names the rule in the path', async () => {
+    expect(await rule({ action: 'read', id: 'r1' })).toEqual([{ method: 'GET', path: '/v1/learned-rules/r1', body: undefined }]);
+  });
+
+  it('check sends the results and decline the reason, with the rule in the path', async () => {
+    const results = [{ case_id: 'c1', result: 'followed' }];
+    expect(await rule({ action: 'check', id: 'r1', results })).toEqual([{ method: 'POST', path: '/v1/learned-rules/r1/act', body: { action: 'check', results } }]);
+    expect(await rule({ action: 'decline', id: 'r1', reason: 'too wide', matter: 'not an act field' }))
+      .toEqual([{ method: 'POST', path: '/v1/learned-rules/r1/act', body: { action: 'decline', reason: 'too wide' } }]);
+  });
+});

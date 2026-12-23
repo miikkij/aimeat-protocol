@@ -18,6 +18,8 @@
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-23 — rules:write, and rules:approve outside every wildcard: the rules every AI follows.
+ *   2026-12-23 — matters:write and matters:agree, outside every wildcard: shared matters.
  *   2026-12-05 — packages:publish, split out of packages:write: publishing packages without installing them.
  *   2026-12-04 — skills:write, split out of memory:write: publishing skills without all of memory.
  *   2026-12-23 — packages:install-code has a row; WORK_EXCLUDED keeps it out of the preselected level.
@@ -183,6 +185,13 @@ export const NOT_IN_WILDCARD = [
   // to other people for the owner, as send-as-owner does, so each costs its own tick.
   'help:ask',
   'help:answer',
+  // ── Added 2026-12-23 ─────────────────────────────────────────────────────────────────────────
+  // Shared matters: working on one with another person in the owner's name, and saying yes to a
+  // proposal or sending work for them. The second binds the owner, so it is a tick of its own.
+  'matters:write',
+  'matters:agree',
+  // Approving a rule every AI of the owner follows. Proposing one (rules:write) is inside the wildcard.
+  'rules:approve',
   // ── Added 2026-09-07 ─────────────────────────────────────────────────────────────────────────
   // Removing a message from the owner's own mailbox, as the owner. A separate word from
   // send-as-owner and not a widening of it: replying for someone is additive and they can read what
@@ -395,6 +404,12 @@ export const SCOPE_DOMAINS = [
   // help:answer — answer a question sent to the owner, write a draft, pass or refer one. Both outside
   //   every wildcard (NOT_IN_WILDCARD above); the owner's own choices on the page still apply on top.
   { key: 'help',     permissions: ['ask', 'answer'] },
+  // matters:write — start and answer a shared matter with another person in the owner's name.
+  // matters:agree — say yes to a proposal in the owner's name. Both outside every wildcard.
+  { key: 'matters',  permissions: ['write', 'agree'] },
+  // rules:write — propose a rule for the owner's AIs and say how one worked; memory:write covers it.
+  // rules:approve — approve, change or remove a rule in the owner's name. Outside every wildcard.
+  { key: 'rules',    permissions: ['write', 'approve'] },
   // publish:public — make something public without a request to the owner (plan doc-mvcn6c7e4e5q,
   //   V4.1). Outside every wildcard (NOT_IN_WILDCARD above).
   { key: 'publish',  permissions: ['public'] },

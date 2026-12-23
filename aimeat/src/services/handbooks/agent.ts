@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-23 — Shared matters: aimeat_matter, what it tells and asks, and the two permissions.
  *   2026-12-23 — The Extensions page section for one key for everyone is quoted by its new name.
  *   2026-12-23 — Discover: agents are found too, and a sentence of what should get done is a query.
  *   2026-12-23 — Data products: what the rows are (content), a collected history, and the search of a period.
@@ -243,6 +244,7 @@ import { NEW_AGENT_MD } from './new-agent.js';
 import { MESSAGING_MD } from './messaging.js';
 import { AGENT_AI_FUNCTIONS_MD } from './agent-ai-functions.js';
 import { AGENT_SELF_MD } from './agent-self.js';
+import { AGENT_PEOPLE_MD } from './agent-people.js';
 
 export const AGENT_HANDBOOK = `# AIMEAT — Agent Surface Handbook
 
@@ -371,16 +373,7 @@ company key through their app, they store it once with the host it is for (Acces
 pick it for the extension on the Extensions page, under "Your secrets for everyone who uses it". Never
 ask for the value in chat: the key is typed on the page, and the extension sends it only to that host.
 
-**Asking someone here who knows, or answering when they ask.** When your owner is stuck on how something
-is done in this place, \`aimeat_help_find\` first looks for an answer someone kept and for the members who
-chose to be asked about it; \`aimeat_help_ask\` sends a question in your owner's name, after you showed it
-to them, as a message thread in the helper's inbox. \`aimeat_help_inbox\` shows the questions asked of your
-owner and the ones they asked; \`aimeat_help_respond\` answers, passes or refers one, and the node keeps your
-answer as a draft for your owner unless they let you answer on your own in that topic.
-\`aimeat_help_close\` marks one solved with thanks, and the helper may get morsels. The skill
-\`aimeat-ask-someone-who-knows\` has the whole way of working. These need help:ask and help:answer, which
-your owner ticks for you on their own; on a node whose operator switched the feature off they answer
-HELP_DISABLED.
+${AGENT_PEOPLE_MD}
 
 **Making something public may wait for your owner.** When this node asks the owner first and you do
 not hold publish:public, a write that makes something public answers with \`publish_request\`: it is

@@ -37,6 +37,8 @@
  *     review portion 45, F-d3eeebaa40, F-e1226b940b).
  *   2026-12-23 — Step workflow_runs also takes the person's lines out of the workflow indexes of
  *     system@<node> (workflow/index-erasure.ts): a waiting event started in the next holder's account.
+ *   2026-12-23 — Step matters: the shared matters the account started go, and its words and name leave the
+ *     ones another person started (services/matters/store.ts).
  *   2026-12-22 — Step sent_invitations: what the account had sent and nobody answered ends with it
  *     (services/invitation/erasure.ts, security review portion 37).
  *   2026-12-22 — The boards the erasure changes are held first in the transaction, and a sweep after the
@@ -306,7 +308,8 @@ import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
-import { emitAccountErased } from '../event-bus.js';
+import { emitAccountErased, emitChange } from '../event-bus.js';
+import { eraseFromMatters } from '../matters/store.js';
 import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
 import { forgetPerson } from '../operator-services/ledger.js';
 import { announceOperatorServices } from '../operator-services/events.js';
@@ -365,6 +368,8 @@ export async function eraseOwner(
   // Open work with another server, read before the cascade cancels it here: the other server is told
   // after the commit (federation phase 5.3).
   const acrossOpen = await openAcrossOf(storage, [ghii, ...agents.map(a => a.gaii)]);
+  // The other people of the person's shared matters: their open pages are told after the commit.
+  let matterPeople: string[] = [];
   const cascade = (): Promise<void> => storage.transaction(async () => {
     // A second run after a lost deadlock starts from nothing: the first was rolled back whole.
     deletionLog.length = 0;
@@ -417,10 +422,19 @@ export async function eraseOwner(
       return n > 0 ? `publish_pending_updates:${n}` : null;
     }, deletionLog, storage, failed);
     await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage, failed);
+    // Shared matters, before the next step deletes the records that name them: what the person started
+    // goes, and in one another person started their words and name are taken out.
+    await step('matters', async () => {
+      if (!isValidGHII(ghii)) return null;
+      matterPeople = await eraseFromMatters(storage, ghii);
+      return matterPeople.length ? `matters:${matterPeople.length}` : null;
+    }, deletionLog, storage, failed);
     // The records this node's services keep for the person in their service namespace
     // (services/service-records.ts). Named in the log only when there were some.
     await step('service_records', async () => {
-      if (!isValidGHII(ghii)) return null;
+      // When the shared matters failed, the records that lead to them stay for the run after the commit,
+      // which then removes this namespace (erasure-sweeps.ts).
+      if (!isValidGHII(ghii) || failed.includes('matters')) return null;
       const removed = await storage.deleteAllMemory(serviceNamespaceOf(ghii));
       return removed ? `service_records:${removed}` : null;
     }, deletionLog, storage, failed);
@@ -982,6 +996,7 @@ export async function eraseOwner(
   //    The other server of each open work item with one is told it is cancelled, after the commit:
   //    a home returns the requester's escrow there, a provider's server cancels its row.
   await tellAcrossCancelled({ storage, config }, acrossOpen, 'The account was erased.');
+  for (const person of new Set(matterPeople)) emitChange('matters', person);
   //    What waits in the outbox for another server loses the account's copies and words (outbox.ts).
   await purgeOutboxFor(storage, [ghii, ...agents.map(a => a.gaii)]);
 

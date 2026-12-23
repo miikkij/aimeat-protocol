@@ -80,7 +80,7 @@ export const teamTools = [
     },
     {
         name: 'aimeat_team_status',
-        description: 'Where the person\'s teams stand, or one team: its name in the person\'s language, the leads, every member and whether their own AI is connected, the AI onboarding (`ai_onboarding`: who did it, whether you answered which AI tools you use, and whether the team keeps the tool names per member), the team context (what the team does and what is open), the team skill to load with aimeat_skill_get, and the three workspaces. A lead also sees the invitations still open. Read it before you answer or write anything about a team, and when the person asks who has not connected an AI yet.',
+        description: 'Where the person\'s teams stand, or one team: its name in the person\'s language, the leads, every member and whether their own AI is connected, the AI onboarding (`ai_onboarding`: who did it, whether you answered which AI tools you use, and whether the team keeps the tool names per member), the team context (what the team does and what is open), the team skill to load with aimeat_skill_get, and the three workspaces. For one team also `work`: how much finished work the members handed to each other in the last 30 days and why some came back, as counts that name nobody; null while there is too little to count. A lead also sees the invitations still open. Read it before you answer or write anything about a team, and when the person asks who has not connected an AI yet.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Team Status', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -29,6 +29,7 @@
  * @version-history
  *   2026-12-23 — Section 6: erasure takes the person out of the Security page's entries and the operator's
  *     notices, and deletes their kept upload (services/incident/erasure.ts; security review portion 45).
+ *   2026-12-23 — Section 6: erasure removes the person's shared matters (services/owner/erasure.ts step matters).
  *   2026-12-23 — Section 1: what a data product's rows are (content), a collected history and the search.
  *   2026-12-22 — Which app a data product comes from (origins, data_products), and the field that ties them.
  *   2026-12-22 — Section 6: erasure ends the invitations the person had sent (services/owner/erasure.ts
@@ -646,7 +647,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   organism or to a contact. Their publications to partners go too, with their change streams, the feedback
   partners sent and who acknowledged what, and so do the publications they followed on other servers; a
   partner's credential then finds no publication. Their limits on what their agents may call on remote MCP servers go too. They and their agents leave every group conversation and its invitations, also when somebody added them while the erasure ran,
-  and people who had accepted them as a contact are asked again before the next holder of the name can write to them. Their posts on boards go, with the replies others wrote under them. A record that a session of theirs wrote while the erasure ran goes too: after the
+  and people who had accepted them as a contact are asked again before the next holder of the name can write to them. The shared matters they started go whole, also for the other person; from
+  one another person started, their words and their name are taken out and the matter ends. An agreement both had
+  approved stays in the other person's own memory, as a message that person received does. Work that another person had drafted for them and not sent stays that person's own draft, without their name in the matter. Their posts on boards go, with the replies others wrote under them. A record that a session of theirs wrote while the erasure ran goes too: after the
   erasure the node deletes once more every record in their memory and their agents' memory, and every workflow run of theirs with its log, that was saved
   before the erasure ended, and leaves alone what someone who took the name since then made. A workflow run that was being worked on when the erasure removed it is not saved again and starts no further step. Their name becomes free for
   someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,

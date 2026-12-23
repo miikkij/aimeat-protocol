@@ -211,7 +211,8 @@ export function groupOfType(type: string): NotifGroup {
   const t = (type || '').toLowerCase();
   if (t.startsWith('workflow')) return 'workflows';
   // Ask someone who knows: a question, a draft, a thanks and its deadlines travel with the messages they live in.
-  if (t.startsWith('direct_message') || t.startsWith('message') || t.startsWith('mailbox') || t.startsWith('conversation') || t.startsWith('help_')) return 'messages';
+  // A shared matter's notices are another person speaking to this one, as a message is.
+  if (t.startsWith('direct_message') || t.startsWith('message') || t.startsWith('mailbox') || t.startsWith('conversation') || t.startsWith('help_') || t.startsWith('matter_')) return 'messages';
   if (t.startsWith('workspace') || t.startsWith('organism') || t.startsWith('invitation') || t.startsWith('membership') || t.startsWith('member_') || t.startsWith('join')) return 'organisms';
   if (t.startsWith('app_') || t === 'app' || t.startsWith('exchange') || t.startsWith('contract')) return 'apps';
   if (t.startsWith('budget') || t.startsWith('quota') || t.startsWith('ledger') || t.startsWith('compliance') || t.startsWith('disclosure') || t.startsWith('security') || t.startsWith('account') || t.startsWith('tracked')) return 'account';

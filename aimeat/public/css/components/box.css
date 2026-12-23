@@ -11,6 +11,7 @@
  *   (css/components/figure.css). Reads colours and shapes from the theme tokens only.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.10.1 — 2026-12-23 — A fact's label in .box--decide is in ink: coral on the pale red was 4.39:1.
  *   v1.10.0 — 2026-12-12 — .box--decide (Box tone 'decide'): the heavy red frame on the pale red ground, what waits for the person's decision.
  *   v1.9.0 — 2026-09-27 — .box--statement (Box tone 'statement'): the old app catalogue's ODPS
  *     provenance box (.od-attest), appcat parity (sections-d); additive.
@@ -70,6 +71,8 @@
 .poster-box.box--dim { background: var(--bg-dim); }
 /* What waits for the person's own decision: it must not be missed, so the red frame and the red ground. */
 .poster-box.box--decide { border-color: var(--danger); border-width: var(--shape-frame-heavy); background: var(--danger-bg); }
+/* The coral label of a fact is 4.39:1 on the pale red, under the 4.5 a small text needs: ink there. */
+.poster-box.box--decide .facts-k { color: var(--text); }
 
 /* beside: the doors at the right of the words, in the middle of their height; under them on a
    narrow screen (main's Workflows .wp-verdict: the same grid, gap and breakpoint). */

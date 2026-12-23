@@ -14,6 +14,8 @@
  * @usage
  *   import { OPEN_ITEMS_SKILL_ENTRY } from './builtin-skills.open-items.js';
  * @version-history
+ *   v1.2.0 — 2026-12-23 — An item has `detail`, and an item an AI finished goes into `closed` in the
+ *     same write, as it does when the node switches one off.
  *   v1.1.0 — 2026-09-20 — A row the decision gate put there is answered with a review, not switched
  *     off: the node closes it on the review, and the review is the record of a human in the loop.
  *   v1.0.1 — 2026-09-19 — Three corrections. `prompt_ref` IS fetchable over MCP and has been since
@@ -60,8 +62,9 @@ The whole list is ONE memory record in the owner's namespace:
 The value is \`{ version, items: [...], closed: [...] }\`. \`items\` is what is open.
 Ignore \`closed\`; it exists so the node can answer "does anything here get done".
 
-Each item: \`id\`, \`title\`, \`kind\`, \`status\`, \`object\`, \`prompt_ref\`, \`origin\`,
-\`by\`, \`agent\`, \`closes_when\`.
+Each item: \`id\`, \`title\`, \`detail\`, \`kind\`, \`status\`, \`object\`, \`prompt_ref\`, \`origin\`,
+\`by\`, \`agent\`, \`closes_when\`. \`detail\`, when there is one, says where the thing was left and what
+comes next (at most 600 characters): read it before you ask anything about the item.
 
 **Say it in your own words.** Not JSON, not a table.
 
@@ -143,6 +146,10 @@ Read the key, remove that item from \`items\`, write it back:
   version you read. \`owner_scope\` needs the \`memory:write-as-owner\` permission,
   which the owner grants per agent in Profile › Agents. Without it the write is
   refused: that is a permission they can give you, not a fault to work around.
+
+When the thing is really done, put it into \`closed\` in the same write, so that the person can see it
+got done: \`{ id, title, origin, by, closedBy: "ai", createdAt, closedAt }\`, the first four and
+\`createdAt\` as they were on the item.
 
 **On \`VERSION_CONFLICT\`, read again and re-apply.** Somebody else wrote in between
 and overwriting them silently is the one thing this list must never do. Never

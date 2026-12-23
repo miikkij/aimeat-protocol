@@ -23,6 +23,7 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.5.0 — 2026-12-23 — Kind `matter`: a shared matter that needs the person, worded by what it needs.
  *   v1.4.0 — 2026-12-13 — Who asks is said as what it is (`from_kind`): "Your agent X", "The app X". An
  *     agent that came with an app is said to come with it, not proposed by the person to themself. A
  *     publish request says what it would publish (a record, a file, an app) and that anyone can then
@@ -123,9 +124,24 @@ function withoutApp(subject, app) {
   return app && subject.endsWith(tail) ? subject.slice(0, -tail.length) : subject;
 }
 
+/** A shared matter's row: what it needs from the person first (`needs`), and from whom it came. */
+function matterWords(needs, v) {
+  switch (needs) {
+    case 'join': return fill(tr('home.waiting.kind.matterJoin', '{from} wants to settle something with you: {subject}'), v);
+    case 'agree': return fill(tr('home.waiting.kind.matterAgree', 'A proposal from {from} waits for your approval: {subject}'), v);
+    case 'answer': return fill(tr('home.waiting.kind.matterAnswer', '{from} waits for your answer: {subject}'), v);
+    case 'propose_again': return fill(tr('home.waiting.kind.matterAgain', '{from} asks for a change to your proposal: {subject}'), v);
+    case 'task': return fill(tr('home.waiting.kind.matterTask', 'You have a task to do: {subject}'), v);
+    case 'send': return fill(tr('home.waiting.kind.matterSend', 'Check this work and send it to {from}: {subject}'), v);
+    case 'take': return fill(tr('home.waiting.kind.matterTake', '{from} hands work to you: {subject}'), v);
+    case 'fix': return fill(tr('home.waiting.kind.matterFix', '{from} returned your work: {subject}'), v);
+    default: return v.subject;
+  }
+}
+
 /**
  * The sentence of one row and the line under it, from the item's kind.
- * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number }} item
+ * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number, needs?: string }} item
  * @returns {{ name: string, desc: string }}
  */
 export function wordsOf(item) {
@@ -161,6 +177,15 @@ export function wordsOf(item) {
       return { name: v.from || v.subject, desc: detail || (v.from ? v.subject : '') };
     case 'help_question':
       return { name: v.from ? fill(tr('home.waiting.kind.helpQuestionBy', '{from} asks'), v) : tr('home.waiting.kind.helpQuestion', 'A question for you'), desc: v.subject || detail };
+    case 'matter':
+      return { name: matterWords(item.needs, v), desc: detail };
+    case 'learned_rule':
+      return {
+        name: item.needs === 'approve'
+          ? fill(tr('home.waiting.kind.ruleApprove', '{from} proposes a rule for your AIs: {subject}'), { ...v, from: v.from || tr('home.waiting.kind.anAi', 'An AI') })
+          : fill(tr('home.waiting.kind.ruleLook', 'Does this rule for your AIs still hold? {subject}'), v),
+        desc: detail,
+      };
     case 'team':
       return { name: v.subject, desc: fill(tr('home.waiting.kind.team', 'Waiting for you in this team: {n}'), v) };
     case 'invitation':

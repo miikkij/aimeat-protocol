@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The deletes an account erasure runs once more after its transaction has committed: the
- *   counters, the memory, the mandate book, the workflow runs, the places in group threads, the invitations
- *   it sent and the home log. A write that was in
+ *   counters, the shared matters, the memory, the mandate book, the workflow runs, the places in group
+ *   threads, the invitations it sent and the home log. A write that was in
  *   flight beside the storage cascade can land after it and before the commit, and would then stay under
  *   a GHII the next holder of the name receives. Moved out of services/owner/erasure.ts, which calls it
  *   right after the commit, when that file passed the 800-line limit (code-files.md); the move changed
@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-23 — The incidents and the operator's notices written beside the cascade, and the incident of a
  *     reserved name once every step succeeded (security review portion 45, F-d3eeebaa40, F-e1226b940b).
+ *   2026-12-23 — The shared matters another person started while the erasure ran (change-prover).
  *   2026-12-23 — The invitations the account sent, and the full days of its signal streams this process
  *     remembers (security review portion 37, change-prover).
  *   2026-12-22 — The places in group threads and the acceptances of the account (security review portion 32).
@@ -29,6 +30,8 @@ import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
+import { eraseFromMatters } from '../matters/store.js';
+import { emitChange } from '../event-bus.js';
 import { isErasureReservation } from './erasure-pending.js';
 
 /** The account that was erased: its freed name, the GHII the name gives, and its agents. */
@@ -82,6 +85,20 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
     await storage.deleteMemorySubtree(ghii, base, line)
       .catch(err => { failed.push('counters_after_commit'); logger.warn('owner-erasure: the counters were not swept after the commit', { name, base, error: String(err) }); });
   }
+  //    The shared matters, before the memory below goes with the records that lead to them: another
+  //    person who starts a matter or a draft with this account during the erasure still finds it until
+  //    the commit. When the step in the transaction failed, this is its second run. When this fails too,
+  //    the service namespace is left for the erasure the operator runs again: without those records it
+  //    could not find the matters any more.
+  let mattersLeft = false;
+  if (isValidGHII(ghii)) {
+    const mattersLine = await sweepLine();
+    const people = mattersLine ? await eraseFromMatters(storage, ghii, mattersLine)
+      .catch(err => { logger.warn('owner-erasure: the shared matters were not swept after the commit', { name, error: String(err) }); return null; }) : null;
+    if (!people) { mattersLeft = true; failed.push('matters_after_commit'); }
+    if (people?.length) deletionLog.push(`matters_after_commit:${people.length}`);
+    for (const person of new Set(people ?? [])) emitChange('matters', person);
+  }
   //    The same race for every memory write of the account's own live credentials. On PostgreSQL the
   //    owner row stays visible, and its sessions and agents authenticate, to the other connections
   //    until the commit, so a memory write there could commit after the cascade deleted the account's
@@ -89,7 +106,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    receives (F-1d2631d8c2). After the commit the account no longer authenticates, so the
   //    account's, its service namespace's and its agents' memory are deleted once more here, up to the
   //    line of each sweep: the next holder's own records are never touched.
-  const namespaces = [ghii, ...(isValidGHII(ghii) ? [serviceNamespaceOf(ghii)] : []), ...agents.map(a => a.gaii)];
+  const namespaces = [ghii, ...(isValidGHII(ghii) && !mattersLeft ? [serviceNamespaceOf(ghii)] : []), ...agents.map(a => a.gaii)];
   for (const ns of namespaces) {
     const line = await sweepLine();
     if (!line) { failed.push('memory_after_commit'); continue; }

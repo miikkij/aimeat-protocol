@@ -17,6 +17,8 @@
  *   means the instructions say what they always said.
  * @structure readBuildInputs(storage, config, owner, cached) · BUILD_INPUTS_TTL_MS · clearBuildInputs()
  * @version-history
+ *   2026-12-23 — The rules the person approved for every AI they use (services/learned-rules/index-line.ts),
+ *     read with the contexts and in the same cached value.
  *   2026-12-13 — The reader carries whether the agent reads as the owner (`readsAll`), and the context
  *     index and the situation paragraph ask the read rule for the agent by its identity (security
  *     review 2026-12-13, C7).
@@ -37,10 +39,14 @@ import { resolveSupportRoute } from '../message/alias.js';
 import { contextIndexLine } from '../context/index-line.js';
 import { teamIndexLine } from '../team/index-line.js';
 import { situationIndexLine } from '../situation/index-line.js';
+import { learnedRulesLine } from '../learned-rules/index-line.js';
 import type { ContentReader } from '../classification/reader.js';
 import type { SameOwnerReader } from '../owner/scope-read.js';
 
-export interface BuildInputs { guidance: string | null; supportAnsweredBy: string | null; contexts: string | null }
+export interface BuildInputs { guidance: string | null; supportAnsweredBy: string | null; contexts: string | null; rules: string | null }
+
+/** What the instructions say of the person: their approved rules, and their contexts and teams. */
+interface PersonLines { rules: string | null; contexts: string | null }
 
 /**
  * Who is connecting, for the context index: `readsMemory` is false for a session whose scopes
@@ -66,27 +72,32 @@ function sameOwnerReaderOf(reader: BuildReader): SameOwnerReader {
 
 // process-local: a second process builds its own index for a connecting session, from the same
 // storage, at most BUILD_INPUTS_TTL_MS apart; nothing is lost, as with guidanceByOwner.
-const contextsByReader = new Map<string, { at: number; value: string | null }>();
+const contextsByReader = new Map<string, { at: number; value: PersonLines }>();
 
-/** The owner's contexts, then the teams they are in: one block of the instructions. */
-async function contextAndTeamLines(storage: Storage, config: AimeatConfig, owner: string, reader: BuildReader, now: number): Promise<string | null> {
+/**
+ * The owner's approved rules, and as one block their contexts, then the teams they are in. The rules go
+ * to every agent of theirs, as the owner's directives do; the rest to a session that reads memory.
+ */
+async function personLines(storage: Storage, config: AimeatConfig, owner: string, reader: BuildReader, now: number): Promise<PersonLines> {
+    const rules = await learnedRulesLine(storage, config, owner, reader.identity);
+    if (!reader.readsMemory) return { rules, contexts: null };
     const [situation, contexts, teams] = await Promise.all([
         situationIndexLine(storage, config, owner, sameOwnerReaderOf(reader), reader.content),
         contextIndexLine(storage, config, owner, sameOwnerReaderOf(reader), now, reader.content),
         teamIndexLine(storage, owner),
     ]);
     // The picture first: it is one short paragraph, and a client that cuts the instructions keeps it.
-    return [situation, contexts, teams].filter(Boolean).join('\n\n') || null;
+    return { rules, contexts: [situation, contexts, teams].filter(Boolean).join('\n\n') || null };
 }
 
-async function readContexts(storage: Storage, config: AimeatConfig, owner: string | undefined, reader: BuildReader, cached: boolean, now: number): Promise<string | null> {
-    if (!owner || !reader.readsMemory) return null;
-    if (!cached) return contextAndTeamLines(storage, config, owner, reader, now);
+async function readPersonLines(storage: Storage, config: AimeatConfig, owner: string | undefined, reader: BuildReader, cached: boolean, now: number): Promise<PersonLines> {
+    if (!owner) return { rules: null, contexts: null };
+    if (!cached) return personLines(storage, config, owner, reader, now);
     // Per principal, because each has its own classification reader and its own scopes.
-    const k = `${owner}\u0000${reader.identity ?? ''}\u0000${reader.agentSession ? 'a' : 'o'}${reader.readsAll ? '+' : ''}`;
+    const k = `${owner}\u0000${reader.identity ?? ''}\u0000${reader.agentSession ? 'a' : 'o'}${reader.readsAll ? '+' : ''}${reader.readsMemory ? 'm' : ''}`;
     const hit = contextsByReader.get(k);
     if (hit && now - hit.at < BUILD_INPUTS_TTL_MS) return hit.value;
-    const value = await contextAndTeamLines(storage, config, owner, reader, now);
+    const value = await personLines(storage, config, owner, reader, now);
     contextsByReader.set(k, { at: now, value });
     if (contextsByReader.size > 10_000) {
         for (const [key, v] of contextsByReader) if (now - v.at >= BUILD_INPUTS_TTL_MS) contextsByReader.delete(key);
@@ -113,9 +124,9 @@ async function readSupportAnsweredBy(storage: Storage): Promise<string | null> {
 
 /** The guidance and the support route for one build; `cached` for the 2026-07-28 path. */
 export async function readBuildInputs(storage: Storage, config: AimeatConfig, owner: string | undefined, cached: boolean, now = Date.now(), reader: BuildReader = { readsMemory: false, agentSession: true }): Promise<BuildInputs> {
-    const contexts = await readContexts(storage, config, owner, reader, cached, now);
+    const person = await readPersonLines(storage, config, owner, reader, cached, now);
     if (!cached) {
-        return { guidance: await proactiveGuidance(storage, config, owner), supportAnsweredBy: await readSupportAnsweredBy(storage), contexts };
+        return { guidance: await proactiveGuidance(storage, config, owner), supportAnsweredBy: await readSupportAnsweredBy(storage), ...person };
     }
     let guidance: string | null;
     const hit = owner ? guidanceByOwner.get(owner) : undefined;
@@ -134,7 +145,7 @@ export async function readBuildInputs(storage: Storage, config: AimeatConfig, ow
     if (!supportRoute || now - supportRoute.at >= BUILD_INPUTS_TTL_MS) {
         supportRoute = { at: now, value: await readSupportAnsweredBy(storage) };
     }
-    return { guidance, supportAnsweredBy: supportRoute.value, contexts };
+    return { guidance, supportAnsweredBy: supportRoute.value, ...person };
 }
 
 /** Forget every cached value (tests). */

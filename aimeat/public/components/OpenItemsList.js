@@ -26,6 +26,9 @@
  * @structure OpenItemsList({ maxAgeDays })
  * @usage html`<${OpenItemsList} />` — or `maxAgeDays={7}` to hide rows that have gone stale
  * @version-history
+ *   v1.5.0 — 2026-12-23 — A row shows its `detail` (where the thing was left, what comes next), and the
+ *     list is read again on the `memory` domain, which is what a write of the list announces: an item
+ *     the person's AI added did not show until a reload.
  *   v1.4.2 — 2026-11-28 — The prompt copy in the head reads common.copyForAi ("Copy the prompt for your
  *     AI"), the one name of a prompt copy; it read openItems.copyPrompt.
  *   v1.4.1 — 2026-10-25 — A decision row's two answers wait while one is on its way (no second press).
@@ -116,7 +119,8 @@ export function OpenItemsList({ maxAgeDays } = {}) {
   // list twice on every SSE event of any kind — a message arriving re-fetched the open items and
   // their prompt — which is measurable on the home, where this sits beside blocks that had already
   // been narrowed. 'open-items' is what services/open-items.js emits when the person acts here.
-  useEffect(() => onLiveUpdate(['open-items', 'agent-tasks', 'work', 'tasks'], () => load()), [load]);
+  // 'memory' is what the node says when the list itself was written, by an AI or another page.
+  useEffect(() => onLiveUpdate(['open-items', 'memory', 'agent-tasks', 'work', 'tasks'], () => load()), [load]);
 
   // The menu closes itself on the click, so there is no row-level busy state to show: the list
   // simply reloads under it.
@@ -154,6 +158,7 @@ export function OpenItemsList({ maxAgeDays } = {}) {
                  One state, one place, and the place is the corner every card uses. */''}
             <div class="open-items-main">
               <div class="open-items-item">${i.title}</div>
+              ${i.detail && html`<div class="open-items-meta">${i.detail}</div>`}
             ${/* WHO put this here is a separate fact from WHAT is happening to it, and it used to be
                  the last arm of one ternary — so a row the AI switched on stopped saying so the
                  moment an agent picked it up or it turned out to be a suggestion. Measured: one row

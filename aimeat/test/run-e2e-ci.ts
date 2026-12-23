@@ -16,6 +16,10 @@
  *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
  *   2026-12-23 -- Every vitest-*.ts in test/ is vitest's setup and no suite: two new ones were on no list.
  *   2026-12-23 -- Add e2e-compliance-report-mail.ts: the compliance report by email, its list and the reader's stop link.
+ *   2026-12-23 -- Add e2e-learned-rules.ts: a correction one AI got, as a rule every AI of the person reads after a yes.
+ *   2026-12-23 -- Add e2e-past-chats.ts: what a person left unfinished in earlier conversations, from the chosen conversations to their open items.
+ *   2026-12-23 -- Add e2e-matters-work.ts: work one person hands to another, sent, returned and taken forward.
+ *   2026-12-23 -- Add e2e-matters.ts: two people settle one thing, each through their own AI, to one agreement.
  *   2026-12-22 -- Add e2e-row-labels.ts: a row's classification label holds whatever its row space is called.
  *   2026-12-22 -- Add e2e-dataproduct-links.ts: which app a data product comes from, who reads it, and who is told.
  *   2026-12-22 -- Add e2e-customer-mail-rules.ts: what a mail to a customer keeps (the unsubscribe, the invoice permission, the reply address, the tracking image) (security review portion 37).
@@ -2202,6 +2206,18 @@ const ALL_SUITES = [
     // Its limits: one member's questions a day, the month's topics without a helper, an agent's message
     // in the helper's name, and rewards for questions solved at the same moment (unit review 2026-12-10).
     'test/e2e-help-limits.ts',
+    // A shared matter: two people settle one thing, each through their own AI, over MCP, the CLI handler
+    // and REST, to one agreement each keeps; and who may not read, act, agree or start one.
+    'test/e2e-matters.ts',
+    // Work handed over as a shared matter: the sender sees it first and says what it rests on, the
+    // receiver takes it forward or returns it with a reason, and the team sees counts without names.
+    'test/e2e-matters-work.ts',
+    // Past conversations: the person's AI reads the ones they chose, writes what was left unfinished on
+    // their open items, and reads nothing once they are deleted; who may not read or write them.
+    'test/e2e-past-chats.ts',
+    // Rules for a person's AIs: a correction becomes a rule after their yes and reaches every AI of
+    // theirs on connecting; who may not approve, read or forge one.
+    'test/e2e-learned-rules.ts',
     'test/e2e-organism-member-visibility.ts',
     // A board and a skill at organism:<id>: the members read, an outsider and anonymous do not.
     'test/e2e-audience-boards-skills.ts',

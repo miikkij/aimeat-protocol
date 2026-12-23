@@ -14,6 +14,8 @@
  * @structure useTeam · PromptPath · TeamSections
  * @usage const team = useTeam(org); … ${team ? html`<${TeamSections} team=${team} me=${owner} num=${num} />` : null}
  * @version-history
+ *   v1.3.0 — 2026-12-23 — Under what waits, the work the members handed to each other, as counts without
+ *     names, once there is enough of it to be about the team (services/matters/work.ts).
  *   v1.2.1 — 2026-11-28 — The team's prompt copies under common.copyForAi ("Copy the prompt for your
  *     AI"), the one name of a prompt copy.
  *   v1.2.0 — 2026-11-27 — TeamSections takes `first`: the shared place's page draws the three sections
@@ -33,6 +35,8 @@ import { swallowed } from '/js/swallowed.js';
 import { Section } from '/components/Section.js';
 import { LineList } from '/components/LineList.js';
 import { Note } from '/components/Note.js';
+import { Facts } from '/components/Facts.js';
+import { num as shown } from '/js/format.js';
 
 const html = htm.bind(h);
 const x = (key, vars) => t(`organisms.team.${key}`, vars);
@@ -110,6 +114,13 @@ function when(iso) {
   return iso ? String(iso).slice(0, 10) : '';
 }
 
+/** The work the members handed to each other, as the node counted it, with the reason most returns had. */
+function workLine(work) {
+  const { days, handed, taken, returned, waiting, reasons } = work;
+  const counts = x('workText', { days: shown(days), handed: shown(handed), taken: shown(taken), returned: shown(returned), waiting: shown(waiting) });
+  return reasons.length ? `${counts} ${x('workWhy', { why: t(`matters.why.${reasons[0].why}`) })}` : counts;
+}
+
 /**
  * The three sections, numbered from `num(1)`. `first` (default true): the first of them opens the
  * page, with no rule over it; the shared place's page draws them after its workspaces and passes false.
@@ -133,6 +144,8 @@ export function TeamSections({ team, me, num, first = true }) {
         : html`<${Note}>${x('waitingNone')}<//>`}
       <${Note} kind="quiet">${x('waitingChat')}<//>
       <${PromptPath} orgId=${status.organism_id} />
+      ${status.work ? html`
+        <${Facts} wide rows=${[{ key: 'work', k: x('workName'), v: workLine(status.work), sub: x('workNote') }]} />` : null}
     <//>
     <${Section} id="og-team-brain" num=${num(2)} title=${x('brainTitle')}>
       <${LineList} rows=${[

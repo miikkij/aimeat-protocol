@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-23 -- aimeat-first-conversation: one offer more after the profile, what they left unfinished in earlier AI conversations.
  *   2026-12-14 -- aimeat-welcome-pages: the answer's stored, served and published, and never "public" while published is false.
  *   2026-12-08 -- aimeat-paying-for-the-ai: an app in operator custody makes no AI call (APP_IN_CUSTODY).
  *   2026-12-06 -- aimeat-mail-to-data: the booking's event is written with aimeat_calendar_event_add.
@@ -149,6 +150,11 @@ The interview told you what they do, what they need, what gets in the way, what 
 what is unclear. Offer one thing that fits, as a result rather than a feature: a shared place for
 work they share with others, an app for a need, an agent for the work they repeat, or a clear
 write-up of what is unclear. \`aimeat-activating-a-person\` covers the rest of that conversation.
+
+**Somebody who has used an AI elsewhere brings unfinished work with them.** Offer once to find what
+they left unfinished in those conversations and to finish one thing right away; the skill
+\`aimeat-past-conversations\` has the steps. For most people it is the quickest useful result, because
+the work is already theirs and already begun.
 
 ## And, once, the AI they already pay for
 

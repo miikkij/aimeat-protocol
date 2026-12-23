@@ -25,6 +25,8 @@
  * @version-history
  *   2026-12-23 — security_incidents and operator_notices stay out of the export: the node's own records (security
  *     review portion 45).
+ *   2026-12-23 — matters: a matter the person started, and their note on each, are service records; the
+ *     agreement copy is a memory record of their own.
  *   2026-12-22 — sent_invitations stays out of the export: it names other people (security review portion 37).
  *   2026-12-21 — install_reservations stays out of the export: a short-lived install place, not the person's data.
  *   2026-12-20 — app_builder_records names app_design_spec_history, the kept earlier spec revisions.
@@ -46,6 +48,7 @@ const CREDENTIAL = 'A credential: it never leaves the node.';
 export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExport>> = Object.freeze({
   publish_pending_updates: { sections: ['publish_pending_content'] },
   ghii_memory: { sections: ['memories'] },
+  matters: { sections: ['memories'] },
   service_records: { sections: ['memories'] },
   person_log: { sections: ['person_log'] },
   mandate_book: { sections: ['mandate_book'] },

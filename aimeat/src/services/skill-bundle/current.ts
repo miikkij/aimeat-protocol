@@ -8,6 +8,7 @@
  * @structure ADAPTERS · adapterFor(runtime, platform) · bundleContextFor(config, storage, name, gaii)
  *   · currentBundle(config, storage, name, gaii, runtime)
  * @version-history
+ *   2026-12-23 -- The owner's rules end with the learned rules they approved (services/learned-rules/).
  *   v1.0.0 -- 2026-12-03 -- Extracted from routes/agent-skill-bundle.ts for the update notice
  *     (services/skill-bundle/notify.ts), which needs the same version the download serves.
  */
@@ -17,6 +18,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { generateBundle } from './generator.js';
 import { HermesAdapter } from './hermes-adapter.js';
 import { GenericAdapter } from './generic-adapter.js';
+import { learnedRuleDirectives } from '../learned-rules/index-line.js';
 import type { RuntimeAdapter, BundleContext, BundleContent } from './types.js';
 
 export const ADAPTERS: Record<string, RuntimeAdapter> = {
@@ -45,7 +47,8 @@ export async function bundleContextFor(
     source: 'system',
   }));
   const ownerDefaults = await storage.getOwnerAgentDefaults(ownerGhii);
-  const ownerRules = (ownerDefaults?.rules ?? []).map(r => ({ ...r, source: 'owner' }));
+  const learned = await learnedRuleDirectives(storage, ownerGhii, agentGaii);
+  const ownerRules = [...(ownerDefaults?.rules ?? []), ...learned].map(r => ({ ...r, source: 'owner' }));
   const agentDirectives = await storage.getAgentDirectives(agentGaii);
   const agentRules = (agentDirectives?.rules ?? []).map(r => ({ ...r, source: 'agent' }));
 

@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-23 — aimeat_matter is probed on 'add' and aimeat_learned_rule on 'propose'; the fields of their
+ *     other actions are measured in shared-work-dispatch.test.ts.
  *   2026-12-17 — aimeat_app_transfer's offered_at rides only on the accept, measured in
  *     test/unit/app-transfer-cli-dispatch.test.ts (security review portion 25).
  *   2026-12-17 — The usage watch's four tools are probed on findings, correct, take and review; the other
@@ -166,6 +168,22 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // tool-catalog/definitions/mandate.ts checkMandateInput), and a field another action takes is
     // refused: the probe holds a whole "prepare", so its optional fields are measured here.
     aimeat_mandate: { always: { action: 'prepare', agent: 'zqxagentzqx', what: 'zqx order supplies zqx', valid_until: '2027-03-31' } },
+    // action='list' (the default) is a GET with nothing. Held at 'add', which names the matter in the path
+    // of POST /v1/matters/:id/act and sends every act field in the body; the fields of 'start' and 'read'
+    // are measured in test/unit/shared-work-dispatch.test.ts.
+    aimeat_matter: {
+        shaped: {
+            action: 'read', kind: 'question', why: 'wrong', points: [{ text: 'zqxpointszqx' }], decisions: ['zqxdecisionszqx'],
+            tasks: [{ what: 'zqxtaskszqx', who: 'zqxtaskszqx' }], work: { text: 'zqxworkzqx' },
+        },
+        always: { action: 'add', id: 'zqxidzqx' },
+    },
+    // Held at 'propose', the POST /v1/learned-rules that carries the rule; the fields of the other
+    // actions are measured in test/unit/shared-work-dispatch.test.ts.
+    aimeat_learned_rule: {
+        shaped: { action: 'propose', cases: [{ asked: 'zqxcaseszqx', wrong: 'zqxcaseszqx', right: 'zqxcaseszqx' }] },
+        always: { action: 'propose' },
+    },
     // "preview" forwards from, to, lang and in_name_of; the id rides on "read" (nextgen-dispatch.test.ts).
     aimeat_privacy_proof: { always: { action: 'preview' } },
     // The action picks the route; `offer` is the one that sends the recipient, the choices and the note.
@@ -374,6 +392,19 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
  * first; that is the move that would have hidden every defect this file exists to catch.
  */
 const UNREACHABLE: Record<string, Record<string, string>> = {
+    aimeat_matter: {
+        with: "Conditional, not dropped: it rides only on action='start', in the body of POST /v1/matters, and the probe holds `action` at 'add'. Measured in test/unit/shared-work-dispatch.test.ts.",
+        title: "Same condition (action 'start') and the same test.",
+        goal: "Same condition (action 'start') and the same test.",
+        before: "Conditional, not dropped: it rides only on action='read', in the query of GET /v1/matters/:id. The same test.",
+        include_closed: "Conditional, not dropped: it rides only on action='list', in the query of GET /v1/matters. The same test.",
+    },
+    aimeat_learned_rule: {
+        id: "Conditional, not dropped: it names the rule in the path of 'read' and of every act, and the probe holds `action` at 'propose'. Measured in test/unit/shared-work-dispatch.test.ts.",
+        results: "Conditional, not dropped: it rides only on action='check', in the body of POST /v1/learned-rules/:id/act. The same test.",
+        reason: "Conditional, not dropped: it rides only on 'decline' and 'remove', in the same body. The same test.",
+        include_declined: "Conditional, not dropped: it rides only on action='list', in the query of GET /v1/learned-rules. The same test.",
+    },
     aimeat_admin_usage_watch: {
         id: "Conditional, not dropped: it names the finding of view='finding', in the path of GET /v1/admin/usage-watch/findings/:id, and the probe holds `view` at 'findings'. Measured in test/unit/usage-watch-dispatch.test.ts.",
         target: "Conditional, not dropped: it rides only on view='timeline'. The same test.",

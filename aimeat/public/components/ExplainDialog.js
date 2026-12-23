@@ -24,6 +24,8 @@
  * @structure ExplainDialog({ term, label, open, onClose, mine }) · explainOf(term, part)
  * @usage html`<${ExplainDialog} term="ai.temperature" open=${open} onClose=${() => setOpen(false)} />`
  * @version-history
+ *   v1.4.0 — 2026-12-23 — An empty line in `what` starts a new paragraph (concept.shared-matter); a
+ *     `what` without one draws what it drew.
  *   v1.3.1 — 2026-11-28 — "Ask your AI more" copies under PromptCard's default words, common.copyForAi;
  *     it read explain.askCopy ("Copy").
  *   v1.3.0 — 2026-11-19 — `src1` … `src6` ("Label | https://address"): the official sources a concept
@@ -128,7 +130,7 @@ export function ExplainDialog({ term, label, open, onClose, mine }) {
   return html`
     <${Modal} open=${open} onClose=${onClose} title=${title} size="md" guard=${false}
       footer=${html`<button type="button" class="poster-action" onClick=${onClose}>${t('common.close')}</button>`}>
-      ${part('what') ? html`<${Note} kind="lead">${part('what')}<//>` : null}
+      ${part('what').split('\n\n').filter(Boolean).map((p) => html`<${Note} key=${p} kind="lead">${p}<//>`)}
       ${rows.length ? html`<${Facts} rows=${rows} />` : null}
       ${examples.length ? html`
         <div class="explain-examples">

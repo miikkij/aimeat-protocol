@@ -10,6 +10,7 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-23 — The owner layer ends with the learned rules the owner approved (services/learned-rules/).
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
  *     (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
  *     portion 20, coherence remark 1).
@@ -55,7 +56,8 @@ import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours, refuseNeedsPermission } from '../middleware/refusals.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf } from '../utils/gaii.js';
+import { mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
+import { learnedRuleDirectives } from '../services/learned-rules/index-line.js';
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { readWorkplace } from '../services/agent/ties.js';
 import { readAgentPolicy } from '../services/organism/agent-policy.js';
@@ -165,7 +167,9 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
     // Layer 2: Owner rules
     const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
     const ownerDefaults = await storage.getOwnerAgentDefaults(ownerGhii);
-    const ownerRules = (ownerDefaults?.rules ?? []).map(r => ({
+    // The rules the owner wrote for agents, then the ones they approved for every AI they use.
+    const learned = await learnedRuleDirectives(storage, ownerGhii, resolveIdentity(req.auth!, config.nodeId));
+    const ownerRules = [...(ownerDefaults?.rules ?? []), ...learned].map(r => ({
       ...r,
       source: 'owner' as const,
     }));

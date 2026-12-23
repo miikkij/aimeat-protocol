@@ -65,6 +65,8 @@ describe('allowedDomains', () => {
         expect(allowedDomains(['workflow:read'])!.has('workflows')).toBe(true);
         expect(allowedDomains(['notifications:send'])!.has('notifications')).toBe(true);
         expect(allowedDomains(['catalogue:read'])!.has('catalogue')).toBe(true);
+        expect(allowedDomains(['rules:write'])!.has('learned-rules')).toBe(true);
+        expect(allowedDomains(['matters:write'])!.has('learned-rules')).toBe(false);
         expect(allowedDomains(['social:read'])!.has('boards')).toBe(true);
         expect(allowedDomains(['social:read'])!.has('realtime-rooms')).toBe(true);
         expect(allowedDomains(['knowledge:read'])!.has('packages')).toBe(true);
@@ -77,9 +79,9 @@ describe('allowedDomains', () => {
 
     it('disables filtering for the wildcard scope', () => {
         // Assertion changed on the developer's decision of 2026-12-15 (F-9e539bd7bc): these domains need their own word, as on REST
-        expect(allowedDomains(['*', 'operator:service-provision', 'secrets:manage', 'secrets:share', 'help:answer', 'compliance:read'])).toBeNull();
+        expect(allowedDomains(['*', 'operator:service-provision', 'secrets:manage', 'secrets:share', 'help:answer', 'matters:write', 'compliance:read'])).toBeNull();
         // Assertion changed on the developer's decision of 2026-12-15 (F-9e539bd7bc): these domains need their own word, as on REST
-        expect(filterDomains(['memory', 'config', 'secrets', 'secret-shares', 'help', 'kyc'], allowedDomains(['*'])))
+        expect(filterDomains(['memory', 'config', 'secrets', 'secret-shares', 'help', 'matters', 'kyc'], allowedDomains(['*'])))
             .toEqual(['memory', 'config']);
     });
 

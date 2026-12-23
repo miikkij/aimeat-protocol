@@ -10,6 +10,10 @@
  *
  * @version-history
  *   2026-12-23 — adminComplianceMailRouter (routes/admin/compliance-mail.ts): the compliance report by email.
+ *   2026-12-24 — The help, shared matter, learned rule and handover routers moved to
+ *     routes-loader-people.ts in their order (a pure move, max-file-lines).
+ *   2026-12-23 — learnedRulesRouter: learned rules (routes/learned-rules/learned-rules.ts).
+ *   2026-12-23 — mattersRouter: shared matters (routes/matters/matters.ts).
  *   2026-12-20 — The four routers addressed by an app's stable id (space, transfer, organism and the new
  *     msc-roles) moved to routes-loader-app-id.ts in their order (a pure move, max-file-lines).
  *   2026-12-17 — adminUsageWatchRouter: the usage watch's operator endpoints (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -238,9 +242,7 @@ import { identityRouter } from '../routes/identity/index.js';
 import { passkeysRouter } from '../routes/passkeys.js';
 import { secretsRouter } from '../routes/secrets.js';
 import { secretSharesRouter } from '../routes/vault/secret-shares.js';
-import { helpRouter } from '../routes/help/help.js';
-import { helpAdminRouter } from '../routes/help/admin.js';
-import { handoverRouter } from '../routes/handover/handover.js';
+import { mountPeopleRouters } from './routes-loader-people.js';
 import { libsRouter } from '../routes/libs.js';
 import { appTemplatesRouter } from '../routes/app-templates.js';
 import { appUiRouter } from '../routes/app-ui.js';
@@ -482,9 +484,7 @@ export async function mountRoutes(
   app.use(accessTokensRouter(config, storage));
   app.use(secretsRouter(config, storage));     // the owner's write-only credential vault (/v1/secrets)
   app.use(secretSharesRouter(config, storage)); // secret shares and requests (/v1/secret-shares, /v1/vault/device-keys)
-  app.use(helpRouter(config, storage)); // Ask someone who knows (/v1/help/*)
-  app.use(helpAdminRouter(config, storage)); // its reports for operators (/v1/admin/help/*)
-  app.use(handoverRouter(config, storage)); // a leaving person's handover (/v1/handover, /v1/organisms/:id/handover, /v1/admin/handover)
+  mountPeopleRouters(app, config, storage);    // help, shared matters, learned rules, handover (routes-loader-people.ts)
   app.use(appGrantsRouter(config, storage));   // H-2: explicit scoped app grants (OAuth-like)
   app.use(appGrantsManageRouter(config, storage));   // the owner's list / narrow / cap / revoke of those grants
   app.use(sseRouter(config, storage));

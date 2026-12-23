@@ -15,6 +15,9 @@
  * @usage
  *   const word = requiredScopeForAction('aimeat_app_manage', 'settings'); // 'app:write'
  * @version-history
+ *   2026-12-23 — aimeat_learned_rule: approve, decline, confirm and remove need rules:approve, the rest
+ *     rules:write (definitions/learned-rules.ts).
+ *   2026-12-23 — aimeat_matter: agree needs matters:agree, the rest matters:write (definitions/matters.ts).
  *   2026-12-16 — aimeat_publication and aimeat_publication_follow: reads memory:read, changes memory:write or
  *     social:write, as routes/federation-peer/publications.ts asks (definitions/publication.ts).
  *   2026-12-16 — aimeat_network_agreement: its list needs organism:read, its changes organism:write, as
@@ -42,6 +45,8 @@ import { KYC_CUSTOMER_ACTIONS, KYC_SETTINGS_ACTIONS } from './definitions/kyc.js
 import { FINANCE_INVOICE_ACTIONS } from './definitions/finance.js';
 import { NETWORK_AGREEMENT_SCOPES } from './definitions/network-agreement.js';
 import { PUBLICATION_SCOPES, FOLLOW_SCOPES } from './definitions/publication.js';
+import { MATTER_ACTION_SCOPES } from './definitions/matters.js';
+import { LEARNED_RULE_ACTION_SCOPES } from './definitions/learned-rules.js';
 
 /** tool → action → permission word (null: the action needs none). Built from each tool's own table. */
 export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> = {
@@ -56,6 +61,8 @@ export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> =
     aimeat_network_agreement: { ...NETWORK_AGREEMENT_SCOPES },
     aimeat_publication: { ...PUBLICATION_SCOPES },
     aimeat_publication_follow: { ...FOLLOW_SCOPES },
+    aimeat_matter: { ...MATTER_ACTION_SCOPES },
+    aimeat_learned_rule: { ...LEARNED_RULE_ACTION_SCOPES },
 };
 
 /** The word an action needs; null when it needs none or the tool/action is not in the table. */

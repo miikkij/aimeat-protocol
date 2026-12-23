@@ -13,6 +13,7 @@
  * @structure registerAgentHandbook(router, config, storage)
  * @usage registerAgentHandbook(router, config, storage);   // AFTER /v1/agents/me/handbook/:module
  * @version-history
+ *   2026-12-23 — owner_rules ends with the learned rules the owner approved (services/learned-rules/).
  *   2026-11-13 — The agent read and the shared {{variables}} come from services/prompts/handbook-fill.ts,
  *     which aimeat_handbook_get fills its tiers from; the answer is unchanged (unit 2b).
  *   2026-10-21 — The caller's identity asks isAnonymousPrincipal (secaudit 2026-10, anonymous-claim-not-signed).
@@ -32,6 +33,7 @@ import { parseGaiiLoose, resolveIdentity } from '../utils/gaii.js';
 import { isStopped } from '../services/agent/stop-rules.js';
 import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
 import { handbookFill } from '../services/prompts/handbook-fill.js';
+import { learnedRuleDirectives } from '../services/learned-rules/index-line.js';
 
 export function registerAgentHandbook(router: Router, config: AimeatConfig, storage: Storage): void {
   // GET /v1/agents/me/handbook -- Agent operating handbook
@@ -53,6 +55,7 @@ export function registerAgentHandbook(router: Router, config: AimeatConfig, stor
     const directives = gaii !== 'unknown' ? await storage.getAgentDirectives(gaii) : null;
     const ownerGhii = req.auth?.owner ? `${req.auth.owner}@${config.nodeId}` : '';
     const ownerDefaults = ownerGhii ? await storage.getOwnerAgentDefaults(ownerGhii) : null;
+    const learned = ownerGhii ? await learnedRuleDirectives(storage, ownerGhii, gaii) : [];
     // One the owner has stopped is told about the work it is doing and about nothing that waits.
     const stopped = isStopped(agent);
     const queuedTasks = gaii !== 'unknown' && !stopped ? await storage.listAgentTasks(gaii, { status: 'queued' }) : { tasks: [], total: 0 };
@@ -73,7 +76,8 @@ export function registerAgentHandbook(router: Router, config: AimeatConfig, stor
       directives: {
         purpose: directives?.purpose ?? '',
         system_rules: config.agentSystemPrinciples.map((desc, i) => ({ id: `system-${i + 1}`, description: desc })),
-        owner_rules: (ownerDefaults?.rules ?? []).map(r => ({ id: r.id, description: r.description })),
+        // The rules the owner wrote for agents, then the ones they approved for every AI they use.
+        owner_rules: [...(ownerDefaults?.rules ?? []).map(r => ({ id: r.id, description: r.description })), ...learned],
         agent_rules: (directives?.rules ?? []).map(r => ({ id: r.id, description: r.description })),
         memory_areas: directives?.memoryAreas ?? [],
         resources: directives?.resources ?? [],

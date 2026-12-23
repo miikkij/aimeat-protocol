@@ -10,6 +10,8 @@
  *   import { registerPromptsTools } from './prompts.js';
  *   registerPromptsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-23 — The handbook begins with every rule the person approved for the AIs they use
+ *     (services/learned-rules/index-line.ts).
  *   2026-12-14 — aimeat_handbook_get takes `module` and answers that module's text
  *     (services/prompts/handbook-module.ts). The catalog published the field and the CLI honoured it,
  *     while this schema dropped it and answered the whole surface handbook. A
@@ -90,6 +92,7 @@ import { proactiveGuidance } from '../services/proactive-mode.js';
 import { contextIndexLine } from '../services/context/index-line.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
 import { teamIndexLine } from '../services/team/index-line.js';
+import { learnedRulesLine } from '../services/learned-rules/index-line.js';
 import { skillsBySituation } from '../services/skills-by-situation.js';
 import { journeyHandbookFor } from '../services/journey-state.js';
 import { welcomeHandbookFor } from '../services/home/welcome.js';
@@ -190,7 +193,9 @@ export function registerPromptsTools(
                     : null;
                 // The teams the person is in, the same lines the handshake carried.
                 const teams = session && session.has('memory:read') ? await teamIndexLine(storage, ownerName) : null;
-                const text = [handbookForRole(which), skills, welcome, journey, contexts, teams, guidance].filter(Boolean).join('\n\n');
+                // Every rule the person approved for the AIs they use; the handshake carried those that fit.
+                const rules = await learnedRulesLine(storage, config, ownerName, getAgentGaii(), { all: true });
+                const text = [rules, handbookForRole(which), skills, welcome, journey, contexts, teams, guidance].filter(Boolean).join('\n\n');
                 return { content: [{ type: 'text' as const, text }] };
             }
             const tierKey = tier;

@@ -323,7 +323,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
             readsAll: scopeIsCovered(scopes, READ_AS_OWNER_SCOPE),
             content: readerForAgent({ storage, config }, agentGaii, scopes),
         };
-        const { guidance, supportAnsweredBy, contexts } = await readBuildInputs(storage, config, owner, stateless, Date.now(), reader);
+        const { guidance, supportAnsweredBy, contexts, rules } = await readBuildInputs(storage, config, owner, stateless, Date.now(), reader);
         // An agent's person can allow a missing permission with one press; an owner, an app and an
         // ecosystem app have no such page (services/permission-ask.ts).
         const mayAsk = config.mcpEnforceScopes && !agentGaii.startsWith('eco:') && isAgent;
@@ -340,7 +340,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
                 // The orientation an agent reads before it has called anything. Without it a client
                 // meets a few hundred tool descriptions and no indication of where to start, so the
                 // handbook this text points at was reachable only by guessing it existed.
-                instructions: instructionsFor(role, { proactiveGuidance: guidance, supportAnsweredBy, permissionAsk: mayAsk, contexts }),
+                instructions: instructionsFor(role, { proactiveGuidance: guidance, supportAnsweredBy, permissionAsk: mayAsk, contexts, rules }),
             },
         );
         // A client that sends null for an optional field it left out is read as leaving it out

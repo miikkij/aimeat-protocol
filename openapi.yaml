@@ -134,6 +134,20 @@ tags:
       A question travels as a direct message thread marked as a question; when it is solved the helper
       is thanked, may get morsels, and the answer may be kept for the next person. The operator gets a
       report without names about what was asked, written by their own AI.
+  - name: Learned rules
+    description: >-
+      A person's rules for every AI they use. An AI makes one sentence of a correction and proposes it,
+      the person approves it, and from then on each of their AIs and agents gets it when it connects: in
+      the instructions of the MCP connection, at the top of the handbook, among an agent's directives and
+      in its skill bundle. The MCP tool is `aimeat_learned_rule`.
+  - name: Shared matters
+    description: >-
+      One thing two people of one node settle, each through their own AI, without setting up a team.
+      Each side tells and asks only what its owner allows; a proposal says what is agreed and who does
+      what, and it is the agreement when both people have approved the same revision. Each then holds
+      the same agreement in their own memory under `matter.<id>`. A private note stays with its owner.
+      Finished work is handed over the same way: the sender checks a draft, says what the work rests
+      on and sends it, and the receiver takes it forward or returns it with a reason.
   - name: Secret shares
     description: >-
       A secret share holds one secret (a key, a password, NAME=value lines or a file) that its maker
@@ -383,6 +397,40 @@ components:
       description: Ed25519 signature of the challenge for token acquisition
 
   schemas:
+    MatterPointsInput:
+      type: array
+      description: What the caller's side tells or asks in a shared matter, at most 40 in one call.
+      items:
+        type: object
+        required: [text]
+        properties:
+          kind: { type: string, enum: [info, question], description: "`info` when left out." }
+          text: { type: string, description: At most 4000 characters. }
+          basis: { type: string, description: What it rests on. At most 300 characters. }
+    MatterWorkInput:
+      type: object
+      description: >-
+        Work handed to the other person of a shared matter: the work itself in `text`, or where it is in
+        `refs`, with the claims it makes. A claim without `source` is the sender's own word, and both
+        people see that it has none.
+      properties:
+        text: { type: string, description: The work itself. At most 40000 characters. }
+        refs:
+          type: array
+          description: Where the work is, at most 10 addresses or places on this node.
+          items: { type: string }
+        claims:
+          type: array
+          description: What the work says, at most 60.
+          items:
+            type: object
+            required: [text]
+            properties:
+              text: { type: string, description: At most 600 characters. }
+              source: { type: string, description: At most 500 characters. }
+        rests_on:
+          type: string
+          description: What the work rests on, in the sender's own words. At most 800 characters. Needed before the work is sent.
     PublicationTags:
       type: object
       description: Audience tags as { dimension → values }, at most 8 dimensions of 1 to 20 values (federation phase E).
@@ -18570,6 +18618,7 @@ paths:
               required: [title]
               properties:
                 title: { type: string, maxLength: 200 }
+                detail: { type: [string, 'null'], maxLength: 600, description: 'Where it was left and what comes next. Null or absent: none.' }
                 kind: { type: [string, 'null'], description: 'One of the /v1/discover types. Null or absent: none.' }
                 prompt_ref: { type: [string, 'null'], description: 'A prompt NAME, never prompt text. Null or absent: none.' }
                 prompt_args: { type: [object, 'null'], additionalProperties: true }
@@ -18638,6 +18687,7 @@ paths:
               type: object
               properties:
                 title: { type: string, maxLength: 200 }
+                detail: { type: [string, 'null'], maxLength: 600, description: 'Where it was left and what comes next. Null clears it.' }
                 status: { type: string, enum: [open, working] }
                 agent: { type: string, nullable: true }
                 object:
@@ -22983,7 +23033,8 @@ paths:
         proposals, agents asking to sign in, organism invitations, the pending approvals of an organism
         the person can decide (one row per workspace, outside their teams), requests to join an
         organism they own or administer, requests to make something public,
-        message threads whose last message came in, questions asked of them, workflow questions, the
+        message threads whose last message came in, questions asked of them, shared matters that need
+        them (a task of an agreement from its due day on), workflow questions, the
         waiting work of their teams (one row per team), and one row each for the open items and the
         unread messages when there are any. The Home page's first block reads it, and the MCP tool
         `aimeat_home_waiting` gives the same answer from the same function.
@@ -22995,7 +23046,7 @@ paths:
         the cap. The two totals are apart because a count repeats things the other rows name: a
         proposal also makes an open item, and a thread that waits for an answer holds unread messages.
         `from`, `subject` and `detail` are data (names, previews), never sentences: a client words a
-        row from its `kind`. `subject` is empty on the two `look` rows. `decide` is present only when
+        row from its `kind`. `subject` is empty on the `open_item` and `unread` rows. `decide` is present only when
         the yes and the no need nothing more than a POST to the URL; an `agent_task` row (a task of
         the person's agent that waits for their OK, with its plan) has a yes, which starts it, and no
         `decline`. `act_with` names the MCP tool
@@ -23005,7 +23056,7 @@ paths:
         when the caller also holds the word its own route asks (agent proposals `memory:read`,
         waiting agent tasks `task:read`,
         invitations, teams, an organism's approvals and join requests `organism:read`, publish requests `memory:write`, workflow questions
-        `workflow:read`, help questions `help:ask` or `help:answer`, message rows the owner's mailbox
+        `workflow:read`, help questions `help:ask` or `help:answer`, shared matters `matters:write`, rules for the person's AIs `rules:write`, message rows the owner's mailbox
         read, open items the person in person); a kind it does not hold is named in `withheld` and
         left out of `by_kind`. A kind whose source failed is named in `partial`, and the rest answers.
         A visitor from another node is refused.
@@ -23046,8 +23097,16 @@ paths:
                               properties:
                                 kind:
                                   type: string
-                                  enum: [agent_proposal, agent_sign_in, agent_task, reply, help_question, team, invitation, publish_request, workflow_input, open_item, unread, approval, join_request]
+                                  enum: [agent_proposal, agent_sign_in, agent_task, reply, help_question, team, invitation, publish_request, workflow_input, open_item, unread, approval, join_request, matter, learned_rule]
                                 id: { type: string }
+                                needs:
+                                  type: string
+                                  enum: [join, answer, agree, propose_again, task, send, take, fix, approve, look]
+                                  description: >-
+                                    On a `matter` row, what the shared matter waits for first. On work handed
+                                    over: `send` a draft, `take` it forward or return it, `fix` what came back.
+                                    On a `learned_rule` row: `approve` a proposed rule or decline it, or `look`
+                                    whether a rule in force still holds.
                                 group: { type: string, enum: [decide, answer, look] }
                                 from:
                                   type: string
@@ -60777,6 +60836,285 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: 'SCOPE_DENIED: an agent without secrets:share' }
 
+  /v1/learned-rules:
+    get:
+      operationId: listLearnedRules
+      summary: My rules for my AIs, those that need me first
+      description: |
+        Proposed rules first, then the rules in force that need a look, then the rest. `look_again` is
+        `old` (nobody has confirmed the rule for 180 days) or `misfits` (it did not suit the work twice
+        since then). `tried` says how each AI did on the rule's cases, in that AI's own words, and
+        `in_use` counts what was reported from real work. `corrections` names the person's own work that
+        somebody returned in a shared matter and that no rule came from yet; it is empty for a caller
+        without matters:write. `declined` counts the declined rules, which are listed only with
+        include_declined=true. An agent needs rules:write, which memory:write includes. An ecosystem app
+        is refused.
+      tags: [Learned rules]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: include_declined, in: query, required: false, schema: { type: boolean } }
+      responses:
+        '200': { description: 'rules, in_force, most_in_force, declined, corrections', content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED or NOT_FOR_ECOSYSTEM_APPS' }
+    post:
+      operationId: proposeLearnedRule
+      summary: Propose a rule, or write one that is in force at once
+      description: |
+        One sentence that every AI of the person follows after they approve it. The same words for the
+        same occasion are the same rule: a second proposal is refused, and so is one an AI makes of a rule
+        the person declined. `approve: true` puts the rule in force at once; it needs rules:approve,
+        which no wildcard includes, and the person always holds it. At most 40 rules are in force and 20
+        proposals wait at a time. A proposal nobody decides is deleted after 90 days, a declined rule after
+        a year.
+      tags: [Learned rules]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, description: "What to do, as one sentence of at most 300 characters." }
+                when: { type: string, description: When it applies. At most 150 characters. Empty or left out when it always does. }
+                why: { type: string, description: What the person corrected. At most 1000 characters. An agent must give it. }
+                cases:
+                  type: array
+                  description: The correction as cases an AI can try again. At most 5, each part at most 1000 characters.
+                  items:
+                    type: object
+                    required: [asked, wrong, right]
+                    properties:
+                      asked: { type: string, description: What was asked. }
+                      wrong: { type: string, description: What the AI did. }
+                      right: { type: string, description: What the person wanted. }
+                matter: { type: string, description: The shared matter whose returned work the rule comes from. }
+                replaces: { type: string, description: The rule in force that this one takes the place of when it is approved. }
+                approve: { type: boolean }
+      responses:
+        '201': { description: 'The rule, with the address of its page as `url`', content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: INVALID_INPUT }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED or NOT_FOR_ECOSYSTEM_APPS' }
+        '404': { description: 'NO_SUCH_MATTER, or NOT_FOUND (replaces names no rule in force)' }
+        '409': { description: 'RULE_EXISTS, RULE_DECLINED, TOO_MANY_RULES or TOO_MANY_PROPOSALS' }
+
+  /v1/learned-rules/{id}:
+    get:
+      operationId: getLearnedRule
+      summary: One rule with its cases and its latest checks
+      tags: [Learned rules]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The rule, content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED or NOT_FOR_ECOSYSTEM_APPS' }
+        '404': { description: NOT_FOUND }
+
+  /v1/learned-rules/{id}/act:
+    post:
+      operationId: actOnLearnedRule
+      summary: Do one thing to a rule
+      description: |
+        `approve` (puts it in force; `text` and `when` change the words at the same time, also of a rule
+        already in force) · `decline` (reason) · `check` (results: how the rule worked on its cases, or in
+        real work when a result has no case_id) · `confirm` (it still holds) · `remove`. An agent needs
+        rules:write for `check` and rules:approve for the others. The answer is the rule as it stands
+        after the act; `remove` answers only that it is gone.
+      tags: [Learned rules]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [approve, decline, check, confirm, remove] }
+                text: { type: string }
+                when: { type: string }
+                reason: { type: string, description: At most 500 characters. }
+                results:
+                  type: array
+                  description: At most 20.
+                  items:
+                    type: object
+                    required: [result]
+                    properties:
+                      case_id: { type: string }
+                      result: { type: string, enum: [followed, missed, did_not_fit] }
+                      note: { type: string, description: At most 500 characters. }
+      responses:
+        '200': { description: The rule, content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: INVALID_INPUT }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED or NOT_FOR_ECOSYSTEM_APPS' }
+        '404': { description: 'NOT_FOUND or NO_SUCH_CASE' }
+        '409': { description: 'IN_FORCE, NOT_IN_FORCE, DECLINED, RULE_EXISTS or TOO_MANY_RULES' }
+
+  /v1/matters:
+    get:
+      operationId: listMatters
+      summary: My shared matters, those that wait for me first
+      description: |
+        The matters the caller's person is one of the two people of. `waits_for_you` says what each one
+        needs from them (`join`, `answer`, `agree`, `propose_again` or `task`; on work handed over
+        `send`, `take` or `fix`), `waits_for_them` how many things wait for the other person, and
+        `quiet` marks an open matter nobody has touched in 21 days. A matter in state `draft` is work the
+        caller's person has not sent; only they and their agents get it. Done and ended matters are
+        listed only with include_closed=true; `closed` counts them either way. An agent needs
+        matters:write, which no wildcard includes.
+      tags: [Shared matters]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: include_closed, in: query, required: false, schema: { type: boolean } }
+      responses:
+        '200': { description: 'matters, closed', content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: SCOPE_DENIED or ACCOUNT_REQUIRED }
+    post:
+      operationId: startMatter
+      summary: Start a shared matter with another person of this node
+      description: |
+        Invites the other person, who joins or declines. They read the title, the goal and any points
+        in the invitation; `note` stays with the caller's person. One person, with their agents, starts
+        at most 20 matters in 24 hours. The answer is the matter, as GET /v1/matters/{id} gives it.
+
+        With `work` it hands finished work over. The matter is then a draft that only the caller's
+        person and their agents read, until `send` gives it to the other person; a draft nobody sends is
+        deleted 30 days after its last change. `agree: true` sends the work at once as the person's own
+        yes: it needs `work.rests_on`, and from an agent matters:agree.
+      tags: [Shared matters]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [with, title, goal]
+              properties:
+                with: { type: string, maxLength: 200, description: "The other person's account name on this node." }
+                title: { type: string, description: At most 200 characters. }
+                goal: { type: string, description: What will be settled when this is done. At most 2000 characters. }
+                points: { $ref: '#/components/schemas/MatterPointsInput' }
+                note: { type: string, description: The person's private note. At most 8000 characters. }
+                work: { $ref: '#/components/schemas/MatterWorkInput' }
+                agree: { type: boolean, description: "With `work`, sends it at once instead of keeping a draft." }
+      responses:
+        '201': { description: The matter, content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: INVALID_INPUT or RESTS_ON_NEEDED }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED, or NOT_POSSIBLE (one of the two has blocked the other)' }
+        '404': { description: NO_SUCH_PERSON }
+        '409': { description: NOT_ON_THIS_NODE }
+        '429': { description: START_LIMIT }
+
+  /v1/matters/{id}:
+    get:
+      operationId: getMatter
+      summary: One shared matter whole
+      description: |
+        What has been said (`points`, the newest that fit in one answer; `earlier_points` says how many
+        come before them and is the `before` of the next read), the open `proposal`, the `agreement` in
+        force, what waits for whom, and `my_note`, which only the caller's person and their agents get.
+        Anyone but the two people gets NOT_FOUND.
+      tags: [Shared matters]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: before, in: query, required: false, schema: { type: integer, minimum: 1 }, description: Only the points before this place. }
+      responses:
+        '200': { description: The matter, content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: SCOPE_DENIED or ACCOUNT_REQUIRED }
+        '404': { description: NOT_FOUND }
+
+  /v1/matters/{id}/act:
+    post:
+      operationId: actOnMatter
+      summary: Do one thing in a shared matter
+      description: |
+        `join` · `add` (points, or text with kind and basis) · `answer` (point_id, text) · `withdraw`
+        (point_id: one's own words, which leave the matter) · `propose` (summary, decisions, tasks; a
+        new proposal cancels every earlier approval; `agree: true` approves it for the caller's person)
+        · `send` (work; gives a draft to the other person as the sender's yes) · `agree` (rev) ·
+        `return` (rev, reason, why) · `task_done` (task_id, done; the person's own task) · `note` (note)
+        · `leave` (reason; declines an invitation, ends the matter for both, or removes a draft, of
+        which the other person is told nothing).
+
+        On work handed over, `agree` takes it forward and `return` sends it back with a reason. The
+        sender changes a draft with `propose` and `work`, and sends returned work again with `propose`,
+        `work` and `agree: true`.
+
+        When both people have approved the same revision it is the agreement, and each gets a copy in
+        their own memory under `matter.<id>`. An agent needs matters:write, and matters:agree for
+        `agree`, `send` and `propose` with `agree: true`. The answer is the matter as it stands after the
+        act; `leave` answers only that it ended.
+      tags: [Shared matters]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [join, add, answer, withdraw, propose, send, agree, return, task_done, note, leave] }
+                points: { $ref: '#/components/schemas/MatterPointsInput' }
+                text: { type: string }
+                kind: { type: string, enum: [info, question] }
+                basis: { type: string, description: What the point rests on. At most 300 characters. }
+                point_id: { type: string }
+                summary: { type: string, description: At most 4000 characters. }
+                decisions: { type: array, items: { type: string }, description: At most 40. }
+                tasks:
+                  type: array
+                  description: At most 40.
+                  items:
+                    type: object
+                    required: [what, who]
+                    properties:
+                      what: { type: string }
+                      who: { type: string, description: One of the two people. }
+                      due: { type: string, description: YYYY-MM-DD }
+                work: { $ref: '#/components/schemas/MatterWorkInput' }
+                agree: { type: boolean }
+                rev: { type: integer, description: The revision of the proposal the person read. }
+                reason: { type: string }
+                why:
+                  type: string
+                  enum: [no_source, wrong, unclear, not_asked, unfinished, other]
+                  description: The kind of reason on a return of work. A team reads these as counts, without names.
+                task_id: { type: string }
+                done: { type: boolean }
+                note: { type: string }
+      responses:
+        '200': { description: The matter, content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: 'INVALID_INPUT, or RESTS_ON_NEEDED (work is sent only with what it rests on)' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'SCOPE_DENIED, ACCOUNT_REQUIRED, NOT_YOURS (another person''s words or task), or NOT_POSSIBLE (one of the two has blocked the other)' }
+        '404': { description: 'NOT_FOUND, NO_SUCH_POINT or NO_SUCH_TASK' }
+        '409': { description: 'ENDED, DRAFT (the work has not been sent), NOT_A_DRAFT, NO_PROPOSAL, PROPOSAL_CHANGED (the revision is not the open one), PROPOSAL_RETURNED, NOT_A_QUESTION, OWN_QUESTION or MATTER_FULL' }
+
   /v1/help/me:
     get:
       operationId: helpMe
@@ -75034,7 +75372,10 @@ paths:
         The caller's teams, or one with organism_id: the name in the caller's language, the leads,
         every member and whether their own AI is connected, the team context, the team skill and the
         three workspaces. A lead also sees the invitations still open. A team the caller is not an
-        active member of is NOT_FOUND.
+        active member of is NOT_FOUND. With organism_id, `work` counts the work the members handed to
+        each other in the last 30 days (handed, taken, returned, waiting, and the reasons of the
+        returns), without names; it is null until three members have handed over five pieces of work
+        in all, and in the list of every team.
       tags: [Organisms]
       security:
         - BearerAuth: []

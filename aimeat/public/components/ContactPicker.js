@@ -9,10 +9,12 @@
  *   Typing something email-shaped shows a resolve action (exact-match /v1/contacts/resolve): a
  *   hit fills in the owner's name; a miss calls onEmailUnresolved so the host can pivot to an
  *   email invitation.
- * @structure ContactPicker({ value, onChange, onSubmit, onEmailUnresolved, placeholder, disabled, excludeIds, autofocus })
+ * @structure ContactPicker({ value, onChange, onSubmit, onEmailUnresolved, placeholder, disabled, excludeIds, autofocus, label })
  * @usage import { ContactPicker } from '/components/ContactPicker.js';
  *   <${ContactPicker} value=${who} onChange=${setWho} onSubmit=${submit} />
  * @version-history
+ *   v1.3.0 — 2026-12-23 — `label`: the field's name for a screen reader, where the words beside it are
+ *     not a label element of its own (a Field with `group`).
  *   v1.2.4 — 2026-11-27 — A suggestion's kind mark (person, agent, app, mail) draws the Glyph marks
  *     instead of emoji.
  *   v1.2.3 — 2026-11-14 — The field is marked data-find, so js/find-field-guard.js keeps the
@@ -54,7 +56,7 @@ const KIND_ICON = { ghii: 'person', gaii: 'agent', geai: 'app', mail: 'mail' };
  * suggestions to identity classes the host accepts (e.g. ['ghii'] on member/grant surfaces where
  * only humans are valid — suggesting an agent there just produces an OWNER_NOT_FOUND).
  */
-export function ContactPicker({ value = '', onChange, onSubmit, onEmailUnresolved, placeholder, disabled, excludeIds = [], autofocus, valueMode = 'bare', kinds }) {
+export function ContactPicker({ value = '', onChange, onSubmit, onEmailUnresolved, placeholder, disabled, excludeIds = [], autofocus, valueMode = 'bare', kinds, label }) {
   const [contacts, setContacts] = useState(null);     // lazy: null until first focus
   const [dirHits, setDirHits] = useState([]);
   const [open, setOpen] = useState(false);
@@ -138,7 +140,7 @@ export function ContactPicker({ value = '', onChange, onSubmit, onEmailUnresolve
 
   return html`
     <div class="contact-picker" ref=${rootRef}>
-      <input class="input-field contact-picker-input" autofocus=${autofocus} disabled=${disabled}
+      <input class="input-field contact-picker-input" aria-label=${label || undefined} autofocus=${autofocus} disabled=${disabled}
         autocomplete="off" data-find data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
         placeholder=${placeholder || (t('contacts.pickerPlaceholder') || 'owner name, email, or pick a contact')}
         value=${value}
