@@ -276,12 +276,14 @@ await test('13. the operator marks an app as looked at: it leaves the operator\'
   expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(stranger.token), body: JSON.stringify(mark) }), 403);
   assert((await json('/v1/admin/app-errors/review', { method: 'POST', body: JSON.stringify(mark) })).status === 401, 'no token was let in');
   const plain = await openSession(BASE, (await makeAgent(BASE, stranger, ['signals:read', 'app:write'])).token, 'e2e-app-errors-review-nonop');
-  assert((await callTool(plain, 'aimeat_admin_app_errors_review', mark)).isError, 'a non-operator marked it over MCP');
-  assert(!!rowOf(await list()), 'a refused mark changed the list');
+  const overMcp = await callTool(plain, 'aimeat_admin_app_errors_review', mark);
+  assert(overMcp.isError, 'a non-operator marked it over MCP');
+  const kept = await json('/v1/admin/app-errors', { headers: auth(owner.token) });
+  assert(kept.status === 200 && rowOf(kept.body.data)?.distinct === 1, 'a refused mark changed the list');
   expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ owner: stranger.name, app: 'no-such.html' }) }), 404, 'NOT_FOUND');
   expectRefusal(await json('/v1/admin/app-errors/review', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ owner: stranger.name }) }), 400);
-  const still = await list();
-  assert(rowOf(still)?.distinct === 1, 'a refused mark took the app off the list');
+  const still = await json('/v1/admin/app-errors', { headers: auth(owner.token) });
+  assert(still.status === 200 && rowOf(still.body.data)?.distinct === 1, 'a refused mark took the app off the list');
 
   // REST and MCP name the app without its .html ending, as every app field may.
   const bare = { ...mark, app: 'review-demo' };

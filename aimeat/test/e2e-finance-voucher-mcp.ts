@@ -68,13 +68,13 @@ await test('Setup: alice with an agent that books and one that reads, and bob', 
 
 await test('1. the tool is offered with finance:write and not without it', async () => {
   assert((await toolNames(full)).includes(TOOL), 'an agent with finance:write is not offered the tool');
-  const r = await callTool(readOnly, TOOL, RECEIPT);
+  const r = await callTool(readOnly, 'aimeat_finance_voucher', RECEIPT);
   assert(r.isError && r.text.startsWith('SCOPE_DENIED'), `an agent that only reads books: ${r.text.slice(0, 200)}`);
   assert((await journal()).length === 0, 'a refused call booked');
 });
 
 await test('2. a dry run shows the entry with its VAT and stores nothing', async () => {
-  const r = await callTool(full, TOOL, { ...RECEIPT, dry_run: true, attachments: ['receipts/not-there.jpg'] });
+  const r = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, dry_run: true, attachments: ['receipts/not-there.jpg'] });
   assert(!r.isError, r.text.slice(0, 300));
   assert(r.data.booked === false && r.data.voucher.id === undefined && r.data.voucher.voucherNumber === undefined, `booked on a dry run: ${r.text.slice(0, 300)}`);
   const rows = r.data.voucher.vatBreakdown as Body[];
@@ -91,7 +91,7 @@ await test('3. the receipt is booked with its picture, and the owner opens the p
   const bytes = Buffer.from(`receipt ${stamp}`);
   const up = await callTool(full, 'aimeat_storage_upload', { key: 'receipts/kuitti.txt', data_base64: bytes.toString('base64'), mime_type: 'text/plain' });
   assert(!up.isError, up.text.slice(0, 200));
-  const r = await callTool(full, TOOL, { ...RECEIPT, attachments: ['receipts/kuitti.txt'] });
+  const r = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, attachments: ['receipts/kuitti.txt'] });
   assert(!r.isError && r.data.booked === true && r.data.voucher.voucherNumber === 1, r.text.slice(0, 300));
   assert(r.data.books.company === null && r.data.companies_to_choose === undefined, 'an account with no company is asked to choose one');
   assert(r.data.files_not_found === undefined, `the agent's own file reads as missing: ${r.text.slice(0, 300)}`);
@@ -117,9 +117,9 @@ await test('4. the VAT report and the profit and loss count the receipt', async 
 });
 
 await test('5. the same receipt again is named as a possible duplicate before it is booked', async () => {
-  const r = await callTool(full, TOOL, { ...RECEIPT, dry_run: true });
+  const r = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, dry_run: true });
   assert(r.data.possible_duplicates?.length === 1 && r.data.possible_duplicates[0].id === receiptId && r.data.possible_duplicates[0].voucherNumber === 1, r.text.slice(0, 400));
-  const other = await callTool(full, TOOL, { ...RECEIPT, amount_minor: 2000, vat: [{ vatCodeId: 'fi-std-2550', grossMinor: 2000 }], dry_run: true });
+  const other = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, amount_minor: 2000, vat: [{ vatCodeId: 'fi-std-2550', grossMinor: 2000 }], dry_run: true });
   assert(!other.isError && other.data.possible_duplicates === undefined, `another amount is no duplicate: ${other.text.slice(0, 300)}`);
 });
 
@@ -131,11 +131,11 @@ await test('6. a receipt read wrong is refused with the reason, and nothing is s
     ['VAT_CODE_UNKNOWN', { vat: [{ vatCodeId: 'fi-none', grossMinor: 3135 }] }],
   ];
   for (const [code, change] of cases) {
-    const r = await callTool(full, TOOL, { ...RECEIPT, ...change });
+    const r = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, ...change });
     assert(r.isError && r.text.startsWith(code), `${code}: ${r.text.slice(0, 200)}`);
   }
   // A wrong field is named: the MCP tool and the route word the refusal each in their own code.
-  const shape = await callTool(full, TOOL, { ...RECEIPT, vat: [{ vatCodeId: 'fi-std-2550', gross: 3135 }] });
+  const shape = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, vat: [{ vatCodeId: 'fi-std-2550', gross: 3135 }] });
   assert(shape.isError && shape.text.includes('grossMinor'), `a wrong field: ${shape.text.slice(0, 200)}`);
   const both = await rest('/v1/finance/vouchers', alice.token, {
     date: TODAY, description: 'both', direction: 'expense', source: 'receipt', amount_minor: 2000,
@@ -151,52 +151,52 @@ await test('7. the entry goes into the books of the company named, and never int
   const made = await rest('/v1/companies', alice.token, { name: `Acme ${stamp} Oy`, organism_id: orgId, business_id: '1234567-1' });
   assert(!!orgId && made.status === 201, `company ${made.status} ${JSON.stringify(made.body).slice(0, 200)}`);
   const companyId = made.body.data.company.id as string;
-  const foreign = await callTool(bobSession, TOOL, { ...RECEIPT, company_id: companyId });
+  const foreign = await callTool(bobSession, 'aimeat_finance_voucher', { ...RECEIPT, company_id: companyId });
   assert(foreign.isError && foreign.text.startsWith('NOT_FOUND'), `bob names alice's company: ${foreign.text.slice(0, 200)}`);
   expectRefusal(await rest('/v1/finance/vouchers', bob.token, { ...RECEIPT, action: undefined, source: 'receipt', company_id: companyId }), 404, 'NOT_FOUND');
   assert((await callTool(bobSession, 'aimeat_finance_report', { report: 'vouchers' })).data.total === 0, 'a refused booking went into bob\'s books');
 
-  const r = await callTool(full, TOOL, { action: 'book', date: TODAY, description: 'Yhtiön kulu', direction: 'expense', amount_minor: 1255, vat: [{ vatCodeId: 'fi-std-2550', grossMinor: 1255 }], company_id: companyId });
+  const r = await callTool(full, 'aimeat_finance_voucher', { action: 'book', date: TODAY, description: 'Yhtiön kulu', direction: 'expense', amount_minor: 1255, vat: [{ vatCodeId: 'fi-std-2550', grossMinor: 1255 }], company_id: companyId });
   assert(!r.isError && r.data.voucher.organismId === orgId, r.text.slice(0, 300));
   assert(r.data.books.company?.id === companyId && r.data.books.own_books === true && r.data.companies_to_choose === undefined, `whose books: ${JSON.stringify(r.data.books)}`);
   // No company named: the answer asks which one, and says the entry would go into alice's own books.
-  const unnamed = await callTool(full, TOOL, { ...RECEIPT, dry_run: true });
+  const unnamed = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, dry_run: true });
   assert(unnamed.data.books.company === null && unnamed.data.companies_to_choose?.length === 1 && unnamed.data.companies_to_choose[0].id === companyId, `which company: ${unnamed.text.slice(0, 600)}`);
   // A company with no organism keeps no books of its own, and the answer says so.
   const small = await rest('/v1/companies', alice.token, { name: `Pieni ${stamp} Oy`, business_id: '1234567-1' });
-  const noBooks = await callTool(full, TOOL, { ...RECEIPT, company_id: small.body.data.company.id, dry_run: true });
+  const noBooks = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, company_id: small.body.data.company.id, dry_run: true });
   assert(noBooks.data.books.company?.id === small.body.data.company.id && noBooks.data.books.own_books === false, `a company with no books: ${noBooks.text.slice(0, 600)}`);
   const own = await callTool(readOnly, 'aimeat_finance_report', { report: 'vouchers', company_id: companyId });
   assert(own.data.total === 1 && own.data.vouchers[0].id === r.data.voucher.id, `the company's journal: ${own.text.slice(0, 300)}`);
   const report = await callTool(readOnly, 'aimeat_finance_report', { report: 'pnl', from: MONTH, company_id: companyId });
   assert(report.data.report.totalExpenseMinor === 1000 && report.data.report.vatPayableMinor === -255, `one company's P&L counts its own VAT: ${report.text.slice(0, 400)}`);
-  const undo = await callTool(full, TOOL, { action: 'reverse', id: r.data.voucher.id, reason: 'test' });
+  const undo = await callTool(full, 'aimeat_finance_voucher', { action: 'reverse', id: r.data.voucher.id, reason: 'test' });
   assert(!undo.isError, undo.text.slice(0, 200));
 });
 
 await test('8. a file is attached to a booked voucher, and another owner cannot attach or reverse', async () => {
-  const mine = await callTool(full, TOOL, { action: 'attach', id: receiptId, files: ['receipts/late.pdf'] });
+  const mine = await callTool(full, 'aimeat_finance_voucher', { action: 'attach', id: receiptId, files: ['receipts/late.pdf'] });
   assert(!mine.isError && mine.data.files_not_found?.[0] === 'receipts/late.pdf' && mine.data.voucher.attachments.length === 2, mine.text.slice(0, 300));
   const before = await journal();
   for (const input of [{ action: 'attach', id: receiptId, files: ['x'] }, { action: 'reverse', id: receiptId, reason: 'not mine' }]) {
-    const r = await callTool(bobSession, TOOL, input);
+    const r = await callTool(bobSession, 'aimeat_finance_voucher', input);
     assert(r.isError && r.text.startsWith('NOT_FOUND'), `${input.action} by bob: ${r.text.slice(0, 200)}`);
   }
   const after = await journal();
   assert(sameJson(after, before), 'a refused call changed the journal');
   // A file of another account reads as not found, whether it exists or not.
-  const probe = await callTool(bobSession, TOOL, { ...RECEIPT, dry_run: true, attachments: [`${agent.gaii || `x#${alice.ghii}`}/receipts/kuitti.txt`] });
+  const probe = await callTool(bobSession, 'aimeat_finance_voucher', { ...RECEIPT, dry_run: true, attachments: [`${agent.gaii || `x#${alice.ghii}`}/receipts/kuitti.txt`] });
   assert(!probe.isError && probe.data.files_not_found?.length === 1, `bob learns which files alice holds: ${probe.text.slice(0, 300)}`);
 });
 
 await test('9. a wrong entry is reversed once, and the reports read as before it', async () => {
-  const none = await callTool(full, TOOL, { action: 'reverse', id: receiptId });
+  const none = await callTool(full, 'aimeat_finance_voucher', { action: 'reverse', id: receiptId });
   assert(none.isError, 'a reversal without a reason went through');
   // Two requests at one moment: one reversal is stored.
-  const both = await Promise.all([1, 2].map(() => callTool(full, TOOL, { action: 'reverse', id: receiptId, reason: 'väärä summa' })));
+  const both = await Promise.all([1, 2].map(() => callTool(full, 'aimeat_finance_voucher', { action: 'reverse', id: receiptId, reason: 'väärä summa' })));
   const stored = (await journal()).filter(v => v.reversesVoucherId === receiptId);
   assert(stored.length === 1 && both.some(r => !r.isError), `reversals stored: ${stored.length}, ${both.map(r => r.text.slice(0, 80)).join(' | ')}`);
-  const again = await callTool(full, TOOL, { action: 'reverse', id: receiptId, reason: 'uudestaan' });
+  const again = await callTool(full, 'aimeat_finance_voucher', { action: 'reverse', id: receiptId, reason: 'uudestaan' });
   assert(again.isError && again.text.startsWith('ALREADY_REVERSED'), again.text.slice(0, 200));
   expectRefusal(await rest(`/v1/finance/vouchers/${receiptId}/reverse`, alice.token, { reason: 'uudestaan' }), 409, 'ALREADY_REVERSED');
   assert((await journal()).filter(v => v.reversesVoucherId === receiptId).length === 1, 'a second reversal was stored');
@@ -205,7 +205,7 @@ await test('9. a wrong entry is reversed once, and the reports read as before it
   assert(v.totalPurchasesVatMinor === 0 && v.totalSalesVatMinor === 0, `a reversed purchase is no sale: ${JSON.stringify(v).slice(0, 500)}`);
   const p = await pnl();
   assert(p.totalExpenseMinor === 0 && p.totalIncomeMinor === 0, `P&L after the reversal: ${JSON.stringify(p).slice(0, 400)}`);
-  const dry = await callTool(full, TOOL, { ...RECEIPT, dry_run: true });
+  const dry = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, dry_run: true });
   assert(dry.data.possible_duplicates === undefined, 'a reversed voucher is still named as a duplicate');
 });
 
@@ -254,7 +254,7 @@ await test('12. a locked year refuses the entry, on a dry run too', async () => 
   assert(lock.status === 200, `lock ${lock.status}`);
   const before = (await journal()).length;
   for (const dry_run of [true, false]) {
-    const r = await callTool(full, TOOL, { ...RECEIPT, dry_run });
+    const r = await callTool(full, 'aimeat_finance_voucher', { ...RECEIPT, dry_run });
     assert(r.isError && r.text.startsWith('FISCAL_YEAR_LOCKED'), `dry_run ${dry_run}: ${r.text.slice(0, 200)}`);
   }
   assert((await journal()).length === before, 'a locked year took a voucher');
