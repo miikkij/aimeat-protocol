@@ -932,7 +932,7 @@ async function run() {
     // The recipient's own words (notiftext.workflow_failed), as the bell always showed them.
     const failed = fn.find(n => n.type === 'workflow_failed' && n.title.includes('stopped short'));
     assert(!!failed, `expected a workflow_failed notification, got ${JSON.stringify(fn)}`);
-    assert(failed!.body.includes('Did not produce: gen'), `notification body should name the failed step, got: ${failed!.body}`);
+    assert(failed!.body.includes('No result: gen'), `notification body should name the failed step, got: ${failed!.body}`);
   });
 
   // ── health ──

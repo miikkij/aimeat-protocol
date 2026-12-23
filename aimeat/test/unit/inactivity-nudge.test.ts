@@ -273,7 +273,7 @@ describe('runInactivityNudgeJob', () => {
         const [, subject, html, text] = sendRaw.mock.calls[0] as unknown as string[];
         expect(subject).toBe('Tu cuenta de AIMEAT sigue disponible');
         expect(html).toContain('Hola, Quiet Person');
-        expect(text).not.toContain('We have not seen you');
+        expect(text).not.toContain('You have not visited AIMEAT');
     });
 
     it('the window is exactly the documented fortnight', async () => {

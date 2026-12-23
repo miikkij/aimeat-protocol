@@ -905,7 +905,7 @@ async function run() {
   await test('the operator hears it with what is checked and why, and Allow and Don\'t allow; the asking agent cannot answer it', async () => {
     const n = await json('/v1/notifications', { headers: auth(seed.token) });
     const notice = (n.body?.data?.notifications ?? []).find((x: any) => x.type === 'approval_request' && x.i18n?.vars?.extension === mailExt);
-    assert(!!notice && /any address/.test(notice.title) && /mail identity/.test(notice.body ?? ''), `no plain notice: ${JSON.stringify(notice)}`);
+    assert(!!notice && /any address/.test(notice.title) && /server's own email address/.test(notice.body ?? ''), `no plain notice: ${JSON.stringify(notice)}`);
     const ids = (notice.actions ?? []).map((a: any) => a.id).sort().join(',');
     assert(ids === 'allow,deny', `actions ${ids}`);
     const self = await json(`/v1/publish-requests/${askId}/decision`, { method: 'POST', headers: auth(opAgent.token), body: JSON.stringify({ decision: 'approve' }) });

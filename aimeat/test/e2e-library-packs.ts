@@ -94,7 +94,7 @@ await test('index filters work (?kind=vendored, ?status=stable)', async () => {
 await test('?lang=fi localizes capability pack titles', async () => {
   const { body } = await json('/v1/library-packs?lang=fi');
   const styling = body.data.packs.find((p: any) => p.id === 'styling');
-  assert(styling && /Tyylipino/.test(styling.title), `Expected Finnish title, got "${styling?.title}"`);
+  assert(styling && /^Tyylit \(/.test(styling.title), `Expected Finnish title, got "${styling?.title}"`);
 });
 
 await test('GET /v1/library-packs/:id returns ai_doc + changelog (rendered)', async () => {

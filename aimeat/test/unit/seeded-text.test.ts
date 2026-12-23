@@ -88,6 +88,7 @@ vi.mock('/js/i18n.js', () => ({
     t: (k: string) => files.fi[k] ?? files.en[k] ?? k,
     tEn: (k: string) => files.en[k] ?? k,
 }));
+// @ts-expect-error a browser module under public/ with no declaration file
 const { packageText, packageSummary, packagePart, functionText, basicAgentText } = await import('../../public/js/services/seeded-text.js');
 
 describe('seeded-text.js', () => {
