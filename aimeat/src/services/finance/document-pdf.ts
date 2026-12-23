@@ -15,12 +15,14 @@
  * @structure euros · percentLabel · quantityLabel · finDate · localDay · DocumentPdf · renderDocumentPdf
  * @usage const pdf = await renderDocumentPdf({ info, heading: 'LASKU', number, seller, meta, ... });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — The layout's own words in Spanish too.
  *   v1.1.0 — 2026-12-23 — The layout's own words in English too (`lang`). Without it the page is
  *     Finnish and its bytes are unchanged.
  *   v1.0.0 — 2026-12-06 — Initial: the layout and the formats moved out of invoice-pdf.ts and
  *     quotes/quote-pdf.ts, unchanged.
  */
 import PDFDocument from 'pdfkit';
+import type { DocumentLang } from './seller-language.js';
 import type { InvoiceParty, InvoiceLine, VatBreakdownEntry } from '../../models/finance-schemas.js';
 
 export function euros(minor: number): string {
@@ -66,12 +68,16 @@ const LAYOUT_WORDS = {
     businessId: 'Business ID', vatId: 'VAT ID', description: 'DESCRIPTION', quantity: 'QTY', unit: 'UNIT', unitPrice: 'UNIT PRICE',
     vat: 'VAT', net: 'NET', totalNet: 'Total excl. VAT', total: 'TOTAL', payment: 'PAYMENT DETAILS', terms: 'TERMS',
   },
-} as const;
+  es: {
+    businessId: 'Identificación fiscal', vatId: 'N.º de IVA', description: 'DESCRIPCIÓN', quantity: 'CANT.', unit: 'UND.', unitPrice: 'PRECIO',
+    vat: 'IVA', net: 'NETO', totalNet: 'Total sin IVA', total: 'TOTAL', payment: 'DATOS DE PAGO', terms: 'CONDICIONES',
+  },
+} as const satisfies Record<DocumentLang, unknown>;
 
 /** What goes on the page. Everything else is the shared layout. */
 export interface DocumentPdf {
   /** The language of the layout's own words; Finnish without one. */
-  lang?: keyof typeof LAYOUT_WORDS;
+  lang?: DocumentLang;
   info: { Title: string; CreationDate?: Date };
   /** The document's title at the top right ("LASKU", "TARJOUS") and its number under it. */
   heading: string;

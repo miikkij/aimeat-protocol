@@ -21,6 +21,7 @@
  * @usage import type { QuoteRecord } from '../models/quote-schemas.js';
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
+ *   v1.1.0 — 2026-12-23 — `lang`: the language a sent quote is written in.
  *   v1.0.1 — 2026-12-06 — `sendRequest` and QuoteSendRequest removed: nothing read or wrote them.
  */
 import type { InvoiceParty, InvoiceLine, VatBreakdownEntry } from './finance-schemas.js';
@@ -67,6 +68,12 @@ export interface QuoteRecord {
   /** Payment terms the invoice made from this quote gets. */
   paymentTermsDays: number;
   sentAt: string | null;
+  /**
+   * The language the quote was sent in, fixed at send: the acceptance is recorded against the bytes of
+   * its PDF, so a later change of the language rule must not touch it. Absent on a draft, and on a
+   * quote sent before 2026-12-23, whose PDF is Finnish.
+   */
+  lang?: 'fi' | 'en' | 'es';
   /** The signing request made at send: its email party is the customer (services/docsign/email-link.ts). */
   signRequestId: string | null;
   /** Whether the mail with the link left this server; false when the mail was refused or failed. */

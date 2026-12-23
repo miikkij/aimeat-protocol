@@ -29,6 +29,7 @@
  *   declineQuoteSend · quoteToInvoice · quoteOfferView · quoteAcceptableByLink · quoteAcceptedByLink · quoteSummary
  * @usage const answer = await sendQuote({ config, storage }, ownerGhii, id, { inPerson, principal });
  * @version-history
+ *   v1.2.2 — 2026-12-23 — The mail of a seller in a Spanish-speaking country is in Spanish.
  *   v1.2.1 — 2026-12-23 — The owner's notification of an acceptance is written in their language, and
  *     the English mail writes the last valid day in words.
  *   v1.2.0 — 2026-12-06 — A quote's waiting send is filed, read and declined through the one service of
@@ -65,6 +66,7 @@ import {
   markQuoteAccepted, invoiceDraftFromQuote, quoteAcceptable,
 } from './quote-service.js';
 import { renderQuotePdf, quoteSaveName } from './quote-pdf.js';
+import { sellerLang } from '../finance/seller-language.js';
 
 // ── Body schemas ─────────────────────────────────────────────────────────────
 
@@ -237,10 +239,17 @@ export interface QuoteSendAnswer extends QuoteAnswer {
 }
 
 function mailWords(q: QuoteRecord, link: string): { subject: string; body: string } {
-  if ((q.seller.country ?? 'FI').toUpperCase() === 'FI') {
+  const lang = q.lang ?? sellerLang(q.seller);
+  if (lang === 'fi') {
     return {
       subject: `Tarjous ${q.quoteNumber}: ${q.title}`,
       body: `Hei,\n\nliitteenä on tarjous ${q.quoteNumber}: ${q.title}.\n\nSumma: ${euros(q.totalGrossMinor)} (sis. ALV)\nVoimassa: ${finDate(q.validUntil)} asti\n\nVoit lukea ja hyväksyä tarjouksen tästä linkistä:\n${link}\n\nLinkki on tarkoitettu vain sinulle ja toimii yhden kerran. Hyväksyntä kirjataan tälle sähköpostiosoitteelle.\n\n${q.seller.name}`,
+    };
+  }
+  if (lang === 'es') {
+    return {
+      subject: `Cotización ${q.quoteNumber}: ${q.title}`,
+      body: `Hola:\n\nAdjuntamos la cotización ${q.quoteNumber}: ${q.title}.\n\nTotal: ${euros(q.totalGrossMinor)} (IVA incluido)\nVálida hasta: ${calendarDayText(q.validUntil ?? '', 'es')}\n\nPuedes leer y aceptar la cotización en este enlace:\n${link}\n\nEl enlace es solo para ti y funciona una vez. La aceptación se registra para esta dirección de correo.\n\n${q.seller.name}`,
     };
   }
   return {

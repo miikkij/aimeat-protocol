@@ -32,6 +32,7 @@
  *   listReminders · writeReminderText · sendReminder · dismissReminder
  * @usage const { reminders, settings } = await listReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.1.2 — 2026-12-23 — The reminder of a seller in a Spanish-speaking country is in Spanish.
  *   v1.1.1 — 2026-12-23 — The owner's notification is written in their language, and the English
  *     reminder writes the due date in words.
  *   v1.1.0 — 2026-12-06 — The settings are read from and written to the finance settings
@@ -53,6 +54,7 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { emitChange } from '../event-bus.js';
 import { calendarDayText } from '../../utils/calendar-day.js';
+import { sellerLang } from '../finance/seller-language.js';
 import { logger } from '../../utils/logger.js';
 
 const KEY = 'finance.reminders';
@@ -115,13 +117,20 @@ export async function writeReminderSettings(storage: Storage, ownerGhii: string,
 const daysBetween = (fromIso: string, toIso: string): number =>
   Math.floor((Date.parse(`${toIso.slice(0, 10)}T00:00:00Z`) - Date.parse(`${fromIso.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
 
-/** The template a proposal starts from: Finnish for a Finnish seller, English otherwise. */
+/** The template a proposal starts from, in the language of the invoice (finance/seller-language.ts). */
 function templateText(inv: InvoiceRecord, round: number): { subject: string; message: string } {
   const again = round > 1;
-  if ((inv.seller.country ?? 'FI').toUpperCase() === 'FI') {
+  const lang = sellerLang(inv.seller);
+  if (lang === 'fi') {
     return {
       subject: `${again ? `${round}. maksumuistutus` : 'Maksumuistutus'}: lasku ${inv.invoiceNumber}`,
       message: `Hei,\n\nlaskumme ${inv.invoiceNumber} eräpäivä oli ${finDate(inv.dueDate)}, emmekä ole vielä saaneet maksua.\n\nSumma: ${euros(inv.totalGrossMinor)}\nViitenumero: ${inv.referenceNumber}${inv.seller.iban ? `\nTilinumero: ${inv.seller.iban}` : ''}\n\nJos olet jo maksanut laskun, tämä viesti on aiheeton. Lasku on liitteenä.\n\n${inv.seller.name}`,
+    };
+  }
+  if (lang === 'es') {
+    return {
+      subject: `${again ? `${round}.º recordatorio de pago` : 'Recordatorio de pago'}: factura ${inv.invoiceNumber}`,
+      message: `Hola:\n\nNuestra factura ${inv.invoiceNumber} venció el ${calendarDayText(inv.dueDate ?? '', 'es')} y todavía no recibimos el pago.\n\nTotal: ${euros(inv.totalGrossMinor)}\nReferencia de pago: ${inv.referenceNumber}${inv.seller.iban ? `\nCuenta: ${inv.seller.iban}` : ''}\n\nSi ya pagaste, ignora este mensaje. La factura va adjunta.\n\n${inv.seller.name}`,
     };
   }
   return {

@@ -24,6 +24,8 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   v1.24.1 — 2026-12-23 — An invoice sent with no text of its own gets the words of the invoice's mail, in the
+ *     invoice's language; it was Finnish for every seller.
  *   2026-12-23 — The invoice mail's ready words write the due date as Finnish does (22.12.2026).
  *   2026-12-17 — Every logged attempt, a refused daily limit and a bounce are signalled to the usage
  *     watch, with no subject, body or address (services/usage-watch/watch.ts; kind 6).
@@ -87,6 +89,7 @@ import { inviteEmailHash } from '../invitations.js';
 import { sendDirectMessage } from '../message/send.js';
 import { emitChange } from '../../services/event-bus.js';
 import { renderInvoicePdf, invoiceSaveName } from '../finance/invoice-pdf.js';
+import { invoiceMailWords } from '../finance/invoice-mail-words.js';
 import { buildFinvoiceXml } from '../finance/finvoice.js';
 import { requireOwnInvoice } from '../finance/invoice-service.js';
 import { resolveCompanySender, sendAsCompany } from '../company/company-smtp.js';
@@ -99,7 +102,6 @@ import {
 import { resolveSendingCompany } from './company-sender-access.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { calendarDayText } from '../../utils/calendar-day.js';
 import { MAIL_PREFIX } from '../local-identity.js';
 import { getStream } from '../signals/signal-service.js';
 import { renderCampaignEmail, listUnsubscribeHeaders } from './campaign-email.js';
@@ -628,10 +630,9 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
     // saves it under a name that says what it is; the Finvoice file keeps its machine name.
     attachments.push({ filename: invoiceSaveName(invoice), content: pdf, contentType: 'application/pdf' });
     attachments.push({ filename: `finvoice-${invoice.invoiceNumber}.xml`, content: Buffer.from(buildFinvoiceXml(invoice), 'utf-8'), contentType: 'application/xml' });
-    if (!subject) subject = `${invoice.type === 'credit_note' ? 'Hyvityslasku' : 'Lasku'} ${invoice.invoiceNumber}: ${invoice.seller.name}`;
-    if (!body) {
-      body = `Hei ${contact.name},\n\nliitteenä on ${invoice.type === 'credit_note' ? 'hyvityslasku' : 'lasku'} ${invoice.invoiceNumber} (${(invoice.totalGrossMinor / 100).toFixed(2).replace('.', ',')} €).\nEräpäivä: ${calendarDayText(invoice.dueDate ?? '', 'fi')}, viitenumero: ${invoice.referenceNumber}.\n\nYstävällisin terveisin,\n${invoice.seller.name}`;
-    }
+    const words = invoiceMailWords(invoice, contact.name);
+    if (!subject) subject = words.subject;
+    if (!body) body = words.body;
   }
 
   if (!subject.trim() || !body.trim()) {

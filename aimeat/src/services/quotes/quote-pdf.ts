@@ -10,11 +10,14 @@
  *
  *   THE SAME BYTES EVERY TIME. The acceptance is recorded against the SHA-256 of this file
  *   (services/docsign), so a sent quote renders to the same bytes on every call: the creation date
- *   is the time the quote was sent, and nothing else in the file depends on the clock. A draft has
+ *   is the time the quote was sent, nothing else in the file depends on the clock, and its language is the
+ *   one fixed on the record at send (quote-words.ts). A draft has
  *   no number and no dates yet and renders as a preview, marked as one.
  * @structure renderQuotePdf(quote) · quoteSaveName(quote)
  * @usage const pdf = await renderQuotePdf(quote); // Buffer
  * @version-history
+ *   v1.4.0 — 2026-12-23 — English and Spanish, by the seller's country (quote-words.ts). A quote sent before
+ *     this keeps its Finnish bytes.
  *   v1.3.0 — 2026-12-06 — The page is drawn by services/finance/document-pdf.ts, shared with the
  *     invoice PDF. The bytes are unchanged, so an acceptance already recorded still matches.
  *   v1.2.0 — 2026-12-06 — quoteFileName goes: the mail attachment and the signing request carry
@@ -24,42 +27,45 @@
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  */
 import type { QuoteRecord } from '../../models/quote-schemas.js';
-import { renderDocumentPdf, finDate, localDay } from '../finance/document-pdf.js';
+import { renderDocumentPdf, localDay } from '../finance/document-pdf.js';
 import { documentFileName } from '../../utils/document-file-name.js';
+import { QUOTE_WORDS, quoteLang, quoteDay } from './quote-words.js';
 
 /**
- * The name a person saves the PDF under, in the document's language (Finnish): a sent quote is
+ * The name a person saves the PDF under, in the document's language: a sent quote is
  * "Tarjous T-0001 <title> <seller>", a draft "Tarjousluonnos <title> <the day it was made>", since a
  * draft has no number and changes until it is sent. A quote with no title names the buyer.
  */
 export function quoteSaveName(q: QuoteRecord, now: Date = new Date()): string {
+  const w = QUOTE_WORDS[quoteLang(q)];
   const what = q.title?.trim() || q.buyer.name;
-  if (!q.quoteNumber) return documentFileName(['Tarjousluonnos', what, localDay(now)], 'pdf');
-  return documentFileName(['Tarjous', q.quoteNumber, what, q.seller.name], 'pdf');
+  if (!q.quoteNumber) return documentFileName([w.draft, what, localDay(now)], 'pdf');
+  return documentFileName([w.quote, q.quoteNumber, what, q.seller.name], 'pdf');
 }
 
 /** Renders the quote as an A4 PDF. A sent quote renders to the same bytes on every call. */
 export function renderQuotePdf(q: QuoteRecord): Promise<Buffer> {
-  const number = q.quoteNumber ?? 'LUONNOS';
-  const terms = q.validUntil
-    ? `Tarjous on voimassa ${finDate(q.validUntil)} asti. Tarjous hyväksytään sähköpostiin lähetetystä linkistä. Hyväksynnän jälkeen työstä tehdään lasku, maksuehto ${q.paymentTermsDays} pv netto.`
-    : 'Luonnos. Tarjousta ei ole lähetetty, eikä sillä ole vielä numeroa eikä voimassaoloaikaa.';
+  const lang = quoteLang(q);
+  const w = QUOTE_WORDS[lang];
+  const number = q.quoteNumber ?? w.draftNumber;
+  const until = quoteDay(q.validUntil, lang);
   return renderDocumentPdf({
-    info: { Title: `Tarjous ${number}`, CreationDate: new Date(q.sentAt ?? q.createdAt) },
-    heading: 'TARJOUS',
+    lang,
+    info: { Title: `${w.quote} ${number}`, CreationDate: new Date(q.sentAt ?? q.createdAt) },
+    heading: w.quote.toUpperCase(),
     number,
     seller: q.seller,
     meta: [
-      ['Tarjouksen päivämäärä', finDate(q.quoteDate)],
-      ['Voimassa', q.validUntil ? `${finDate(q.validUntil)} asti` : `${q.validDays} pv lähetyksestä`],
-      ['Maksuehto', `${q.paymentTermsDays} pv netto`],
+      [w.date, quoteDay(q.quoteDate, lang)],
+      [w.valid, q.validUntil ? w.until(until) : w.daysFromSend(q.validDays)],
+      [w.terms, w.net(q.paymentTermsDays)],
     ],
-    receiverLabel: 'TARJOUKSEN SAAJA',
+    receiverLabel: w.receiver,
     buyer: q.buyer,
     subject: q.title,
     lines: q.lines,
     totalNetMinor: q.totalNetMinor, vatBreakdown: q.vatBreakdown, totalGrossMinor: q.totalGrossMinor,
-    box: { kind: 'terms', text: terms },
+    box: { kind: 'terms', text: q.validUntil ? w.termsText(until, q.paymentTermsDays) : w.draftText },
     notes: q.notes,
   });
 }

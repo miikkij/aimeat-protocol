@@ -24,6 +24,8 @@
  *   deleteQuoteDraft · markQuoteSent · saveQuote · markQuoteAccepted · invoiceDraftFromQuote · quoteNumberOf
  * @usage const q = await createQuoteDraft(storage, ownerGhii, { title, seller, buyer, lines });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A send fixes the quote's language on the record, and the note on the invoice
+ *     draft is in the invoice's language.
  *   v1.1.1 — 2026-12-06 — A new quote row no longer carries `sendRequest: null`.
  *   v1.1.0 — 2026-12-06 — A quote's waiting send is kept with the invoices' (services/finance/send-approval.ts),
  *     not on the row: the send and the delete of a draft clear it there.
@@ -35,6 +37,8 @@ import type { InvoiceParty, InvoiceRecord } from '../../models/finance-schemas.j
 import type { QuoteRecord, QuoteAcceptance } from '../../models/quote-schemas.js';
 import { FinanceError } from '../finance/errors.js';
 import { clearSendRequest } from '../finance/send-approval.js';
+import { sellerLang } from '../finance/seller-language.js';
+import { QUOTE_WORDS } from './quote-words.js';
 import {
   assertParty, assertLines, computeLines, createDraft, todayIso, addDays, type LineInput,
 } from '../finance/invoice-service.js';
@@ -174,6 +178,7 @@ export async function markQuoteSent(storage: Storage, q: QuoteRecord): Promise<Q
     lines: computed.lines, totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
     totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,
     quoteDate, validUntil: addDays(quoteDate, q.validDays), sentAt: new Date().toISOString(),
+    lang: sellerLang(q.seller),
   });
   // A send that waited for the owner is done (services/finance/send-approval.ts).
   await clearSendRequest(storage, q.ownerGhii, 'quote', q.id);
@@ -209,7 +214,7 @@ export async function invoiceDraftFromQuote(storage: Storage, ownerGhii: string,
   }
   const invoice = await createDraft(storage, ownerGhii, {
     organismId: q.organismId, seller: q.seller, buyer: q.buyer, lines: quoteLineInputs(q),
-    paymentTermsDays: q.paymentTermsDays, notes: `Tarjous ${q.quoteNumber}: ${q.title}`,
+    paymentTermsDays: q.paymentTermsDays, notes: `${QUOTE_WORDS[sellerLang(q.seller)].quote} ${q.quoteNumber}: ${q.title}`,
   });
   try {
     const quote = await saveQuote(storage, q, { invoiceId: invoice.id });

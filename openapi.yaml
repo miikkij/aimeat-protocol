@@ -12522,7 +12522,7 @@ paths:
         everything else (and ?format=json) returns this JSON bootstrap document with
         protocol info, capabilities, and onboarding hints. No authentication required.
         The same markdown negotiation covers the public info pages /v1/portal,
-        /v1/privacy, /v1/terms, and /v1/connect (+ /fi variants).
+        /v1/privacy, /v1/terms, and /v1/connect (+ /fi and /es variants).
       tags: [Bootstrap]
       responses:
         '200':
@@ -82364,8 +82364,14 @@ paths:
                     landing?: { group_id, app } }`. The bundle is a package
                     with a memory component whose JSON is `{ spec: "aimeat.install-bundle/1", name,
                     packages: [{ group_id, mode?, config? }], organisms: [{ key, name, description?,
-                    workspaces: [{ key, name, manifest, schemas?, readme? }] }], agents: [{ group_id, app,
-                    agent, organism? }] }`. `grant_apps` (default true) records the owner's grant for
+                    workspaces: [{ key, name, manifest, schemas?, readme?, rows?: { <space>: [{ id, body }] } }] }],
+                    agents: [{ group_id, app, agent, organism? }], texts?: { <en|fi|es>: { organisms: { <key>: {
+                    name?, description?, workspaces: { <key>: { name?, summary?, readme?, rows: { <space>: {
+                    <row id>: { <field>: text } } } } } } } } } }`. `texts` repeats the bundle's own keys and
+                    holds the same texts in other languages: the places are made in the language of the
+                    owner's account, English when it has none or the bundle does not have it, and a name
+                    in `organism_names` wins. A key, row id or field the bundle does not have, and a
+                    field that does not hold a text, is refused with 400 INVALID_BUNDLE. `grant_apps` (default true) records the owner's grant for
                     each app the set installs, for the scopes the app declares (`<meta
                     name="aimeat-scopes">`, or the SDK's four defaults when it declares none): the
                     purchase is the approval, so each app signs in with no consent screen. An app
@@ -108510,6 +108516,7 @@ paths:
                               validUntil: { type: [string, 'null'], format: date, description: The last day the customer can accept. }
                               paymentTermsDays: { type: integer }
                               sentAt: { type: [string, 'null'], format: date-time }
+                              lang: { type: string, enum: [fi, en, es], description: 'The language the quote was sent in, from the seller''s country. Absent on a draft, and on a quote sent before the server recorded it, whose PDF is Finnish.' }
                               signRequestId: { type: [string, 'null'], description: The signing request that holds the customer's acceptance link. }
                               mailed: { type: boolean, description: Whether the mail with the link left this server. }
                               acceptance:

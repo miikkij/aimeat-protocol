@@ -9,10 +9,11 @@
  *
  *   The outbound service addresses a contact, so the buyer is kept as a contact of the owner's
  *   (ensureContact: found by the email address, or created with the buyer's name). The words of the
- *   mail are Finnish for a Finnish seller and English otherwise; the invoice itself is the attachment.
- * @structure invoiceMailWords(inv) · mailInvoice(deps, ownerGhii, id, principal)
+ *   mail are invoice-mail-words.ts, in the language of the invoice, which is the attachment.
+ * @structure mailInvoice(deps, ownerGhii, id, principal)
  * @usage const { invoice } = await mailInvoice({ config, storage }, ownerGhii, id, principal);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The words moved to invoice-mail-words.ts, with Spanish.
  *   v1.0.1 — 2026-12-23 — The due date is written as the mail's language does (22.12.2026, 22 December 2026).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
@@ -23,26 +24,7 @@ import { FinanceError } from './errors.js';
 import { requireOwnInvoice } from './invoice-service.js';
 import { sellerCompanyOf } from './finvoice-operator.js';
 import { ensureContact, sendOutbound } from '../outbound/outbound-service.js';
-import { calendarDayText } from '../../utils/calendar-day.js';
-
-function euros(minor: number): string {
-  return `${Math.floor(minor / 100)},${String(minor % 100).padStart(2, '0')} €`;
-}
-
-/** The subject and body of the mail. Exported for its test. */
-export function invoiceMailWords(inv: InvoiceRecord): { subject: string; body: string } {
-  const credit = inv.type === 'credit_note';
-  if ((inv.seller.country ?? 'FI').toUpperCase() === 'FI') {
-    return {
-      subject: `${credit ? 'Hyvityslasku' : 'Lasku'} ${inv.invoiceNumber}: ${inv.seller.name}`,
-      body: `Hei,\n\nliitteenä on ${credit ? 'hyvityslasku' : 'lasku'} ${inv.invoiceNumber}.\n\nSumma: ${euros(inv.totalGrossMinor)}\nEräpäivä: ${calendarDayText(inv.dueDate ?? '', 'fi')}\nViitenumero: ${inv.referenceNumber}\n\n${credit ? 'Hyvityslasku' : 'Lasku'} on liitteenä PDF-tiedostona ja verkkolaskutiedostona.\n\n${inv.seller.name}`,
-    };
-  }
-  return {
-    subject: `${credit ? 'Credit note' : 'Invoice'} ${inv.invoiceNumber}: ${inv.seller.name}`,
-    body: `Hello,\n\nplease find ${credit ? 'credit note' : 'invoice'} ${inv.invoiceNumber} attached.\n\nTotal: ${euros(inv.totalGrossMinor)}\nDue date: ${calendarDayText(inv.dueDate ?? '', 'en')}\nPayment reference: ${inv.referenceNumber}\n\nThe invoice is attached as a PDF and as an e-invoice file.\n\n${inv.seller.name}`,
-  };
-}
+import { invoiceMailWords } from './invoice-mail-words.js';
 
 /** Mail a numbered invoice to the buyer's email address. Refused for a draft and for a buyer without an address. */
 export async function mailInvoice(
