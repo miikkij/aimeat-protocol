@@ -51,12 +51,15 @@
  *   node's. `key_source` and the record's keyScope say which one paid.
  * @structure
  *   DecideInput · DecideCaller · DecideResult · decideForOwner · canonicalJson · ruleCallerKind.
- *   The option names there and back are answers.ts, the holds call-hold.ts, the list, the numbers and
+ *   The app a decision counts under is asking-app.ts, the option names there and back answers.ts, the holds call-hold.ts, the list, the numbers and
  *   the review register.ts (exported from here too).
  * @usage
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-23 — asking-app.ts: a decision is allowed, capped, held, counted and recorded under the app the
+ *     credential names, as a completion is, and under a stated name only when it names none (coherence
+ *     review of portion 42, C1).
  *   2026-12-23 — A cached answer is given in the caller's own option names (answers.ts). A decision holds its
  *     price against the owner's budget, the app's cap and the allowance too (call-hold.ts), and on the
  *     operator's key has its account's part of the minute (pacer.ts). Thresholds have a size limit. The
@@ -125,7 +128,7 @@ import { assertNodeMayPay, settleDecideCall } from './settlement.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { canonicalAiAppId } from '../ai/app-id.js';
+import { decideAppOf, verifiedAppOf } from './asking-app.js';
 import { createScrubber } from './scrub.js';
 import { answersForCaller, optionNamesOf, scrubQuestions, toRecordAnswer } from './answers.js';
 import { holdDecision, readDecisionMoney, type DecisionCall, type DecisionMoney } from './call-hold.js';
@@ -145,7 +148,6 @@ import { gateSettingOf, gateApplies, openGateItem } from './gate.js';
 import { requireAiCallTurnOnNode, type AiCallLimitMark } from '../account/limits.js';
 import { noticeBareNameMatch } from '../ai/app-name-notice.js';
 import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
-import { principalCaller } from '../caller-facts.js';
 
 /** How many characters of `subject` and `gates` a record keeps. */
 const MAX_LABEL_CHARS = 500;
@@ -159,7 +161,7 @@ export interface DecideCaller {
   principal: string;
   /** The app's own reference ("owner/filename.html") when an app-grant token asked. */
   appRef?: string;
-  /** Attribution for the budget and the ledger. An app's filename, or a caller-named id. */
+  /** The app name the caller states. It counts only when the credential names no app (asking-app.ts). */
   appId?: string;
   /** The human owner acting directly. Only they may skip the scrubber without a policy saying so. */
   isOwner: boolean;
@@ -419,9 +421,9 @@ function mapProviderError(e: SystemOneError, scope: AiDecisionKeyScope, provider
 export async function decideForOwner(
   storage: Storage, config: AimeatConfig, callerIn: DecideCaller, inputIn: DecideInput,
 ): Promise<DecideResult> {
-  // One name per app, whichever door asked (services/ai/app-id.ts): an app token's `app.html` and
-  // the `app` an app names itself are the same app, with one cap and one row in the register.
-  const caller: DecideCaller = { ...callerIn, appId: canonicalAiAppId(callerIn.appId, callerIn.gaii) };
+  // One app, one cap, one row in the register (decideAppOf): the allowlist, the notice, the budget, the
+  // hold, the record and the usage row below all read this name.
+  const caller: DecideCaller = { ...callerIn, appId: decideAppOf(callerIn) };
   // 1 ── switch, shape, limits
   if (!config.decideEnabled) {
     throw new DecideError('DECIDE_DISABLED', 503, 'The operator has turned the decision model off on this node.');
@@ -604,8 +606,8 @@ export async function decideForOwner(
     // 8 ── real names back, meter, record. A local provider is free and touches no ledger.
     costUsd = local ? 0 : (res.usage.input_tokens / 1_000_000) * provider.pricePerMtok;
     for (const [id, a] of Object.entries(res.answers)) answers[id] = toRecordAnswer(a, optionBack.get(id));
-    // The app the credential names, never a body's app_id: an ecosystem app is the asker in the ledger.
-    const verifiedApp = caller.appRef ?? principalCaller(caller.principal).payer.ecoApp;
+    // An ecosystem app is the asker in the ledger too.
+    const verifiedApp = verifiedAppOf(caller);
     // Erased while the model worked: this throws, so no open item and no decision is stored either.
     await settleDecideCall(storage, config, account, caller.gaii, {
       scope: local ? 'none' : scope, usageToday: held.money.usage, source: 'ai-decide',

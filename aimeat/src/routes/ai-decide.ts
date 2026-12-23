@@ -19,6 +19,8 @@
  * @structure decideRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.9.1 — 2026-12-23 — A decision counts under the app the token names, with its author, and an app that
+ *     asks for its own decisions finds them under its bare name too (coherence review of portion 42, C1).
  *   v1.9.0 — 2026-12-23 — A decision and a run a hosted app asked for name the app as who asked, so it no
  *     longer reviews its own decision. The list of decisions follows the viewer rule of the runs
  *     (decideReaderOf), with `omitted` and the note (security review portion 42).
@@ -75,6 +77,7 @@ import {
   decideForOwner, listDecisions, getDecision, reviewDecision, DecideError,
   type DecideCaller, type DecideInput,
 } from '../services/decide/service.js';
+import { verifiedAppOf } from '../services/decide/asking-app.js';
 import {
   decideSettingsView, writeDecideSettings, clearOwnDecideKey,
 } from '../services/decide/settings.js';
@@ -99,15 +102,15 @@ export function decideOwnerOf(auth: NonNullable<Request['auth']>, nodeId: string
 export function decideCallerOf(req: Request, nodeId: string, bodyAppId?: unknown): DecideCaller {
   const auth = req.auth!;
   const appRef = (auth as { app?: string }).app;
-  const appFile = appRef ? appRef.slice(appRef.indexOf('/') + 1) : undefined;
   return {
     gaii: decideOwnerOf(auth, nodeId),
     // Who asked, in the form the review compares with: a hosted app by its own GEAI and not as its owner
     // (security review portion 42, F-bd8c40781d).
     principal: callerPrincipal(auth, nodeId),
     ...(appRef ? { appRef } : {}),
-    // The token's own app wins over anything the body says: an app cannot bill another app's quota.
-    appId: appFile ?? (typeof bodyAppId === 'string' && bodyAppId ? bodyAppId : undefined),
+    // The app the token names wins over the stated one, with its author (decide/asking-app.ts):
+    // an app cannot bill another app's quota.
+    ...(typeof bodyAppId === 'string' && bodyAppId ? { appId: bodyAppId } : {}),
     isOwner: isOwnerPrincipal(auth),
   };
 }
@@ -205,7 +208,7 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
     try {
       const caller = runCallerOf(req);
       const r = await listDecisions(storage, caller.gaii, {
-        subject: q.subject, appId: q.app_id, rule: q.rule, principal: q.principal, provider: q.provider, before: q.before,
+        subject: q.subject, appId: q.app_id, askedBy: verifiedAppOf(caller), rule: q.rule, principal: q.principal, provider: q.provider, before: q.before,
         limit: q.limit ? parseInt(q.limit, 10) : undefined,
       }, runViewerOf(caller));
       res.json(success(config.nodeId, { decisions: r.items, total: r.total, ...(r.omitted > 0 ? { omitted: r.omitted, note: READ_AS_OWNER_NOTE } : {}) }));

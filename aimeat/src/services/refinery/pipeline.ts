@@ -18,6 +18,10 @@
  * @structure RefineryDefinition · RefineryCaller · RunState · Ctx · loadDefinition · readAttachments · runBatch
  * @usage const run = await runBatch(deps, caller, 'mail', { onProgress });
  * @version-history
+ *   2026-12-23 — Before each message the batch asks whether the agent or app that started it may go on
+ *     (workflow/starter-now.ts), as a decision run does. One that may not stops the batch: the rows filed
+ *     stay, the page is given back, and the run and its history say why (coherence review of portion 42,
+ *     C3). The decisions of an app's batch count under that app (C1).
  *   2026-12-23 — A message that always fails (too large, or gone from the mailbox) is filed as Unclear
  *     also when it is the only one of its page, so it cannot hold the batch there; a row carries the
  *     sender's own address (`sender`) and what was left out of the extraction (`extractor.redacted`); the
@@ -88,6 +92,9 @@ import {
 } from './message.js';
 import { htmlFilenameOf } from '../app/app-ref.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
+import { intersectScopes } from '../../auth/effective-scopes.js';
+import { starterNow, type StarterTerms } from '../workflow/starter-now.js';
+import { REFINERY_RUN_NEEDS } from './schedule-input.js';
 
 export interface RefineryDeps { storage: Storage; config: AimeatConfig }
 
@@ -117,7 +124,10 @@ export interface RefineryDefinition {
   classes: RefineryClass[];
   rules: RefineryRule[];
   spaces: { items: string; events: string };
-  /** Who the rows say processed them, and the decision records' app. */
+  /**
+   * Who the rows say processed them. The batch's AI calls count under it only when no app started the
+   * batch: an app's batch counts under that app (decide/asking-app.ts, ai/completion.ts).
+   */
   app: string;
   /**
    * Whether a row keeps the text the batch read: the message's own text, and each attachment's
@@ -406,6 +416,16 @@ function isMessagesOwnFault(err: unknown): boolean {
   return err instanceof WorkspaceRowError && err.code === 'ROW_TOO_LARGE';
 }
 
+/** What a batch asks of the agent or app that started it, and what is said when it stops for one. */
+const STARTER_TERMS: StarterTerms = {
+  needs: REFINERY_RUN_NEEDS,
+  after: {
+    reactivated: 'What was filed stays. Start a batch again after the operator reactivates it.',
+    gone: 'What was filed stays, and the rest is not read yet: a new batch takes it.',
+    lost: 'What was filed stays. Give the permission again and start a batch for the rest.',
+  },
+};
+
 /**
  * Run one batch: the next page from where the last one stopped, or exactly `messageIds` (a rerun,
  * which processes them again even when they have rows). `onProgress` is called at every step.
@@ -462,8 +482,18 @@ export async function runBatch(
   run.n = ids.length; tick();
   const failed: Array<{ id: string; message: string }> = [];
   let ownFaults = 0;
+  /** Why the batch ends before its last message, when its starter may not go on. */
+  let stopped = '';
   try {
     for (const id of ids) {
+      // WHO STARTED IT IS ASKED AGAIN before each message, as before each item of a decision run. What the
+      // owner took from an agent since the start is taken here too; the batch's own records (the cursor, the
+      // history) are written with `caller`, as the start was.
+      const now = await starterNow(deps.storage, {
+        ownerGhii: caller.ownerGhii, principal: caller.principal, inPerson: caller.isOwner, startedAt: run.startedAt, ...(caller.appRef ? { appRef: caller.appRef } : {}),
+      }, STARTER_TERMS);
+      if ('stop' in now) { stopped = now.stop; break; }
+      ctx.caller = now.scopes ? { ...caller, scopes: intersectScopes(caller.scopes, now.scopes) } : caller;
       run.i += 1; run.subject = ''; tick();
       if (!opts.messageIds?.length && await alreadyDone(ctx, id)) { run.counts.skipped_seen += 1; continue; }
       try {
@@ -490,8 +520,12 @@ export async function runBatch(
   await mustBeThere();
   // EVERY OTHER MESSAGE FAILED: the cause is the batch's (no model key, the mailbox refusing), not the
   // mail's. Nothing more is filed and the cursor goes back, so the same page is read again once it is fixed.
-  const allFailed = failed.length > 0 && run.counts.seen === 0;
-  if (!allFailed) {
+  const allFailed = !stopped && failed.length > 0 && run.counts.seen === 0;
+  if (stopped) {
+    // The rows filed so far stay, and the page is read again: the next batch skips them and takes the
+    // rest, the messages that failed here among them.
+    await giveBackPage();
+  } else if (!allFailed) {
     // Some failed among ones that worked: each is filed as Unclear with its error, so a person sees
     // it and can run it again, and the cursor stays past it.
     for (const f of failed) await fileFailure(ctx, run, f.id, f.message);
@@ -499,7 +533,7 @@ export async function runBatch(
     await giveBackPage();
   }
   const entry = { id: run.id, at: run.startedAt, count: run.counts.seen, counts: run.counts, failed: failed.length + ownFaults,
-    ...(allFailed ? { error: failed[0].message } : {}), textModel: def.models.text || 'default', by: run.by };
+    ...(stopped ? { error: stopped } : allFailed ? { error: failed[0].message } : {}), textModel: def.models.text || 'default', by: run.by };
   // Prepended to the runs list as stored, on its version; read again when another batch wrote first.
   for (let attempt = 0; ; attempt++) {
     const runsRec = await deps.storage.getMemory(caller.ownerGhii, `${prefix}.runs`);
@@ -508,6 +542,7 @@ export async function runBatch(
     if (await writeOwn(deps, caller, `${prefix}.runs`, runs.slice(0, 50), runsRec?.version ?? 0) !== null) break;
     if (attempt >= CAS_ATTEMPTS - 1) throw new RefineryError('VERSION_CONFLICT', 409, 'The run history changed under every attempt to add this run to it.');
   }
+  if (stopped) throw new RefineryError('BATCH_STOPPED', 409, stopped);
   if (allFailed) throw new RefineryError('BATCH_FAILED', 502, `${ownFaults ? `${ownFaults} filed as Unclear, and all the other ${failed.length} messages failed, so the` : `All ${failed.length} messages failed, so nothing was filed and the`} next batch starts from the same place. The first error: ${failed[0].message}`);
   return run;
 }

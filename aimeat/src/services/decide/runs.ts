@@ -46,6 +46,9 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   v1.8.1 — 2026-12-23 — A run is recorded under the app its starter's credential names
+ *     (asking-app.ts), and stops when a new agent has the name of the removed one that started it (coherence
+ *     review of portion 42, C1 and C3).
  *   v1.8.0 — 2026-12-23 — The record moved to run-store.ts and the viewer to viewer.ts. A run is held to a
  *     size and to the memory quota, one of two resumes works, who started it is asked before each item,
  *     and `fields` narrows a list or refuses the item (security review portion 42).
@@ -85,8 +88,8 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { WORK_ENDED } from '../ai/budget-hold.js';
-import { canonicalAiAppId } from '../ai/app-id.js';
 import type { JevQuestion } from './limits.js';
+import { decideAppOf } from './asking-app.js';
 import { decideForOwner, ruleCallerKind, type DecideCaller } from './service.js';
 import { ruleForCaller } from './rules.js';
 import { getProvider } from './providers.js';
@@ -100,7 +103,7 @@ import { ClassificationError } from '../classification/labels.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { ownerScopeView, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
 import { assertRunFits, decideRunKey, pruneRuns, RUN_PREFIX, saveEvery, saveRun, type DecideRun, type RunItem } from './run-store.js';
-import { starterNow } from './run-starter.js';
+import { runCallerNow } from './run-starter.js';
 import { readsEverything, runViewerOf, viewerSees, type RunViewer } from './viewer.js';
 
 // What a run is and who may see it: the routes, the MCP tools and the tests ask for both here.
@@ -165,6 +168,8 @@ function noteWarnings(run: DecideRun, reader: ContentReader): void {
 /** Work a run that this process has claimed: `flag` is in `active`, and leaves it after the last save. */
 async function work(storage: Storage, config: AimeatConfig, starter: DecideCaller, run: DecideRun, flag: Working): Promise<void> {
   const gate = new Semaphore(config.decideConcurrency);
+  /** When this start or resume began: an agent of the starter's name made after it is another one. */
+  const startedAt = new Date().toISOString();
   let sinceSave = 0;
   const pending = run.items.filter(i => !run.results[i.subject]?.decision_id);
   const every = saveEvery(run, pending.length);
@@ -185,7 +190,7 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
   let reader = readerOf(caller);
   /** Is the caller that started the run still there and allowed to ask? Takes what the owner took away. */
   const mayGoOn = async (): Promise<boolean> => {
-    const now = await starterNow(storage, starter);
+    const now = await runCallerNow(storage, starter, startedAt);
     if ('stop' in now) {
       flag.stop = true;
       run.stop_reason = now.stop;
@@ -399,7 +404,7 @@ export async function startDecideRun(
     fields: input.fields ?? null, gates: input.gates ?? null, thresholds: input.thresholds ?? null,
     names: input.names ?? [], results: {},
     counts: { total: items.length, done: 0, failed: 0, pending: items.length },
-    cost_usd: 0, principal: caller.principal, app_id: canonicalAiAppId(caller.appId, caller.gaii) ?? null, created_at: now, updated_at: now,
+    cost_usd: 0, principal: caller.principal, app_id: decideAppOf(caller) ?? null, created_at: now, updated_at: now,
   };
   await assertRunFits(storage, config, caller.gaii, run);
   // Claimed before it is stored, so a resume that finds the record finds its worker too.

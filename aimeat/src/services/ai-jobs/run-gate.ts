@@ -31,12 +31,15 @@
  *   stored job is still live. A cancel taken by another process, or a process that took the job over
  *   because this one's lease looked expired, stops it here, so a job is paid for and its on_done runs
  *   at most once. With one process per node (the default) nothing is read and the answer is yes.
- * @structure RunGate · runGate(deps, job) · waitForAccount(signal, ms) · stillHeld(deps, job) · accountGone · starterNow (module-private)
+ * @structure RunGate · runGate(deps, job) · waitForAccount(signal, ms) · stillHeld(deps, job)
  * @usage
  *   const gate = await runGate(deps, entry.job);
  *   if (gate.action === 'wait') ...; if (gate.action === 'end') ...; if (gate.action === 'drop') ...; entry.job = gate.job;
  *   if (!await stillHeld(deps, entry.job)) ...stop without paying...
  * @version-history
+ *   2026-12-23 -- The starter is read by workflow/starter-now.ts, as other background work reads it: a new
+ *     agent under the name of the removed one that started the job does not run it (coherence review of
+ *     portion 42, C3).
  *   2026-12-23 -- accountGone moved to store.ts, which asks it when a job is folded into its day log.
  *   2026-12-23 -- waitingForBudget and ACCOUNT_RECHECK_MS moved here from service.ts, unchanged (max-file-lines).
  *   v1.2.0 -- 2026-12-22 -- A stored job with an on_done its starter could not bind ends before anything is
@@ -58,7 +61,8 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 
 import type { BudgetHeldError } from '../ai/budget-hold.js';
 import { deactivatedAccountOf } from '../account/deactivated.js';
-import { saverAuthority, type SaverNow } from '../workflow/trigger-authority.js';
+import { starterAuthority } from '../workflow/starter-now.js';
+import type { SaverNow } from '../workflow/trigger-authority.js';
 import { allowAddressFor } from '../permission-ask.js';
 import { singleProcess, sameProcess, thisProcess } from '../process-lease.js';
 import { starterMayInvokeExtensions, onDoneScopeRefusal } from './starter.js';
@@ -109,20 +113,6 @@ function starterKind(s: AiJobStartedBy): StarterKind | null {
     return null;
 }
 
-/**
- * The starter as the node holds it now (workflow/trigger-authority.ts saverAuthority, which a
- * schedule's maker is asked through too). An app is found by the owner's live grant for it: the job
- * keeps the app's name (`owner/file.html`), not the grant id, and a revoked grant is no live grant.
- */
-async function starterNow(deps: GateDeps, s: AiJobStartedBy, kind: StarterKind): Promise<SaverNow> {
-    if (kind === 'app') {
-        const grant = await deps.storage.getAppGrantByOwnerAndApp(s.owner, s.app!);
-        if (!grant) return { name: s.app!, gone: true, scopes: [], approveLink: '/v1/profile?tab=access' };
-        return saverAuthority(deps.storage, { kind: 'app', id: grant.grantId });
-    }
-    return saverAuthority(deps.storage, { kind, id: s.principal });
-}
-
 
 /** The SCOPE_DENIED sentence for a starter that lost ai:use, with the page where the owner gives it back. */
 function aiUseRefusal(deps: GateDeps, s: AiJobStartedBy, kind: StarterKind, now: SaverNow): string {
@@ -169,11 +159,23 @@ export async function runGate(deps: GateDeps, job: AiJobRecord): Promise<RunGate
     }
     const kind = s ? starterKind(s) : null;
     if (!s || !kind) return { action: 'run', job, narrowed: false };
-    const now = await starterNow(deps, s, kind).catch((err: unknown) => {
+    const now = await starterAuthority(deps.storage, {
+        ownerGhii: s.owner, principal: s.principal, startedAt: job.queued_at, ...(kind === 'app' ? { appRef: s.app } : {}),
+    }).catch((err: unknown) => {
         logger.warn('[ai-jobs] the starter could not be read; the job runs on its stored permissions', { jobId: job.id, error: String(err) });
         return null;
     });
     if (!now) return { action: 'run', job, narrowed: false };
+    if (now.replaced) {
+        return {
+            action: 'end',
+            error: {
+                code: 'AI_JOB_STARTER_GONE', status: 403,
+                message: `This job was started by ${now.name}, which was removed. The one connected under that name now did not start it, so it was not run and nothing was spent. `
+                    + 'Start it again yourself, or from an agent that is connected.',
+            },
+        };
+    }
     if (now.gone) {
         return {
             action: 'end',

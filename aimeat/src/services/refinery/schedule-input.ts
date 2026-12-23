@@ -9,9 +9,11 @@
  *   IT RUNS AS WHOEVER MADE IT. A schedule the owner (or one of their apps) made reads the owner's
  *   mailbox; a schedule an agent made reads only a mailbox that agent connected, because a connection
  *   belongs to the principal that made it (mcp/connections.ts).
- * @structure REFINERY_PREFIX_RE · REFINERY_RUN_SCOPES · refineryRunAs · checkRefineryScheduleInput
+ * @structure REFINERY_PREFIX_RE · REFINERY_RUN_SCOPES · REFINERY_RUN_NEEDS · refineryRunAs · checkRefineryScheduleInput
  * @usage const bad = await checkRefineryScheduleInput(storage, ownerScope, refineryRunAs(job), input);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — REFINERY_RUN_NEEDS: what each of the four permissions is for, for a batch that
+ *     stops because one was taken away (coherence review of portion 42, C3).
  *   v1.1.0 — 2026-10-05 — REFINERY_RUN_SCOPES lives here, the one copy the route, the MCP tool and the
  *     scheduler import; the prefix rule is the one copy too.
  *   v1.0.0 — 2026-09-29 — Initial (wish aimeat-refinery).
@@ -26,6 +28,14 @@ export const REFINERY_PREFIX_RE = /^[a-z0-9][a-z0-9_-]{1,40}$/;
 /** The scopes a batch spends, all four needed. One copy for the REST route, the MCP tool and a
  *  schedule's fire; three copies stood here before 2026-10-05 (secaudit 2026-10, drift 1). */
 export const REFINERY_RUN_SCOPES = ['connections:read-through', 'ai:use', 'organism:rows', 'memory:write'] as const;
+
+/** What each of them is for, as the owner reads it when one is missing (workflow/starter-now.ts). */
+export const REFINERY_RUN_NEEDS: ReadonlyArray<{ scope: (typeof REFINERY_RUN_SCOPES)[number]; to: string }> = [
+  { scope: 'connections:read-through', to: 'to read a connected mailbox' },
+  { scope: 'ai:use', to: 'to use AI' },
+  { scope: 'organism:rows', to: 'to write workspace rows' },
+  { scope: 'memory:write', to: 'to write memory records' },
+];
 
 /** Who a refinery schedule runs as: its maker when an agent made it, else the owner. */
 export function refineryRunAs(job: Pick<ScheduledJobRecord, 'createdByAgent' | 'createdBy' | 'ownerScope'>): string {

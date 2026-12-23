@@ -14,6 +14,8 @@
  *   - and what stays as it was: the owner's own job, an unchanged agent's job, one process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-job-run-gate.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- A new agent under the name of the removed one does not run its job
+ *     (coherence review of portion 42, C3).
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08 round 14).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -180,6 +182,21 @@ describe('a deactivated account (reclaimJobs:restarts-deactivated-account-job)',
 });
 
 describe('the starter as it is now (older item O4)', () => {
+    it('a job of a removed agent does not run for a new agent of the same name, and one of an agent that stands does', async () => {
+        for (const [made, runs] of [[60_000, false], [-60_000, true]] as const) {
+            const w = world();
+            model.calls = 0;
+            w.agent = { defaultScopes: ['ai:use', 'memory:write'], createdAt: new Date(Date.now() + made).toISOString() } as World['agent'];
+            const s = new AiJobService(single, w.storage);
+            const { job_id } = await s.startJob({ prompt: 'x', result_key: 'out.named' },
+                { ownerGhii: OWNER, createdBy: AGENT, startedBy: startedByAgent(['ai:use', 'memory:write']) });
+            await until(() => logged(w, job_id).length > 0);
+            expect(model.calls).toBe(runs ? 1 : 0);
+            expect(answerOf(w, 'out.named')).toBe(runs ? 'the answer' : undefined);
+            if (!runs) expect(logged(w, job_id)[0]).toMatchObject({ state: 'failed', error: { code: 'AI_JOB_STARTER_GONE', message: expect.stringContaining('under that name') } });
+        }
+    });
+
     it('a job of an agent that is gone ends before the provider is called', async () => {
         const w = world();
         w.agent = null;

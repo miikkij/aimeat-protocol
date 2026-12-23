@@ -93965,6 +93965,10 @@ paths:
         run already working. It never sends anything anywhere. A batch where every message fails
         files nothing and leaves the cursor where it was; a message that can never be read (too large,
         or gone from the mailbox) is filed as unclear with its error, and the batch goes on past it.
+        Before each message the node asks again whether the agent or the app that started the batch
+        is still connected and holds the permissions a batch needs, and whether the account is active.
+        If not, the run fails with BATCH_STOPPED and the reason, which `<prefix>.runs` keeps too: the
+        rows already filed stay, and the next batch reads the same page and files the rest.
         A start counts one call against the account's limit of AI calls a minute; the calls inside
         the batch do not count.
       tags: [Refinery]

@@ -16,6 +16,8 @@
  * @structure REFINERY_SKILL_ENTRY
  * @usage import { REFINERY_SKILL_ENTRY } from './builtin-skills.refinery.js';
  * @version-history
+ *   v1.4.1 — 2026-12-23 — "Running": a batch stops when who started it is removed or loses a permission
+ *     (coherence review of portion 42, C3).
  *   v1.4.0 — 2026-12-23 — "The definition": a search, a start date and kinds that take in more wait for
  *     the person too, and so does a change by an agent that may not read the mailbox; "Running": a start
  *     counts one AI call, and a message that can never be read is filed as unclear; "Teaching it": the
@@ -168,6 +170,10 @@ it reads any message. **A batch where every message
 fails files nothing and leaves the cursor where it was**: fix what the error names (usually a missing
 key or a reconnect), then run again. A message that can never be read (too large, or gone from the
 mailbox) is filed as unclear with its \`error\`, and the batch goes on past it.
+
+When the person removes the agent or the app that started a batch, or takes one of its four
+permissions away, the batch stops before the next message with \`BATCH_STOPPED\` and the reason. The
+rows already filed stay, and the next batch files the rest of that page.
 
 ## On a schedule
 

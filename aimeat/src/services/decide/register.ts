@@ -20,12 +20,15 @@
  * @usage
  *   const { items, total, omitted } = await listDecisions(storage, ownerGhii, { limit: 50 }, runViewerOf(caller));
  * @version-history
+ *   v1.0.1 — 2026-12-23 — An app that filters by the name it calls itself finds its decisions under the
+ *     name its credential gives too (coherence review of portion 42, C1).
  *   v1.0.0 — 2026-12-23 — Moved from service.ts, with the viewer rule, the history of reviews and the size
  *     of an override (security review portion 42).
  */
 import type {
-  AiDecisionReview, AiDecisionRow, AiDecisionStatsGroup, AiDecisionStatsGroupBy, AiDecisionVerdict, Storage,
+  AiDecisionListQuery, AiDecisionReview, AiDecisionRow, AiDecisionStatsGroup, AiDecisionStatsGroupBy, AiDecisionVerdict, Storage,
 } from '../../storage/interface.js';
+import { ECO_PREFIX } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { canonicalAiAppId } from '../ai/app-id.js';
 import { emitChange } from '../event-bus.js';
@@ -40,6 +43,22 @@ const HISTORY_KEPT = 10;
 
 export interface DecisionQuery {
   subject?: string; appId?: string; rule?: string; principal?: string; provider?: string; limit?: number; before?: string;
+  /** The app that asks for the list, as its credential names it (asking-app.ts verifiedAppOf). */
+  askedBy?: string;
+}
+
+/**
+ * The names whose rows an `appId` filter finds. An app that asks for its own decisions by the name it
+ * calls itself (`notes` for `bob/notes.html`) finds the rows under the name its credential gives, and the
+ * ones made until 2026-12-23, which are kept under its bare name.
+ */
+function filedUnder(q: DecisionQuery, gaii: string): Array<string | undefined> {
+  const asked = canonicalAiAppId(q.appId, gaii);
+  const signed = q.askedBy;
+  if (!asked || !signed) return [asked];
+  const file = signed.startsWith(ECO_PREFIX) ? signed.slice(ECO_PREFIX.length) : signed.slice(signed.indexOf('/') + 1);
+  if (asked !== canonicalAiAppId(signed, gaii) && asked !== canonicalAiAppId(file)) return [asked];
+  return [...new Set([canonicalAiAppId(signed, gaii), canonicalAiAppId(file)])];
 }
 
 type Narrowed = { principal: string; since?: string };
@@ -57,14 +76,24 @@ export async function listDecisions(
 ): Promise<{ items: AiDecisionRow[]; total: number; omitted: number }> {
   const limit = Math.min(200, Math.max(1, Math.floor(q.limit ?? 50)));
   const asked = {
-    ownerGhii: gaii, subject: q.subject, appId: canonicalAiAppId(q.appId, gaii), limit, before: q.before,
+    ownerGhii: gaii, subject: q.subject, limit, before: q.before,
     ...(q.rule ? { rule: q.rule } : {}), ...(q.principal ? { principal: q.principal } : {}),
     ...(q.provider ? { provider: q.provider } : {}),
   };
+  const names = filedUnder(q, gaii);
+  /** One page over all the names, newest first, as the store orders it. */
+  const page = async (query: Omit<AiDecisionListQuery, 'appId'>): Promise<{ items: AiDecisionRow[]; total: number }> => {
+    const found = await Promise.all(names.map(appId => storage.listAiDecisions({ ...query, appId })));
+    if (found.length === 1) return found[0];
+    return {
+      items: found.flatMap(f => f.items).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)).slice(0, limit),
+      total: found.reduce((n, f) => n + f.total, 0),
+    };
+  };
   const own = await narrowedTo(storage, viewer);
-  if (!own) return { ...await storage.listAiDecisions(asked), omitted: 0 };
-  const all = (await storage.listAiDecisions({ ...asked, limit: 1 })).total;
-  const mine = q.principal && q.principal !== own.principal ? { items: [], total: 0 } : await storage.listAiDecisions({ ...asked, ...own });
+  if (!own) return { ...await page(asked), omitted: 0 };
+  const all = (await page({ ...asked, limit: 1 })).total;
+  const mine = q.principal && q.principal !== own.principal ? { items: [], total: 0 } : await page({ ...asked, ...own });
   return { ...mine, omitted: all - mine.total };
 }
 
