@@ -35,6 +35,9 @@
  *   fitRiskItems · settleRiskMarks · isPartial · isDecidable · listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
  * @usage await putRiskMarks(deps, subject, marks, { mimeType: 'text/plain', size: 120 });
  * @version-history
+ *   v1.3.0 — 2026-12-23 — A write of marks keeps what was decided on another record at the same workspace
+ *     key (risk-copies.ts): a clean write at a deleted, held document's key and a restore ended the hold
+ *     (security review portion 41).
  *   2026-12-23 — settleRiskMarks; an entry of a record in the bin gives up room before the others
  *     (security review portion 41).
  *   2026-12-23 — A workspace's readme is an item of the workspace, not of the account that holds the record
@@ -56,6 +59,7 @@ import { updateOwnRecord } from './classes.js';
 import { isBinnedOnly, marksOnlyFacts, shardKeyOf, sourceIdOf } from './facts-store.js';
 import { workspaceItemOfKey, systemOwnerOf } from './shared-profile-key.js';
 import { personRiskKey, workspaceRiskKey } from './risk-keys.js';
+import { besideNew, entriesOf, settledEntry, withCopies, type Whereabouts } from './risk-copies.js';
 import type { ContentFacts, ContentKind } from './types.js';
 import type { RiskMarks } from './risk-types.js';
 
@@ -173,7 +177,7 @@ const KIND_OF_MIME = (mime: string): ContentKind =>
 /** What held entries may take of a record before they give up room themselves: the rest is other items'. */
 const HELD_LIMIT_BYTES = RECORD_LIMIT_BYTES / 2;
 
-const isHeld = (m: RiskMarks): boolean => m.hold?.status === 'held';
+const isHeld = (m: RiskMarks): boolean => m.hold?.status === 'held' || !!m.copies?.some(isHeld);
 
 /** A held entry with one mark of each kind: enough to know it by, and its release does not name marks. */
 function shorter(m: RiskMarks): RiskMarks {
@@ -234,7 +238,7 @@ export function fitRiskItems(items: Record<string, RiskMarks>): void {
       const stop = held - Math.max(1, HELD_LIMIT_BYTES / 10);
       while (w.ids.length && held > HELD_LIMIT_BYTES && held > stop) {
         const id = w.ids.shift()!;
-        if (!items[id]!.marks.some((x) => x.by === 'rules')) continue;
+        if (entriesOf(items[id]!).some((m) => !m.marks.some((x) => x.by === 'rules'))) continue;
         w.bytes -= size.get(id)!;
         delete items[id];
         count(id);
@@ -255,12 +259,13 @@ export function fitRiskItems(items: Record<string, RiskMarks>): void {
 
 /**
  * Keep an item's marks, or remove them (`marks` null). `measure` describes the item for a facts entry
- * written for marks alone.
+ * written for marks alone, and `hash` names the words that have no marks.
  */
 export async function putRiskMarks(
-  deps: Deps, subject: RiskSubject, given: RiskMarks | null, measure: { mimeType: string; size: number } = { mimeType: 'text/plain', size: 0 },
+  deps: Deps, subject: RiskSubject, given: RiskMarks | null, measure: { mimeType: string; size: number } = { mimeType: 'text/plain', size: 0 }, hash?: string,
 ): Promise<void> {
   const marks = given ? bare(given) : null;
+  const memoryKey = subject.kind === 'memory' ? subject.key : null;
   if (inFacts(subject)) {
     const ownerGhii = ownerGhiiOf(subject.owner);
     const sourceId = sourceIdOf(subject);
@@ -286,35 +291,32 @@ export async function putRiskMarks(
   }
   const { owner, key } = recordOf(deps, subject);
   const id = subjectIdOf(subject);
+  // Other records can stand at a workspace key, or come back from the bin: what was decided on their words stays.
+  const stays = memoryKey ? await besideNew(deps.storage, memoryKey, await getRiskMarks(deps, subject), marks?.contentHash ?? hash) : (): boolean => false;
   await updateRecord(deps.storage, owner, key, parseItems, (cur) => {
-    if (!marks) {
+    const was = cur.items[id];
+    const next = withCopies(marks, isMarks(was) ? entriesOf(was).filter(stays) : []);
+    if (!next) {
       if (!(id in cur.items)) return UNCHANGED;
       delete cur.items[id];
       fitRiskItems(cur.items);
       return cur;
     }
-    cur.items[id] = marks;
+    if (!marks && JSON.stringify(next) === JSON.stringify(was)) return UNCHANGED;
+    cur.items[id] = next;
     fitRiskItems(cur.items);
     return cur;
   }, { tag: 'contentrisk', visibility: 'private' });
 }
 
 /**
- * What becomes of an entry after its record was in the bin (risk-bin.ts). `keep`: the record is stored
- * with the words the entry is about, so the entry is the item's as before the delete and an edit keeps
- * an acceptance again. Otherwise the entry goes. Nothing happens to an entry that is about other words
- * than `contentHash` by now: another write replaced it.
+ * What becomes of an entry after its record was in the bin (risk-bin.ts). `where` says of each entry at the
+ * key where its record is: one that is stored with its words has the entry as before the delete, and an
+ * edit keeps an acceptance again; one that is gone loses it; an entry `where` does not know stays as it is.
  */
-export async function settleRiskMarks(deps: Deps, subject: RiskSubject, contentHash: string, keep: boolean): Promise<void> {
+export async function settleRiskMarks(deps: Deps, subject: RiskSubject, where: Whereabouts, several = false): Promise<void> {
   /** The entry as it becomes, null to remove it, undefined to leave it. */
-  const settled = (m: RiskMarks | undefined): RiskMarks | null | undefined => {
-    if (!isMarks(m) || m.contentHash !== contentHash) return undefined;
-    if (!keep) return null;
-    if (!m.binned) return undefined;
-    const rest = { ...m };
-    delete rest.binned;
-    return rest;
-  };
+  const settled = (m: RiskMarks | undefined): RiskMarks | null | undefined => (isMarks(m) ? settledEntry(m, where, several) : undefined);
   if (inFacts(subject)) {
     const ownerGhii = ownerGhiiOf(subject.owner);
     const sourceId = sourceIdOf(subject);
@@ -354,10 +356,12 @@ export function isDecidable(m: RiskMarks | null | undefined): m is RiskMarks {
   return isMarks(m) && (m.marks.length > 0 || !!m.accepted || isPartial(m));
 }
 
-/** Every entry of one record that a person decides, with its id. For the decider's list. */
+/**
+ * Every entry of one record that a person decides, with its id; each of the records at one key by itself,
+ * under the key's id. For the decider's list.
+ */
 export async function listKept(storage: Storage, owner: string, key: string): Promise<Array<{ id: string; marks: RiskMarks }>> {
   const rec: MemoryRecord | null = await storage.getMemory(owner, key);
   return Object.entries(parseItems(rec?.value).items)
-    .filter(([, m]) => isDecidable(m))
-    .map(([id, marks]) => ({ id, marks }));
+    .flatMap(([id, m]) => (isMarks(m) ? entriesOf(m) : []).filter(isDecidable).map((marks) => ({ id, marks })));
 }

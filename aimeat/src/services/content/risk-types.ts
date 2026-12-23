@@ -29,7 +29,7 @@
  *   ResolvedRisk
  * @usage import type { RiskMarks, ContentRisk } from './risk-types.js';
  * @version-history
- *   2026-12-23 — RiskMarks.binned (security review portion 41).
+ *   2026-12-23 — RiskMarks.binned and copies (security review portion 41).
  *   v1.3.0 — 2026-12-23 — RiskMarks.more and scan, RiskAccepted.hash, ContentRisk.unchecked (security
  *     review portion 41).
  *   v1.2.0 — 2026-12-15 — The seventh kind, `secret` (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
@@ -146,6 +146,8 @@ export interface RiskMarks {
    * it counts again when they come back, and never for other words written at the same key.
    */
   binned?: true;
+  /** What was decided on other records at the same workspace key, each for its own words only (risk-copies.ts). */
+  copies?: RiskMarks[];
 }
 
 /**

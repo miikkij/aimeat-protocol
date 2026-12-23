@@ -39,6 +39,8 @@
  *   agentMessageRiskItems · boardRiskItems · heldFromReader · heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
+ *   2026-12-23 — heldFromReader reads the words when several records stand at a workspace key
+ *     (risk-copies.ts; security review portion 41).
  *   2026-12-23 — Every read asks risk-entry.ts which words the kept entry is about: an item nobody changed
  *     keeps the hold and the marks it had before every field was read, and another item at a deleted key
  *     takes neither (security review portion 41).
@@ -342,11 +344,13 @@ export async function heldFromReader(deps: Deps, reader: RiskReader, subject: Ri
   const holds = new HoldRead(deps, reader);
   const stored = await getRiskMarks(deps, place.subject);
   const held = stored?.hold?.status === 'held';
-  if (held && !place.version && !stored.binned) return !(await holds.exempt(place.home, stored.writtenBy));
+  // With several records at the key, the words say which entry is this one's (risk-copies.ts).
+  const several = !!stored?.copies?.length;
+  if (held && !place.version && !stored.binned && !several) return !(await holds.exempt(place.home, stored.writtenBy));
   if (place.home.kind === 'person' && place.home.owner === reader.ownerGhii) return false;
   const resolved = await resolveForHome(deps, place.home);
   // An entry that was in the bin with its item counts for its own words only, so they are read (risk-entry.ts).
-  if (resolved.on_intake !== 'hold' && resolved.on_shared_write !== 'hold' && !place.version && !(held && stored.binned)) return false;
+  if (resolved.on_intake !== 'hold' && resolved.on_shared_write !== 'hold' && !place.version && !several && !(held && stored.binned)) return false;
   const words = await wordsOf(deps, subject);
   if (!words) return false;
   const about = await entryFor(deps, subject, stored, words, resolved.kinds);

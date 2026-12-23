@@ -19,9 +19,11 @@
  *   KEPT WHILE THE ITEM WAS IN THE BIN. A deleted record keeps its entry with `binned` (risk-bin.ts). It
  *   is about those words only: a record written at the same key with other words is another item, and
  *   takes neither the hold nor the acceptance.
- * @structure hashText · openMarks · marksKnownTo · itemValueOf · entryFor
+ * @structure hashText · openMarks · marksKnownTo · itemValueOf · madeFrom · entryFor
  * @usage const about = await entryFor(deps, subject, stored, { text, hash }, kinds);
  * @version-history
+ *   v1.1.0 — 2026-12-23 — entryFor finds the entry of another record at the same workspace key
+ *     (risk-copies.ts); madeFrom (security review portion 41).
  *   v1.0.1 — 2026-12-23 — entryFor `written`: an older entry's release covered a member's new write that
  *     added a field with an instruction (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41). hashText, openMarks and marksKnownTo moved
@@ -63,12 +65,20 @@ export function marksKnownTo(entry: RiskMarks, open: ReadonlyArray<{ fp?: string
 /**
  * The stored value whose words are the item's: a memory record's, or a row's body. A record that holds a
  * credential is given as every read shows it. Undefined when there is none, or the item is of another kind.
+ * Without an owner, several records can stand at the key: `is` chooses one, and the first is given when
+ * it chooses none.
  */
-export async function itemValueOf(storage: Storage, s: RiskSubject): Promise<unknown> {
+export async function itemValueOf(storage: Storage, s: RiskSubject, is?: (value: unknown) => boolean): Promise<unknown> {
   if (s.kind === 'row') return (await storage.getWorkspaceRow(s.org, s.ws, s.space, s.id))?.body;
   if (s.kind !== 'memory') return undefined;
-  const rec = s.owner ? await storage.getMemory(s.owner, s.key) : (await storage.getMemoryByKeysAnyOwner([s.key]))[0];
-  return rec ? shownMemoryValue(rec.key, rec.value) : undefined;
+  const found = s.owner ? [await storage.getMemory(s.owner, s.key)] : await storage.getMemoryByKeysAnyOwner([s.key]);
+  const values = found.flatMap((rec) => (rec ? [shownMemoryValue(rec.key, rec.value)] : []));
+  return (is && values.find(is)) ?? values[0];
+}
+
+/** Whether an entry was made from this value: from its words, or from the fewer words an older entry read. */
+export function madeFrom(entry: Pick<RiskMarks, 'contentHash' | 'scan'>, value: unknown): boolean {
+  return hashText(riskTextOf(value)) === entry.contentHash || (!entry.scan && hashText(olderRiskTextOf(value).text) === entry.contentHash);
 }
 
 /** A mark made on the older words, with its place in the present ones. */
@@ -83,16 +93,30 @@ function movedTo(text: string, older: string, m: RiskMark): RiskMark {
  * The entry as it stands for these words: with their `hash` when it is about them, as it is when it is
  * about earlier words of the same item, and null when it is about another item that had the same key.
  * `kinds` are the kinds in force, for the words an older entry did not read. `written`: the words come from
- * a write now, so words the entry did not read are new ones, and only a hold covers them.
+ * a write now, so words the entry did not read are new ones, and only a hold covers them. The entry of
+ * another record at the key is found among the `copies` (risk-copies.ts).
  */
 export async function entryFor(
   deps: { storage: Storage }, subject: RiskSubject, entry: RiskMarks | null, words: { text: string; hash: string }, kinds: readonly RiskKind[],
   opts: { written?: boolean } = {},
 ): Promise<RiskMarks | null> {
+  const own = await oneEntryFor(deps, subject, entry, words, kinds, opts);
+  if (own?.contentHash === words.hash) return own;
+  for (const copy of entry?.copies ?? []) {
+    const about = await oneEntryFor(deps, subject, copy, words, kinds, opts);
+    if (about) return about;
+  }
+  return own;
+}
+
+async function oneEntryFor(
+  deps: { storage: Storage }, subject: RiskSubject, entry: RiskMarks | null, words: { text: string; hash: string }, kinds: readonly RiskKind[],
+  opts: { written?: boolean },
+): Promise<RiskMarks | null> {
   if (!entry || entry.contentHash === words.hash) return entry;
   const other = entry.binned ? null : entry;
   if (entry.scan) return other;
-  const value = await itemValueOf(deps.storage, subject);
+  const value = await itemValueOf(deps.storage, subject, (v) => hashText(riskTextOf(v)) === words.hash);
   const older = value === undefined ? null : olderRiskTextOf(value);
   // The value in the store must be the words in hand too: a write can come between.
   if (!older || hashText(older.text) !== entry.contentHash || hashText(riskTextOf(value)) !== words.hash) return other;

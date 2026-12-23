@@ -21,6 +21,8 @@
  * @structure eraseContentRiskOf
  * @usage const renamed = await eraseContentRiskOf(storage, nodeId, name, identities, pseudonym);
  * @version-history
+ *   2026-12-23 — The entries of the other records at a workspace key too (risk-copies.ts; security review
+ *     portion 41).
  *   v1.2.0 — 2026-12-23 — Every identity of the account by its owner part, and every workspace of the node
  *     (security review portion 41, F-a0f01cbe4f).
  *   v1.1.0 — 2026-11-21 — An entry's `accepted.by` gets the pseudonym too
@@ -33,12 +35,29 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { personRiskKey } from './risk-keys.js';
 import { systemOwnerOf } from './shared-profile-key.js';
 
-interface Entry { writtenBy?: string; hold?: { decidedBy?: string }; accepted?: { by?: string } }
+interface Entry { writtenBy?: string; hold?: { decidedBy?: string }; accepted?: { by?: string }; copies?: Entry[] }
 interface Items { v: 1; items: Record<string, Entry> }
 const parse = (v: unknown): Items => ({ v: 1, items: { ...((v as Items | null)?.items ?? {}) } });
 
 /** How many record names one page of the workspaces' risk records carries. */
 const PAGE = 1000;
+
+/** The entry with the pseudonym in place of the account, in its copies too (risk-copies.ts); null when it names it nowhere. */
+function renamedEntry(e: Entry, isTheirs: (who: string | undefined) => boolean, pseudonym: string): Entry | null {
+  let changed = false;
+  const next: Entry = { ...e };
+  if (isTheirs(e.writtenBy)) { next.writtenBy = pseudonym; changed = true; }
+  if (isTheirs(e.hold?.decidedBy)) { next.hold = { ...e.hold, decidedBy: pseudonym }; changed = true; }
+  if (isTheirs(e.accepted?.by)) { next.accepted = { ...e.accepted, by: pseudonym }; changed = true; }
+  if (Array.isArray(e.copies)) {
+    next.copies = e.copies.map((c) => {
+      const copy = renamedEntry(c, isTheirs, pseudonym);
+      if (copy) changed = true;
+      return copy ?? c;
+    });
+  }
+  return changed ? next : null;
+}
 
 async function rename(storage: Storage, rec: { ownerGaii: string; key: string }, isTheirs: (who: string | undefined) => boolean, pseudonym: string): Promise<number> {
   let n = 0;
@@ -46,12 +65,8 @@ async function rename(storage: Storage, rec: { ownerGaii: string; key: string },
     n = 0;
     for (const [id, e] of Object.entries(cur.items)) {
       if (!e || typeof e !== 'object') continue;
-      let changed = false;
-      const next: Entry = { ...e };
-      if (isTheirs(e.writtenBy)) { next.writtenBy = pseudonym; changed = true; }
-      if (isTheirs(e.hold?.decidedBy)) { next.hold = { ...e.hold, decidedBy: pseudonym }; changed = true; }
-      if (isTheirs(e.accepted?.by)) { next.accepted = { ...e.accepted, by: pseudonym }; changed = true; }
-      if (changed) { cur.items[id] = next; n++; }
+      const next = renamedEntry(e, isTheirs, pseudonym);
+      if (next) { cur.items[id] = next; n++; }
     }
     return n ? cur : UNCHANGED;
   }, { tag: 'contentrisk', visibility: 'private' });

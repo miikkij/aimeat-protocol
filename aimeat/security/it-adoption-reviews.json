@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:f79b8548a37b529952b77308"
+      "digest": "sha256:e57f65d2453f92b58280dc3f"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-22",
@@ -186,7 +186,7 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:be92b33426a5016b5ee080da"
+      "digest": "sha256:711dcce01cf52ceae851f2e0"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-23",
@@ -515,9 +515,9 @@
       "aimeat/src/services/connections/drive-files.ts": "2b1c734af0fe2717",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/owner-export/export-records.ts": "5b0bd43b54de5bfe",
-      "aimeat/src/services/content/risk-store.ts": "1eb42616e1d880b4",
-      "aimeat/src/services/content/risk-keys.ts": "924c3ee1b04e0df1",
-      "aimeat/src/services/content/risk-erasure.ts": "038c850833fcbb4c",
+      "aimeat/src/services/content/risk-store.ts": "967dc208ea605361",
+      "aimeat/src/services/content/risk-keys.ts": "d26866a82191b2be",
+      "aimeat/src/services/content/risk-erasure.ts": "bc50de4659cc51bc",
       "aimeat/src/services/workspace/place-held.ts": "a3bbb2c1a0f9c6b9",
       "aimeat/src/storage/erased-account-records.ts": "a28d409d0f70b424",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
@@ -559,8 +559,8 @@
     "08-threat-model.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
-      "aimeat/src/services/content/risk-core.ts": "aa94706c1817de76",
-      "aimeat/src/services/content/risk-read.ts": "cd5f490df4c4e6e7",
+      "aimeat/src/services/content/risk-core.ts": "c021659858c01309",
+      "aimeat/src/services/content/risk-read.ts": "03f5612722519c33",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "a5e3402be3832b4c",

@@ -16,6 +16,8 @@
  * @structure RiskStageInput · RiskStageResult · runRiskStage · openMarksNow
  * @usage const r = await runRiskStage(deps, { source, hash, text, facts, ... });
  * @version-history
+ *   2026-12-23 — openMarksNow asks which of the records at a workspace key the marks are about
+ *     (risk-copies.ts; security review portion 41).
  *   2026-12-23 — openMarksNow leaves out the marks of an earlier item at the same key (security review
  *     portion 41).
  *   v1.0.0 — 2026-12-23 — Initial: moved from pipeline.ts, with the marks of an item whose words cannot
@@ -119,8 +121,8 @@ export async function openMarksNow(deps: Deps, source: ContentSource, text: stri
   const subject = { kind: source.kind, owner: source.owner, key: source.key };
   const kept = await getRiskMarks(deps, subject);
   const { kinds } = await resolveForHome(deps, homeOf(subject));
-  // Marks of an earlier item at this key say nothing about these words (risk-entry.ts).
-  const stored = kept?.binned ? await entryFor(deps, subject, kept, { text: text ?? '', hash: hashText(text ?? '') }, kinds) : kept;
+  // Marks of an earlier item at this key, or of another record at it, say nothing about these words (risk-entry.ts).
+  const stored = kept?.binned || kept?.copies ? await entryFor(deps, subject, kept, { text: text ?? '', hash: hashText(text ?? '') }, kinds) : kept;
   if (stored && openMarks(stored.marks, stored.accepted).length) return true;
   if (!text?.trim()) return false;
   return openMarks(detectRiskRules(text, kinds).marks, stored?.accepted).length > 0;

@@ -12,7 +12,8 @@
  *   when something decides what became of the record:
  *   - the record is stored with the words the entry is about: the entry is the item's again;
  *   - another record is stored at the key: the entry goes, so the new words take neither the hold, the
- *     release nor the acceptance of the old ones;
+ *     release nor the acceptance of the old ones. At a workspace key it stays beside the new one's while
+ *     the first record is in the bin, for that record's words only (risk-copies.ts);
  *   - the record is neither stored nor in the bin: the entry goes.
  *
  *   WHEN. At a restore (intake.ts), at a delete whose key was written again at once, before an inspection of
@@ -22,6 +23,9 @@
  * @usage const rows = await binnedRowsBefore(storage, cutoff); // before the purge
  *   await settleRiskOfPurged({ storage, config }, rows);       // after it
  * @version-history
+ *   v1.1.0 — 2026-12-23 — Every record at a workspace key is settled by its own words: a clean write at a
+ *     deleted, held document's key and a restore ended the hold. An entry of the version before keeps its
+ *     acceptance over a delete and a restore (security review portion 41).
  *   v1.0.1 — 2026-12-23 — The record is read once more before an entry is removed: a restore between the
  *     two reads ended the hold (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
@@ -31,11 +35,13 @@ import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { allFacts, removeFactsOf, sourceIdOf } from './facts-store.js';
-import { emitRiskChange, resolveForHome } from './risk-core.js';
-import { entryFor } from './risk-entry.js';
+import { valuesAtKey } from './risk-copies.js';
+import { emitRiskChange } from './risk-core.js';
+import { hashText, itemValueOf, madeFrom } from './risk-entry.js';
 import { subjectFromEntry, wordsOf } from './risk-excerpts.js';
 import { isInMemoryBin, workspaceRiskKey } from './risk-keys.js';
 import { getRiskMarks, homeOf, listKept, settleRiskMarks, type RiskSubject } from './risk-store.js';
+import { riskTextOf } from './risk-text.js';
 import { systemOwnerOf, workspaceItemOfKey } from './shared-profile-key.js';
 import type { RiskMarks } from './risk-types.js';
 
@@ -55,27 +61,53 @@ function subjectOfKey(ownerGaii: string, key: string): BinSubject {
   return { kind: 'memory', owner: workspaceItemOfKey(key) ? '' : ownerGaii, key };
 }
 
+/** Whether an entry was made from the words its item is stored with now; null when the item is not stored. */
+async function isOfStored(deps: Deps, subject: BinSubject, entry: RiskMarks): Promise<boolean | null> {
+  if (subject.kind === 'memory') {
+    const value = await itemValueOf(deps.storage, subject);
+    // By the words alone: a phrase in a field that an older entry did not read is found and held by the
+    // read itself (risk-entry.ts), and is no reason to drop what a person decided.
+    return value === undefined ? null : madeFrom(entry, value);
+  }
+  const words = await wordsOf(deps, subject);
+  return words && words.hash === entry.contentHash;
+}
+
 /**
  * Settle one entry by what is stored of its item now (the three cases above). An entry whose record is
  * in the bin stays as it is. `binned` or not, the entry is compared as one of the deleted record.
  */
 export async function settleRiskOf(deps: Deps, subject: BinSubject, entry: RiskMarks): Promise<void> {
   const owner = subject.kind === 'memory' ? subject.owner : '';
-  let words = await wordsOf(deps, subject);
-  if (!words) {
+  if (subject.kind === 'memory' && !owner) return settleAtKey(deps, subject, entry);
+  let stays = await isOfStored(deps, subject, entry);
+  if (stays === null) {
     if (await isInMemoryBin(deps.storage, subject.key, owner || undefined)) return;
     // Neither stored nor in the bin: a restore between the two reads gives the same answers, so the
     // record is read once more before anything is removed.
-    words = await wordsOf(deps, subject);
+    stays = await isOfStored(deps, subject, entry);
   }
-  if (words) {
-    const { kinds } = await resolveForHome(deps, homeOf(subject));
-    const about = await entryFor(deps, subject, { ...entry, binned: true }, words, kinds);
-    await settleRiskMarks(deps, subject, entry.contentHash, !!about);
+  if (stays === null && owner && homeOf(subject).kind === 'person') {
+    await removeFactsOf(deps, ownerGhiiOf(owner), sourceIdOf({ kind: 'memory', owner, key: subject.key }), { forGood: true });
     return;
   }
-  if (owner && homeOf(subject).kind === 'person') await removeFactsOf(deps, ownerGhiiOf(owner), sourceIdOf({ kind: 'memory', owner, key: subject.key }), { forGood: true });
-  else await settleRiskMarks(deps, subject, entry.contentHash, false);
+  await settleRiskMarks(deps, subject, (m) => (m.contentHash !== entry.contentHash ? undefined : stays ? 'live' : 'gone'));
+}
+
+/**
+ * The same at a workspace key, where several members' records can stand: every entry of the key at once,
+ * each by the record that has its words. A key that is only in the bin keeps the entry of its own words
+ * also when they changed there without a check.
+ */
+async function settleAtKey(deps: Deps, subject: BinSubject, entry: RiskMarks): Promise<void> {
+  const { live, bin } = await valuesAtKey(deps.storage, subject.key);
+  const only = !live.length && !!bin.length;
+  await settleRiskMarks(deps, subject, (m) => {
+    if (live.some((v) => madeFrom(m, v))) return 'live';
+    if (bin.some((v) => madeFrom(m, v)) || (only && m.contentHash === entry.contentHash)) return 'bin';
+    // The entry of a stored record that changed: its own write marks it again.
+    return m.binned ? 'gone' : undefined;
+  }, new Set(live.map((v) => hashText(riskTextOf(v)))).size > 1);
 }
 
 /**
@@ -86,7 +118,7 @@ export async function settleRiskOf(deps: Deps, subject: BinSubject, entry: RiskM
 export async function riskBackFromBin(deps: Deps, ownerGaii: string, key: string): Promise<void> {
   const subject = subjectOfKey(ownerGaii, key);
   const entry = await getRiskMarks(deps, subject);
-  if (!entry?.binned) return;
+  if (!entry?.binned && !entry?.copies) return;
   await settleRiskOf(deps, subject, entry);
   await emitRiskChange(deps, homeOf(subject));
 }

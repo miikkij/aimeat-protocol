@@ -22,6 +22,8 @@
  * @structure subjectFromEntry · wordsOf · marksWithWords
  * @usage const s = subjectFromEntry(home, id, source); const w = s && await wordsOf(deps, s);
  * @version-history
+ *   2026-12-23 — wordsOf `like`: one of several records at a workspace key (risk-copies.ts; security review
+ *     portion 41).
  *   2026-12-23 — A record's and a row's value is read in one place (risk-entry.ts itemValueOf; security
  *     review portion 41).
  *   v1.1.0 — 2026-12-23 — The label address moved to risk-label.ts, for every kind of item; a phrase is
@@ -34,7 +36,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isTextFile, riskTextOf } from './risk-text.js';
 import { phraseOf } from './risk-rules.js';
-import { hashText, itemValueOf, openMarks } from './risk-entry.js';
+import { hashText, itemValueOf, madeFrom, openMarks } from './risk-entry.js';
 import type { RiskHome, RiskSubject } from './risk-store.js';
 import type { RiskMarks, RiskKind } from './risk-types.js';
 
@@ -79,14 +81,17 @@ const joinMessage = (a: string | null | undefined, b: string | null | undefined)
 /** An item's words: the text, its hash, and for a file or a memory record what it is and how large. */
 export interface ItemWords { text: string; hash: string; measure?: { mimeType: string; size: number } }
 
-/** The item's current words and their hash, read the way its point read them; null when they cannot be read. */
-export async function wordsOf(deps: Deps, s: RiskSubject): Promise<ItemWords | null> {
+/**
+ * The item's current words and their hash, read the way its point read them; null when they cannot be read.
+ * `like`: of several records at a workspace key, the one this entry was made from.
+ */
+export async function wordsOf(deps: Deps, s: RiskSubject, like?: RiskMarks): Promise<ItemWords | null> {
   const asText = (text: string): ItemWords => ({ text, hash: hashText(text) });
   switch (s.kind) {
     case 'memory': {
       // A record that holds a credential is read as every other read shows it: the stored value goes to
       // no model and into no excerpt (risk-entry.ts itemValueOf).
-      const value = await itemValueOf(deps.storage, s);
+      const value = await itemValueOf(deps.storage, s, like && ((v) => madeFrom(like, v)));
       if (value === undefined) return null;
       const text = riskTextOf(value);
       return { ...asText(text), measure: { mimeType: typeof value === 'string' ? 'text/plain' : 'application/json', size: Buffer.byteLength(text, 'utf8') } };

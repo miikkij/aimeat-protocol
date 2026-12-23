@@ -16,6 +16,8 @@
  *   binnedRisk · isInMemoryBin · binWorkspaceRiskEntries · binDocumentCopyRiskEntries · pruneRowRiskEntries
  * @usage await dropWorkspaceRiskEntry(storage, nodeId, org, ws, `row:${namespace}:${id}`);
  * @version-history
+ *   2026-12-23 — binnedRisk keeps an entry that holds the decisions on other records at its key
+ *     (risk-copies.ts; security review portion 41).
  *   2026-12-23 — The entries of a document's copy and of a comment stay with the record in the bin:
  *     binWorkspaceRiskEntries, and binDocumentCopyRiskEntries in place of dropDocumentCopyRiskEntries;
  *     binnedRisk and isInMemoryBin (security review portion 41).
@@ -80,7 +82,7 @@ export async function dropWorkspaceRiskEntry(storage: Storage, nodeId: string, o
 export function binnedRisk(entry: unknown): RiskMarks | null {
   const m = entry as RiskMarks | null | undefined;
   if (!m || typeof m !== 'object' || m.v !== 1 || !Array.isArray(m.marks)) return null;
-  return m.marks.length || m.hold || m.accepted ? { ...m, binned: true } : null;
+  return m.marks.length || m.hold || m.accepted || m.copies?.length ? { ...m, binned: true } : null;
 }
 
 /** Whether a record of this key is in the deleted-memory bin, under `owner` or, without it, under anyone. */

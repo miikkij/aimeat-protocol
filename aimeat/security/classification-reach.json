@@ -1800,6 +1800,13 @@
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the holder and key of the records the bin sweep is about to remove, and the names of the workspaces' meta.contentrisk records held by system@<node>, to settle the risk marks of deleted records. No value is used, and nothing is answered to anyone."
     },
+    "src/services/content/risk-copies.ts": {
+      "reads": {
+        "getMemoryByKeysAnyOwner": 1,
+        "listAllDeletedMemory": 1
+      },
+      "why": "Written 2026-12-23 (security review portion 41), the node's own read: the records at one workspace key, stored and in the deleted-memory bin, hashed to tell which of them each kept marks entry is about (valuesAtKey). The answer decides only which entries stay; no value, word or holder is answered."
+    },
     "src/services/content/risk-core.ts": {
       "reads": {
         "getMemory": 2
