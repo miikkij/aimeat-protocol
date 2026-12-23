@@ -39,6 +39,8 @@
  *   const { profile, sections } = await profileItem(ctx, item, 'Report.pdf');
  *   const tag = fingerprintTag(profile);
  * @version-history
+ *   v1.2.3 — 2026-12-23 — The text and the title are never cut inside an e-mail address, and a section's
+ *     heading is redacted as its text is (coherence review of portion 42, C5).
  *   v1.2.2 — 2026-12-23 — The document's title is redacted and cut before a model reads it, as its text is
  *     (security review portion 41, F-87a36f9415).
  *   v1.2.1 — 2026-12-22 — No fallback to the text model when the account was erased while the decision
@@ -53,7 +55,7 @@
 import { redact } from '../refinery/message.js';
 import { logger } from '../../utils/logger.js';
 import { ACCOUNT_GONE } from '../ai/account-watch.js';
-import { askJson, type StageCtx, type StageItem } from './ai-stages.js';
+import { askJson, redactedStart, startOf, type StageCtx, type StageItem } from './ai-stages.js';
 import { labelSections } from './profile-labels.js';
 import type {
   ContentProfile, ProfileAxis, ProfileGenre, ProfileMark, ProfileSection, ProfileTopic, TextSection,
@@ -288,11 +290,10 @@ export async function profileItem(
 ): Promise<{ profile: ContentProfile; sections: ProfileSection[] }> {
   const whole = (item.text ?? '').trim();
   if (whole.length < MIN_PROFILE_CHARS) throw Object.assign(new Error('The item has too few words to profile.'), { code: 'NO_TEXT' });
-  const text = whole.slice(0, MAX_PROFILE_CHARS);
-  const cut = segmentText(text);
-  const docTitle = redact((cut.title || title).slice(0, 200)).text;
+  const cut = segmentText(startOf(whole, MAX_PROFILE_CHARS));
+  const docTitle = redactedStart(cut.title || title, 200);
   const doc = `Document title: ${docTitle}\n\n` + cut.sections.map((s) =>
-    `=== Section ${s.n} ===\nGiven heading: ${s.heading || '(none)'}\n${redact(s.text).text}`).join('\n\n');
+    `=== Section ${s.n} ===\nGiven heading: ${redact(s.heading).text || '(none)'}\n${redact(s.text).text}`).join('\n\n');
   // The owner's own fingerprint model, else the node's (content_class.profile_model), else the
   // owner's text model and defaults (askJson).
   const model = ctx.settings.models.profile || ctx.deps.config.contentClassProfileModel || undefined;

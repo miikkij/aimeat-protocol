@@ -19,6 +19,8 @@
  *   ontologyFor · overviewFor · listFactsFor · riskItemsFor · acceptFor · unacceptFor · releaseFor · RESERVED_WORD
  * @usage const out = await inspectFor(deps, caller, { source: { kind: 'file', key: 'a.pdf' } });
  * @version-history
+ *   2026-12-23 — correctFor hands the app that asks to the correction, which names it as the reviewer of the
+ *     model's decision (coherence review of portion 42, C2).
  *   2026-12-23 — The facts, the kept text, a correction, the list, the marked items, the proposals and a
  *     scan's state are answered under the item's own read rule, asked at the read (item-access.ts,
  *     marked-item-access.ts); a scan with keys beside memory_prefix asks storage:read too (security
@@ -302,7 +304,7 @@ export async function correctFor(
     shared = await correctSharedProfile(deps, caller, source.key, p.sections);
     if (!own) return { ...shared, review: null };
   }
-  const out = await correctFacts(deps, caller, source, { ...asked, ...(!wsProfile && input.profile !== undefined ? { profile: input.profile } : {}) });
+  const out = await correctFacts(deps, caller, source, { ...asked, ...(!wsProfile && input.profile !== undefined ? { profile: input.profile } : {}) }, appRef);
   const facts = input.extract === true
     ? (await inspectSource(deps, caller, source, { stages: ['extract'], force: true, ...(appRef ? { appRef } : {}) })).facts
     : out.facts;

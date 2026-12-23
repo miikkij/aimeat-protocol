@@ -30,6 +30,8 @@
  *   memoryValueText · isTextValue · loadItem
  * @usage const out = await inspectSource(deps, caller, { kind: 'file', owner, key }, { automatic: true });
  * @version-history
+ *   v1.10.1 — 2026-12-23 — The owner's approval rule is asked under the app that started the inspection, as
+ *     its other decisions are (services/decide/asking-app.ts; coherence review of portion 42, C1).
  *   v1.10.0 — 2026-12-23 — Security review portion 41: the facts are merged into what is stored at the
  *     write (F-f930c0e47f); the kept text is read only when it is the one written, else the file is read
  *     again (F-fe9e7db167); an item removed meanwhile keeps nothing (F-82abdb6879); a credential record
@@ -584,7 +586,7 @@ async function settle(deps: Deps, ctx: StageCtx, r: StageRun, p: ClassProposal):
   if (s.approval === 'rule' && s.approvalRule) {
     try {
       const d = await decideForOwner(deps.storage, deps.config,
-        { gaii: ctx.ownerGhii, principal: ctx.principal, appId: 'contentclass', isOwner: ctx.isOwner, limit: 'exempt' },
+        { gaii: ctx.ownerGhii, principal: ctx.principal, appRef: ctx.appRef, appId: 'contentclass', isOwner: ctx.isOwner, limit: 'exempt' },
         { rule: s.approvalRule, state: { proposal: { kind: p.kind, class: p.class, classId: p.classId, properties: p.properties, why: p.why } },
           subject: `contentclass:proposal:${p.id}` });
       if (d.outcome === 'act') return decideProposal(deps, r.writer, p.id, 'approve', `rule:${s.approvalRule}`);

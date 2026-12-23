@@ -33,6 +33,8 @@
  * @structure CorrectInput · KeptCorrections · correctFacts
  * @usage const { facts, review } = await correctFacts(deps, caller, source, { classes: ['invoice'] });
  * @version-history
+ *   v1.2.1 — 2026-12-23 — An app's correction reviews the model's decision under the app's own name, as the
+ *     review route does, and no longer as the owner's verdict (coherence review of portion 42, C2).
  *   v1.2.0 — 2026-12-23 — The correction is made on the entry stored at the write (F-f930c0e47f), and what
  *     the person corrected in person stays above an agent's correction (F-2db910aeb6; security review
  *     portion 41).
@@ -50,6 +52,7 @@ import { UNCHANGED } from '../record-cas.js';
 import { reviewDecision } from '../decide/service.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { callerPrincipal } from '../../utils/gaii.js';
 import { allowAddressFor } from '../permission-ask.js';
 import { getFacts, changeFacts, ownWriter, getProfileDetail, putProfileDetail, sourceIdOf } from './facts-store.js';
 import { listClasses, entityFor } from './classes.js';
@@ -92,18 +95,21 @@ function nextClasses(current: ClassMembership[], asked: unknown, known: Map<stri
 /**
  * Review the model's decision after the person changed or kept its classes. Best-effort: the
  * correction stands whether the review could be recorded or not (an agent may not review a decision
- * it asked for itself), and the reason is logged.
+ * it asked for itself), and the reason is logged. The reviewer is named as POST
+ * /v1/ai/decisions/:id/review names it: an app by its GEAI, so its verdict is not taken for the owner's
+ * own, which only the owner in person replaces.
  */
 async function reviewModelDecision(
-  deps: Deps, caller: CallerContext, before: ClassMembership[], after: ClassMembership[],
+  deps: Deps, caller: CallerContext, before: ClassMembership[], after: ClassMembership[], appRef?: string,
 ): Promise<unknown> {
   const decisionId = before.find((m) => m.by === 'model' && m.decisionId)?.decisionId;
   if (!decisionId) return null;
   const modelIds = before.filter((m) => m.by === 'model').map((m) => m.id).sort();
   const nowIds = after.map((m) => m.id).sort();
   const same = modelIds.length === nowIds.length && modelIds.every((id, i) => id === nowIds[i]);
+  const principal = appRef ? callerPrincipal({ ...caller.auth, app: appRef }, deps.config.nodeId) : caller.principal;
   try {
-    return await reviewDecision(deps.storage, caller.ownerGhii, { principal: caller.principal, inPerson: caller.inPerson }, decisionId,
+    return await reviewDecision(deps.storage, caller.ownerGhii, { principal, inPerson: caller.inPerson }, decisionId,
       same ? { outcome: 'confirmed' } : { outcome: 'overridden', override: { classes: nowIds }, note: `The content classes are ${nowIds.join(', ') || 'none'}.` });
   } catch (err) {
     logger.info('contentclass: the correction stands; the decision review was not recorded', { decision: decisionId, error: String((err as Error)?.message ?? err) });
@@ -229,9 +235,10 @@ function correctProfile(p: ContentProfile, stored: ProfileSection[], raw: unknow
 /**
  * Apply a correction to one item's facts. Answers the facts as stored and the decision record after
  * its review (null when there was none to review), and for an agent what stayed as the person set it.
+ * `appRef` is the app the credential names, when an app asks.
  */
 export async function correctFacts(
-  deps: Deps, caller: CallerContext, source: ContentSource, input: CorrectInput,
+  deps: Deps, caller: CallerContext, source: ContentSource, input: CorrectInput, appRef?: string,
 ): Promise<{ facts: ContentFacts; review: unknown; kept?: KeptCorrections }> {
   if (input.classes === undefined && input.fields === undefined && input.profile === undefined) throw bad('Send classes, fields, profile, or any of them.');
   const sourceId = sourceIdOf(source);
@@ -277,7 +284,7 @@ export async function correctFacts(
       if (attempt < ATTEMPTS) continue;
       throw new ContentError('CONFLICT', 409, 'The fingerprint changed while it was corrected. Read it again and correct it again.');
     }
-    const review = classesBefore ? await reviewModelDecision(deps, caller, classesBefore, facts!.classes ?? []) : null;
+    const review = classesBefore ? await reviewModelDecision(deps, caller, classesBefore, facts!.classes ?? [], appRef) : null;
     emitChange('contentclass', caller.ownerGhii);
     if (!kept.length) return { facts: facts!, review };
     const ask = allowAddressFor(deps.config.baseUrl, caller.principal, [OVER_THE_PERSON]);

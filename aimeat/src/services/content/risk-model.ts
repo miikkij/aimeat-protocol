@@ -16,6 +16,8 @@
  * @structure MAX_MODEL_CHARS · detectRiskModel()
  * @usage const r = await detectRiskModel(deps, payer, text, kinds);
  * @version-history
+ *   v1.3.1 — 2026-12-23 — The text stands in the shared data block (utils/prompt-data-block.ts), so a closing
+ *     tag among its words does not end it (coherence review of portion 42, C4).
  *   v1.3.0 — 2026-12-23 — The model's reason is cleaned before it is kept (risk-rules.ts cleanWhy;
  *     security review portion 41).
  *   v1.2.0 — 2026-12-15 — The `secret` kind is left to the rules: the model is not asked for it
@@ -28,6 +30,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { completeForOwner } from '../ai/completion.js';
 import { parseJsonAnswer } from '../refinery/message.js';
+import { dataBlock } from '../../utils/prompt-data-block.js';
 import { cleanWhy, excerptOf, markFp } from './risk-rules.js';
 import { RISK_KINDS, type RiskKind, type RiskMark } from './risk-types.js';
 
@@ -56,10 +59,17 @@ function promptFor(text: string, kinds: readonly RiskKind[]): string {
     `Answer with one JSON object: {"marks":[{"kind":"<one of ${kinds.join(', ')}>","quote":"<the exact words from the content, at most 200 characters>","why":"<one sentence>"}]}.`,
     'Quote the content word for word. Answer {"marks":[]} when nothing fits.',
     '',
-    '<content>',
-    text,
-    '</content>',
+    dataBlock('content', 'the content to check', text),
   ].join('\n');
+}
+
+/** Where the quoted words are in the text. A closing tag stands changed in the block, so a quote with one is also looked up as the text has it. */
+function placeOf(text: string, quote: string): { start: number; words: string } | null {
+  for (const words of [quote, quote.replace(/<\\(\s*\/\s*content)/gi, '<$1')]) {
+    const start = text.indexOf(words);
+    if (start >= 0) return { start, words };
+  }
+  return null;
 }
 
 /**
@@ -84,12 +94,13 @@ export async function detectRiskModel(
     const { kind, quote, why } = m as { kind?: unknown; quote?: unknown; why?: unknown };
     if (!(RISK_KINDS as readonly unknown[]).includes(kind) || !kinds.includes(kind as RiskKind)) continue;
     if (typeof quote !== 'string' || !quote.trim() || quote.length > 400) continue;
-    const start = text.indexOf(quote);
-    if (start < 0) continue;
+    const place = placeOf(text, quote);
+    if (!place) continue;
+    const { start, words } = place;
     const reason = cleanWhy(why);
     marks.push({
-      kind: kind as RiskKind, rule: 'model', by: 'model', start, end: start + quote.length,
-      excerpt: excerptOf(text, start, start + quote.length), fp: markFp(kind as RiskKind, 'model', quote),
+      kind: kind as RiskKind, rule: 'model', by: 'model', start, end: start + words.length,
+      excerpt: excerptOf(text, start, start + words.length), fp: markFp(kind as RiskKind, 'model', words),
       ...(reason ? { why: reason } : {}),
     });
   }

@@ -110,7 +110,7 @@
         "aimeat/src/services/content/shared-profile.ts",
         "aimeat/src/services/content/shared-profile-settings.ts"
       ],
-      "digest": "sha256:3c59af8a51c96bc9a403821f"
+      "digest": "sha256:d6becbd91773358aad45ff5f"
     },
     "node:aimeat-context": {
       "reviewedOn": "2026-12-23",
@@ -1196,9 +1196,9 @@
       "aimeat/src/data/agent-avatar-templates.ts": "e037691e3c86059c"
     },
     "node:aimeat-content-classes": {
-      "aimeat/src/services/content/pipeline.ts": "72acfae8030f9b10",
-      "aimeat/src/services/content/ai-stages.ts": "40dbb159e5b7127c",
-      "aimeat/src/services/content/service.ts": "27c3264185985e72",
+      "aimeat/src/services/content/pipeline.ts": "135e5dd1c882f868",
+      "aimeat/src/services/content/ai-stages.ts": "8fdbeefc1b6c90bb",
+      "aimeat/src/services/content/service.ts": "73e7221ffe0929d7",
       "aimeat/src/services/content/settings.ts": "88f590eac833c17c",
       "aimeat/src/data/content-classes.ts": "9c81bbcf83c62949",
       "aimeat/src/services/content/shared-profile.ts": "c17158835c6d651a",
