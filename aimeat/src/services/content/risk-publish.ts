@@ -24,13 +24,15 @@
  *     when the check of the draft still waits.
  *
  *   The entry is stored BEFORE the published words and their version copy, so no reader gets them without the
- *   hold. When the write of the words fails, the published record gets its earlier entry back (`write`). The
- *   draft's own entry goes into the bin with the draft afterwards (risk-holder.ts binGoneRiskEntries).
+ *   hold. When the write of the words fails, the published record gets its earlier entry back (`write`). When
+ *   it succeeds, the entry is confirmed beside the words: another publish of the same draft that failed at the
+ *   same time can have taken it back. The draft's own entry goes into the bin with the draft afterwards
+ *   (risk-holder.ts binGoneRiskEntries).
  * @structure DraftPublish · PublishedCheck · PublishedRisk · publishRiskEntries · checkPublished
- * @usage const risk = await publishRiskEntries(deps, [publish]); await risk.write(() => store()); await checkPublished(deps, subject, risk.checks.get(subject.key), writer);
+ * @usage const risk = await publishRiskEntries(deps, [publish]); await risk.write(() => store()); checkPublished(deps, subject, risk.checks.get(subject.key), writer);
  * @version-history
- *   v1.0.2 — 2026-12-24 — checkPublished asks after the write whether the decision still stands beside the
- *     words: another publish of the same draft that failed had taken it back (security review portion 41).
+ *   v1.0.2 — 2026-12-24 — `write` confirms the entries after the words are stored: another publish of the same
+ *     draft that failed had taken the entry back (security review portion 41).
  *   v1.0.1 — 2026-12-23 — A release of earlier words of the draft does not decide on its new ones; a publish
  *     whose write fails puts the entry of the published words back (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
@@ -41,11 +43,12 @@ import { logger } from '../../utils/logger.js';
 import { canonicalJson } from '../../utils/memory-content.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { emitRiskChange } from './risk-core.js';
-import { entryAfterNodeWrite, hashText, hasPhraseOf, itemValueOf, madeFrom, openMarks, releaseCovers } from './risk-entry.js';
-import { changeEntries, memoryIdOf } from './risk-holder.js';
+import { entryAfterNodeWrite, hashText, hasPhraseOf, madeFrom, openMarks, releaseCovers } from './risk-entry.js';
+import { changeEntries, memoryIdOf, updateRiskRecord } from './risk-holder.js';
 import { contentRiskAfterWrite, contentRiskWaiting, type ArrivedAt } from './risk-intake.js';
 import { detectRiskRules } from './risk-rules.js';
-import { getRiskMarks, homeOf, type RiskSubject } from './risk-store.js';
+import { workspaceRiskKey } from './risk-keys.js';
+import { homeOf, type RiskSubject } from './risk-store.js';
 import { riskTextOf } from './risk-text.js';
 import type { RiskAccepted, RiskMarks } from './risk-types.js';
 
@@ -61,7 +64,7 @@ export interface DraftPublish {
 /** How the published words are checked: `decided` when their entry says it already, else the point they came by. */
 export type PublishedCheck = 'decided' | ArrivedAt;
 
-/** What a publish does about the marks: how each record is checked, and the write that takes the entries back when it fails. */
+/** What a publish does about the marks: how each record is checked, and the write that confirms the entries or takes them back. */
 export interface PublishedRisk {
   checks: ReadonlyMap<string, PublishedCheck>;
   /** Store the published words: when `store` throws, the published records keep the entries they had. */
@@ -125,16 +128,20 @@ function published(draft: RiskMarks, p: DraftPublish, before: RiskMarks | null):
  */
 export async function publishRiskEntries(deps: Deps, publishes: readonly DraftPublish[]): Promise<PublishedRisk> {
   const checks = new Map<string, PublishedCheck>();
-  /** The entries this publish replaced, by the published record's key. */
-  const replaced = new Map<string, Replaced>();
+  /** The entries this publish gave, by the published record's key. */
+  const given = new Map<string, Given>();
   const write = async <T>(store: () => Promise<T>): Promise<T> => {
+    let out: T;
     try {
-      return await store();
+      out = await store();
     } catch (e) {
-      await putBack(deps, replaced).catch((err: unknown) =>
-        logger.warn('contentrisk: a publish failed and the published record did not get its earlier entry back', { records: replaced.size, error: String((err as Error)?.message ?? err) }));
+      await putBack(deps, given).catch((err: unknown) =>
+        logger.warn('contentrisk: a publish failed and the published record did not get its earlier entry back', { records: given.size, error: String((err as Error)?.message ?? err) }));
       throw e;
     }
+    await confirm(deps, given).catch((err: unknown) =>
+      logger.warn('contentrisk: the entries of published records were not confirmed after their words were stored', { records: given.size, error: String((err as Error)?.message ?? err) }));
+    return out;
   };
   if (!publishes.length) return { checks, write };
   for (const p of publishes) {
@@ -148,7 +155,7 @@ export async function publishRiskEntries(deps: Deps, publishes: readonly DraftPu
       for (const p of publishes) {
         if (!keys.has(p.latest.key)) continue;
         decided.delete(p.latest.key);
-        replaced.delete(p.latest.key);
+        given.delete(p.latest.key);
         const stored = items[memoryIdOf(p.draft.owner, p.draft.key)];
         if (!isMarks(stored) || (stored.binned && !madeFrom(stored, shownMemoryValue(p.draft.key, p.draft.value)))) continue;
         const draft = { ...stored };
@@ -159,7 +166,7 @@ export async function publishRiskEntries(deps: Deps, publishes: readonly DraftPu
         if (out.decided) decided.add(p.latest.key);
         if (!out.entry || out.entry === own) continue;
         const id = memoryIdOf(p.latest.to, p.latest.key);
-        if (p.latest.from) replaced.set(p.latest.key, { id, owner: p.latest.to, was: isMarks(items[id]) ? items[id] : undefined, now: out.entry });
+        given.set(p.latest.key, { id, owner: p.latest.to, first: !p.latest.from, was: isMarks(items[id]) ? items[id] : undefined, now: out.entry });
         items[id] = out.entry;
         changed = true;
       }
@@ -170,19 +177,51 @@ export async function publishRiskEntries(deps: Deps, publishes: readonly DraftPu
     // The draft can be held, and its publisher can be an approver, whose own write is not checked: the
     // published words are checked as words from outside.
     logger.warn('contentrisk: what was decided on a draft did not go to its published record; the record is checked as new', { drafts: publishes.length, error: String((e as Error)?.message ?? e) });
-    replaced.clear();
+    given.clear();
     for (const p of publishes) checks.set(p.latest.key, { point: 'intake' });
   }
   return { checks, write };
 }
 
-interface Replaced { id: string; owner: string; was: RiskMarks | undefined; now: RiskMarks }
+/** The entry a publish gave a published record, and the one it had. `first`: there was no published record. */
+interface Given { id: string; owner: string; first: boolean; was: RiskMarks | undefined; now: RiskMarks }
+
+/**
+ * The words are stored: the entry about them stands beside them, whatever another publish did meanwhile. The
+ * risk record is written also when the entry is still there, so that a publish which takes its entry back at
+ * this moment finds a newer record, reads again and sees the published words (putBack).
+ */
+async function confirm(deps: Deps, given: ReadonlyMap<string, Given>): Promise<void> {
+  const byRecord = new Map<string, Array<[string, Given]>>();
+  for (const [key, g] of given) {
+    const home = homeOf({ kind: 'memory', owner: g.owner, key });
+    if (home.kind !== 'workspace') continue;
+    const record = workspaceRiskKey(home.org, home.ws);
+    byRecord.set(record, [...(byRecord.get(record) ?? []), [key, g]]);
+  }
+  for (const [record, mine] of byRecord) {
+    await updateRiskRecord(deps.storage, `system@${deps.config.nodeId}`, record, async (items) => {
+      let ours = false;
+      for (const [key, { id, owner, now }] of mine) {
+        const stands = await deps.storage.getMemory(owner, key);
+        const value = stands && shownMemoryValue(key, stands.value);
+        // Somebody wrote other words since, or the entry is about earlier words: nothing to confirm.
+        if (!stands || !madeFrom(now, value)) continue;
+        const cur = items[id];
+        if (!isMarks(cur) || !madeFrom(cur, value)) items[id] = now;
+        ours = true;
+      }
+      return ours;
+    });
+  }
+}
 
 /**
  * The words were not stored: each published record gets the entry it had. An entry that somebody changed
  * since stays, and so does one whose words are published after all, by another publish of the same draft.
  */
-async function putBack(deps: Deps, replaced: ReadonlyMap<string, Replaced>): Promise<void> {
+async function putBack(deps: Deps, given: ReadonlyMap<string, Given>): Promise<void> {
+  const replaced = new Map([...given].filter(([, g]) => !g.first));
   if (!replaced.size) return;
   await changeEntries(deps.storage, deps.config.nodeId, replaced.keys(), async (items, keys) => {
     let changed = false;
@@ -198,26 +237,11 @@ async function putBack(deps: Deps, replaced: ReadonlyMap<string, Replaced>): Pro
   });
 }
 
-type Published = Extract<RiskSubject, { kind: 'memory' }>;
-
-/** Whether the entry beside a published record is about the words that stand there now. */
-async function decisionStands(deps: Deps, subject: Published): Promise<boolean> {
-  const [entry, value] = [await getRiskMarks(deps, subject), await itemValueOf(deps.storage, subject)];
-  return value === undefined || (!!entry && (madeFrom(entry, value) || entry.hold?.forHash === hashText(riskTextOf(value))));
-}
-
-/**
- * A published record was stored: mark its words, unless its entry decides on them already. The marking is
- * not awaited. An entry that is not there any more (another publish of the same draft failed at the same
- * time and took it back) decides nothing: the words are checked as words from outside. Never throws.
- */
-export async function checkPublished(deps: Deps, subject: Published, check: PublishedCheck | undefined, writer: string): Promise<void> {
-  if (check !== 'decided') { contentRiskAfterWrite(deps, subject, check ?? { point: 'shared-write', writer }); return; }
-  try {
-    // A later write that waits is checked at its own point.
-    if (!contentRiskWaiting(subject) && !await decisionStands(deps, subject)) { contentRiskAfterWrite(deps, subject, { point: 'intake' }); return; }
-    await emitRiskChange(deps, homeOf(subject));
-  } catch (e) {
-    logger.warn('contentrisk: a published record\'s decision was not confirmed, or its live change was not sent', { error: String((e as Error)?.message ?? e) });
+/** A published record was stored: mark its words, unless its entry decides on them already. Returns at once. */
+export function checkPublished(deps: Deps, subject: Extract<RiskSubject, { kind: 'memory' }>, check: PublishedCheck | undefined, writer: string): void {
+  if (check === 'decided') {
+    void emitRiskChange(deps, homeOf(subject)).catch((e: unknown) => logger.warn('contentrisk: the live change was not sent', { error: String((e as Error)?.message ?? e) }));
+    return;
   }
+  contentRiskAfterWrite(deps, subject, check ?? { point: 'shared-write', writer });
 }

@@ -11,8 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
- *   2026-12-24 — publishDraft stores the version copy and .latest in one transaction (security review
- *     portion 41).
+ *   2026-12-24 — publishDraft stores the version copy and .latest in one transaction, and prunes the older
+ *     versions after it (security review portion 41).
  *   2026-12-23 — The version copy is stored after the published record's content risk entry, and a publish
  *     whose write fails puts the earlier entry back (content/risk-publish.ts; security review portion 41).
  *   2026-12-23 — A publish gives the published record what was decided on the draft's content risk marks: a
@@ -442,9 +442,6 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
           ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
           visibility: vis, tags, ttlHours: null, version: 1, createdAt: now, updatedAt: now,
         });
-        // Retention: prune history beyond the space's window (append-only spaces never pruned). An HTML
-        // page keeps at most five: it can fill a whole memory value, and every version is a full copy.
-        await pruneVersionsAfterPublish(storage, config, { refs: versionRefs, publishedN: n, ot: docSpace && isHtmlPageValue(draftValue) ? htmlPageRetention(pubOt, config) : pubOt });
       }
       await storage.setMemory({
         key: `${base}.latest`, ownerGaii: latestOwner, value: draftValue,
@@ -454,6 +451,10 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
         createdAt: existingLatest?.createdAt ?? now, updatedAt: now,
       });
     }));
+    // Retention: prune history beyond the space's window (append-only spaces never pruned). An HTML page
+    // keeps at most five: it can fill a whole memory value, and every version is a full copy. After the
+    // transaction, not in it: on PostgreSQL a prune that fails there would undo the publish.
+    if (versioned) await pruneVersionsAfterPublish(storage, config, { refs: versionRefs, publishedN: n, ot: docSpace && isHtmlPageValue(draftValue) ? htmlPageRetention(pubOt, config) : pubOt });
     await collapseKeyTo(storage, `${base}.latest`, latestOwner);
     if (existingLatest) await carryPublishedMarks([{ key: `${base}.latest`, from: existingLatest.ownerGaii, to: latestOwner }]);
     // Who wrote it, as every memory write door records: the publisher, which may be a member of
@@ -467,7 +468,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // A shared write: the content risk marks, when its writer (the draft's author) is not the
     // workspace's owner; risk-intake.ts decides that, off this call. A draft that was held or released
     // has decided it already (content/risk-publish.ts).
-    await checkPublished({ storage, config }, { kind: 'memory', owner: latestOwner, key: `${base}.latest` },
+    checkPublished({ storage, config }, { kind: 'memory', owner: latestOwner, key: `${base}.latest` },
       risk.checks.get(`${base}.latest`), draft.ownerGaii || publisher);
     // Consume the draft — it was the proposal-for-publishing; now it's a frozen version + the new
     // .latest. Re-editing the published instance starts a fresh draft. (Without this the workspace
@@ -709,7 +710,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       recordMemoryTouch({ ownerGaii: e.owner, key: e.key, writerPrincipal: publisher, kind: 'write', bytes: valueBytes(e.value) });
       emitMemoryWritten(e.owner, e.key);
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
-      if (!opts?.fromOutside) await checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, risk.checks.get(e.key), e.writer);
+      if (!opts?.fromOutside) checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, risk.checks.get(e.key), e.writer);
     }
     for (const at of arrived) contentRiskAfterWrite({ storage, config }, { kind: 'memory', ...at }, { point: 'intake' });
     // The memory bands for every principal the batch wrote keys for (see publishDraft).
