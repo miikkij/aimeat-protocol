@@ -15,9 +15,12 @@
  *   then checked by the rule of its home, as any other new words.
  *
  *   Only a workspace's items: a person's own record holds no hold of another person's (risk-held.ts).
+ *   An item whose check still waits is queued again with its changed value: the check of the value before
+ *   made an entry for words that are not stored any more, and the item had to be released twice.
  * @structure NodeWrite · keepDecisionOverNodeWrite
  * @usage await keepDecisionOverNodeWrite(deps, [{ subject, before: body, after: next, own: ['status'] }]);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — An item whose check still waits is checked as it is now (security review portion 41).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -26,6 +29,7 @@ import { logger } from '../../utils/logger.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { entryAfterNodeWrite } from './risk-entry.js';
 import { bindOld, updateRiskRecord } from './risk-holder.js';
+import { contentRiskAfterWrite, contentRiskWaiting } from './risk-intake.js';
 import { workspaceRiskKey } from './risk-keys.js';
 import { entryIdOf, homeOf, keysOf, type RiskSubject } from './risk-store.js';
 import { riskTextOf } from './risk-text.js';
@@ -56,6 +60,8 @@ export async function keepDecisionOverNodeWrite(deps: Deps, writes: readonly Nod
   for (const w of writes) {
     const home = homeOf(w.subject);
     if (home.kind !== 'workspace' || (w.own && wordsBut(w.before, w.own) !== wordsBut(w.after, w.own))) continue;
+    const waits = contentRiskWaiting(w.subject);
+    if (waits) contentRiskAfterWrite(deps, w.subject, { ...waits, text: riskTextOf(w.subject.kind === 'memory' ? shownMemoryValue(w.subject.key, w.after) : w.after) });
     const record = workspaceRiskKey(home.org, home.ws);
     byRecord.set(record, [...(byRecord.get(record) ?? []), w]);
   }

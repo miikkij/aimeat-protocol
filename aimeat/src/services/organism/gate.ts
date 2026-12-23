@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-23 — The version copy is stored after the published record's content risk entry, and a publish
+ *     whose write fails puts the earlier entry back (content/risk-publish.ts; security review portion 41).
  *   2026-12-23 — A publish gives the published record what was decided on the draft's content risk marks: a
  *     publish by an approver ended a hold, and a released draft was held again (content/risk-publish.ts;
  *     security review portion 41).
@@ -417,35 +419,35 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // byte-level detection join is approximate, and re-minting here would have to invent a
     // declaration nobody made.
     const provenanceId = draft.aiProvenanceId ?? undefined;
-
-    if (versioned) {
-      await storage.setMemory({
-        key: `${base}.version.${n}`, ownerGaii: publisher, value: draftValue,
-        ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
-        visibility: vis, tags, ttlHours: null, version: 1, createdAt: now, updatedAt: now,
-      });
-      // Retention: prune history beyond the space's window (append-only spaces never pruned). An HTML
-      // page keeps at most five: it can fill a whole memory value, and every version is a full copy.
-      await pruneVersionsAfterPublish(storage, config, { refs: versionRefs, publishedN: n, ot: docSpace && isHtmlPageValue(draftValue) ? htmlPageRetention(pubOt, config) : pubOt });
-    }
     // .latest (current state) is owned by a member's GHII — ONE owner per key, so it never forks into
     // per-agent duplicates a read then has to disambiguate. Preserve the record's existing owner
     // (normalised to their GHII — never a raw agent GAII); a brand-new record is owned by the publisher's
-    // GHII. The immutable .version.N above keeps the publisher's attribution. collapseKeyTo removes any
+    // GHII. The immutable .version.N below keeps the publisher's attribution. collapseKeyTo removes any
     // copy of .latest left under another identity.
     const latestOwner = existingLatest ? ownerGhiiOf(existingLatest.ownerGaii) : ownerGhii;
     // What was decided on the draft's words goes to the published record before the words do.
-    const riskChecks = await publishRiskEntries({ storage, config }, [{
+    const risk = await publishRiskEntries({ storage, config }, [{
       draft: { owner: draft.ownerGaii, key: draft.key, value: draft.value },
       latest: { key: `${base}.latest`, ...(existingLatest ? { from: existingLatest.ownerGaii } : {}), to: latestOwner, value: draftValue },
     }]);
-    await storage.setMemory({
+
+    if (versioned) {
+      await risk.write(() => storage.setMemory({
+        key: `${base}.version.${n}`, ownerGaii: publisher, value: draftValue,
+        ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
+        visibility: vis, tags, ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+      }));
+      // Retention: prune history beyond the space's window (append-only spaces never pruned). An HTML
+      // page keeps at most five: it can fill a whole memory value, and every version is a full copy.
+      await risk.write(() => pruneVersionsAfterPublish(storage, config, { refs: versionRefs, publishedN: n, ot: docSpace && isHtmlPageValue(draftValue) ? htmlPageRetention(pubOt, config) : pubOt }));
+    }
+    await risk.write(() => storage.setMemory({
       key: `${base}.latest`, ownerGaii: latestOwner, value: draftValue,
       ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
       visibility: vis, tags, ttlHours: null,
       version: (existingLatest?.version ?? 0) + 1,
       createdAt: existingLatest?.createdAt ?? now, updatedAt: now,
-    });
+    }));
     await collapseKeyTo(storage, `${base}.latest`, latestOwner);
     if (existingLatest) await carryPublishedMarks([{ key: `${base}.latest`, from: existingLatest.ownerGaii, to: latestOwner }]);
     // Who wrote it, as every memory write door records: the publisher, which may be a member of
@@ -460,7 +462,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // workspace's owner; risk-intake.ts decides that, off this call. A draft that was held or released
     // has decided it already (content/risk-publish.ts).
     checkPublished({ storage, config }, { kind: 'memory', owner: latestOwner, key: `${base}.latest` },
-      riskChecks.get(`${base}.latest`), draft.ownerGaii || publisher);
+      risk.checks.get(`${base}.latest`), draft.ownerGaii || publisher);
     // Consume the draft — it was the proposal-for-publishing; now it's a frozen version + the new
     // .latest. Re-editing the published instance starts a fresh draft. (Without this the workspace
     // shows a stale draft alongside the identical published copy.) EVERY copy: see draftCopies.
@@ -679,12 +681,12 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // copies) — both inside ONE transaction. Publishing a record writes its new version, moves
     // .latest, prunes history past the retention window and consumes the draft; a failure between
     // those left a version with no .latest, or a consumed draft whose publish never landed.
-    const riskChecks = await publishRiskEntries({ storage, config }, fromDrafts);
+    const risk = await publishRiskEntries({ storage, config }, fromDrafts);
     if (toUpsert.length || toDelete.length) {
-      await storage.transaction(async () => {
+      await risk.write(() => storage.transaction(async () => {
         if (toUpsert.length) await storage.bulkSetMemory(toUpsert);
         if (toDelete.length) await storage.bulkDeleteMemory(toDelete);
-      });
+      }));
       await carryPublishedMarks(toCarry);
       await dropConsumedDraftMarks([...new Set(toDelete.filter(r => r.key.endsWith('.draft') || r.key.endsWith('.latest')).map(r => r.key))]);
     }
@@ -701,7 +703,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       recordMemoryTouch({ ownerGaii: e.owner, key: e.key, writerPrincipal: publisher, kind: 'write', bytes: valueBytes(e.value) });
       emitMemoryWritten(e.owner, e.key);
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
-      if (!opts?.fromOutside) checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, riskChecks.get(e.key), e.writer);
+      if (!opts?.fromOutside) checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, risk.checks.get(e.key), e.writer);
     }
     for (const at of arrived) contentRiskAfterWrite({ storage, config }, { kind: 'memory', ...at }, { point: 'intake' });
     // The memory bands for every principal the batch wrote keys for (see publishDraft).

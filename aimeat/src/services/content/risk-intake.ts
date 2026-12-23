@@ -25,7 +25,10 @@
  *
  *   A SHARED WRITE is marked only when the writer is not the home's owner (risk-core.ts decides the
  *   hold; this file decides whether it is a shared write at all): for a workspace item, a writer who is
- *   the workspace's creator or an organism admin is not "someone other than the owner".
+ *   the workspace's creator or an organism admin is not "someone other than the owner". When such a writer
+ *   puts risky words over an item that was held or released, or into a document another member holds, the
+ *   entry says who wrote them: a space with no version history keeps no other sign of it, and a read took
+ *   them for the holder's own words and held them.
  *
  *   A READ that marked an item with no entry for its words queues it too (contentRiskAfterRead), so the
  *   marks are kept and the item gets a ref a person can accept; the same lists, the same bounds. When
@@ -35,6 +38,8 @@
  *   holdContentRiskForErasure · flushContentRisk · contentRiskSettled · pendingContentRisk
  * @usage contentRiskAfterWrite(deps, { kind: 'comment', org, ws, key }, { point: 'shared-write', writer, text });
  * @version-history
+ *   2026-12-23 — An approver's words over a released item, or in a document another member holds, get an entry
+ *     that names the approver: they were held in a space with no versions (security review portion 41).
  *   2026-12-23 — New words that an approver writes over a held item get an entry of their own: the hold was
  *     turned to released, so the earlier words came back with no hold (security review portion 41).
  *   2026-12-23 — An approver who saves the same words again does not end a hold from before every field was
@@ -51,7 +56,7 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { callerFromAuth } from '../caller-context.js';
 import { inspectSource } from './pipeline.js';
-import { entryFor, hasPhraseOf } from './risk-entry.js';
+import { entryFor, hasPhraseOf, releaseCovers } from './risk-entry.js';
 import { riskTextOf } from './risk-text.js';
 import { emitRiskChange, hashText, markText, isApprover, openMarks, resolveForHome, type MarkInput } from './risk-core.js';
 import { wordsOf } from './risk-excerpts.js';
@@ -107,15 +112,16 @@ async function expiryOf(deps: Deps, subject: RiskSubject): Promise<string | unde
 }
 
 /**
- * New words that an approver wrote over a held item. The entry is about them from now on. The hold ends
- * when they have no phrase the item was held for, and stays when they have one. It is no release: the
- * earlier words are held again when somebody writes them back.
+ * New words that an approver wrote over an item that was decided (`entry`), or into one that nobody decided.
+ * The entry is about them from now on. A hold ends when they have no phrase the item was held for, and
+ * stays when they have one. It is no release: the earlier words are held again when somebody writes them back.
  */
-async function writtenOverHeld(deps: Deps, subject: RiskSubject, writer: string, entry: RiskMarks, now: { text: string; hash: string }): Promise<void> {
+async function writtenByApprover(deps: Deps, subject: RiskSubject, writer: string, entry: RiskMarks | null, now: { text: string; hash: string }): Promise<void> {
   const { kinds } = await resolveForHome(deps, homeOf(subject));
   const { marks, truncatedAt, more } = detectRiskRules(now.text, kinds);
-  const stays = hasPhraseOf(entry, openMarks(marks, entry.accepted));
-  const { accepted, hold, writtenBy, expiresAt } = entry;
+  if (!entry && !marks.length && !more) return;
+  const { accepted, hold, writtenBy, expiresAt } = entry ?? {};
+  const stays = !!entry && hold?.status === 'held' && hasPhraseOf(entry, openMarks(marks, accepted));
   await putRiskMarks(deps, subject, marks.length || truncatedAt || more || accepted ? {
     v: 1, contentHash: now.hash, detect: 'rules', point: 'shared-write', at: new Date().toISOString(), marks, kinds, scan: 2,
     ...(truncatedAt ? { truncatedAt } : {}), ...(more ? { more } : {}), ...(accepted ? { accepted } : {}), ...(expiresAt ? { expiresAt } : {}),
@@ -131,11 +137,14 @@ async function markOne(item: Pending): Promise<void> {
   // somebody releases them.
   if (point === 'shared-write' && writer && await isApprover(deps, homeOf(subject), writer)) {
     const entry = await getRiskMarks(deps, subject);
-    if (entry?.hold?.status !== 'held') return;
+    const inAnothers = subject.kind === 'memory' && homeOf(subject).kind === 'workspace' && ownerGhiiOf(subject.owner) !== ownerGhiiOf(writer);
+    if (entry?.binned || (!entry?.hold && !inAnothers)) return;
     const now = item.text !== undefined && subject.kind !== 'file' ? { text: item.text, hash: hashText(item.text) } : await wordsOf(deps, subject);
     if (!now) return;
-    const about = await entryFor(deps, subject, entry, now, entry.kinds);
-    if (about && about.contentHash !== now.hash) await writtenOverHeld(deps, subject, writer, entry, now);
+    const about = entry && await entryFor(deps, subject, entry, now, entry.kinds);
+    if (entry && !about) return;
+    const decided = about?.contentHash === now.hash && (about.hold?.status !== 'released' || releaseCovers(about, now.hash));
+    if (!decided) await writtenByApprover(deps, subject, writer, entry, now);
     return;
   }
   let text = item.text;
