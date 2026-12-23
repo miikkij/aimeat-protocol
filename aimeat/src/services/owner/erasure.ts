@@ -33,7 +33,8 @@
  *   2026-12-23 — The step chat_tool_copy names in the log that goose keeps its own copy of the account's
  *     conversations (security review portion 42).
  *   2026-12-23 — The step scheduled_jobs removes the held instruction of each schedule, which the node keeps
- *     under its own namespace (schedule/instruction-hold.ts; security review portion 40, C7).
+ *     under its own namespace (schedule/instruction-hold.ts; security review portion 40, C7). The step is in
+ *     erasure-schedules.ts.
  *   2026-12-22 — The step capabilities takes the rows the person's agents made as well, and the step
  *     capability_use removes the person's call log lines and vouches in other people's capabilities
  *     (security review portion 33, F-c9e676a2bc and C3).
@@ -336,7 +337,7 @@ import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { forgetWorkflowIndexLinesOf } from '../workflow/index-erasure.js';
-import { dropInstructionHold } from '../schedule/instruction-hold.js';
+import { eraseSchedulesOf } from './erasure-schedules.js';
 import { accountChatToolCopy } from '../chat/threads.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
@@ -617,17 +618,7 @@ export async function eraseOwner(
       return gone.logs || gone.vouches ? `capability_calls:${gone.logs},capability_vouches:${gone.vouches}` : null;
     }, deletionLog, storage, failed);
 
-    await step('scheduled_jobs', async () => {
-      const jobs = await storage.listScheduledJobs({});
-      // Every job that acts in this account, whoever made it: the account's agents and ecosystem apps
-      // stamp their own identity as createdBy, and ownerScope names the account (secaudit2026oct22,
-      // owner-erasure:agent-made-schedules-survive-and-rebind).
-      const ownerJobs = jobs.filter(j => j.createdBy === ghii || j.createdBy === name
-        || j.ownerScope === ghii || j.ownerScope === name);
-      // The hold first: it keeps the text of the schedule's earlier instruction, and a failed step runs again on the schedules that are left.
-      for (const j of ownerJobs) { await dropInstructionHold(storage, nodeId, j.id); await storage.deleteScheduledJob(j.id); }
-      return ownerJobs.length ? `scheduled_jobs:${ownerJobs.length}` : null;
-    }, deletionLog, storage, failed);
+    await step('scheduled_jobs', () => eraseSchedulesOf(storage, nodeId, name, ghii), deletionLog, storage, failed);
 
     await step('device_auth', async () => { await storage.deleteDeviceAuthByOwner(name); return 'device_auth'; }, deletionLog, storage, failed);
 

@@ -30,7 +30,7 @@ import type { ScheduledJobRecord } from '../../storage/types/organisms-federatio
 import { recordOperatorAction } from '../../services/operator/access-audit.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import type { Scheduler } from '../../services/scheduler.js';
-import { isValidCron } from '../../services/schedule/gate.js';
+
 import { cronProblem } from '../../services/schedule/cron-check.js';
 import { forgetSchedule } from '../../services/schedule/forget.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';

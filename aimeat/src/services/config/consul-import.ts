@@ -19,6 +19,7 @@
  */
 import { applyConsulValues, consulValuesForCaller } from '../consul-config.js';
 import { credentialSettingRefusal } from '../operator-services/config-write.js';
+import { standingAfterSettings } from '../ai-standing/node-switch.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
 import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
 import { PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, TWO_STEP_REQUIRED_PATH } from '../sign-in-policy.js';
@@ -85,6 +86,8 @@ export async function importConsulValues(
         await placeDefaultAfterSettings(storage, config, r.applied);
         await operatorServicesAfterSettings(
             { storage, config, ...(deps.closeMcpSessions ? { closeMcpSessions: deps.closeMcpSessions } : {}) }, r.applied);
+        // A permission the import stopped letting owners give to every AI leaves those agents.
+        await standingAfterSettings({ storage, config }, r.applied);
         recordSettingsChange(config, caller, r.changes, 'consul');
         imported = r.changes.length;
         atRestart = r.atRestart;

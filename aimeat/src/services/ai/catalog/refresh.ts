@@ -22,6 +22,7 @@
  *     portion 38).
  *   v1.1.2 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.ai_model_retired).
+ *   2026-12-23 — A deactivated operator is not told of a retired model (services/operators.ts activeOperators).
  *   v1.1.1 — 2026-10-05 — The operator accounts are found with isOperatorAccount (secaudit 2026-10, C2).
  *   v1.1.0 — 2026-10-05 — keepPaidPrices: a refresh never makes a paid model free; the operator's
  *     override still can (secaudit 2026-10, AI-5).
@@ -30,7 +31,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
-import { isOperatorAccount } from '../../../utils/operator-account.js';
+import { activeOperators } from '../../operators.js';
 import { notify } from '../../notify.js';
 import { recommendedModelsOf } from '../policy-store.js';
 import { fetchSource, sourceUrls, type SourceName } from './sources.js';
@@ -130,7 +131,7 @@ async function tellOperatorsOfRetired(storage: Storage, config: AimeatConfig, pr
   if (!newly.length) return;
   const refs = newly.map(m => `${m.type}:${m.id}`).join(', ');
   logger.warn(`[ai-catalog] a recommended model is retired: ${refs}`);
-  const operators = (await storage.listOwners()).filter(isOperatorAccount);
+  const operators = activeOperators(await storage.listOwners());
   for (const o of operators) {
     await notify(storage, `${o.name}@${config.nodeId}`, {
       type: 'ai_model_retired',

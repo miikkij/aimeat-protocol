@@ -381,6 +381,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
         owner: name,
         agents_deleted: agentsDeleted,
         deletion_log: deletionLog,
+        ...erasedChatNote(deletionLog),
       }));
       emitChange('owners');
     };
