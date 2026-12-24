@@ -30598,6 +30598,7 @@
           "hint": "Escribe / para ver los comandos disponibles",
           "sendError": "No se pudo enviar el mensaje",
           "command": "comando",
+          "alreadyAnswered": "Esta pregunta ya tiene respuesta. La ves en la conversación.",
           "viaApp": "respondido en {app}",
           "notRead": {
             "text": "Este agente no lee mensajes. Solo se inicia cuando recibe {what}. Tu mensaje se guarda y espera sin leer.",

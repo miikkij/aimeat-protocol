@@ -30598,6 +30598,7 @@
           "hint": "Kirjoita /, niin näet saatavilla olevat komennot",
           "sendError": "Viestin lähetys epäonnistui",
           "command": "komento",
+          "alreadyAnswered": "Kysymykseen on jo vastattu. Vastaus näkyy keskustelussa.",
           "viaApp": "vastattu sovelluksessa {app}",
           "notRead": {
             "text": "Tämä agentti ei lue viestejä. Se käynnistyy vain, kun se saa {what}. Viestisi säilyy ja odottaa lukemattomana.",

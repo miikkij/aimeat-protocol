@@ -39,6 +39,9 @@ describe('openPrompts', () => {
     const r = openPrompts([q('q1', 1, 'x', 't1'), q('q2', 2, 'x', 't2'), a('a1', 3, 'x', 't9')]);
     expect(ids(r.open)).toEqual(['q1']);
   });
+  it('a second answer in a conversation whose question is answered leaves the other conversation\'s question open', () => {
+    expect(ids(openPrompts([q('q1', 1, 'x', 't1'), q('q2', 2, 'x', 't2'), a('a1', 3, 'x', 't1'), a('a2', 4, 'x', 't1')]).open)).toEqual(['q2']);
+  });
   it('a question asked after the answer under the same id is open', () => {
     expect(ids(openPrompts([q('q1', 1, 'x'), a('a1', 2, 'x'), q('q2', 3, 'x')]).open)).toEqual(['q2']);
   });

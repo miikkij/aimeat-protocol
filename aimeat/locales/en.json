@@ -29661,6 +29661,7 @@
           "hint": "Type / to see available commands",
           "sendError": "Failed to send message",
           "command": "command",
+          "alreadyAnswered": "This question was already answered. The answer is in the conversation.",
           "viaApp": "answered in {app}",
           "notRead": {
             "text": "This agent does not read messages. It starts only when it gets {what}. Your message is kept and waits unread.",

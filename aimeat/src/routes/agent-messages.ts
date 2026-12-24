@@ -84,8 +84,8 @@ import { emitResourceUpdated } from '../services/resource-events.js';
 import { AgentMessageStatusSchema, PromptAnswerBodySchema } from '../models/agent-message-schemas.js';
 import { createAgentMessagesOverviewService } from '../services/db/agent-messages-overview-db-service.js';
 import { loadServedProvenanceMany, provenanceItemBlock } from '../services/ai/provenance-marks.js';
-import { sendAgentMessage, type AgentMessageSendResult } from '../services/agent/message-send.js';
-import { answerPrompt, pendingPrompts, type PromptRefusal } from '../services/agent/option-prompts.js';
+import type { AgentMessageSendResult } from '../services/agent/message-send.js';
+import { answerPrompt, pendingPrompts, sendMessageAnsweringOnce, type PromptRefusal } from '../services/agent/option-prompts.js';
 import { ownPendingMessages, ownReadHeld } from '../services/agent/own-work-reads.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
@@ -198,7 +198,7 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
       return;
     }
     const declaredId = (req.body as { ai_provenance_id?: unknown } | undefined)?.ai_provenance_id;
-    const result = await sendAgentMessage(
+    const result = await sendMessageAnsweringOnce(
       { storage, config, webhooks: webhookDispatcher, emitResourceUpdated },
       {
         agentGaii, senderGaii, body: req.body, pipeline: 'rest.agent_message_send',

@@ -6,7 +6,8 @@
  *   Wraps the existing messages subtab and adds command discovery.
  * @version-history
  *   v1.23.0 -- 2026-12-24 -- An answer an app sent to an agent's question says so in the line at its
- *     foot, with the app's name (metadata.promptAnswer.viaApp).
+ *     foot, with the app's name (metadata.promptAnswer.viaApp). An answer to a question that already has
+ *     one is not sent (409 PROMPT_ANSWERED), and the page shows the answer that is there.
  *   v1.22.0 -- 2026-12-20 -- After a send, when the node answers that the agent reads no messages
  *     (agent_reads_messages false), a small aside above the field says so, names what starts the agent,
  *     and gives the message to it as a task with one press (wish-viestit-n-kym-kertoo-kun-agentti-ei-lue-viestej).
@@ -257,6 +258,17 @@ export default function TabMessages({ agent, agentName, showToast }) {
     }
   }, [messages]);
 
+  // One question takes one answer. When an app of the owner answered first, the page shows that answer.
+  async function showSendError(err) {
+    if (err?.code !== 'PROMPT_ANSWERED') {
+      showToast(err.message || t('profile.agents.detail.messages.sendError'), true);
+      return;
+    }
+    setPendingPrompt(null);
+    showToast(t('profile.agents.detail.messages.alreadyAnswered'), true);
+    await loadMessages();
+  }
+
   async function handleSend(text) {
     const msg = text || draft.trim();
     if (!msg) return;
@@ -279,7 +291,7 @@ export default function TabMessages({ agent, agentName, showToast }) {
       setShowAutocomplete(false);
       await loadMessages();
     } catch (err) {
-      showToast(err.message || t('profile.agents.detail.messages.sendError'), true);
+      await showSendError(err);
     }
     setSending(false);
   }
@@ -305,7 +317,7 @@ export default function TabMessages({ agent, agentName, showToast }) {
       });
       await loadMessages();
     } catch (err) {
-      showToast(err.message || t('profile.agents.detail.messages.sendError'), true);
+      await showSendError(err);
     }
   }
 
@@ -437,20 +449,21 @@ export default function TabMessages({ agent, agentName, showToast }) {
             const sorted = [...messages].sort((a, b) => +new Date(a.createdAt || 0) - +new Date(b.createdAt || 0));
             // An option-prompt is answerable only while it is the newest message
             // in its thread (any later message locks it). Map each thread to its
-            // last message id, and each prompt_id to the owner's chosen text.
+            // last message id, and each question (its thread and prompt_id: two tasks may use the
+            // same prompt_id) to the owner's chosen text.
             const lastIdByThread = {};
             for (const m of sorted) lastIdByThread[m.threadId] = m.id;
-            const answeredByPromptId = {};
+            const answeredIn = {};
             for (const m of sorted) {
               const pa = m.metadata?.promptAnswer;
-              if (pa?.promptId) answeredByPromptId[pa.promptId] = pa.choice;
+              if (pa?.promptId) answeredIn[`${m.threadId} ${pa.promptId}`] = pa.choice;
             }
             const promptCtxFor = (msg) => {
               const pid = msg.metadata?.prompt?.promptId;
               if (!pid) return null;
               return {
                 locked: lastIdByThread[msg.threadId] !== msg.id,
-                answeredChoice: answeredByPromptId[pid] ?? null,
+                answeredChoice: answeredIn[`${msg.threadId} ${pid}`] ?? null,
               };
             };
             const rendered = [];

@@ -18,9 +18,11 @@
  *   also when an app starts them (AgentRecord.taskStartAppWaits) answers its questions in person too.
  *
  *   ONE ANSWER. The answer's message id is derived from the question's, so of two answers sent at the
- *   same moment the store keeps one and the other is refused PROMPT_ANSWERED.
+ *   same moment the store keeps one and the other is refused PROMPT_ANSWERED. The owner's Messages page
+ *   answers with an ordinary message (metadata.prompt_answer); sendMessageAnsweringOnce() gives that one
+ *   the same id, so the page and an app cannot both answer.
  * @structure openPrompts(messages) → { open, answered } · pendingPrompts(deps, who, agentGaii, q) ·
- *   answerPrompt(deps, who, agentGaii, input)
+ *   answerPrompt(deps, who, agentGaii, input) · sendMessageAnsweringOnce(deps, input)
  * @usage
  *   const read = await pendingPrompts({ storage, config }, { auth: req.auth, caller }, agentGaii, {});
  *   if (!read.ok) refuse(read.code);
@@ -32,8 +34,9 @@ import type { Storage, AgentMessageRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { agentOfCallerAccount, isOwnerInPerson, mayActOnAgent } from '../../utils/gaii.js';
 import { grantedApp } from '../app/grant-name.js';
+import { AgentMessageCreateSchema } from '../../models/agent-message-schemas.js';
 import { appStartWaits } from './task-rules.js';
-import { sendAgentMessage, type AgentMessageSendDeps, type AgentMessageSendResult } from './message-send.js';
+import { sendAgentMessage, type AgentMessageSendDeps, type AgentMessageSendInput, type AgentMessageSendResult } from './message-send.js';
 
 /** The question and answer messages one read goes through, newest first. */
 const PROMPT_SCAN = 200;
@@ -69,12 +72,14 @@ export type PromptRefusal =
 /**
  * The questions with no answer yet, and the ones that have one, from one agent's prompt messages in any
  * order. An answer names its question by the prompt id the agent chose, which an agent may use again: it
- * closes the newest question with that id asked before it, in its own thread when that thread has one.
+ * closes the newest question with that id asked before it, in its own thread when that thread has one:
+ * a second answer in a thread whose question is answered closes nothing.
  * A question asked again under the same id in the same thread takes the earlier one's place.
  */
 export function openPrompts(messages: readonly AgentMessageRecord[]): { open: AgentMessageRecord[]; answered: AgentMessageRecord[] } {
     let open: AgentMessageRecord[] = [];
     const answered: AgentMessageRecord[] = [];
+    const askedIn = new Set<string>();
     const ascending = [...messages].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
         // Written in the same millisecond: the question comes before its answer.
         || Number(!!a.metadata?.promptAnswer) - Number(!!b.metadata?.promptAnswer));
@@ -83,12 +88,13 @@ export function openPrompts(messages: readonly AgentMessageRecord[]): { open: Ag
         if (asked) {
             open = open.filter(q => !(q.threadId === m.threadId && q.metadata!.prompt!.promptId === asked.promptId));
             open.push(m);
+            askedIn.add(`${m.threadId} ${asked.promptId}`);
             continue;
         }
         const pid = m.direction === 'inbound' ? m.metadata?.promptAnswer?.promptId : undefined;
         if (!pid) continue;
         const same = open.filter(q => q.metadata!.prompt!.promptId === pid);
-        const closed = same.filter(q => q.threadId === m.threadId).pop() ?? same.pop();
+        const closed = askedIn.has(`${m.threadId} ${pid}`) ? same.filter(q => q.threadId === m.threadId).pop() : same.pop();
         if (!closed) continue;
         open = open.filter(q => q !== closed);
         answered.push(closed);
@@ -140,6 +146,21 @@ function answerIdOf(questionId: string): string {
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+type PromptAnswered = Extract<PromptRefusal, { code: 'PROMPT_ANSWERED' }>;
+const TAKEN: PromptAnswered = { ok: false, status: 409, code: 'PROMPT_ANSWERED', message: 'This question already has an answer.' };
+
+/** Store the answer under the id that belongs to its question; a second one is refused by the store. */
+async function sendAnswer(deps: AgentMessageSendDeps, questionId: string, input: AgentMessageSendInput): Promise<AgentMessageSendResult | PromptAnswered> {
+    const messageId = answerIdOf(questionId);
+    try {
+        return await sendAgentMessage(deps, { ...input, messageId });
+    } catch (err) {
+        // The other answer was stored between the read and this write: the id is taken.
+        if (await deps.storage.getMessage(messageId)) return TAKEN;
+        throw err;
+    }
+}
+
 /**
  * Answer one open question: `which` is its message id, or the prompt id the agent gave it (the newest
  * open one). The answer joins the question's thread and task. Whether it is one of the options is read
@@ -160,30 +181,42 @@ export async function answerPrompt(
     const { open, answered } = await promptMessages(storage, agentGaii, reach.tasksOnly);
     const named = (m: AgentMessageRecord) => m.id === input.which || m.metadata?.prompt?.promptId === input.which;
     const question = open.filter(named).pop();
-    const taken = { ok: false as const, status: 409 as const, code: 'PROMPT_ANSWERED' as const, message: 'This question already has an answer.' };
     if (!question) {
-        return answered.some(named) ? taken : { ok: false, status: 404, code: 'NOT_FOUND', message: 'The agent has no open question with this id.' };
+        return answered.some(named) ? TAKEN : { ok: false, status: 404, code: 'NOT_FOUND', message: 'The agent has no open question with this id.' };
     }
     const asked = question.metadata!.prompt!;
     const isOther = !(asked.options ?? []).includes(input.choice);
     if (isOther && asked.allowOther === false) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: `The question takes one of its options: ${asked.options.join(' | ')}` };
     }
-    const id = answerIdOf(question.id);
-    try {
-        return await sendAgentMessage(deps, {
-            agentGaii, senderGaii: who.caller.ownerGhii, pipeline: 'rest.agent_prompt_answer', scopes: who.caller.scopes,
-            messageId: id,
-            ...(reach.tasksOnly ? { answeredViaApp: (await grantedApp(storage, who.appGrantId)).name } : {}),
-            body: {
-                content: input.choice, direction: 'inbound', thread_id: question.threadId,
-                ...(question.linkedTaskId ? { linked_task_id: question.linkedTaskId } : {}),
-                metadata: { prompt_answer: { prompt_id: asked.promptId, choice: input.choice, is_other: isOther } },
-            },
-        });
-    } catch (err) {
-        // The other answer was stored between the read and this write: the id is taken.
-        if (await storage.getMessage(id)) return taken;
-        throw err;
-    }
+    return sendAnswer(deps, question.id, {
+        agentGaii, senderGaii: who.caller.ownerGhii, pipeline: 'rest.agent_prompt_answer', scopes: who.caller.scopes,
+        ...(reach.tasksOnly ? { answeredViaApp: (await grantedApp(storage, who.appGrantId)).name } : {}),
+        body: {
+            content: input.choice, direction: 'inbound', thread_id: question.threadId,
+            ...(question.linkedTaskId ? { linked_task_id: question.linkedTaskId } : {}),
+            metadata: { prompt_answer: { prompt_id: asked.promptId, choice: input.choice, is_other: isOther } },
+        },
+    });
+}
+
+/**
+ * sendAgentMessage() for a caller that passes a body on: a message that answers a question the agent
+ * asked is stored once per question. An answer whose question is not found (older than the read, or
+ * asked without the prompt fields) is an ordinary message, as it always was.
+ */
+export async function sendMessageAnsweringOnce(
+    deps: AgentMessageSendDeps, input: AgentMessageSendInput,
+): Promise<AgentMessageSendResult | PromptAnswered> {
+    const parsed = AgentMessageCreateSchema.safeParse(input.body);
+    const pid = parsed.success && parsed.data.direction === 'inbound' ? parsed.data.metadata?.prompt_answer?.prompt_id : undefined;
+    if (!parsed.success || !pid) return sendAgentMessage(deps, input);
+    const thread = parsed.data.thread_id ?? parsed.data.linked_task_id;
+    const { open, answered } = await promptMessages(deps.storage, input.agentGaii, false);
+    const asks = (m: AgentMessageRecord) => m.metadata?.prompt?.promptId === pid;
+    const hereToo = [...open, ...answered].some(m => asks(m) && m.threadId === thread);
+    const meant = (m: AgentMessageRecord) => asks(m) && (!hereToo || m.threadId === thread);
+    const question = open.filter(meant).pop();
+    if (question) return sendAnswer(deps, question.id, input);
+    return answered.some(meant) ? TAKEN : sendAgentMessage(deps, input);
 }

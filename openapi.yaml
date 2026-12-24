@@ -91477,6 +91477,14 @@ paths:
           $ref: '#/components/responses/AimeatError'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The message answers a question of the agent (`metadata.prompt_answer`) that already has an
+            answer (`PROMPT_ANSWERED`), or the agent takes no messages (`AGENT_IS_ANCHOR`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
     get:
       operationId: listAgentMessages
       summary: List message history

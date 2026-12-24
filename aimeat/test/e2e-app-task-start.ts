@@ -362,6 +362,30 @@ await test('4e. The app\'s name cannot be written by the sender of a plain messa
   assert(a?.choice === 'red' && a.viaApp === undefined, `stored ${JSON.stringify(a)}`);
 });
 
+await test('4e2. The Messages page\'s own answer and the app\'s answer are one answer, after each other and at the same moment', async () => {
+  const pageSends = (q: any, choice: string) => json('/v1/agents/helper/messages', {
+    method: 'POST', headers: auth(owner.token),
+    body: JSON.stringify({ direction: 'inbound', content: choice, thread_id: q.threadId, metadata: { prompt_answer: { prompt_id: q.metadata.prompt.promptId, choice, is_other: false } } }),
+  });
+  const answersIn = async (q: any) => ((await json(`/v1/agents/helper/messages?thread_id=${q.threadId}`, { headers: auth(owner.token) })).body?.data?.messages ?? [])
+    .filter((m: any) => m.metadata?.promptAnswer?.promptId === q.metadata.prompt.promptId).map((m: any) => m.metadata.promptAnswer.choice);
+  const first = await ask(helper, 'approve', { taskId: helpTask });
+  assert((await answer(appToken, 'helper', first.id, 'red')).status === 201, 'the app answers');
+  expectRefusal(await pageSends(first, 'blue'), 409, 'PROMPT_ANSWERED');
+  assert(sameJson(await answersIn(first), ['red']), `the agent holds one answer: ${await answersIn(first)}`);
+  // Another task's question under the same prompt id stays open through all of it.
+  const task2 = (await createTask(appToken, 'helper', 'Paint the gate')).body.data.task.id;
+  const elsewhere = await ask(helper, 'approve', { taskId: task2 });
+  expectRefusal(await pageSends(first, 'blue'), 409, 'PROMPT_ANSWERED');
+  assert(sameJson(idsOf(await prompts(appToken, 'helper', task2)), [elsewhere.id]), 'the other task\'s question is open');
+  assert((await pageSends(elsewhere, 'blue')).status === 201, 'the page answers the open one');
+  expectRefusal(await answer(appToken, 'helper', elsewhere.id, 'red'), 409, 'PROMPT_ANSWERED');
+  const race = await ask(helper, 'race', { taskId: helpTask });
+  const both = await Promise.all([pageSends(race, 'blue'), answer(appToken, 'helper', race.id, 'red')]);
+  assert(both.map(r => r.status).sort().join() === '201,409', `statuses ${both.map(r => r.status).join()}`);
+  assert((await answersIn(race)).length === 1, 'one answer is stored');
+});
+
 await test('4f. An owner who keeps the agent\'s work for themselves answers in person: the app is refused, the owner is not', async () => {
   const id = (await createTask(appToken, 'buyer', 'Buy the frame')).body.data.task.id;
   const q = await ask(buyer, 'price', { taskId: id });
