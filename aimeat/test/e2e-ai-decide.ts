@@ -24,6 +24,8 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-decide.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-ai-decide.ts
  * @version-history
+ *   2026-12-24 — The probe app holds memory:read beside ai:use, which a run over stored records asks of an
+ *     app; an app with ai:use alone is refused it and runs over rows of its own (F-a2e515a103).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — 13a: the memory route refuses the scoped agent 403 READ_AS_OWNER_REQUIRED with no value,
  *     not 404 (seventh chat walk).
@@ -247,16 +249,16 @@ async function connectAgent(owner: Owner, agentName: string, scopes: string[]): 
   return t.body.token as string;
 }
 
-async function appGrantToken(owner: Owner): Promise<string> {
+async function appGrantToken(owner: Owner, scope = 'ai:use memory:read', filename = FILENAME): Promise<string> {
   const pub = await json('/v1/apps', {
     method: 'POST', headers: auth(owner.token),
-    body: JSON.stringify({ filename: FILENAME, content: b64('<!DOCTYPE html><html><body>decide</body></html>'),
+    body: JSON.stringify({ filename, content: b64('<!DOCTYPE html><html><body>decide</body></html>'),
       name: 'Decide Probe', description: 'decide e2e probe app', category: 'utility' }),
   });
   assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
   const verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
-  const q = new URLSearchParams({ app: `${owner.name}/${FILENAME}`, response_type: 'code', scope: 'ai:use',
+  const q = new URLSearchParams({ app: `${owner.name}/${filename}`, response_type: 'code', scope,
     redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256' });
   const res = await fetch(`${BASE}/v1/app-grants/authorize?${q}`, { redirect: 'manual' });
   const m = /req=([^&]+)/.exec(res.headers.get('location') ?? '');
@@ -478,6 +480,54 @@ const QUESTIONS = {
     assert(r.status === 402 && r.body.error?.code === 'APP_QUOTA_EXHAUSTED', `got ${r.status} ${JSON.stringify(r.body.error)}`);
     assert(seen.length === before, 'the stub was not called');
     await json('/v1/ai/settings', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ app_quotas: {} }) });
+  });
+
+  /** Hello, the owner's approval with these scopes, and the token: an outside app's session. */
+  async function connectEcoApp(app: string, scopes: string[]): Promise<string> {
+    const hello = await json('/v1/ecosystem-apps/hello', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner: A.name, app, public_key: Buffer.from(`vk-${app}`).toString('base64'), scopes }) });
+    const { user_code, device_code } = hello.body.data ?? {};
+    const ok = await json(`/v1/ecosystem-apps/${user_code}/approve`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ action: 'approve', scopes }) });
+    assert(ok.body.data?.status === 'approved', `approve ${app}: ${JSON.stringify(ok.body)}`);
+    const tok = await json('/v1/ecosystem-apps/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
+    assert(typeof tok.body.access_token === 'string', `token ${app}: ${JSON.stringify(tok.body)}`);
+    return tok.body.access_token;
+  }
+  const ECO = 'shop-desk';
+  const ecoMap = `/v1/datamap/apps/${A.name}/eco:${ECO}`;
+  const ecoAsks = (token: string) => json('/v1/ai/decide', { method: 'POST', headers: auth(token), body: JSON.stringify({ state: 'An outside note.', questions: { q: QUESTIONS.urgent }, cache: false }) });
+  await test('3e. an outside app is refused until its own token has named TypeSafe in its data map, and then served', async () => {
+    const eco = await connectEcoApp(ECO, ['ai:use']);
+    const before = seen.length;
+    const no = await ecoAsks(eco);
+    assert(no.status === 403 && no.body.error?.code === 'DATAMAP_REQUIRED', `got ${no.status} ${JSON.stringify(no.body.error)}`);
+    assert(String(no.body.error.message).includes(ecoMap), `the refusal names the address: ${no.body.error.message}`);
+    assert(seen.length === before, 'the stub was not called');
+    const body = JSON.stringify({ spec: 'aimeat.datamap/2', what: 'Shop desk', usedFor: 'Answering customers', form: 'private',
+      leaves: [{ what: 'scrubbed text of the message', to: 'TypeSafe (decision model, USA)', recallable: false }] });
+    const w = await json(ecoMap, { method: 'PUT', headers: auth(eco), body });
+    assert(w.status === 200, `the app states its map: ${w.status} ${JSON.stringify(w.body.error)}`);
+    const yes = await ecoAsks(eco);
+    assert(yes.status === 200, `got ${yes.status} ${JSON.stringify(yes.body.error)}`);
+    assert(seen.length === before + 1, 'the stub was called once');
+    const list = await json('/v1/ecosystem-apps', { headers: auth(A.token) });
+    const row = list.body.data.ecosystem_apps.find((a: any) => a.app === ECO);
+    assert(row?.data_map?.leaves?.[0]?.to.includes('TypeSafe'), `the owner reads it with the app: ${JSON.stringify(row?.data_map)}`);
+  });
+  await test('3f. nobody else states or reads the outside app\'s map, and it goes with the app', async () => {
+    const body = JSON.stringify({ spec: 'aimeat.datamap/2', what: 'Changed', usedFor: 'x', form: 'private', leaves: [] });
+    const other = await json(ecoMap, { method: 'PUT', headers: auth(B.token), body });
+    const read = await json(ecoMap, { headers: auth(B.token) });
+    const second = await connectEcoApp('other-desk', ['ai:use', 'memory:write']);
+    const sibling = await json(ecoMap, { method: 'PUT', headers: auth(second), body });
+    const agent = await json(ecoMap, { method: 'PUT', headers: auth(agentAi), body });
+    assert(other.status === 403 && read.status === 404 && sibling.status === 403 && agent.status === 403,
+      `got ${other.status} ${read.status} ${sibling.status} ${agent.status}`);
+    const mine = await json(ecoMap, { headers: auth(A.token) });
+    assert(mine.body.data?.data_map?.what === 'Shop desk', 'the map is as the app wrote it');
+    const del = await json(`/v1/ecosystem-apps/${ECO}`, { method: 'DELETE', headers: auth(A.token) });
+    assert(del.status === 200, `remove ${del.status}`);
+    const again = await ecoAsks(await connectEcoApp(ECO, ['ai:use']));
+    assert(again.status === 403 && again.body.error?.code === 'DATAMAP_REQUIRED', `a new app of the name states its own, got ${again.status}`);
   });
 
   console.log('\nPhase 4: the owner\'s settings');
@@ -1254,6 +1304,25 @@ const QUESTIONS = {
   // secaudit2026oct22: a run started by an agent reads the owner's records as that agent, so the
   // clearance the owner gave it applies as it does on an AI job's input_keys. The run read them with
   // the node's own reader, which no clearance limits.
+  await test('13i. REFUSED (F-a2e515a103): an app with ai:use alone starts no run over stored records, and runs the rows it sends', async () => {
+    const only = await appGrantToken(A, 'ai:use', 'decide-only.html');
+    const map = await json(`/v1/datamap/apps/${A.name}/decide-only.html`, { method: 'PUT', headers: auth(A.token), body: JSON.stringify({
+      spec: 'aimeat.datamap/2', what: 'Probe', usedFor: 'Testing decisions', form: 'one-person',
+      leaves: [{ what: 'text of the row being judged', to: 'TypeSafe (decision model, USA)', recallable: false }] }) });
+    assert(map.status === 200, `datamap ${map.status}`);
+    const before = seen.length;
+    for (const input of [{ keys: [SECRET] }, { prefix: 'vis13.' }, { keys: ['vis13.never.was'] }]) {
+      const r = await startRun(only, input);
+      assert(r.status === 403 && r.body.error?.code === 'SCOPE_DENIED' && JSON.stringify(r.body.error.details?.required_scopes) === '["memory:read"]',
+        `${JSON.stringify(input)}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    }
+    assert(!JSON.stringify(seen.slice(before)).includes(SECRET_TEXT), 'the private value reached the decision model');
+    const sent = await startRun(only, { items: [{ subject: 'vis13.own', state: 'Pay the rent today.' }] });
+    assert(sent.status === 202, `items run: ${sent.status} ${JSON.stringify(sent.body.error)}`);
+    const run = await settled(only, sent.body.data.id);
+    assert(typeof run?.results?.['vis13.own']?.decision_id === 'string', `its own rows: ${JSON.stringify(run?.results)}`);
+  });
+
   await test('13h. an agent\'s clearance holds on a run\'s keys; the owner in person still decides the record', async () => {
     const LABELLED = 'vis13.labelled.note';
     const LABELLED_TEXT = 'merge-with-rival';

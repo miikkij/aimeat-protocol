@@ -194,6 +194,24 @@ issued before this change keeps working until its next renewal; that renewal nee
 an app whose pinned key is not a real Ed25519 key connects again with hello (the owner then pins the
 new key). A token issued before this change starts its one-year chain at its own issue time.
 
+### 3.3b Your data map: say what you send elsewhere (built, 2026-12-24)
+
+State what your app keeps and what it sends on, with your own token. No person approves it, and the
+owner reads it with your app.
+
+```
+PUT /v1/datamap/apps/{owner}/eco:{app}
+Authorization: Bearer <your GEAI token>
+{ "spec": "aimeat.datamap/2", "what": "News for drummers", "usedFor": "A weekly digest", "form": "private",
+  "leaves": [{ "what": "scrubbed text of the article being judged", "to": "TypeSafe (decision model, USA)", "recallable": false }] }
+```
+
+- The token needs `ai:use` or `memory:write`. Each PUT replaces the whole map; `GET` on the same address
+  reads it back, with what is still missing in `findings`. The format: `/v1/specs/datamap.md`.
+- **The decision model asks for it.** `POST /v1/ai/decide` answers `403 DATAMAP_REQUIRED` until a
+  `leaves` row names the decision service. An app connected before this adds the row and calls again.
+- The map goes when the owner removes the app.
+
 ### 3.4 Owner management
 
 - `GET /v1/ecosystem-apps`: the owner lists their connected apps.
@@ -457,6 +475,7 @@ schema-valid output, (c) an emitter for each event in `emits`, (d) a handler for
       capability ids are unique.
 - [ ] The manifest includes a `setup` guide in English and Finnish, and `automation.schedulable` names
       the capability that publishes data, with its `produces_key`.
+- [ ] The data map names every service your app sends data to, the decision model included (section 3.3b).
 - [ ] Capabilities answer with schema-valid output over the tunnel; subscribed events are
       acknowledged; emitted events use the `{ version, event, …, data }` envelope.
 - [ ] If the app takes advisories, its `deliver-advisory` capability accepts them.

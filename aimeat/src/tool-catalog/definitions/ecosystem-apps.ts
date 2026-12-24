@@ -12,6 +12,7 @@
  * @structure ecosystemAppTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-24 — The list carries `data_map`, what each app says it keeps and sends elsewhere.
  *   v1.0.0 — 2026-11-19 — Initial: an AI could not say which outside apps read the owner's data, nor
  *     remove one (feature audit 2026-11-19, 4.4 item 2).
  */
@@ -20,7 +21,7 @@ import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 export const ecosystemAppTools = [
     {
         name: 'aimeat_ecosystem_app_list',
-        description: 'List the outside applications (ecosystem apps) connected to your owner\'s account: programs outside this node that your owner approved to read or write their data, such as a help desk or a CRM. Each has `app` (its name), `display_name`, `scopes` (what it may do), `data_areas` (the organisms and other areas it may reach), `status`, `created_at` and `last_seen` (when it last called). Use it when the person asks which outside apps can read their data. Remove one with aimeat_ecosystem_app_revoke. Needs account:security, which your owner gives you on its own.',
+        description: 'List the outside applications (ecosystem apps) connected to your owner\'s account: programs outside this node that your owner approved to read or write their data, such as a help desk or a CRM. Each has `app` (its name), `display_name`, `scopes` (what it may do), `data_areas` (the organisms and other areas it may reach), `data_map` (what it says it keeps and, in `leaves`, sends elsewhere; null when it said nothing), `status`, `created_at` and `last_seen` (when it last called). Use it when the person asks which outside apps can read their data. Remove one with aimeat_ecosystem_app_revoke. Needs account:security, which your owner gives you on its own.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Outside Apps', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

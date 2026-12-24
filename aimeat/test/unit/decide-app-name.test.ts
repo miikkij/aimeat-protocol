@@ -10,6 +10,8 @@
  *   KEPT: the owner's own app and a stated name
  * @usage cd aimeat && pnpm exec vitest run test/unit/decide-app-name.test.ts
  * @version-history
+ *   2026-12-24 — The outside app of the suite has a data map, which it now needs; what an outside app without
+ *     one gets, and who may state it (services/data-map/outside-app-map.ts).
  *   v1.0.0 — 2026-12-23 — Initial, with the fix.
  */
 import { Router } from 'express';
@@ -43,6 +45,9 @@ import { completeForOwner } from '../../src/services/ai/completion.js';
 import { aiCallerFromCredential } from '../../src/services/ai/caller-context.js';
 import { startRun } from '../../src/services/refinery/runs.js';
 import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
+import { OUTSIDE_APP_MAP_KEY } from '../../src/services/data-map/outside-app-map.js';
+import { readProgramMap, stateProgramMap, type DataMapCaller } from '../../src/services/data-map/data-map-access.js';
+import { listOwnerEcosystemApps, revokeOwnerEcosystemApp } from '../../src/services/ecosystem/owner-apps.js';
 
 type Auth = Record<string, unknown>;
 type Reply = { status: number; data: Record<string, unknown>; error?: { code: string; message: string } };
@@ -80,6 +85,8 @@ beforeEach(async () => {
         grantId: `grant-${BOBS}`, app: BOBS, appName: 'Notes', appOrigin: 'https://notes.test', owner: 'alice', gaii: ALICE,
         scopes: ['connections:read-through', 'ai:use', 'organism:rows', 'memory:write'], createdAt: new Date().toISOString(), revoked: false,
     } as never);
+    await connected('drum-news');
+    await node.record(OUTSIDE_APP_MAP_KEY, { ...MAP, source: 'declared', at: '2026-12-24' }, geaiOf('drum-news'));
     await settings({});
 });
 afterEach(() => node.close());
@@ -91,6 +98,19 @@ function answerOf(call: SentCall): Response {
     const answers = Object.fromEntries(Object.entries(call.body.questions as Record<string, { type: string; criteria?: object }>).map(([id, q]) => (
         [id, q.type === 'choice' ? { type: 'choice', choice: 'NONE', probabilities: { NONE: 0.9 }, confidence: 0.9 } : { type: 'noul', noul: 0.9 }])));
     return jsonAnswer({ model: 'jev', answers, usage: { input_tokens: 10, output_tokens: 1 }, request_id: 'r1' });
+}
+const geaiOf = (name: string): string => `eco:${name}#${ALICE}`;
+const MAP = {
+    spec: DATA_MAP_SPEC, what: 'News', usedFor: 'A digest', form: 'private' as const, arrangement: 'Outside.', machinery: [], held: [], elsewhere: [],
+    leaves: [{ what: 'the scrubbed text', to: 'TypeSafe (decision model)', recallable: false }],
+};
+/** alice approved this outside app. */
+async function connected(name: string): Promise<void> {
+    const at = new Date().toISOString();
+    await node.storage.createEcosystemApp({
+        app: name, owner: 'alice', geai: geaiOf(name), displayName: name, publicKey: `pk-${name}`, scopes: ['ai:use'], status: 'active', morselBalance: 0,
+        createdAt: at, lastSeen: at,
+    } as never);
 }
 const settings = (over: Record<string, unknown>) => node.record('openrouter.settings', { daily_budget_usd: 50, ...over });
 
@@ -131,6 +151,56 @@ async function completed(as: Auth, appId?: string): Promise<string> {
 const both = async (as: Auth, appId?: string) => ({ completion: await completed(as, appId), decision: await decided(as, appId) });
 const same = (answer: string) => ({ completion: answer, decision: answer });
 const perApp = async (): Promise<Record<string, { calls: number }>> => ((await node.usage())?.per_app ?? {}) as Record<string, { calls: number }>;
+
+describe('an outside app names the decision service in its data map', () => {
+    const REF = 'alice/eco:shop-desk';
+    const as = (principal: string, roles: string[], scopes: string[], ownerName = 'alice'): DataMapCaller => ({ principal, ownerName, roles, scopes, member: true });
+    const itself = as(`eco:shop-desk#${ALICE}`, ['ecosystem'], ['ai:use']);
+    const owner = as(ALICE, ['owner'], []);
+    const state = (caller: DataMapCaller, body: object = MAP) => stateProgramMap(node.storage, node.config, caller, REF, body, '2026-12-24T10:00:00.000Z');
+    const read = (caller: DataMapCaller | null) => readProgramMap(node.storage, node.config, caller, REF, '2026-12-24T10:00:00.000Z');
+    const code = (r: object) => (r as { refusal?: { status: number } }).refusal?.status ?? 'ok';
+    beforeEach(() => connected('shop-desk'));
+
+    it('DENIAL: without the row nothing is sent, and the refusal names the address to write', async () => {
+        const r = await call(eco('shop-desk'), 'POST', '/decide', { state: 'The sky.', questions: QUESTIONS });
+        expect([r.status, r.error?.code]).toEqual([403, 'DATAMAP_REQUIRED']);
+        expect(r.error?.message).toContain('PUT /v1/datamap/apps/alice/eco:shop-desk');
+        expect(await state(itself, { ...MAP, leaves: [{ what: 'mail', to: 'a mail service', recallable: false }] }).then(code)).toBe('ok');
+        expect(await decided(eco('shop-desk'))).toBe('403 DATAMAP_REQUIRED');
+    });
+
+    it('USE: the app states its map with its own ai:use, no person acts, and it is served; a chat answer needs no map', async () => {
+        expect(await completed(eco('shop-desk'))).toBe('ran');
+        expect(await state(itself).then(code)).toBe('ok');
+        expect(await decided(eco('shop-desk'))).toBe('ran');
+    });
+
+    it('USE: the owner and the owner\'s agent with memory:write state it, and the owner reads it with the app', async () => {
+        expect(await state(owner).then(code)).toBe('ok');
+        expect(await state(as(`scout#${ALICE}`, ['agent'], ['memory:write']), { ...MAP, what: 'By scout' }).then(code)).toBe('ok');
+        const listed = (await listOwnerEcosystemApps(node.storage, 'alice')).find(a => a.app === 'shop-desk') as { data_map: { what: string; leaves: { to: string }[] } };
+        expect([listed.data_map.what, listed.data_map.leaves[0]!.to]).toEqual(['By scout', 'TypeSafe (decision model)']);
+        expect((await read(owner) as { dataMap: { what: string } }).dataMap.what).toBe('By scout');
+        expect(await decided(eco('shop-desk'))).toBe('ran');
+    });
+
+    it('DENIAL: another account, another outside app and a hosted app neither state nor read it', async () => {
+        await state(itself);
+        const bob = as(BOB, ['owner'], [], 'bob');
+        const other = as(`eco:drum-news#${ALICE}`, ['ecosystem'], ['ai:use', 'memory:write']);
+        expect([await state(bob).then(code), await state(other).then(code), await state(as(ALICE, ['app'], ['memory:write'])).then(code)]).toEqual([403, 403, 403]);
+        expect([await read(bob).then(code), await read(other).then(code), await read(null).then(code)]).toEqual([404, 404, 404]);
+        expect(await state(as(`scout#${ALICE}`, ['agent'], ['memory:read'])).then(code)).toBe(403);
+    });
+
+    it('removing the app removes what it said, so an app of the same name states its own', async () => {
+        await state(itself);
+        await revokeOwnerEcosystemApp({ storage: node.storage, config: node.config }, 'alice', 'shop-desk');
+        await connected('shop-desk');
+        expect(await decided(eco('shop-desk'))).toBe('403 DATAMAP_REQUIRED');
+    });
+});
 
 describe('one app, one answer from the completion and the decision model', () => {
     it.each(['bob/notes', 'bob/notes.html'])('DENIAL: the allowlist entry %s lets the app in on both', async (entry) => {

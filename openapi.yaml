@@ -12320,6 +12320,10 @@ paths:
                               properties:
                                 fi: { type: string, description: Finnish Markdown setup guide. }
                                 en: { type: string, description: English Markdown setup guide. }
+                            data_map:
+                              type: object
+                              nullable: true
+                              description: The data map the app stated (PUT /v1/datamap/apps/{owner}/eco:{app}); its `leaves` says what it sends elsewhere. Null when the app stated none.
                             capability_approvals:
                               type: array
                               description: |
@@ -25644,6 +25648,9 @@ paths:
         get every product with its `consumers` (the owner's own apps and products that read it).
         Everybody else gets the public products alone, with no `consumers`; their `data_map.reads`
         has only the packages that are public, and `reads_not_public` says how many others there are.
+
+        `filename` may be `eco:<app>`: the map of an outside app (ecosystem app) the account connected.
+        The account and the app itself read it; everyone else gets the 404.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
@@ -28666,10 +28673,11 @@ paths:
             hold `ext:invoke`; or `prompt_key`, an `input_keys` entry or `audio_key` names a record
             or file the owner or another of their agents keeps private, and the caller is an agent
             without `memory:read-as-owner` (the message says where the owner grants it); or an app
-            without `storage:read` names an `audio_key` it did not make itself; or `result_key` holds a
+            without `storage:read` names an `audio_key` it did not make itself, or one without
+            `memory:read` names a record that is not public and that it did not write; or `result_key` holds a
             record that no AI job or AI schedule wrote, and the caller is an app without `memory:write`
             that did not write it, or an agent without `memory:write-as-owner` in its owner's space. The
-            last two carry `error.details.required_scopes`. The record is asked again when the answer is
+            last three carry `error.details.required_scopes`. The record is asked again when the answer is
             written, and the job then fails with the same code.
             `ACCESS_DENIED` or `CONSENT_REQUIRED` — `result_key` is an
             `organism.*` key the caller may not write, as POST /v1/memory would answer. Refused at
@@ -28968,7 +28976,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '403':
-          description: '`DATAMAP_REQUIRED` — the calling app has not declared TypeSafe in its data map; `RULE_NOT_FOR_CALLER` — the rule''s `use` does not admit this kind of caller; or no `ai:use`.'
+          description: '`DATAMAP_REQUIRED` — the calling app, hosted here or an outside app, has not declared TypeSafe in its data map; `RULE_NOT_FOR_CALLER` — the rule''s `use` does not admit this kind of caller; or no `ai:use`.'
           content:
             application/json:
               schema:
@@ -29656,7 +29664,10 @@ paths:
 
 
         `keys` and `prefix` read what the memory route shows the caller. The owner in person, an app
-        grant and an agent holding `memory:read-as-owner` read every record of the owner. Any other
+        grant that holds `memory:read` and an agent holding `memory:read-as-owner` read every record of
+        the owner. An app grant without `memory:read` sends its own rows as `items`; `keys` and
+        `prefix`, and a resume of such a run, are 403 SCOPE_DENIED with
+        `error.details.required_scopes`. Any other
         agent reads its owner's `owner`, `members` and `public` records: a `prefix` leaves the
         owner's private records out, and on `keys` such a record answers that item as an absent one
         does, NOT_FOUND with a note that names the permission.
@@ -87557,8 +87568,9 @@ paths:
 
 
         The owner, or their agent holding `capability:write`, on any capability of the same account:
-        one the owner made, or one an agent of theirs made (403 FORBIDDEN otherwise, unless the
-        operator's override applies).
+        one the owner made, or one an agent of theirs made. Anyone else gets 403 FORBIDDEN on a
+        capability they may read and 404 NOT_FOUND, the answer of a missing id, on one they may not
+        (see GET), unless the operator's override applies.
 
 
         An entry the node made from its source (id ext:, action:, cortex:, app-tool: or offering:) keeps
@@ -87650,7 +87662,7 @@ paths:
       operationId: capabilityDelete
       tags: [Capabilities]
       summary: Delete own manual capability
-      description: The owner, or their agent holding `capability:write`, on any capability of the same account, one an agent made included.
+      description: The owner, or their agent holding `capability:write`, on any capability of the same account, the owner's own and one an agent made. Anyone else gets 403 on a capability they may read and 404, the answer of a missing id, on one they may not.
       security:
         - BearerAuth: []
       parameters:
@@ -87667,6 +87679,8 @@ paths:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '403':
           description: Not the owner or their agent, the agent lacks capability:write, or not the capability's owner.
+        '404':
+          description: NOT_FOUND, no such capability, or one this caller may not reach.
 
   /v1/capabilities/{id}/invoke:
     post:
@@ -87836,9 +87850,9 @@ paths:
                   description: The error text. Kept to its first 500 characters, and only from the capability's owner's side.
       responses:
         '204':
-          description: Recorded. A report on a capability this caller may not reach gets the same answer and is not counted.
+          description: Recorded.
         '404':
-          description: NOT_FOUND, no such capability.
+          description: NOT_FOUND, no such capability, or one this caller may not reach. Nothing is counted.
 
   /v1/admin/capabilities:
     get:
@@ -108742,7 +108756,8 @@ paths:
         Increment the trust vouch count for a capability. The owner in person, or their agent holding
         `capability:write` (the scope of aimeat_capabilities_vouch); an app grant and an ecosystem app are
         refused with 403. The vouch is the OWNER's whoever casts it, so a caller cannot vouch for a
-        capability of their own account (400 CANNOT_VOUCH_OWN).
+        capability of their own account (400 CANNOT_VOUCH_OWN). A capability the caller may not read is
+        404 NOT_FOUND, as a missing id is.
       security:
         - BearerAuth: []
       parameters:
@@ -108784,7 +108799,7 @@ paths:
       operationId: unvouchCapability
       tags: [Capabilities]
       summary: Remove a vouch from a capability
-      description: Remove the caller's account's vouch from a capability. The owner in person, or their agent holding `capability:write`.
+      description: Remove the caller's account's vouch from a capability. The owner in person, or their agent holding `capability:write`. A vouch given earlier comes back after the capability was hidden; without one, a capability the caller may not read is 404 NOT_FOUND.
       security:
         - BearerAuth: []
       parameters:
@@ -108817,7 +108832,7 @@ paths:
       summary: Dry-run invoke a manual callable capability
       description: |
         Test a manual, callable capability by invoking it with the supplied input. Owner-only
-        (or operator). Only capabilities whose `source.type` is `manual` and that are `callable`
+        (or operator); a capability the caller may not read is 404, as a missing id is. Only capabilities whose `source.type` is `manual` and that are `callable`
         can be tested. Errors during invocation are returned inside a `200` envelope with
         `status: "error"` rather than as an HTTP error.
       security:

@@ -17,6 +17,8 @@
  * @structure dataMapRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-24 — `:filename` may be `eco:<app>`, an outside app of the account; that app states its own map on
+ *     ai:use or memory:write.
  *   2026-12-22 — GET carries data_products, the data products made from the app, and reads_not_public.
  *   2026-11-28 — `member` asks c.anonymous, the caller field that covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-28 — GET carries privacy_notice_recommended: whether the app's reach and its map call for a privacy notice.
@@ -35,10 +37,12 @@
  *   v1.0.0 — 2026-08-25 — Initial. Until this existed the map was written, stamped and summarised on
  *     every surface, and there was no address at which to read one.
  */
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { requireAuth, requireScope, optionalAuth } from '../auth/middleware.js';
+import { requireAuth, requireScope, requireAnyScope, optionalAuth } from '../auth/middleware.js';
+import { buildGEAI } from '../utils/gaii.js';
+import { outsideAppOf } from '../services/data-map/outside-app-map.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
@@ -61,6 +65,16 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
       readsDataProducts: c.has('storage:read'),
       auth: c.auth,
     };
+  };
+
+  /**
+   * Who may state a map: `memory:write`, and for an outside app stating its OWN map the `ai:use` it sends
+   * data on is enough, so an app connected before the map was asked for needs no new approval.
+   */
+  const mayStateMap: RequestHandler = (req, res, next) => {
+    const app = outsideAppOf(req.params.filename as string);
+    const own = !!app && callerOf(req).principal === buildGEAI(app, req.params.owner as string, config.nodeId);
+    return (own ? requireAnyScope('memory:write', 'ai:use') : requireScope('memory:write'))(req, res, next);
   };
 
   // GET /v1/datamap/apps/:owner/:filename — the full map. Public for a public app; the map of an
@@ -87,7 +101,7 @@ export function dataMapRouter(config: AimeatConfig, storage: Storage): Router {
 
   // PUT /v1/datamap/apps/:owner/:filename — the owner states what the node could only guess.
   router.put('/v1/datamap/apps/:owner/:filename',
-    requireAuth(), requireScope('memory:write'), async (req, res) => {
+    requireAuth(), mayStateMap, async (req, res) => {
       const ref = `${req.params.owner}/${req.params.filename}`;
       const out = await stateProgramMap(storage, config, callerOf(req), ref,
         (req.body ?? {}) as Partial<DataMap>, new Date().toISOString());

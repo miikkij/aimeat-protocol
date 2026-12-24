@@ -13,11 +13,13 @@
  *   eco-capability schedules and its pending advisories go. The data it deposited into the owner's
  *   memory stays, because it is the owner's refined data, and so do the incoming webhooks it made,
  *   which keep working; the answer names them and the owner gets a notice.
- * @structure ecosystemAppView(record) · listOwnerEcosystemApps(storage, owner) · revokeOwnerEcosystemApp(deps, owner, app)
+ * @structure ecosystemAppView(record, dataMap) · listOwnerEcosystemApps(storage, owner) · revokeOwnerEcosystemApp(deps, owner, app)
  * @usage
  *   const apps = await listOwnerEcosystemApps(storage, owner);
  *   const out = await revokeOwnerEcosystemApp({ storage, config, scheduler }, owner, 'zendesk');
  * @version-history
+ *   2026-12-24 — Each app is listed with the data map it stated (services/data-map/outside-app-map.ts), and
+ *     removing an app removes that map.
  *   2026-12-13 — Removing an app clears its Agent v2 tasks, turns and push targets (clearAgentV2RowsOf).
  *   v1.0.0 — 2026-11-19 — Initial: moved out of routes/ecosystem-apps.ts for the MCP tools (feature
  *     audit 2026-11-19, 4.4 item 2).
@@ -29,10 +31,12 @@ import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
 import { emitEcosystemBindingRevoked } from './events.js';
 import { pendingPrefix } from './automation-advisories.js';
 import { approvableDataAreas } from './access.js';
+import { forgetOutsideAppMap, readOutsideAppMap } from '../data-map/outside-app-map.js';
+import type { DataMap } from '../data-map/data-map-types.js';
 import { logger } from '../../utils/logger.js';
 
 /** One connected outside app as the owner reads it. */
-export function ecosystemAppView(a: EcosystemAppRecord): Record<string, unknown> {
+export function ecosystemAppView(a: EcosystemAppRecord, dataMap: DataMap | null): Record<string, unknown> {
     return {
         geai: a.geai,
         app: a.app,
@@ -47,6 +51,8 @@ export function ecosystemAppView(a: EcosystemAppRecord): Record<string, unknown>
         capabilities: a.capabilities ?? [],
         automation: a.automation ?? null,
         setup: a.setup ?? null,
+        // What the app says about the data it handles, and what it sends elsewhere (`leaves`). Null: it said nothing.
+        data_map: dataMap,
         // What the owner allowed other accounts' capabilities to have this app run, and what waits.
         capability_approvals: a.capabilityApprovals ?? [],
         created_at: a.createdAt,
@@ -57,7 +63,7 @@ export function ecosystemAppView(a: EcosystemAppRecord): Record<string, unknown>
 /** Every outside app connected to `owner`'s account. */
 export async function listOwnerEcosystemApps(storage: Storage, owner: string): Promise<Record<string, unknown>[]> {
     const apps = await storage.getEcosystemAppsByOwner(owner);
-    return apps.map(ecosystemAppView);
+    return Promise.all(apps.map(async a => ecosystemAppView(a, await readOutsideAppMap(storage, a.geai))));
 }
 
 export type RevokeOutcome =
@@ -97,6 +103,9 @@ export async function revokeOwnerEcosystemApp(
     // Its Agent v2 tasks, turns and push targets go too, as an agent's do (storage clearAgentV2RowsOf):
     // the GEAI is rebuilt from the app's name, so an app approved again later would inherit them.
     await storage.clearAgentV2RowsOf(record.geai, new Date().toISOString());
+
+    // Its data map was the app's statement about itself; an app of this name approved later states its own.
+    await forgetOutsideAppMap(storage, record.geai);
 
     // 3a) Remove the app's automation recipe (the "data published → run agents" rule), if any.
     await storage.deleteAutomationRecipe(owner, app).catch(err => { logger.warn('DELETE /v1/ecosystem-apps/:app: best-effort', { error: String(err) }); });

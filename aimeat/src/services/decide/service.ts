@@ -22,8 +22,8 @@
  *   THE ORDER, AND WHY IT IS THIS ORDER. Every refusal happens before anything leaves the node:
  *     1. the operator switch, the request shape and limits (nothing read yet);
  *    1b. the provider, and what it can carry;
- *     2. an app caller must have declared the provider in its data map's "what leaves the house",
- *        unless it is local and nothing leaves;
+ *     2. an app caller, hosted here or an outside app, must have declared the provider in its data
+ *        map's "what leaves the house", unless it is local and nothing leaves;
  *     3. the owner's AI allowlist and daily budget;
  *     4. SCRUB — state, instructions and criteria, choice option NAMES included, because an option
  *        called "Call Anna Virtanen" is personal data in the one place a builder would not look;
@@ -57,6 +57,7 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-24 — An outside app (`eco:<app>`) declares the provider in its data map too, as a hosted app does.
  *   2026-12-24 — A key's minute window is named by an HMAC the key makes, not by a hash of the key (code
  *     scanning alert 1929).
  *   2026-12-23 — asking-app.ts: a decision is allowed, capped, held, counted and recorded under the app the
@@ -126,8 +127,10 @@ import type {
 import { assertAppAllowed, assertWithinBudget, AiCompletionError, PROVIDER_KEY_REFUSED_STATUS } from '../ai/completion.js';
 import { watchAccount, type AccountWatch } from '../ai/account-watch.js';
 import type { UnattendedWork } from '../ai/budget-hold.js';
+import type { AiUseActor } from '../ai/use-reach.js';
 import { assertNodeMayPay, settleDecideCall } from './settlement.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { decideAppOf, verifiedAppOf } from './asking-app.js';
@@ -181,6 +184,12 @@ export interface DecideCaller {
    * body. Absent for the owner in person and an app grant, whose runs read as before.
    */
   readerAs?: { roles: readonly string[]; scopes: readonly string[] };
+  /**
+   * The app grant that asks, with its scopes, so a decision run over stored records (`keys`, `prefix`)
+   * asks memory:read of it beside ai:use (services/ai/use-reach.ts). Set by the REST route and the MCP
+   * tool from the credential, never from a body. Absent for the owner in person and an agent.
+   */
+  appActor?: AiUseActor;
   /** 'exempt' for node-internal work (an item of a run, the classifier, a refinery batch); absent,
    *  the decision counts against the account's AI call limit (services/account/limits.ts). Set by
    *  the code that builds the caller, never read from a request body. */
@@ -295,9 +304,14 @@ async function knownNamesFor(storage: Storage, gaii: string): Promise<string[]> 
 /**
  * An app must have said, in its data map, where the data goes when it leaves the machine: a row
  * naming the provider. A local provider sends nothing off the machine, so there is nothing to declare.
+ * An outside app says it in the same document, at `owner/eco:<app>`, which its own token may write.
  */
-async function assertDeclaredInDataMap(storage: Storage, config: AimeatConfig, appRef: string, provider: DecisionProvider): Promise<void> {
-  if (!provider.leaves) return;
+async function assertDeclaredInDataMap(storage: Storage, config: AimeatConfig, caller: DecideCaller, provider: DecisionProvider): Promise<void> {
+  const app = verifiedAppOf(caller);
+  if (!app || !provider.leaves) return;
+  const outside = app.startsWith('eco:');
+  const appRef = outside ? `${localAccountName(caller.gaii)}/${app}` : app;
+  const where = outside ? ` Send the whole map with PUT /v1/datamap/apps/${appRef}; the app's own token may write it.` : '';
   // The node's own check, so the app's visibility does not apply: a private app declares too.
   const result = await readProgramMap(storage, config, NODE_READ, appRef, new Date().toISOString());
   if ('refusal' in result) {
@@ -311,9 +325,9 @@ async function assertDeclaredInDataMap(storage: Storage, config: AimeatConfig, a
     ? /typesafe|\bjev\b/i.test(s)
     : s.toLowerCase().includes(provider.id) || s.toLowerCase().includes(provider.title.toLowerCase()) || (!!host && s.toLowerCase().includes(host));
   if (!leaves.some(l => names(`${l.to} ${l.what}`))) {
-    throw new DecideError('DATAMAP_REQUIRED', 403, typesafe
+    throw new DecideError('DATAMAP_REQUIRED', 403, (typesafe
       ? 'Before this app can ask the decision model, its data map must say what goes to TypeSafe: add a "leaves" row whose "to" names TypeSafe (for example { what: "scrubbed text of the record being judged", to: "TypeSafe (decision model, USA)", recallable: false }).'
-      : `Before this app can ask the decision provider '${provider.id}', its data map must say what goes there: add a "leaves" row whose "to" names '${provider.title}' or ${host}.`);
+      : `Before this app can ask the decision provider '${provider.id}', its data map must say what goes there: add a "leaves" row whose "to" names '${provider.title}' or ${host}.`) + where);
   }
 }
 
@@ -472,7 +486,7 @@ export async function decideForOwner(
   const local = provider.kind === 'local';
 
   // 2 ── an app must have declared where its data goes
-  if (caller.appRef) await assertDeclaredInDataMap(storage, config, caller.appRef, provider);
+  await assertDeclaredInDataMap(storage, config, caller, provider);
 
   // 3 ── the owner's allowlist and budget, the same money as a completion. A local provider costs
   //      nothing, so neither the budget nor the agent's cap has anything to say about it.
