@@ -17,6 +17,9 @@
  * @structure useHome({ toast, confirm }) · homeSub(data) · homeDoors(ctx) · homeBlock(ctx)
  * @usage const home = useHome({ toast, confirm }); row('home', x('row.home'), homeSub(home.data), homeDoors(ctx), homeBlock(ctx))
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The waiting move says when it took another request's place and which secrets stay;
+ *     a done move names what did not move, by reason, and the workflows that wait to be started here
+ *     (security review portion 53).
  *   v1.1.0 — 2026-12-14 — Moving here with the move key and the account export (4.3).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
@@ -129,6 +132,19 @@ function toldLine(into) {
   return x('home.told', { list: told.map(p => `${p.node}: ${x('home.toldOutcome.' + p.outcome)}`).join('; ') });
 }
 
+/** Up to ten names, and how many more there are. */
+function namesOf(keys) {
+  return keys.slice(0, 10).join(', ') + (keys.length > 10 ? ` (+${keys.length - 10})` : '');
+}
+
+/** What did not move, one line for each reason, so the person knows what to do again here. */
+function notMovedLines(into) {
+  return ['refused', 'held', 'secret', 'place'].flatMap(why => {
+    const keys = (into.not_moved || []).filter(k => k.why === why).map(k => k.key);
+    return keys.length ? [x('home.notMoved.' + why, { list: namesOf(keys), node: into.from.node_id })] : [];
+  });
+}
+
 /** What opens under the row. */
 export function homeBlock(ctx) {
   const home = ctx.home;
@@ -141,7 +157,9 @@ export function homeBlock(ctx) {
     ${out?.state === 'waiting' ? html`
       <${Box} tone="decide">
         <b>${x('home.waitsTitle', { node: out.to.node_id })}</b> ${x('home.waitsBody', { node: out.to.node_id, address: out.to.address, when: dateWord(out.asked_at) })}
+        ${out.replaced ? html`<br /><b>${x('home.replaced', { node: out.replaced.node_id, when: dateWord(out.replaced.asked_at), to: out.to.node_id })}</b>` : null}
         ${out.leaving ? html`<br />${x('home.leaving', out.leaving)}` : null}
+        ${out.leaving?.secrets?.length ? html`<br />${x('home.leavingSecrets', { list: namesOf(out.leaving.secrets) })}` : null}
         ${d.move_key ? html`<${TextField} secret placeholder=${x('home.keyPlaceholder')} ariaLabel=${x('home.keyPlaceholder')} value=${home.moveKey} onInput=${(v) => home.setMoveKey(v)} />` : null}
         <${Actions}>
           <${Action} small tone="danger" disabled=${busy || (d.move_key && !home.moveKey.trim())} onClick=${() => home.confirmMove()}>${x('home.move')}<//>
@@ -156,6 +174,8 @@ export function homeBlock(ctx) {
     ${into ? html`<${Note}>${intoLine(into)}<//>` : null}
     ${into && toldLine(into) ? html`<${Note}>${toldLine(into)}<//>` : null}
     ${into?.counts?.refused ? html`<${Note} kind="aside" tone="irreversible">${x('home.notTaken', { refused: into.counts.refused, node: into.from.node_id })}<//>` : null}
+    ${into ? notMovedLines(into).map(line => html`<${Note} key=${line}>${line}<//>`) : null}
+    ${into?.workflows_waiting?.length ? html`<${Note}>${x('home.workflowsWaiting', { list: namesOf(into.workflows_waiting), node: into.from.node_id })}<//>` : null}
     ${into?.state === 'done' && !d.member_account && !into.by_key ? html`<${Actions}><${Action} small disabled=${busy} onClick=${() => home.arrived()}>${x('home.arrived')}<//><//>` : null}
     ${d.member_account && (!into || into.state === 'failed') ? html`
       <${Note}>${x('home.startHint', { node: d.home.node_id })}<//>

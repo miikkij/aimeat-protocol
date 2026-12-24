@@ -37,9 +37,12 @@
  *   erased account whose file did not move is rewritten to the erasure's pseudonym for the same
  *   reason, so it points at nobody.
  * @structure rewriteRow(storage, rec, patch) · rewriteRowOnVersion(storage, rec, patchOf, changed) ·
- *   keepDecisions(deps, changed, last) · keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym })
+ *   keepDecisions(deps, changed, last) · keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym }) ·
+ *   filesSharedPlacesUse(storage, who)
  * @usage await keepPlaceFiles({ storage, config }, who, orgId, { ownRowKeys, pseudonym });   // from place-held.ts, after the rows moved
  * @version-history
+ *   2026-12-24 — filesSharedPlacesUse: which of a person's files shared places show, for a home move, which
+ *     removes the person's files and leaves the places (security review portion 53).
  *   2026-12-23 — A rewritten address does not end a release of the record's content risk marks
  *     (keepDecisions; security review portion 41).
  *   2026-12-13 — keepPlaceFiles rewrites each record's addresses on the version it read, and again on
@@ -74,6 +77,45 @@ const decodePath = (path: string): string => path.split('/').map(s => decodeUriS
 const encodePath = (key: string): string => key.split('/').map(encodeURIComponent).join('/');
 const pubAddress = (holder: string, key: string): string => `/v1/pub/${encodeURIComponent(holder)}/${encodePath(key)}`;
 const fileId = (holder: string, key: string): string => `${holder}\u0000${key}`;
+
+/**
+ * Which of the person's files the records of shared places show, as a question by holder and key: the
+ * organisms the person belongs to or holds rows in, and the two references keepPlaceFiles reads (an
+ * address in any string, a bare name in the `files` map of a page the person wrote). A home move asks
+ * it before it removes the person's files from the old home, where those records stay.
+ */
+export async function filesSharedPlacesUse(storage: Storage, who: Who): Promise<(holder: string, key: string) => boolean> {
+  const orgs = new Set((await storage.listMembershipsByGhii(who.name)).map(m => m.organismId));
+  for (const identity of who.identities) {
+    for (const row of await storage.listMemoryMeta(identity, { prefix: 'organism.', archived: 'include' })) {
+      const id = row.key.split('.')[1];
+      if (id) orgs.add(id);
+    }
+  }
+  const mine = new Set(who.identities);
+  const used = new Set<string>();
+  for (const orgId of orgs) {
+    for (let offset = 0; ;) {
+      const page = await storage.listAllMemory({ prefix: `organism.${orgId}.`, limit: 200, offset, archived: 'include' });
+      for (const rec of page.items) {
+        for (const m of JSON.stringify(rec.value ?? null).matchAll(PUB_URL_RE)) {
+          const holder = decodePath(m[1]!);
+          if (mine.has(holder) || holder === who.name) used.add(fileId(holder === who.name ? who.ghii : holder, decodePath(m[2]!.replace(/\\+$/, ''))));
+        }
+        const files = (rec.value as { files?: unknown } | null)?.files;
+        if (!mine.has(rec.ownerGaii) || !files || typeof files !== 'object') continue;
+        for (const ref of Object.values(files as Record<string, unknown>)) {
+          if (typeof ref !== 'string' || !ref || ref.includes('/v1/')) continue;
+          // The page host reads a bare name against the page's writer; any of the person's identities may hold it.
+          for (const identity of mine) used.add(fileId(identity, ref.split(/[?#]/)[0]!.replace(/^\/+/, '')));
+        }
+      }
+      offset += page.items.length;
+      if (!page.items.length || offset >= page.total) break;
+    }
+  }
+  return (holder, key) => used.has(fileId(holder, key));
+}
 
 /** Every string of a value, with a way to replace it, to a bounded depth. */
 function mapStrings(value: unknown, fn: (s: string, path: string[]) => string, path: string[] = [], depth = 0): unknown {

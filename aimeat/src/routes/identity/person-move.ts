@@ -27,6 +27,7 @@
  * @structure personMoveRouter(config, storage, peers)
  * @usage app.use(personMoveRouter(config, storage, peers));
  * @version-history
+ *   2026-12-24 — /move/with-key passes the calling session, which stays (security review portion 53).
  *   v1.1.0 — 2026-12-14 — POST /v1/identity/move/with-key (federation phase 4, 4.3).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
@@ -120,7 +121,7 @@ export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: 
 
   router.post('/v1/identity/move/with-key', requireAuth(), requireOwnerPrincipal(), validateBody(WithKeyBody, config.nodeId), async (req, res) => {
     const b = req.body as z.infer<typeof WithKeyBody>;
-    answer(res, await moveWithKey(deps, callerOf(req, config.nodeId, storage).ownerGhii, b));
+    answer(res, await moveWithKey(deps, callerOf(req, config.nodeId, storage).ownerGhii, b, req.auth!.sessionId));
   });
 
   router.post('/v1/identity/move-key', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {

@@ -12,6 +12,7 @@
  * @usage
  *   const account = await findMemberAccount(storage, 'alice@home-node');
  * @version-history
+ *   2026-12-24 — HOME_BOOKKEEPING_KEYS: the keys that sign nobody in, for the sign-in policy (security review portion 53).
  *   2026-12-23 — sameTime moved here from account.ts, which re-exports it: the notice handler asks it without the lifecycle
  *     (security review portion 46).
  *   2026-12-16 — homeOfMemberAccount moved here from forward-home.ts, which re-exports it: a reader of the home no longer imports the copy outbox (import cycles, federation phase C).
@@ -57,6 +58,12 @@ export function memberAccountName(homeGhii: string, extra = 0): string {
 export const PERSON_PROVIDER = 'person';
 /** Every home address a member account was vouched for under, oldest first, comma-separated. */
 export const FEDERATION_ADDRESSES_KEY = 'federation_addresses';
+
+/**
+ * The externalIdentities keys this node keeps about a person's homes and identifier. None of them signs
+ * anybody in: FEDERATION_PROVIDER does, through the home it names, as long as the account has one.
+ */
+export const HOME_BOOKKEEPING_KEYS: readonly string[] = [PERSON_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, FEDERATION_ADDRESSES_KEY];
 
 /** The member account of the person with persistent identifier `personId`, or null. */
 export async function findMemberAccountByPerson(storage: Pick<Storage, 'getGHIIByExternalId'>, personId: string): Promise<GHIIRecord | null> {

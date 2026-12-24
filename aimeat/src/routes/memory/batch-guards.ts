@@ -6,6 +6,8 @@
  * @structure batchKeyRefusal; storageReferenceRefusal; visibilityRefusal; organismWriteRefusalFor;
  *   routePublishAsk; batchCapRefusalFor; batchWriteAsks; fileBatchWriteAsks; batchPublishAnswer
  * @version-history
+ *   2026-12-24 — batchKeyRefusal moved to services/memory/key-refusal.ts, unchanged, and is exported from
+ *     here still: the records of a home move ask it too (security review portion 53).
  *   2026-12-03 — organismWriteRefusalFor asks the organism's and the workspace's agent policy
  *     (services/organism/agent-policy.ts).
  *   2026-10-27 — batchWriteAsks and fileBatchWriteAsks: an entry of the welcome page's switch asks the
@@ -28,15 +30,14 @@
 import type { Request } from 'express';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { appMayWriteKey, isReservedServerKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
+import { isReservedServerKey } from '../../utils/reserved-keys.js';
 import { checkOrganismNamespaceAccess } from '../../services/organism/namespace-access.js';
 import type { ManifestWrite } from '../../services/fenced-space.js';
 import type { BatchPublishRequest } from '../../services/memory/batch-write.js';
 import { publishAskOf, type PublishAsk } from '../../services/publish-requests/ask.js';
 import { callerOf } from '../../middleware/caller.js';
-import { agentKeyRefusal } from '../../utils/agent-key-address.js';
-import { isSecretRecordKey, secretRecordWriteRefusal } from '../../services/secret/records.js';
-import { isAnonymousGaii } from './shared.js';
+import { batchKeyRefusal } from '../../services/memory/key-refusal.js';
+import { isSecretRecordKey } from '../../services/secret/records.js';
 import { MemoryWriteSchema } from '../../models/schemas.js';
 import { MEMORY_WRITE_VISIBILITIES } from '../../utils/visibility-words.js';
 import { memoryCapRefusal } from '../../services/memory/publish-gate.js';
@@ -44,15 +45,8 @@ import { memoryTarget } from '../../services/classification/label-rows.js';
 import { audienceOfVisibility } from '../../services/classification/audience-cap.js';
 import { memoryWriteAsks, fileMemoryWriteAsks, type MemoryWriteAsk } from '../../services/memory/write-asks.js';
 
-export function batchKeyRefusal(roles: string[], gaii: string, key: string): string | null {
-  if (isServerWrittenKey(key)) return serverWrittenKeyRefusal(key).message;
-  const misaddressed = agentKeyRefusal(key);
-  if (misaddressed) return misaddressed.message;
-  if (!appMayWriteKey(roles, key)) return 'reserved key — managed by the account owner';
-  if (isSecretRecordKey(key)) return secretRecordWriteRefusal(key).message;
-  if (isAnonymousGaii(gaii) && !key.startsWith('anonymous.')) return 'anonymous agents can only write anonymous.* keys';
-  return null;
-}
+// The key rule is a service, so that a home move asks the same one (services/memory/key-refusal.ts).
+export { batchKeyRefusal };
 
 /**
  * A record the server acts on or makes itself: a setting, a waiting job, a publish request, a

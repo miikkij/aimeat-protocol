@@ -33,6 +33,8 @@
  *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   2026-12-24 — A move with the person's move key ends the sign-in sessions the former home vouched for
+ *     (security review portion 53).
  *   2026-12-23 — followMemberAccount closes a former holder's account of the address first (security review portion 46).
  *   v1.3.0 — 2026-12-14 — The persistent identifier (federation phase 4, 4.1): a member account is found by
  *     it first and follows its person to a new address or home (followPerson); under one address, a
@@ -52,6 +54,8 @@ import type { PeerInfo } from '../../federation.js';
 import { coerceTier, tierRank } from '../tiers.js';
 import { provisionOwner } from '../../owner/provisioning.js';
 import { deactivateOwner } from '../../owner/lifecycle.js';
+import { endPersonSessions } from '../../owner/session.js';
+import { remoteLogOf } from '../../identity/person-store.js';
 import { logger } from '../../../utils/logger.js';
 import {
   FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, FEDERATION_ADDRESSES_KEY, PERSON_PROVIDER,
@@ -80,6 +84,19 @@ async function retireFormerAccount(storage: Storage, account: GHIIRecord, homeGh
 }
 
 /**
+ * A person who moved with their move key left a home that did not take part, so what that home vouched
+ * for ends: every sign-in session of the member account. The person signs in again through the home
+ * they have now. Agents and access tokens of the account stay; the person sees and removes them here.
+ * A move the old home signed itself ends nothing: it and the person agreed on it.
+ */
+async function endFormerHomesSessions(storage: Storage, account: string, personId: string | undefined): Promise<void> {
+  const log = personId ? await remoteLogOf(storage, personId) : null;
+  if (log?.entries.at(-1)?.signer !== 'move') return;
+  const ended = await endPersonSessions(storage, account);
+  if (ended) logger.info('The sign-ins a former home vouched for ended', { account, sessions: ended });
+}
+
+/**
  * The member account of a person found by their persistent identifier, brought up to what their
  * home says now: a new address or a new home (a move, federation phase 4) changes the address the
  * account is found by and the home that manages it, and keeps every earlier address. The account,
@@ -101,7 +118,10 @@ export async function followMemberAccount(
   const holder = await findMemberAccount(storage, vouched.ghii);
   if (holder && holder.ghii !== account.ghii) await retireFormerAccount(storage, holder, vouched.ghii, homeNode);
   const updated = await storage.updateGHII(account.ghii, { externalIdentities: next });
-  if (owner.managedBy !== managed) await storage.updateOwner(owner.name, { managedBy: managed });
+  if (owner.managedBy !== managed) {
+    await storage.updateOwner(owner.name, { managedBy: managed });
+    await endFormerHomesSessions(storage, owner.name, ids[PERSON_PROVIDER]);
+  }
   logger.info('A member account follows its person to a new address or home', { account: owner.name, address: vouched.ghii, home: homeNode });
   return updated ?? account;
 }

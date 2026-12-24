@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — The visibility words an import restores are services/memory/key-refusal.ts
+ *     restoredVisibility, which a home move asks too (security review portion 53).
  *   2026-12-23 — An import refuses, by entry, a held workspace item sent back without its words
  *     (CONTENT_HELD), and stores no `_contentRisk` of a read (security review portion 41).
  *   2026-12-23 — A bulk delete tells the removal hooks per record (services/memory/removal-hooks.ts;
@@ -184,6 +186,7 @@ import {
 } from './batch-guards.js';
 import { registerCopyRoute } from './copy.js';
 import { writeMemoryBatch } from '../../services/memory/batch-write.js';
+import { restoredVisibility } from '../../services/memory/key-refusal.js';
 import { isKeyArchived } from '../../services/archive.js';
 import { isOwnerInPerson, isForeignPrincipal } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/organism/visibility.js';
@@ -603,7 +606,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         // An entry with no visibility takes the node's starting level (plan V5.1); a word this
         // import does not restore is still stored private.
         visibility: (s.entry.visibility === undefined ? memoryVisibilityDefault(config)
-          : groupKept || ['private', 'owner', 'members', 'public'].includes(s.entry.visibility as string) ? s.entry.visibility : 'private') as MemoryRecord['visibility'],
+          : groupKept ? s.entry.visibility : restoredVisibility(s.entry.visibility)) as MemoryRecord['visibility'],
         tags: Array.isArray(s.entry.tags) ? s.entry.tags as string[] : [],
         ttlHours: typeof s.entry.ttl_hours === 'number' ? s.entry.ttl_hours : null,
         ...(typeof s.entry.ai_provenance_id === 'string' ? { aiProvenanceId: s.entry.ai_provenance_id } : {}),

@@ -25,8 +25,10 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-home-move
  * @version-history
+ *   2026-12-24 — Her team on H and her AI key stay there and N names the key; her approved backup computer ends (security review portion 53).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
+import { createHash, randomBytes } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
 import { suitePort } from './helpers/free-port.js';
@@ -75,6 +77,10 @@ let alicePat = '';
 let agent!: McpAgent;
 let orgId = '';
 let ws = '';
+/** Her own team on H, and the computer she allowed to back up her account there. */
+let homeOrg = '';
+let homeWs = '';
+let laptop!: () => Promise<{ status: number; body: any }>;
 
 /** Alice signs in on `node` through H, after allowing it; answers the session. */
 async function signInThrough(node: NodeProcess): Promise<any> {
@@ -166,6 +172,31 @@ try {
     assert(aliceNAccount.endsWith(`@${N_ID}`), `her account on N: ${JSON.stringify(onN.ghii)}`);
   });
 
+  await test('on H she also leads a team with a page of her agent, stored an AI key, and allowed a computer to back up her account', async () => {
+    const team = await H.json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Barn team ${stamp}`, description: 'Her team at home', type: 'team', visibility: 'private' }) });
+    assert(team.status === 201, `her team on H: ${team.status} ${JSON.stringify(team.body?.error)}`);
+    homeOrg = team.body.data.organism.id;
+    const s = await openSession(H.baseUrl, agent.token, 'hm-home-team');
+    homeWs = (await callTool(s, 'aimeat_workspace_create', { organism_id: homeOrg, name: 'Barn notes', manifest: { objectTypes: [{ name: 'notes', namespace: 'shared.notes', mode: 'document', writeRole: 'member' }] } })).data.ws;
+    await callTool(s, 'aimeat_workspace_write', { organism_id: homeOrg, ws: homeWs, space: 'notes', id: 'gate', value: { title: 'The gate', markdown: 'The second gate sticks.' } });
+    await callTool(s, 'aimeat_workspace_publish', { organism_id: homeOrg, ws: homeWs, space: 'notes', id: 'gate' });
+    const page = await callTool(s, 'aimeat_workspace_read', { organism_id: homeOrg, ws: homeWs, ids: ['gate'] });
+    assert(!page.isError && page.text.includes('The second gate sticks.'), `the page is on H: ${page.text.slice(0, 300)}`);
+    const own = await H.json('/v1/ai/providers/my-or', { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ title: 'My OpenRouter', type: 'openrouter', capabilities: { text: { enabled: true, model: 'google/gemini-2.5-flash', pool: true } } }) });
+    assert(own.status === 200, `her AI provider on H: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    const key = await H.json('/v1/ai/providers/my-or/key', { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ api_key: `sk-hm-${stamp}` }) });
+    assert(key.status === 200, `her AI key on H: ${key.status} ${JSON.stringify(key.body?.error)}`);
+    const verifier = randomBytes(32).toString('base64url');
+    const allowed = await H.json('/v1/backup-computers', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: 'Her laptop', challenge: createHash('sha256').update(verifier).digest('base64url') }) });
+    assert(allowed.status === 201, `she allows her laptop: ${allowed.status} ${JSON.stringify(allowed.body?.error)}`);
+    const id = allowed.body.data.computer.id as string;
+    const got = await H.json(`/v1/backup-computers/${alice.name}/${id}/key`, { method: 'POST', body: JSON.stringify({ code: allowed.body.data.code, code_verifier: verifier }) });
+    assert(got.status === 201, `the laptop takes its key: ${got.status} ${JSON.stringify(got.body?.error)}`);
+    laptop = () => H.json(`/v1/backup-computers/${alice.name}/${id}/plan`, { headers: auth(got.body.data.key) });
+    const plan = await laptop();
+    assert(plan.status === 200, `the laptop plans a backup before the move: ${plan.status} ${JSON.stringify(plan.body?.error)}`);
+  });
+
   await test('on N she asks to move her home there, and H holds the request for her', async () => {
     const start = await N.json('/v1/identity/move', { method: 'POST', headers: auth(aliceOnN), body: '{}' });
     assert(start.status === 200 && start.body.data.move.state === 'asked', `start on N: ${start.status} ${JSON.stringify(start.body).slice(0, 300)}`);
@@ -246,6 +277,19 @@ try {
     assert(mine.status === 200 && JSON.stringify(mine.body).includes('its own notes'), `the agent's own record moved with it: ${mine.status} ${JSON.stringify(mine.body).slice(0, 200)}`);
   });
 
+  await test('her laptop\'s approval on H ended with the move, and her AI key and her team\'s page stayed on H; N names the key and tells her which agents came', async () => {
+    const plan = await laptop();
+    assert(plan.status === 401 && plan.body.error?.code === 'UNAUTHORIZED', `the laptop is refused on H: ${plan.status} ${JSON.stringify(plan.body?.error)}`);
+    const into = (await N.json('/v1/identity/move', { headers: auth(aliceOnN) })).body.data.move_in;
+    const secrets = (into.not_moved ?? []).filter((k: { why: string }) => k.why === 'secret').map((k: { key: string }) => k.key);
+    assert(secrets.length === 1 && secrets[0] === 'ai.apikey.provider.my-or', `N names the key she stores again: ${JSON.stringify(into.not_moved)}`);
+    const keys = await N.json('/v1/memory?prefix=organism.', { headers: auth(aliceOnN) });
+    assert(keys.status === 200 && !JSON.stringify(keys.body).includes(homeOrg), `no record of her team on H came to N: ${JSON.stringify(keys.body).slice(0, 300)}`);
+    const bell = (await N.json('/v1/notifications', { headers: auth(aliceOnN) })).body?.data?.notifications as Array<{ type: string }>;
+    const told = bell.find(n => n.type === 'home_moved_here');
+    assert(!!told && JSON.stringify(told).includes(agent.name), `N tells her which agents came: ${JSON.stringify(bell).slice(0, 300)}`);
+  });
+
   await test('on V her member account followed her: the same account, managed by N, still in the team; her AI on N reads it', async () => {
     let row: any = null;
     await eventually('V follows her to N', async () => {
@@ -297,6 +341,15 @@ try {
     assert((report.peers ?? []).some((p: { node: string; outcome: string }) => p.node === V_ID && p.outcome === 'followed'), `N says V followed her: ${JSON.stringify(report.peers)}`);
     const again = await N.json('/v1/identity/move', { method: 'POST', headers: auth(aliceOnN), body: '{}' });
     assert(again.status === 409 && again.body.error?.code === 'ALREADY_HOME', `N is her home now: ${again.status} ${JSON.stringify(again.body?.error)}`);
+  });
+
+  await test('after H removed its copies her team\'s page is still on H, and she reads it there from N', async () => {
+    const act = await N.json('/v1/consent', { method: 'POST', headers: auth(aliceOnN), body: JSON.stringify({ recipient: `node:${H_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
+    assert(act.status === 201, `she lets N act on H: ${act.status} ${JSON.stringify(act.body?.error)}`);
+    await eventually('N learns her team on H', async () => JSON.stringify((await N.json('/v1/memory/federation.memberships', { headers: auth(aliceOnN) })).body?.data?.value ?? '').includes(homeOrg));
+    const bot = await makeAgent(N.baseUrl, { name: aliceNAccount.split('@')[0]!, token: aliceOnN }, ['organism:read', 'memory:read'], `hmteam${stamp}`.slice(0, 30));
+    const read = await callTool(await openSession(N.baseUrl, bot.token, 'hm-team'), 'aimeat_workspace_read', { organism_id: homeOrg, ws: homeWs, ids: ['gate'] });
+    assert(!read.isError && read.data.node === H_ID && JSON.stringify(read.data.result).includes('The second gate sticks.'), `her AI on N reads her team's page on H: ${read.text.slice(0, 400)}`);
   });
 } finally {
   await Promise.all([stopNodeProcess(K), stopNodeProcess(H), stopNodeProcess(N), stopNodeProcess(V)]);

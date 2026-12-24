@@ -14,6 +14,7 @@
  * @structure followRelayAgents() · receivePersonMoved()
  * @usage const out = await receivePersonMoved(deps, message);
  * @version-history
+ *   2026-12-24 — The approved backup computers of the account that left end as well (security review portion 53, C1).
  *   2026-12-22 — A relay agent whose name a removal still clears is made at its first call instead
  *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2): the account follows, and so do its relay agents.
@@ -82,7 +83,8 @@ async function leftByKey(
   });
   const ownerName = localAccountName(ghii);
   await deps.storage.updateOwner(ownerName, { managedBy: `federation:${s.home.node_id}` });
-  const revoked = await revokeOwnerCredentials(deps.storage, ownerName);
+  // Both routes that call this pass the node's whole config.
+  const revoked = await revokeOwnerCredentials(deps.storage, ownerName, deps.config as AimeatConfig);
   if (revoked.incomplete.length) logger.warn('A person who moved with their key kept some credentials here', { person: ghii, steps: revoked.incomplete });
   const at = new Date().toISOString();
   await putMoveOut(deps.storage, ghii, () => ({

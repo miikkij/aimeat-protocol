@@ -26,6 +26,8 @@
  * @structure moveWithKey(deps, ghii, input) · announceKeyMoves(deps)
  * @usage const out = await moveWithKey(deps, caller.ownerGhii, { move_key, log, agents });
  * @version-history
+ *   2026-12-24 — A move onto a member account ends its other sign-ins, which the former home vouched for,
+ *     and the record of an earlier move away from here (security review portion 53).
  *   2026-12-22 — A move waits, 503 RETRY and nothing written, while a removed agent of a moved agent's
  *     name is not all cleared here (move-new.ts movedNamesHeld; security review portion 31, round 11).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.3).
@@ -38,7 +40,8 @@ import { emitChange } from '../event-bus.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLog, type PersonLogEntry } from './person-log.js';
 import { adoptHomeLog, forgetHomeLog, forgetRemoteLog, keepRemoteLog, personOfId, remoteLogOf, storedHomeLog } from './person-store.js';
-import { daysFrom, listMoveIns, putMoveIn, MOVE_FORWARD_DAYS, type MoveIn } from './move-store.js';
+import { endPersonSessions } from '../owner/session.js';
+import { daysFrom, dropMoveOut, listMoveIns, putMoveIn, MOVE_FORWARD_DAYS, type MoveIn } from './move-store.js';
 import { announceMove, type MoveDeps } from './move-home.js';
 import { makeAgents, movedNamesHeld } from './move-new.js';
 
@@ -54,8 +57,11 @@ export interface KeyMoveInput {
   agents?: Array<{ gaii?: unknown; public_key?: unknown; default_scopes?: unknown; display_name?: unknown; description?: unknown }>;
 }
 
-/** Move the person's home to this node, onto the calling account, with their move key. */
-export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveInput): Promise<{ ok: true; move: MoveIn } | Refusal> {
+/**
+ * Move the person's home to this node, onto the calling account, with their move key. `keepSession` is
+ * the session the call was made in: it stays, while the other sign-ins of a member account end.
+ */
+export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveInput, keepSession?: string): Promise<{ ok: true; move: MoveIn } | Refusal> {
   const nodeId = deps.config.nodeId;
   const record = await deps.storage.getGHII(ghii);
   const owner = await deps.storage.getOwner(localAccountName(ghii));
@@ -123,7 +129,13 @@ export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveIn
   delete next[FEDERATION_PROVIDER];
   delete next[FEDERATION_SINCE_KEY];
   await deps.storage.updateGHII(ghii, { externalIdentities: next });
-  if (owner.managedBy?.startsWith('federation:')) await deps.storage.updateOwner(ownerName, { managedBy: null });
+  if (owner.managedBy?.startsWith('federation:')) {
+    await deps.storage.updateOwner(ownerName, { managedBy: null });
+    // The sign-ins the former home vouched for end; the one the person moves from here stays.
+    await endPersonSessions(deps.storage, ownerName, { keep: keepSession });
+    // A person who comes back to an account they moved away from: the record of that move ends with it.
+    await dropMoveOut(deps.storage, ghii);
+  }
   const agents = await makeAgents(deps, ownerName, agentList.map(a => ({ name: a.name, public_key: a.public_key, scopes: a.scopes, display_name: a.display_name, description: a.description })));
 
   const at = new Date().toISOString();
