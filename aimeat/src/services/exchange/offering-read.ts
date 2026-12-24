@@ -14,6 +14,8 @@
  *   const page = await browseOfferings({ storage, config }, { reconcileFor: gaii, ext, action, q, stats });
  *   const detail = await offeringDetail({ storage, config }, offering);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The browse and the detail read a data package's freshness when they are asked
+ *     (./listing-freshness.ts); the listing keeps no copy.
  *   v1.1.0 — 2026-12-22 — offeringFor: a listing that was taken down is read by its seller and its buyers only,
  *     and others read that it is no longer for sale (takenDownOffering, F-a7382e6fd6). The browse answers a
  *     page, the caller's own listings with `mine`, and the statistics from one read of the contracts
@@ -39,6 +41,7 @@ import { ODPS_VERSION } from './odps.js';
 import { reconcileOwnerOfferingsThrottled } from './projection.js';
 import { packageIfaceApp, DATAPACKAGE_ACTION } from './datapackage.js';
 import { offeringExtAction } from './offering-action.js';
+import { withListingFreshness } from './listing-freshness.js';
 import { getInterfaceVersion } from '../app/tool-interfaces.js';
 import { addressSegment } from '../component/address.js';
 
@@ -154,8 +157,9 @@ export async function offeringDetail({ storage, config }: Deps, o: Offering): Pr
   const ctx = await offeringContext(storage, o);
   // The payment settings are the account's, also for a listing its agent made (F-be69762e83).
   const psp = (await storage.getMemory(ownerGhiiOf(o.providerGhii), 'commerce.psp'))?.value ?? undefined;
+  const [offering] = await withListingFreshness({ storage, config }, [presentOffering(config, o, { declaredToll: ctx.tollMorsels })]);
   return {
-    offering: presentOffering(config, o, { declaredToll: ctx.tollMorsels }),
+    offering,
     capability: ctx.capability, call_recipe: ctx.callRecipe, stats: ctx.stats,
     // Whether money paid to this seller now is real, said before the buyer pays: `test` is a Stripe
     // test key (or the node's test money rail), so a card paid now moves no money; `none` is a seller
@@ -231,8 +235,9 @@ export async function browseOfferings({ storage, config }: Deps, q: {
   const { rows, total, nextOffset } = pageOf(account === null ? found : found.filter(o => o.providerOwner === account), q.page);
   // The contracts of the node are read once for the page, not once for each listing (F-9f5e00e0ad).
   const stats = q.stats ? await offeringStatsOf(storage, rows) : null;
+  const shown = await withListingFreshness({ storage, config }, rows.map(o => presentOffering(config, o)));
   return {
-    offerings: rows.map(o => ({ ...presentOffering(config, o), ...(stats ? { stats: stats.get(o.offeringId) } : {}) })),
+    offerings: shown.map(o => ({ ...o, ...(stats ? { stats: stats.get(o.offeringId) } : {}) })),
     count: rows.length, total, next_offset: nextOffset,
   };
 }

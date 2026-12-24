@@ -21,10 +21,12 @@
  *   D7.1 the data intermediation gate on the new kind, per mode: report and node list, none refuses a
  *     new listing and keeps the existing one, owners refuses until the owner declared itself a provider.
  *   D6 the listing's freshness: a hand-published package lists unscheduled; a daily product lists fresh
- *     with due_at and stale_at, on the browse and the detail, and the freshness check makes it late once
- *     its promised run has passed (the pointer's time set back).
+ *     with due_at and stale_at, on the browse, the detail and their two MCP tools; a changed schedule and a
+ *     missed run (the pointer's time set back) show on all four at once, with no run and no hourly check.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=exchange-datapackage
  * @version-history
+ *   2026-12-24 -- D6: the listing reads the package's freshness when it is shown. The test used to assert
+ *     that a late package's listing still said fresh until the hourly check, which was the defect.
  *   2026-12-14 -- D5.3 on every read surface: a contract holder's agent reads the package over MCP
  *     (aimeat_datapackage_export and the aimeat://datapackage resource) and at /v1/pub, each data read
  *     charged once; REST, OData and the CLI handler as before; a reader without a contract is refused on
@@ -534,7 +536,7 @@ await test('D6 a hand-published package lists as unscheduled, never fresh', asyn
     assert(o?.freshness?.state === 'unscheduled' && o.freshness.due_at === null && o.freshness.reason_code === 'no-promise', `listing freshness: ${JSON.stringify(o?.freshness)}`);
 });
 
-await test('D6 a daily product lists fresh with both deadlines; after its promised run passes the freshness check makes the listing late', async () => {
+await test('D6 a daily product lists fresh with both deadlines; a changed schedule and a missed run show on the listing at once', async () => {
     const mem = await call('/v1/memory', { token: A.token, body: { key: 'xdp.rows', value: { items: [{ k: 1, v: 'one' }, { k: 2, v: 'two' }] } } });
     assert(mem.status === 201 || mem.status === 200, `memory: ${show(mem)}`);
     const def = await call(`/v1/dataproducts/${DAILY}`, { token: A.token, method: 'PUT', body: { sources: [{ kind: 'memory', key: 'xdp.rows', rows_at: 'items' }], schedule: { cron: '0 6 * * *', timezone: 'UTC' } } });
@@ -547,20 +549,38 @@ await test('D6 a daily product lists fresh with both deadlines; after its promis
     assert(o?.freshness?.state === 'fresh' && typeof o.freshness.due_at === 'string' && typeof o.freshness.stale_at === 'string', `fresh: ${JSON.stringify(o?.freshness)}`);
     const detail = await call(`/v1/exchange/offerings/${o.offeringId}`);
     assert(detail.status === 200 && detail.body.data.offering.freshness?.state === 'fresh', `detail: ${show(detail)}`);
-    // The pointer's last success set back a day and a half, as e2e-data-lifecycle does. A storage write
-    // reconciles nothing, so the listing still says fresh until the freshness check runs.
+    // The four reads of the listing: the browse and the detail with no session, and the two MCP tools as
+    // another account's agent. Each one answers the same freshness.
+    const buyer = await openSession(BASE, (await makeAgent(BASE, B, ['exchange:read'])).token, 'xdp-mcp-fresh');
+    const everywhere = async (when: string): Promise<Body> => {
+        const browse = (await listingOf(DAILY))?.freshness;
+        const one = (await call(`/v1/exchange/offerings/${o.offeringId}`)).body.data?.offering?.freshness;
+        const list = await callTool(buyer, 'aimeat_exchange_offerings', { ext: `datapkg:${A.name}/${DAILY}` });
+        const get = await callTool(buyer, 'aimeat_exchange_offering_get', { offering_id: o.offeringId });
+        assert(!list.isError && !get.isError, `${when}: MCP ${list.text.slice(0, 200)} ${get.text.slice(0, 200)}`);
+        const said = [browse, one, JSON.parse(list.text).offerings[0]?.freshness, JSON.parse(get.text).offering?.freshness].map(f => JSON.stringify(f));
+        assert(browse?.state && said.every(f => f === said[0]), `${when}: the four reads differ: ${said.join(' | ')}`);
+        return browse;
+    };
+    const daily = await everywhere('daily');
+    assert(new Date(daily.due_at).toISOString().slice(11, 16) === '06:00', `daily due: ${daily.due_at}`);
+    // The schedule changes and nothing runs: the listing states the new due time in the next read.
+    const again = await call(`/v1/dataproducts/${DAILY}`, { token: A.token, method: 'PUT', body: { sources: [{ kind: 'memory', key: 'xdp.rows', rows_at: 'items' }], schedule: { cron: '15 9 * * 1', timezone: 'UTC' } } });
+    assert(again.status === 200, `redefine: ${show(again)}`);
+    const weekly = await everywhere('weekly');
+    const due = new Date(weekly.due_at);
+    assert(weekly.state === 'fresh' && due.getUTCDay() === 1 && due.toISOString().slice(11, 16) === '09:15' && weekly.last_success_at === daily.last_success_at, `weekly: ${JSON.stringify(weekly)}`);
+    const back = await call(`/v1/dataproducts/${DAILY}`, { token: A.token, method: 'PUT', body: { sources: [{ kind: 'memory', key: 'xdp.rows', rows_at: 'items' }], schedule: { cron: '0 6 * * *', timezone: 'UTC' } } });
+    assert(back.status === 200, `back to daily: ${show(back)}`);
+    // The pointer's last success set back a day and a half, as e2e-data-lifecycle does: the promised run
+    // was missed, and the listing says so with no check in between.
     const d = await call(`/v1/datapackages/${A.name}/${DAILY}`, { token: A.token });
     assert(d.status === 200 && d.body.data.latest?.contentHash, `pointer: ${show(d)}`);
     const pointer = { ...d.body.data.latest, updatedAt: new Date(Date.now() - 36 * 3_600_000).toISOString() };
     const w = await call('/v1/storage', { token: A.token, body: { key: `datapkg/${DAILY}/latest.json`, data: Buffer.from(JSON.stringify(pointer), 'utf8').toString('base64'), mime_type: 'application/json', visibility: 'private' } });
     assert(w.status === 201, `write pointer: ${show(w)}`);
-    assert((await listingOf(DAILY))?.freshness?.state === 'fresh', 'the listing changed before the check');
-    const sw = await call('/v1/admin/scheduler/jobs/core:datapackage-freshness/trigger', { token: OP.token, method: 'POST' });
-    assert(sw.status === 200, `sweep: ${show(sw)}`);
-    const late = await listingOf(DAILY);
-    assert(late?.offeringId === o.offeringId && late.freshness?.state === 'late' && late.freshness.reason_code === 'missed-one', `late: ${JSON.stringify(late?.freshness)}`);
-    const lateDetail = await call(`/v1/exchange/offerings/${o.offeringId}`);
-    assert(lateDetail.body.data?.offering?.freshness?.state === 'late', `late detail: ${show(lateDetail)}`);
+    const late = await everywhere('late');
+    assert(late.state === 'late' && late.reason_code === 'missed-one', `late: ${JSON.stringify(late)}`);
 });
 
 console.log('\nD7.1 the data intermediation gate on the new kind');

@@ -5,9 +5,11 @@
  * @description The pure half of a data package sold on EXCHANGE (plan doc-mvwxcas3dom3, D5): the
  *   coordinate; the node's proposal of deliversData (D5.5); the sale terms a request may set; the plans
  *   a listing carries; the price a contract is minted at (a month by default); a contract reader opens
- *   only its package and the versions of its interface; a party share's versions bind it too.
+ *   only its package and the versions of its interface; a party share's versions bind it too; a package
+ *   that cannot be read leaves the other listings of the page answered.
  * @usage cd aimeat && pnpm exec vitest run test/unit/exchange-datapackage.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A listing's freshness is read when it is shown.
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5).
  */
 import { describe, it, expect } from 'vitest';
@@ -17,6 +19,8 @@ import {
 } from '../../src/services/exchange/datapackage.js';
 import { offeringDeliversData } from '../../src/services/data-intermediation/contract.js';
 import { datapackageReadable, versionOpenTo } from '../../src/services/datapackage/audience.js';
+import { withListingFreshness } from '../../src/services/exchange/listing-freshness.js';
+import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const OWNER = 'alice@aimeat-local-001-dev';
@@ -28,6 +32,18 @@ describe('the coordinate', () => {
         expect(datapackageCoordinate('alice', 'budget')).toEqual({ ext: 'datapkg:alice/budget', action: 'read' });
         expect(parseDatapackageCoordinate('datapkg:alice/budget')).toEqual({ ownerName: 'alice', name: 'budget' });
         expect(parseDatapackageCoordinate('apptool:alice/x.html')).toBeNull();
+    });
+});
+
+describe('the freshness of a listing', () => {
+    it('a package that cannot be read has none, is asked once for its two listings, and stops no other listing', async () => {
+        let asked = 0;
+        const broken = { getStorageFile: async () => { asked++; throw new Error('the store is away'); } } as unknown as Storage;
+        const pkg = (offeringId: string) => ({ offeringId, providerGhii: OWNER, title: offeringId, surface: { kind: 'datapackage', ownerName: 'alice', packageName: 'budget' } });
+        const tool = { offeringId: 'off-tool', providerGhii: OWNER, title: 'tool', surface: null };
+        const rows = await withListingFreshness({ storage: broken, config: { nodeId: 'aimeat-local-001-dev' } as AimeatConfig }, [pkg('off-eur'), tool, pkg('off-usd')] as never);
+        expect(rows).toEqual([{ ...pkg('off-eur'), freshness: null }, tool, { ...pkg('off-usd'), freshness: null }]);
+        expect(asked).toBe(1);
     });
 });
 

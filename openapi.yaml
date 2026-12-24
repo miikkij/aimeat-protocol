@@ -36070,8 +36070,8 @@ paths:
         and until release 4.0.0 it keeps `unit` and `basePrice` as deprecated mirrors. A `datapackage`
         offering has `freshness: { state, reason, reason_code, due_at, stale_at, last_success_at,
         limited_by? } | null`: the package's state against its producer's schedule (`fresh`, `late`,
-        `stale` or `unscheduled`), read on the version the node recorded. It is updated when the package
-        changes and when the hourly freshness check sees the state change.
+        `stale` or `unscheduled`), read from the package when the listing is asked, on the version the
+        node recorded.
       tags: [Commerce]
       parameters:
         - { name: ext, in: query, schema: { type: string } }

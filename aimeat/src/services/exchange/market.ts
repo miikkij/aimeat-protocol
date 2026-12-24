@@ -20,6 +20,7 @@
  *   matchOfferings · filterOfferings · enrichNeeds · resolveOfferingPricing
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
+ *   2026-12-24 — A listing no longer stores `freshness`; the browse and the detail read it (./listing-freshness.ts).
  *   2026-12-23 — listOfferingsOf: one account's listings from its own rows, for a data space dataset
  *     (security review portion 48, F-1e5a14980a).
  *   2026-12-22 — Every list reads every page (F-5599e6946b). A contract's seller is the account, also when its
@@ -160,13 +161,6 @@ export interface Offering {
    */
   buyersWithoutAccount?: boolean;
   perBuyerDailyLimit?: number | null;
-  /**
-   * A datapackage listing's freshness against its producer's promise (plan doc-mvwxcas3dom3, D6): the
-   * state (fresh, late, stale, unscheduled), why, and both deadlines, read on the version the service
-   * recorded. The projection writes it, and again when the freshness check sees the state change.
-   * Absent on other kinds and on a listing projected before it existed.
-   */
-  freshness?: FreshnessBrief | null;
   title: string;
   description: string;
   unit: EntitlementUnit;
@@ -250,6 +244,12 @@ export type PresentedOffering = Omit<Offering, 'unit' | 'basePrice' | 'currency'
   unit?: EntitlementUnit; basePrice?: number; currency?: string | null;
   /** The pacing amount per call, in morsels. */
   toll_morsels: number;
+  /**
+   * A datapackage listing's freshness against its producer's promise (plan doc-mvwxcas3dom3, D6): the
+   * state (fresh, late, stale, unscheduled), why, and both deadlines. Read from the package when the
+   * listing is shown (./listing-freshness.ts), never stored. Absent on other kinds.
+   */
+  freshness?: FreshnessBrief | null;
   /** The deprecated mirrors of a morsel-rail offering, each with the note on what to read instead. */
   deprecated?: Record<string, string>;
 };

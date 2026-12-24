@@ -3,6 +3,33 @@
   "entries": [
     {
       "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-a-listing-shows-the-data-packages-freshness-at-once",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "A listing shows the data package's freshness at once",
+        "fi": "Myynti-ilmoitus näyttää datapaketin tuoreuden heti"
+      },
+      "body": {
+        "en": "An EXCHANGE listing of a data package could show the package's earlier state for up to an hour. Now the listing reads the state from the package each time it is shown, so a changed schedule or a missed run is on the listing at once.",
+        "fi": "EXCHANGEn myynti-ilmoitus saattoi näyttää datapaketin vanhan tilan jopa tunnin ajan. Nyt ilmoitus lukee tilan paketista aina, kun se näytetään. Siksi muutettu ajastus ja väliin jäänyt ajo näkyvät ilmoituksessa heti."
+      },
+      "summary": {
+        "en": "An EXCHANGE listing always states the package's present state and when its next version is due.",
+        "fi": "EXCHANGEn ilmoitus kertoo aina paketin nykyisen tilan ja seuraavan version ajan."
+      },
+      "impact": {
+        "en": "You do not need to do anything.",
+        "fi": "Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "kind": "feature",
       "id": "2026-12-24-use-your-online-account-from-your-home-computer",
       "highlight": false,

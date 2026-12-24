@@ -39,6 +39,7 @@
  *   await reconcileOwnerOfferings(storage, ownerGhii, { appId: 'prh.html' });
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
+ *   2026-12-24 — A datapackage listing keeps no freshness, so the hourly check no longer reconciles it.
  *   2026-12-23 — onLatestWritten comes from datapackage/latest-hooks.ts, so this file loads in any order.
  *   2026-12-22 — offeringKey is exported: a listing by hand is found by the key the projection keeps
  *     (security review portion 36, coherence C11).
@@ -102,8 +103,6 @@ import { desiredFromDataPackages } from './projection-datapackage.js';
 import { desiredFromAiFunctions } from './projection-ai-function.js';
 import { proposeDeliversData } from './datapackage.js';
 import { onLatestWritten } from '../datapackage/latest-hooks.js';
-import { onFreshnessSwept } from '../datapackage/freshness-sweep.js';
-import { freshnessBrief } from '../datapackage/freshness.js';
 
 /** A tool binding's extension as stored: an owner's bare name for their own namespaced extension is that one. */
 async function ownBindingExt(storage: Storage, name: string, ownerName: string): Promise<string> {
@@ -421,7 +420,6 @@ export async function reconcileOwnerOfferings(
         ...(d.taskSpec ? { taskSpec: d.taskSpec } : {}),
         provenance: d.provenance, odps: d.odps, aiProvenance: d.aiProvenance ?? null,
         tollMorsels: d.tollMorsels, usageTerms: d.usageTerms, tags: d.tags,
-        ...(d.freshness !== undefined ? { freshness: d.freshness } : {}),
         ...(d.buyersWithoutAccount !== undefined ? { buyersWithoutAccount: d.buyersWithoutAccount, perBuyerDailyLimit: d.perBuyerDailyLimit ?? null } : {}),
         state: 'listed', auto: true, sourceHash: d.sourceHash, createdAt: now, updatedAt: now,
       };
@@ -455,10 +453,11 @@ export async function reconcileOwnerOfferings(
       // Pacing IS overwritten from the source even when cleared: unlike an attestation, a stale brake
       // the provider has since removed keeps charging consumers for a limit nobody asked for.
       tollMorsels: d.tollMorsels,
-      ...(d.freshness !== undefined ? { freshness: d.freshness } : {}),
       ...(d.buyersWithoutAccount !== undefined ? { buyersWithoutAccount: d.buyersWithoutAccount, perBuyerDailyLimit: d.perBuyerDailyLimit ?? null } : {}),
       state: 'listed', auto: true, sourceHash: d.sourceHash, updatedAt: now,
     };
+    // A copy a listing kept until 2026-12-24: the browse and the detail read the package instead.
+    delete (updated as { freshness?: unknown }).freshness;
     if (!dryRun) await putOffering(storage, updated);
     changes.push({
       action: adopting ? 'adopted' : 'updated', offeringId: existing.offeringId,
@@ -763,29 +762,6 @@ export async function reconcileAfterFunctionWrite(storage: Storage, ownerGhii: s
 // Every new pointer of a package on sale (a new version, a changed audience) reconciles its listing.
 onLatestWritten(async (storage, ownerGhii, name, pointer) => {
   if (pointer.exchange) await reconcileAfterPackageWrite(storage, ownerGhii, name);
-});
-
-/** What a datapackage listing states of its freshness, for comparing with a fresh read. */
-function freshnessSignature(f: Offering['freshness']): string {
-  return f ? `${f.state}|${f.due_at ?? ''}|${f.stale_at ?? ''}` : '';
-}
-
-// The hourly freshness check (services/datapackage/freshness-sweep.ts, D6.2) reads every scheduled
-// package. A listing whose stated freshness differs from that read is reconciled, so the market shows a
-// package going late or stale with no read of its own: one scan of the listings per check, and a pass
-// only for a listing whose state changed.
-onFreshnessSwept(async (storage, swept) => {
-  const stated = new Map<string, string>();
-  for (const o of await listAllOfferings(storage)) {
-    if (o.kind !== 'datapackage' || !o.auto || o.state !== 'listed' || o.surface?.kind !== 'datapackage') continue;
-    stated.set(`${o.providerGhii}|${o.surface.packageName}`, freshnessSignature(o.freshness));
-  }
-  for (const p of swept) {
-    const held = stated.get(`${p.ownerGhii}|${p.name}`);
-    if (held === undefined || held === freshnessSignature(freshnessBrief(p.freshness))) continue;
-    stated.delete(`${p.ownerGhii}|${p.name}`);
-    await reconcileAfterPackageWrite(storage, p.ownerGhii, p.name);
-  }
 });
 
 // The migration of hand-authored listings (TARGET-050 slice 3) is services/exchange/projection-migrate.ts.
