@@ -110,6 +110,12 @@ fn checked_url(raw: &str) -> Result<String, String> {
     Ok(url.into())
 }
 
+/// Whether `open_url` would accept this address.
+#[cfg(test)]
+pub fn may_open(raw: &str) -> bool {
+    checked_url(raw).is_ok()
+}
+
 /// What the app does to open `raw` on `platform`.
 fn launch_plan(raw: &str, platform: Platform) -> Result<Launch, String> {
     let url = checked_url(raw)?;

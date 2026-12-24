@@ -18,6 +18,15 @@ can do. Two things, in this order:
    separate states. A saved port stays pending until restart. Data is stored in **persistent SQLite**;
    the backup and restore controls include its configuration, private keys and stored files.
 
+Above the tools on that first page is one field, **What do you need?** ([src/need.js](src/need.js)). The words open
+the search for data and content that others offer, on the page of the AIMEAT on this computer, in the browser.
+**Share a folder** opens the system's folder dialog and then the page where the person gives the licence and
+chooses who finds it. A press starts that AIMEAT when it is not running, and the page opens when it is ready.
+The folder stays where it is: the app writes one note, `<data folder>/shared-folders/<id>.json`, with the
+place and the time ([src-tauri/src/shared_folders.rs](src-tauri/src/shared_folders.rs)), and gives that
+directory to the server in `AIMEAT_SHARED_FOLDERS_DIR`. The server decides which folders can be shared, reads
+the files when somebody downloads one, and removes the note when the share ends.
+
 What Desktop is for: working privately on one's own computer, keeping a copy of an online AIMEAT, and
 joining other AIMEATs (Jouni, 2026-12-23). The front page opens with these three, which a person can
 hide. Joining an AIMEAT on the internet needs no address of its own: this computer opens the connection,

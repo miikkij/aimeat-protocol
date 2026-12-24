@@ -63,6 +63,15 @@ fn an_inline_handler_is_recognised() {
     assert!(!has_inline_handler(r#"<p class="on">and so on="x"</p>"#));
 }
 
+/// The app's commands start and stop the server, read files and open the folder dialog. A capability
+/// that names a remote address would let a web page call them, the server's own pages included.
+#[test]
+fn no_web_page_may_call_the_commands_of_the_app() {
+    let capability: Value = serde_json::from_str(include_str!("../capabilities/default.json")).expect("default.json is JSON");
+    assert!(capability.get("remote").is_none());
+    assert_eq!(capability["windows"], serde_json::json!(["main"]));
+}
+
 #[test]
 fn the_policy_keeps_each_page_to_the_app() {
     let csp = policy();

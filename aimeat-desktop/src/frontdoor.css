@@ -15,8 +15,11 @@
 .environment .hint { margin-top: .8rem; }
 .ways { padding-left: 1.2rem; }
 .poster-row > .poster-action { margin-top: .8rem; }
-#notice:empty { display: none; }
+#notice:empty, #needNotice:empty { display: none; }
 .technical { margin-top: .6rem; font-size: .85rem; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .tool .name { flex-basis: 100%; } .environment { padding: 14px 12px; } }
+/* The first field of the page (need.js): the title is right above it, and the introduction starts apart from it. */
+#need { margin-bottom: 3rem; }
+#need .field { margin-top: 0; }
 /* The line about the newest copy stands apart from the page title under it. */
 #copyLine { margin-bottom: 2rem; }

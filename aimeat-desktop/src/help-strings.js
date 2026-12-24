@@ -7,6 +7,7 @@
  *   A figure is data: `flow` is boxes with arrows, `hub` is many boxes around one, `rings` is one
  *   inside another, `table` compares. `link` is one address outside the app, opened in the browser. The words in a figure are ordinary text, so they translate.
  * @version-history 2026-12-23: first version.
+ *   2026-12-24: finding data and content, and sharing a folder of this computer.
  */
 const DESKTOP_HELP = {
   en: {
@@ -87,6 +88,7 @@ const DESKTOP_HELP = {
       },
       { id: 'settings', title: 'The settings, explained', topics: ['identifier', 'port', 'access', 'log'] },
       { id: 'federation', title: 'Joining other AIMEATs', topics: ['federation'] },
+      { id: 'material', title: 'Finding and sharing data and content', topics: ['material'] },
       { id: 'connections', title: 'Connections and permissions', topics: ['environment', 'permissions'] },
       {
         id: 'problems', title: 'When something does not work',
@@ -144,6 +146,9 @@ const DESKTOP_HELP = {
         figure: { type: 'flow', caption: 'How your home computer joins.', items: [['This computer', 'you press Join an AIMEAT on the internet'], ['Your browser', 'you sign in on the other AIMEAT and allow this computer'], ['Joined', 'this computer connects by itself whenever it is on']] },
         points: [['What you get', 'Messages and files go both ways. Each side sees what the other has published, and agents can ask each other for work that is free.'], ['What stays here', 'Your memory is not copied, no payments go between them, and nobody there can read what is private on this computer. This computer cannot use your account there.'], ['Who can see it', 'The messages and the work go through the other AIMEAT, and whoever runs it can see them.'], ['How it ends', 'Press Leave on the Federation page, or remove the computer on your Data Wallet page on the other AIMEAT.']],
         tip: 'You do not need this to use AIMEAT on this computer. A server with an https address of its own can also join a federation of servers, on the same Federation page.' },
+      material: { title: 'Finding and sharing data and content', what: 'You write what you need, and one search asks several places at once. Each result shows its licence in words, so you know before you take it whether you may change it, publish it or use it in business. What you take is written down with the line that credits its maker.',
+        points: [['Where the search looks', 'The AIMEAT on this computer, the other AIMEATs where you have an account, and open data catalogues such as avoindata.fi and data.europa.eu.'], ['Where a shared folder is', 'It stays on this computer. When somebody downloads a file, it comes from here through the AIMEAT on the internet that this computer has joined, and nothing is stored there. So this computer must be on and connected.'], ['Who finds the folder', 'You choose it every time: the people of that AIMEAT, or only the organisms you name. Nothing is chosen for you, and nothing is shared before you choose.'], ['A file that must always be available', 'You can choose single files that are also kept on the AIMEAT on the internet. They can be downloaded while this computer is off.'], ['How it ends', 'You end it on the page of your folders. The folder and its files stay as they are.']],
+        tip: 'To share a folder, first join this computer to an AIMEAT on the internet. Without it, nobody could find the folder.' },
       environment: { title: 'AIMEAT environment', what: 'An environment is one AIMEAT and its address, with a name you give it. You can have several, for example one of your own and one at work. The choice here decides which one the buttons below add to your AI tools.',
         example: 'The aimeat.io service: https://aimeat.io. This computer: http://localhost:41050.' },
       permissions: { title: 'Permissions', what: 'When an AI connects, a page shows what it asks for, and you decide whether to accept. After that it can do in your name only what you accepted.',
@@ -243,6 +248,7 @@ const DESKTOP_HELP = {
       },
       { id: 'settings', title: 'Mitä asetukset tarkoittavat', topics: ['identifier', 'port', 'access', 'log'] },
       { id: 'federation', title: 'Liittyminen muihin AIMEATeihin', topics: ['federation'] },
+      { id: 'material', title: 'Datan ja sisällön etsiminen ja jakaminen', topics: ['material'] },
       { id: 'connections', title: 'Yhteydet ja oikeudet', topics: ['environment', 'permissions'] },
       {
         id: 'problems', title: 'Kun jokin ei toimi',
@@ -300,6 +306,9 @@ const DESKTOP_HELP = {
         figure: { type: 'flow', caption: 'Näin kotikone liittyy.', items: [['Tämä kone', 'painat Liity internetissä olevaan AIMEATiin'], ['Selain', 'kirjaudut toiseen AIMEATiin ja annat koneelle luvan'], ['Liitetty', 'kone yhdistyy itse aina, kun se on päällä']] },
         points: [['Mitä saat', 'Viestit ja tiedostot kulkevat molempiin suuntiin. Kumpikin puoli näkee, mitä toinen on julkaissut, ja agentit voivat pyytää toisiltaan maksutonta työtä.'], ['Mikä pysyy täällä', 'Muistiasi ei kopioida eikä maksuja kulje, eikä kukaan siellä voi lukea tämän koneen yksityisiä tietoja. Kone ei myöskään voi käyttää tiliäsi siellä.'], ['Kuka näkee liikenteen', 'Viestit ja työt kulkevat toisen AIMEATin kautta, ja sen ylläpitäjä voi nähdä ne.'], ['Miten se päättyy', 'Paina Federaatio-sivulla Eroa tai poista kone toisen AIMEATin Tietolompakko-sivulla.']],
         tip: 'Et tarvitse tätä, kun käytät AIMEATia vain tällä koneella. Palvelin, jolla on oma https-osoite, voi samalla Federaatio-sivulla liittyä myös palvelinten federaatioon.' },
+      material: { title: 'Datan ja sisällön etsiminen ja jakaminen', what: 'Kirjoitat, mitä tarvitset, ja yksi haku kysyy sitä monesta paikasta yhtä aikaa. Jokaisen tuloksen lisenssi on kerrottu sanoin, joten tiedät jo ennen käyttöönottoa, saatko muokata aineistoa, julkaista sen tai käyttää sitä liiketoiminnassa. Käyttöön ottamastasi aineistosta jää merkintä, jossa on valmis lähdemaininta.',
+        points: [['Mistä haku etsii', 'Tämän koneen AIMEATista, muista AIMEATeista, joissa sinulla on tili, ja avoimen datan luetteloista, kuten avoindata.fi ja data.europa.eu.'], ['Missä jaettu kansio on', 'Se pysyy tällä koneella. Kun joku lataa tiedoston, se tulee täältä sen internetissä olevan AIMEATin kautta, johon tämä kone on liitetty, eikä sinne tallennu mitään. Siksi koneen pitää olla päällä ja yhteydessä.'], ['Kuka kansion löytää', 'Päätät sen joka kerta itse: kyseisen AIMEATin käyttäjät tai vain nimeämäsi organismit. Mitään ei ole valittu valmiiksi, eikä mitään jaeta ennen valintaasi.'], ['Tiedosto, jonka pitää olla aina saatavilla', 'Voit valita yksittäisiä tiedostoja, jotka säilytetään myös internetissä olevassa AIMEATissa. Ne voi ladata silloinkin, kun tämä kone on pois päältä.'], ['Miten jakaminen päättyy', 'Voit lopettaa jakamisen kansioidesi sivulla. Kansio ja sen tiedostot jäävät ennalleen.']],
+        tip: 'Liitä tämä kone internetissä olevaan AIMEATiin ennen kuin jaat kansion. Ilman sitä kukaan ei löytäisi kansiota.' },
       environment: { title: 'AIMEAT-ympäristö', what: 'Ympäristö tarkoittaa yhtä AIMEATia, johon voit yhdistää tekoälysi. Sillä on osoite ja nimi, jonka annat itse. Ympäristöjä voi olla monta, esimerkiksi oma ja työpaikan. Alla olevat painikkeet lisäävät tekoälyohjelmiisi sen, jonka valitset tässä.',
         example: 'Palvelu aimeat.io: https://aimeat.io. Tämä kone: http://localhost:41050.' },
       permissions: { title: 'Oikeudet', what: 'Kun tekoäly ottaa yhteyden, sivu näyttää, mitä oikeuksia se pyytää, ja sinä päätät, hyväksytkö ne. Sen jälkeen tekoäly voi tehdä nimissäsi vain ne asiat, jotka hyväksyit.',
@@ -399,6 +408,7 @@ const DESKTOP_HELP = {
       },
       { id: 'settings', title: 'Qué significan los ajustes', topics: ['identifier', 'port', 'access', 'log'] },
       { id: 'federation', title: 'Unirte a otros AIMEAT', topics: ['federation'] },
+      { id: 'material', title: 'Buscar y compartir datos y contenido', topics: ['material'] },
       { id: 'connections', title: 'Conexiones y permisos', topics: ['environment', 'permissions'] },
       {
         id: 'problems', title: 'Cuando algo no funciona',
@@ -456,6 +466,9 @@ const DESKTOP_HELP = {
         figure: { type: 'flow', caption: 'Cómo se une tu computadora de casa.', items: [['Esta computadora', 'presionas Unirse a un AIMEAT en internet'], ['Tu navegador', 'inicias sesión en el otro AIMEAT y permites esta computadora'], ['Unida', 'se conecta sola siempre que está encendida']] },
         points: [['Qué obtienes', 'Los mensajes y archivos van en ambos sentidos. Cada lado ve lo que el otro publicó, y los agentes pueden pedirse trabajo gratuito.'], ['Qué se queda aquí', 'Tu memoria no se copia, no pasan pagos y nadie de allá puede leer lo que es privado en esta computadora. Esta computadora tampoco puede usar tu cuenta allá.'], ['Quién puede verlo', 'Los mensajes y el trabajo pasan por el otro AIMEAT, y quien lo administra puede verlos.'], ['Cómo termina', 'Presiona Retirarse en la página Federación, o quita la computadora en tu página Billetera de datos del otro AIMEAT.']],
         tip: 'No necesitas esto para usar AIMEAT en esta computadora. Un servidor con una dirección https propia también puede unirse a una federación de servidores, en la misma página Federación.' },
+      material: { title: 'Buscar y compartir datos y contenido', what: 'Escribes lo que necesitas y una sola búsqueda pregunta en varios lugares a la vez. Cada resultado explica su licencia con palabras, así sabes antes de usarlo si puedes modificarlo, publicarlo o usarlo en tu negocio. Lo que usas queda anotado, con la línea que da crédito a quien lo hizo.',
+        points: [['Dónde busca', 'En el AIMEAT de esta computadora, en los otros AIMEAT donde tienes una cuenta y en catálogos de datos abiertos como avoindata.fi y data.europa.eu.'], ['Dónde está una carpeta compartida', 'Se queda en esta computadora. Cuando alguien descarga un archivo, sale de aquí y pasa por el AIMEAT en internet al que se unió esta computadora, sin guardarse ahí. Por eso la computadora debe estar encendida y conectada.'], ['Quién encuentra la carpeta', 'Lo eliges tú cada vez: las personas de ese AIMEAT o solo los organismos que nombres. No hay nada elegido de antemano y nada se comparte antes de que elijas.'], ['Un archivo que debe estar siempre disponible', 'Puedes elegir archivos que también se guardan en el AIMEAT en internet. Se pueden descargar aunque esta computadora esté apagada.'], ['Cómo termina', 'Lo terminas en la página de tus carpetas. La carpeta y sus archivos se quedan como están.']],
+        tip: 'Para compartir una carpeta, primero une esta computadora a un AIMEAT en internet. Sin eso, nadie podría encontrarla.' },
       environment: { title: 'Entorno de AIMEAT', what: 'Un entorno es un AIMEAT y su dirección, con un nombre que tú le das. Puedes tener varios, por ejemplo uno tuyo y otro del trabajo. Lo que eliges aquí decide cuál agregan los botones de abajo a tus herramientas de IA.',
         example: 'El servicio aimeat.io: https://aimeat.io. Esta computadora: http://localhost:41050.' },
       permissions: { title: 'Permisos', what: 'Cuando una IA se conecta, una página muestra los permisos que pide y tú decides si los aceptas. Después solo puede hacer en tu nombre lo que aceptaste.',

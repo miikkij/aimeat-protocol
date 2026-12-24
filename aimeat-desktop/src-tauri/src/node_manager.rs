@@ -699,10 +699,33 @@ pub fn open_portal(app: AppHandle) -> Result<(), String> {
 }
 
 /// Open the node's search for data and content others offer. The search itself is the node's page: it
-/// asks this node, the person's other AIMEATs and the open data catalogues.
+/// asks this node, the person's other AIMEATs and the open data catalogues. With `query`, it searches
+/// those words at once.
 #[tauri::command]
-pub fn open_material(app: AppHandle) -> Result<(), String> {
-    open_own_page(&app, "/v1/profile?tab=discover&reuse=find")
+pub fn open_material(app: AppHandle, query: Option<String>) -> Result<(), String> {
+    open_own_page(&app, &material_page(query.as_deref().unwrap_or("")))
+}
+
+/// The address of the search, with the person's words in it. A line break or another control character
+/// that came with a pasted text is a space: the opener refuses an address that holds one.
+fn material_page(query: &str) -> String {
+    let words: String = query.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let words: String = words.trim().chars().take(MAX_QUERY).collect();
+    if words.is_empty() { return MATERIAL_PAGE.to_string(); }
+    let mut url = reqwest::Url::parse("http://localhost").expect("a fixed address");
+    url.query_pairs_mut().append_pair("q", &words);
+    format!("{}&{}", MATERIAL_PAGE, url.query().unwrap_or_default())
+}
+
+const MATERIAL_PAGE: &str = "/v1/profile?tab=discover&reuse=find";
+/// The most characters the server's search takes.
+const MAX_QUERY: usize = 500;
+
+/// Open the node's page of the folders shared from this computer: what each holds, its licence and who
+/// finds it. The person shares the folder there; picking it (shared_folders.rs) shares nothing.
+#[tauri::command]
+pub fn open_shared_folders(app: AppHandle) -> Result<(), String> {
+    open_own_page(&app, "/v1/profile?tab=discover&reuse=folders")
 }
 
 /// Open the Federation page of the node's admin pages. With `join`, the page opens the form that joins
@@ -756,6 +779,22 @@ pub fn is_node_running() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_search_page_opens_with_the_words_as_one_value() {
+        let page = |words: &str| material_page(words);
+        assert_eq!(page("  "), MATERIAL_PAGE);
+        assert_eq!(page("kaupunkien hintataso"), format!("{MATERIAL_PAGE}&q=kaupunkien+hintataso"));
+        // Nothing in the words ends the value or names another part of the address.
+        for words in ["a&reuse=folders#x", "50 % \"hinnat\" 'Åbo' + ñ", "first\nsecond\tthird"] {
+            let url = reqwest::Url::parse(&format!("http://localhost:41050{}", page(words))).unwrap();
+            let q: Vec<_> = url.query_pairs().filter(|(name, _)| name == "q").map(|(_, value)| value.into_owned()).collect();
+            assert_eq!(q, [words.replace(['\n', '\t'], " ")]);
+            assert_eq!(url.query_pairs().filter(|(name, _)| name == "reuse").count(), 1);
+            assert!(crate::opener::may_open(url.as_str()), "{url}");
+        }
+        assert_eq!(page(&"ä".repeat(900)), page(&"ä".repeat(MAX_QUERY)));
+    }
 
     /// A Runtime whose writable folder is a fresh temp folder of its own.
     fn temp_runtime(name: &str) -> Runtime {

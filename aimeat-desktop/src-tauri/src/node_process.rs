@@ -189,6 +189,7 @@ pub fn start(app: &AppHandle, rt: &super::Runtime, data_lock: File) -> Result<u3
         .arg(&rt.server_entry).arg("start").current_dir(&rt.data_dir)
         .envs(&config.1)
         .env("AIMEAT_DESKTOP_PARENT_TOKEN", &token)
+        .env(crate::shared_folders::VARIABLE, crate::shared_folders::directory(&rt.data_dir))
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {

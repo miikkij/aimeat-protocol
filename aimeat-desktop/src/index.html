@@ -22,6 +22,16 @@
   <div class="wrap">
     <main>
       <div id="update"></div>
+      <!-- Find data and content, or share a folder of this computer. need.js starts the AIMEAT here and opens its page. -->
+      <section class="poster-section" id="need" aria-labelledby="needTitle">
+        <h2 class="poster-section-title" id="needTitle" data-need-text="title" data-help="material"></h2>
+        <form id="needForm">
+          <div class="field"><input id="needWords" type="text" maxlength="500" autocomplete="off" aria-labelledby="needTitle" aria-describedby="needHint" /><p class="hint" id="needHint" data-need-text="hint"></p></div>
+          <div class="acts below"><button class="poster-slab" id="needFind" type="submit" data-need-text="find"></button><button class="poster-action" id="shareFolder" type="button" aria-describedby="shareHint" data-need-text="share"></button></div>
+          <p class="hint" id="shareHint" data-need-text="shareHint"></p>
+        </form>
+        <div class="below" id="needNotice" role="status" aria-live="polite"></div>
+      </section>
       <!-- What a person gets, before the tools. help.js draws it; the person can hide it. -->
       <div id="helpStart"></div>
       <p class="poster-aside" id="copyLine" hidden></p>
@@ -47,6 +57,7 @@
     </main>
   </div>
   <script src="frontdoor-state.js"></script><script src="frontdoor.js"></script><script src="updates.js"></script>
+  <script src="need-strings.js"></script><script src="need.js"></script>
   <script src="desktop-tools.js"></script>
   <script src="online-copy-strings.js"></script><script src="online-copy.js"></script>
   <script src="help-strings.js"></script><script src="nav.js"></script><script src="help.js"></script>

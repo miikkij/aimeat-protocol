@@ -16,6 +16,7 @@ mod tray;
 mod backup_archive;
 mod backup;
 mod online_copy;
+mod shared_folders;
 mod diagnostics;
 mod desktop_policy;
 mod desktop_settings;
@@ -57,6 +58,8 @@ fn main() {
             node_manager::node_id_state,
             node_manager::open_portal,
             node_manager::open_material,
+            node_manager::open_shared_folders,
+            shared_folders::pick_shared_folder,
             node_manager::open_federation,
             node_manager::open_external,
             connectors::detect_connectors,
