@@ -312,6 +312,28 @@
     },
     {
       "date": "2026-12-24",
+      "kind": "feature",
+      "id": "2026-12-24-statistics-for-all-your-apps",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Statistics for all your apps",
+        "fi": "Tilastot kaikista sovelluksistasi"
+      },
+      "body": {
+        "en": "See on one page how much your apps are used and where visitors come from, and compare apps with each other.",
+        "fi": "Näet yhdellä sivulla, kuinka paljon sovelluksiasi käytetään ja mistä kävijät tulevat, ja voit verrata sovelluksia toisiinsa."
+      },
+      "summary": {
+        "en": "See on one page how much your apps are used and where visitors come from.",
+        "fi": "Näet yhdellä sivulla, kuinka paljon sovelluksiasi käytetään ja mistä kävijät tulevat."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "kind": "fix",
       "id": "2026-12-24-data-package-freshness-uses-the-right-time-zone",
       "highlight": false,

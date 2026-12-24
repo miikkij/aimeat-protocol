@@ -9,6 +9,7 @@
  * @structure OPERATOR_DEMOS — { [id]: { variants: [{ name, render() }] } } · admin(title, part) · menu(active)
  * @usage import { OPERATOR_DEMOS } from './demos-operator.js';
  * @version-history
+ *   v1.5.0 — 2026-12-24 — count-bars: the under look.
  *   v1.4.1 — 2026-11-15 — Demos say other choices, a link and By endpoint, not ways in and doors.
  *   v1.4.0 — 2026-10-14 — menu-find: at rest, found, found by another word, nothing found, and on the
  *     operator menu.
@@ -338,6 +339,10 @@ export const OPERATOR_DEMOS = {
       <${CountBars} wide last title="By kind" rows=${[{ key: 'skill', count: 18 }, { key: 'cortex', count: 4 }]} />`) },
     { name: 'long keys', render: () => admin('Security', html`<${CountBars} label="By endpoint"
       rows=${[{ key: '/v1/organisms/fbb51de5-0000-4000-8000-000000000000/workspaces/ws-mslunjvcgxj/documents', count: 44 }, { key: '/v1/memory', count: 12 }]} />`) },
+    { name: 'under, with compared counts', render: () => html`<${CountBars} under label="Most visits" rows=${[
+      { key: 'FI', name: 'Finland', count: 933, parts: [{ slot: 1, n: 90 }, { slot: 2, n: 163 }] }, { key: 'US', name: 'United States', count: 265, parts: [{ slot: 1, n: 178 }, { slot: 2, n: 49 }] }]} />` },
+    { name: 'under, sun, figures in words', render: () => html`<${CountBars} under bars="sun" rows=${[
+      { key: 'claude', name: 'Claude', count: 42, figures: 'requests 30 · indexing 12' }, { key: 'gemini', name: 'Gemini', count: 9, figures: 'requests 0 · indexing 9' }]} />` },
     { name: 'empty', render: () => admin('Security', html`<${CountBars} label="By endpoint" rows=${[]} />`) },
   ] },
 

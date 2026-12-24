@@ -9,6 +9,8 @@
  * @structure CatRail(props)
  * @usage html`<${CatRail} view=${view} onView=${setView} … />`
  * @version-history
+ *   v1.12.0 — 2026-12-24 — Statistics as the second view, under Your apps, for a signed-in person
+ *     (wish-tilastosivu-sovelluskatalogiin).
  *   v1.11.0 — 2026-12-08 — Organisation apps among the views, when the person's organisations have
  *     apps or requests to answer (app space phase 4).
  *   v1.10.0 — 2026-12-04 — Get apps among the views, after My templates, for everyone: the package
@@ -62,6 +64,8 @@ export function CatRail(p) {
   const visitor = p.loaded && !p.signedIn;
   const views = [
     ...(visitor ? [] : [{ value: 'library', label: x('view.library'), n: p.loaded ? p.counts.library : '' }]),
+    // The use of the person's own apps (appcat/stats/view.js).
+    ...(p.signedIn ? [{ value: 'stats', label: x('stats.view'), n: '' }] : []),
     // The person's own app templates (appcat/templates.js): a signed-out person never sees the row.
     ...(p.signedIn ? [{ value: 'templates', label: x('templates.view'), n: p.counts.templates ?? '' }] : []),
     // Get apps: what the package repository offers to install (appcat/get-list.js). A visitor sees it

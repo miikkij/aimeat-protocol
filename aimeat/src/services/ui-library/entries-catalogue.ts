@@ -10,6 +10,8 @@
  * @structure CATALOGUE_ENTRIES
  * @usage import { CATALOGUE_ENTRIES } from './entries-catalogue.js';
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The parts of a page that compares things (appcat's Statistics): series-dot,
+ *     compare-bar, compare-lines, compare-map, spark and split-bars.
  *   v1.0.1 — 2026-11-15 — Catalogue summaries name buttons and actions, not doors.
  *   v1.0.0 — 2026-09-27 — Initial: index-frame, overlay, stops, slot-bars, world-map, world-map-model,
  *     data-map, day-window, list-tones and modal (the catalogue pass, appcat).
@@ -178,6 +180,131 @@ export const CATALOGUE_ENTRIES: UiEntryWritten[] = [
         variants: [],
         example: { count: 12, max: 42 },
         note: 'Moved from the old app catalogue (js/visitors-model.js), the map\'s half unchanged. It draws nothing; its look is WorldMap\'s sheet. The data map\'s model (components/data-map/model.js) is named in NOT_PARTS in scripts/build-ui-library.ts; this one has an entry because that list is not the catalogue writers\' to change.',
+    },
+    {
+        id: 'series-dot', name: 'SeriesDot', kind: 'component', status: 'active',
+        summary: 'The dot that says which thing of a comparison a name, a number or a curve belongs to: slot 0 is the whole in grey, slots 1 to 4 the compared things in the theme\'s series colours. It always stands beside the thing\'s name or number, so nothing is told by colour alone.',
+        module: '/components/SeriesDot.js', sheet: '/css/components/series-dot.css',
+        data: {
+            shape: 'SeriesDot({ slot, small, ring, hollow }) · SeriesName({ slot, small, ring, children }) · SeriesLine({ slot, ring, children }) · SERIES_MAX · seriesSlot(slot)',
+            fields: {
+                slot: '0 the whole, 1 to 4 a compared thing; a thing keeps its slot for as long as it is compared',
+                small: 'the 8px dot, beside a figure', ring: 'a light ring round it, for a dark ground',
+                hollow: 'the thing is not among the compared', children: 'SeriesName: the name; SeriesLine: the number',
+                SERIES_MAX: 'the most things one chart compares (4)',
+            },
+        },
+        useFor: ['Marking the same app, agent or place in one colour in every chart and table of a page that compares things.'],
+        variants: [
+            { name: 'name', prop: 'SeriesName', class: 'series-name', when: 'the dot and the name on one line' },
+            { name: 'line', prop: 'SeriesLine', class: 'series-line', when: 'a compared thing\'s number on a line of its own under the whole\'s figure' },
+            { name: 'small', prop: 'small', class: 'series-dot--small', when: 'beside a figure' },
+            { name: 'ring', prop: 'ring', class: 'series-dot--ring', when: 'on a dark ground' },
+            { name: 'hollow', prop: 'hollow', class: 'series-dot--hollow', when: 'a thing that could be compared and is not' },
+        ],
+        example: { slot: 1, children: 'Harbour Studio planner' },
+        note: 'Came with the app catalogue\'s Statistics. The colours are --series-0 to --series-4 in theme.css, light and dark; past four they stop being told apart, so a fifth thing is refused by the page.',
+    },
+    {
+        id: 'compare-bar', name: 'CompareBar', kind: 'component', status: 'active',
+        summary: 'The bar over a page that compares things: the choices that change every chart under it, the whole, and each chosen thing as a button in its colour that takes it out of the comparison. Every control in it is at least 40px high.',
+        module: '/components/CompareBar.js', sheet: '/css/components/compare-bar.css',
+        data: {
+            shape: 'CompareBar({ label, choices, whole, chosen, onRemove, removeLabel, children })',
+            fields: {
+                label: 'the bar\'s name for a screen reader', choices: 'the Tabs that change everything under the bar (a period, what is counted)',
+                whole: 'the whole\'s name', chosen: '[{ key, slot, name }]', onRemove: 'onRemove(key)',
+                removeLabel: 'removeLabel(name): what a chosen thing\'s button does, in words',
+                children: 'what adds a thing (a Select) and what empties the choice',
+            },
+        },
+        useFor: ['The first control of a page whose charts and tables all read the same choice.'],
+        variants: [
+            { name: 'whole', prop: 'whole', class: 'compare-bar-whole', when: 'the whole, always there and never removed' },
+            { name: 'chosen', prop: 'chosen', class: 'compare-bar-item', when: 'a compared thing; a press removes it' },
+        ],
+        example: { label: 'Selections', whole: 'All apps', chosen: [{ key: 'planner', slot: 1, name: 'Harbour Studio planner' }] },
+        note: 'Came with the app catalogue\'s Statistics.',
+    },
+    {
+        id: 'compare-lines', name: 'CompareLines', kind: 'component', status: 'active',
+        summary: 'One curve or several over the same days in the comparison\'s colours: three figures at the left, the days under it, a line at the day that is read, and short marks on the baseline for the days something happened. The chart is a slider over its days (pointer, press, arrow keys), and DayReadout says the chosen day\'s numbers in words over the charts that share it.',
+        module: '/components/CompareLines.js', sheet: '/css/components/compare-lines.css',
+        data: {
+            shape: 'CompareLines({ lines, days, marks, top, unit, area, at, onAt, label, say }) · DayReadout({ day, items, notes }) · niceTop(max) · labelStep(n)',
+            fields: {
+                lines: '[{ slot, values }], one number per day', days: 'the words of each day',
+                marks: '[{ at, slot, title }]: a mark on the day with that index; marks of one day stand one over the other',
+                top: 'the scale\'s top, from the numbers when left out', unit: 'words after a scale figure (" %")',
+                area: 'the ground under the first line is filled', at: 'the index of the day that is read',
+                onAt: 'onAt(index | null): null when the pointer leaves', label: 'the chart\'s name', say: 'say(index): what a screen reader hears of a day',
+                items: 'DayReadout: [{ key, slot, name, value, share }]', notes: 'DayReadout: lines of what happened on the day',
+            },
+        },
+        useFor: ['How several things moved over the same days, with the reading of one day in words.'],
+        variants: [
+            { name: 'area', prop: 'area', class: 'compare-lines-area', when: 'one line alone: the whole' },
+            { name: 'marks', prop: 'marks', class: 'compare-lines-mark', when: 'days something happened (a version was published)' },
+            { name: 'readout', prop: 'DayReadout', class: 'day-readout', when: 'the chosen day in words, once over the charts that share it' },
+        ],
+        example: { lines: [{ slot: 0, values: [12, 30, 18] }], days: ['1 Oct', '2 Oct', '3 Oct'], at: 1, label: 'Opens' },
+        note: 'Came with the app catalogue\'s Statistics. One scale per chart: a page with two sizes of numbers draws two charts, never two scales on one. A single unlabelled line over a period is trend-line, bars per day are day-chart.',
+    },
+    {
+        id: 'compare-map', name: 'CompareMap', kind: 'component', status: 'active',
+        summary: 'The world with two readings on it at once: every country shaded by the whole\'s count, and the compared things\' places as dots in their own colours, as large as their count. While something is compared the shades are grey, so the dots carry the colour. The page chooses the area (the world, Europe, one country) and draws the list of countries beside it.',
+        module: '/components/CompareMap.js', sheet: '/css/components/compare-map.css',
+        data: {
+            shape: 'CompareMap({ area, home, countries, dots, compared, focus, onFocus, lang, words, read, atlasUrl }) · areaBox(area, home, atlas) · dotRadius(count)',
+            fields: {
+                area: '"world", "europe" or "home"', home: 'the ISO alpha-2 code "home" shows', countries: '[{ code, count }], ISO alpha-2',
+                dots: '[{ slot, lat, lon, count, title }]', compared: 'the shades are grey instead of the accent',
+                focus: 'the code of the country that is read', onFocus: 'onFocus(code): the pointer or a press on a counted country',
+                words: '{ map, loading, failed, few, many, counted(n) }', read: 'the line under the map',
+                atlasUrl: 'the node\'s own shapes, fetched same-origin once per page',
+            },
+        },
+        useFor: ['Where the use of several things comes from, on one map, when the whole and the chosen ones must be seen together.'],
+        variants: [
+            { name: 'compared', prop: 'compared', class: 'compare-map--quiet', when: 'something is compared: grey shades under coloured dots' },
+            { name: 'dots', prop: 'dots', class: 'compare-map-dot', when: 'towns of the compared things, where they are counted to the city' },
+            { name: 'focus', prop: 'focus', class: 'is-focus', when: 'the country that is read, outlined' },
+            { name: 'loading', class: 'compare-map-wait', when: 'the atlas is on its way or did not load' },
+        ],
+        example: { area: 'world', countries: [{ code: 'FI', count: 42 }, { code: 'SE', count: 12 }], lang: 'en' },
+        note: 'Came with the app catalogue\'s Statistics. The list beside it is what a keyboard and a screen reader reach; the map is its picture. One thing alone, with its own list and zoom, is world-map; both draw the same atlas.',
+    },
+    {
+        id: 'spark', name: 'Spark', kind: 'component', status: 'active',
+        summary: 'The shape of a row\'s days, as small as a word: one line from the first day to the last on the row\'s own scale, in the row\'s colour of the comparison. It has no figures, because the row\'s numbers stand beside it.',
+        module: '/components/Spark.js', sheet: '/css/components/spark.css',
+        data: { shape: 'Spark({ values, slot })', fields: { values: 'one number per day; under two days nothing is drawn', slot: 'the row\'s slot of the comparison (0 when it is not compared)' } },
+        useFor: ['A column of a table where the shape of each row\'s use matters and its size stands in figures beside it.'],
+        variants: [{ name: 'compared', prop: 'slot', class: 'spark-line--1', when: 'the row is among the compared' }],
+        example: { values: [2, 5, 3, 9, 4], slot: 0 },
+        note: 'Came with the app catalogue\'s Statistics. Every row has its own scale, so two sparks are never compared by height.',
+    },
+    {
+        id: 'split-bars', name: 'SplitBars', kind: 'component', status: 'active',
+        summary: 'What several things are made of: one full-width bar per thing, split into the same parts, the parts named once over the bars. A part\'s share stands in it when there is room and the numbers stand beside the thing\'s name; a thing whose parts are not counted says so in place of its bar.',
+        module: '/components/SplitBars.js', sheet: '/css/components/split-bars.css',
+        data: {
+            shape: 'SplitBars({ parts, rows, missing })',
+            fields: {
+                parts: 'up to four [{ key, label, tone }]; tone "ink", "soft", "sun" or "grey"',
+                rows: '[{ key, slot, name, values: { <part key>: n } | null }]', missing: 'the words for a row with no numbers',
+            },
+        },
+        useFor: ['Who or what a thing\'s use is made of (people, AIs, bots; phone, tablet, computer), for the whole and each compared thing.'],
+        variants: [
+            { name: 'ink', prop: 'parts[].tone="ink"', class: 'split-bars--ink', when: 'the part the page is about' },
+            { name: 'soft', prop: 'parts[].tone="soft"', class: 'split-bars--soft', when: 'a part taken out of the first' },
+            { name: 'sun', prop: 'parts[].tone="sun"', class: 'split-bars--sun', when: 'the part that stands out' },
+            { name: 'grey', prop: 'parts[].tone="grey"', class: 'split-bars--grey', when: 'the rest' },
+            { name: 'missing', prop: 'rows[].values=null', class: 'split-bars-none', when: 'the thing\'s parts are not counted' },
+        ],
+        example: { parts: [{ key: 'people', label: 'People', tone: 'ink' }, { key: 'bots', label: 'Bots', tone: 'grey' }], rows: [{ key: 'all', slot: 0, name: 'All apps', values: { people: 60, bots: 40 } }], missing: 'Not measured.' },
+        note: 'Came with the app catalogue\'s Statistics.',
     },
     {
         id: 'data-map', name: 'DataMap', kind: 'component', status: 'active',

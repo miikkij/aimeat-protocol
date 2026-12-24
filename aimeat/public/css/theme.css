@@ -12,6 +12,7 @@
    @usage Loaded first in spa.html <head>; the theme is toggled by /js/theme.js
      which flips the data-theme attribute on <html>.
    @version-history
+     v1.50.0 — 2026-12-24 — --series-0 to --series-4: the colours of a chart that compares things. 0 is the whole, 1 to 4 the chosen ones, --series-lit the one part of a bar that is lifted out (the sun), in both themes checked for colour-blind separation and contrast against every ground of the default theme.
      v1.49.0 — 2026-12-20 — --text-dim from #6B7280 to #646B78, which reads 4.9:1 on the quiet surface (#F3F4F6) where the old grey read 4.39. --accent-text: the accent as the colour of words. #C13A2E on the light page (5.1:1 on the paper, where #E8564A measured 3.4:1 and small words need 4.5:1, WCAG 1.4.3), the accent itself in dark, and in a palette or a custom style that style's own accent. Fills, frames, the wordmark and large words keep --accent (Jouni, 2026-12-20).
      v1.48.0 — 2026-10-25 — --text-2xs from .68rem (10.9px) to .6875rem (11px), the smallest text a page may show; every part that reads it (the time, the tooltip, the thread list…) follows (Jouni: library sizes).
      v1.47.0 — 2026-09-27 — Four shape values for what the app catalogue draws in its own way, each at today's look so nothing changes in AIMEAT and a theme can set them: --shape-corner-soft (8px), --shape-corner-card (10px), --shape-ring (3px, a spinner's ring) and --shape-chosen-ground (the ground of a chosen row, the sun) (Jouni: appcat is themable).
@@ -312,6 +313,15 @@
   --ink-ground: var(--text);
   --on-ink-ground: var(--bg);
 
+  /* A chart that compares things: 0 is the whole they are parts of, 1 to 4 the compared ones, always
+     given out in this order. Marks only; words keep the text colours. */
+  --series-0: #5A5F6E;
+  --series-1: #C13A2E;
+  --series-2: #2F6FB5;
+  --series-3: #B07A00;
+  --series-4: #1F8A70;
+  --series-lit: var(--sun);
+
   /* Layout */
   --nav-height: 56px;
 
@@ -430,6 +440,12 @@
   /* The ink ground stays dark in dark mode: deeper than the page, with the page's light words. */
   --ink-ground: color-mix(in srgb, var(--bg) 55%, #000);
   --on-ink-ground: var(--text);
+
+  --series-0: #A4A9B6;
+  --series-1: #F0665A;
+  --series-2: #5A95DC;
+  --series-3: #C99220;
+  --series-4: #35A98B;
 
   /* Background */
   --bg: #14151A;

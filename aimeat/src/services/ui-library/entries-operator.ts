@@ -9,6 +9,7 @@
  * @structure OPERATOR_ENTRIES
  * @usage import { OPERATOR_ENTRIES } from './entries-operator.js';
  * @version-history
+ *   v1.5.0 — 2026-12-24 — count-bars: the under look.
  *   v1.4.0 — 2026-12-10 — operator-menu: `find` and `closable` in its shape, and the closable group
  *     variant; menu-find: `alphabet`.
  *   v1.3.2 — 2026-11-15 — ask-page's summary says "other choices"; count-bars counts per endpoint, not per door.
@@ -398,7 +399,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
         summary: 'Counts grouped by what they count: one line per key with an ink bar as long as its share of the biggest count and the count at the right. Length is the whole encoding, so a grouping reads the same with four keys or forty; only coral on a key the page names hot and the warning ink on a key the page cannot vouch for carry a meaning. The default look is a row label over mono rows with a short bar and hairlines between them; the wide look takes the section\'s width, its title and why line at the left and long bars on a track at the right.',
         module: '/components/CountBars.js', sheet: '/css/components/count-bars.css',
         data: {
-            shape: 'CountBars({ label, title, why, rows, keyOf, hot, words, more, max, wide, last }) · CountBarsSet({ children })',
+            shape: 'CountBars({ label, title, why, rows, keyOf, hot, words, more, max, wide, last, under, bars }) · CountBarsSet({ children })',
             fields: {
                 label: 'the row label over the rows',
                 title: 'what the grouping groups by, in bold', why: 'the grey line under the title',
@@ -409,6 +410,8 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
                 more: '{ name, count }: the last line, in words ("12 more sources")',
                 max: 'the longest bar in pixels in the default look (90)',
                 wide: 'the wide look', last: 'the last grouping of its section: no rule under it',
+                under: 'the bar under its row, for a list that says more than one number a row; a row then also takes figures (words in place of the count), parts ([{ slot, n, title }], the compared things\' own counts), onHover and on',
+                bars: '"sun": the bars of the under look on the sun',
                 children: 'CountBarsSet: the groupings, side by side and one under the other on a narrow screen',
             },
         },
@@ -420,6 +423,8 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
             { name: 'wide', class: 'count-bars--wide', prop: 'wide', when: 'a grouping that takes the section\'s width, with its title and why line' },
             { name: 'last', class: 'count-bars--last', prop: 'wide last', when: 'the last wide grouping of its section' },
             { name: 'set', class: 'count-bars-set', prop: 'CountBarsSet', when: 'several groupings side by side' },
+            { name: 'under', class: 'count-bars-under', prop: 'under', when: 'the name and its figures on one line, the bar under them over the full width (the app catalogue\'s Statistics)' },
+            { name: 'under, sun', class: 'count-bars-under-bar--sun', prop: 'under bars="sun"', when: 'the under look where the bars count AIs' },
         ],
         example: { label: 'By endpoint', rows: [{ key: '/v1/memory', count: 412 }, { key: '/v1/auth/login', count: 96 }, { key: '/v1/apps', count: 12 }] },
         note: 'Replaced the Security page\'s three groupings of the refusal log (Grouping in views/admin/security-tab.refusals.js, .adm-sec-* in admin-security.css) and the Knowledge page\'s facets (FacetBars, .adm-kn-cut and .adm-kn-part in admin-knowledge.css), one kind of thing. The bar lengths are SVG widths, not styles.',

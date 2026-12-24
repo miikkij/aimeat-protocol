@@ -11,7 +11,7 @@
  *   for the old page's bar. Nothing is kept in the browser's own storage: the view chosen lives in the
  *   address (?view=), the stars on the node. Writes no class; the parts are components.
  *
- *   Deep links (features.md F287–F291): ?lang= (the site reads it), ?view=library|templates|get|community|favorites|building|org,
+ *   Deep links (features.md F287–F291): ?lang= (the site reads it), ?view=library|stats|templates|get|community|favorites|building|org,
  *   ?entry=<package group id> (with view=get: that entry's own page),
  *   ?filter=<state or condition>, ?q=<search>, ?app=<owner>/<filename> (that app's details, in the view
  *   it belongs to), ?create=1 (the generate-with-AI dialog), ?add=1 (sign
@@ -21,6 +21,8 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-24 — ?view=stats: Statistics, the use of all the person's apps together and up to four of
+ *     them beside the whole (appcat/stats/view.js), signed-in only (wish-tilastosivu-sovelluskatalogiin).
  *   2026-12-23 — The installed app has the page's name, App Catalog, in the page's language: one
  *     manifest per language (manifest-apps[.fi|.es].json).
  *   2026-12-22 — A longer failure stays in the notice until it can be read (components/Toast.js toastMs), an
@@ -95,6 +97,7 @@ import { OrgAppsView, useOrgApps } from '/views/appcat/org-apps.js';
 import { StartedList } from '/views/appcat/started.js';
 import { RecentList } from '/views/appcat/recent.js';
 import { TemplatesView, useTemplates } from '/views/appcat/templates.js';
+import { StatsView } from '/views/appcat/stats/view.js';
 import { InstallCta } from '/components/InstallCta.js';
 import { installAs } from '/js/install-prompt.js';
 import { t } from '/js/i18n.js';
@@ -105,9 +108,9 @@ import { useGetApps } from '/views/appcat/get-state.js';
 import { GetAppsView } from '/views/appcat/get-list.js';
 
 const html = htm.bind(h);
-const VIEWS = ['library', 'templates', 'get', 'community', 'favorites', 'building', 'orgapps', 'org'];
+const VIEWS = ['library', 'stats', 'templates', 'get', 'community', 'favorites', 'building', 'orgapps', 'org'];
 /** The views that hold only the signed-in person's own things: a visitor gets the community's apps. */
-const OWN_VIEWS = ['library', 'templates', 'favorites'];
+const OWN_VIEWS = ['library', 'stats', 'templates', 'favorites'];
 /** The view the address names, or null when it names none. */
 const addressView = () => new URLSearchParams(location.search).get('view');
 
@@ -337,8 +340,10 @@ export default function AppCat() {
   const templatesView = view === 'templates';
   // Get apps is not the node's apps either: it draws its own head, cards and pages (appcat/get-list.js).
   const getView = view === 'get';
-  const tagRows = view === 'org' || view === 'orgapps' || templatesView || getView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
-  const wall = view === 'org' || view === 'orgapps' || templatesView || getView;
+  // Statistics reads numbers and lists no apps to open: it draws its own head and choices too.
+  const statsView = view === 'stats';
+  const tagRows = view === 'org' || view === 'orgapps' || templatesView || getView || statsView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
+  const wall = view === 'org' || view === 'orgapps' || templatesView || getView || statsView;
   const Detail = detailModule.Detail || detailModule.default;
 
   // The state rows count the person's own apps, so a visitor and a person with no apps get none: a
@@ -355,6 +360,7 @@ export default function AppCat() {
   return html`
     <${IndexFrame} dense index=${rail} label=${x('header.title')}>
       ${templatesView ? html`<${TemplatesView} data=${tpl} />`
+        : statsView ? html`<${StatsView} signedIn=${!!cat.me} />`
         : getView ? html`<${GetAppsView} get=${get} signedIn=${!!cat.me} loaded=${cat.loaded} entry=${entry} onOpen=${openEntry} onView=${chooseView} />`
         : html`<${CatMasthead} view=${view} n=${shownCount} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`}
       ${ownStates ? html`<${ErrorsBox} />` : null}

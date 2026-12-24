@@ -1,0 +1,20 @@
+/**
+ * @file series-dot.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The dot of one thing of a comparison (components/SeriesDot.js), in the theme's series
+ *   colours --series-0 to --series-4.
+ *   NOTE: this file must be linked in spa.html.
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (the app catalogue's Statistics).
+ */
+.series-dot { display: inline-block; flex: none; box-sizing: border-box; width: 11px; height: 11px; border-radius: 50%; background: var(--series-0); }
+.series-dot--small { width: 8px; height: 8px; }
+.series-dot--1 { background: var(--series-1); }
+.series-dot--2 { background: var(--series-2); }
+.series-dot--3 { background: var(--series-3); }
+.series-dot--4 { background: var(--series-4); }
+.series-dot--ring { outline: 1.5px solid var(--on-ink-ground); }
+.series-dot--hollow { background: none; border: 1.5px solid var(--text-muted); }
+.series-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.series-line { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-style: normal; font-variant-numeric: tabular-nums; }

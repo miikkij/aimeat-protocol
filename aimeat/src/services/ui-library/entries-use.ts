@@ -10,6 +10,8 @@
  * @structure USE_OF — { [entryId]: UiUse[] }
  * @usage import { USE_OF } from './entries-use.js';
  * @version-history
+ *   v1.82.0 — 2026-12-24 — The parts of a page that compares things (appcat's Statistics): series-dot,
+ *     compare-bar, compare-lines, compare-map, spark and split-bars.
  *   v1.81.0 — 2026-12-13 — The guided tour (page-tour): explain, navigate, open.
  *   v1.80.0 — 2026-11-09 — The block slot (surface-slot): wait, layout.
  *   v1.79.0 — 2026-10-29 — LayoutSketch and LookSample: view, pick.
@@ -207,6 +209,8 @@ export const USE_OF: Record<string, UiUse[]> = {
     // CATALOGUE (appcat: the app catalogue on components)
     'index-frame': ['layout', 'navigate'], overlay: ['open', 'layout', 'view'], stops: ['status', 'explain', 'act'],
     'slot-bars': ['count', 'compare', 'view'], 'world-map': ['count', 'compare', 'view', 'pick'], 'world-map-model': ['count'],
+    'series-dot': ['compare', 'view'], 'compare-bar': ['compare', 'pick'], 'compare-lines': ['compare', 'count', 'view'],
+    'compare-map': ['compare', 'count', 'view'], spark: ['compare', 'view'], 'split-bars': ['compare', 'count', 'view'],
     'data-map': ['view', 'explain'], 'day-window': ['pick'], 'list-tones': ['list', 'view'], modal: ['confirm', 'edit'],
     // The shapes of poster.css
     'page-title': ['explain'], section: ['layout'], panel: ['layout'], row: ['layout', 'list'], label: ['explain'],

@@ -1,0 +1,16 @@
+/**
+ * @file spark.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The small curve of a row (components/Spark.js).
+ *   NOTE: this file must be linked in spa.html.
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (the app catalogue's Statistics).
+ */
+.spark { display: block; width: 100%; max-width: 120px; height: 30px; }
+.spark-line { fill: none; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark-line--0 { stroke: var(--series-0); }
+.spark-line--1 { stroke: var(--series-1); }
+.spark-line--2 { stroke: var(--series-2); }
+.spark-line--3 { stroke: var(--series-3); }
+.spark-line--4 { stroke: var(--series-4); }

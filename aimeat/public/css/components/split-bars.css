@@ -1,0 +1,24 @@
+/**
+ * @file split-bars.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description One full-width bar per thing, split into the same parts (components/SplitBars.js). The
+ *   parts stand 2px apart, so two neighbours are told apart without their colours.
+ *   NOTE: this file must be linked in spa.html.
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (the app catalogue's Statistics).
+ */
+.split-bars { display: flex; flex-direction: column; gap: 16px; }
+.split-bars-key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .8125rem; color: var(--text); }
+.split-bars-key > span { display: inline-flex; align-items: center; gap: 7px; }
+.split-bars-swatch { flex: none; width: 12px; height: 12px; border-radius: var(--shape-corner); }
+.split-bars-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin-bottom: 6px; font-size: .875rem; color: var(--text); }
+.split-bars-line > b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.split-bars-n { font-family: var(--font-mono); font-size: .75rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.split-bars-bar { display: flex; gap: 2px; height: 28px; }
+.split-bars-part { flex: var(--share) 1 0; min-width: 2px; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; overflow: hidden; border-radius: var(--shape-corner); text-indent: 7px; font-family: var(--font-mono); font-size: .75rem; white-space: nowrap; }
+.split-bars--ink { background: var(--text); color: var(--bg); }
+.split-bars--soft { background: color-mix(in srgb, var(--text) 62%, var(--card-bg)); color: var(--card-bg); }
+.split-bars--sun { background: var(--series-lit); color: var(--on-sun); }
+.split-bars--grey { background: color-mix(in srgb, var(--text) 24%, var(--card-bg)); color: var(--text); }
+.split-bars-none { margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--text-dim); }

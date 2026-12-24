@@ -1,0 +1,19 @@
+/**
+ * @file compare-bar.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The bar of a page that compares things (components/CompareBar.js): the page's choices,
+ *   the whole and the chosen things. Every control in it is at least 40px high.
+ *   NOTE: this file must be linked in spa.html.
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (the app catalogue's Statistics).
+ */
+.compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin: 1.5rem 0 0; padding: 16px 20px; box-sizing: border-box; border: var(--shape-frame) solid var(--shape-frame-colour); border-radius: var(--shape-corner); background: var(--card-bg); }
+.compare-bar > .tab-row { margin: 0; }
+.compare-bar .poster-tab { min-height: 40px; }
+.compare-bar-chosen { flex: 1 1 320px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.compare-bar-whole, .compare-bar-item { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; max-width: 100%; box-sizing: border-box; padding: 0 12px; border-radius: var(--shape-corner-control); font-family: var(--font-body); font-size: .875rem; font-weight: 600; color: var(--text); }
+.compare-bar-whole { background: var(--bg-surface); }
+.compare-bar-item { border: var(--shape-frame) solid var(--shape-frame-colour); background: var(--card-bg); cursor: pointer; }
+.compare-bar-item > span:not(:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-bar-item:hover { background: var(--shape-chosen-ground); color: var(--on-sun); }

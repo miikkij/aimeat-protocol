@@ -26,10 +26,12 @@
  *   - words: { map, loading, failed, empty, zoomIn, zoomOut, zoomInTitle, zoomOutTitle, whole, few,
  *     many, country, count, notDrawn, unknownPlace, noPlaces, counted(n) } — counted(n) says one
  *     country's or place's count in a tooltip ("visits: 12").
- * @structure WorldMap(props) · loadAtlas(url) · countryName(code, lang, atlas, unknownCode, unknownWords)
+ * @structure WorldMap(props) · loadAtlas(url) · useAtlas(url) · countryName(code, lang, atlas, unknownCode, unknownWords)
  * @usage html`<${WorldMap} countries=${v.countries.map((c) => ({ code: c.country, count: c.people }))}
  *          unknownCode=${v.unknown_country} lang=${lang()} words=${words} />`
  * @version-history
+ *   v1.2.0 — 2026-12-24 — useAtlas is exported (CompareMap.js draws the same atlas), and an outline
+ *     that crosses the date line is cut there.
  *   v1.1.0 — 2026-09-27 — The lists are the old .vis-table (List tone "counts": the country a bold word
  *     that turns coral, "place unknown" bold, the counts in typewriter), the notes in the old grey
  *     (Note hint 'note'), the zoom doors at the old .vis-map-controls size (world-map.css); appcat
@@ -44,7 +46,7 @@ import { Action, Actions } from '/components/Action.js';
 import { List, Row, Name, Num } from '/components/List.js';
 import { Note } from '/components/Note.js';
 import { SubHeading } from '/components/SubHeading.js';
-import { numericOf, alpha2Of, shadeStep, projectPoint, zoomBox, placesOfCountry } from '/components/world-map/model.js';
+import { numericOf, alpha2Of, shadeStep, projectPoint, zoomBox, placesOfCountry, cutAtDateLine } from '/components/world-map/model.js';
 
 const html = htm.bind(h);
 /** The narrowest view the zoom allows, in atlas units (the canvas is 1000 wide). */
@@ -63,6 +65,7 @@ export function loadAtlas(url = ATLAS) {
     .then((r) => { if (!r.ok) throw new Error('atlas ' + r.status); return r.json(); })
     .then((json) => {
       if (!json || !Array.isArray(json.countries)) throw new Error('atlas shape');
+      for (const c of json.countries) c.d = cutAtDateLine(c.d, json.w);
       entry.atlas = json; entry.state = 'ready'; return json;
     })
     // eslint-disable-next-line aimeat/no-silent-catch -- the failure is the 'error' state, which the map says in words ("could not be loaded")
@@ -110,7 +113,8 @@ function zoomed(atlas, view, factor) {
   return { x: Math.max(0, Math.min(atlas.w - w, cx - w / 2)), y: Math.max(0, Math.min(atlas.h - hh, cy - hh / 2)), w, h: hh };
 }
 
-function useAtlas(url) {
+/** The atlas for a component that draws it: { state: 'loading' | 'ready' | 'error', atlas }. */
+export function useAtlas(url = ATLAS) {
   const hit = atlasCache[url];
   const [state, setState] = useState(hit ? hit.state : 'loading');
   useEffect(() => {

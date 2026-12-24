@@ -12,6 +12,7 @@
  *   ink on a key the page cannot vouch for is a status, so it wears the status token.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The `under` look: the bar under its name, with room for several figures.
  *   v1.0.0 — 2026-09-27 — Initial (admin group G1).
  *   v1.1.0 — 2026-09-27 — facet-bars.css folded in as the `wide` look, with main's values; the warn
  *     tone, the note and the pick button for both looks.
@@ -52,6 +53,16 @@
 .count-bars-fill { display: block; height: 100%; background: var(--text); }
 .count-bars-fill--hot { background: var(--accent); }
 .count-bars-fill--warn { background: var(--warn-fg); }
+
+/* The `under` look: the name and its figures on one line, the bar under them. */
+.count-bars-under { margin: 0 -8px; padding: 6px 8px; border-radius: var(--shape-corner); color: var(--text); }
+.count-bars-under.is-on { background: color-mix(in srgb, var(--sun) 18%, transparent); }
+.count-bars-under-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: .875rem; }
+.count-bars-under-line > .count-bars-name { flex: 1 1 auto; }
+.count-bars-under-part { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 42px; font-family: var(--font-mono); font-size: .75rem; color: var(--text); }
+.count-bars-under-line > .count-bars-n { min-width: 44px; font-family: var(--font-mono); font-size: .8125rem; font-weight: 700; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.count-bars-under-bar { display: block; height: 6px; margin-top: 4px; background: var(--series-0); border-radius: var(--shape-corner); }
+.count-bars-under-bar--sun { background: var(--series-lit); }
 
 @media (max-width: 1100px) {
   .count-bars--wide { grid-template-columns: 1fr; gap: 10px 0; }

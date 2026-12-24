@@ -13,6 +13,7 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.46.0 — 2026-12-24 — The cut name-mark-spark-n6-doors, for the app catalogue's Statistics.
  *   v1.45.1 — 2026-12-24 — name-when-amount-doors, narrow: the amount stands beside the name at the right
  *     edge. It took a line of its own in the first column, with a short rule under it (Jouni, 2026-12-24).
  *   v1.45.0 — 2026-12-24 — name-code-desc, name-code-desc-doors (Federation's networks, agreements and
@@ -824,6 +825,18 @@
    it does, its state, how often opened, the arrow (the old .cat-row grid: 36px 40px 5fr 7fr 170px
    60px 28px). Drawn with List index (list.css .list--index), which also carries its phone rules. */
 .listing--n-mark-name-desc-state-n-arrow { grid-template-columns: 36px 40px minmax(0, 5fr) minmax(0, 7fr) 170px 60px 28px; }
+
+/* The app catalogue's Statistics: the app, how exactly its visitors are counted, its curve, six
+   figures and the comparison. Narrow, the share and the visitor kinds go; on a phone the level and
+   the curve go too. */
+.listing--name-mark-spark-n6-doors { grid-template-columns: minmax(8rem, 1.7fr) 7.4rem minmax(60px, .8fr) 4.5rem 4rem 4rem 4.6rem 4rem 4.8rem auto; --listing-gap: .6rem; }
+:where(.listing--narrow).listing--name-mark-spark-n6-doors { grid-template-columns: minmax(7rem, 1.7fr) 7.4rem minmax(60px, .8fr) 4.5rem 4.8rem auto; }
+:where(.listing--narrow).listing--name-mark-spark-n6-doors > .listing-row--head { display: contents; }
+:where(.listing--narrow).listing--name-mark-spark-n6-doors > .listing-row > :is(:nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) { display: none; }
+@media (max-width: 600px) {
+  .listing.listing--name-mark-spark-n6-doors { grid-template-columns: minmax(0, 1fr) 4.2rem 4.2rem auto; --listing-gap: .5rem; }
+  .listing--name-mark-spark-n6-doors > .listing-row > :is(:nth-child(2), :nth-child(3)) { display: none; }
+}
 
 :where(.listing--narrow) > .listing-row--head { display: none; }
 /* Stacked, the default: one column; a row's cells stack without a rule between them, and the rule

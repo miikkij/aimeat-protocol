@@ -8,6 +8,7 @@
  * @structure CATALOGUE_DEMOS — { [id]: { variants: [{ name, render() }] } }
  * @usage import { CATALOGUE_DEMOS } from './demos-catalogue.js';
  * @version-history
+ *   v1.1.0 — 2026-12-24 — series-dot, compare-bar, compare-lines, compare-map, spark and split-bars.
  *   v1.0.0 — 2026-09-27 — Initial: index-frame, overlay, stops, slot-bars, world-map, world-map-model,
  *     data-map, day-window, list-tones and modal (the catalogue pass, appcat).
  */
@@ -29,6 +30,15 @@ import { Modal, ConfirmDialog } from '/components/Modal.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
+import { Tabs } from '/components/Tabs.js';
+import { Row as Line } from '/components/Layout.js';
+import { FigureStrip } from '/components/FigureStrip.js';
+import { SeriesDot, SeriesName, SeriesLine } from '/components/SeriesDot.js';
+import { CompareBar } from '/components/CompareBar.js';
+import { CompareLines, DayReadout } from '/components/CompareLines.js';
+import { CompareMap } from '/components/CompareMap.js';
+import { Spark } from '/components/Spark.js';
+import { SplitBars } from '/components/SplitBars.js';
 
 const html = htm.bind(h);
 const noop = () => {};
@@ -91,6 +101,17 @@ const PLACES = [
   { country: 'SE', region: 'Stockholm', city: 'Stockholm', lat: 59.33, lon: 18.07, count: 12 },
 ];
 const SHADED = [{ code: 'FI', count: 100 }, { code: 'SE', count: 50 }, { code: 'NO', count: 20 }, { code: 'DK', count: 6 }, { code: 'EE', count: 1 }];
+
+/* ── The parts of a page that compares things ── */
+
+const LINE_DAYS = ['1 Oct', '2 Oct', '3 Oct', '4 Oct', '5 Oct', '6 Oct', '7 Oct'];
+const COMPARED = [
+  { slot: 0, name: 'All apps', values: [120, 180, 90, 420, 260, 140, 110] },
+  { slot: 1, name: 'Harbour Studio planner', values: [20, 34, 18, 160, 90, 40, 22] },
+  { slot: 2, name: 'Lumo Bakery orders', values: [44, 30, 28, 36, 61, 20, 30] },
+  { slot: 3, name: 'Ferry seats', values: [4, 12, 8, 90, 14, 6, 3] },
+  { slot: 4, name: 'Invoice drafter', values: [9, 11, 60, 12, 10, 24, 18] },
+];
 
 /* ── DataMap ── */
 
@@ -173,6 +194,41 @@ export const CATALOGUE_DEMOS = {
   'world-map-model': { height: 460, variants: [
     { name: 'five shades', render: () => html`<${Note} kind="meta">${SHADED.map((c) => `${c.code} ${c.count} → shade ${shadeStep(c.count, 100)}`).join(' · ')}<//>
       <${WorldMap} countries=${SHADED} unknownCode="ZZ" lang="en" words=${MAP_WORDS} />` },
+  ] },
+  'series-dot': { variants: [
+    { name: 'names', render: () => html`<${Line} wrap gap="medium">${COMPARED.map((c) => html`<${SeriesName} key=${c.slot} slot=${c.slot}>${c.name}<//>`)}<//>` },
+    { name: 'small, hollow', render: () => html`<${Line} wrap gap="medium"><${SeriesName} small slot=${1}>1 312<//><span><${SeriesDot} hollow /> Lumo Bakery orders</span><//>` },
+    { name: 'ring and line, on ink', render: () => html`<${FigureStrip} items=${[{ key: 'opens', n: '13 751', label: 'Opens',
+      sub: [html`<${SeriesLine} key="1" ring slot=${1}>1 312 (9.5%)<//>`, html`<${SeriesLine} key="2" ring slot=${2}>709 (5.2%)<//>`] }]} />` },
+  ] },
+  'compare-bar': { variants: [
+    { name: 'the whole and two chosen', render: () => html`<${CompareBar} label="Selections" whole="All apps" chosen=${COMPARED.slice(1, 3).map((c) => ({ ...c, key: c.slot }))}
+      onRemove=${noop} removeLabel=${(n) => `Remove ${n}`} choices=${html`<${Tabs} tone="filter" label="Period" value=${30} onSelect=${noop}
+        items=${[7, 14, 30].map((n) => ({ value: n, label: `${n} days` }))} />`}><${Action} small onClick=${noop}>Clear<//><//>` },
+    { name: 'the whole alone', render: () => html`<${CompareBar} label="Selections" whole="All apps" chosen=${[]} onRemove=${noop} removeLabel=${(n) => n} />` },
+    { name: 'long', render: () => html`<${CompareBar} label="Selections" whole="All apps" chosen=${[{ key: 'l', slot: 1, name: LONG }]} onRemove=${noop} removeLabel=${(n) => n} />` },
+  ] },
+  'compare-lines': { variants: [
+    { name: 'area, with its day in words', render: () => html`<${DayReadout} day="4 Oct" items=${COMPARED.slice(0, 3).map((c) => ({ ...c, value: c.values[3], share: c.slot ? `${Math.round((c.values[3] / COMPARED[0].values[3]) * 100)} %` : null }))}
+      notes=${['Harbour Studio planner published, version 5']} />
+      <${CompareLines} area lines=${[COMPARED[0]]} days=${LINE_DAYS} at=${3} onAt=${noop} label="All apps" marks=${[{ at: 2, slot: 0, title: 'New app' }]} />` },
+    { name: 'compared, with marks', render: () => html`<${CompareLines} lines=${COMPARED.slice(1)} days=${LINE_DAYS} at=${3} onAt=${noop} label="Chosen apps"
+      marks=${[{ at: 3, slot: 1, title: 'Version 5' }, { at: 3, slot: 2, title: 'Version 2' }]} />` },
+    { name: 'share of the whole', render: () => html`<${CompareLines} top=${100} unit=" %" lines=${[{ slot: 1, values: [20, 35, 40, 60, 55, 30, 25] }]} days=${LINE_DAYS} at=${1} onAt=${noop} label="Share" />` },
+  ] },
+  'compare-map': { height: 460, variants: [
+    { name: 'the whole', render: () => html`<${CompareMap} area="world" countries=${COUNTRIES} lang="en" words=${MAP_WORDS} read="Pick a country to see its number." onFocus=${noop} />` },
+    { name: 'compared, dots, a country read', render: () => html`<${CompareMap} area="europe" compared countries=${COUNTRIES} focus="SE" lang="en" words=${MAP_WORDS} read="Sweden: visits: 12"
+      onFocus=${noop} dots=${PLACES.map((p, i) => ({ slot: i + 1, lat: p.lat, lon: p.lon, count: p.count, title: `${p.city} ${p.count}` }))} />` },
+    { name: 'map not loaded', render: () => html`<${CompareMap} countries=${COUNTRIES} lang="en" words=${MAP_WORDS} atlasUrl="/lib/no-such-atlas.json" />` },
+  ] },
+  spark: { variants: [
+    { name: 'not compared, compared', render: () => html`<${Line} wrap gap="medium">${COMPARED.map((c) => html`<${Spark} key=${c.slot} values=${c.values} slot=${c.slot} />`)}<//>` },
+  ] },
+  'split-bars': { variants: [
+    { name: 'ink, soft, sun, grey, one not measured', render: () => html`<${SplitBars} missing="Not measured in this app."
+      parts=${[{ key: 'people', label: 'People', tone: 'ink' }, { key: 'dc', label: 'Likely a data centre', tone: 'soft' }, { key: 'ai', label: 'AIs', tone: 'sun' }, { key: 'bots', label: 'Other bots', tone: 'grey' }]}
+      rows=${[{ key: 0, slot: 0, name: 'All apps', values: { people: 2138, dc: 301, ai: 171, bots: 2325 } }, { key: 1, slot: 1, name: LONG, values: { people: 813, dc: 243, ai: 35, bots: 220 } }, { key: 2, slot: 2, name: 'Lumo Bakery orders', values: null }]} />` },
   ] },
   'data-map': { variants: [
     { name: 'stated', render: () => html`<${DataMap} map=${MAP} />` },

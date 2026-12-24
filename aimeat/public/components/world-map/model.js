@@ -11,9 +11,12 @@
  *   The table covers every country the atlas draws. A country that is not in it, or that the atlas is
  *   too coarse to draw (Singapore, Malta), still appears in the list under the map: the list is the
  *   answer and the map is the picture of it.
- * @structure ISO_NUMERIC · numericOf · alpha2Of · shadeStep · projectPoint · zoomBox · placesOfCountry
+ * @structure ISO_NUMERIC · numericOf · alpha2Of · shadeStep · projectPoint · zoomBox · placesOfCountry ·
+ *   cutAtDateLine
  * @usage import { numericOf, shadeStep } from '/components/world-map/model.js'
  * @version-history
+ *   v1.1.0 — 2026-12-24 — cutAtDateLine: a country on both sides of the date line (Russia, Fiji) no
+ *     longer draws a line across the whole map.
  *   v1.0.0 — 2026-09-27 — Moved from the old app catalogue (src/static/app-catalog/js/visitors-model.js),
  *     the map's half unchanged, for components/WorldMap.js (appcat detail builder B).
  */
@@ -64,6 +67,19 @@ export function alpha2Of(numeric) {
 export function shadeStep(count, max) {
   if (!count || !max) return 0;
   return Math.max(1, Math.min(5, Math.ceil(Math.sqrt(count / max) * 5)));
+}
+
+/**
+ * An outline that crosses the date line, cut there. The atlas joins the last point at one edge of the
+ * map to the first at the other, and that joint was drawn as a line across every continent.
+ */
+export function cutAtDateLine(d, width = 1000) {
+  let last = null;
+  return String(d || '').replace(/([ML])(-?[\d.]+) (-?[\d.]+)/g, (_, step, x, y) => {
+    const jump = step === 'L' && last !== null && Math.abs(Number(x) - last) > width / 2;
+    last = Number(x);
+    return `${jump ? 'M' : step}${x} ${y}`;
+  });
 }
 
 /** A coordinate as a point on the atlas canvas (equirectangular, the projection it was built in). */

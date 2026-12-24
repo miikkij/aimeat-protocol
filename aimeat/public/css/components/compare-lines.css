@@ -1,0 +1,49 @@
+/**
+ * @file compare-lines.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Curves over the same days (components/CompareLines.js) and the line that says one
+ *   day's numbers. The scale's figures stand in a column of their own at the left, so they never lie
+ *   over a curve. On a phone every other day is named.
+ *   NOTE: this file must be linked in spa.html.
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (the app catalogue's Statistics).
+ */
+.compare-lines { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 6px 8px; }
+.compare-lines-scale { position: relative; height: 200px; }
+.compare-lines-scale > span { position: absolute; right: 0; transform: translateY(-50%); font-family: var(--font-mono); font-size: .75rem; line-height: 1; color: var(--text-dim); white-space: nowrap; }
+.compare-lines-scale > span:nth-child(1) { top: 4%; }
+.compare-lines-scale > span:nth-child(2) { top: 52%; }
+.compare-lines-scale > span:nth-child(3) { top: 100%; }
+.compare-lines-plot { height: 200px; min-width: 0; cursor: crosshair; touch-action: pan-y; }
+.compare-lines-plot:focus-visible { outline: var(--shape-frame-heavy) solid var(--border-focus); outline-offset: 2px; }
+.compare-lines-plot > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.compare-lines-plot line, .compare-lines-plot path { vector-effect: non-scaling-stroke; }
+.compare-lines-rule { stroke: var(--border); stroke-width: 1; }
+.compare-lines-base { stroke: var(--text-muted); stroke-width: 1; }
+.compare-lines-at { stroke: var(--text); stroke-width: 1; }
+.compare-lines-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.compare-lines-line--0 { stroke: var(--series-0); }
+.compare-lines-line--1 { stroke: var(--series-1); }
+.compare-lines-line--2 { stroke: var(--series-2); }
+.compare-lines-line--3 { stroke: var(--series-3); }
+.compare-lines-line--4 { stroke: var(--series-4); }
+.compare-lines-area { fill-opacity: .14; }
+.compare-lines-area--0 { fill: var(--series-0); }
+.compare-lines-area--1 { fill: var(--series-1); }
+.compare-lines-area--2 { fill: var(--series-2); }
+.compare-lines-area--3 { fill: var(--series-3); }
+.compare-lines-area--4 { fill: var(--series-4); }
+.compare-lines-mark { stroke-width: 4; }
+.compare-lines-days { grid-column: 2; position: relative; height: 20px; }
+.compare-lines-days > span { position: absolute; left: var(--at); transform: translateX(-50%); font-family: var(--font-mono); font-size: .75rem; color: var(--text-dim); white-space: nowrap; }
+
+.day-readout { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin: 0 0 18px; padding: 10px 14px; border-radius: var(--shape-corner); background: var(--bg-surface); font-size: .875rem; color: var(--text); }
+.day-readout b { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; }
+.day-readout small { font-size: .8125rem; color: var(--text-dim); }
+.day-readout > .day-readout-note { flex-basis: 100%; }
+
+@media (max-width: 600px) {
+  .compare-lines { grid-template-columns: 40px minmax(0, 1fr); }
+  .compare-lines-days > span:nth-child(even) { display: none; }
+}
