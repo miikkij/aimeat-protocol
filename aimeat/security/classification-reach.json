@@ -1441,8 +1441,8 @@
     },
     "src/services/app/transfer/erasure-apps.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 2,
-        "getMemory": 2
+        "listMemoryKeysByPrefix": 1,
+        "getMemory": 1
       },
       "why": "Written 2026-12-08 (app space phase 3). An erasure copies the records a law asks to keep of the person's own deleted apps (their audit log, compliance documents and product purchases) into the node's legal hold: the person's own records and the node's records about their apps, read by the erasure, never shown to another reader."
     },
@@ -1455,8 +1455,8 @@
     },
     "src/services/app/transfer/steps.ts": {
       "reads": {
-        "listMemoryKeysByPrefix": 4,
-        "getMemory": 5
+        "listMemoryKeysByPrefix": 3,
+        "getMemory": 4
       },
       "why": "Written 2026-12-08 (app space phase 3). An accepted move reads the app's own records (platform records, checkpoints, the data map, compliance documents) only to write them again under the new owner; nothing is shown to a reader, and the content keeps its labels. Since 2026-12-17 (security review portion 25) it also reads the roster records stored under the older key format, to move them too."
     },
@@ -1683,8 +1683,8 @@
     },
     "src/services/company-public/booking.ts": {
       "reads": {
-        "getWorkspaceRow": 1,
-        "listWorkspaceRows": 1
+        "listWorkspaceRows": 1,
+        "getWorkspaceRow": 1
       },
       "why": "Written 2026-12-05 (NextGen 2026-12 #7), the node's own read: the start and end of the rows in a company's booking space, to compute which times are free and to refuse an overlap. The row gate runs first for the company's owner (readRows), and nothing of a row leaves the function but those two instants. A row's label or risk mark must not hide a booked time from the overlap check, which is why the reader's page is not used. getWorkspaceRow (2026-12-24, wholeBody) reads one row the row service has already answered to this caller with a content risk hold, for its status and times: an AI caller gets only the fields the node itself writes (knownFields), and the company's owner in person reads the booking whole."
     },
@@ -1730,17 +1730,18 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Checks only that the company page file exists."
     },
-    "src/services/compliance/agreements-ops.ts": {
+    "src/services/compliance/account-erasure.ts": {
       "reads": {
-        "getStorageFile": 1
+        "listAllMemoryPages": 1
       },
-      "why": "Written 2026-10-24 (plan doc-mvmr4i2wdk0p), the node's own read: the PDF of a sent agreement version, which the node itself rendered and stored when the version was sent (pdfKey), handed back to the operator or the agreement's counterparty after services/compliance/agreements-access.ts decided they may read the agreement."
+      "why": "Written 2026-12-24 (review portion 52), the node's own read: the compliance documents of system@<node>, read to replace the name of an erased account with its pseudonym. Nothing is shown to anybody."
     },
     "src/services/compliance/agreements-sign.ts": {
       "reads": {
-        "getStorageFile": 2
+        "getStorageFile": 2,
+        "getStorageFileMeta": 1
       },
-      "why": "Written 2026-10-24 (plan doc-mvmr4i2wdk0p), the node's own read: the PDF the node rendered for a version, compared byte for byte with a returned signed copy and attached to the in-force e-mail. The second read (2026-10-27, secaudit2026oct26) is the node's own copy of a returned signed copy, kept beside the version's PDF when it was checked, hashed again before the operator's yes records it; nothing of it is shown. A copy a person uploads is read through readOwnFile (docsign/files.ts), which applies the classification reader, and a scan goes to a model only after reader.useForAi()."
+      "why": "Written 2026-10-24 (plan doc-mvmr4i2wdk0p), the node's own read: the PDF the node rendered for a version, compared byte for byte with a returned signed copy and attached to the in-force e-mail. The second read (2026-10-27, secaudit2026oct26) is the node's own copy of a returned signed copy, kept beside the version's PDF when it was checked, hashed again before the operator's yes records it; nothing of it is shown. A copy a person uploads is read through readOwnFile (docsign/files.ts), which applies the classification reader, and a scan goes to a model only after reader.useForAi(). 2026-12-24 (review portion 52): the metadata of the file the caller just read through readOwnFile, for the workspace it is in, so that the kept copy and the check use the label of that place."
     },
     "src/services/compliance/agreements.ts": {
       "reads": {
@@ -1749,23 +1750,29 @@
       },
       "why": "Written 2026-10-24 (plan doc-mvmr4i2wdk0p), the node's own read: a data processing agreement is a record of system@<node>, never anyone's content; who reads it is decided in services/compliance/agreements-access.ts."
     },
-    "src/services/compliance/ask-makers.ts": {
+    "src/services/compliance/ai-act-status.ts": {
       "reads": {
         "getMemory": 1
       },
-      "why": "Reviewed 2026-10-28, the node's own read: compliance.makerAsks under the node's system identity, the dates each app's maker was last asked for the AI Act answers. No person's content is read or returned."
+      "why": "Written 2026-12-24 (review portion 52), the node's own read: the dates of the onboarding reminders a company sent, a record of the node's system identity, read to send a person at most one in seven days. No person's content is read or returned."
+    },
+    "src/services/compliance/ask-makers.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-10-28, the node's own read: compliance.makerAsks under the node's system identity, the dates each app's maker was last asked for the AI Act answers. No person's content is read or returned. 2026-12-24 (review portion 52): the same record is read once more to remove the dates of an erased account."
     },
     "src/services/compliance/docs.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 4,
         "listAllMemoryPages": 1,
         "listAllMemoryMeta": 2
       },
-      "why": "Written 2026-10-23 (plan doc-mvlftkh9zmc9), the node's own read: the compliance documents are records of system@<node> (records of processing, processors, requests, breaches, impact assessments, framework answers), never anyone's content; who reads them is decided in services/compliance/docs-access.ts. 2026-12-13 (decision 4 of the M4 security review): appDocsOfOwner reads the documents of one owner's apps by the keys removeAppDocsOfOwner deletes, only for that owner's own data export."
+      "why": "Written 2026-10-23 (plan doc-mvlftkh9zmc9), the node's own read: the compliance documents are records of system@<node> (records of processing, processors, requests, breaches, impact assessments, framework answers), never anyone's content; who reads them is decided in services/compliance/docs-access.ts. 2026-12-13 (decision 4 of the M4 security review): appDocsOfOwner reads the documents of one owner's apps by the keys removeAppDocsOfOwner deletes, only for that owner's own data export. 2026-12-24 (review portion 52): the document of one app is looked for under its own key beside the shared short one, for two apps of an owner with a similar name."
     },
     "src/services/compliance/register.ts": {
       "reads": {
-        "getMemory": 4,
+        "getMemory": 3,
         "listAllMemoryMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's system compliance records."
@@ -1946,8 +1953,8 @@
     },
     "src/services/content/risk-holder.ts": {
       "reads": {
-        "listAllDeletedMemory": 1,
         "getMemoryByKeysAnyOwner": 1,
+        "listAllDeletedMemory": 1,
         "getMemory": 1
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the records at one workspace key, stored and in the deleted-memory bin, hashed to tell which holders' records a marks entry with no holder is about (bindOld) and whether a record that got another holder still has the words its entry was decided on (carryRiskEntries), the holders of the records stored at the keys of a delete (binGoneRiskEntries), and the workspace's meta.contentrisk record held by system@<node>, which holds no words. The answers decide only under which id an entry is kept and whether it stays; no value or word is answered."
@@ -4543,8 +4550,8 @@
     },
     "src/services/usage-watch/findings-store.ts": {
       "reads": {
-        "getMemory": 3,
-        "listMemory": 1
+        "listMemory": 1,
+        "getMemory": 3
       },
       "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the watch's day records of findings and its corrections count (security.watch.*) under the node's security account. No person's content: a finding holds rule names, codes, counts, actors and networks. 2026-12-23 (security review portion 49): listMemory reads every day record under the same account, to take an erased person's name out of the findings."
     },
