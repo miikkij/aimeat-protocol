@@ -16,6 +16,8 @@
  * @structure companyCliTools[] — the handler table, spread by index.ts
  * @usage import { companyCliTools } from './tool-call-defs-companies.js';
  * @version-history
+ *   2026-12-24 — aimeat_company_update forwards the actions signatories_show and signatories_hide to
+ *     PUT /v1/companies/:id/signatories/visibility.
  *   2026-12-23 — aimeat_company_create and aimeat_company_update forward vat_status.
  *   v1.3.1 — 2026-12-06 — A comment names the verification routes at their new path (routes/company/).
  *   v1.3.0 — 2026-12-05 — aimeat_company_update forwards public_facts, booking and booking_decision, and
@@ -111,8 +113,10 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
                     case 'verify': return client.post(`/v1/companies/${id}/verification`, {});
                     case 'signatories_propose': return client.post(`/v1/companies/${id}/signatories/proposal`, { storage_key: requiredString(input, 'storage_key') });
                     case 'signatories_discard': return client.delete(`/v1/companies/${id}/signatories/proposal`);
+                    case 'signatories_show':
+                    case 'signatories_hide': return client.put(`/v1/companies/${id}/signatories/visibility`, { shown: input.action === 'signatories_show' });
                     case 'statement': return client.post(`/v1/companies/${id}/statement`, input.include_signatories === true ? { include_signatories: true } : {});
-                    default: throw new Error('action is verify, signatories_propose, signatories_discard or statement.');
+                    default: throw new Error('action is verify, signatories_propose, signatories_discard, signatories_show, signatories_hide or statement.');
                 }
             };
             const fieldsSent = input.name !== undefined || Object.keys(sentFields(input)).length > 0;

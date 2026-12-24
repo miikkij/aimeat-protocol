@@ -25,6 +25,8 @@
  *     published apps from before an AI call asked memory:read for the record it names (services/ai/use-reach.ts).
  *   2026-12-24 -- dropTemplatePolicyOnce, last: the AI rules the project template wrote leave the places
  *     where nobody has saved rules of their own (services/workspace/template-policy-drop.ts).
+ *   2026-12-24 -- tellSignatoriesShownOnce, near the end: the owners of companies the register confirms are told
+ *     that their signatories can be looked up by the business id (services/company-verification/signatory-lookup.ts).
  *   2026-12-23 -- moveRowLabelsBeforeServing: the start waits for the process that moves the row labels
  *     and records an incident when they did not move (security review portion 51, F-fe85d26e6d).
  *   2026-12-23 -- bindDecisionModelKeysOnce, after bindStoredAiKeysOnce: the stored keys of the node's configured
@@ -233,6 +235,7 @@ import { movePublishRequestsOnce } from '../services/publish-requests/records.js
 import { bindDecisionModelKeysOnce, bindStoredAiKeysOnce } from '../services/ai/bind-stored-keys-once.js';
 import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-agent-grants-once.js';
 import { dropTemplatePolicyOnce } from '../services/workspace/template-policy-drop.js';
+import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -548,6 +551,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // playtest is gone, so no later run does it. A node that never ran one reads one key.
   await eraseRetiredPlaytestMembers(storage, config)
     .catch(err => logger.error('Failed to erase the accounts the retired playtest left; the next boot tries again', { error: String(err) }));
+  // The owners of the companies whose confirmed signatories an obliged organisation can already look up by the
+  // business id are told once, and told where to stop it (services/company-verification/signatory-lookup.ts).
+  await tellSignatoriesShownOnce(storage, config)
+    .catch(err => logger.error('Failed to tell the owners that their signatories can be looked up; the next boot tries again', { error: String(err) }));
   // The classification labels of workspace rows move from a key with the space's display name to the
   // row's own address (services/classification/row-address-move.ts). Awaited, because the reads look
   // only at the address: a labelled row must not be served before its label is there. It waits a short

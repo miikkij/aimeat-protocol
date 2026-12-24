@@ -2325,6 +2325,12 @@
       },
       "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D8.2, D8.5), the node's own read: the owners' `parties` records (service-owned), scanned by key only and read to find which owners have this data space participant as a party, so the DSP catalog lists the packages shared with it by name. Only the matching party (its uid, name and status) is used; no other party or content leaves."
     },
+    "src/services/dataspace/sale-cancel.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-24, the node's own read: the owner's party read log (`party-reads.<yyyy-mm>`, service-owned), to answer whether a data space participant read a row through the share of an agreement before the sale is cancelled. Only yes or no is used; no content leaves."
+    },
     "src/services/dataspace/settings.ts": {
       "reads": {
         "getMemory": 1
@@ -3048,6 +3054,12 @@
         "getMemory": 1
       },
       "why": "Written 2026-12-06 (one store of waiting sends), the node's own read: the owner's list of sends that wait for them (kind, id and who asked). No content."
+    },
+    "src/services/finance/send-method.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-24 (approval per sending way), the node's own read: the owner's record of which way each sent invoice was approved for (invoice id, e-invoice or email). No content."
     },
     "src/services/finance/voucher-requests.ts": {
       "reads": {

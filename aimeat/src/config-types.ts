@@ -7,6 +7,9 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-24 — ftnProviderLevels and ftnTestProvider (Jouni, 2026-12-24).
+ *   2026-12-24 — disputeOpenDays (Jouni, 2026-12-24).
+ *   2026-12-24 — finvoiceSharedAccountConfirmedOnly (Jouni, 2026-12-24).
  *   2026-12-23 — microservicesCentralUrl's comment says when the node contacts a Central.
  *   2026-12-23 — kycListMaxAgeDays (security review portion 44).
  *   2026-12-22 — The two storage overage prices in morsels are removed (Jouni, 2026-12-22).
@@ -480,6 +483,8 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   appAnnouncementBoardId: string;
   webhookMaxRetries: number;
   workQueueMaxPending: number;
+  /** Days from a delivery in which its requester may open a dispute (services/disputes/window.ts). 0: no limit. */
+  disputeOpenDays: number;
   indexNowKey: string | null;
   extensionHooks: ExtensionHooks;
   /** Per blocking hook: what happens when its bound action is missing (services/hooks/when-missing.ts). Absent: 'pass'. */
@@ -693,6 +698,11 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   /** maventa: the vendor API key Maventa issued to the software partner (AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY). */
   finvoiceMaventaVendorKey: string | null;
   /**
+   * The node's own e-invoice account carries only an invoice whose seller a public register confirms and
+   * whose sender is a confirmed signatory of it (AIMEAT_FINVOICE_SHARED_ACCOUNT_CONFIRMED_ONLY, default false).
+   */
+  finvoiceSharedAccountConfirmedOnly: boolean;
+  /**
    * A company's business id and VAT number are checked against the public registers (YTJ of the
    * Finnish Patent and Registration Office, VIES of the EU) when its owner asks. On by default: both
    * are free public interfaces and the node sends only the identifier. Off: a check answers "not
@@ -710,6 +720,10 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   eudiwRedirectUri: string;
   ftnEnabled: boolean;
   ftnProviderUrl: string;
+  /** "address=level" pairs: the level of assurance of a provider that states none (config/ftn-provider-levels.ts). */
+  ftnProviderLevels: string;
+  /** Whether a level of a provider's test service (loatest2, loatest3) verifies a person here. Off: it is refused. */
+  ftnTestProvider: boolean;
   ftnClientId: string;
   ftnClientSecret: string;
   vcIssuerDid: string;

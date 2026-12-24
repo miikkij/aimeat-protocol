@@ -10,6 +10,7 @@
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
  *   2026-12-24 — aimeat_admin_federation_join forwards name (tier home) and end (tier home_account).
+ *   2026-12-24 — aimeat_admin_federation_support_set (PUT /v1/federation/peers/:nodeId/support; Jouni, 2026-12-24).
  *   2026-12-23 — aimeat_admin_app_errors_review (POST /v1/admin/app-errors/review with owner, app and until).
  *   2026-12-23 — aimeat_admin_federation_request_decide (PUT /v1/admin/peering/requests/:id with decision,
  *     replace_key and reason; security review portion 47).
@@ -97,6 +98,13 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) =>
             client.put(`/v1/federation/peers/${encodeURIComponent(requiredString(input, 'node_id'))}/settlement-ceiling`,
                 { settlement_ceiling: requiredString(input, 'settlement_ceiling') }),
+    },
+    {
+        // THE THIRD SURFACE forwards both: `node_id` picks the peer in the path, `support` is the body.
+        name: 'aimeat_admin_federation_support_set',
+        handler: ({ client }, input) =>
+            client.put(`/v1/federation/peers/${encodeURIComponent(requiredString(input, 'node_id'))}/support`,
+                { support: optionalBoolean(input, 'support') }),
     },
     {
         // THE THIRD SURFACE forwards all five: `node_id` in the path, `emergency`, `reason`, `withdraw_networks` and

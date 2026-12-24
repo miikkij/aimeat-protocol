@@ -18,12 +18,13 @@
  * @structure beneficiaryCliTools[] — the handler table, spread by index.ts
  * @usage import { beneficiaryCliTools } from './tool-call-defs-beneficiaries.js';
  * @version-history
+ *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside, over /v1/commerce/beneficiary/paid-outside (Jouni, 2026-12-24).
  *   2026-10-29 — aimeat_admin_possible_payouts, over /v1/commerce/beneficiary/possible-payouts (secaudit2026oct26 round 8c).
  *   2026-10-27 — aimeat_commerce_beneficiary_payout forwards possible_payment_not_arrived (secaudit2026oct26).
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP module (wish: every MCP tool on aimeat connect serve).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, optionalNumber } from './tool-call-helpers.js';
+import { query, requiredString, optionalString, optionalNumber, optionalBoolean } from './tool-call-helpers.js';
 
 export const beneficiaryCliTools: ConnectCliToolDefinition[] = [
     {
@@ -96,6 +97,22 @@ export const beneficiaryCliTools: ConnectCliToolDefinition[] = [
             if (!input.payment && !notArrived) return client.get(`/v1/commerce/beneficiary/payout${query({ beneficiary, currency })}`);
             return client.post('/v1/commerce/beneficiary/payout', {
                 beneficiary, currency, ...(notArrived ? { possible_payment_not_arrived: notArrived } : { payment: input.payment }),
+            });
+        },
+    },
+    {
+        // → POST /v1/commerce/beneficiary/paid-outside (the provider paid), or .../contest with
+        //   contest: true (the beneficiary did not get the money).
+        name: 'aimeat_commerce_beneficiary_paid_outside',
+        handler: ({ client }, input) => {
+            const trackingCode = requiredString(input, 'tracking_code');
+            if (optionalBoolean(input, 'contest')) {
+                return client.post('/v1/commerce/beneficiary/paid-outside/contest', {
+                    tracking_code: trackingCode, provider: optionalString(input, 'provider'), reason: optionalString(input, 'reason'),
+                });
+            }
+            return client.post('/v1/commerce/beneficiary/paid-outside', {
+                tracking_code: trackingCode, beneficiary: optionalString(input, 'beneficiary'), reference: optionalString(input, 'reference'),
             });
         },
     },

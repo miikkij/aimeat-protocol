@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:05cb8632d3c7dd9cec72ef3d"
+      "digest": "sha256:2c39a0e072b3e258511ede76"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-12-24",
@@ -263,12 +263,12 @@
       "digest": "sha256:873357dea7cbd084664a7394"
     },
     "node:aimeat-mail-to-data": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/tool-catalog/definitions/connections.ts",
         "aimeat/src/services/connections/providers.ts"
       ],
-      "digest": "sha256:15ffb5acf7eda18187a7e78a"
+      "digest": "sha256:a213a902ce65cac47ebeb685"
     },
     "node:aimeat-app-workstation": {
       "reviewedOn": "2026-12-21",
@@ -585,7 +585,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:090f03f6ce8082f5908842dd"
+      "digest": "sha256:2c2f783a7b906aee5acc7851"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-24",
@@ -637,7 +637,7 @@
         "aimeat/src/services/finance/fiscal-years.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:f2f62406ca754de42c4f6d61",
+      "digest": "sha256:94837fc0f59a3cf38436ae91",
       "note": "The skill says which parts of bookkeeping are MCP tools (invoices, reports, receipts) and which are REST only (fiscal years, exports, the accountant grant); a tool for one of those makes it false."
     },
     "node:aimeat-ai-capabilities": {
@@ -899,7 +899,7 @@
       "aimeat/src/services/ai/completion.ts": "8bf44103e9e09aa1"
     },
     "node:aimeat-mail-to-data": {
-      "aimeat/src/tool-catalog/definitions/connections.ts": "6a81c4add227d5d5",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "59773480143c4d5c",
       "aimeat/src/services/connections/providers.ts": "887458ab605184ce"
     },
     "node:aimeat-app-workstation": {
@@ -1168,9 +1168,9 @@
       "aimeat/src/services/workflow/engine-readiness.ts": "0e5cdf4aa96d880f"
     },
     "node:aimeat-bookkeeping": {
-      "aimeat/src/routes/finance.ts": "58aa7f61ab3ce1b9",
-      "aimeat/src/routes/finance-ledger.ts": "9e7fdd4b47402b94",
-      "aimeat/src/services/finance/invoice-service.ts": "9ead78bd1d2acbb9",
+      "aimeat/src/routes/finance.ts": "32e65227b0cfddf8",
+      "aimeat/src/routes/finance-ledger.ts": "6fa81e9664dc4f67",
+      "aimeat/src/services/finance/invoice-service.ts": "33a8fdd75dbfea17",
       "aimeat/src/services/finance/fiscal-years.ts": "38a7dcfc3aabe868",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2"
     },
@@ -1181,7 +1181,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/services/workspace-rows/row-service.ts": "eca6a7c77e8b9a10",
       "aimeat/src/services/refinery/pipeline.ts": "44680fcdcc8f95f6",
-      "aimeat/src/routes/outbound.ts": "e7b76fbeba16a716"
+      "aimeat/src/routes/outbound.ts": "56cb73ae86fa6ff0"
     },
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
@@ -1331,10 +1331,10 @@
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
     "node:aimeat-quote-to-payment": {
-      "aimeat/src/tool-catalog/definitions/finance.ts": "807f45d91d8aea6d",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "8f94317bf61d342e",
       "aimeat/src/services/quotes/quote-requests.ts": "3a1da7a3ee96fa5d",
-      "aimeat/src/services/quotes/quote-service.ts": "e7f288d232454589",
-      "aimeat/src/services/payment-reminders/reminders.ts": "f3ee356cf8bb1e00",
+      "aimeat/src/services/quotes/quote-service.ts": "7d1752493978e8d3",
+      "aimeat/src/services/payment-reminders/reminders.ts": "32ed40ea0c306235",
       "aimeat/src/services/docsign/email-link.ts": "e1913ff5a14ca69a",
       "aimeat/src/routes/docsign/docsign-link.ts": "31117b6b52ae81b5"
     },

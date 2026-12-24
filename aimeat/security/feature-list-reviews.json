@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:0be8e0a6bcdb2fcdd9b9078a"
+      "digest": "sha256:aea89c1ee01be4fa61e4af61"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-24",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:31ec5b502b3624da95f537c1"
+      "digest": "sha256:1ed404ab70cb282c4190f299"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-24",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:b52f0c14e49751087172c222"
+      "digest": "sha256:8d18a6305d81347c29e3a50e"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-24",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:88c2675cc3bc2ca4458de780"
+      "digest": "sha256:e0d8bf2b102a3276e8b09c5b"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-24",
@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:453aa3a3aeaed90bc153a779"
+      "digest": "sha256:0bfee19966a8af8899c9c84b"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-24",
@@ -902,7 +902,7 @@
       "aimeat/src/routes/ghii/login-link-second-factor.ts": "d6815f8613ec0bd3",
       "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
       "aimeat/src/routes/registration-invites.ts": "93d40f7243646f8f",
-      "aimeat/src/routes/verification.ts": "bb07815f5beb32f4",
+      "aimeat/src/routes/verification.ts": "3def8d4c85d8b3ef",
       "aimeat/src/routes/passkeys.ts": "2fd468bfd1baa71f",
       "aimeat/src/routes/totp.ts": "478f9458f095d500",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
@@ -1191,11 +1191,11 @@
       "aimeat/src/routes/ui-components.ts": "8ba4dc12f62fea0a"
     },
     "12. Messages, contacts and email": {
-      "aimeat/src/routes/outbound.ts": "e7b76fbeba16a716",
+      "aimeat/src/routes/outbound.ts": "56cb73ae86fa6ff0",
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3c28708af639eafc",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "778c59ff13f4258e",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
-      "aimeat/src/tool-catalog/definitions/connections.ts": "6a81c4add227d5d5",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "59773480143c4d5c",
       "aimeat/src/routes/message-groups.ts": "898a1abff8d44acf",
       "aimeat/src/routes/contacts.ts": "ce9d63758c21a65a",
       "aimeat/src/routes/connections.ts": "bed9376e4ed7948b",
@@ -1257,13 +1257,13 @@
       "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
     },
     "14. Economy, marketplace and payments": {
-      "aimeat/src/tool-catalog/definitions/commerce.ts": "2093d65743365716",
+      "aimeat/src/tool-catalog/definitions/commerce.ts": "fed87db49d1638f0",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "e4eb07d247e59edb",
-      "aimeat/src/routes/commerce-webhooks.ts": "e83d294beefcde36",
+      "aimeat/src/routes/commerce-webhooks.ts": "fabe74746108eb66",
       "aimeat/src/services/morsel.ts": "e85eb0a38637740e",
       "aimeat/src/routes/commerce.ts": "9c84446681d63163",
       "aimeat/src/routes/exchange.ts": "0d722cfd45a65482",
-      "aimeat/src/routes/commerce-beneficiaries.ts": "2b081ef44078e723",
+      "aimeat/src/routes/commerce-beneficiaries.ts": "b1d2c19214a2548e",
       "aimeat/src/routes/disputes.ts": "5b09db737759979a",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/services/trust.ts": "e55c6af6aab06fe2",
@@ -1271,11 +1271,11 @@
       "aimeat/src/commerce/session-record.ts": "6467bf634bb33c34"
     },
     "15. Bookkeeping and business": {
-      "aimeat/src/routes/finance-ledger.ts": "9e7fdd4b47402b94",
-      "aimeat/src/tool-catalog/definitions/companies.ts": "9ba0969b4a2e0456",
+      "aimeat/src/routes/finance-ledger.ts": "6fa81e9664dc4f67",
+      "aimeat/src/tool-catalog/definitions/companies.ts": "8352f529dcb85934",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
-      "aimeat/src/routes/finance.ts": "58aa7f61ab3ce1b9",
-      "aimeat/src/routes/companies.ts": "fcb435869a5ffdb4",
+      "aimeat/src/routes/finance.ts": "32e65227b0cfddf8",
+      "aimeat/src/routes/companies.ts": "bf65f4a807d456c7",
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "e6de7a07950a60a4",
       "aimeat/src/routes/odata.ts": "afae58d2608e61f2",
@@ -1283,39 +1283,41 @@
       "aimeat/src/services/finance/accountant-access.ts": "1a14860bb292378c",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "9ca5dbd61e50aac5",
       "aimeat/src/services/finance/book-rows.ts": "de8b9284104c3d05",
-      "aimeat/src/services/finance/business-day.ts": "4bf174a09bb65acb",
+      "aimeat/src/services/finance/business-day.ts": "98ab4b8bc9d95747",
       "aimeat/src/services/finance/buyer-lookup.ts": "f745a419c29bd607",
       "aimeat/src/services/finance/company-scope.ts": "f1367c854430d735",
       "aimeat/src/services/finance/credit-notes.ts": "de52aa157386b945",
       "aimeat/src/services/finance/document-pdf.ts": "1aca511d9bd876cd",
       "aimeat/src/services/finance/errors.ts": "99ea458d2671352a",
-      "aimeat/src/services/finance/export.ts": "56f47b104af37988",
+      "aimeat/src/services/finance/export.ts": "6973a71b5f332197",
       "aimeat/src/services/finance/finance-settings.ts": "a4813111ad35adfd",
       "aimeat/src/services/finance/finvoice-operator-maventa.ts": "d8977accc131a1ef",
       "aimeat/src/services/finance/finvoice-operator-types.ts": "50a582f1e14527ce",
-      "aimeat/src/services/finance/finvoice-operator.ts": "bb231e9f55b2ce49",
-      "aimeat/src/services/finance/finvoice.ts": "a0a51874234ce3e2",
+      "aimeat/src/services/finance/finvoice-operator.ts": "2f35cad6d14ae416",
+      "aimeat/src/services/finance/finvoice.ts": "d916817624017905",
       "aimeat/src/services/finance/fiscal-years.ts": "38a7dcfc3aabe868",
       "aimeat/src/services/finance/invoice-mail-words.ts": "faef60e8f99146ef",
-      "aimeat/src/services/finance/invoice-mail.ts": "b5dfe325b5e823da",
+      "aimeat/src/services/finance/invoice-mail.ts": "f4888c8166c05df6",
       "aimeat/src/services/finance/invoice-pdf.ts": "0b7c2d286898385e",
-      "aimeat/src/services/finance/invoice-requests.ts": "0a0d4a948522f778",
-      "aimeat/src/services/finance/invoice-service.ts": "9ead78bd1d2acbb9",
+      "aimeat/src/services/finance/invoice-requests.ts": "9194095b44c95447",
+      "aimeat/src/services/finance/invoice-service.ts": "33a8fdd75dbfea17",
       "aimeat/src/services/finance/ledger-reads.ts": "7cb85a063087354c",
       "aimeat/src/services/finance/pnl.ts": "08957bd5b8d70788",
       "aimeat/src/services/finance/reference-number.ts": "81ee7d7149f1f52a",
       "aimeat/src/services/finance/seller-language.ts": "d3c40dfbf2fa787f",
       "aimeat/src/services/finance/seller-vat-status.ts": "b5ecedb7aa8443ce",
       "aimeat/src/services/finance/seller-vat.ts": "1899b139c3223741",
-      "aimeat/src/services/finance/send-approval.ts": "6755b39bc9f0cb23",
+      "aimeat/src/services/finance/send-approval.ts": "a84b5b5cc20983db",
       "aimeat/src/services/finance/send-content.ts": "c2b84e2e574254a0",
+      "aimeat/src/services/finance/send-method.ts": "a4304b2097460ec9",
+      "aimeat/src/services/finance/shared-einvoice-account.ts": "4dcdbbaddf29c6d6",
       "aimeat/src/services/finance/shown-content.ts": "bdcb5d0c1236ee99",
       "aimeat/src/services/finance/vat-codes.ts": "388ce7ad98e2a48e",
       "aimeat/src/services/finance/vat-report.ts": "076ed5b1def4e067",
       "aimeat/src/services/finance/voucher-requests.ts": "1ae66d89ed587969",
-      "aimeat/src/services/finance/vouchers.ts": "13cd34216b2eb233",
-      "aimeat/src/tool-catalog/definitions/finance.ts": "807f45d91d8aea6d",
-      "aimeat/src/mcp/finance.ts": "93d193f7e3610f8f"
+      "aimeat/src/services/finance/vouchers.ts": "d61e83c715f4005d",
+      "aimeat/src/tool-catalog/definitions/finance.ts": "8f94317bf61d342e",
+      "aimeat/src/mcp/finance.ts": "2cd9466ef50d5a5f"
     },
     "16. Public presence and discovery": {
       "aimeat/src/routes/sitemaps.ts": "de1f64880faaab28",
@@ -1374,14 +1376,14 @@
       "aimeat/src/routes/federation-peer/network.ts": "1c96a6005ce26c72",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
       "aimeat/src/routes/federation-peer/own-nodes.ts": "80d5b08da4e976cf",
-      "aimeat/src/routes/federation-peer/peers.ts": "c0ae330b638959ae",
+      "aimeat/src/routes/federation-peer/peers.ts": "7ce6988c8ccb7e80",
       "aimeat/src/routes/federation-peer/policy-book.ts": "64bbb78a5382880e",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
       "aimeat/src/routes/federation-peer/publications.ts": "4cbdaa112a65a015",
       "aimeat/src/routes/federation-peer/relay-schemas.ts": "cd3ca2c0e51c75f1",
       "aimeat/src/routes/federation-auth.ts": "6b7d370dc5c9c3be",
       "aimeat/src/routes/federation-settlements.ts": "ea702fee0b48caa4",
-      "aimeat/src/routes/federation-genesis.ts": "ed72c766b565a77d",
+      "aimeat/src/routes/federation-genesis.ts": "dd0dd3d3f5a1ba49",
       "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645",
       "aimeat/src/services/federation/network/admission.ts": "a3aec024f5af512f",
       "aimeat/src/services/federation/network/agreement-handover.ts": "10b5efc8d8e33f57",

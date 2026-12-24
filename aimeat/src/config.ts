@@ -17,6 +17,9 @@
  * @version-history
  *   2026-12-24 — homeComputersAccountAccess (AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS, default on).
  *   2026-12-24 — homeComputersEnabled (AIMEAT_HOME_COMPUTERS_ENABLED, default on) and homeComputersMaxPerAccount (AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT, default 0, no limit).
+ *   2026-12-24 — ftnProviderLevels (AIMEAT_FTN_PROVIDER_LEVELS, empty) and ftnTestProvider (AIMEAT_FTN_TEST_PROVIDER, off).
+ *   2026-12-24 — disputeOpenDays (AIMEAT_DISPUTE_OPEN_DAYS, default 30).
+ *   2026-12-24 — finvoiceSharedAccountConfirmedOnly (AIMEAT_FINVOICE_SHARED_ACCOUNT_CONFIRMED_ONLY, off).
  *   2026-12-23 — Every list setting is read by textList (config/list-text.ts): comma-separated, or the JSON
  *     array an earlier export wrote. AIMEAT_FEDERATION_DEFAULT_SCOPES trims its words, and
  *     AIMEAT_AGENT_SYSTEM_PRINCIPLES that is no JSON no longer stops the start (security review portion 50, C1, C6).
@@ -474,6 +477,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     appAnnouncementBoardId: process.env.AIMEAT_APP_ANNOUNCEMENT_BOARD_ID ?? 'app-announcements',
     webhookMaxRetries: parseInt(process.env.AIMEAT_WEBHOOK_MAX_RETRIES ?? '5', 10),
     workQueueMaxPending: parseInt(process.env.AIMEAT_WORK_QUEUE_MAX_PENDING ?? '10', 10),
+    disputeOpenDays: parseInt(process.env.AIMEAT_DISPUTE_OPEN_DAYS ?? '30', 10),
     indexNowKey: process.env.AIMEAT_INDEXNOW_KEY ?? null,
     extensionHooks: {
       pre_owner_registration: [],
@@ -625,6 +629,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     finvoiceOperatorApiKey: process.env.AIMEAT_FINVOICE_OPERATOR_KEY ?? null,
     finvoiceMaventaCompanyId: process.env.AIMEAT_FINVOICE_MAVENTA_COMPANY_ID ?? null,
     finvoiceMaventaVendorKey: process.env.AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY ?? null,
+    finvoiceSharedAccountConfirmedOnly: process.env.AIMEAT_FINVOICE_SHARED_ACCOUNT_CONFIRMED_ONLY === 'true',
     companyRegistryLookup: process.env.AIMEAT_COMPANY_REGISTRY_LOOKUP !== 'false',
     companyRegistryYtjUrl: process.env.AIMEAT_COMPANY_REGISTRY_YTJ_URL || 'https://avoindata.prh.fi/opendata-ytj-api/v3',
     companyRegistryViesUrl: process.env.AIMEAT_COMPANY_REGISTRY_VIES_URL || 'https://ec.europa.eu/taxation_customs/vies/rest-api',
@@ -633,6 +638,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     eudiwRedirectUri: process.env.AIMEAT_EUDIW_REDIRECT_URI ?? '',
     ftnEnabled: process.env.AIMEAT_FTN_ENABLED === 'true',
     ftnProviderUrl: process.env.AIMEAT_FTN_PROVIDER_URL ?? 'https://tunnistautuminen.suomi.fi',
+    ftnProviderLevels: process.env.AIMEAT_FTN_PROVIDER_LEVELS ?? '',
+    ftnTestProvider: process.env.AIMEAT_FTN_TEST_PROVIDER === 'true',
     ftnClientId: process.env.AIMEAT_FTN_CLIENT_ID ?? '',
     ftnClientSecret: process.env.AIMEAT_FTN_CLIENT_SECRET ?? '',
     vcIssuerDid: process.env.AIMEAT_VC_ISSUER_DID ?? '',

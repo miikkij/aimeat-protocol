@@ -26,6 +26,8 @@
  * @structure registerConnectionTools(mcp, storage, config, getAgentGaii, scopes)
  * @usage registerConnectionTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-24 — aimeat_mail_send refuses an invoice whose mail the owner has not approved, when the owner
+ *     approves each send (INVOICE_APPROVAL_REQUIRED; Jouni, 2026-12-24).
  *   2026-12-22 — aimeat_mail_send asks finance:read or finance:write for invoice_id, and a refusal by an
  *     inbox reads as any other undelivered message (security review portion 37, F-b866d463c9, F-1b9b1f6d47).
  *   2026-11-21 — aimeat_mail_read and aimeat_mail_search carry content_risk (services/content/risk-read.ts).
@@ -86,6 +88,7 @@ import { ownerGhiiOf } from '../utils/gaii.js';
 import { sendOutbound, OutboundError } from '../services/outbound/outbound-service.js';
 import { refusalWithoutAccounts } from '../services/outbound/outbound-error.js';
 import { INVOICE_ATTACH_WORD, mayAttachInvoice } from '../services/outbound/invoice-attachment.js';
+import { requireInvoiceMailApproved } from '../services/finance/invoice-mail.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { listPublishHistory, repliesForAttempt } from '../services/connections/history.js';
@@ -348,6 +351,10 @@ export function registerConnectionTools(
                     // them on the same two words; the agent's own mailbox when it names one of its own.
                     // This used the agent's own book, so a contact the owner saved was not found
                     // (feature-list audit 129).
+                    // An invoice the owner approved to go another way waits for them (finance/send-method.ts), as on POST /v1/outbound/send.
+                    if (invoice_id) {
+                        await requireInvoiceMailApproved({ config, storage }, ownerGhiiOf(principal()), invoice_id, { inPerson: false, principal: principal() });
+                    }
                     const result = await sendOutbound(config, storage, ownerGhiiOf(principal()), {
                         principal: principal(),
                         ...(connection_id ? { mailboxHolder: await mailboxHolderFor(storage, principal(), ownerGhiiOf(principal()), connection_id) } : {}),

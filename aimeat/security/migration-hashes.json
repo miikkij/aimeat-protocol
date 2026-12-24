@@ -182,6 +182,9 @@
     "0178_trusted_issuer_credential_types.sql": "8ed5034f046a6419d37468c0a309c7e2f6802393abd8ab33379047271a461c23",
     "0178_voucher_tracking.sql": "171de0846d88f793eaad50194c4045418c6edc78517e1db929ce59035127a7ea",
     "0179_dispute_list_index.sql": "622f6c6813fb41de76b5f9bcffac13d6ab2fcde0c90684be02ed3462b6d9274c",
-    "0180_federation_peer_end_and_address.sql": "3e738da02268943afb368eaf32acdad8cd5dcfc81608a7155d83b0a4f24b6103"
+    "0180_federation_peer_end_and_address.sql": "3e738da02268943afb368eaf32acdad8cd5dcfc81608a7155d83b0a4f24b6103",
+    "0181_work_delivered_at.sql": "084d8bc1ada8a1cbcafc05027f41d99cd57d8552641925f13dc1905a77f08f16",
+    "0182_work_across_index.sql": "efa4cff7d89e51d0f288b84fcb747796e2b510365a981877a23e53864d54e34e",
+    "0183_work_task_requester.sql": "1e3bfeebd29e5123f60031784f328c6de1a16e23630139bfcda37bf175a49216"
   }
 }

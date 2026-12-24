@@ -27,6 +27,7 @@
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
  *   2026-12-24 — aimeat_reuse is probed on 'share'; the fields of its other actions are measured in reuse-dispatch.test.ts.
+ *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside: the mark and the contest each reach their route.
  *   2026-12-23 — aimeat_matter is probed on 'add' and aimeat_learned_rule on 'propose'; the fields of their
  *     other actions are measured in shared-work-dispatch.test.ts.
  *   2026-12-23 — aimeat_federation_network's digest and rejoin, and aimeat_network_agreement's ask_handover, ride on
@@ -401,6 +402,10 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
 const UNREACHABLE: Record<string, Record<string, string>> = {
     aimeat_reuse: Object.fromEntries(['q', 'uses', 'free', 'where', 'limit', 'id', 'purpose', 'work', 'name_visible', 'accept_price', 'accept_currency', 'material', 'max_month', 'currency', 'why']
         .map(p => [p, "Conditional, not dropped: it rides on another action than 'share', where the probe holds `action`. Every action is measured with every parameter in test/unit/reuse-dispatch.test.ts."])),
+    aimeat_commerce_beneficiary_paid_outside: {
+        provider: "Conditional, not dropped: it rides only with contest=true, in the body of POST /v1/commerce/beneficiary/paid-outside/contest. Measured below, in 'one tool from each group that joined the CLI dispatch'.",
+        reason: "Same condition (contest=true) and the same test.",
+    },
     aimeat_matter: {
         with: "Conditional, not dropped: it rides only on action='start', in the body of POST /v1/matters, and the probe holds `action` at 'add'. Measured in test/unit/shared-work-dispatch.test.ts.",
         title: "Same condition (action 'start') and the same test.",
@@ -957,6 +962,10 @@ describe('the redeploy, source and board-rules parameters reach the route that r
                 { method: 'PUT', path: '/v1/companies/co-1/front-page', body: { kind: 'app', target: 'me/shop.html' } }],
             ['aimeat_commerce_beneficiary_release', { tracking_code: 'trk-1', beneficiary: 'bob@node' },
                 { method: 'POST', path: '/v1/commerce/beneficiary/release', body: { tracking_code: 'trk-1', beneficiary: 'bob@node' } }],
+            ['aimeat_commerce_beneficiary_paid_outside', { tracking_code: 'trk-1', beneficiary: 'bob@node', reference: 'RF18 5390' },
+                { method: 'POST', path: '/v1/commerce/beneficiary/paid-outside', body: { tracking_code: 'trk-1', beneficiary: 'bob@node', reference: 'RF18 5390' } }],
+            ['aimeat_commerce_beneficiary_paid_outside', { tracking_code: 'trk-1', contest: true, provider: 'alice@node', reason: 'no money' },
+                { method: 'POST', path: '/v1/commerce/beneficiary/paid-outside/contest', body: { tracking_code: 'trk-1', provider: 'alice@node', reason: 'no money' } }],
             ['aimeat_exchange_work', { offering_id: 'off-1', input: { q: 'x' }, note: 'n' },
                 { method: 'POST', path: '/v1/exchange/work', body: { offering_id: 'off-1', input: { q: 'x' }, note: 'n' } }],
             ['aimeat_organism_invite_email', { organism_id: 'org-1', email: 'new@example.fi', org_role: 'admin', expires_in_days: 3 },

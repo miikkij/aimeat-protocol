@@ -13,6 +13,7 @@
  * @structure DataOutStatus · reg
  * @usage html`<${DataOutStatus} />` (config-tab.js SECTION_ACTIONS.data_out)
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A row for the check of revoked credentials, when it is turned on (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — A row for trusted issuers the server could not read, and what that means (security
  *     review portion 48, F-b0452358b0).
  *   v1.1.0 — 2026-11-01 — The installation's id, read-only with a copy action, as the board's
@@ -99,6 +100,7 @@ export function DataOutStatus() {
         { k: w('dspDid'), v: dsp.did_document, mono: true },
         { k: w('dspAuth'), v: (dsp.auth || []).join(', ') || '—', mono: true },
         dsp.trusted_issuers_problem && { k: w('dspIssuers'), v: dsp.trusted_issuers_problem, sub: w((dsp.trusted_issuers || []).length ? 'dspIssuersIgnored' : 'dspIssuersClosed'), warn: true },
+        dsp.revocation_check?.set && { k: w('dspRevocation'), v: dsp.revocation_check.in_force ? w('on') : w('off'), sub: w(dsp.revocation_check.in_force ? 'dspRevocationOn' : 'dspRevocationNoIssuers'), warn: !dsp.revocation_check.in_force },
         (dsp.static_participants || []).length > 0 && { k: w('dspStatic'), v: dsp.static_participants.join(', '), mono: true },
         dsp.tck_mode?.set && { k: w('dspTck'), v: dsp.tck_mode.in_force ? w('on') : w('off'), sub: dsp.tck_mode.refused || '', warn: !dsp.tck_mode.in_force },
       ]} />` : html`<${Note} kind="quiet">${w('readFailed')}<//>`}

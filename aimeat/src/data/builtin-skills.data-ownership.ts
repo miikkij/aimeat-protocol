@@ -29,6 +29,7 @@
  * @version-history
  *   2026-12-24 — Section 6: a home account's permission ends with the erasure too.
  *   2026-12-24 — Section 6: erasure ends the join of the person's home computers (services/home-link/ops.ts).
+ *   2026-12-24 — A suspicion is kept at least as long as the customer card it names (Jouni, 2026-12-24).
  *   2026-12-24 — Section 6: erasure takes the person out of the compliance records
  *     (services/compliance/account-erasure.ts; security review portion 52, F-52535c6294), and the names in
  *     the other compliance documents take the pseudonym.
@@ -484,8 +485,9 @@ What an export leaves out, and why:
   \`kyc.org.*\` of the server) are kept by the anti-money-laundering law: a delete or a restore of one
   answers \`KYC_RETAINED\` for everyone, the operator included, and deleting the organism answers
   \`KYC_RECORDS_RETAINED\` while it keeps any. A card goes on its own five years after the relationship
-  ends (\`aimeat_kyc_customer\` action \`end\`), a suspicion five years after it was reported or closed,
-  and either stays longer while the compliance officer's recorded hold lasts; archive the organism meanwhile.
+  ends (\`aimeat_kyc_customer\` action \`end\`), longer while the compliance officer's recorded hold
+  lasts. A suspicion goes five years after it was reported or closed, and never before the card it
+  names; archive the organism meanwhile.
 - An agent an outside service set up for everyone (\`set_by_operator\` on its row) deletes and restores
   a record as the person only under the key prefixes the operator named for that service; anywhere else
   it answers 403 \`OPERATOR_SERVICE_PREFIX\`, which names the prefixes.

@@ -2,13 +2,15 @@
  * @file src/tool-catalog/definitions/federation-requests.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Catalog metadata for aimeat_admin_federation_request_decide (mcp/admin-federation.ts): the
- *   operator's answer to a peering request, through services/peer/decide-request.ts, which the routes call
- *   too. Its own file because discovery-work-boards.ts, where the other operator federation tools are,
+ * @description Catalog metadata for two operator tools of mcp/admin-federation.ts:
+ *   aimeat_admin_federation_request_decide, the answer to a peering request (services/peer/decide-request.ts),
+ *   and aimeat_admin_federation_support_set, which peer answers support here
+ *   (services/federation/support-switch.ts); the routes call the same services. Its own file because discovery-work-boards.ts, where the other operator federation tools are,
  *   would pass the 800-line ceiling with it.
  * @structure federationRequestTools
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.1.0 — 2026-12-24 — aimeat_admin_federation_support_set (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 47).
  */
 import { z } from 'zod';
@@ -29,6 +31,20 @@ export const federationRequestTools = [
             decision: { type: 'string', required: true, enum: ['approve', 'reject'], description: '"approve" makes the server a peer, waiting for Activate; "reject" closes the request and changes nothing else.', zod: z.enum(['approve', 'reject']) },
             replace_key: { type: 'string', description: 'Only to replace a peer held under another key: that peer\'s own key, `held_peer.public_key` of the request.', zod: z.string().max(200) },
             reason: { type: 'string', description: 'Why, in a few words. Repeated in the answer.', zod: z.string().max(500) },
+        },
+    },
+    {
+        name: 'aimeat_admin_federation_support_set',
+        description: 'Operator-only. Choose which peer answers support here: `support: true` sends every new message to support@operators to that peer\'s operators, `support: false` gives support back to this server\'s own operators. One peer at most answers it, so while another active peer does the call is refused with ONE_UPSTREAM_ONLY, which names it: call with `support: false` for that peer first. A peer that may not deliver messages here is refused with MESSAGING_DISABLED. A message that was written while the earlier support server did not answer stays addressed to that server. Every answer therefore has `support_waiting`: per server that is not the one chosen now, how many messages to support still wait for it, when the oldest was written and when it is given up. When `support_waiting_note` is not null, tell the operator what it says, because those people have no answer yet and their messages do not move to the new server. `support_answered_by` is the peer that answers now, or null for this server\'s own operators. NOT_FOUND for a node that is not a peer, and an operator-role error for non-operators. The same as PUT /v1/federation/peers/:nodeId/support.',
+        caller: 'operator',
+        visibility: agentEverywhere,
+        // The same choice twice leaves the same peer; the earlier choice was a setting, not data.
+        annotations: { title: 'Admin: Choose Which Peer Answers Support', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        scope: 'operator:admin',
+        surfaces: ['admin'],
+        input: {
+            node_id: { type: 'string', required: true, description: 'The peer, by its node id as aimeat_admin_federation lists it.' },
+            support: { type: 'boolean', required: true, description: 'true: this peer answers support here. false: it does not, and this server\'s own operators do.' },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

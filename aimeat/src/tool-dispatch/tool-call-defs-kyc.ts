@@ -9,6 +9,7 @@
  * @structure kycCliTools — the three definitions
  * @usage import { kycCliTools } from './tool-call-defs-kyc.js';   // tool-dispatch/index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-24 — aimeat_kyc_suspicion_mark forwards without_officer (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-11-19 — aimeat_kyc_settings: risk_assessment and dpia_draft (GET routes).
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
@@ -55,6 +56,7 @@ export const kycCliTools: ConnectCliToolDefinition[] = [
             return client.post(`${base(requiredString(input, 'organism'))}/suspicions`, {
                 observation: requiredString(input, 'observation'),
                 ...(customerId ? { customer_id: customerId } : {}),
+                ...(optionalBoolean(input, 'without_officer') ? { without_officer: true } : {}),
             });
         },
     },

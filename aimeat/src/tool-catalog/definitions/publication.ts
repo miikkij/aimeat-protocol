@@ -11,6 +11,7 @@
  * @structure PUBLICATION_ACTIONS · FOLLOW_ACTIONS · PUBLICATION_SCOPES · FOLLOW_SCOPES · publicationTools
  * @usage import { publicationTools } from './definitions/publication.js';
  * @version-history
+ *   2026-12-24 — aimeat_publication_follow names ALREADY_FOLLOWING (Jouni, 2026-12-24).
  *   v1.0.2 — 2026-12-23 — The follower's refusals name NOTIFY_LIMIT, REVOKE_LIMIT and PUBLICATION_ENDED (security review portion 47).
  *   v1.0.1 — 2026-12-17 — Both descriptions name EXTERNAL_ACCOUNT: an outsider's account publishes and follows nothing.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E). The catalog carries the read word; each action asks its
@@ -91,7 +92,7 @@ export const publicationTools = [
       + '"list" (the default) what you follow; "follow" with `publisher_url`, `publication` and `credential` (the list of signed documents you were given): the node checks it is made for this node\'s key, asks the publisher to tell it of changes, and pulls them; "read" the local copy of `publisher`/`publication` (your people and agents read this, not the publisher); "pull" the changes now; "unfollow". '
       + '"feedback" sends `text` with `kind` (bug, wish, question, praise, fix for a proposed correction, safety for a safety observation) and where it is (`version`, `section`, `lang`, `region`, `device`), or `same_as` a known issue to confirm it; "status" your own feedback\'s status and the publisher\'s reply; "known" the known issues of your audience; "ack" acknowledges safety notice `seq`; "notify" sets where change notices go (`url`, null to stop); '
       + '"narrow" makes a narrower credential for someone further down (`holder_key`, `holder_node`, `label`, `tags`, `days`, `may_narrow`, `may_send_feedback`) when the publisher allows it: give them the `credential` it answers; "revoke" ends one you narrowed (`narrowed`, its last document). '
-      + 'Refusals: EXTERNAL_ACCOUNT (an outsider\'s account follows none), NOT_FOLLOWING, NOT_THIS_NODE, NOT_COVERED, CREDENTIAL_REVOKED, CREDENTIAL_EXPIRED, NARROWING_OFF, NARROWING_WIDER, SEND_NOT_ALLOWED, FEEDBACK_VIA_ISSUER, FEEDBACK_LIMIT, NOTIFY_LIMIT, REVOKE_LIMIT, PUBLICATION_ENDED (the publisher\'s account was erased; the local copy stays until "unfollow"), PUBLISHER_UNREACHABLE. The same as the routes under /v1/publications/following.',
+      + 'Refusals: EXTERNAL_ACCOUNT (an outsider\'s account follows none), NOT_FOLLOWING, ALREADY_FOLLOWING (you follow a publication with that id from another publisher of the same server; unfollow it first), NOT_THIS_NODE, NOT_COVERED, CREDENTIAL_REVOKED, CREDENTIAL_EXPIRED, NARROWING_OFF, NARROWING_WIDER, SEND_NOT_ALLOWED, FEEDBACK_VIA_ISSUER, FEEDBACK_LIMIT, NOTIFY_LIMIT, REVOKE_LIMIT, PUBLICATION_ENDED (the publisher\'s account was erased; the local copy stays until "unfollow"), PUBLISHER_UNREACHABLE. The same as the routes under /v1/publications/following.',
     caller: 'agent',
     visibility: agentEverywhere,
     annotations: { title: 'Follow a publication', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

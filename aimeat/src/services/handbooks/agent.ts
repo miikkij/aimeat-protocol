@@ -10,6 +10,8 @@
  *   2026-12-24 — The account of a home computer that acts here: read and ended with aimeat_own_node.
  *   2026-12-24 — ADDITIVE: aimeat_reuse, material others offer: found by its terms, taken into use with a receipt.
  *   2026-12-24 — Their home computers, listed and removed with aimeat_own_node.
+ *   2026-12-24 — aimeat_company_update: signatories_show and signatories_hide.
+ *   2026-12-24 — A suspicion marked while no compliance officer handles it: KYC_NO_OFFICER and without_officer.
  *   2026-12-22 — Which provider answers: a held key and aimeat_ai_provider_key_allow (security review portion 31).
  *   2026-12-23 — Shared matters: aimeat_matter, what it tells and asks, and the two permissions.
  *   2026-12-23 — The Extensions page section for one key for everyone is quoted by its new name.
@@ -449,7 +451,8 @@ owner as its due diligence staff, compliance officer or admin, \`aimeat_kyc_cust
 cards: open one, record how the identity was verified, screen against the sanctions lists, review,
 end the relationship, and \`as_of\` reads what the firm knew on a given day. \`aimeat_kyc_suspicion_mark\`
 sends a suspicion to the officers; the answer says only that it was received, so never tell the
-customer. \`aimeat_kyc_settings\` reads who does the work. Decisions are made in person on the card:
+customer. KYC_NO_OFFICER means nobody handles it yet and nothing was saved: say so to your owner, and
+send it again with \`without_officer: true\` when they want it kept. \`aimeat_kyc_settings\` reads who does the work. Decisions are made in person on the card:
 deciding a sanctions hit, approving a high-risk customer and changing the settings are your owner's,
 in Settings & Controls, so tell them what waits there. When your owner runs a business, \`aimeat_finance_invoice\` keeps its invoices: \`buyers\` finds a buyer by name
 among earlier invoices and contacts, \`draft\` makes an invoice the server totals, and after your owner
@@ -470,7 +473,9 @@ them it waits at \`approve_at\`. A reminder waits unless your owner lets reminde
 \`aimeat_company_update\` with \`action\` checks a company: \`verify\` reads the business id from the
 Finnish register and the VAT number from the EU's VIES; \`signatories_propose\` reads who may sign from a
 trade register extract (a private file, \`storage_key\`), and the proposal waits for your owner to
-confirm it; \`statement\` makes a statement of the checked details, signed by this server, that anyone
+confirm it; \`signatories_hide\` and \`signatories_show\` switch whether an organisation that must identify the
+company and knows its business id sees the confirmed signatories; \`statement\` makes a statement of the
+checked details, signed by this server, that anyone
 with its address can verify (ask before \`include_signatories\`: it cannot be taken back).
 \`aimeat_company_list\` with \`ai_act\` answers the company's EU AI Act status: each obligation, the
 evidence the server holds and the gap. \`ai_onboarding_reminder: true\` reminds the company's people who

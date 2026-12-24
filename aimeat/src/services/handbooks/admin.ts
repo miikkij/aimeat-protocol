@@ -8,6 +8,7 @@
  * @version-history
  *   2026-12-24 — Federation: tier home_account, the account here connected to the account at the joined AIMEAT.
  *   2026-12-24 -- Federation: tier home, this AIMEAT as a person's home computer.
+ *   2026-12-24 -- Federation: aimeat_admin_federation_support_set, and what waits for an earlier support server (Jouni, 2026-12-24).
  *   2026-12-23 -- Federation: a waiting peering request is decided with aimeat_admin_federation_request_decide (security review portion 47).
  *   2026-12-23 -- Federation: the member accounts of a removed peer's people, and close_member_accounts (security review portion 46).
  *   2026-12-23 -- Networks: preview_rules before publish_rules, how a withdrawn server may come back, the
@@ -292,6 +293,9 @@ many \`member_accounts\` its people have here: ask the operator whether to close
 settlements add morsels nobody here paid, so they fit in what is left of the node's daily ceiling
 on new morsels; one past it adds nothing and shows on the Security page. For a peer the operator
 trusts, \`aimeat_admin_federation_settlement_ceiling_set\` gives it a ceiling of its own or none.
+\`aimeat_admin_federation_support_set\` chooses which peer answers support@operators here. Its answer says
+how many messages still wait for another support server (\`support_waiting_note\`): tell the operator, because
+those messages do not move to the new one.
 
 **Networks of nodes (operator).** \`aimeat_federation_network\` — a network is a set of nodes under one
 hub node. The hub gives each node a signed membership with a role, and the members then connect to

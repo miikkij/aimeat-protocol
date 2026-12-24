@@ -1926,6 +1926,31 @@ components:
         ended_at: { type: string, format: date-time }
         ended_why: { type: string, enum: [expired, removed, left] }
         account_link: { $ref: '#/components/schemas/HomeAccountLink' }
+    InvoiceSendWaits:
+      description: An agent's or an app's send of a sent invoice another way than its owner approved. It waits for the owner, and nothing was sent.
+      allOf:
+        - $ref: '#/components/schemas/AimeatEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [invoice, sent, waiting_for_owner]
+              properties:
+                invoice: { type: object, description: The invoice as it was. }
+                sent: { type: boolean, const: false }
+                waiting_for_owner:
+                  type: object
+                  required: [reason, approve_at, request]
+                  properties:
+                    reason: { type: string, description: What to tell the person. }
+                    approve_at: { type: string, description: The page path where the owner sends or declines it. }
+                    request:
+                      type: object
+                      properties:
+                        deliveryMethod: { type: string, enum: [finvoice, email] }
+                        again: { type: boolean, description: The send repeats an e-invoice that the operator has or may have. }
+                        requestedBy: { type: string }
+                        requestedAt: { type: string, format: date-time }
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -3644,6 +3669,17 @@ components:
         ttl_expires_at:
           type: string
           format: date-time
+        delivered_at:
+          type: string
+          format: date-time
+          description: When the provider delivered. On delivered and rated work; absent on work delivered before 2026-12-24, whose days count from `updated_at`.
+        dispute_until:
+          type: string
+          format: date-time
+          description: >
+            The last moment the requester may open a dispute about this delivery (the operator's
+            `work.dispute_open_days`). On delivered and rated work whose requester is on this server;
+            absent when the operator sets no limit.
         ai_provenance_id:
           type: string
           description: >
@@ -10656,6 +10692,7 @@ components:
             medium: { type: integer, minimum: 1, maximum: 60 }
             high: { type: integer, minimum: 1, maximum: 12 }
         namedAt: { type: object, additionalProperties: { type: string }, description: "When each officer and staff member was named. The role holds while that membership and that account last; set by the server." }
+        selfNamed: { type: array, maxItems: 200, items: { type: object, required: [ghii, at], properties: { ghii: { type: string }, at: { type: string } } }, description: "Each time an admin named themselves a compliance officer, set by the server. The other officers got a notice of it." }
         updatedAt: { type: string }
         updatedBy: { type: string }
     KycSuspicionReport:
@@ -10689,7 +10726,8 @@ components:
         goamlRef: { type: string, maxLength: 120 }
         updatedAt: { type: string }
         updatedBy: { type: string }
-        retainUntil: { type: string }
+        retainUntil: { type: string, description: "On a decided report: five years from the day it was sent or closed, the earliest day it can be deleted." }
+        keptUntil: { type: [string, 'null'], description: "On a decided report that is read: the day it is really kept until, which is never before the customer card it names is deleted. Null while the relationship on that card is open. Whether AMLR art. 77 asks for exactly this is for a lawyer to check." }
     KycLinkView:
       type: object
       description: What the customer sees before giving their verification through an identify link.
@@ -10752,7 +10790,7 @@ components:
                             found: { type: boolean }
                             companies: { type: integer, description: "How many companies on this server name the id. With more than one, no name and no signatory is given." }
                             account_checked: { type: boolean, const: false, description: The server does not check that the account behind the company is entitled to act for it. }
-                            signatories: { type: array, items: { type: object, additionalProperties: true } }
+                            signatories: { type: array, description: "The confirmed signatories, when the trade register confirms the company's business id and name and its owner shows them. An empty list never says which of the reasons it is. The read leaves nothing the company's owner can see.", items: { type: object, additionalProperties: true } }
                             rule: { type: string }
                 - type: object
                   required: [asOf, card, newer]
@@ -11408,6 +11446,15 @@ components:
                     properties:
                       code:
                         example: ACCESS_DENIED
+
+    RepeatedParameter:
+      description: >-
+        INVALID_INPUT, a parameter this list reads as one text is given more than once
+        (`?q=a&q=b`); the message names it. Give it once, and make one request for each value.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AimeatEnvelope'
 
     BadRequest:
       description: Invalid request parameters
@@ -32757,7 +32804,11 @@ paths:
   # --- Customer due diligence (EU AMLR 2024/1624; src/routes/kyc/routes.ts, services/kyc/) ---
   # Every /v1/kyc/{org}/* route first answers the organism's KYC context (services/kyc/access.ts):
   # 400 INVALID_ORGANISM; 403 KYC_VISITOR (a session from another node), KYC_NOT_ENABLED (the operator's
-  # compliance.aml_mode is not owners or node, or the organism has not declared itself obliged),
+  # compliance.aml_mode is not owners or node, or the organism has not declared itself obliged).
+  # When the operator's mode is not owners or node and the organism holds cards or suspicions from before, a
+  # compliance officer in person still lists and reads the cards, ends a relationship, extends a hold, reads
+  # the suspicions, records a submission and closes a case; everybody else, and every other route, gets
+  # KYC_NOT_ENABLED with no word of a card or a suspicion.
   # AGENT_NOT_ADMITTED; 404 ORGANISM_NOT_FOUND. An agent needs compliance:read for a GET and
   # compliance:write for every other method.
   /v1/kyc/me:
@@ -32766,8 +32817,9 @@ paths:
       summary: Your own verification history and what you gave to obliged firms
       tags: [Compliance]
       description: >
-        Every identity verification of your account (with its eIDAS level) and every disclosure you
-        made to an obliged organism through an identify link. A disclosure cannot be taken back: the
+        Every identity verification of your account (with its eIDAS level), every change an operator made
+        to your verification level by hand (method `operator`, with the level before and after; no reason
+        is recorded) and every disclosure you made to an obliged organism through an identify link. A disclosure cannot be taken back: the
         firm keeps its copy five years after the relationship ends (AMLR art. 77). Refusals: 403
         KYC_VISITOR.
       security:
@@ -32799,6 +32851,11 @@ paths:
                                 attributes: { type: array, items: { type: string } }
                                 credentialHash: { type: string }
                                 by: { type: string }
+                                previousLevel: { type: integer, enum: [0, 1, 2, 3], description: The level just before an operator changed it by hand. }
+                                cause: { type: string, enum: [email-cleared], description: The operator removed the e-mail address and the level went to 0 with it. }
+                                assurance: { type: string, enum: [low, substantial, high], description: The level the provider stated or the operator's setting gives it. }
+                                assuranceFrom: { type: string, enum: [setting], description: The level came from the operator's setting because the provider stated none. }
+                                acr: { type: string, description: The provider's own word for the level. }
                                 eidasLevel: { type: string, enum: [low, substantial, high] }
                           disclosures:
                             type: array
@@ -32851,6 +32908,8 @@ paths:
                                 name: { type: string }
                                 role: { type: string, enum: [officer, staff, manager, none] }
                                 declared: { type: boolean }
+                                oldRecordsOnly: { type: boolean, const: true, description: "The operator has turned customer due diligence off and you, a compliance officer in person, may still finish what is on record: read and end the cards, extend a hold, and read and decide the suspicions. Nobody else gets this field." }
+                                officerInForce: { type: boolean, description: "With a role, while due diligence is on: whether the organism has a compliance officer whose role is in force. When false, a suspicion marked now waits until one is named." }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /v1/kyc/links/{token}:
@@ -32863,7 +32922,8 @@ paths:
       description: >
         The firm, what it receives (verified name, verification level, method and issuer, time), and
         the customer's own strongest verification, or where to verify first. The customer, signed in,
-        in person. Refusals: 403 IN_PERSON_ONLY; 404 LINK_NOT_FOUND; 410 LINK_USED, LINK_EXPIRED.
+        in person. Refusals: 403 IN_PERSON_ONLY, KYC_NOT_ENABLED (the operator has turned customer due
+        diligence off); 404 LINK_NOT_FOUND; 410 LINK_USED, LINK_EXPIRED.
       security:
         - BearerAuth: []
       responses:
@@ -32888,7 +32948,7 @@ paths:
       description: >
         Spends the link once, writes the customer's verification onto the card (a version written by
         the customer) and records the disclosure in the customer's own history. Refusals: 403
-        IN_PERSON_ONLY; 404 LINK_NOT_FOUND; 409 NOT_VERIFIED (verify with a bank ID first),
+        IN_PERSON_ONLY, KYC_NOT_ENABLED; 404 LINK_NOT_FOUND; 409 NOT_VERIFIED (verify with a bank ID first),
         CUSTOMER_ENDED, CUSTOMER_CHANGED (the link stays usable); 410 LINK_USED, LINK_EXPIRED.
       security:
         - BearerAuth: []
@@ -33464,7 +33524,7 @@ paths:
       tags: [Compliance]
       description: >
         An authority's request or a proceeding keeps the card past its five years, at most ten years
-        from the end. Refusals: the KYC context codes above; 400 INVALID_INPUT (basis), INVALID_HOLD
+        from the end. It works also after the operator has turned customer due diligence off. Refusals: the KYC context codes above; 400 INVALID_INPUT (basis), INVALID_HOLD
         (the date); 403 KYC_NOT_OFFICER, KYC_OFFICER_IN_PERSON; 404 CUSTOMER_NOT_FOUND; 409
         CUSTOMER_NOT_ENDED, CUSTOMER_CHANGED.
       security:
@@ -33537,9 +33597,11 @@ paths:
       tags: [Compliance]
       description: >
         Staff, officers and admins, and their agents. The marker learns only that it was received; the
-        officers are told and handle it (AMLR art. 73: nobody else learns of it). Refusals: the KYC
-        context codes above; 400 INVALID_INPUT (at least a sentence); 403 KYC_NOT_STAFF; 404
-        CUSTOMER_NOT_FOUND.
+        officers are told and handle it (AMLR art. 73: nobody else learns of it). When no compliance
+        officer's role is in force the answer is 409 KYC_NO_OFFICER and nothing is saved, so that the
+        marker knows that nobody handles it yet; the same call with without_officer true saves it, and
+        it waits, unread, until an officer is named. Refusals: the KYC context codes above; 400
+        INVALID_INPUT (at least a sentence); 403 KYC_NOT_STAFF; 404 CUSTOMER_NOT_FOUND; 409 KYC_NO_OFFICER.
       security:
         - BearerAuth: []
       requestBody:
@@ -33552,6 +33614,7 @@ paths:
               properties:
                 observation: { type: string, minLength: 10, maxLength: 4000 }
                 customer_id: { type: string }
+                without_officer: { type: boolean, description: "Save the mark although no compliance officer handles it yet." }
       responses:
         '200':
           description: Received.
@@ -33572,12 +33635,14 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
     get:
       operationId: listKycSuspicions
       summary: The organism's suspicions and reports (officers, in person)
       tags: [Compliance]
       description: >
-        Refusals: the KYC context codes above; 403 KYC_NOT_OFFICER, KYC_OFFICER_IN_PERSON.
+        Reading a suspicion, recording its submission and closing it work also after the operator has turned
+        customer due diligence off; marking one, changing a draft and the AI draft do not. Refusals: the KYC context codes above; 403 KYC_NOT_OFFICER, KYC_OFFICER_IN_PERSON.
       security:
         - BearerAuth: []
       responses:
@@ -33671,7 +33736,8 @@ paths:
       summary: Record that the report was sent in goAML (officers, in person)
       tags: [Compliance]
       description: >
-        The reference goAML answered and when; the report is kept five years from then. A second call
+        The reference goAML answered and when; the report is kept at least five years from then, and as
+        long as the customer card it names. A second call
         on a submitted report changes nothing. Refusals: the KYC context codes above; 400 INVALID_INPUT
         (goaml_ref, or a submitted_at in the future or before the suspicion was marked); 403
         KYC_NOT_OFFICER, KYC_OFFICER_IN_PERSON; 404 REPORT_NOT_FOUND.
@@ -33708,7 +33774,7 @@ paths:
       summary: Decide not to report, with the ground (officers, in person)
       tags: [Compliance]
       description: >
-        The decision is kept with the case for five years. Refusals: the KYC context codes above; 400
+        The decision is kept with the case for at least five years, and as long as the customer card it names. Refusals: the KYC context codes above; 400
         INVALID_INPUT (decision); 403 KYC_NOT_OFFICER, KYC_OFFICER_IN_PERSON; 404 REPORT_NOT_FOUND; 409
         REPORT_CLOSED.
       security:
@@ -35689,11 +35755,13 @@ paths:
         them and `count` how many it holds. A share of a sale paid with a test payment, while the seller
         takes real money, says `test: true`: it is in `test_totals` and not in `totals`. A partial refund of
         the sale takes its part of a share that is still accrued: `amount` is what is left and `taken_back`
-        what went. `roles` names the roles of a chain when one share pays more than one.
+        what went. `roles` names the roles of a chain when one share pays more than one. `outside_payment`
+        is null, or `{ reference, marked_at, contested, contested_at, contest_reason }` when the provider
+        marked the share as paid outside this node.
       tags: [Commerce]
       security: [{ BearerAuth: [] }]
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [accrued, released, reversed] } }
+        - { name: status, in: query, schema: { type: string, enum: [accrued, released, paid, reversed] } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000 } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -35710,13 +35778,13 @@ paths:
         money, and these are the obligations against it. `wallet:read` gates non-owner principals.
         Returns `{ provider, totals, entries: [{ ..., beneficiary }], count, total }`. `totals` and
         `total` cover every matching entry on the node; `entries` is the newest `limit` (default 1000)
-        and `count` how many it holds. `test_totals`, `test`, `taken_back` and `roles` are as on the
-        earnings. A `beneficiary` that starts with `erased:` is an account that was erased: its shares stay
-        in your books and nothing more can be released or paid to it.
+        and `count` how many it holds. `test_totals`, `test`, `taken_back`, `roles` and `outside_payment`
+        are as on the earnings. A `beneficiary` that starts with `erased:` is an account that was erased:
+        its shares stay in your books and nothing more can be released or paid to it.
       tags: [Commerce]
       security: [{ BearerAuth: [] }]
       parameters:
-        - { name: status, in: query, schema: { type: string, enum: [accrued, released, reversed] } }
+        - { name: status, in: query, schema: { type: string, enum: [accrued, released, paid, reversed] } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000 } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -35745,6 +35813,64 @@ paths:
         content: { application/json: { schema: { type: object, required: [tracking_code, beneficiary], properties: {
           tracking_code: { type: string, description: 'From /v1/commerce/beneficiary/obligations.' },
           beneficiary: { type: string, description: 'The beneficiary owner GHII.' } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/AimeatError' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '404': { $ref: '#/components/responses/AimeatError' }
+        '409': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/commerce/beneficiary/paid-outside:
+    post:
+      operationId: commerceMarkBeneficiarySharePaidOutside
+      summary: Mark a share you owe as paid outside this node
+      description: >
+        For a share the PROVIDER paid outside this node, for example by bank transfer. The share reads
+        `paid` in both books with `payout_rail: "outside"` and the reference, and the beneficiary gets a
+        notification. An accrued share is released first, under the same verification:
+        409 `BENEFICIARY_UNVERIFIED` until an operator has verified the beneficiary. The node has not seen the
+        payment, so the beneficiary can answer it at POST /v1/commerce/beneficiary/paid-outside/contest.
+        The same reference sent again changes nothing and answers `already: true`. 409 `ALREADY_PAID` when
+        the share is paid already, `PAYOUT_IN_PROGRESS` while a signed stablecoin payout covers it and
+        `SHARE_REVERSED` when the sale was refunded. Requires scope `exchange:beneficiary`. Returns
+        `{ paid_outside, beneficiary, provider, already, entry, note }`; `entry` is the share as the
+        earnings show it.
+      tags: [Commerce]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [tracking_code, beneficiary, reference], properties: {
+          tracking_code: { type: string, description: 'From /v1/commerce/beneficiary/obligations.' },
+          beneficiary: { type: string, description: 'The beneficiary owner GHII.' },
+          reference: { type: string, maxLength: 200, description: 'The reference of the payment, such as the bank reference or the invoice number.' } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/AimeatError' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '404': { $ref: '#/components/responses/AimeatError' }
+        '409': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/commerce/beneficiary/paid-outside/contest:
+    post:
+      operationId: commerceContestBeneficiarySharePaidOutside
+      summary: Say that a share marked as paid outside this node did not arrive
+      description: >
+        For the BENEFICIARY of a share the provider marked as paid outside this node. The share is
+        `released` again, so it is owed, and the provider gets a notification with the reason when one is
+        given. `outside_payment.contested` stays true on the share until the provider marks it as paid
+        again. 409 `NOT_PAID_OUTSIDE` when the share has no such mark: a stablecoin payout is on its chain
+        and is not answered here. Requires scope `exchange:beneficiary`. Returns
+        `{ contested, beneficiary, provider, already, entry, note }`.
+      tags: [Commerce]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [tracking_code, provider], properties: {
+          tracking_code: { type: string, description: 'From /v1/commerce/beneficiary/earnings.' },
+          provider: { type: string, description: 'The provider owner GHII, the `from` of the share.' },
+          reason: { type: string, maxLength: 500, description: 'Words for the provider.' } } } } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/AimeatError' }
@@ -36525,8 +36651,9 @@ paths:
         JSON `data`: `{ month, owner_ghii, totals, billable, self_host, by_model: [{ model, provider,
         api_key_scope, cost_usd, prompt_tokens, completion_tokens, total_tokens, calls,
         unpriced_calls }], margin_ratio, audit }`. Every figure is traceable to a per-event
-        `price_ref` via /v1/ledger/usage/runs. A call an agent reports about itself is never under
-        `billable`: it is in `totals` and `self_host`. `margin_ratio` is 0, because the margin is the
+        `price_ref` via /v1/ledger/usage/runs. `billable` holds only the calls the node made itself on
+        its own key. A reported call, whether an agent or the owner in person reported it, is in
+        `totals` and `self_host`, whatever key the report names. `margin_ratio` is 0, because the margin is the
         operator's and the node has no setting for it.
       tags: [Agents]
       security:
@@ -39636,7 +39763,7 @@ paths:
     post:
       operationId: dspNegotiationTermination
       summary: The consumer terminates the negotiation
-      description: Moves any live state to TERMINATED and ends what an agreement made (its share, its contract, its transfers). In FINALIZED or TERMINATED it is 400.
+      description: Moves any live state to TERMINATED and ends what an agreement made (its share, its contract, its transfers). When the agreement was priced and the consumer read no row of it, its sale and the operator's fee are cancelled. In FINALIZED or TERMINATED it is 400.
       tags: [Dataspace]
       security: [{ DataspaceAuth: [] }]
       parameters: [{ name: pid, in: path, required: true, schema: { type: string } }]
@@ -39747,7 +39874,12 @@ paths:
         month or block (`{ model: subscription, valid_until }` or `{ model: bundle, calls_remaining }`).
         `party_stopped: true` is on a waiting request of a participant whose access is stopped: no
         agreement is made with it until the access is resumed. A request whose agreement message did not
-        reach the participant still waits, with `callback_error`.
+        reach the participant still waits, with `callback_error`. A priced agreement has `sale`
+        (`{ amount, currency, booked_at, status, payment_reference, payment }`, `amount` in 6-decimal
+        micro-units). `status` is booked, cancelled (the participant ended before the agreement was final
+        and had read no row, so the sale and the operator's fee left the books) or returned (its payment
+        went back in full, which ended the agreement). `payment_reference` is what the owner writes as
+        `aimeat_reference` into the metadata of the payment in their own Stripe, so its reports find it.
         `?waiting=true` lists only the requests that wait; `?state=` one state.
       tags: [Dataspace]
       parameters:
@@ -39784,14 +39916,14 @@ paths:
     post:
       operationId: dataspaceDecline
       summary: Decline a request, or end an agreement
-      description: A request or an agreement not yet finalised is terminated with a message to the participant. A finalised agreement is ended; its share and contract end, its transfers are terminated, and the next read is refused.
+      description: A request or an agreement not yet finalised is terminated with a message to the participant. A finalised agreement is ended; its share and contract end, its transfers are terminated, and the next read is refused. When a priced agreement ends with a paid part unused, `paid_contracts` lists it (`{ entitlement_id, buyer, product, left, amount, currency }`, as the withdrawal of a data package does), the owner gets a record that it is owed (`commerce.undelivered.<contract id>`), and the participant is told in the message and by mail when it has an address. The server moves no money.
       tags: [Dataspace]
       parameters: [{ name: pid, in: path, required: true, schema: { type: string } }]
       requestBody:
         required: false
         content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 2048 } } } } }
       responses:
-        '200': { description: '`{ negotiation }`' }
+        '200': { description: '`{ negotiation, paid_contracts, say? }`' }
         '403': { description: SCOPE_DENIED or FORBIDDEN }
         '404': { description: NOT_FOUND }
         '409': { description: ALREADY_ENDED }
@@ -39831,11 +39963,12 @@ paths:
         Whether it is on, the protocol base and the version endpoint, the node's participant id and
         DID document address, the verifiers in force, the trusted issuers of each data space, what is
         wrong with the trusted-issuer setting (null when it is read whole; a setting with no readable
-        entry admits nobody), the participant ids of the static tokens (never the tokens), the callback origins, the TCK mode
+        entry admits nobody), whether membership credentials are checked at their issuer's revocation list
+        (`revocation_check`: `set`, and `in_force`, false while no trusted issuer is set), the participant ids of the static tokens (never the tokens), the callback origins, the TCK mode
         (set, in force, or refused and why), and the last TCK run recorded.
       tags: [Dataspace]
       responses:
-        '200': { description: '`{ enabled, protocol, participant_id, did_document, auth, trusted_issuers, trusted_issuers_problem, static_participants, callback_origins, tck_mode, last_tck_result }`' }
+        '200': { description: '`{ enabled, protocol, participant_id, did_document, auth, trusted_issuers, trusted_issuers_problem, revocation_check, static_participants, callback_origins, tck_mode, last_tck_result }`' }
         '403': { description: Not an operator }
   /v1/admin/dataspace/tck-result:
     put:
@@ -40916,6 +41049,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
 
   /v1/actions/{gaii}/{id}:
     get:
@@ -41367,6 +41502,9 @@ paths:
         A person and their agents act for a work item of the same account: the owner reads and answers a
         dispute about their agent's work. The provider's person gets a notification when the dispute
         opens and one when it goes to the operator.
+        A dispute is opened within the operator's number of days from the delivery
+        (`work.dispute_open_days`, 30 by default, 0 for no limit); `dispute_until` on
+        GET /v1/work/{tc} is the last moment. A dispute that is already open is not limited by it.
       tags: [Disputes]
       security:
         - BearerAuth: []
@@ -41381,6 +41519,11 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '409':
+          description: >-
+            CONFLICT when the work is not delivered or has an open dispute; DISPUTE_WINDOW_CLOSED when
+            the delivery is older than the operator's days, with `open_days`, `delivered_at` and
+            `dispute_until` in `details`. Nothing is changed.
 
     get:
       operationId: viewDispute
@@ -42544,6 +42687,8 @@ paths:
         - $ref: '#/components/parameters/Pagination'
         - $ref: '#/components/parameters/PerPage'
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Catalogue
           content:
@@ -45158,9 +45303,11 @@ paths:
         HOLD_NOT_CAPTURABLE when it is not open any more. The captured amount is booked as income in the
         seller's books, once per payment. The marketplace fee on it is recorded as owed to the operator
         (`fee` on the hold), and the beneficiary split the seller declared on ext `hold` and action
-        {the hold's purpose} is accrued on the rest, as at a checkout. When Stripe reports that the whole
-        captured amount went back, the fee and the shares not paid out yet are reversed and the hold
-        carries `refundedAt`. A hold with `test: true` books none of these.
+        {the hold's purpose} is accrued on the rest, as at a checkout. What the seller keeps of it is on
+        their list of receivables with the other sales (GET /v1/exchange/earnings), as `settled`. When Stripe
+        reports that the whole captured amount went back, the fee and the shares not paid out yet are
+        reversed, the entry leaves the list and the hold carries `refundedAt`. A hold with `test: true`
+        books none of these; one on a card in Stripe's test mode is listed there as a test.
       tags: [Commerce]
       security:
         - BearerAuth: []
@@ -46667,6 +46814,9 @@ paths:
         also has `origin`, how the peer arrived (as on GET /v1/federation/peers), and `member_accounts`,
         how many open member accounts that peer's people have here.
         `pending_registrations` lists the package registrations still waiting for their node.
+        `support` says who answers support@operators here (`support_answered_by`, null for this server's
+        own operators) and how many messages to support still wait for another server (`support_waiting`,
+        as on PUT /v1/federation/peers/{nodeId}/support).
         `work_settlements` (federation phase 5.4) has the latest daily `settlements` of work with other
         servers ({ id, peer, at, proposed_by, items, net_morsels, money? }, the net from this node's view:
         positive, the other server owes this one), the proposals `waiting` for an answer, and the
@@ -46684,6 +46834,13 @@ paths:
         30 rows.
         `home_link` is the AIMEAT this one joined
         as a person's home computer, as on GET /v1/home-link.
+        `erased_names` says which other servers have not confirmed that they took the name of an erased
+        person out of finished work: `unanswered`, one row per server ({ node_id, waiting, given_up, asked_at,
+        last_try_at, ends_at, last, tracking_codes }), and a `note`. `waiting` counts the items still asked
+        about, for seven days from `asked_at`; `given_up` those whose seven days passed. `last` is what the
+        last request came to: `no_answer`, `no_route` (no link that carries work), `not_confirmed` (an answer
+        without that server's confirmation, as an earlier version gives) or `open_there` (the item is not
+        finished there). The list is empty when every server confirmed, and it never names the person.
       tags: [Admin, Federation]
       security:
         - BearerAuth: []
@@ -47020,6 +47177,58 @@ paths:
           description: Not an operator
         '404':
           description: NOT_FOUND, no peer with that node id
+
+  /v1/federation/peers/{nodeId}/support:
+    put:
+      operationId: setPeerSupport
+      summary: Choose whether this peer answers support here (operator)
+      description: |
+        With `support: true` a message to `support@operators` on this server goes to this peer's
+        operators; with `false` it goes to this server's own operators. One peer at most answers
+        support. A message written while the earlier support server did not answer stays addressed to
+        that server, so the answer says how many still wait. The same change as `support_upstream` on
+        PUT /v1/federation/peers/{nodeId}, whose answer has the same three fields when it carries
+        `support_upstream`, and as `aimeat_admin_federation_support_set`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: nodeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [support]
+              properties:
+                support:
+                  type: boolean
+      responses:
+        '200':
+          description: >-
+            { node_id, support_upstream, support_answered_by, support_waiting, support_waiting_note }.
+            `support_answered_by` is the peer that answers support now, null for this server's own
+            operators. `support_waiting` lists per server that is not the one chosen now
+            { node_id, messages, oldest_at, oldest_given_up_at }: the messages to support that still wait
+            for it, when the oldest was written and when that one is given up. The messages do not move
+            to the server chosen now. `support_waiting_note` says it in words, null when nothing waits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400':
+          description: INVALID_INPUT, `support` is not true or false. Nothing is written.
+        '403':
+          description: Not an operator
+        '404':
+          description: NOT_FOUND, no peer with that node id
+        '409':
+          description: ONE_UPSTREAM_ONLY, another active peer answers support; or MESSAGING_DISABLED, this peer may not deliver messages here.
 
   /v1/federation/peers/{nodeId}/settlement-ceiling:
     put:
@@ -47509,8 +47718,14 @@ paths:
         a replica, the value it replaced is kept for seven days under
         `replica:{source}:{key}._conflict_latest`, one copy per record, and its holder is told when
         the copy is first made. A record time more than five minutes ahead of
-        this node's clock is stored as the time the replica arrived, so the replica ages out on
-        this node's clock.
+        this node's clock is stored as the time the replica arrived.
+
+        A replica lives 168 hours from its arrival here, whatever the record's own time is, and the
+        hourly clean-up then removes it. The same record sent again (the same `timestamp`)
+        starts that time over and replaces nothing: the answer then has `renewed: true` and
+        `conflict: false`. A node of this version sends an unchanged public record again 72 hours
+        after its last send, so the replica stays while the record is public there. A node
+        of an older version sends it when it changes and after a restart, so its replica ends when 168 hours pass without either.
 
         The limits are refusals, so a sender of any version counts the record as not sent and
         offers it again: a value over this node's size for one memory value, and a new record past
@@ -51264,6 +51479,8 @@ paths:
         - { in: query, name: building, required: false, schema: { type: boolean }, description: "Only the apps somebody ELSE asked this caller to help build. A different question from `own`, and deliberately opt-in: an agent iterating its own apps must never quietly start editing another person's. Each row has `building_for` and `dev_level_name`. 401 without a session." }
         - { in: query, name: include_peers, required: false, schema: { type: boolean }, description: Include federated peer apps }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Catalogue listing
           content:
@@ -55025,6 +55242,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
         - { name: view, in: query, schema: { type: string, enum: [map, reasons] }, description: "`map` answers the whole published list as one page of text, every part on a line under its kind, and ignores the other filters. It is what the search tools answer when they are given nothing. `reasons` answers what builders wrote down about the Book, as what it should become next: the things made by hand because the Book had nothing for them, and the parts most often looked at and left, each with the reasons given." }
       responses:
+        '400': { $ref: '#/components/responses/RepeatedParameter' }
         '200': { description: "{ parts: [{ id, kind, title, summary, tags, status, proposed_by, updated_at, version, usage, reach?, organism?, published_at?, preview_url, preview_unavailable? }], count }; `reach` (own|organism|node) and `organism` on a kit only; `preview_unavailable: { code, why }` on a genre grown out of an app whose preview cannot be shown, `code` naming the first condition it no longer meets (app-gone, app-closed, audience, not-kept, not-forkable, kept-version-gone, no-register), so a gallery says why instead of framing the preview's 404; with view=map { map, count, note }; with view=reasons { made: [{ name, times, kept, rows }], passed_over: [{ part, times, reasons }], note }. `preview_url` is where a frame shows the part: plain for a published part, and with an hour-long token `t` for a part in proposal, which only a signed-in caller's list holds." }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
@@ -72028,19 +72246,30 @@ paths:
         listed.
       tags: [Cross-Federation]
       parameters:
-        - name: q
+        - name: keyword
           in: query
           schema:
             type: string
-          description: Free-text search query
-        - name: federation
+          description: Only the entries whose name, description or tags have this text. One word or phrase; for several, make one request for each.
+        - name: service_type
           in: query
           schema:
             type: string
-          description: Filter by federation (genesis node ID)
-        - $ref: '#/components/parameters/Pagination'
-        - $ref: '#/components/parameters/PerPage'
+          description: Only the services of this type and the actions of this category.
+        - name: location
+          in: query
+          schema:
+            type: string
+          description: Only the genesis entries whose location has this text.
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [local, federated, genesis, network]
+          description: Only this section. Absent is all four.
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Cross-federation catalogue entries
           content:
@@ -72057,25 +72286,17 @@ paths:
                             type: array
                             items:
                               type: object
-                              properties:
-                                type:
-                                  type: string
-                                  enum: [action, agent]
-                                sourceNodeId:
-                                  type: string
-                                sourceFederation:
-                                  type: string
-                                name:
-                                  type: string
-                                description:
-                                  type: string
-                                gaii:
-                                  type: string
-                                syncedAt:
-                                  type: string
-                                  format: date-time
+                              description: One service, action, agent or board, with `type`, `id`, its name, and `source_node` and `source_type`, which say who offers it and which section it is from.
                           total:
                             type: integer
+                          genesis_peers:
+                            type: array
+                            items: { type: object }
+                          catalogue_hash:
+                            type: string
+                          filters:
+                            type: object
+                            description: The four filters as they were read, null where none was given.
 
   /v1/federation/genesis-peer:
     post:
@@ -72256,10 +72477,15 @@ paths:
       operationId: getNetworkStats
       summary: Get federation network statistics
       description: |
-        Retrieve aggregate statistics about the federation network.
-        Includes peer count, total agents, cross-federation metrics,
-        and health information. No authentication required (Tier 0).
+        How many servers this server's network has, and how many public organisms this server has.
+        No authentication required (Tier 0). The operator of this server, and the operator's agent
+        that holds operator:admin, read at the same address with their own credential every organism,
+        private ones too, and how many accounts and agents the server has. An owner who is no
+        operator gets the public answer.
       tags: [Cross-Federation]
+      security:
+        - {}
+        - BearerAuth: []
       responses:
         '200':
           description: Federation network statistics
@@ -72276,28 +72502,30 @@ paths:
                           stats:
                             type: object
                             properties:
-                              totalPeers:
-                                type: integer
-                                description: Total number of active peers
+                              localNode:
+                                type: string
+                                description: This server's node id
                               totalGenesisPeers:
                                 type: integer
-                                description: Number of genesis-level peers
-                              totalAgents:
+                                description: The genesis peers of every status
+                              activeGenesisPeers:
                                 type: integer
-                                description: Total agents across federation
-                              totalActions:
+                                description: The genesis peers that are active
+                              localOrganisms:
                                 type: integer
-                                description: Total actions across federation
-                              crossFederationEntries:
+                                description: The public organisms of this server that are not archived; for the operator every organism
+                              networkReach:
                                 type: integer
-                                description: Entries in cross-federation catalogue
-                              lastSyncAt:
+                                description: The active genesis peers and this server
+                              lastUpdated:
                                 type: string
                                 format: date-time
-                              uptime:
-                                type: string
-                                description: Node uptime
-                                example: 14d 6h 32m
+                              localOwners:
+                                type: integer
+                                description: The accounts of this server. Only in the operator's answer.
+                              localAgents:
+                                type: integer
+                                description: The agents of this server. Only in the operator's answer.
 
   # ── Phase 3.4: Reputation ───────────────────────────────────
 
@@ -81040,6 +81268,7 @@ paths:
         '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
         '403': { description: SCOPE_DENIED; EXTERNAL_ACCOUNT; NOT_THIS_NODE; NOT_COVERED; CREDENTIAL_EXPIRED }
         '404': { description: NOT_FOUND (the account was deleted while the request ran; nothing was kept) }
+        '409': { description: 'ALREADY_FOLLOWING: you follow a publication with that id from another account of the same node. That follow stays; unfollow it first, or ask the publisher for another id.' }
         '502': { description: PUBLISHER_UNREACHABLE }
 
   /v1/publications/following/{publisher}/{id}:
@@ -82167,7 +82396,13 @@ paths:
         and at a period's end the statement of money use; the other answers with its ack only when its
         own rows agree item by item, and both keep the two signed steps, each with its own numbers. When
         something differs, that proposal settles nothing and the 409 names what differs; the proposer
-        proposes once more without it, so what agrees is settled the same day. A step that could not be
+        proposes once more without it, so what agrees is settled the same day. The step `forget` asks the
+        other server to put a pseudonym in place of a person whose account was erased at the sending node:
+        `tracking_codes` (1 to 200) names the items and `pseudonym` (`erased:` and a hash) the replacement,
+        and the step never names the person. The receiver changes only finished items it holds with the node
+        that signed, and only that node's own person on them; the `ack` is the same for a code it does not
+        hold, and `open` in it lists the items that are not finished here, which the sender asks about again
+        for seven days. A node of an earlier version answers 400. A step that could not be
         delivered, or was answered with 408, 425, 429 or 5xx, is signed again and sent again for up to seven days.
         A 4xx answer to a step this node could read carries its signed refusal in
         `error.details.refusal` (an `aimeat.work-step/v1` step named `refusal`), and the provider's server cancels
@@ -82622,6 +82857,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -84293,6 +84530,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '404':
           $ref: '#/components/responses/NotFound'
         '503':
@@ -84837,6 +85076,8 @@ paths:
           description: Specific version to export; defaults to latest published.
           schema: { type: string }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: ZIP archive of the package
           content:
@@ -86463,7 +86704,7 @@ paths:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '400':
-          description: status is not one of the four a listing can have
+          description: status is not one of the four a listing can have, or `category` or `tags` is given more than once
         '403':
           description: a non-operator asked for listings that are not listed
         '503':
@@ -87241,6 +87482,8 @@ paths:
           description: "list: each row without inputSchema, outputSchema, usage, exports and examples; GET /v1/capabilities/{id} gives them."
           schema: { type: string, enum: [list] }
       responses:
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: Capability list
           content:
@@ -95672,7 +95915,8 @@ paths:
 
         An `llm_call` whose `data` has a `model` is also counted in the usage ledger. What an agent
         reports is counted as calls on the owner's own key, whatever `api_key_scope` says, so it is
-        apart from the node's bill (GET /v1/ledger/billing). Names are kept to 200 characters, a cost
+        apart from the node's bill (GET /v1/ledger/billing). A report the owner makes in person keeps the
+        key it names in the usage split, and is not on the bill either. Names are kept to 200 characters, a cost
         over 1000 USD for one report is left out and the call is priced from the price table, and an
         agent has 50 different model names a day: the calls past them are counted under `other`.
       tags: [Agent Telemetry]
@@ -108766,8 +109010,9 @@ paths:
         level 3 at once. In any other browser nothing is written: the answer has status `pending` and a
         code, and the account that opened the round saves the check with POST /v1/ghii/verify/finish. An
         HTML client is sent to the page that does either. Refusals: 400 VALIDATION_ERROR, INVALID_STATE,
-        STATE_EXPIRED, VERIFICATION_FAILED, IDENTITY_LEVEL_TOO_LOW (the bank stated a low level of
-        assurance), IDENTITY_NOT_STATED (the bank named nobody); 404 NOT_FOUND.
+        STATE_EXPIRED, VERIFICATION_FAILED, IDENTITY_TEST_SERVICE (the bank stated a level of its test
+        service, loatest2 or loatest3, and the operator has not allowed it with eudiw.ftn_test_provider),
+        IDENTITY_LEVEL_TOO_LOW (the bank stated a low level of assurance), IDENTITY_NOT_STATED (the bank named nobody); 404 NOT_FOUND.
       parameters:
         - name: code
           in: query
@@ -111816,7 +112061,7 @@ paths:
       operationId: listFinanceInvoices
       tags: [Finance]
       summary: List the owner's sales invoices
-      description: Returns the caller-owner's invoices newest first. Lazy overdue transition is applied to returned rows. Data is `{ invoices, total }`; each invoice has computed integer-cent totals, the per-code VAT breakdown, and lifecycle fields (numberSeq/invoiceNumber/referenceNumber assigned at send). With `view=summary` each invoice is one line instead (id, type, status, invoiceNumber, buyerName, totalGrossMinor, currency, invoiceDate, dueDate, paidAt, deliveryMethod, deliveryStatus, referenceNumber, creditsInvoiceId), and a draft carries `contentHash` (what a send names as content_hash) and, when a send waits for the owner, `sendRequest`, whose `changed` names the parts of the draft that changed after the send was asked for. An unpaid invoice is `overdue` from the day after its due date where the owner is; a credit note is never overdue.
+      description: Returns the caller-owner's invoices newest first. Lazy overdue transition is applied to returned rows. Data is `{ invoices, total }`; each invoice has computed integer-cent totals, the per-code VAT breakdown, and lifecycle fields (numberSeq/invoiceNumber/referenceNumber assigned at send). With `view=summary` each invoice is one line instead (id, type, status, invoiceNumber, buyerName, totalGrossMinor, currency, invoiceDate, dueDate, paidAt, deliveryMethod, deliveryStatus, referenceNumber, creditsInvoiceId), and a draft carries `contentHash` (what a send names as content_hash) and, when a send waits for the owner, `sendRequest`, whose `changed` names the parts of the draft that changed after the send was asked for; a sent invoice has `sendRequest` too, while an agent waits to send it another way than the owner approved. An unpaid invoice is `overdue` from the day after its due date where the owner is; a credit note is never overdue.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: view, in: query, schema: { type: string, enum: [summary] }, description: 'summary answers one line per invoice, without the parties and the lines.' }
@@ -111941,7 +112186,7 @@ paths:
       operationId: getFinanceInvoice
       tags: [Finance]
       summary: Read one invoice
-      description: 'Data is `{ invoice, delivery }`: the invoice, and for finvoice, email and manual whether that delivery would work now and why not. A draft also carries `content_hash`, which a send names so that only the draft that was read goes out, and `send_request` when a send waits for the owner: its `changed` names the parts that changed after the send was asked for (seller, bank, buyer, lines, terms, notes, books).'
+      description: 'Data is `{ invoice, delivery }`: the invoice, and for finvoice, email and manual whether that delivery would work now and why not. A draft also carries `content_hash`, which a send names so that only the draft that was read goes out, and `send_request` when a send waits for the owner: its `changed` names the parts that changed after the send was asked for (seller, bank, buyer, lines, terms, notes, books). A sent invoice has `send_request` while an agent waits to send it another way than the owner approved.'
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -112006,7 +112251,7 @@ paths:
       operationId: sendFinanceInvoice
       tags: [Finance]
       summary: Send an invoice (draft → sent)
-      description: 'Atomically claims the next gapless invoice number, derives the display number and payment reference (Finnish viite or RF per reference_style), stamps invoice/due dates, re-snapshots VAT rates on the invoice date, and resolves the fiscal year (409 FISCAL_YEAR_LOCKED when locked). delivery_method is finvoice (operator), email, or manual. An e-invoice that cannot be delivered is refused while the invoice is still a draft: 503 FINVOICE_OPERATOR_NOT_CONFIGURED when the node has no e-invoice operator, 422 MISSING_EINVOICE_ADDRESS when the buyer has neither an e-invoice address nor a Peppol id, 422 MISSING_IBAN when the seller has no bank account. A submission the operator refuses (OPERATOR_REJECTED, OPERATOR_AUTH_FAILED) leaves a sent invoice, retried with POST .../deliver-finvoice; 502 OPERATOR_NO_ANSWER leaves one the operator may have. With `content_hash` a draft that changed since it was read is refused, 409 INVOICE_CHANGED, and so is the owner''s send of a draft that changed after an agent asked for the send; the message names the parts that changed. A draft that was sent or changed meanwhile is 409 too, and takes no number. Numbers run without a gap for each company, and for the owner''s own invoices. A credit note is at most what is left of its invoice (409 CREDIT_TOO_LARGE), between the same parties and in the same currency (422 CREDIT_NOTE_PARTIES). Data is `{ invoice, delivery, next? }`; `next` says what the caller still does for email and manual.'
+      description: 'Atomically claims the next gapless invoice number, derives the display number and payment reference (Finnish viite or RF per reference_style), stamps invoice/due dates, re-snapshots VAT rates on the invoice date, and resolves the fiscal year (409 FISCAL_YEAR_LOCKED when locked). delivery_method is finvoice (operator), email, or manual. An e-invoice that cannot be delivered is refused while the invoice is still a draft: 503 FINVOICE_OPERATOR_NOT_CONFIGURED when the node has no e-invoice operator, 422 MISSING_EINVOICE_ADDRESS when the buyer has neither an e-invoice address nor a Peppol id, 422 MISSING_IBAN when the seller has no bank account, and 403 EINVOICE_SELLER_NOT_CONFIRMED or EINVOICE_SENDER_NOT_SIGNATORY when the operator of this node lets the shared e-invoice account carry only confirmed companies and signatories. A submission the operator refuses (OPERATOR_REJECTED, OPERATOR_AUTH_FAILED) leaves a sent invoice, retried with POST .../deliver-finvoice; 502 OPERATOR_NO_ANSWER leaves one the operator may have. With `content_hash` a draft that changed since it was read is refused, 409 INVOICE_CHANGED, and so is the owner''s send of a draft that changed after an agent asked for the send; the message names the parts that changed. A draft that was sent or changed meanwhile is 409 too, and takes no number. Numbers run without a gap for each company, and for the owner''s own invoices. A credit note is at most what is left of its invoice (409 CREDIT_TOO_LARGE), between the same parties and in the same currency (422 CREDIT_NOTE_PARTIES). Data is `{ invoice, delivery, next? }`; `next` says what the caller still does for email and manual.'
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:
@@ -112027,6 +112272,7 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -112091,9 +112337,12 @@ paths:
         allowance, the outbound log and the mail server of the company the invoice was made as all
         apply. The buyer is kept as a contact of the owner's: found by the address, or created with
         the buyer's name. The words of the mail are Finnish for a Finnish seller and English
-        otherwise. This call does not wait for the owner: a caller with both permissions sends at
-        once. Needs `finance:write` and `outbound:send`. Data is `{ invoice }`, read again after the
-        send. Errors: 404 NOT_FOUND (absent or another owner's invoice), 409 NOT_SENT (a draft has no
+        otherwise. A caller with both permissions sends at once, with one exception: when the owner
+        approves each send (`send_waits_for_owner` in /v1/finance/settings) and this invoice went out
+        another way, an agent's or an app's mail waits for the owner, 202 with `waiting_for_owner`
+        and `sent` false. Once the owner has mailed it, a new mail does not wait. Needs
+        `finance:write` and `outbound:send`. Data is `{ invoice }`, read again after the send.
+        Errors: 404 NOT_FOUND (absent or another owner's invoice), 409 NOT_SENT (a draft has no
         number yet), 422 MISSING_EMAIL (no buyer email), and the outbound refusals passed through
         with their own code: 403 TEAM_APPROVAL_REQUIRED or AGENT_APPROVAL_REQUIRED (the agent's team
         or shared place holds the send for a person), 410 ACCOUNT_GONE (the account was erased before
@@ -112131,6 +112380,11 @@ paths:
                               totalGrossMinor: { type: integer, description: Total with VAT in cents. }
                               deliveryMethod: { type: [string, 'null'], enum: [finvoice, email, manual, null] }
                               deliveryStatus: { type: [string, 'null'] }
+        '202':
+          description: No mail left. The owner approves each send and has not approved a mail of this invoice, so it waits for them.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoiceSendWaits' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -112148,7 +112402,8 @@ paths:
       description: >-
         When an agent or an app asks to send an invoice and the owner chose to approve each send
         (`send_waits_for_owner` in /v1/finance/settings), the send waits for the owner. This call removes
-        that waiting request. The draft stays as it is. Only the owner in person may call it, or an
+        that waiting request. The draft stays as it is, and so does a sent invoice that an agent asked
+        to send another way. Only the owner in person may call it, or an
         agent the owner gave the exact `account:security` permission; anything else answers 403
         ACCESS_DENIED. Data is `{ declined }`: true when a request waited, false when there was none.
         404 NOT_FOUND for an absent or another owner's invoice. No MCP tool reaches it: declining is
@@ -112905,6 +113160,7 @@ paths:
                                     closedAt: { type: [string, 'null'], format: date-time }
                                     sentBy: { type: [string, 'null'], description: '"owner", "auto", or the principal that sent it.' }
                                     textHash: { type: string, description: 'Names the subject, the message and the address; the send takes it back as text_hash.' }
+                                    creditedAfterText: { type: [object, 'null'], description: 'A part of the invoice was credited after somebody wrote this text, so the text can name the old sum: beforeMinor and nowMinor, in cents. It leaves when it is sent with this textHash, or written again.' }
                                     sending: { type: boolean, description: 'Its mail is on its way now.' }
                                     failed: { type: [object, 'null'], description: 'The last send that did not go out: at, code and message. SEND_UNKNOWN when it was interrupted and nobody knows whether the mail left.' }
                           total: { type: integer, description: How many overdue invoices there are; the list holds the 1000 most overdue. }
@@ -113025,6 +113281,7 @@ paths:
                               closedAt: { type: [string, 'null'], format: date-time }
                               sentBy: { type: [string, 'null'], description: '"owner", "auto", or the principal that sent it.' }
                               textHash: { type: string, description: 'Names the subject, the message and the address; the send takes it back as text_hash.' }
+                              creditedAfterText: { type: [object, 'null'], description: 'A part of the invoice was credited after somebody wrote this text, so the text can name the old sum: beforeMinor and nowMinor, in cents. It leaves when it is sent with this textHash, or written again.' }
                               sending: { type: boolean, description: 'Its mail is on its way now.' }
                               failed: { type: [object, 'null'], description: 'The last send that did not go out: at, code and message. SEND_UNKNOWN when it was interrupted and nobody knows whether the mail left.' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -113076,7 +113333,10 @@ paths:
         (PUT /v1/finance/reminders/settings); otherwise the answer is 202 with `waiting_for_owner`,
         `sent` false, and nothing leaves. The optional `text_hash` is the `textHash` of the reminder
         the person read: when the text or the address changed since, the answer is 409
-        REMINDER_CHANGED and nothing is mailed. One approval mails one reminder: a second send while
+        REMINDER_CHANGED and nothing is mailed. The same answer comes, with both sums in its message,
+        when a part of the invoice was credited after somebody wrote the text and the send does not name
+        the text as it is shown since (`creditedAfterText`). The server's own template follows the sum
+        and is not asked about. One approval mails one reminder: a second send while
         the mail is on its way answers 409 REMINDER_BEING_SENT. Needs `finance:write` and
         `outbound:send`. Errors: 400 VALIDATION_ERROR (a malformed `text_hash`), 404
         NOT_FOUND (absent or another owner's invoice), 409 NOT_OVERDUE, 409 NO_REMINDER (no reminder
@@ -113096,7 +113356,7 @@ paths:
             schema:
               type: object
               properties:
-                text_hash: { type: string, pattern: '^[0-9a-f]{64}$', description: The textHash of the reminder the person read. Absent sends the text the reminder has now. }
+                text_hash: { type: string, pattern: '^[0-9a-f]{64}$', description: 'The textHash of the reminder the person read. Absent sends the text the reminder has now, except when creditedAfterText is set: then the send needs it.' }
       responses:
         '200':
           description: The reminder left.
@@ -113124,6 +113384,7 @@ paths:
                               closedAt: { type: [string, 'null'], format: date-time }
                               sentBy: { type: [string, 'null'], description: '"owner", "auto", or the principal that sent it.' }
                               textHash: { type: string, description: 'Names the subject, the message and the address; the send takes it back as text_hash.' }
+                              creditedAfterText: { type: [object, 'null'], description: 'A part of the invoice was credited after somebody wrote this text, so the text can name the old sum: beforeMinor and nowMinor, in cents. It leaves when it is sent with this textHash, or written again.' }
                               sending: { type: boolean, description: 'Its mail is on its way now.' }
                               failed: { type: [object, 'null'], description: 'The last send that did not go out: at, code and message. SEND_UNKNOWN when it was interrupted and nobody knows whether the mail left.' }
                           sent: { type: boolean, const: true }
@@ -113153,6 +113414,7 @@ paths:
                               closedAt: { type: [string, 'null'], format: date-time }
                               sentBy: { type: [string, 'null'], description: '"owner", "auto", or the principal that sent it.' }
                               textHash: { type: string, description: 'Names the subject, the message and the address; the send takes it back as text_hash.' }
+                              creditedAfterText: { type: [object, 'null'], description: 'A part of the invoice was credited after somebody wrote this text, so the text can name the old sum: beforeMinor and nowMinor, in cents. It leaves when it is sent with this textHash, or written again.' }
                               sending: { type: boolean, description: 'Its mail is on its way now.' }
                               failed: { type: [object, 'null'], description: 'The last send that did not go out: at, code and message. SEND_UNKNOWN when it was interrupted and nobody knows whether the mail left.' }
                           sent: { type: boolean, const: false }
@@ -113450,7 +113712,7 @@ paths:
       operationId: stripeWebhookForSeller
       tags: [Finance]
       summary: Per-seller Stripe webhook → accounting vouchers
-      description: 'Verifies the Stripe v1 signature against the seller''s endpoint secret (set via PUT /v1/commerce/payout/stripe webhook_secret — every seller runs their own Stripe account). Books payment_intent.succeeded as an income voucher, one per payment: a payment a sale on this node booked already answers action charge_booked_before. It marks the matching invoice paid when metadata.aimeat_reference matches and the amount and the currency are the invoice''s own; another amount is booked as an ordinary charge, the invoice stays open and the seller is told. The invoice is paid on the day Stripe took the payment. The payment of an invoice the seller had marked paid is linked to it and books nothing (action invoice_payment_linked), and another payment of a paid invoice is income of its own; the seller is told of both. charge.refunded is an expense voucher for the part that is new in it, since Stripe reports the total returned so far; payout.paid is a transfer voucher. A full charge.refunded also ends what the payment bought: a package sold to an account, a place''s package purchase or renewal, a package sold with a claim code (the grant at the repository is revoked and automatic renewal stops), an app membership, one product of an app, a data package bought without an account, or a captured hold (its fee and shares are reversed) (`detail` names it); a partial refund ends nothing. A lost chargeback (charge.dispute.closed with status lost) books an expense voucher, takes the disputed part of the fee and of the shares not yet released back, and ends what the payment bought in the same way (action dispute_lost); an open or won dispute ends nothing. An event of Stripe''s test mode (`livemode` false) books no voucher and pays no invoice (action test_event_not_booked); it still delivers and ends what it is about. When an end could not be done, the answer is 500, so Stripe sends the event again. A voucher that belongs to a locked fiscal year is not booked (action rejected_locked_fiscal_year): the purchase is ended all the same and the seller is told. checkout.session.completed for the node''s hosted card page finishes the AIMEAT checkout it was for, a place''s package purchase, or the outside buyer''s data package purchase it was for (POST /v1/exchange/purchases/{id}/complete), in both cases only from a card page the node opened and by reading the payment back from Stripe. A page paid for a purchase that can no longer be completed with it is refunded (action checkout_payment_returned), and when Stripe does not answer or another request is completing the same purchase, the answer is 500, so Stripe sends the event again; any other checkout.session.completed, or checkout.session.async_payment_succeeded, becomes an AI shopping agent''s order when a line names a product of the seller''s feed and Stripe reads the session as paid (an unpaid one answers action agent_order_not_yet_paid and takes no order). Idempotent by event id. Unknown owners and unconfigured endpoints answer 404 identically.'
+      description: 'Verifies the Stripe v1 signature against the seller''s endpoint secret (set via PUT /v1/commerce/payout/stripe webhook_secret — every seller runs their own Stripe account). Books payment_intent.succeeded as an income voucher, one per payment: a payment a sale on this node booked already answers action charge_booked_before. It marks the matching invoice paid when metadata.aimeat_reference matches and the amount and the currency are the invoice''s own; another amount is booked as an ordinary charge, the invoice stays open and the seller is told. The invoice is paid on the day Stripe took the payment. The payment of an invoice the seller had marked paid is linked to it and books nothing (action invoice_payment_linked), and another payment of a paid invoice is income of its own; the seller is told of both. When metadata.aimeat_reference is the id of a priced data space agreement of the seller (`sale.payment_reference` of GET /v1/dataspace/negotiations) and the amount and the currency are its price, the payment is linked to that sale, which is income already (action agreement_payment_linked). charge.refunded is an expense voucher for the part that is new in it, since Stripe reports the total returned so far; payout.paid is a transfer voucher. A full charge.refunded also ends what the payment bought: a package sold to an account, a place''s package purchase or renewal, a package sold with a claim code (the grant at the repository is revoked and automatic renewal stops), an app membership, one product of an app, a data package bought without an account, a captured hold (its fee and shares are reversed), the tasks of an order that are not delivered yet, an AI shopping agent''s order included, or a data space agreement whose payment was linked to it (its fee and shares are reversed) (`detail` names it); delivered work stays with the buyer, and a partial refund ends nothing. A lost chargeback (charge.dispute.closed with status lost) books an expense voucher, takes the disputed part of the fee and of the shares not yet released back, and ends what the payment bought in the same way (action dispute_lost); an open or won dispute ends nothing. An event of Stripe''s test mode (`livemode` false) books no voucher and pays no invoice (action test_event_not_booked); it still delivers and ends what it is about. When an end could not be done, the answer is 500, so Stripe sends the event again. A voucher that belongs to a locked fiscal year is not booked (action rejected_locked_fiscal_year): the purchase is ended all the same and the seller is told. checkout.session.completed for the node''s hosted card page finishes the AIMEAT checkout it was for, a place''s package purchase, or the outside buyer''s data package purchase it was for (POST /v1/exchange/purchases/{id}/complete), in both cases only from a card page the node opened and by reading the payment back from Stripe. A page paid for a purchase that can no longer be completed with it is refunded (action checkout_payment_returned), and when Stripe does not answer or another request is completing the same purchase, the answer is 500, so Stripe sends the event again; any other checkout.session.completed, or checkout.session.async_payment_succeeded, becomes an AI shopping agent''s order when a line names a product of the seller''s feed and Stripe reads the session as paid (an unpaid one answers action agent_order_not_yet_paid and takes no order). Idempotent by event id. A delivery that Stripe did not sign for this seller answers 401 INVALID_SIGNATURE, the same for a wrong signature, an account without Stripe and an account that does not exist.'
       parameters: [{ name: owner, in: path, required: true, schema: { type: string } }]
       requestBody:
         required: true
@@ -113460,7 +113722,6 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '401': { $ref: '#/components/responses/AimeatError' }
-        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/finance/invoices/{id}/pdf:
     get:
@@ -113610,7 +113871,7 @@ paths:
                     (outbound.template.{id}) is read the same way.
                 template_id: { type: string }
                 variables: { type: object, additionalProperties: { type: string } }
-                invoice_id: { type: string, description: 'One of the caller''s own invoices. Attaching it is a read of the books, so a caller that is not the owner in person needs finance:read or finance:write too (403 SCOPE_DENIED).' }
+                invoice_id: { type: string, description: 'One of the caller''s own invoices. Attaching it is a read of the books, so a caller that is not the owner in person needs finance:read or finance:write too (403 SCOPE_DENIED). When the owner approves each send (send_waits_for_owner in /v1/finance/settings) and has not approved a mail of this invoice, such a caller answers 403 INVOICE_APPROVAL_REQUIRED: nothing is sent, and the mail waits for the owner on the Profit & loss page.' }
                 reply_to: { type: string, format: email, description: 'Where replies go, on every channel that sends mail. Without it a company''s own mail server uses the reply address saved with it.' }
                 locale:
                   type: string
@@ -114767,7 +115028,7 @@ paths:
       operationId: deliverFinanceInvoiceFinvoice
       tags: [Finance]
       summary: (Re)submit a sent invoice to the e-invoice operator
-      description: 'Submits the Finvoice XML through the configured operator adapter (AIMEAT_FINVOICE_OPERATOR) and stamps operatorMessageId + deliveryStatus pending. An invoice the operator refused goes again as it is. One that is already with the operator is 409 ALREADY_SUBMITTED, one whose earlier submission got no answer 409 DELIVERY_UNKNOWN, and a paid or credited one 409 INVOICE_SETTLED; `again` true sends it all the same. 409 EINVOICE_KEY_UNREADABLE when the company''s stored account key no longer opens: enter it again. 502 OPERATOR_NO_ANSWER when the operator does not answer, and then it may have the invoice. 503 FINVOICE_OPERATOR_NOT_CONFIGURED when the node has no operator; 422 MISSING_EINVOICE_ADDRESS without a buyer verkkolaskuosoite.'
+      description: 'Submits the Finvoice XML through the configured operator adapter (AIMEAT_FINVOICE_OPERATOR) and stamps operatorMessageId + deliveryStatus pending. An invoice the operator refused goes again as it is. One that is already with the operator is 409 ALREADY_SUBMITTED, one whose earlier submission got no answer 409 DELIVERY_UNKNOWN, and a paid or credited one 409 INVOICE_SETTLED; `again` true sends it all the same. When the owner approves each send (`send_waits_for_owner` in /v1/finance/settings) and this invoice went out another way, an agent''s or an app''s delivery waits for the owner: 202 with `waiting_for_owner` and `sent` false. Once the owner has sent it as an e-invoice, a new try does not wait. 409 EINVOICE_KEY_UNREADABLE when the company''s stored account key no longer opens: enter it again. 403 EINVOICE_SELLER_NOT_CONFIRMED or EINVOICE_SENDER_NOT_SIGNATORY when the operator of this node lets the shared e-invoice account carry only confirmed companies and signatories. 502 OPERATOR_NO_ANSWER when the operator does not answer, and then it may have the invoice. 503 FINVOICE_OPERATOR_NOT_CONFIGURED when the node has no operator; 422 MISSING_EINVOICE_ADDRESS without a buyer verkkolaskuosoite.'
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:
@@ -114780,8 +115041,14 @@ paths:
                 again: { type: boolean, description: 'true sends the invoice to the operator again although it has gone there, or may have.' }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '202':
+          description: Nothing went to the operator. The owner approves each send and has not approved an e-invoice of this invoice, so it waits for them.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoiceSendWaits' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/AimeatError' }
@@ -115743,6 +116010,18 @@ paths:
                                       alone: { type: integer }
                                       together: { type: integer }
                                       can_sign: { type: boolean, description: 'One person signs alone, or two sign together.' }
+                                  visibility:
+                                    type: object
+                                    description: >-
+                                      Whether an organisation on this server that must by law identify the companies it
+                                      deals with, and that knows the business id, sees the confirmed signatories. Set
+                                      with PUT /v1/companies/{id}/signatories/visibility.
+                                    properties:
+                                      'on': { type: boolean, description: "The owner's switch; true until the owner changes it." }
+                                      visible_now: { type: boolean, description: 'The switch is on and nothing is waited for.' }
+                                      waits_for: { type: string, nullable: true, enum: [register_check, signatories, null], description: 'What is missing while the switch is on: a register check that confirms the business id and the name, or a confirmed signatory.' }
+                                      changed_at: { type: string, format: date-time, nullable: true, description: 'When the switch was last changed; null when it never was.' }
+                                      changed_by: { type: string, nullable: true, description: 'The identity that changed it: the owner, or their agent.' }
                                   proposal:
                                     type: object
                                     nullable: true
@@ -115954,6 +116233,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /v1/companies/{id}/signatories/visibility:
+    put:
+      operationId: setCompanySignatoryVisibility
+      tags: [Companies]
+      summary: Show or stop showing a company's signatories to an organisation that knows its business id
+      description: >-
+        The company's owner decides whether an organisation on this server that must by law identify the
+        companies it deals with sees the confirmed signatories (name, role, rule, the extract's day) when
+        it knows the business id. On until the owner switches it off. The signatories are shown only when
+        the trade register confirms the company's business id and name as they are now and the company is
+        the only one with that business id on this server; `verification.signatories.visibility` says the
+        state and what it waits for. The signatory list itself does not change, and signatures are still
+        checked against it. The owner gets one notification for a business id when the signatories start to be
+        shown. The server never tells the owner of a lookup. Needs company:write: the owner, their agent
+        with that word, or an app granted it. 400 INVALID_INPUT for a body without `shown`; 404 NOT_FOUND
+        for an absent company or another owner's company. The MCP tool aimeat_company_update with action
+        "signatories_show" or "signatories_hide" does the same.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [shown]
+              properties:
+                shown: { type: boolean }
+      responses:
+        '200':
+          description: The company's verification view after the change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          company_id: { type: string }
+                          verification: { type: object, description: 'The same view GET /v1/companies/{id}/verification answers.', additionalProperties: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/companies/{id}/signatories/{sid}:
     patch:
       operationId: linkCompanySignatoryAccount

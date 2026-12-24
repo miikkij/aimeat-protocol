@@ -143,7 +143,7 @@ What the repository does not answer. Each one names who can answer it; most are 
 ### [14 Compliance mapping](14-compliance-mapping.md)
 
 - OPEN: Has any organisation completed a DPIA or an ISO 27001 statement of applicability for an AIMEAT deployment that the project can reference? The maintainer can answer.
-- OPEN: Is a notice to recipients planned for a rectification, and for an erasure outside federation (GDPR Art. 19)? Federation peers already receive a retraction for a deleted or erased record. The maintainer can answer.
+- OPEN: Is a notice to recipients planned for a rectification, and for an erasure outside federation (GDPR Art. 19)? Federation peers already receive a retraction for a deleted or erased record, and a request about finished work with an erased person. The maintainer can answer.
 
 ### [15 Operations runbook](15-operations-runbook.md)
 

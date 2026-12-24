@@ -13,6 +13,9 @@
  *
  * @version-history
  *   2026-12-24 — home_computers.enabled and home_computers.max_per_account (0 = no limit).
+ *   2026-12-24 — eudiw.ftn_provider_levels (AIMEAT_FTN_PROVIDER_LEVELS, "address=low|substantial|high" pairs, empty; Jouni, 2026-12-24).
+ *   2026-12-24 — eudiw.ftn_test_provider (AIMEAT_FTN_TEST_PROVIDER, off; Jouni, 2026-12-24).
+ *   2026-12-24 — work.dispute_open_days (AIMEAT_DISPUTE_OPEN_DAYS, 0-3650, default 30, 0 = no limit; Jouni, 2026-12-24).
  *   2026-12-23 — ai.chat_max_message_kb (AIMEAT_CHAT_MAX_MESSAGE_KB, 0-5120, default 512, 0 = no limit).
  *   2026-12-23 — decide.max_run_kb (AIMEAT_DECIDE_MAX_RUN_KB, 0-1048576, default 5120, 0 = no limit).
  *   2026-12-22 — features.capability_log_retention_days (AIMEAT_CAPABILITY_LOG_RETENTION_DAYS, 0-3650, default 365).
@@ -201,6 +204,7 @@ import { listAsText, textList } from '../../config/list-text.js';
 import { logger } from '../../utils/logger.js';
 import { oneOf, isStringList, asList, relayClaimSetting, REMOVAL_SWITCHES, isBoolean, readSwitch } from './schema-validators.js';
 import { eudiwSettingAllowed, EUDIW_SETTING_REFUSAL } from '../../config/eudiw-guard.js';
+import { ftnProviderLevelsAllowed } from '../../config/ftn-provider-levels.js';
 import { SITE_LINK_CONFIG_FIELDS } from './schema-site-links.js';
 import { VISIBILITY_CONFIG_FIELDS } from './schema-visibility.js';
 import { DOCSIGN_CONFIG_FIELDS } from './schema-docsign.js';
@@ -313,6 +317,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
 
   // ── Work (mutable) ──
   { key: 'workQueueMaxPending', dotPath: 'work.queue_max_pending', envVar: 'AIMEAT_WORK_QUEUE_MAX_PENDING', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max pending work items per provider', range: '1-1000' },
+  { key: 'disputeOpenDays', dotPath: 'work.dispute_open_days', envVar: 'AIMEAT_DISPUTE_OPEN_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3650, immutable: false, description: 'Days from the delivery of a work item in which its requester may open a dispute (default 30); 0 sets no limit. A dispute that is already open is not affected', range: '0-3650' },
   { key: 'webhookMaxRetries', dotPath: 'work.webhook_max_retries', envVar: 'AIMEAT_WEBHOOK_MAX_RETRIES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Max webhook delivery retry attempts', range: '0-10' },
 
   // ── Quotas (mutable) ──
@@ -626,6 +631,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'eudiwClientId', dotPath: 'eudiw.client_id', envVar: 'AIMEAT_EUDIW_CLIENT_ID', type: 'string', validate: v => typeof v === 'string' && (v as string).length > 0, immutable: false, description: 'EUDIW verifier client ID' },
   { key: 'eudiwRedirectUri', dotPath: 'eudiw.redirect_uri', envVar: 'AIMEAT_EUDIW_REDIRECT_URI', type: 'string', validate: () => true, immutable: false, description: 'EUDIW redirect URI' },
   { key: 'ftnProviderUrl', dotPath: 'eudiw.ftn_provider_url', envVar: 'AIMEAT_FTN_PROVIDER_URL', type: 'string', validate: () => true, immutable: false, description: 'Finnish Trust Network provider URL' },
+  { key: 'ftnProviderLevels', dotPath: 'eudiw.ftn_provider_levels', envVar: 'AIMEAT_FTN_PROVIDER_LEVELS', type: 'string', validate: ftnProviderLevelsAllowed, refusal: 'Write each provider as its address, = and low, substantial or high, for example https://broker.example=high. Separate them with commas, and give each address once. Nothing was changed.', immutable: false, description: 'Level of assurance of a bank identification whose provider states none: address=low, substantial or high, separated by commas. A provider not listed counts as substantial. The level a provider states always decides. low refuses its sign-ins', defaultMeans: 'every provider that states no level counts as substantial' },
+  { key: 'ftnTestProvider', dotPath: 'eudiw.ftn_test_provider', envVar: 'AIMEAT_FTN_TEST_PROVIDER', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Test servers only; keep it off on a public server. When on, a bank identification from a provider\'s test service (loatest2, loatest3) verifies the person as a real one does. When off (the default), it is refused and nothing is saved' },
   { key: 'vcIssuerDid', dotPath: 'eudiw.vc_issuer_did', envVar: 'AIMEAT_VC_ISSUER_DID', type: 'string', validate: () => true, immutable: false, description: 'Verifiable credential issuer DID' },
   { key: 'ftnClientId', dotPath: 'eudiw.ftn_client_id', envVar: 'AIMEAT_FTN_CLIENT_ID', type: 'string', validate: () => true, immutable: false, description: 'FTN broker OIDC client ID' },
   { key: 'ftnClientSecret', dotPath: 'eudiw.ftn_client_secret', envVar: 'AIMEAT_FTN_CLIENT_SECRET', type: 'string', validate: () => true, immutable: true, description: 'FTN broker OIDC client secret (secret)', adminDisplay: 'configured' },

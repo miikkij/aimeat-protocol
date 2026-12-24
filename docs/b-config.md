@@ -171,7 +171,7 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `help` | Ask someone who knows: who takes part, defaults for askers and helpers, rewards and their caps, how long a question waits, and the report on what was asked |
 | `decide` | The decision model: on or off, its providers and model, price, request limits, cache and retention |
 | `docsign` | Signing documents and checking signatures: on or off, online checks and the EU trusted lists, limits, signing with an EU Digital Identity Wallet |
-| `dataspace` | Offering data packages to data spaces over the Eclipse Dataspace Protocol: on or off, how a participant proves who it is, trusted issuers, callback origins, the node's participant id |
+| `dataspace` | Offering data packages to data spaces over the Eclipse Dataspace Protocol: on or off, how a participant proves who it is, trusted issuers and the check of revoked credentials at their issuer, callback origins, the node's participant id |
 | `companies`, `csm`, `geo`, `passkey`, `schedules`, `themes`, `usage` | Company registry lookup; who may read a new data description (CSM); place headers from the reverse proxy; passkey sign-in; schedules per owner and their shortest interval; which themes people may choose and the default; how long usage rows stay in the hot tables and how they are rolled up |
 
 Three settings are secrets or file paths rather than policy, and the running server does not take
@@ -210,6 +210,7 @@ Defaults as shipped in `.env.example`.
 | `quota.table_file_max_rows` | `AIMEAT_TABLE_FILE_MAX_ROWS` | `50000` | The most rows read from one Excel or CSV file. A longer table is refused with its row count |
 | `quota.app_max_size_mb` | `AIMEAT_APP_MAX_SIZE_MB` | `5` | One published app |
 | `work.queue_max_pending` | `AIMEAT_WORK_QUEUE_MAX_PENDING` | `10` | Pending work items per agent |
+| `work.dispute_open_days` | `AIMEAT_DISPUTE_OPEN_DAYS` | `30` | Days from the delivery of a work item in which its requester may open a dispute; `0` sets no limit. An open dispute is not affected |
 | `rate_limits.global` | `AIMEAT_RL_GLOBAL` | `300` | Requests per second, all endpoints |
 | `rate_limits.auth` | `AIMEAT_RL_AUTH` | `20` | Requests per second on auth |
 | `rate_limits.memory` | `AIMEAT_RL_MEMORY` | `120` | Requests per second on memory |

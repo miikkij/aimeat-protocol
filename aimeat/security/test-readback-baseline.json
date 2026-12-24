@@ -85,12 +85,6 @@
         "write-no-readback :: PUT /v1/admin/ghii/{ghii}": 3
       }
     },
-    "e2e-admin-federation-page": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "refusal-no-read :: aimeat_admin_federation_settlement_ceiling_set": 1
-      }
-    },
     "e2e-admin-knowledge-page": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {

@@ -824,9 +824,13 @@
         "count": 1,
         "why": "The caller claim an extension's outbound call carries (AIMEAT-Caller): the service it calls, outside the node, verifies it with the key /.well-known/aimeat publishes, so it is signed with the node key."
       },
+      "src/services/dataspace/credential-jwt.ts": {
+        "count": 1,
+        "why": "Verifies a verifiable credential (a participant's membership, an issuer's revocation list) with the key its outside issuer publishes."
+      },
       "src/services/dataspace/presentation.ts": {
-        "count": 2,
-        "why": "Verifies a verifiable presentation and its credentials with the keys their outside issuers publish."
+        "count": 1,
+        "why": "Verifies a verifiable presentation with the key its holder publishes."
       },
       "src/services/dataspace/verifier.ts": {
         "count": 1,

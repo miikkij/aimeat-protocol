@@ -157,7 +157,12 @@ person decides, what the erasure would do to each app and why (`aimeat/src/servi
 
 What stays, under a pseudonym (`erased:<hash>`), because it is someone else's record too: finished work
 and disputes with their logs, the outputs a new delivery replaced included (the other party's evidence), other people's ledger lines and receipts, AI provenance
-records, and write counts inside other people's records. The username becomes free.
+records, and write counts inside other people's records. The task this node made from a work request the
+person sent takes the pseudonym in its description too, open or finished; what somebody wrote in it stays.
+The username becomes free. Finished work with a
+person or agent of another node is on that node too: this node asks it, with a signed request that does not
+name the person, to use the pseudonym there as well, for seven days or until it confirms
+(`aimeat/src/services/federation/work/forget-party.ts`).
 
 A document signing request that the person or their agents made is erased when nobody signed it,
 also when that agent was removed earlier, and an EU wallet signature the person had started is closed. One that

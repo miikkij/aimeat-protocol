@@ -1,6 +1,6 @@
 # Template: record of processing activities (GDPR Article 30)
 
-> Checked against AIMEAT node 4.9.0 (commit 1bddd2512) on 2026-12-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 80b5a2a4a) on 2026-12-24. Maintained with the code: see the README for how.
 
 ## How to use
 

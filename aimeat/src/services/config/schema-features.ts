@@ -18,6 +18,8 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   v1.5.0 — 2026-12-24 — commerce.finvoice_shared_account_confirmed_only: whose invoices the server's own
+ *     e-invoice account carries (Jouni, 2026-12-24).
  *   2026-12-16 — capabilityPublishing names the capabilities for a network beside the public ones (federation phase C.2).
  *   v1.4.1 — 2026-12-12 — capabilityPublishing says that a person's own private AI function is
  *     allowed under every value, disabled included.
@@ -52,7 +54,7 @@ type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' 
   | 'extensionMaxDebitPerCall' | 'extensionMaxPayMorsels' | 'capabilityPublishing' | 'capabilityWebhooks'
   | 'capabilityWebhookDomainAllowlist' | 'federationAvailabilityWindowDays' | 'federationAvailabilityPermanentThreshold'
   | 'federationAvailabilityMinSamples' | 'x402Enabled' | 'x402Network' | 'x402FacilitatorUrl' | 'x402RpcUrl'
-  | 'finvoiceOperator' | 'finvoiceOperatorUrl' | 'finvoiceOperatorApiKey' | 'finvoiceMaventaCompanyId' | 'finvoiceMaventaVendorKey' | 'outboundDailyLimit' | 'messageRetryIntervalMs'
+  | 'finvoiceOperator' | 'finvoiceOperatorUrl' | 'finvoiceOperatorApiKey' | 'finvoiceMaventaCompanyId' | 'finvoiceMaventaVendorKey' | 'finvoiceSharedAccountConfirmedOnly' | 'outboundDailyLimit' | 'messageRetryIntervalMs'
   | 'companyRegistryLookup' | 'companyRegistryYtjUrl' | 'companyRegistryViesUrl'
   | 'messageRetryTtlHours' | 'taskStallThresholdMinutes' | 'executionLogRetentionDays' | 'organismDecisionLogCap'
   | 'organismDecisionArchiveMonths' | 'approvalsExportMaxRows'
@@ -110,6 +112,7 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'finvoiceOperatorApiKey', dotPath: 'commerce.finvoice_operator_key', envVar: 'AIMEAT_FINVOICE_OPERATOR_KEY', type: 'string', validate: v => v === null || typeof v === 'string', immutable: false, description: 'Key of the e-invoice gateway; for maventa, the user API key of the account (secret)', adminDisplay: 'configured' },
   { key: 'finvoiceMaventaCompanyId', dotPath: 'commerce.finvoice_maventa_company_id', envVar: 'AIMEAT_FINVOICE_MAVENTA_COMPANY_ID', type: 'string', validate: v => v === null || (typeof v === 'string' && v.length <= 80), immutable: false, description: 'Maventa: the company id (UUID) of the account this server sends e-invoices from' },
   { key: 'finvoiceMaventaVendorKey', dotPath: 'commerce.finvoice_maventa_vendor_key', envVar: 'AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY', type: 'string', validate: v => v === null || typeof v === 'string', immutable: false, description: 'Maventa: the vendor key Maventa issued for this software (secret)', adminDisplay: 'configured' },
+  { key: 'finvoiceSharedAccountConfirmedOnly', dotPath: 'commerce.finvoice_shared_account_confirmed_only', envVar: 'AIMEAT_FINVOICE_SHARED_ACCOUNT_CONFIRMED_ONLY', type: 'boolean', validate: bool, immutable: false, description: 'The server\'s own e-invoice account carries only an invoice whose seller a public register confirms and whose sender is on that company\'s confirmed list of signatories. Off (default): it carries every seller\'s. A company with an e-invoice account of its own is never limited by this' },
   // A company's identifiers checked against the public registers (services/company-verification/registers.ts).
   { key: 'companyRegistryLookup', dotPath: 'companies.registry_lookup', envVar: 'AIMEAT_COMPANY_REGISTRY_LOOKUP', type: 'boolean', validate: bool, immutable: false, description: 'When a company\'s owner asks, this server checks the business id with the Finnish YTJ open data interface and the VAT number with the EU\'s VIES. Both are free and public, and the server sends only the identifier. Off: a check answers "not checked" and nothing is sent' },
   { key: 'companyRegistryYtjUrl', dotPath: 'companies.registry_ytj_url', envVar: 'AIMEAT_COMPANY_REGISTRY_YTJ_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: true, description: 'Address of the YTJ open data interface. It decides what counts as a registered company, so it is set in the environment' },

@@ -30,6 +30,7 @@
  *   cd aimeat && pnpm check:prompt-refs            # exits 1 on any finding
  *   cd aimeat && pnpm check:prompt-refs --list     # the sources, and nothing runs
  * @version-history
+ *   v1.2.7 -- 2026-12-24 -- ALLOWED: aimeat_reference, a Stripe metadata key the data space tool names.
  *   v1.2.6 -- 2026-12-12 -- ALLOWED: /v1/device/code and /v1/device/token in the extension-builder
  *     skill, routes of a Microservices Central and not of this node.
  *   v1.2.5 -- 2026-11-11 -- Reads builtin-skills.app-agents.ts, the skill aimeat-app-agents (it names
@@ -173,6 +174,7 @@ const ALLOWED: Record<string, string> = {
     'route|aimeat/src/data/builtin-skills.extension-builder.ts|/v1/access-requests': 'A route of a Microservices Central, the separate server section 11 sends the person\'s AI to (written as <url>/v1/access-requests); this node does not serve it.',
     'route|aimeat/src/data/builtin-skills.extension-builder.ts|/v1/device/code': 'A route of a Microservices Central (written as <url>/v1/device/code): its device authorization, where the person\'s AI asks the Central for a key; this node\'s own is /v1/agents/device-authorize.',
     'route|aimeat/src/data/builtin-skills.extension-builder.ts|/v1/device/token': 'A route of a Microservices Central (written as <url>/v1/device/token): the AI polls the Central for its key there; this node\'s own is /v1/agents/device-token.',
+    'tool|aimeat/src/tool-catalog/definitions/dataspace.ts|aimeat_reference': 'A Stripe metadata key: the seller writes the agreement id there, so a refund of the payment is matched to the agreement (routes/commerce-webhooks.ts). Not an MCP tool.',
     'tool|docs/msm-examples/stripe-marketplace.msm.yaml|aimeat_tc':'A Stripe metadata key (`metadata[aimeat_tc]`, the tracking code) in the example request body, not an MCP tool.',
 };
 

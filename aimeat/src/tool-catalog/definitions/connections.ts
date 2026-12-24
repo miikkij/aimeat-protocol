@@ -6,6 +6,7 @@
  *   connected, how to start one, and reading and sending through a connected mailbox.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-24 — aimeat_mail_send: invoice_id says when a mail of an invoice waits for the owner (Jouni, 2026-12-24).
  *   2026-12-22 — aimeat_mail_send: invoice_id names the finance permission it needs (security review
  *     portion 37, F-b866d463c9).
  *   2026-12-05 — aimeat_connection_providers names the calendar write providers, the Microsoft calendar,
@@ -205,7 +206,7 @@ export const connectionTools = [
             // (structure programme 2026-11, unit 3b), with the route's own limits.
             template_id: { type: 'string', description: "Compose the message from one of your owner's saved templates: the id of the memory record outbound.template.<id>, which holds { subject, body }. The template's subject and body replace `subject` and `body`. An id that matches nothing is refused (TEMPLATE_NOT_FOUND).", zod: z.string().max(80) },
             variables: { type: 'object', description: 'Words to put in the template: each {{name}} in its subject and body becomes the value given here under that name.', zod: z.record(z.string().max(INPUT_LIMITS.name), z.string().max(2000)) },
-            invoice_id: { type: 'string', description: "Attach this invoice of your owner's as a PDF and a Finvoice file. Needs finance:read or finance:write as well. The invoice must be sent first (draft to sent); without a subject or body the node writes them from the invoice.", zod: z.string().max(80) },
+            invoice_id: { type: 'string', description: "Attach this invoice of your owner's as a PDF and a Finvoice file. Needs finance:read or finance:write as well. The invoice must be sent first (draft to sent); without a subject or body the node writes them from the invoice. INVOICE_APPROVAL_REQUIRED means your owner approves each send and has not approved a mail of this invoice: nothing was sent, and it waits for them on the Profit & loss page.", zod: z.string().max(80) },
             from_name: { type: 'string', description: 'The name the recipient sees as the sender. The sending address does not change.', zod: z.string().max(140) },
             company_id: { type: 'string', description: "Send as one of your owner's companies: its own mail server and address when it has one, and its own address book, opt-outs and daily allowance. A company you may not send for is refused (NOT_FOUND).", zod: z.string().max(80) },
             links: { type: 'array', description: 'Up to 10 buttons under the text, each { label, url }. The node builds the buttons; the address must be a full URL.', zod: z.array(z.object({ label: z.string().max(120), url: z.string().url().max(600) })).max(10) },

@@ -11,6 +11,7 @@
  *   never a price; the two never mix.
  * @usage import { commerceTools } from './definitions/commerce.js';
  * @version-history
+ *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside, on all three interfaces (Jouni, 2026-12-24).
  *   2026-12-23 — The beneficiary payout names its new refusals, the possible payouts the beneficiary's own
  *     address, and a split's weight has a maximum (security review portion 43).
  *   2026-12-22 — aimeat_checkout_complete says what a session answers when a part of it could not be delivered
@@ -209,6 +210,24 @@ export const commerceTools = [
             currency: { type: 'string', required: false, description: 'Defaults to EUR.', zod: z.string().max(10) },
             payment: { type: 'object', required: false, description: 'The signed x402 exact-scheme payload. Omit to quote.' },
             possible_payment_not_arrived: { type: 'string', required: false, description: 'The nonce of an earlier payout whose settlement did not answer, when your wallet shows the transfer did not arrive. Its entries are quoted again.', zod: z.string().min(1).max(200) },
+        },
+    },
+    {
+        name: 'aimeat_commerce_beneficiary_paid_outside',
+        description: 'A share paid outside this node, for example by bank transfer. The provider who owes it calls with `tracking_code`, `beneficiary` and `reference` (the bank reference or the invoice number): the share reads paid in both books with that reference, and the beneficiary gets a notice. An accrued share is released first, so BENEFICIARY_UNVERIFIED can be the answer. The node has not seen the payment, so the beneficiary may answer it: they call with `contest: true`, `tracking_code`, `provider` and, when they want, `reason`. The share is then owed again and the provider gets a notice. A share an open stablecoin payout covers is refused (PAYOUT_IN_PROGRESS), and one that is paid already too (ALREADY_PAID). The answer has the share as aimeat_commerce_beneficiary_earnings shows it, with `outside_payment`. The same as POST /v1/commerce/beneficiary/paid-outside and POST /v1/commerce/beneficiary/paid-outside/contest.',
+        caller: 'agent',
+        // On the connector a thin proxy over the two routes (tool-dispatch/tool-call-defs-beneficiaries.ts).
+        visibility: agentEverywhere,
+        annotations: { title: 'Share Paid Outside the Node', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        scope: 'exchange:beneficiary',
+        surfaces: ['service', 'commerce'],
+        input: {
+            tracking_code: { type: 'string', required: true, description: 'From aimeat_commerce_beneficiary_earnings; with role=provider when you owe the share.', zod: z.string().min(1).max(200) },
+            beneficiary: { type: 'string', required: false, description: 'When you paid: the beneficiary owner GHII.', zod: z.string().min(3).max(200) },
+            reference: { type: 'string', required: false, description: 'When you paid: what the beneficiary can look for in their own account, a bank reference or an invoice number.', zod: z.string().min(1).max(200) },
+            contest: { type: 'boolean', required: false, description: 'true when the share is yours and the money did not arrive.', zod: z.boolean() },
+            provider: { type: 'string', required: false, description: 'With contest: the owner GHII that marked it paid, `from` in your earnings.', zod: z.string().min(3).max(200) },
+            reason: { type: 'string', required: false, description: 'With contest: a word to the provider.', zod: z.string().max(500) },
         },
     },
     {

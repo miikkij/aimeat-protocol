@@ -14,6 +14,7 @@
  *   const checked = checkWorkDisputeInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — open names the days a delivery can be disputed and DISPUTE_WINDOW_CLOSED (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial: a party's moves had routes and no tool (security review portion 43, F-db2aa86e9b).
  */
 import { z } from 'zod';
@@ -39,7 +40,7 @@ interface WorkDisputeAction {
 /** The one table: every action, its fields, the side it belongs to and what it does. */
 export const WORK_DISPUTE_ACTIONS: Record<string, WorkDisputeAction> = {
     read: { fields: {}, side: 'either', summary: 'the dispute, its status, every message in order (a new delivery keeps the output it replaced), and the open offer with its number' },
-    open: { fields: { reason: true }, side: 'requester', summary: 'open a dispute about work that was delivered' },
+    open: { fields: { reason: true }, side: 'requester', summary: 'open a dispute about work that was delivered, within the days this server sets from the delivery (30 unless the operator changed it)' },
     counter: { fields: { reason: true }, side: 'provider', summary: 'answer the dispute with a statement; a dispute that waits for the operator stays there' },
     redeliver: { fields: { output: true }, side: 'provider', summary: 'deliver again; the output it replaces stays readable in the dispute' },
     accept_fault: { fields: {}, side: 'provider', summary: 'agree with the requester: all morsels the delivery paid go back, and the dispute closes; it counts against the provider\'s trust score' },
@@ -86,7 +87,7 @@ const DESCRIPTION = 'A dispute about work that was delivered: read it, open one,
     + 'Read the dispute first, tell the person what the other side wrote and what each answer does, and send the answer they choose: accept_fault, accept_partial, accept_redelivery and withdraw close the dispute and cannot be undone. Actions:\n'
     + WORK_DISPUTE_ACTION_NAMES.map(n => { const a = WORK_DISPUTE_ACTIONS[n]!; return `- ${n} (${a.side === 'either' ? 'both sides' : `the ${a.side}`}; fields: ${fieldList(a)}): ${a.summary}.`; }).join('\n')
     + '\nWhat a dispute shares out is the morsels the delivery paid its provider, never more. Nobody has to answer in a hurry, but time counts: 7 days after it opened a dispute goes to the operator, and after 30 days the requester gets the morsels back. Each side writes at most 20 statements. '
-    + 'Returns ACCESS_DENIED for somebody else\'s work, DISPUTE_CLOSED when no dispute is active, OFFER_CHANGED or NO_OPEN_OFFER when the offer you answer is not the open one, and PROVIDER_BALANCE_SHORT when the provider\'s balance does not hold the refund; nothing changes in any of these. '
+    + 'Returns ACCESS_DENIED for somebody else\'s work, DISPUTE_CLOSED when no dispute is active, DISPUTE_WINDOW_CLOSED when the delivery is too old to open one (the message names the days), OFFER_CHANGED or NO_OPEN_OFFER when the offer you answer is not the open one, and PROVIDER_BALANCE_SHORT when the provider\'s balance does not hold the refund; nothing changes in any of these. '
     + 'Same as the routes under /v1/work/{tracking_code} (GET dispute, POST dispute, counter-dispute, redeliver, accept-fault, offer-partial, accept-redelivery, accept-partial, reject-partial, withdraw-dispute, escalate).';
 
 export const workDisputeTools = [
