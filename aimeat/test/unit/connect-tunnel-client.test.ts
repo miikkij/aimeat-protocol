@@ -822,7 +822,7 @@ describe('an identity whose key was just replaced', () => {
       const { client } = makeClient(server, { gaii: OPENER, getToken: async () => own, onAuthFailure: (m) => failures.push(m) });
       await client.start();
       let end!: () => void;
-      client.holdOwnVerdictDuring(new Promise<void>(r => { end = r; }));
+      client.holdVerdictsDuring(new Promise<void>(r => { end = r; }));
       server.send({ type: 'auth_revoked', agent: OPENER, message: 'Token revoked' });
       await sleep(50);
       expect(failures).toEqual([]);
@@ -835,12 +835,88 @@ describe('an identity whose key was just replaced', () => {
     }
   });
 
+  it('a call from before the renewal that is refused after it stops nothing, and is sent again', async () => {
+    for (const enrolmentRuns of [true, false]) {
+      const held: MockFrame[] = [];
+      const server = await startServer({
+        welcome: { multiplex: true },
+        onRequest: (f, ws) => { if (held.length === 0) held.push(f); else ws.send(JSON.stringify({ type: 'response', id: f.id, status: 200, body: { ok: true } })); },
+      });
+      let own = 'own-old';
+      const failures: string[] = [];
+      const { client } = makeClient(server, { gaii: OPENER, getToken: async () => own, onAuthFailure: (m) => failures.push(m) });
+      await client.start();
+      let end!: () => void;
+      client.holdVerdictsDuring(new Promise<void>(r => { end = r; }));
+      const call = client.forward('GET', '/v1/memory');
+      await waitFor(() => held.length === 1);
+      own = 'own-new';
+      await client.renewCredential(OPENER);
+      if (!enrolmentRuns) { end(); await sleep(20); }
+      server.send({ type: 'response', id: held[0]!.id, agent: OPENER, status: 401, body: { ok: false, error: { code: 'INVALID_TOKEN' } } });
+      expect((await call).status).toBe(200);
+      end();
+      await sleep(50);
+      expect(failures).toEqual([]);
+      expect(client.isOnline()).toBe(true);
+    }
+  });
+
+  it('a refusal waits for every enrolment that runs, not only for the latest', async () => {
+    const server = await startServer({ welcome: { multiplex: true } });
+    let own = 'own-old';
+    const failures: string[] = [];
+    const { client } = makeClient(server, { gaii: OPENER, getToken: async () => own, onAuthFailure: (m) => failures.push(m) });
+    await client.start();
+    const ends: Array<() => void> = [];
+    for (let i = 0; i < 2; i++) client.holdVerdictsDuring(new Promise<void>(r => { ends.push(r); }));
+    server.send({ type: 'auth_revoked', agent: OPENER, message: 'Token revoked' });
+    await sleep(30);
+    ends[1]!();
+    await sleep(30);
+    expect(failures).toEqual([]);
+    own = 'own-new';
+    await client.renewCredential(OPENER);
+    ends[0]!();
+    await sleep(30);
+    expect(failures).toEqual([]);
+    expect(client.isOnline()).toBe(true);
+  });
+
+  it('an agent that joined the socket is held the same way: a refused call and a revocation wait for its new credential', async () => {
+    for (const [refusal, replaced] of [['call', true], ['call', false], ['revoked', true], ['revoked', false]] as const) {
+      const server = await startServer({
+        welcome: { multiplex: true },
+        onRequest: (f, ws) => ws.send(JSON.stringify({ type: 'response', id: f.id, agent: CRM, status: 401, body: { ok: false, error: { code: 'INVALID_TOKEN' } } })),
+      });
+      let crm = 'crm-old';
+      const failures: string[] = [];
+      const connects: number[] = [];
+      const { client } = makeClient(server, { gaii: OPENER });
+      await client.start();
+      await client.attachIdentity({ gaii: CRM, getToken: async () => crm, forgetToken: () => { /* a stored bearer */ }, onAuthFailure: (m) => failures.push(m), onConnect: (n) => connects.push(n) });
+      let end!: () => void;
+      client.holdVerdictsDuring(new Promise<void>(r => { end = r; }));
+      if (refusal === 'call') expect((await client.forward('GET', '/v1/memory', {}, CRM)).status).toBe(401);
+      else server.send({ type: 'auth_revoked', agent: CRM, message: 'Token revoked' });
+      await sleep(40);
+      expect(failures).toEqual([]);
+      if (replaced) { crm = 'crm-new'; expect(await client.renewCredential(CRM)).toBe(true); }
+      end();
+      await sleep(40);
+      expect(failures.length).toBe(replaced ? 0 : 1);
+      // A revocation ended its subscriptions on the node, so it subscribes again.
+      expect(connects.length).toBe(refusal === 'revoked' && replaced ? 1 : 0);
+      expect(client.isOnline()).toBe(true);
+    }
+  });
+
   it('a moved or deleted agent is let go at once, enrolment or not', async () => {
     const server = await startServer({ welcome: { multiplex: true } });
     const reasons: Array<string | undefined> = [];
     const { client } = makeClient(server, { gaii: OPENER, onAuthFailure: (_m, r) => reasons.push(r) });
     await client.start();
-    client.holdOwnVerdictDuring(new Promise<void>(() => { /* still running */ }));
+    client.holdVerdictsDuring(new Promise<void>(() => { /* still running */ }));
     server.send({ type: 'auth_revoked', agent: OPENER, message: 'Agent moved', reason: 'moved' });
     await waitFor(() => reasons.length === 1);
     expect(reasons).toEqual(['moved']);

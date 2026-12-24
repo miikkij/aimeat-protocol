@@ -284,12 +284,20 @@ await test('each is moved to its own key, one press each, and the press says so'
   }
   for (const name of movers) waiting.set(name, json(daemonBase, `/local/tasks/next?wait=110000&agent=${name}`));
   await sleep(300);
+  // And it is at work: calls sent on the old credential are answered after the new one is in place.
+  let moving = true;
+  const work = movers.flatMap(name => Array.from({ length: 8 }, async () => {
+    while (moving) await json(daemonBase, '/v1/memory?limit=1', { headers: { 'X-Aimeat-Agent': name } });
+  }));
   for (const name of movers) {
     const r = await json(BASE, '/v1/agents/v2/migrate', { method: 'POST', headers: authMover(), body: JSON.stringify({ agents: [name] }) });
     assert(r.status === 200 && (r.body?.data?.moved ?? []).includes(name),
       `move ${name}: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}\n${daemonOut.slice(-2000)}`);
     assert(existsSync(join(home, 'keys', `${name}@${moverOwner}.key`)), `${name} should hold its own key`);
   }
+  await sleep(500);
+  moving = false;
+  await Promise.all(work);
 });
 
 await test('after the node has checked the credentials it holds, both are still served and get their task', async () => {

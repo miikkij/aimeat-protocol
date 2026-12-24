@@ -31,9 +31,11 @@
  *   await client.close();
  * @version-history
  *   v1.18.0 -- 2026-12-24 -- renewCredential(): an identity whose key was just replaced presents its new
- *     credential on this socket, the socket's own identity included. holdOwnVerdictDuring(): a refusal of
- *     the socket's own old credential waits for the enrolment that replaces it. The node ends the old
+ *     credential on this socket, the socket's own identity included. holdVerdictsDuring(): a refusal of
+ *     an old credential on this socket waits for the enrolment that replaces it. The node ends the old
  *     credential at a move to a key, and the agent read auth_failed until the connector was restarted.
+ *     A refusal counts against the credential its call was sent on, so an answer that arrives after the
+ *     renewal stops nothing, and that call is sent once more on the new credential.
  *   v1.17.0 -- 2026-12-01 -- forward() takes `timeoutMs`: the call waits that long and asks the node for the same
  *     (`timeout_ms`), which the node grants on the LLM route only. Without it nothing changes.
  *   v1.16.0 -- 2026-10-31 -- An upgrade answered 429 or 5xx is 'unreachable' (a wait), not 'unsupported'.
@@ -306,7 +308,7 @@ export class ConnectTunnelClient {
     if (!token || token === this.socketToken) return false;
     const ws = this.ws;
     const renewed = await this.sendAttach({ gaii, getToken: this.opts.getToken }, token);
-    // Set in both cases: a held refusal of the old credential (ownCredentialRefused) is answered by it.
+    // Set in both cases: a held refusal of the old credential (credentialRefused) is answered by it.
     this.socketToken = token;
     if (renewed) {
       this.tokenExpiresAt = tokenExpiry(token) ?? this.tokenExpiresAt;
@@ -323,20 +325,33 @@ export class ConnectTunnelClient {
 
   /**
    * An enrolment runs over this socket. Between the node's write of a new key and renewCredential above,
-   * the node refuses the old credential of the agent it replaced. When that agent opened this socket, the
-   * refusal would stop the client and lose the enrolment's answer with it, so it waits until `work` ends.
+   * the node refuses the old credential of the agent it replaced. Acting on that refusal would lose the
+   * agent, and with the socket's own identity the enrolment's answer too, so it waits until `work` ends,
+   * and every other enrolment that runs at the same time.
    */
-  holdOwnVerdictDuring(work: Promise<unknown>): void {
+  holdVerdictsDuring(work: Promise<unknown>): void {
     const done = () => { if (this.replacing === held) this.replacing = null; };
-    const held: Promise<void> = work.then(done, done);
+    const held: Promise<void> = Promise.allSettled([this.replacing, work]).then(done);
     this.replacing = held;
   }
 
-  /** The node refused the socket's own credential: stop, unless a running enrolment replaces that credential. */
-  private ownCredentialRefused(message: string, reason?: string): void {
-    const refused = this.socketToken;
-    if (!this.replacing || reason) { this.authFailure(message, reason); return; }
-    void this.replacing.then(() => { if (this.socketToken === refused) this.authFailure(message); });
+  /** The credential this identity's calls stand on now: its own attach, or the socket's. Null when it is not here. */
+  private credentialOf(gaii?: string): string | null {
+    if (gaii && this.identities.has(gaii)) return this.pins.get(gaii) ?? null;
+    return !gaii || !this.opts.gaii || gaii === this.opts.gaii ? this.socketToken : null;
+  }
+
+  /**
+   * The node refused `refused`, a credential of `att` (or of the socket's own identity when undefined):
+   * give the identity up, unless that credential has been replaced or a running enrolment replaces it. An
+   * answer to a call from before a renewal can arrive after it, and says nothing about the credential in
+   * use now. `renewed` runs when a newer one stands.
+   */
+  private credentialRefused(att: TunnelIdentity | undefined, refused: string | null, giveUp: () => void, renewed?: () => void): void {
+    if (att && this.identities.get(att.gaii) !== att) return;
+    if (refused !== this.credentialOf(att?.gaii)) { renewed?.(); return; }
+    if (!this.replacing) { giveUp(); return; }
+    void this.replacing.then(() => this.credentialRefused(att, refused, giveUp, renewed));
   }
 
   /** What ./tunnel-scopes-changed.ts borrows, built per frame: those arrive rarely. */
@@ -367,13 +382,15 @@ export class ConnectTunnelClient {
    * connected at call time.
    */
   async forward(method: string, path: string, opts: ForwardOptions = {}, agent?: string): Promise<ForwardResult> {
+    const sentOn = this.credentialOf(agent);
     const first = await this.forwardOnce(method, path, opts, agent);
-    // A refused pin that the recovery replaced (handleFrame started it on this very answer): the same
-    // call once more, on the new credential. The refusal came from requireAuth before any handler
-    // ran, so sending it again does nothing twice.
-    const recovering = agent && isCredentialVerdict(first.status, errorCodeOf(first.body)) ? this.recovery.pending(agent) : undefined;
-    if (recovering && await recovering) return this.forwardOnce(method, path, opts, agent);
-    return first;
+    if (!isCredentialVerdict(first.status, errorCodeOf(first.body))) return first;
+    // A refused credential that the recovery replaced (handleFrame started it on this very answer), or
+    // that renewCredential replaced while the call was out: the same call once more, on the new one. The
+    // refusal came from requireAuth before any handler ran, so sending it again does nothing twice.
+    if (agent) await this.recovery.pending(agent);
+    const now = this.credentialOf(agent);
+    return now && now !== sentOn && this.isOnline() ? this.forwardOnce(method, path, opts, agent) : first;
   }
 
   private forwardOnce(method: string, path: string, opts: ForwardOptions, agent?: string): Promise<ForwardResult> {
@@ -403,7 +420,7 @@ export class ConnectTunnelClient {
           body: { ok: false, error: { code: 'TUNNEL_TIMEOUT', message: `Forward ${method} ${path} timed out after ${waitMs}ms` } },
         });
       }, waitMs + grace);
-      this.pending.set(id, { resolve, timer });
+      this.pending.set(id, { resolve, timer, credential: this.credentialOf(agent) });
       this.ws!.send(JSON.stringify(frame));
     });
   }
@@ -661,15 +678,17 @@ export class ConnectTunnelClient {
         const verdict = isCredentialVerdict(frame.status, errCode);
         const who = typeof frame.agent === 'string' ? frame.agent : '';
         const att = verdict && who ? this.identities.get(who) : undefined;
-        // Started BEFORE the forward is answered, so forward() finds it and sends the call again.
-        const recovering = att ? this.recovery.begin(att) : null;
         const p = frame.id ? this.pending.get(frame.id) : undefined;
+        // Started BEFORE the forward is answered, so forward() finds it and sends the call again. Not
+        // for a credential that has already been replaced: the call is sent again on the new one.
+        const recovering = att && p?.credential === this.credentialOf(who) ? this.recovery.begin(att) : null;
         if (p && frame.id) {
           clearTimeout(p.timer);
           this.pending.delete(frame.id);
           p.resolve({ status: frame.status ?? 0, body: frame.body });
         }
-        if (verdict) {
+        // An answer whose call already timed out names no credential; the next call says whether it is dead.
+        if (verdict && p) {
           // Same fence as auth_revoked: a refusal is a verdict on ONE identity's credential, so on a
           // shared socket it stops that identity rather than the connection eleven others use.
           const msg = `Forwarded request returned ${frame.status} ${errCode || 'UNAUTHORIZED'}`;
@@ -683,8 +702,9 @@ export class ConnectTunnelClient {
               this.detachIdentity(who);
               try { att.onAuthFailure?.(msg); } catch (err) { console.error(`[${this.label}] onAuthFailure handler error: ${(err as Error).message}`); }
             };
-            if (!recovering) giveUp();
-            else void recovering.then(ok => { if (!ok && this.identities.get(who) === att) giveUp(); });
+            const judge = () => this.credentialRefused(att, p.credential, giveUp);
+            if (!recovering) judge();
+            else void recovering.then(ok => { if (!ok) judge(); });
           } else if (who && this.opts.gaii && who !== this.opts.gaii) {
             // A 401 for an identity this socket does not hold — a straggler for one already
             // evicted, racing the detach. Before this it took the branch below and STOPPED THE
@@ -692,7 +712,7 @@ export class ConnectTunnelClient {
             // them presented. Logged and ignored: the identity is already gone.
             console.error(`[${this.label}] ${who}: ${msg} — not on this socket, ignored`);
           } else {
-            this.ownCredentialRefused(msg);
+            this.credentialRefused(undefined, p.credential, () => this.authFailure(msg));
           }
         }
         break;
@@ -758,15 +778,23 @@ export class ConnectTunnelClient {
         // is the credential the connection itself stands on.
         const revoked = typeof frame.agent === 'string' ? frame.agent : '';
         const attached = revoked ? this.identities.get(revoked) : undefined;
-        if (attached) {
+        const message = frame.message ?? 'Token revoked by server';
+        const giveUp = () => {
+          // Server revoked the pinned bearer — stop + surface re-auth guidance (same path as a
+          // forwarded 401). Removes the client's periodic auth-liveness probe.
+          if (!attached) { this.authFailure(message, frame.reason); return; }
           this.identities.delete(revoked);
-          try { attached.onAuthFailure?.(frame.message ?? 'Token revoked by server', frame.reason); }
+          this.pins.delete(revoked);
+          try { attached.onAuthFailure?.(message, frame.reason); }
           catch (err) { console.error(`[${this.label}] onAuthFailure handler error: ${(err as Error).message}`); }
-          break;
-        }
-        // Server revoked the pinned bearer — stop + surface re-auth guidance (same path as a
-        // forwarded 401). Removes the client's periodic auth-liveness probe.
-        this.ownCredentialRefused(frame.message ?? 'Token revoked by server', frame.reason);
+        };
+        // A reason (moved, deleted) says the agent itself is gone, so no new credential can answer it.
+        if (frame.reason) { giveUp(); break; }
+        // The node let go of the identity, and its subscriptions with it, before the new attach.
+        this.credentialRefused(attached, this.credentialOf(attached?.gaii), giveUp, () => {
+          try { (attached ?? this.opts).onConnect?.(this.connectCount); }
+          catch (err) { console.error(`[${this.label}] onConnect handler error: ${(err as Error).message}`); }
+        });
         break;
       }
       case 'error': {

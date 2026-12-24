@@ -316,8 +316,8 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
             attach: (a) => attachNewAgent(a),
             version: freshness.stamp?.version ?? undefined,
           });
-          // The agent this enrols may be the one this socket stands on (a move to a key).
-          ch.tunnel?.holdOwnVerdictDuring(enrolment);
+          // The agent this enrols may be served here already (a move to a key), on this socket or another.
+          for (const t of new Set([...channels.values()].map(c => c.tunnel))) t?.holdVerdictsDuring(enrolment);
           void enrolment.then(r => { if (id) ch.tunnel?.replyInvoke(id, r.ok, r.result, entry.gaii); });
           return;
         }
