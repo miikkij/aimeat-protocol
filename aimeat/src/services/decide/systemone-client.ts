@@ -49,6 +49,8 @@
  *   const res = await callSystemOne({ url: 'https://api.typesafe.ai/v1/systemone', key, request, providerName: 'TypeSafe' });
  *   res.answers.topic.choice; // 'billing'
  * @version-history
+ *   v2.4.0 — 2026-12-24 — A JEV_BAD_RESPONSE carries what the answer cost (`paid`) when its body reported usage,
+ *     so the caller meters it.
  *   v2.3.0 — 2026-12-23 — An answer outside its scale is refused (JEV_BAD_RESPONSE): a yes/no past 0 to 1, an
  *     option that was not offered, a score past its levels, a token count that is not a whole number of 0 or more.
  *     Only the questions asked are kept (security review portion 42, F-986f4a3f5c).
@@ -83,11 +85,15 @@ export interface SystemOneAnswer {
   legend?: Record<string, unknown>;
 }
 
-/** What callSystemOne returns. `attempts` counts every HTTP attempt, the successful one included. */
-export interface SystemOneResponse {
+/** What a call is metered from: the model that answered and the tokens the provider counted. */
+export interface SystemOnePaid {
   model: string;
-  answers: Record<string, SystemOneAnswer>;
   usage: { input_tokens: number; output_tokens: number };
+}
+
+/** What callSystemOne returns. `attempts` counts every HTTP attempt, the successful one included. */
+export interface SystemOneResponse extends SystemOnePaid {
+  answers: Record<string, SystemOneAnswer>;
   requestId: string | null;
   evaluationTimeMs: number | null;
   attempts: number;
@@ -132,14 +138,16 @@ export class SystemOneError extends Error {
   detail: unknown;
   /** Retry-After the provider asked for, in ms, when it asked. Internal to the retry loop. */
   retryAfterMs: number | null;
+  /** What a JEV_BAD_RESPONSE cost, when its body reported usage: the provider worked and charges for it. */
+  paid: SystemOnePaid | null;
 
   /**
    * @param {{code: SystemOneErrorCode, message: string, status?: number|null, requestId?: string|null,
-   *   retryable: boolean, detail?: unknown, retryAfterMs?: number|null}} f
+   *   retryable: boolean, detail?: unknown, retryAfterMs?: number|null, paid?: SystemOnePaid|null}} f
    */
   constructor(f: {
     code: SystemOneErrorCode; message: string; status?: number | null; requestId?: string | null;
-    retryable: boolean; detail?: unknown; retryAfterMs?: number | null;
+    retryable: boolean; detail?: unknown; retryAfterMs?: number | null; paid?: SystemOnePaid | null;
   }) {
     super(f.message);
     this.name = 'SystemOneError';
@@ -149,6 +157,7 @@ export class SystemOneError extends Error {
     this.retryable = f.retryable;
     this.detail = f.detail;
     this.retryAfterMs = f.retryAfterMs ?? null;
+    this.paid = f.paid ?? null;
   }
 }
 
@@ -280,6 +289,16 @@ const share = (v: number): number => Math.max(0, Math.min(1, v));
 /** The levels of a score question. Providers count them from 0 or from 1, so both ends are included. */
 const levelCount = (q: JevQuestion): number => (Array.isArray(q.criteria) ? q.criteria.length : 0);
 const isOption = (q: JevQuestion, name: string): boolean => isObj(q.criteria) && Object.hasOwn(q.criteria, name);
+
+/** What a 2xx body says the call used, or null when it reports no usable count: then nothing is assumed. */
+function paidOf(body: Record<string, unknown> | null, askedModel: string): SystemOnePaid | null {
+  const usage = isObj(body?.usage) ? body.usage : null;
+  if (!usage || !isTokenCount(usage.input_tokens)) return null;
+  return {
+    model: (typeof body?.model === 'string' && body.model ? body.model : askedModel).slice(0, MAX_NAME),
+    usage: { input_tokens: usage.input_tokens, output_tokens: isTokenCount(usage.output_tokens) ? usage.output_tokens : 0 },
+  };
+}
 
 /**
  * Check a 2xx body. Returns a reason string when it is not a usable answer, else null. A number outside
@@ -430,10 +449,11 @@ async function attempt(a: {
   }
 
   const problem = parsed.ok ? validateAnswers(parsed.json, a.request.questions) : 'the body is not JSON';
-  if (problem !== null || !bodyObj) {
+  const paid = paidOf(bodyObj, a.request.model);
+  if (problem !== null || !bodyObj || !paid) {
     throw new SystemOneError({
       code: 'JEV_BAD_RESPONSE', status: res.status, requestId, retryable: false,
-      detail: redact(parsed.json, a.key),
+      detail: redact(parsed.json, a.key), paid,
       message: `${a.name} answered, but ${problem ?? 'the body is not a JSON object'}.`,
     });
   }
@@ -441,14 +461,10 @@ async function attempt(a: {
   const answers: Record<string, SystemOneAnswer> = {};
   // The questions that were asked, and no other: validateAnswers found an answer for each.
   for (const [id, q] of Object.entries(a.request.questions)) answers[id] = toAnswer(q, answersIn[id]);
-  const usage = bodyObj.usage as Record<string, unknown>;
   return {
     model: (bodyObj.model as string).slice(0, MAX_NAME),
     answers,
-    usage: {
-      input_tokens: usage.input_tokens as number,
-      output_tokens: isTokenCount(usage.output_tokens) ? usage.output_tokens : 0,
-    },
+    usage: paid.usage,
     requestId,
     evaluationTimeMs: typeof bodyObj.evaluation_time_ms === 'number' ? bodyObj.evaluation_time_ms : null,
     attempts: a.attempts,

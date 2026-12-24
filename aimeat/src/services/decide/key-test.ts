@@ -16,6 +16,7 @@
  * @structure testDecideKey(storage, config, { gaii, which })
  * @usage const r = await testDecideKey(storage, config, { gaii, which: 'mine' });
  * @version-history
+ *   2026-12-24 — A test answered in a form the node cannot use is metered when the provider reported its usage.
  *   2026-12-22 — The stored keys are read for the address the test calls (services/ai/key-binding.ts).
  *   v1.1.3 — 2026-12-22 — On a node that gives no allowance the test runs on the node's key as before,
  *     and nothing is debited; it is refused only when an allowance was given and is spent.
@@ -32,7 +33,7 @@ import { getTodayUsage } from '../ai/completion.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { assertNodeMayPay, settleDecideCall } from './settlement.js';
 import { logger } from '../../utils/logger.js';
-import { callSystemOne, SystemOneError } from './systemone-client.js';
+import { callSystemOne, SystemOneError, type SystemOnePaid } from './systemone-client.js';
 import { readOwnDecideKey } from './settings.js';
 import { readAgentKey } from '../agent/ai-keys.js';
 import { DecideError } from './errors.js';
@@ -82,6 +83,13 @@ export async function testDecideKey(
   const standing = scope === 'node' && opts.which !== 'node' ? await assertNodeMayPay(storage, config, opts.gaii, 'decide-test') : null;
 
   const account = watchAccount(storage, opts.gaii);
+  const meter = async ({ model, usage }: SystemOnePaid): Promise<void> => {
+    await settleDecideCall(storage, config, account, opts.gaii, {
+      scope, noAllowance: standing?.unlimited, usageToday: await getTodayUsage(storage, opts.gaii), source: 'ai-decide-test',
+      costUsd: (usage.input_tokens / 1_000_000) * config.decidePricePerMtok, tokens: usage.input_tokens,
+      appId: 'decide-key-test', model, provider: 'typesafe', promptTokens: usage.input_tokens, completionTokens: usage.output_tokens,
+    });
+  };
   try {
     // The key chain belongs to the configured provider, so that is the one tested.
     const res = await callSystemOne({
@@ -89,19 +97,14 @@ export async function testDecideKey(
       request: { model: config.decideModel, state: PROBE.state, questions: PROBE.questions },
       policy: { maxRetries: 0 },
     });
-    const costUsd = (res.usage.input_tokens / 1_000_000) * config.decidePricePerMtok;
-    if (opts.which !== 'node') {
-      await settleDecideCall(storage, config, account, opts.gaii, {
-        scope, noAllowance: standing?.unlimited, usageToday: await getTodayUsage(storage, opts.gaii), source: 'ai-decide-test',
-        costUsd, tokens: res.usage.input_tokens, appId: 'decide-key-test', model: res.model, provider: 'typesafe',
-        promptTokens: res.usage.input_tokens, completionTokens: res.usage.output_tokens,
-      });
-    } else {
+    if (opts.which !== 'node') await meter(res);
+    else {
       logger.info('[decide] operator tested the node key', { model: res.model, requestId: res.requestId, inputTokens: res.usage.input_tokens });
     }
     return { ok: true, key_source: scope, model: res.model, request_id: res.requestId };
   } catch (e) {
     if (!(e instanceof SystemOneError)) throw e;
+    if (e.paid && opts.which !== 'node') await meter(e.paid);
     const refused = e.code === 'JEV_UNAUTHORIZED' || e.code === 'JEV_FORBIDDEN';
     return {
       ok: false, key_source: scope, code: refused ? 'INVALID_API_KEY' : e.code, request_id: e.requestId,

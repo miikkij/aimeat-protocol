@@ -57,6 +57,8 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-24 — An answer that cannot be used is metered when the provider reported its usage; the caller gets
+ *     the same PROVIDER_ERROR.
  *   2026-12-24 — An outside app (`eco:<app>`) declares the provider in its data map too, as a hosted app does.
  *   2026-12-24 — A key's minute window is named by an HMAC the key makes, not by a hash of the key (code
  *     scanning alert 1929).
@@ -138,7 +140,7 @@ import { createScrubber } from './scrub.js';
 import { answersForCaller, optionNamesOf, scrubQuestions, toRecordAnswer } from './answers.js';
 import { holdDecision, readDecisionMoney, type DecisionCall, type DecisionMoney } from './call-hold.js';
 import { checkDecideRequest, DEFAULT_DECIDE_LIMITS, estimateTokens, type JevQuestion } from './limits.js';
-import { callSystemOne, SystemOneError } from './systemone-client.js';
+import { callSystemOne, SystemOneError, type SystemOnePaid } from './systemone-client.js';
 import {
   selectProvider, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
   type DecisionProvider, type ProviderChosenBy,
@@ -589,6 +591,21 @@ export async function decideForOwner(
     ...(caller.appId ? { appId: caller.appId } : {}), ...(wait ? { wait } : {}),
   }, node ? { ...money, node } : money);
 
+  // Meters what the provider says it used, for an answer the node can use and for one it cannot. A local
+  // provider is free and touches no ledger. It throws ACCOUNT_GONE when the account was erased meanwhile.
+  const meter = async ({ model: answeredBy, usage }: SystemOnePaid): Promise<number> => {
+    const costUsd = local ? 0 : (usage.input_tokens / 1_000_000) * provider.pricePerMtok;
+    // An ecosystem app is the asker in the ledger too.
+    const verifiedApp = verifiedAppOf(caller);
+    await settleDecideCall(storage, config, account, caller.gaii, {
+      scope: local ? 'none' : scope, usageToday: held.money.usage, source: 'ai-decide',
+      costUsd, tokens: usage.input_tokens, appId: caller.appId, model: answeredBy, provider: provider.id,
+      promptTokens: usage.input_tokens, completionTokens: usage.output_tokens,
+      ...(agent ? { agent } : {}), ...(verifiedApp ? { verifiedApp } : {}),
+    });
+    return costUsd;
+  };
+
   const answers: Record<string, AiDecisionAnswer> = {};
   let res;
   let costUsd: number;
@@ -614,7 +631,9 @@ export async function decideForOwner(
         ...(provider.adapter ? { adapter: provider.adapter } : {}),
       });
     } catch (e) {
-      await account.mustBeThere();
+      // An answer that cannot be used was still paid for when the provider reported its usage.
+      if (e instanceof SystemOneError && e.paid) await meter(e.paid);
+      else await account.mustBeThere();
       if (e instanceof SystemOneError) {
         if (scope === 'node' && (e.code === 'JEV_UNAUTHORIZED' || e.code === 'JEV_FORBIDDEN')) {
           logger.error('[decide] a provider refused the node key', { provider: provider.id, requestId: e.requestId });
@@ -624,18 +643,10 @@ export async function decideForOwner(
       throw e;
     }
 
-    // 8 ── real names back, meter, record. A local provider is free and touches no ledger.
-    costUsd = local ? 0 : (res.usage.input_tokens / 1_000_000) * provider.pricePerMtok;
+    // 8 ── real names back, meter, record.
     for (const [id, a] of Object.entries(res.answers)) answers[id] = toRecordAnswer(a, optionBack.get(id));
-    // An ecosystem app is the asker in the ledger too.
-    const verifiedApp = verifiedAppOf(caller);
     // Erased while the model worked: this throws, so no open item and no decision is stored either.
-    await settleDecideCall(storage, config, account, caller.gaii, {
-      scope: local ? 'none' : scope, usageToday: held.money.usage, source: 'ai-decide',
-      costUsd, tokens: res.usage.input_tokens, appId: caller.appId, model: res.model, provider: provider.id,
-      promptTokens: res.usage.input_tokens, completionTokens: res.usage.output_tokens,
-      ...(agent ? { agent } : {}), ...(verifiedApp ? { verifiedApp } : {}),
-    });
+    costUsd = await meter(res);
   } finally {
     // The spend is metered (or nothing was spent): the hold ends, and a call planned before that reads again.
     held.release();
