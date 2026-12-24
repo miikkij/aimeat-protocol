@@ -3,6 +3,55 @@
   "entries": [
     {
       "date": "2026-12-24",
+      "kind": "feature",
+      "id": "2026-12-24-answer-your-agent-in-the-app-where-you-gave-the-work",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Answer your agent in the app where you gave the work",
+        "fi": "Vastaa agentillesi siinä sovelluksessa, jossa annoit työn"
+      },
+      "body": {
+        "en": "When you gave your agent a task in an app and the agent asks something about it, the app can show the question with its choices, and you answer there. The agent's Conversation tab says which app the answer came from. The app sees only the questions about tasks it gave itself, and it needs no new permission. A question takes one answer. If you build apps: the aimeat-agents library has the calls ready, and its guide has an example.",
+        "fi": "Kun annoit agentillesi tehtävän sovelluksessa ja agentti kysyy siitä jotain, sovellus voi näyttää kysymyksen ja sen vaihtoehdot, ja vastaat siinä. Agentin Keskustelu-välilehti kertoo, mistä sovelluksesta vastaus tuli. Sovellus näkee vain itse antamiensa tehtävien kysymykset, eikä se tarvitse uutta lupaa. Yhteen kysymykseen tallentuu yksi vastaus. Jos teet sovelluksia: aimeat-agents-kirjastossa on kutsut valmiina, ja sen ohjeessa on esimerkki."
+      },
+      "summary": {
+        "en": "When an agent asks something about a task, you answer with one press in the same app.",
+        "fi": "Kun agentti kysyy jotain tehtävästä, vastaat yhdellä painalluksella samassa sovelluksessa."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-a-game-s-save-follows-the-player",
+      "highlight": false,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "title": {
+        "en": "A game's save follows the player",
+        "fi": "Pelin tallennus seuraa pelaajaa"
+      },
+      "body": {
+        "en": "When one player signed out and another signed in on the same browser, a game could write the first player's progress over the second player's save. Now each player's progress stays in their own account, and the game loads the save of the one who signed in. This holds for games that save with the server's Phaser game library.",
+        "fi": "Kun pelaaja kirjautui ulos ja toinen kirjautui sisään samassa selaimessa, peli saattoi kirjoittaa ensimmäisen pelaajan etenemisen toisen tallennuksen päälle. Nyt kummankin eteneminen pysyy omalla tilillä, ja peli lataa sisään kirjautuneen pelaajan tallennuksen. Tämä koskee pelejä, jotka tallentavat palvelimen Phaser-pelikirjastolla."
+      },
+      "summary": {
+        "en": "When another player signs in on the same browser, the game loads their own save.",
+        "fi": "Kun toinen pelaaja kirjautuu samassa selaimessa, peli lataa hänen oman tallennuksensa."
+      },
+      "impact": {
+        "en": "You play as before and do not need to do anything.",
+        "fi": "Pelaat kuten ennenkin. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "kind": "fix",
       "id": "2026-12-24-a-listing-shows-the-data-packages-freshness-at-once",
       "highlight": false,

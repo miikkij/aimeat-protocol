@@ -299,11 +299,11 @@
       "digest": "sha256:ea435c2d9b50455375d185e6"
     },
     "node:aimeat-phaser": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/index.js"
       ],
-      "digest": "sha256:229d0766802740ae5f6306d9",
+      "digest": "sha256:7ba8870fb70183665cb2fc44",
       "note": "The entry skill routes to the area skills; what it must follow is the list of modules the library exports."
     },
     "node:aimeat-phaser-boot": {
@@ -335,11 +335,11 @@
       "digest": "sha256:8c91403449303c44d93ea787"
     },
     "node:aimeat-phaser-saves": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/save.js"
       ],
-      "digest": "sha256:759ecc667b154734c5eb708e"
+      "digest": "sha256:0be30995ef1eff6e0f1e79cd"
     },
     "node:aimeat-phaser-controls-hud": {
       "reviewedOn": "2026-12-23",
@@ -434,7 +434,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:cfd154348990051655846ef4"
+      "digest": "sha256:167e7b67fd5596ff9ffe26c6"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -679,12 +679,12 @@
       "digest": "sha256:68774c152dc9d4838c9cbc19"
     },
     "node:aimeat-game-apps": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-24",
       "watches": [
         "aimeat/src/data/library-packs/vendored-creative.ts",
         "aimeat/src/static/sdk-libs/phaser/index.js"
       ],
-      "digest": "sha256:ad3692d98b6afe8a4e8e850e"
+      "digest": "sha256:5d6d462e6f655ac26bd7ef76"
     },
     "project:aimeat-app-building": {
       "reviewedOn": "2026-12-22",
@@ -918,7 +918,7 @@
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
     },
     "node:aimeat-phaser": {
-      "aimeat/src/static/sdk-libs/phaser/index.js": "5f2793a54f2b4d45"
+      "aimeat/src/static/sdk-libs/phaser/index.js": "fd5990a885d2d1a2"
     },
     "node:aimeat-phaser-boot": {
       "aimeat/src/static/sdk-libs/phaser/boot.js": "a669127d31d77893",
@@ -937,7 +937,7 @@
       "aimeat/src/static/sdk-libs/assets/upload.js": "3afe4382fb7a94cc"
     },
     "node:aimeat-phaser-saves": {
-      "aimeat/src/static/sdk-libs/phaser/save.js": "0299b1e64e7a72ea"
+      "aimeat/src/static/sdk-libs/phaser/save.js": "4f6055052f5f008e"
     },
     "node:aimeat-phaser-controls-hud": {
       "aimeat/src/static/sdk-libs/phaser/controls.js": "567e1a7f6853ddda",
@@ -986,7 +986,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "7436d99df1d839fe",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "bf909b065a3ddfee"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3c28708af639eafc"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1024,7 +1024,7 @@
     },
     "node:aimeat-game-apps": {
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
-      "aimeat/src/static/sdk-libs/phaser/index.js": "5f2793a54f2b4d45"
+      "aimeat/src/static/sdk-libs/phaser/index.js": "fd5990a885d2d1a2"
     },
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/app-layers.ts": "cd660abae0242bce",
