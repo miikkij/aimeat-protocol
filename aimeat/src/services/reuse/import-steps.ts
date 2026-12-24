@@ -11,6 +11,7 @@
  * @usage const space = await spaceFor(deps, caller, input.organism_id, input.ws, input.space, input.language);
  * @version-history
  *   v1.2.0 — 2026-12-25 — The document in the answer has its address (`url`).
+ *   2026-12-25 — A link's address is encoded a character at a time, the backslash too (code scanning 1950, 1951).
  *   v1.1.0 — 2026-12-24 — ImportOptions carries what a renewed use needs (./updates.ts).
  *   v1.0.0 — 2026-12-24 — Extracted from ./import.ts, unchanged (a folder's file is imported too).
  */
@@ -160,8 +161,10 @@ const inCell = (v: unknown): string => (v === null || v === undefined ? '' : cut
 /** One line of somebody else's words inside Markdown: no markup of theirs takes effect. */
 export const plain = (s: string): string => s.replace(/\s+/g, ' ').trim().replace(/([\\`*_[\]<>#|])/g, '\\$1');
 
-/** A link whose words are its address, unless others are given. A bracket in the address would end the link early. */
-export const link = (url: string, words = url): string => `[${plain(words)}](${url.replace(/[()<>\s]/g, c => encodeURIComponent(c).replace('(', '%28').replace(')', '%29'))})`;
+/** One character as its percent code. encodeURIComponent leaves the round brackets as they are. */
+const percent = (c: string): string => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c));
+/** A link whose words are its address, unless others are given. A bracket in the address, or a backslash at its end, would break the link. */
+export const link = (url: string, words = url): string => `[${plain(words)}](${url.replace(/[()<>\\\s]/g, percent)})`;
 
 export const wordsFor = (input: ImportInput) => {
     const t = createT(toLocale(input.language));

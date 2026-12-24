@@ -11,6 +11,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/reuse-import.test.ts
  * @version-history
  *   v1.1.0 — 2026-12-25 — The document's address, and more than 200 columns named.
+ *   2026-12-25 — The address in the link test has two pairs of brackets and ends in a backslash.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: material is taken into a project).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -122,14 +123,15 @@ describe('importMaterial', () => {
     });
 
     it('two tables of one dataset are two documents with names of their own, and their links are whole', async () => {
-        const second = 'https://files.example.org/get?area=(north)&f=csv';
+        // Two pairs of brackets and a backslash at the end: each of them would break the link's own brackets.
+        const second = 'https://files.example.org/get?area=(north)(east)&f=csv\\';
         files.set('catalogue', dataset('CC-BY-4.0', [csvResource, { name: 'Rents north', format: 'CSV', url: second }]));
         files.set(CSV, () => new Response('city,rent\nTurku,1\n'));
         files.set(second, () => new Response('city,rent\nOulu,2\n'));
         const [one, two] = [await bring(), await bring({ file: second })];
         expect([one, two]).toMatchObject([{ ok: true, data: { title: 'Rent index: Rents' } }, { ok: true, data: { title: 'Rent index: Rents north' } }]);
         if (!two.ok) return;
-        expect(await w.documentText(two.data.document!.id)).toContain('](https://files.example.org/get?area=%28north%29&f=csv)');
+        expect(await w.documentText(two.data.document!.id)).toContain('](https://files.example.org/get?area=%28north%29%28east%29&f=csv%5C)');
         expect((await w.written()).products).toBe(2);
     });
 
