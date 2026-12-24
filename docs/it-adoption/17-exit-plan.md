@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.9.0 (commit b24db3526) on 2026-12-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 8ec74c715) on 2026-12-24. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -46,14 +46,15 @@ An organism is a group with members; a workspace is a shared space inside it.
 |---|---|---|---|
 | The database | PostgreSQL dump or the SQLite file | Holds everything, including stored file bytes when the file store is the database. The schema is plain SQL in the repository, so the data stays readable with standard database tools without AIMEAT | [Backup and restore](../operations/backup-and-restore.md), `aimeat/src/storage/providers/postgres-kysely/migrations/0001_base_schema.sql` |
 | The file store, when it is S3 or Azure Blob | Objects under the prefix `aimeat/<node id>/files` (or `AIMEAT_FILE_STORE_PREFIX`) | The database rows name each object | `aimeat/.env.example`, `aimeat/src/services/file-store/file-store-sweep.ts` |
-| Admin JSON backup | `GET /v1/admin/backup` | Partial: accounts, agents, actions, boards and each agent's memory. Not people's own records, organisms, workspaces, apps or files. Not an exit format on its own | [Backup and restore](../operations/backup-and-restore.md#what-is-not-a-backup) |
+| Backup of the node | `aimeat backup`, or the admin Maintenance page | One file with the database, the stored files, the node key and the settings. It restores on any machine that runs AIMEAT with the same database kind; for a move to another system use the database itself | [Backup and restore](../operations/backup-and-restore.md) |
+| Admin JSON export | `GET /v1/admin/backup` | Partial: accounts, agents, actions, boards and each agent's memory. Not an exit format on its own | [Backup and restore](../operations/backup-and-restore.md#what-is-not-a-backup) |
 
 ## Shutting down a node
 
 | Step | Action | Source |
 |---|---|---|
 | 1. Announce | Tell the people on the node the date, and ask each person and each organism owner to take their exports (tables above). A finished ZIP export is removed after `AIMEAT_EXPORT_KEEP_DAYS`, so people download it before the freeze | [Data ownership](../data-ownership.md) |
-| 2. Final backup | Database, `.env` and node key together, kept for the period your retention policy needs and no longer | [Backup and restore](../operations/backup-and-restore.md) |
+| 2. Final backup | `aimeat backup`, or the database, `.env` and node key together, kept for the period your retention policy needs and no longer | [Backup and restore](../operations/backup-and-restore.md) |
 | 3. Freeze | Turn on maintenance mode (`POST /v1/admin/maintenance`) only after the exports in step 1 are done. In maintenance mode the node answers 503 `MAINTENANCE_MODE` to every caller that is not an operator, exports included; only static files, `/v1/build`, `/v1/auth/*` and `/v1/ghii/login` stay open | `aimeat/src/routes/admin/maintenance.ts`, `aimeat/src/server-bootstrap/middleware-guards.ts` |
 | 4. Remove peers | Remove each federation peer, so peers stop sending to the node | `aimeat_admin_federation_peer_remove`, [Running federation](../operations/federation.md) |
 | 5. Revoke outside registrations | Delete the node's app registrations at Microsoft Entra ID and Google, the outside-account clients (`AIMEAT_CONNECT_<PROVIDER>_CLIENT_ID`), the SMTP account, the AI provider keys (`AIMEAT_OPENROUTER_INSTANCE_KEY` and others) and the file store access keys, at each provider | [Organisation node sign-in](../organisation-node-sign-in.md), [Connecting an outside account](../connecting-an-outside-account.md) |
@@ -133,7 +134,7 @@ The steps:
 - Account erasure has no MCP tool and no page; a person calls the route from their own session or asks the operator ([Data ownership](../data-ownership.md#6-a-person-can-leave)). `aimeat_owner_erasure_plan` only shows what would happen to the person's apps.
 - The JSON account export and the memory export have no MCP tool; the ZIP account export (`aimeat_account_export`), organism exports and data package exports do.
 - Moving to another AIMEAT node is an export there and an import here, by hand; an organism import does not restore membership or the board.
-- There is no single whole-node export besides the database itself; the admin JSON backup is partial.
+- The node's own backup restores into AIMEAT; the format another system reads is the database itself.
 - Records already replicated to federation peers are retracted by request. After a node restart a retraction can be missed until the peer's own lifetime for such copies ends (`AIMEAT_GENESIS_MEMORY_CACHE_TTL_HOURS` there, 4 hours by default and at most 168; `aimeat/src/services/memory/replication.ts`, `aimeat/src/services/cache-cleanup.ts`). A peer under another operator decides whether it deletes, and a closed node sends no retraction.
 - Backups keep erased and deleted data until they expire; the node cannot reach them.
 - The organism export over MCP is size-capped; large organisms need the REST or UI download.

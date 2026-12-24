@@ -14,6 +14,7 @@
  *   - initializeNode(config, storage): resolve/generate keys and init all token signers
  *
  * @version-history
+ *   v1.9.0 — 2026-12-24 — nodeKeyFiles: where the key file is, for the node backup.
  *   v1.8.0 — 2026-12-03 — initializeNode files the node's ML-DSA-65 key as the key its requests to
  *     peers are signed with, under its node id (auth/pq-request.ts).
  *   v1.7.0 — 2026-11-05 — nodeKeyDataKeys(): with a second data key the database copy is sealed with
@@ -159,6 +160,15 @@ function getNodeKeyPath(config?: AimeatConfig): string {
 function getLegacyNodeKeyPath(): string {
   const home = process.env.HOME ?? process.env.USERPROFILE ?? '.';
   return join(home, '.aimeat', 'node-key.json');
+}
+
+/**
+ * The files this node's key can be in: its own path, and the old shared file when this node claimed it.
+ * For the node backup (services/node-backup/settings.ts), which copies the file and puts it back.
+ */
+export function nodeKeyFiles(config: AimeatConfig): { own: string; legacy: string | null } {
+  const legacy = getLegacyNodeKeyPath();
+  return { own: getNodeKeyPath(config), legacy: existsSync(legacy) && readKeyFileClaim(legacy) === config.nodeId ? legacy : null };
 }
 
 /** The error codes Windows gives an open while another process renames over the same file. */

@@ -99,7 +99,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
   /** The caller of a read, as the CSM routes take it: null when nobody (or the anonymous identity) is signed in. */
   const readerOf = (req: Request) => (req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage) : null);
   /** The caller of a change, as the agent policy takes it. */
-  const holdCallerOf = (req: Request) => ({ principal: resolveIdentity(req.auth!, config.nodeId), roles: req.auth!.roles, owner: req.auth!.owner });
+  const holdCallerOf = (req: Request) => callerOf(req, config.nodeId, storage).principalView;
 
   // PUT /v1/memory/:key/schema — set a schema for a memory key
   router.put('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), async (req, res) => {

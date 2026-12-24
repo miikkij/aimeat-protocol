@@ -1,6 +1,14 @@
 {
   "note": "How many silent-catch findings an eslint-disable directive suppresses in each file under src/ and public/. An exemption is a finding somebody chose to keep, so adding one has to be as visible as adding the finding: the gate refuses a file that holds more than its count, and refuses any directive with no reason after `--`. Counted from ESLint's own suppression record, so a block disable counts every finding it covers. Seeded 2026-10-16 with the developer's approval of the W25 acceptance criterion (\"per-line exemptions counted\"); the reasons are on the directives themselves and were not re-read when this was seeded. Removing one lowers its count; the gate names the gain so it can be locked in. Re-seeding forgives the lot.",
   "files": {
+    "src/cli/node-backup.ts": {
+      "count": 1,
+      "reason": "2026-12-24: the command waits for the server to come back from a restore. While it restarts it does not answer, and the loop asks again until its time is up, which it then says."
+    },
+    "src/storage/backup/pg-restore.ts": {
+      "count": 1,
+      "reason": "2026-12-24: the ROLLBACK after a failed restore. The caller throws the error that failed it right after, and a lost connection has rolled back already."
+    },
     "src/commerce/ucp-guest-session.ts": {
       "count": 1,
       "reason": "2026-12-23 (security review portion 36): the item id comes from a caller with no account, and one that does not parse names nothing; the caller of refOf refuses it with a 4xx, so it is not logged per request."

@@ -1,8 +1,22 @@
 # 11 Backup and recovery
 
-> Checked against AIMEAT node 4.9.0 (commit b24db3526) on 2026-12-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 8d76e6b31) on 2026-12-24. Maintained with the code: see the README for how.
 
-This page is for the sysadmin who owns backups and the continuity planner who sets recovery targets. It lists what must be backed up for a node to come back as the same node, gives the procedure in short, proposes RTO and RPO values for the organisation to decide, and describes the restore test. The commands for each storage backend are in [Backup and restore](../operations/backup-and-restore.md), which stays the single home for them.
+This page is for the sysadmin who owns backups and the continuity planner who sets recovery targets. It says how the node backs itself up into one file, lists what must be backed up for a node to come back as the same node, gives the procedure in short, proposes RTO and RPO values for the organisation to decide, and describes the restore test. The commands for each storage backend are in [Backup and restore](../operations/backup-and-restore.md), which stays the single home for them.
+
+## The node's own backup
+
+`aimeat backup` and the admin Maintenance page put the whole node into one file while it runs: the database, the stored files (a bucket of the node's own included), the node key, and the settings and keys of `.env`. `aimeat restore <file>`, or Restore on the page, makes the same node of it, on the same machine or a new one, and keeps what was there before as a backup of its own (`aimeat/src/services/node-backup/`, `aimeat/src/storage/backup/`, [Backup and restore](../operations/backup-and-restore.md)).
+
+| Question | Answer |
+|---|---|
+| Encryption | A backup that leaves the server through the page, the API or `--url` always has a password (scrypt, AES-256-GCM). One made on the server into `AIMEAT_BACKUP_DIR` (`./data/backups`) has none unless `AIMEAT_BACKUP_PASSWORD` or `--password` gives it, and it holds the data keys: protect the folder like `.env` |
+| Integrity | The file is read back when it is made and before a restore; a damaged or cut file is refused before anything changes |
+| Who | The operator in person, or on the server's command line. An operator's agent with `operator:admin` lists and makes backups and does nothing else with them. Each act is on the operator trail |
+| A file from another node | The restore over the network asks for a one-time code that the node writes into its own log |
+| Schedule | None in the node: run `aimeat backup` from cron or a systemd timer, and copy the files off the machine |
+| Several processes | Stop them all and restore on the command line |
+| Tested | `aimeat/test/e2e-node-backup.ts` on both databases, a restore on a new machine included |
 
 ## What must be backed up
 
@@ -27,9 +41,11 @@ Rules that follow from this:
 - Store the database backup and the secrets apart, or encrypt the set: the database holds people's data and the `.env` holds the key to their secrets ([Backup and restore](../operations/backup-and-restore.md)).
 - Docker: neither compose file keeps the node key directory on a volume. Mount one or set `AIMEAT_NODE_KEY_PATH` to a file on a volume, and back it up ([Production deployment](../operations/production-deployment.md)).
 
-What is **not** a backup: `GET /v1/admin/backup`, the admin Maintenance tab's backup and `aimeat backup` write a JSON export of accounts, agents and some rows. They leave out the records people keep in their own accounts, organisms (shared group spaces), workspaces, apps and files, and contain no credential ([Backup and restore](../operations/backup-and-restore.md)).
+What is **not** a backup: `GET /v1/admin/backup` answers a JSON export of accounts, agents and some rows. It leaves out the records people keep in their own accounts, organisms (shared group spaces), workspaces, apps and files, and contains no credential ([Backup and restore](../operations/backup-and-restore.md)).
 
 ## Procedure in short
+
+With the node's own backup: `aimeat backup` on a schedule, copy the file off the machine, test the restore every month. With the database's own tools:
 
 ```mermaid
 flowchart LR
@@ -84,10 +100,11 @@ The repository records one exercised restore, on 2026-10-12 on SQLite with a san
 
 ## Limits
 
-- With `AIMEAT_FILE_STORE=s3` or `azure`, or a person's own storage, the file bytes are outside the database, and the database backup does not contain them ([Backup and restore](../operations/backup-and-restore.md#what-a-node-is)).
+- With `AIMEAT_FILE_STORE=s3` or `azure`, or a person's own storage, the file bytes are outside the database, and a backup of the database alone does not contain them; the node's own backup contains those of `s3` and `azure` ([Backup and restore](../operations/backup-and-restore.md#what-a-node-is)).
 - With a bucket file store, the daily sweep (03:37) removes objects in the node's folder that no file of the node names and that are older than one day; a store with no folder set is not swept (`aimeat/src/services/file-store/file-store-sweep.ts`, `SWEEP_MIN_AGE_MS`; `aimeat/src/services/job-seeding.ts`). After a restore of an older database, objects for files written after that backup are no longer named, and the next sweep deletes each one older than a day. Object versioning in the bucket protects against this.
-- The node has no built-in backup scheduler; the schedule, encryption and off-site copy are the operator's.
-- `GET /v1/admin/backup` and `aimeat backup` are partial exports and do not restore a node.
+- The node has no built-in backup scheduler; the schedule and the off-site copy are the operator's.
+- The node's own backup leaves out files in a person's own storage, roles and other databases of the PostgreSQL server, and log files.
+- `GET /v1/admin/backup` is a partial export and does not restore a node.
 - Restoring a newer backup onto an older node version is not supported.
 - Losing `AIMEAT_ENCRYPTION_KEY` makes every stored secret unreadable, with no recovery path in the node.
 - Losing both the key passphrase and the key file stops the node from starting as the same node.
@@ -95,7 +112,8 @@ The repository records one exercised restore, on 2026-10-12 on SQLite with a san
 - PostgreSQL WAL archiving and standby replication are described in [Database high availability](../operations/database-high-availability.md) and not exercised by the repository's tests. The project records no failover drill.
 - During a database failover, writes fail and the node does not retry them; a read is retried once, and only one built by the node's query builder outside a transaction (`aimeat/src/storage/providers/postgres-kysely/read-retry.ts`).
 - The node knows one database address (`DATABASE_URL`), sends no read to a replica, and does not support a connection pooler in transaction mode in that address ([Database high availability](../operations/database-high-availability.md#a-connection-pooler)).
-- A restore brings back data that people erased after the backup was taken.
+- A restore brings back data that people erased after the backup was taken, and an agent, a grant or a share that was removed after it.
+- An access token that was revoked after the backup was taken stays revoked when the backup is restored over the server where it was revoked. On an empty machine it works again until it is revoked there (`aimeat/src/storage/backup/revocations.ts`).
 
 ## Open questions
 

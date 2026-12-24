@@ -25,7 +25,7 @@ the start with the file named, and the database stays as it was before that chan
 `test/upgrade-from-release.ts` starts each new build on a database the previous release wrote, on
 SQLite and on PostgreSQL.
 
-1. **Back up** the database, `.env` and the node's key file ([backup and restore](backup-and-restore.md)).
+1. **Back up** the node: `aimeat backup`, or **Make a backup** on the admin Maintenance page ([backup and restore](backup-and-restore.md)).
 2. **Tell the people who use the node** when it will be down, if it matters to them.
 3. **Install the new version the same way the node was installed:**
    - npm: `npm install -g aimeat@<version>`, or `npx aimeat@<version> start`;

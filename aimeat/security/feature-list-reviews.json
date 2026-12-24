@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:353c62a64f8a2265372209b4"
+      "digest": "sha256:aab7f0be5110407281dc1f31"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-24",
@@ -1261,7 +1261,7 @@
       "aimeat/src/tool-catalog/definitions/exchange.ts": "8d824dd5933a1449",
       "aimeat/src/routes/commerce-webhooks.ts": "e83d294beefcde36",
       "aimeat/src/services/morsel.ts": "e85eb0a38637740e",
-      "aimeat/src/routes/commerce.ts": "6df0d19dca4d6eb9",
+      "aimeat/src/routes/commerce.ts": "9c84446681d63163",
       "aimeat/src/routes/exchange.ts": "0d722cfd45a65482",
       "aimeat/src/routes/commerce-beneficiaries.ts": "2b081ef44078e723",
       "aimeat/src/routes/disputes.ts": "5b09db737759979a",

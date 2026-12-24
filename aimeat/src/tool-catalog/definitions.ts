@@ -63,6 +63,7 @@
  *   v1.x -- 2026-11-11 -- definitions/organism-agents.ts: aimeat_organism_agent_attach and _detach.
  *   v1.x -- 2026-11-07 -- definitions/receivers.ts: aimeat_receiver and aimeat_admin_receivers.
  *   v1.x -- 2026-11-07 -- definitions/csm.ts: aimeat_csm, the account's data descriptions (CSM) in one tool.
+ *   v1.x -- 2026-12-24 -- definitions/node-backup.ts: aimeat_admin_backup.
  *   v1.x -- 2026-11-05 -- definitions/key-reencrypt.ts: aimeat_admin_key_reencrypt (codebase analysis
  *     2026-11-03, decision 4a of 2026-11-05).
  *   v1.x -- 2026-11-02 -- definitions/connection-files.ts: aimeat_files_browse, _get and _write (SharePoint and OneDrive).
@@ -215,6 +216,7 @@ import { publicationTools } from './definitions/publication.js';
 import { dataspaceTools } from './definitions/dataspace.js';
 import { datapackageSellTools } from './definitions/datapackage-sell.js';
 import { keyReencryptTools } from './definitions/key-reencrypt.js';
+import { nodeBackupTools } from './definitions/node-backup.js';
 import { disputeTools } from './definitions/disputes.js';
 import { workDisputeTools } from './definitions/work-dispute.js';
 import { csmTools } from './definitions/csm.js';
@@ -312,6 +314,7 @@ const CATALOG: CatalogTool[] = [
     ...datapackageSellTools,
     ...dataspaceTools,
     ...keyReencryptTools,
+    ...nodeBackupTools,
     ...disputeTools,
     ...workDisputeTools,
     ...csmTools,
@@ -358,7 +361,7 @@ export type CatalogTool =
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number] | (typeof matterTools)[number] | (typeof learnedRuleTools)[number]
     | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
-    | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof workDisputeTools)[number] | (typeof csmTools)[number]
+    | (typeof keyReencryptTools)[number] | (typeof nodeBackupTools)[number] | (typeof disputeTools)[number] | (typeof workDisputeTools)[number] | (typeof csmTools)[number]
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof usageWatchTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
     | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number]

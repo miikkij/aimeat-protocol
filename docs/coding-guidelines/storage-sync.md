@@ -93,7 +93,8 @@ Files under `providers/postgres-kysely/`:
 ### Step 5: Check what else holds the record
 
 - A field that reaches the API goes into `openapi.yaml` in the same commit (`.claude/rules/backend.md`).
-- A field on `OwnerRecord` or `AgentRecord` stays out of `GET /v1/admin/backup` until it is named in `OWNER_FIELDS` or `AGENT_FIELDS` in `src/services/node-admin/backup-projection.ts`. That list is an allowlist on purpose.
+- The node's backup (`aimeat backup`, the Maintenance page) reads the tables from the database itself, so a new table or column is in it with no change (`src/storage/backup/`). A new place that keeps data outside the database needs a line in `src/services/node-backup/files.ts`.
+- A field on `OwnerRecord` or `AgentRecord` stays out of the older partial export, `GET /v1/admin/backup`, until it is named in `OWNER_FIELDS` or `AGENT_FIELDS` in `src/services/node-admin/backup-projection.ts`. That list is an allowlist on purpose.
 
 ### Step 6: Type-check and test
 

@@ -35,6 +35,7 @@
  *     count GET /v1/admin/dashboard reads; aimeat_admin_organism_ownership reads through
  *     services/node-admin/organism-ownership-view.ts, as GET /v1/admin/organisms/:id/ownership does
  *     (structure programme 2026-11, unit 2b).
+ *   2026-12-24 — aimeat_admin_backup registered (mcp/node-backup.ts).
  *   2026-11-05 — aimeat_admin_key_reencrypt registered (mcp/key-reencrypt.ts; codebase analysis
  *     2026-11-03, decision 4a of 2026-11-05).
  *   2026-10-25 — aimeat_admin_config answers the list GET /v1/admin/config answers (services/config-admin-view.ts),
@@ -85,6 +86,7 @@ import { nodeTeamsView } from '../services/node-admin/teams-view.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { OPERATOR_ORGANISM_REPAIR_SCOPE } from '../utils/scope-coverage.js';
 import { registerKeyReencryptTool } from './key-reencrypt.js';
+import { registerNodeBackupTool } from './node-backup.js';
 import { registerDisputeTools } from './disputes.js';
 import { registerOperatorServiceTools } from './operator-services.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -341,6 +343,9 @@ export function registerCoreAdminTools(
 
     // ── aimeat_admin_key_reencrypt: the data key's re-encrypt job (mcp/key-reencrypt.ts) ──
     if (caller) registerKeyReencryptTool(mcp, config, storage, caller);
+
+    // ── aimeat_admin_backup: the backups of the whole server (mcp/node-backup.ts) ──
+    if (caller) registerNodeBackupTool(mcp, config, caller);
 
     // ── aimeat_admin_disputes, aimeat_admin_dispute_rule: the disputes that wait for a ruling (mcp/disputes.ts) ──
     if (caller) registerDisputeTools(mcp, config, storage, caller);

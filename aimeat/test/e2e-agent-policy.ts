@@ -375,6 +375,9 @@ await test('t16 with the structure rule on, every way to change the fields or ad
     assert(!same.isError, `the same schema again changes nothing and does not wait: ${same.text.slice(0, 200)}`);
     const other = await callTool(ai, 'aimeat_workspace_update', { ...where, schemas: { 'meta.goals': goalSchema('other') } });
     assert(other.isError && other.text.startsWith('AGENT_APPROVAL_REQUIRED'), 'another change needs its own approval');
+    const still = await callTool(ai, 'aimeat_workspace_read', where);
+    const fields = still.data?.schemas?.['meta.goals']?.properties;
+    assert(fields?.budget && !fields.other, `the refused change is not there: ${JSON.stringify(fields)}`);
 });
 
 finish();

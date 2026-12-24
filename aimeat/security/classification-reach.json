@@ -5002,6 +5002,13 @@
         "listMemoryKeysByPrefix": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest namespace policy and the latest version for write guards. 2026-12-13 (security review portion 6): the history-number guard reads the record's version keys and its newest copy to decide the highest .version.N a direct write may take; no content is returned."
+    },
+    "src/services/workspace/template-policy-drop.ts": {
+      "reads": {
+        "listAllMemory": 1,
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-24, the node's own read: the manifests of organisms and workspaces, read once to take off the AI rules the project template wrote. Nothing of them is shown to anyone."
     }
   }
 }

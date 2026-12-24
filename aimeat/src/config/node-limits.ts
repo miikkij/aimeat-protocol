@@ -24,6 +24,7 @@
  *     it yields to a waiting job (decision of 2026-12-14 on the M4 security review's fair queue).
  *   2026-12-04 — realtimeVisitorRooms and realtimeVisitorJoinsPerMinute: a room its creator opened to
  *     visitors who are not signed in (wish-reaaliaikahuoneen-luoja-saa-avata-huoneen-kirjautumattomille).
+ *   2026-12-24 — backupDir: where the server's own backups are kept.
  *   2026-11-26 — exportDir, exportKeepDays, exportVolumeMb, exportMaxDiskGb: the owner data export as a
  *     background job (wish-owner-data-export-as-a-chosen-parts-background-job).
  *   2026-11-25 — mcpToolAnswerChars: the size of one tool answer is a setting, default 250 000.
@@ -252,6 +253,9 @@ export interface NodeLimitsConfig {
    * AIMEAT_EXPORT_DIR, default ./data/exports under the working directory.
    */
   exportDir: string;
+  /** The folder the server's own backups are kept in (services/node-backup/). AIMEAT_BACKUP_DIR,
+   *  default ./data/backups under the working directory. */
+  backupDir: string;
   /** Days a finished export waits for its download before the hourly sweep removes it.
    *  AIMEAT_EXPORT_KEEP_DAYS, default 7, 1 to 90. */
   exportKeepDays: number;
@@ -308,6 +312,7 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     mcpListenStreamsPerOwner: wholeOr(env.AIMEAT_MCP_LISTEN_STREAMS_PER_OWNER, 30),
     mcpListenStreamsTotal: wholeOr(env.AIMEAT_MCP_LISTEN_STREAMS_TOTAL, 500),
     mcpToolAnswerChars: wholeOr(env.AIMEAT_MCP_TOOL_ANSWER_CHARS, 250_000),
+    backupDir: (env.AIMEAT_BACKUP_DIR ?? '').trim() || './data/backups',
     exportDir: (env.AIMEAT_EXPORT_DIR ?? '').trim() || './data/exports',
     exportKeepDays: Math.min(90, Math.max(1, wholeOr(env.AIMEAT_EXPORT_KEEP_DAYS, 7))),
     exportVolumeMb: Math.min(4096, Math.max(16, wholeOr(env.AIMEAT_EXPORT_VOLUME_MB, 1024))),

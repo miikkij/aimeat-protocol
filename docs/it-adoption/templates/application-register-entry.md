@@ -60,10 +60,10 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 | Impact of loss of availability | [ORGANIZATION] *What stops if the node is down for a day.* | |
 | RTO | [ORGANIZATION] *Maximum tolerable time to restore service.* | Proposals: [11 Backup and recovery](../11-backup-recovery.md) |
 | RPO | [ORGANIZATION] *Maximum tolerable data loss, which sets the backup interval.* | Proposals: [11 Backup and recovery](../11-backup-recovery.md) |
-| What a backup must contain | The database, the secrets (`.env`) and the node key file, taken together | [Backup and restore](../../operations/backup-and-restore.md) |
-| Backup method and schedule | [ORGANIZATION] *pg_dump or SQLite online backup, interval, retention, off-site encrypted copy.* | [Backup and restore](../../operations/backup-and-restore.md) |
+| What a backup must contain | The database, the stored files, the secrets (`.env`) and the node key file, taken together; `aimeat backup` takes them all | [Backup and restore](../../operations/backup-and-restore.md) |
+| Backup method and schedule | [ORGANIZATION] *`aimeat backup`, pg_dump or SQLite online backup, interval, retention, off-site encrypted copy.* | [Backup and restore](../../operations/backup-and-restore.md) |
 | Restore test | [ORGANIZATION] *Date of last test and result; the guide proposes monthly.* | [Backup and restore](../../operations/backup-and-restore.md), "Test the restore" |
-| The admin export is not a backup | `GET /v1/admin/backup` exports accounts, agents, actions, boards and each agent's own records and transactions; not people's own records, organisms, workspaces, apps or files | [Backup and restore](../../operations/backup-and-restore.md), "What is not a backup"; `aimeat/src/routes/admin/monitoring.ts` |
+| The node's own backup | `aimeat backup` and the admin Maintenance page put the whole node into one file and restore it; the node runs them on no schedule | [Backup and restore](../../operations/backup-and-restore.md) |
 
 ## Personal data and transfers
 

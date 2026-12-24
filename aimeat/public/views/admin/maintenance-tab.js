@@ -3,19 +3,21 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Admin maintenance page in the poster face (design canvas "AIMEAT Admin
- *   Maintenance"). Four sections in the order an operator asks: what answers and what does not
+ *   Maintenance"). The sections in the order an operator asks: what answers and what does not
  *   right now, taking the node down or bringing it back with the line people will read and a
- *   preview of the page they get, the backup, and the restore. The three writes go through the
- *   same routes as before. Every part is a library component; the page passes data and writes no
+ *   preview of the page they get, the backups, and how the last restore went
+ *   (maintenance-tab.backups.js). Every part is a library component; the page passes data and writes no
  *   class.
  *
  * @structure
- *   - MaintenanceTab({ data, reload, switchPage }) — the four sections and the actions
+ *   - MaintenanceTab({ data, reload, switchPage }) — the sections and the actions
  *   - the status word, what stays open, and the numeral strip
  *   - StatusPagePreview (components): the 503 page as a visitor gets it, drawn small
  *   - askBody: the confirm dialog's body — the line people read and the doors that stay open
  *
  * @version-history
+ *   v4.0.0 — 2026-12-24 — The backup is the whole server and restores with one press
+ *     (maintenance-tab.backups.js); the JSON file of before is still taken.
  *   v3.0.0 — 2026-09-27 — Library components only (admin group G2): Section, Verdict and Readings,
  *     FigureStrip, TextField, Loud and Action, Note, and the library's StatusPagePreview for the 503
  *     preview. The page sheet admin-maintenance.css goes.
@@ -43,12 +45,13 @@ import { Label, Code } from '/components/Mark.js';
 import { TextField } from '/components/TextField.js';
 import { Row, Beside, Space } from '/components/Layout.js';
 import { StatusPagePreview } from '/components/StatusPagePreview.js';
-import { setMaintenance, getBackup, doRestore as apiRestore } from '/js/services/admin.js';
+import { setMaintenance, doRestore as apiRestore } from '/js/services/admin.js';
+import { BackupsSections } from './maintenance-tab.backups.js';
 
 const M = (key, params) => t('dashboard.maint.' + key, params);
 
 export default function MaintenanceTab({ data, reload, switchPage }) {
-  const [toast, showErr, , clearToast] = useToast();
+  const [toast, showErr, showOk, clearToast] = useToast();
   const { confirm, ConfirmUI } = useConfirm();
 
   const m = data.maintenance || { enabled: false, message: '', enabledAt: null, enabledBy: null };
@@ -56,7 +59,6 @@ export default function MaintenanceTab({ data, reload, switchPage }) {
   const c = d.counts || {};
   const nodeId = d.node_id || '';
   const [msg, setMsg] = useState(m.message || '');
-  const [backupResult, setBackupResult] = useState(null);
 
   /** Seconds the node has been down, from the moment the operator turned it on. */
   const downSeconds = m.enabledAt ? Math.max(0, Math.round((Date.now() - new Date(m.enabledAt).getTime()) / 1000)) : null;
@@ -81,39 +83,15 @@ export default function MaintenanceTab({ data, reload, switchPage }) {
     confirm(body, () => setMode(true), { title: M('askTitle'), confirmLabel: M('takeBtn'), danger: true });
   }
 
-  async function doBackup() {
-    try {
-      const r = await getBackup();
-      const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'aimeat-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-      setBackupResult({ ok: true, msg: t('dashboard.backupDownloaded') });
-    } catch (e) { setBackupResult({ ok: false, msg: e.message }); }
-  }
-
-  function pickRestore() {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json';
-    input.onchange = async () => {
-      if (!input.files?.[0]) return;
-      confirm(t('dashboard.restoreConfirm'), async () => {
-        const reader = new FileReader();
-        reader.onload = async () => {
-          try {
-            const parsed = JSON.parse(/** @type {string} */ (reader.result));
-            await apiRestore(parsed);
-            setBackupResult({ ok: true, msg: t('dashboard.dataRestored') });
-            reload();
-          } catch (e) { setBackupResult({ ok: false, msg: e.message }); }
-        };
-        reader.readAsText(input.files[0]);
-      }, { danger: true });
-    };
-    input.click();
+  /** A JSON file from the time before this page made backups of the whole server. */
+  function restoreOld(file) {
+    confirm(t('dashboard.restoreConfirm'), async () => {
+      try {
+        await apiRestore(JSON.parse(await file.text()));
+        showOk(t('dashboard.dataRestored'));
+        reload();
+      } catch (e) { showErr(e.message); }
+    }, { danger: true });
   }
 
   const open = html`<${Badge} type="healthy" label=${M('badgeOpen')} />`;
@@ -169,20 +147,7 @@ export default function MaintenanceTab({ data, reload, switchPage }) {
         <//>
       <//>
 
-      <${Section} num="03" title=${M('backup')}
-        doors=${html`<${Action} small onClick=${doBackup}>${t('dashboard.downloadBackup')}<//>`}>
-        <${Readings} rows=${[
-          { key: 'what', name: M('backupWhat'), why: M('backupWhatWhy'), mark: html`<${Badge} type="muted" label="json" />`, value: M('backupOneFile') },
-          { key: 'name', name: M('backupName'), why: M('backupNameWhy'), mark: null, value: 'aimeat-backup-' + new Date().toISOString().slice(0, 10) + '.json', last: true },
-        ]} />
-        ${backupResult && html`<${Note} kind="message" error=${!backupResult.ok}>${backupResult.msg}<//>`}
-      <//>
-
-      <${Section} num="04" title=${M('restore')}
-        doors=${html`<${Action} small tone="danger" onClick=${pickRestore}>${t('dashboard.restoreFromFile')}<//>`}>
-        <${Note} kind="aside"><b>${M('restoreWarnLead')}</b> ${M('restoreWarn')}<//>
-        <${Note} kind="hint">${M('restoreNote')}<//>
-      <//>
+      <${BackupsSections} restoreOld=${restoreOld} showOk=${showOk} showErr=${showErr} />
 
       <${ConfirmUI} />
     <//>

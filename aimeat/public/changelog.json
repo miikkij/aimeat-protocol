@@ -3,6 +3,75 @@
   "entries": [
     {
       "date": "2026-12-24",
+      "kind": "feature",
+      "id": "2026-12-24-a-backup-holds-the-whole-server",
+      "highlight": false,
+      "audience": [
+        "operator",
+        "agent"
+      ],
+      "title": {
+        "en": "A backup holds the whole server",
+        "fi": "Varmuuskopio sisältää koko palvelimen"
+      },
+      "body": {
+        "en": "On the Maintenance page you make a backup of the whole server in one file: everybody's data, the files, the settings and the keys. You download it with a password and restore it on the same page, and the server first keeps a copy of what the restore replaces. The same works from the command line with aimeat backup and aimeat restore, also when you move to a new machine. Your agent can make a backup too, when you have given it the operator's permission.",
+        "fi": "Teet Huolto-sivulla koko palvelimesta varmuuskopion yhteen tiedostoon: kaikkien ihmisten tiedot, tiedostot, asetukset ja avaimet. Lataat sen salasanalla suojattuna ja palautat sen samalla sivulla. Ennen palautusta palvelin ottaa talteen kopion siitä, mitä palautus korvaa. Sama onnistuu komentoriviltä komennoilla aimeat backup ja aimeat restore, myös kun siirryt uudelle koneelle. Myös agenttisi voi tehdä varmuuskopion, kun olet antanut sille operaattorin oikeuden."
+      },
+      "summary": {
+        "en": "Make, download and restore a backup on the Maintenance page.",
+        "fi": "Tee, lataa ja palauta varmuuskopio Huolto-sivulla."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
+      "id": "2026-12-24-agents-change-a-workspace-s-structure-without-asking",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Agents change a workspace's structure without asking",
+        "fi": "Agentti muuttaa työtilan rakennetta ilman lupaa"
+      },
+      "body": {
+        "en": "Your agent adds spaces and fields to a workspace without waiting for you. It asks first only where you turned that rule on in the workspace's settings. The rules that project workspaces got from their template, and that nobody chose, are gone.",
+        "fi": "Agenttisi lisää työtilaan osioita ja kenttiä odottamatta sinua. Se pyytää luvan vain, jos olet laittanut säännön päälle työtilan asetuksissa. Projektityötilat saivat aiemmin säännöt valmiina pohjasta. Ne säännöt poistuivat, koska kukaan ei ollut valinnut niitä."
+      },
+      "summary": {
+        "en": "Approval is asked only where you turned that rule on.",
+        "fi": "Lupa pyydetään vain, jos olet laittanut säännön päälle."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-a-bought-tool-always-arrives",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "A bought tool always arrives",
+        "fi": "Ostettu työkalu tulee perille aina"
+      },
+      "body": {
+        "en": "When you paid for an app's tool by card and closed the tab before returning from the payment page, the purchase could be refunded instead of delivered. The tool is now delivered in your name even if you never return.",
+        "fi": "Jos maksoit sovelluksen työkalun kortilla ja suljit välilehden ennen paluuta maksusivulta, rahat saatettiin palauttaa eikä työkalua toimitettu. Nyt työkalu toimitetaan sinun nimissäsi, vaikka et palaisi sivulle."
+      },
+      "summary": {
+        "en": "It is delivered even if you close the tab after paying.",
+        "fi": "Se toimitetaan, vaikka sulkisit välilehden maksun jälkeen."
+      },
+      "impact": {
+        "en": "Bought tools are delivered more reliably. You do not need to do anything.",
+        "fi": "Ostokset toimitetaan varmemmin. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "kind": "fix",
       "id": "2026-12-24-a-changed-schedule-shows-on-the-data-package-at-once",
       "highlight": false,

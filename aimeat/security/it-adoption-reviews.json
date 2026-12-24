@@ -67,7 +67,7 @@
         "aimeat/src/config/posture.ts",
         "aimeat/src/auth/node-keys.ts"
       ],
-      "digest": "sha256:109edade862daf4ed856d2c0"
+      "digest": "sha256:e736d1c775505c487117c4af"
     },
     "04-identity-access.md": {
       "reviewedOn": "2026-12-24",
@@ -220,7 +220,7 @@
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
         "aimeat/src/server-bootstrap/bus-relay-start.ts"
       ],
-      "digest": "sha256:d23184776dfbbc412408766c"
+      "digest": "sha256:c3a7dd2b898bea2af56f7898"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-24",
@@ -228,7 +228,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:59a30187db66cbfa6e012abb"
+      "digest": "sha256:f0c8805afd9f0bfbdcf6ef24"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2026-12-24",
@@ -303,7 +303,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:cd00d0d3540c513f6bde4d51"
+      "digest": "sha256:8e928a9d65c66bd814b2c8db"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-24",
@@ -336,7 +336,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:7378422f0b12883e29906d6c"
+      "digest": "sha256:4e3fce2b84d9631c79167f19"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -455,7 +455,7 @@
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "4376b600f7f09f67",
-      "aimeat/src/auth/node-keys.ts": "650862c4bb4123ea"
+      "aimeat/src/auth/node-keys.ts": "c847e43c096c9d28"
     },
     "04-identity-access.md": {
       "aimeat/src/routes/federation-peer/network.ts": "1c96a6005ce26c72",
@@ -596,8 +596,8 @@
       "aimeat/src/services/agent/stop-report.ts": "061ef60abcdb2e18"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "f0eabb970bc8da74",
-      "aimeat/src/auth/node-keys.ts": "650862c4bb4123ea",
+      "docs/operations/backup-and-restore.md": "8e1fd4332fe42716",
+      "aimeat/src/auth/node-keys.ts": "c847e43c096c9d28",
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "7343bad9bc41c61b",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "066e9039fff5b4c2",
@@ -605,7 +605,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "386fdcddaf931829"
+      "docs/operations/upgrading.md": "2f553bed3e8235a6"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "cb2eb92141f5edb0",
@@ -656,7 +656,7 @@
       "aimeat/src/services/job-seeding.ts": "90c917f059782070"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "8bb2bbaedcc062db",
+      "docs/data-ownership.md": "7a2eed4135b0c800",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "b1ceeaa6849fb41e",
@@ -701,7 +701,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "1f3b2bc4c483df6a",
       "docs/coding-guidelines/environment-configs.md": "3eab6a5ef23ee375",
-      "aimeat/security/process-local-baseline.json": "05053277d6a487f2",
+      "aimeat/security/process-local-baseline.json": "394508e83e91f6bb",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

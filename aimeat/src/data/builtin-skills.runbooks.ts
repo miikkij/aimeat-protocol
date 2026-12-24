@@ -228,8 +228,11 @@ in order. Read each one first, show the operator what you found, and change a se
 8. **Privacy and AI Act records.** \`aimeat_admin_config\` with \`q: "operator"\`: who the data
    controller is and which supervisory authority oversees it, which the privacy page and the AI
    statement show to everyone, and the DPO contact, which the generated processing agreements carry. \`aimeat_compliance_report\` shows what the records hold.
-9. **The first backup.** The node cannot take or test a backup by itself: ask the operator whether a
-   backup exists and whether a restore has been tried on another machine.
+9. **The first backup.** \`aimeat_admin_backup\` with no action lists the backups, and with
+   \`action: "make"\` makes one of the whole node while it runs. Give the operator the \`page\` of the
+   answer: they download a copy with a password and keep it on another machine, and only they restore.
+   Ask whether a restore has been tried on another machine, and whether backups run on a schedule
+   (\`aimeat backup\` in cron): the node has no schedule of its own.
 Report the result as a short list: ready, missing (with what fills it and who provides it), and
 the operator's decisions still open.
 

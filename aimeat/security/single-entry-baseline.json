@@ -799,6 +799,10 @@
       "src/services/sso/ema/grant.ts": {
         "count": 1,
         "why": "The jwt-bearer grant of the MCP token endpoint (MCP Enterprise-Managed Authorization): the agent the SSO connection manages for the assertion's subject, role agent and no other, and as scopes the permission sets the subject's groups select on the connection, intersected with the agent's record and with the assertion's scope claim; nothing is added."
+      },
+      "src/commerce/card-page-opener.ts": {
+        "count": 1,
+        "why": "The buyer's own call of the app tool they paid for by card, when they did not come back from the card page (2026-12-24). A short token for the one delivery, for the same person, app grant or ecosystem app that opened the card page and named on the checkout session by this node; the route it goes to asks again whether that grant or access token still stands. It never leaves the process."
       }
     },
     "service-locator": {},
@@ -1158,6 +1162,10 @@
       "public/views/transparency.js": {
         "count": 2,
         "why": "UNREVIEWED"
+      },
+      "public/views/admin/maintenance-tab.backup-files.js": {
+        "count": 1,
+        "why": "The operator's download of a backup: a POST whose answer is a stream written straight to the chosen file, which apiGet cannot give. The request sends the session itself (Authorization: Bearer), so it works on a signed-in-only node too (2026-12-24)."
       }
     },
     "sdk-node-fetch": {

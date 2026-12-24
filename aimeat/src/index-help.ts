@@ -8,6 +8,7 @@
  *   2026-12-21 — `aimeat connect anchor` (crewfive recommendation 09).
  *   2026-11-08 — The serve help names --agent and --owner (secaudit2026nov08b round 15).
  *   2026-11-07 — The first line describes the node as the story does (docs/AIMEAT-Story.md).
+ *   2026-12-24 — backup and restore are of the whole server.
  *   2026-10-16 — backup and restore say the export is partial and name the operator token they need
  *     (--token or AIMEAT_OP_TOKEN) and --url (QA audit P6-07, F19b-01).
  *   2026-10-15 — The client help says --surface is used by claude-desktop only (feature-list audit #6).
@@ -77,16 +78,14 @@ USAGE
   aimeat connect logout          Remove stored credentials
   aimeat seed                    Seed example packages (digital signage, etc.)
   aimeat screenshot-worker [opts] Backfill missing app screenshots (operator; uses system Edge/Chrome)
-  aimeat backup  [FILE]          Export accounts, agents, actions, boards and the agents' memory
-                                 to JSON. A PARTIAL export: it leaves out the records people keep
-                                 under their own accounts, organisms, apps, files and every
-                                 credential. A node backup is the database plus .env.
-  aimeat restore <FILE>          Import a file written by aimeat backup; exits 1 when any record
-                                 failed for a reason other than already being on the node.
-                                 Both need an operator's personal access token:
-                                 --token <token> or AIMEAT_OP_TOKEN. --url <node> reaches a
-                                 running node; without it a node starts in-process on the
-                                 configured database.
+  aimeat backup  [FILE]          Back up the whole server into one file: the database, the stored
+                                 files, the server's key and its settings. The server may run.
+                                 Without FILE it goes into the backup folder (AIMEAT_BACKUP_DIR).
+                                 --password <pw> or AIMEAT_BACKUP_PASSWORD protects the file.
+  aimeat restore <FILE>          Put a backup back; also on a new machine. Stop the server first.
+                                 What was there is kept in the backup folder, so you can go back.
+                                 --url <server> does either on a running server, with an operator's
+                                 token: --token <token> or AIMEAT_OP_TOKEN.
 
 START OPTIONS
   --db <type>              Storage type: postgres-kysely, sqlite, memory

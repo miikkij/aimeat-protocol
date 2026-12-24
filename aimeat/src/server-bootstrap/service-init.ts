@@ -18,6 +18,7 @@
  *     rows (services/federation/peer-address.ts; security review portion 46).
  *   2026-12-23 — The network round also sends again a handover, or the answer to one, that the partner hub
  *     did not take (services/federation/network/handover-ask.ts; security review portion 47).
+ *   2026-12-24 — The files of a restored backup go back into their file store after the node listens.
  *   2026-12-17 — The daily package-renewals job sends again the revokes of refunded purchases the repository
  *     did not take (package-place-refund.ts retryPendingRevokes; secaudit portion 28, F-bb31c4a63c), and gives
  *     the offers an earlier erasure left under a released name the pseudonym (scrubOffersOfErasedAuthors, F-88fbe66a7a).
@@ -238,6 +239,8 @@ import { getEncryptionKey } from '../services/encryption.js';
 import { sealPlaintextTotpSecrets } from '../services/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
+import { returnFiles, waitingFiles } from '../services/node-backup/files.js';
+import { queueAfterListen } from './after-listen.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { heldReceiver } from '../services/federation/network/relay-receive.js';
 import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
@@ -399,6 +402,8 @@ export async function initializeServices(
   // A data key re-encrypt job a stopped process left running is taken up again (services/key-reencrypt/
   // job.ts). Not awaited; on a node with one data key it reads nothing.
   resumeReencryptAtBoot(storage, config);
+  // The files of a restored backup go back into their file store once the node listens (services/node-backup/files.ts).
+  if (waitingFiles(config) > 0) queueAfterListen('files of a restored backup', () => returnFiles({ storage, config }));
 
   // Bring the built-in node-scope skills into step with this build. A skill edited on THIS node is
   // left alone and named in the log; an untouched one follows the repo. Before 2026-08-25 this was

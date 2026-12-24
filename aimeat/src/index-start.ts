@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — Before the restarted process starts, this one closes its storage: on Windows a restore could not
+ *     replace a database file this process still held open.
  *   2026-12-24 — The upgrade of a home computer (/v1/home-computers/socket), and its connections close at the stop.
  *   2026-12-23 — The config files that could not be read go to createServer (security review portion 50, F-a16d8ed388).
  *   2026-12-23 — The dev mode warning reads the host of the base address (isThisMachineUrl), not its
@@ -747,6 +749,9 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     logger.info('Server closed');
     if (then === 'restart') {
       const carry = setupCodeGateFor(config).carry();
+      // This process waits while the new one runs, so it lets go of the database: a restore replaces
+      // its file, which Windows refuses while anybody has it open.
+      await (storage as unknown as { close?: () => unknown }).close?.();
       relaunchProcess(carry ? { [SETUP_CODE_CARRY_ENV]: carry } : {});
     }
     process.exit(0);

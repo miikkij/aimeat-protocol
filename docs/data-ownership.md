@@ -194,10 +194,9 @@ node with no encryption key (503 `NO_ENCRYPTION_KEY`) rather than stored in plai
 on, adds levels that decide what an AI may read and what may leave a group, with its own audit
 ([data classification](data-classification.md)).
 
-**Limits today.** The node-level JSON backup (`GET /v1/admin/backup`) contains accounts and agents but
-not people's own records; the operator's real backup is the database ([backup and restore](operations/backup-and-restore.md)),
-which holds everything, including what people deleted until the bin's window passed and what they
-erased after the backup was taken.
+**The operator's backup.** A backup of the node ([backup and restore](operations/backup-and-restore.md))
+holds everything, including what people deleted until the bin's window passed and what they erased
+after the backup was taken. A restore brings that back.
 
 ## Settings an operator decides
 

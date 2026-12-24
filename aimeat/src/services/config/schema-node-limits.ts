@@ -20,6 +20,7 @@
  *   2026-12-11 — mcp.listen_streams_per_principal, mcp.listen_streams_per_owner and
  *     mcp.listen_streams_total (secaudit2026nov23 round 1).
  *   2026-12-04 — realtime.visitor_rooms and realtime.visitor_joins_per_minute.
+ *   2026-12-24 — storage.backup_dir.
  *   2026-11-26 — storage.export_dir, storage.export_keep_days, storage.export_volume_mb and
  *     storage.export_max_disk_gb (wish-owner-data-export-as-a-chosen-parts-background-job).
  *   2026-11-25 — mcp.tool_answer_chars.
@@ -141,6 +142,8 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
   { key: 'mcpToolAnswerChars', dotPath: 'mcp.tool_answer_chars', envVar: 'AIMEAT_MCP_TOOL_ANSWER_CHARS', type: 'number', validate: v => wholeOrOff(v) && (v as number) <= 10_000_000, immutable: false,
     description: 'Characters of text one tool answer to an AI may hold. Opening many workspace records in one call stops at it and names the ones still to open, the usage report counts the answers over it, and every tool declares it to the AI program, so Claude Code passes an answer of this size to the model as text, up to 500000 characters. A session that is open keeps the value it started with. Lower it when people here use an AI program that cuts a long answer. 0 = no limit',
     range: '0-10000000' },
+  { key: 'backupDir', dotPath: 'storage.backup_dir', envVar: 'AIMEAT_BACKUP_DIR', type: 'string', validate: v => typeof v === 'string' && v.trim() !== '' && v.length <= 500, immutable: true,
+    description: 'The folder where the backups of this server are kept, made on the Maintenance page, by an AI or with "aimeat backup". A backup holds everything, so give the folder as much free space as the database takes, and copy backups to another machine' },
   { key: 'exportDir', dotPath: 'storage.export_dir', envVar: 'AIMEAT_EXPORT_DIR', type: 'string', validate: v => typeof v === 'string' && v.trim() !== '' && v.length <= 500, immutable: false,
     description: 'The folder where a person\'s data export waits for its download, one folder per account. Put it on the data disk, never in the system temp folder: an export with files can be gigabytes. An export already made stays in the folder it was made in' },
   { key: 'exportKeepDays', dotPath: 'storage.export_keep_days', envVar: 'AIMEAT_EXPORT_KEEP_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 90, immutable: false,

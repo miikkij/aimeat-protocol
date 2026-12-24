@@ -13,6 +13,8 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-24 — The backups of the whole server: getBackups, makeBackup, restoreBackup, removeBackup and
+ *     the upload in parts; getBackup goes with its partial file.
  *   2026-12-23 — approvePeeringRequest takes the key of the peer it replaces (security review portion 47).
  *   2026-12-23 — removePeer and removePeerEmergency take `closeAccounts` (security review portion 46).
  *   2026-12-23 — getAdminDisputes takes a cursor and reads 200 disputes a page (security review portion 43).
@@ -54,7 +56,7 @@
  *   v1.1.0 — 2026-08-17 — getMetricsText: raw Prometheus text for the Metrics tab
  *   v1.2.0 — 2026-08-17 — getAuthRefusals: the refusal log's tail for the Security tab
  */
-import { apiGet, apiGetText, apiPost, apiPut, apiPatch, apiDelete } from '/js/api.js';
+import { api, apiGet, apiGetText, apiPost, apiPut, apiPatch, apiDelete } from '/js/api.js';
 
 // ── Dashboard & Config ──
 export const getDashboard    = ()       => apiGet('/v1/admin/dashboard');
@@ -152,8 +154,18 @@ export const setMaintenance  = (enabled, message) => apiPost('/v1/admin/maintena
 // ── Seed Examples ──
 export const seedExamples    = ()       => apiPost('/v1/admin/seed-examples');
 
-// ── Backup & Restore ──
-export const getBackup       = ()       => apiGet('/v1/admin/backup');
+// ── Backup & Restore: the whole server in one file (routes/admin/backups.ts) ──
+const BACKUPS = '/v1/admin/backups';
+export const getBackups      = ()       => apiGet(BACKUPS);
+export const makeBackup      = ()       => apiPost(BACKUPS, {});
+export const restoreBackup   = (id, body) => apiPost(`${BACKUPS}/${encodeURIComponent(id)}/restore`, body);
+export const removeBackup    = (id)     => apiDelete(`${BACKUPS}/${encodeURIComponent(id)}`);
+export const startBackupUpload = ()     => apiPost(`${BACKUPS}/uploads`, {});
+/** One part of the file, sent after `offset` bytes of it. */
+export const sendBackupPart  = (id, offset, part) => api(`${BACKUPS}/uploads/${encodeURIComponent(id)}?offset=${offset}`,
+  { method: 'PUT', body: part, headers: { 'Content-Type': 'application/octet-stream' }, timeoutMs: 120_000 });
+export const finishBackupUpload = (id)  => apiPost(`${BACKUPS}/uploads/${encodeURIComponent(id)}/finish`, {});
+/** The JSON file this page gave before 2026-12-24: accounts, agents, boards and agent memory. */
 export const doRestore       = (data)   => apiPost('/v1/admin/restore', data);
 
 // ── Federation ──

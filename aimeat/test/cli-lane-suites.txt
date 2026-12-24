@@ -178,6 +178,7 @@ e2e-mcp-proxy-flatten-chain
 e2e-mcp-workspace-server
 e2e-memory-hands-readers
 e2e-memory-read-back-as-owner
+e2e-node-backup-doors
 e2e-notice-permissions
 e2e-operator-app-delete-mcp
 e2e-operator-service-phase2

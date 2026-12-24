@@ -39,6 +39,7 @@
  *   2026-11-13 -- aimeat_admin_knowledge forwards `author` (unit 3b).
  *   v1.14.0 -- 2026-11-15 -- aimeat_admin_disputes (GET /v1/admin/disputes and /:id) and
  *     aimeat_admin_dispute_rule (POST /v1/admin/disputes/:id/rule).
+ *   2026-12-24 -- aimeat_admin_backup (GET and POST /v1/admin/backups).
  *   v1.13.0 -- 2026-11-05 -- aimeat_admin_key_reencrypt (GET and POST /v1/admin/encryption/reencrypt;
  *     codebase analysis 2026-11-03, decision 4a of 2026-11-05).
  *   v1.12.0 -- 2026-10-31 -- aimeat_admin_federation_settlement_ceiling_set (PUT /v1/federation/peers/
@@ -364,6 +365,13 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => (optionalString(input, 'action') === 'start'
             ? client.post('/v1/admin/encryption/reencrypt', {})
             : client.get('/v1/admin/encryption/reencrypt')),
+    },
+    {
+        // → GET /v1/admin/backups, POST /v1/admin/backups
+        name: 'aimeat_admin_backup',
+        handler: ({ client }, input) => (optionalString(input, 'action') === 'make'
+            ? client.post('/v1/admin/backups', {})
+            : client.get('/v1/admin/backups')),
     },
     {
         // → GET /v1/operator-services, GET /v1/operator-services/:id/accounts,

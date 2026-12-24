@@ -34,6 +34,7 @@
  *   2026-11-15 -- adminTestMoneyRouter mounted: GET /v1/admin/test-money/ledger, the test money books (audit M139).
  *   2026-11-13 -- GET /v1/admin/dashboard reads the agents, actions, boards, work items and the 24-hour count
  *     through services/node-admin/activity.ts, which aimeat_admin_stats reads too (structure programme 2026-11, unit 2b).
+ *   2026-12-24 -- adminBackupsRouter mounted: the backups of the whole server.
  *   2026-11-05 -- adminKeyReencryptRouter mounted: the data key's re-encrypt job (codebase analysis
  *     2026-11-03, decision 4a of 2026-11-05).
  *   2026-11-04 -- The wrong-password count is kept in the node's storage (checkAdminPasswordOnNode), so
@@ -125,6 +126,7 @@ import { fileURLToPath } from 'node:url';
 // Sub-routers (domain-split from admin.ts)
 import { adminConfigRouter } from './admin/config.js';
 import { adminKeyReencryptRouter } from './admin/key-reencrypt.js';
+import { adminBackupsRouter } from './admin/backups.js';
 import { adminNodeUpdateRouter } from './admin/node-update.js';
 import { adminMonitoringRouter } from './admin/monitoring.js';
 import { adminAgentsRouter } from './admin/agents.js';
@@ -767,6 +769,7 @@ export function adminRouter(
     // ── Mount domain sub-routers ──
     router.use(adminConfigRouter(config, storage, provenance, consulService));
     router.use(adminKeyReencryptRouter(config, storage));
+    router.use(adminBackupsRouter(config, storage));
     router.use(adminNodeUpdateRouter(config, storage));
     router.use(adminMonitoringRouter(config, storage, peers));
     router.use(adminAgentsRouter(config, storage));

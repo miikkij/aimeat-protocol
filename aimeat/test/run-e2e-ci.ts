@@ -1595,6 +1595,10 @@ const ALL_SUITES = [
     // The node backup of docs/operations/backup-and-restore.md, taken and restored on a node of its
     // own (QA audit P6-06): SQLite's online backup and the stopped copy, or pg_dump and pg_restore.
     'test/e2e-backup-restore.ts',
+    // The backup of the whole server: made, downloaded, put back by a node that restarts itself, and
+    // carried to a new machine from the command line (services/node-backup/).
+    'test/e2e-node-backup.ts',
+    'test/e2e-node-backup-doors.ts',
     // A card sale settled on Stripe test mode (QA audit W30). Skipped, and counted as skipped, without
     // STRIPE_TEST_SECRET_KEY; the nightly job stripe-testmode passes the repository secret.
     'test/e2e-stripe-testmode.ts',

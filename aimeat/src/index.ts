@@ -26,6 +26,7 @@
  * @version-history v1.28.0 — 2026-09-28 — `aimeat init --install-set <file> [--install-set-secrets <file>]`: the install set the node applies at start-up.
  * @version-history v1.31.0 — 2026-10-16 — A setting the node does not accept no longer stops a command: the node runs its default, logs one line, and `start` passes the settings to the server for the Security page; only REFUSE_ON_INVALID (config-start-check.ts) still stops one (Jouni, decision 2026-10-16).
  * @version-history v1.30.0 — 2026-10-16 — A setting the node does not accept stops every command but validate, init and config with a plain message (QA audit D8-02, P6-03, D6-02).
+ * @version-history v1.31.0 — 2026-12-24 — `aimeat backup` and `aimeat restore` hold the whole server (cli/node-backup.ts), and a restore asked for on the page runs at start before the database opens.
  * @version-history v1.30.0 — 2026-10-16 — `aimeat backup` and `aimeat restore` send an operator's personal access token (--token or AIMEAT_OP_TOKEN, cli/backup-restore.ts), read the answer and exit 1 on a refusal without writing a file; `--url` reaches a running node; the `Bearer operator:<password>` form, which no auth path read, is gone (QA audit P6-07, F19b-01). `aimeat join` exits 1 when it did not join (QA audit F5-06).
  * @version-history v1.29.0 — 2026-10-09 — `aimeat config export --format consul --include-secrets`: the Consul export leaves the secret rows out without the flag (secrets audit 2026-10-09, S3).
  */
@@ -80,6 +81,8 @@ const { values, positionals } = parseArgs({
     lang: { type: 'string' },
     tier: { type: 'string' },
     token: { type: 'string' },
+    password: { type: 'string' },
+    code: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
   },
@@ -172,7 +175,7 @@ const subcommand = positionals[0];
 // `validate`, `init` and `config` exist to show or repair a broken environment, so they load it
 // without the start check; every other command runs the default of a setting the node does not accept
 // and says so, and only the few settings in REFUSE_ON_INVALID stop it (config/start-check.ts).
-const loaded = (() => {
+const load = () => {
   try {
     return loadConfig({
       configPath: stringFlag(values.config),
@@ -186,8 +189,19 @@ const loaded = (() => {
     }
     throw err;
   }
-})();
-const { config, envKeys, fileKeys, cliKeys, fileName, unreadFiles, settingFallbacks } = loaded;
+};
+/**
+ * The settings. At a start, a restore asked for on the Maintenance page is done first, before anything
+ * opens the database; it may write settings, so they are read again.
+ */
+const loadAfterRestore = async () => {
+  const before = load();
+  if (subcommand !== 'start' && subcommand !== 'serve') return before;
+  const { runPendingRestore } = await import('./services/node-backup/restore.js');
+  const done = await runPendingRestore(before.config, { envFile: envPath ? resolve(envPath) : null, writeEnvTo: resolve('.env') });
+  return done ? load() : before;
+};
+const { config, envKeys, fileKeys, cliKeys, fileName, unreadFiles, settingFallbacks } = await loadAfterRestore();
 
 // Handle subcommands
 if (subcommand === 'config') {
@@ -313,33 +327,36 @@ if (subcommand === 'config') {
   }
   process.exit(0);
 } else if (subcommand === 'backup' || subcommand === 'restore') {
-  // Both send an operator's personal access token (--token or AIMEAT_OP_TOKEN) and read the answer;
-  // a refusal writes no file and exits 1 (QA audit P6-07, F19b-01). --url talks to a running node;
-  // without it a node is started in this process on the configured database, on a free port.
-  const { runBackup, runRestore, operatorTokenFrom } = await import('./cli/backup-restore.js');
+  // The whole server in one file (cli/node-backup.ts). On the server itself the command reads and
+  // writes the configured database; --url does it on a running server with an operator's token. A JSON
+  // file from an earlier version is restored through POST /v1/admin/restore, as it was.
+  const { backupHere, restoreHere, backupFrom, restoreTo, isWholeBackup, BACKUP_PASSWORD_ENV } = await import('./cli/node-backup.js');
+  const { runRestore, operatorTokenFrom } = await import('./cli/backup-restore.js');
   const token = operatorTokenFrom(stringFlag(values.token));
-  const file = positionals[1] ?? (subcommand === 'backup' ? 'aimeat-backup.json' : undefined);
+  const password = stringFlag(values.password) ?? (process.env[BACKUP_PASSWORD_ENV] || undefined);
+  const urlFlag = stringFlag(values.url)?.replace(/\/+$/, '');
+  const file = positionals[1];
+  const envFile = envPath ? resolve(envPath) : null;
+  if (subcommand === 'backup') {
+    process.exit(urlFlag ? await backupFrom({ baseUrl: urlFlag, token, file, password }) : await backupHere(config, { file, password, envFile }));
+  }
   if (!file) {
-    console.error('Usage: aimeat restore <file.json> [--token <operator token>] [--url <node url>]');
+    console.error('Usage: aimeat restore <file> [--password <password>] [--url <server> --token <operator token> [--code <code>]]');
     process.exit(1);
   }
-  const run = (baseUrl: string) => subcommand === 'backup'
-    ? runBackup({ baseUrl, token, outFile: file })
-    : runRestore({ baseUrl, token, inFile: file });
-  const urlFlag = stringFlag(values.url);
-  if (!token) {
-    // Refused before a node is started: the run would only end in a 401.
-    process.exit(await run(urlFlag ?? 'http://localhost'));
+  if (!existsSync(file) || await isWholeBackup(file)) {
+    process.exit(urlFlag
+      ? await restoreTo({ baseUrl: urlFlag, token, file, password, code: stringFlag(values.code) })
+      : await restoreHere(config, { file, password, envFile, writeEnvTo: resolve('.env') }));
   }
-  if (urlFlag) {
-    process.exit(await run(urlFlag.replace(/\/+$/, '')));
-  }
+  // Refused before a node is started when there is no token: the run would only end in a 401.
+  if (urlFlag || !token) process.exit(await runRestore({ baseUrl: urlFlag ?? 'http://localhost', token, inFile: file }));
   const { app } = await createServer(config);
   const server = app.listen(0, () => {
     const addr = server.address();
     const port = typeof addr === 'object' && addr ? addr.port : 0;
-    run(`http://localhost:${port}`)
-      .catch((err) => { console.error(`${subcommand} failed: ${String(err)}`); return 1; })
+    runRestore({ baseUrl: `http://localhost:${port}`, token, inFile: file })
+      .catch((err) => { console.error(`restore failed: ${String(err)}`); return 1; })
       .then((code) => { server.close(); process.exit(code); });
   });
 } else if (subcommand === 'connect') {

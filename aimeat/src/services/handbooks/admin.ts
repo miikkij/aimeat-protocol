@@ -84,6 +84,7 @@
  *   v1.34.0 -- 2026-11-07 -- aimeat_admin_receivers and visibility.receivers_mode: every receiver, the stop and the decision.
  *   v1.34.0 -- 2026-11-08 -- Which files a store is for: `takes`, file_store.min_mb and file_store.kinds
  *     (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
+ *   2026-12-24 -- Backups: aimeat_admin_backup.
  *   v1.33.0 -- 2026-11-05 -- aimeat_admin_key_reencrypt: replacing the data key (codebase analysis
  *     2026-11-03, decision 4a of 2026-11-05).
  *   v1.32.0 -- 2026-11-02 -- consent.app_party_signups_per_hour and consent.app_party_pending_hours (secaudit2026nov02d round 13).
@@ -389,7 +390,13 @@ run, and \`says\`, what the operator can do now. A value that opens with neither
 left as it is. The old key may be removed only when \`old_key_removable\` is true, and that is the
 operator's own step. The Config page's group Node shows the same.
 
-**An outside service for every account (operator).** The setting \`agents.operator_services\` (off: an
+**Backups (operator).** \`aimeat_admin_backup\` with \`action: "make"\` puts the whole node into one
+file while it runs: every account's data, the files, the settings and the keys. With no action it lists
+the backups, the one being made, and how the last restore went. Offer one before an update or a large
+change. Downloading and restoring are the operator's own acts on the address in \`page\`; a restore
+keeps what was there first and restarts the node. Say that a copy belongs on another machine too.
+
+**An outside service for every account (operator). The setting \`agents.operator_services\` (off: an
 empty list) names outside services that get an agent in every active account with nobody approving
 it. Change it with \`aimeat_admin_config_set\` only as the operator says. An entry names the service,
 a required \`description\` of 20 to 300 characters in the operator's own words (what the service does for

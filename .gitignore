@@ -125,6 +125,10 @@ aimeat/data/debug/
 # A person's data export waiting for its download (AIMEAT_EXPORT_DIR's default, services/owner-export/):
 # their whole account as ZIP files, never source, also when a node runs from a git checkout.
 aimeat/data/exports/
+# The backups of the whole server (services/node-backup/): everybody's data and the node's own keys, in the
+# default folder or in one the operator chose.
+aimeat/data/backups/
+*.aimeat-backup
 generator_phase*.txt
 debug_*.md
 debug_*.txt

@@ -1,10 +1,82 @@
 # Backup and restore
 
-What to back up so a node can be brought back as the same node, how to restore it on each storage
-backend, and how to prove a backup works before you need it. The short list is also in
+How to make a backup of the whole node in one file, how to restore it on the same machine or a new
+one, how to do the same with the database's own tools, and how to prove a backup works before you
+need it. The short list is also in
 [Build and operate a node](../coding-guidelines/getting-started.md#what-to-back-up).
 
+## The backup: one file with the whole node
+
+One backup is one file (`.aimeat-backup`) with everything that makes the node the same node: the
+database (every account, record, organism, workspace, app, message and setting), the stored files,
+also the ones the node keeps in a bucket of its own, the node's key, and the settings and keys of its
+`.env`. It is made while the node runs, and it is read back from start to end before it counts as
+made. It is the same file on PostgreSQL and on SQLite, and no other program is needed.
+
+| Make it | Put it back |
+|---|---|
+| Admin, **Maintenance** (`<node>/v1/admin?tab=maintenance`): **Make a backup** | the same page: **Restore**, or **Bring a backup file** and then Restore |
+| on the server: `aimeat backup [file]` | on the server, with the node stopped: `aimeat restore <file>` |
+| from another machine: `aimeat backup <file> --url <node> --token <operator token> --password <password>` | `aimeat restore <file> --url <node> --token <operator token> --password <password>` |
+| your AI: "make a backup of the server" (`aimeat_admin_backup`) | the operator does it on the page |
+
+**The password.** A backup in the backup folder has no password, as the database and the `.env` beside
+it have none. A backup that leaves the server gets one: the download asks for it, and the file is then
+encrypted (scrypt and AES-256-GCM). `AIMEAT_BACKUP_PASSWORD` or `--password` gives it on the command
+line. Nobody can open the file without the password, so keep it.
+
+**What a restore does.**
+
+1. It reads the whole file first. A damaged, cut or newer file is refused before anything changes.
+2. It keeps what is here now as a backup of its own (`before-restore-…`, the newest two are kept), so
+   you can go back with the same button or command.
+3. It replaces the database, brings back the files and the node's key, and makes the node id and the
+   encryption keys those of the backup. On PostgreSQL this is one transaction: it happens whole or not
+   at all. A table that is not the node's stays as it is, and is named.
+4. A setting this machine does not have is filled in from the backup, into the `.env` file. A setting
+   it has with another value stays, and is named. Settings of the machine itself (the port, the
+   database's address, folders) are never moved, and are named when they are missing here.
+
+On the page the node checks the file, restarts by itself and does the rest at the start; the page then
+says how it went. The session you had may be older than the backup's sessions, so you may have to sign
+in again.
+
+**A new machine.** Install the node, set the database (`DATABASE_URL`, or `AIMEAT_SQLITE_PATH` for
+SQLite), and run `aimeat restore <file>` before the first start, then `aimeat start`. It is the same
+node: accounts, sessions, agents' tokens and stored secrets work. An access token somebody revoked
+after the backup was made works again too, because an empty machine cannot know of it: revoke it again
+(Profile, **Access**). On a server that already runs, what it knows to be revoked stays revoked. Point the address (DNS) to the new
+machine, and do not run the old one beside it.
+
+**In a container** the filled-in settings go to a `.env` file in the working directory, which
+disappears with the container. The page names them; move them to the container's environment.
+
+**A file from another node.** A backup holds database functions and keys, so whoever restores one
+decides what the server runs. The node knows the files it made itself. For any other file it writes a
+one-time code into its own log and asks for it, so a stolen sign-in is not enough. From the server's
+own machine and on the command line no code is asked.
+
+**Several processes** (`AIMEAT_NODE_PROCESSES=multiple`): stop every process and use the command.
+
+**Who.** The operator. An operator's agent with `operator:admin` lists and makes backups; downloading,
+bringing, restoring and removing are the operator's own acts. Each act is on the operator trail.
+
+**What is not in it:** files people keep in a storage of their own (`AIMEAT_OWNER_FILE_STORES`; their
+rows are there and keep pointing to that storage), other databases and the roles of the PostgreSQL
+server, and logs written to files. On a server that a provider runs for you, the settings that the
+provider holds stay out, and are named.
+
+**Where and how much.** `AIMEAT_BACKUP_DIR` (`./data/backups`) needs as much free space as the
+database takes, twice that for a restore. The node makes no backups on a schedule: put
+`aimeat backup` in cron or a systemd timer, and copy the files to another machine.
+
+This is run end to end on both databases by `test/e2e-node-backup.ts`, the restore on a new machine
+included.
+
 ## What a node is
+
+The parts, for whoever backs them up with other tools (below) or looks for one of them.
+
 
 A node is three things together, and a fourth when its files are kept in a bucket. Back up all of
 them, at the same time, and keep them together.
@@ -27,30 +99,23 @@ file on a volume (`AIMEAT_NODE_KEY_PATH`), and back that volume up with the data
 
 ## What is not a backup
 
-- **`GET /v1/admin/backup`** (and the backup on the admin Maintenance tab) writes a JSON export of accounts,
-  agents, actions, boards and each agent's memory and transactions. It contains no credential, and it
-  does **not** contain the records people keep under their own accounts, organisms, workspaces, apps or
-  files. Use it to move account and agent rows, never as the node's backup. `POST /v1/admin/restore`
-  reads the same shape. Its answer counts, per kind, the rows it imported, the rows it skipped
-  because they already exist (`skipped_duplicates`) and the rows that failed for any other reason
-  (`failed`, with the first errors in `failures`); `restored` is `true` only when nothing failed.
+- **`GET /v1/admin/backup`** answers a JSON export of accounts, agents, actions, boards and each agent's
+  memory and transactions. It contains no credential, and none of the records people keep under their
+  own accounts, organisms, workspaces, apps or files. It is there for a program that reads those rows;
+  `aimeat backup` and the Maintenance page wrote this file before 2026-12-24. `POST /v1/admin/restore`
+  imports such a file, and so do `aimeat restore <file.json>` and the page's **Bring a backup file**.
+  The answer counts, per kind, the rows it imported, the rows it skipped because they already exist
+  (`skipped_duplicates`) and the rows that failed for any other reason (`failed`, with the first errors
+  in `failures`); `restored` is `true` only when nothing failed.
   The operator in person restores a file as it is. When an agent holding `operator:admin` restores,
   accounts come back without the operator role and agents without the permissions that agent does not
   hold itself (`left_out` names them), and it writes a memory record only to the agent whose list the
   record is in, never one that only the server or the operator writes: those are counted in `failed`.
   An agent row with no permission list comes back with none.
-- **`aimeat backup` and `aimeat restore`** call those two routes with a personal access token of an
-  operator account: `--token <token>` or `AIMEAT_OP_TOKEN`. An operator creates one at
-  `<node>/v1/profile?tab=access` with the level "Whole server administration", or with
-  `POST /v1/access/tokens` and `grant_operator: true`. `--url <node>` reaches a running node; without
-  it the command starts a node in its own process on the configured database. Without a token, or
-  when the node refuses it, the command prints the node's code and message, writes no file and exits
-  1. `aimeat restore` also exits 1 when any row failed for a reason other than already being there.
-  The export is still the partial one above.
 - **A person's own export** (their account export, memory export, apps backup) is theirs to take; it is
   described in the [data ownership guide](../data-ownership.md). It is not a node backup either.
 
-## SQLite
+## With the database's own tools: SQLite
 
 The node runs SQLite in write-ahead mode, so recent writes may sit in the `-wal` file beside the
 database.
@@ -74,7 +139,9 @@ file and a sealed secret come back, and a session issued before the backup still
 **Restore:** stop the node, put the database files (all of those you backed up), `.env` and the key
 file back in their places, and start it.
 
-## PostgreSQL
+## With the database's own tools: PostgreSQL
+
+For a large database that already has dumps, replication or archiving of its own.
 
 **Back up, node running:**
 

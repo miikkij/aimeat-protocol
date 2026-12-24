@@ -34,6 +34,8 @@
  * @version-history
  *   2026-12-22 — `skill install` and the second device approval sign the owner in again: under coverage
  *     the suite runs 1123 s, and the setup's 900 s token had expired at `skill install`.
+ *   2026-12-24 — `aimeat backup --url` answers a missing token and password and a refused token; the backup it
+ *     brings is tested in e2e-node-backup.ts. The JSON file of an earlier version is still restored.
  *   2026-10-21 — The cleanup signs the owner in again before deleting it: the setup's token lasts
  *     900 s and the suite ran 974 s in the full postgres sweep, so the delete answered 401 (the
  *     setup no longer matched the run's length; nothing in the product changed).
@@ -906,6 +908,7 @@ await test('aimeat skill install refuses a malformed ref; a bare `skill` is help
 // answer into the backup file, logged success and exited 0. Each case below is one way the work
 // fails, and the command has to say so, write nothing, and exit 1.
 const backupFile = join(tmpRoot, 'backup.json');
+const wholeFile = join(tmpRoot, 'whole.aimeat-backup');
 const brokenRestoreFile = join(tmpRoot, 'restore-broken.json');
 const OPERATOR = `cliop${stamp}`;
 const PLAIN_OWNER = `cliplain${stamp}`;
@@ -927,46 +930,45 @@ await test('aimeat backup / restore: an operator account and its personal access
   operatorPat = pat.body.data.token;
 });
 
-await test('aimeat backup without a token says what to pass, writes no file and exits 1', async () => {
-  const r = await runCli(['backup', backupFile, '--url', BASE], { home: emptyHome, env: { AIMEAT_OP_TOKEN: undefined }, timeoutMs: 60_000 });
+/** `aimeat backup --url` with these variables and arguments; the password of the file unless the case takes it away. */
+const backupCli = (env: Record<string, string | undefined>, ...args: string[]) => runCli(['backup', wholeFile, '--url', BASE, ...args],
+  { home: emptyHome, env: { AIMEAT_OP_TOKEN: undefined, AIMEAT_BACKUP_PASSWORD: 'cli backup password', ...env }, timeoutMs: 120_000 });
+
+await test('aimeat backup --url without a token or a password says what to pass, writes no file and exits 1', async () => {
+  const r = await backupCli({});
   exited(r, 1);
   said(r, 'needs an operator token', 'stderr');
   said(r, 'AIMEAT_OP_TOKEN', 'stderr');
-  assert(!existsSync(backupFile), 'a backup file was written without a token');
+  const p = await backupCli({ AIMEAT_BACKUP_PASSWORD: undefined }, '--token', operatorPat);
+  exited(p, 1);
+  said(p, 'needs a password', 'stderr');
+  assert(!existsSync(wholeFile), 'a backup file was written without a token or a password');
 });
 
-await test('aimeat backup with a token the node does not accept prints the 401, writes no file and exits 1', async () => {
-  const r = await runCli(['backup', backupFile, '--url', BASE, '--token', 'aimeat_pat_not-a-real-token'],
-    { home: emptyHome, env: { AIMEAT_OP_TOKEN: undefined }, timeoutMs: 60_000 });
+await test('aimeat backup --url with a token the node does not accept prints the 401, writes no file and exits 1', async () => {
+  const r = await backupCli({}, '--token', 'aimeat_pat_not-a-real-token');
   exited(r, 1);
   said(r, /HTTP 401 [A-Z_]+: /, 'stderr');
   said(r, 'No file was written.', 'stderr');
-  assert(!existsSync(backupFile), 'the refusal was written into the backup file');
-  assert(!/Backup written/.test(r.out), 'the command reported success after a refusal');
+  assert(!existsSync(wholeFile), 'the refusal was written into the backup file');
 });
 
-await test('aimeat backup with a token of a non-operator account prints the 403 and writes no file', async () => {
+await test('aimeat backup --url with a token of a non-operator account prints the 403 and writes no file', async () => {
   // A new account: OWNER is the first account on this node, which the node makes its operator.
   const plain = await registerOwner(BASE, PLAIN_OWNER);
   plainToken = plain.token;
-  const r = await runCli(['backup', backupFile, '--url', BASE, '--token', plain.token],
-    { home: emptyHome, env: { AIMEAT_OP_TOKEN: undefined }, timeoutMs: 60_000 });
+  const r = await backupCli({}, '--token', plain.token);
   exited(r, 1);
   said(r, /HTTP 403/, 'stderr');
-  assert(!existsSync(backupFile), 'a backup file was written for a non-operator');
+  assert(!existsSync(wholeFile), 'a backup file was written for a non-operator');
 });
 
-await test('aimeat backup with an operator PAT in AIMEAT_OP_TOKEN writes the accounts and agents', async () => {
-  const r = await runCli(['backup', backupFile, '--url', BASE], { home: emptyHome, env: { AIMEAT_OP_TOKEN: operatorPat }, timeoutMs: 60_000 });
-  exited(r, 0);
-  said(r, `Backup written to ${backupFile}`);
-  said(r, 'This export is partial.');
-  const file = JSON.parse(readFileSync(backupFile, 'utf-8'));
-  assert(file.ok === true, `the file holds an error: ${JSON.stringify(file).slice(0, 300)}`);
-  const owners = (file.data?.owners ?? []).map((o: any) => o.name);
+await test('the JSON file of an earlier version: its restore is still there', async () => {
+  const old = await json('/v1/admin/backup', { ...auth(operatorPat) });
+  writeFileSync(backupFile, JSON.stringify(old.body));
+  const owners = (old.body.data?.owners ?? []).map((o: any) => o.name);
   assert(owners.includes(OWNER) && owners.includes(OPERATOR), `owners in the file: ${owners.join(', ')}`);
-  const agents = (file.data?.agents ?? []).map((a: any) => a.gaii);
-  assert(agents.includes(acc.agentGaii), `agents in the file: ${agents.join(', ')}`);
+  assert((old.body.data?.agents ?? []).some((a: any) => a.gaii === acc.agentGaii), 'the agent is not in the file');
 });
 
 await test('aimeat restore with a bad token prints the 401 and exits 1', async () => {

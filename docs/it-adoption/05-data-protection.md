@@ -62,7 +62,7 @@ This page is for the DPO, the security officer and the database administrator. I
 | Encrypted secrets (AI provider keys, connected mail account tokens, SMTP and payment secrets, file store credentials) | memory records under reserved prefixes, encrypted | yes (they open a person's accounts) | until the person or operator removes them | the person or operator; account deletion | `aimeat/src/services/encryption.ts`, `aimeat/src/services/ai/provider-store.ts`, `aimeat/src/services/connections/credential.ts` |
 | Recipients of the mailed compliance report | one memory record of the node's system identity (`compliance.report_mail`): the e-mail address, how often it gets the report, the language, whether the whole report is attached, when the last mail went and how it ended | yes: the address, which may belong to a person without an account | until an operator removes the address or its reader stops the mails with the link in them; both delete the address at once | operator; the reader | `aimeat/src/services/compliance/report-mail.ts` |
 | Compliance documents (records of processing, DSR requests, breaches, DPIAs with their fundamental rights sections, transfer impact assessments, anonymisation assessments, balancing tests, trial marks, agreements) | memory records of the node's system identity | yes | no time limit | operator | `aimeat/src/services/compliance/docs.ts`, `aimeat/src/services/compliance/agreements.ts` |
-| Backups | not made by the node. The operator backs up the database, `.env` and the key file | yes | the operator's backup policy | the operator. Deleted data stays in older backups until they expire | [Backup and restore](../operations/backup-and-restore.md), [11 Backup and recovery](11-backup-recovery.md) |
+| Backups | made when the operator asks (`aimeat backup`, the Maintenance page), into `AIMEAT_BACKUP_DIR`; or with the operator's own tools. One file holds every person's data and the node's keys; it has a password when it leaves the server | yes | the operator's backup policy | the operator. Deleted data stays in older backups until they expire | [Backup and restore](../operations/backup-and-restore.md), [11 Backup and recovery](11-backup-recovery.md) |
 
 ## Encryption
 
@@ -195,7 +195,7 @@ Everything in the inventory is stored in the operator's database and, when confi
 
 - The node does not encrypt memory records, workspace content, messages, files or logs at rest. Disk, database or object store encryption is the operator's job.
 - The node has no TLS of its own and no setting for TLS to PostgreSQL; both are the operator's configuration.
-- The node makes no backups. Deleted and erased data stays in the operator's backups until those expire.
+- The node makes backups only when asked, and removes only the copies its restores keep (the newest two stay). Deleted and erased data stays in backups until the operator removes them.
 - Account deletion is immediate and has no grace period; there is no undo.
 - Account deletion continues past a clean-up step that fails, records what it cleared, and logs the failed step as a warning; a failed step leaves that subsystem's data in place.
 - AI provenance records, workspace rows, finance records and other shared records survive account deletion under a pseudonym, not deleted.

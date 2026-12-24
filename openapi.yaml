@@ -49885,12 +49885,15 @@ paths:
   /v1/admin/backup:
     get:
       operationId: getBackup
-      summary: Export all data
+      deprecated: true
+      summary: Export accounts and agents as JSON (not a backup of the node)
       description: |
-        Data backup as JSON: owners, agents, actions, boards, and each agent's memory and
-        transactions. Operator only.
+        The backup of the node is POST /v1/admin/backups, which holds everything and restores. This is
+        an older, partial export: owners, agents, actions, boards, and each agent's memory and
+        transactions. People's own records, organisms, workspaces, apps and files are not in it.
+        Operator only.
 
-        The backup contains no credential. Owner and agent rows are written from a list of allowed
+        It contains no credential. Owner and agent rows are written from a list of allowed
         fields, so a field the list does not name stays out. Left out (since 2026-10-09):
         passwords, private keys and tokens; each agent's webhook URL and signing secret (a webhook
         URL can contain its credential in the path); each agent's signed card (`cardJws`), which is
@@ -49915,10 +49918,12 @@ paths:
   /v1/admin/restore:
     post:
       operationId: restoreBackup
-      summary: Import data from backup
+      deprecated: true
+      summary: Import the older partial JSON export
       description: |
         Operator only (the operator in person, or an agent of the operator holding `operator:admin`).
-        Imports the `data` part of what GET /v1/admin/backup answers: owners, agents, actions and
+        A backup of the whole node is put back with POST /v1/admin/backups/{id}/restore.
+        This imports the `data` part of what GET /v1/admin/backup answers: owners, agents, actions and
         boards are created, agents' memory records are written (an existing key is replaced) and
         wallet transactions are appended.
 
@@ -55805,6 +55810,158 @@ paths:
       responses:
         '200': { description: '`{ app, registration }`' }
         '409': { description: 'NOT_REQUESTED or PARTY_REGISTRATION_OFF' }
+  /v1/admin/backups:
+    get:
+      operationId: adminBackupsList
+      summary: The backups of the whole node, and the job that runs now
+      description: >
+        Operator-only (an operator's agent holding operator:admin too). One backup is one file with the
+        whole node in it: the database, the stored files, the node's key and its settings. `backups`
+        are the files in AIMEAT_BACKUP_DIR, the newest first: `id`, `kind` (made, before-restore: kept by
+        a restore of what it replaced, uploaded), `created_at`, `node_id`, `version`, `storage`, `size`
+        and `password` (whether the file has one). `running` is the job that runs now
+        (`{ what: backup | restore, id, phase, done, of, started_at }`) or null, `last_problem` why the
+        last job did not succeed, `last_restore` how the last restore went and what it wrote,
+        `restore_waiting` whether one waits for the next start, `files_waiting` files that wait for their
+        file store. `restore_with` is page, or command_line when several processes serve the node.
+        A change is announced on the live stream as node-backups. Same as aimeat_admin_backup.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: '`{ node_id, version, storage, folder, backups, running, last_problem, last_restore, restore_waiting, files_waiting, restore_with, restarts_itself, upload_part_bytes }`' }
+        '403': { description: Not the operator }
+    post:
+      operationId: adminBackupMake
+      summary: Make a backup of the whole node
+      description: >
+        Operator-only (an operator's agent holding operator:admin too). Starts the backup in the
+        background, while the node runs, and answers its id at once. The file stays in the backup folder.
+        It is read back from start to end before it is listed.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '202': { description: '`{ started: true, id }`' }
+        '403': { description: Not the operator }
+        '409': { description: 'BACKUP_RUNNING: a backup or a restore already runs. NO_STORAGE: the node keeps its data in memory only' }
+  /v1/admin/backups/{id}:
+    delete:
+      operationId: adminBackupRemove
+      summary: Remove a backup from the node's backup folder
+      description: The operator in person, or their own token; an agent gets 403 PERSON_REQUIRED.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ removed: id }`' }
+        '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
+        '404': { description: No such backup }
+  /v1/admin/backups/{id}/download:
+    post:
+      operationId: adminBackupDownload
+      summary: Download a backup, protected by a password
+      description: >
+        The operator in person, or their own token; an agent gets 403 PERSON_REQUIRED. The file holds
+        every person's data and the node's keys, so it leaves the node encrypted with `password` (scrypt
+        and AES-256-GCM). A file that already has a password is sent as it is, and needs none here.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string, description: 'Needed when the file has none: at least 8 characters.' }
+      responses:
+        '200':
+          description: The backup file.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400': { description: 'PASSWORD_REQUIRED: no password of at least 8 characters' }
+        '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
+        '404': { description: No such backup }
+  /v1/admin/backups/{id}/restore:
+    post:
+      operationId: adminBackupRestore
+      summary: Put a backup back. It replaces everything on the node
+      description: >
+        The operator in person, or their own token; an agent gets 403 PERSON_REQUIRED. The node reads
+        the whole file in the background, keeps what is here now as a backup of its own, restarts and is
+        then the node of the backup. How it went is `last_restore` of GET /v1/admin/backups; a problem
+        found before the restart is `last_problem`, and nothing has changed then. A backup that another
+        node made ends in `last_problem.code` CODE_REQUIRED unless the request comes from the node's own
+        machine: the node writes a one-time code into its own log, and the restore is asked again with
+        `code`.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm: { type: string, description: 'Needed: the node id the backup is of.' }
+                password: { type: string, description: 'The password of the file, when it has one.' }
+                code: { type: string, description: "The code from the node's log, for a file another node made." }
+      responses:
+        '202': { description: '`{ checking: true, id, restarts_itself }`. With `restarts_itself` false somebody restarts the node' }
+        '400': { description: 'CONFIRM_REQUIRED: `confirm` is not the node id of the backup' }
+        '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
+        '404': { description: No such backup }
+        '409': { description: 'PASSWORD_REQUIRED, WRONG_PASSWORD, OTHER_STORAGE, NEWER_VERSION, NEWER_FORMAT, SETTING_LOCKED, BACKUP_RUNNING, or STOP_EVERY_PROCESS: several processes serve the node, so it is restored on the command line' }
+        '422': { description: 'DAMAGED or NOT_A_BACKUP: the file cannot be used' }
+  /v1/admin/backups/uploads:
+    post:
+      operationId: adminBackupUploadStart
+      summary: Start bringing a backup file to the node in parts
+      description: The operator in person, or their own token; an agent gets 403 PERSON_REQUIRED.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201': { description: '`{ upload_id, part_bytes }`: the largest part the node takes' }
+        '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
+  /v1/admin/backups/uploads/{id}:
+    put:
+      operationId: adminBackupUploadPart
+      summary: One part of the file
+      description: The parts are sent in order. A part that was sent already is answered 409 with the bytes the node has, so an upload goes on after a break.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: offset, in: query, required: true, schema: { type: integer, minimum: 0 }, description: How many bytes of the file were sent before this part. }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '200': { description: '`{ size }`: the bytes the node now has' }
+        '400': { description: No part or no offset }
+        '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
+        '404': { description: 'NO_SUCH_UPLOAD' }
+        '409': { description: 'The part does not begin where the file ends; `details.size` is where it does' }
+  /v1/admin/backups/uploads/{id}/finish:
+    post:
+      operationId: adminBackupUploadFinish
+      summary: The file is whole. It joins the list of backups
+      description: The operator in person, or their own token; an agent gets 403 PERSON_REQUIRED.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { description: '`{ id }`: the id of the backup' }
+        '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
+        '404': { description: 'NO_SUCH_UPLOAD' }
+        '422': { description: 'NOT_A_BACKUP: the file is not a backup of a node' }
   /v1/admin/encryption/reencrypt:
     get:
       operationId: adminKeyReencryptStatus

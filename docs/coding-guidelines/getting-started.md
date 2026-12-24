@@ -189,13 +189,13 @@ The `aimeat` CLI has the operator commands: `aimeat config` prints every setting
 value comes from (`config export` and `config import` move it), `aimeat validate` checks the
 configuration for problems, `aimeat update` copies the installed package's asset files into the
 working folder and skips any file you changed, `aimeat backup [file]` and `aimeat restore <file>`
-export and import accounts and agents as one JSON file (see below: not a backup), and `aimeat maintenance on [message]`,
+make a backup of the whole node and put it back, and `aimeat maintenance on [message]`,
 `aimeat maintenance off` and `aimeat maintenance` turn maintenance mode on, off, or show it. A fresh
 node installs its bundled example packages by itself at start.
 
 ### What to back up
 
-A node is three things together: the database (the SQLite file, or a `pg_dump`), the `.env` file,
+`aimeat backup` backs up everything below in one file. A node is three things together: the database (the SQLite file, or a `pg_dump`), the `.env` file,
 and the node's key file, `~/.aimeat/nodes/<node id>/node-key.json` (`AIMEAT_NODE_KEY_PATH` moves
 it). The `.env` holds the key every stored secret is encrypted with (`AIMEAT_ENCRYPTION_KEY`, or
 `AIMEAT_TOTP_ENCRYPTION_KEY` when the first is not set) and the passphrase of the node's identity
@@ -204,10 +204,9 @@ leaves AI keys, vault secrets and two-step sign-in secrets unreadable, and the d
 not restore the node's identity. If you set them outside `.env` (Docker, systemd), back them up from
 there.
 
-`aimeat backup` is a partial export, not a backup: it contains accounts, agents and agents' memory but
-not the records people keep under their own accounts, organisms, apps or files, and no credential.
-It needs a personal access token of an operator account (`--token <token>` or `AIMEAT_OP_TOKEN`),
-and a refusal writes no file and exits 1. The procedure, the restore and its test:
+`aimeat backup` puts all three, and the stored files, into one file while the node runs, and
+`aimeat restore <file>` makes the same node of it, also on a new machine. The admin Maintenance page
+does the same with a press. The procedure, the restore and its test:
 [backup and restore](../operations/backup-and-restore.md).
 
 ### App thumbnails (optional)
