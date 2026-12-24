@@ -29,6 +29,8 @@
  *   const jws = await signCompact(card, key.privateKey, key.kid);
  *   const token = await resolveToken(agent, owner, nodeUrl);
  * @version-history
+ *   2026-12-25 — A node that answers AGENT_MOVED is not asked again with the same key, as for a key it
+ *     no longer pins (security review portion 53, F-b486fc7b04).
  *   2026-12-03 — mintAgentToken sends assertion_pq: the same payload signed with the agent's ML-DSA-65
  *     key, derived from its Ed25519 seed, naming its public key as `pub` (services/agent/pq-assertion.ts).
  *   2026-11-13 — getConfigDir comes from home-dir.ts, not config.ts, which imports this file
@@ -225,27 +227,31 @@ export async function mintAgentToken(
     body: JSON.stringify({ grant_type: AGENT_KEY_GRANT, assertion, assertion_pq: assertionPq }),
   });
   const text = await res.text();
-  let body: { access_token?: string; expires_in?: number; error?: { message?: string; details?: { reason?: string } } } | null;
+  let body: { access_token?: string; expires_in?: number; error?: { code?: string; message?: string; details?: { reason?: string } } } | null;
   // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer: the node did not send JSON, and the status below is what the caller needs
   try { body = text ? JSON.parse(text) : null; } catch { body = null; }
   if (!res.ok || !body?.access_token) {
     const message = body?.error?.message ?? `Token exchange failed (${res.status})`;
-    if (res.status === 401 && body?.error?.details?.reason === 'key_not_pinned') throw new KeyRefusedError(key.gaii, message);
+    const refusedKey = res.status === 401 && body?.error?.details?.reason === 'key_not_pinned';
+    // The agent moved with its person, and signs in on the new home from now on.
+    const movedAway = res.status === 403 && body?.error?.code === 'AGENT_MOVED';
+    if (refusedKey || movedAway) throw new KeyRefusedError(key.gaii, message);
     throw new Error(message);
   }
   return { token: body.access_token, expiresInSeconds: body.expires_in ?? 3600 };
 }
 
 /**
- * The node no longer accepts this key: no key is pinned for the agent, or another one is.
+ * The node no longer accepts this key: no key is pinned for the agent, or another one is, or the
+ * agent moved with its person to another node (403 AGENT_MOVED).
  *
  * A VERDICT, NOT A FAILED ATTEMPT. The owner moved the agent to another connector, or it was
  * enrolled again somewhere else, and no later attempt with this key can succeed. Its own type for
  * the reason MintFailedError has one: the caller's next move differs. A connector whose agent had
  * moved away read this as a passing failure, reported the agent as reachable over direct HTTP and
  * minted again every 30 seconds for as long as it ran (measured by a two-connector run,
- * 2026-10-11). Only a node that says `key_not_pinned` produces it, so against an older node the
- * connector behaves as it did.
+ * 2026-10-11). Only a node that says `key_not_pinned` or `AGENT_MOVED` produces it, so against an
+ * older node the connector behaves as it did.
  */
 export class KeyRefusedError extends Error {
   constructor(public readonly gaii: string, message: string) {

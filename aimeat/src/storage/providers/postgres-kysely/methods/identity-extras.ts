@@ -6,6 +6,7 @@
  *   Postgres+Kysely backend — the parts of the identity repository not in methods/identity.ts.
  *   Translated 1:1 from the Prisma provider.
  * @version-history
+ *   2026-12-25 — spendTotpBackupCode (security review portion 53).
  *   2026-10-27 — reserveEmailVerificationAttempt (secaudit2026oct26, password-reset-attempt-cap-read-then-write).
  *   v1.2.1 — 2026-10-23 — getActiveEmailVerification reads with LIMIT 1 (check:unbounded-lists).
  *   v1.2.0 — 2026-10-05 — spendEmailVerification (secaudit 2026-10, AUTH-3).
@@ -110,6 +111,13 @@ export const identityExtraMethods = {
   async reserveEmailVerificationAttempt(this: PostgresKyselyStorage, id: string, max: number): Promise<boolean> {
     const r = await this.db.updateTable('EmailVerification').set({ attempts: sql`"attempts" + 1` } as never)
       .where('id', '=', id).where('status', '=', 'pending').where('attempts', '<', max).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) === 1;
+  },
+  /** One conditional UPDATE: the row lock makes a second spend of the same code read the list without it. */
+  async spendTotpBackupCode(this: PostgresKyselyStorage, ghii: string, hashedCode: string): Promise<boolean> {
+    const r = await this.db.updateTable('Ghii')
+      .set({ totpBackupCodes: sql`array_remove("totpBackupCodes", ${hashedCode}::text)`, updatedAt: new Date() } as never)
+      .where('ghii', '=', ghii).where(sql<boolean>`${hashedCode}::text = ANY("totpBackupCodes")`).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) === 1;
   },
 };

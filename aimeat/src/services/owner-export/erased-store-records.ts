@@ -28,6 +28,8 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-24 — person_log carries the records of the person's home moves, which the erasure now removes
+ *     (security review portion 53, F-dadc799af7).
  *   2026-12-23 — signing_requests: the person's document signing requests, which the erasure now removes
  *     when nobody signed them (services/docsign/erasure.ts; security review portion 51, C1).
  *   2026-12-22 — publish_pending_content reads the requests where they are kept now (publish-requests/records.ts).
@@ -46,6 +48,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import { remoteLogOf, storedHomeLog } from '../identity/person-store.js';
+import { moveRecordsOf } from '../identity/move-store.js';
 import { readBook } from '../mandate/book.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { appDesignSpecRecordsOf, appDesignSpecHistoryOf } from '../app/design-spec.js';
@@ -171,9 +174,12 @@ export async function* recordSections(
   yield ['operator_service_lines', await operatorServiceLines(storage, config.nodeId, who.name)];
   yield ['classification_exceptions', await exceptionsOfOwner(storage, config.nodeId, who.ghii)];
   yield ['publish_pending_content', await heldContentOfOwner(deps, who.ghii)];
-  // The person's persistent identifier and its signed log (federation phase 4): the erasure forgets it.
+  // The person's persistent identifier, its signed log and the records of their home moves (federation
+  // phase 4): the erasure forgets them.
   const copyId = (await storage.getGHII(who.ghii))?.externalIdentities?.person;
-  yield ['person_log', { home: await storedHomeLog(storage, who.ghii), copy: copyId ? await remoteLogOf(storage, copyId) : null }];
+  yield ['person_log', {
+    home: await storedHomeLog(storage, who.ghii), copy: copyId ? await remoteLogOf(storage, copyId) : null, moves: await moveRecordsOf(storage, who.ghii),
+  }];
   // The person's mandate book: the mandates they gave their agents and the ones other agents showed
   // them, read as the erasure's step removes it (services/mandate/book.ts). Which presentations were
   // counted lately is the node's own bookkeeping, not the person's data.

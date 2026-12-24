@@ -8,6 +8,7 @@
  * @structure identityExtraMethods
  * @usage Object.assign(SqliteStorage.prototype, identityExtraMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — spendTotpBackupCode (security review portion 53).
  *   2026-10-27 — reserveEmailVerificationAttempt (secaudit2026oct26, password-reset-attempt-cap-read-then-write).
  *   v1.0.0 — 2026-10-05 — 12 methods (createChatInstance, getChatInstance, listChatInstances, …) moved here
  *     from identity-nodes.ts so the file mirrors postgres-kysely/methods/identity-extras.ts (secaudit
@@ -146,6 +147,18 @@ export const identityExtraMethods = {
   async reserveEmailVerificationAttempt(this: SqliteStorage, id: string, max: number): Promise<boolean> {
     return this.db.prepare(`UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ? AND status = 'pending' AND attempts < ?`)
       .run(id, max).changes === 1;
+  },
+
+  /** Read, test and write in one immediate transaction with no await between them. */
+  async spendTotpBackupCode(this: SqliteStorage, ghii: string, hashedCode: string): Promise<boolean> {
+    return this.db.transaction(() => {
+      const row = this.db.prepare('SELECT totpBackupCodes FROM ghiis WHERE ghii = ?').get(ghii) as { totpBackupCodes: string | null } | undefined;
+      const held = row?.totpBackupCodes ? JSON.parse(row.totpBackupCodes) as string[] : [];
+      if (!held.includes(hashedCode)) return false;
+      this.db.prepare('UPDATE ghiis SET totpBackupCodes = ?, updatedAt = ? WHERE ghii = ?')
+        .run(JSON.stringify(held.filter(c => c !== hashedCode)), new Date().toISOString(), ghii);
+      return true;
+    }).immediate();
   },
 
   deserializeEmailVerification(this: SqliteStorage, row: Record<string, unknown>): EmailVerificationRecord {

@@ -22,12 +22,18 @@
  * @structure CheckRefusal · checkPassword(storage, config, record, password) ·
  *   checkSecondFactor(storage, config, record, codes) ·
  *   checkTotpManagementCode(storage, config, record, codes, wrongMessage) ·
- *   checkEnrolmentCode(storage, config, record, pendingSecret, code)
+ *   checkEnrolmentCode(storage, config, record, pendingSecret, code) ·
+ *   forgetSignInAttempts(storage, ghii), for an erased account
  * @usage
  *   const pw = await checkPassword(storage, config, ghiiRecord, password);
  *   if (!pw.ok) { res.status(pw.status).json(error(config.nodeId, pw.code, pw.message)); return; }
  * @version-history
  *   2026-12-24 — A refusal by the account's lock carries `lockedUntil`, for a Retry-After header.
+ *   2026-12-25 — A TOTP code and a backup code are each spent in one conditional write (spendTotpCode,
+ *     spendTotpBackupCode): both were compared with the record the request read at its start, so one code
+ *     given twice at once passed twice, a code used before the last one passed again, and the written
+ *     backup list could bring a spent or replaced code back (security review portion 53, F-8d78bd98ec).
+ *     forgetSignInAttempts, for an erased account (F-b5668af62a).
  *   2026-12-15 — checkSecondFactor asks "TOTP armed" with twoStepArmed (services/passkeys.ts), the one
  *     test, not written inline (coherence R13).
  *   2026-11-02 — The lockout is off unless auth.sign_in_lockout is on (Jouni, 08.02): off, no attempt is
@@ -58,6 +64,7 @@ import type { Storage, GHIIRecord } from '../storage/interface.js';
 import { hashPassword, verifyPassword, isLegacyHash } from './password.js';
 import { validateTotpCode, validateBackupCode, totpConfigOf } from './totp.js';
 import { updateRecord, UNCHANGED } from './record-cas.js';
+import { spendOnce } from './ephemeral-claims.js';
 import { twoStepArmed } from './passkeys.js';
 import { logger } from '../utils/logger.js';
 
@@ -157,6 +164,14 @@ async function clearExpiredAttempts(storage: Storage, ns: string, ghii: string):
     cur => (lockHolds(cur.lockedUntil, Date.now()) || (!cur.count && !cur.lockedUntil) ? UNCHANGED : { count: 0, lockedUntil: null }), { tag: ns });
 }
 
+/**
+ * Remove the wrong-password and wrong-code records of an erased account for good, not into the bin:
+ * the next holder of the name starts with none counted (services/owner/erasure.ts). Answers how many.
+ */
+export function forgetSignInAttempts(storage: Storage, ghii: string): Promise<number> {
+  return storage.bulkDeleteMemory([ATTEMPTS_NS, TOTP_ATTEMPTS_NS].map(ns => ({ ownerGaii: ns, key: ghii })));
+}
+
 async function resetAttempts(storage: Storage, ghii: string): Promise<void> {
   await clearAttempts(storage, ATTEMPTS_NS, ghii);
 }
@@ -213,14 +228,28 @@ export async function checkPassword(storage: Storage, config: PasswordConfig, re
 
   // Transparent scrypt parameter upgrade (v1 -> v2)
   if (isLegacyHash(rec.passwordHash)) {
-    await storage.updateGHII(rec.ghii, { passwordHash: await hashPassword(password) });
+    const upgraded = await hashPassword(password);
+    await storage.updateGHII(rec.ghii, { passwordHash: upgraded });
+    // The caller's record too: a ticket it gives next is bound to the account's credentials (two-step-setup.ts).
+    rec.passwordHash = upgraded;
   }
   return { ok: true };
 }
 
 /**
- * The second factor of an account with TOTP on: a code from the app (never the same code twice in a
- * row) or one backup code, which is spent. Neither given answers TOTP_REQUIRED, so the caller can ask
+ * Spend a TOTP code that matched, in one conditional write that every process of the node sees: true for
+ * the one request that spent it. It stays spent for as long as the acceptance window can take it
+ * (`totpWindow` periods on both sides of its own), so an earlier code is refused after a later one too.
+ */
+function spendTotpCode(config: Pick<AimeatConfig, 'totpPeriod' | 'totpWindow'>, ghii: string, code: string): Promise<boolean> {
+  return spendOnce('totp-code', `${ghii}\0${code}`, Date.now() + (2 * config.totpWindow + 1) * config.totpPeriod * 1000);
+}
+
+const REPLAYED: CheckRefusal = { ok: false, status: 401, code: 'TOTP_REPLAY', message: 'This TOTP code has already been used. Wait for the next code.' };
+
+/**
+ * The second factor of an account with TOTP on: a code from the app (each code once) or one backup
+ * code, which is spent. Neither given answers TOTP_REQUIRED, so the caller can ask
  * the person for one; a wrong one counts toward the TOTP lock. An account without TOTP passes.
  */
 export async function checkSecondFactor(
@@ -238,10 +267,9 @@ export async function checkSecondFactor(
     return { ok: false, status: 401, code: 'TOTP_REQUIRED',
       message: 'This account uses two-step sign-in. Enter the code from your app, or one of your backup codes.' };
   }
-  // Replay protection: reject if same code was just used
-  if (totp_code && rec.totpLastUsedCode === totp_code) {
-    return { ok: false, status: 401, code: 'TOTP_REPLAY', message: 'This TOTP code has already been used. Wait for the next code.' };
-  }
+  // Replay protection: the last used code is refused before it counts as an attempt; spendTotpCode
+  // below holds for every code used within its window.
+  if (totp_code && rec.totpLastUsedCode === totp_code) return REPLAYED;
 
   const slot = await reserveTotpAttempt(storage, config, rec);
   if ('locked' in slot) return totpLocked(slot.locked);
@@ -250,6 +278,7 @@ export async function checkSecondFactor(
 
   if (totp_code) {
     if (validateTotpCode(rec.totpSecret, totp_code, totpConfigOf(config)).valid) {
+      if (!await spendTotpCode(config, rec.ghii, totp_code)) return REPLAYED;
       verified = true;
       await storage.updateGHII(rec.ghii, {
         totpLastUsedAt: new Date().toISOString(),
@@ -263,11 +292,11 @@ export async function checkSecondFactor(
 
   if (!verified && backup_code && rec.totpBackupCodes) {
     const backupResult = validateBackupCode(backup_code, rec.totpBackupCodes);
-    if (backupResult.valid) {
+    // Removed from the list as it is stored now: a code another request used, or one that was replaced
+    // since this request read the account, is answered like any other wrong code.
+    if (backupResult.valid && await storage.spendTotpBackupCode(rec.ghii, rec.totpBackupCodes[backupResult.index])) {
       verified = true;
-      const updatedCodes = [...rec.totpBackupCodes];
-      updatedCodes.splice(backupResult.index, 1);
-      await storage.updateGHII(rec.ghii, { totpBackupCodes: updatedCodes, totpFailedAttempts: 0, totpLockedUntil: null });
+      await storage.updateGHII(rec.ghii, { totpFailedAttempts: 0, totpLockedUntil: null });
       await clearAttempts(storage, TOTP_ATTEMPTS_NS, rec.ghii);
     }
   }
@@ -343,6 +372,9 @@ export async function checkEnrolmentCode(
   if (!validateTotpCode(pendingSecret, code.trim(), totpConfigOf(config)).valid) {
     return totpWrongCode(storage, rec, slot, 'That code does not match. Check the app and try again.');
   }
+  // Marked as used, so it does not sign in again. The answer is not read: the setup ticket, spent after
+  // this check, is what lets one request finish the enrolment.
+  await spendTotpCode(config, rec.ghii, code.trim());
   if (rec.totpFailedAttempts) await storage.updateGHII(rec.ghii, { totpFailedAttempts: 0, totpLockedUntil: null });
   await clearAttempts(storage, TOTP_ATTEMPTS_NS, rec.ghii);
   return { ok: true };

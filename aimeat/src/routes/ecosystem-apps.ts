@@ -22,6 +22,7 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-25 — The proof with a same-key hello is taken once and may name this node (security review portion 53, F-7c859a0b0a).
  *   2026-12-22 — Approving a new key ends the push devices registered under the old one too (security review portion 32).
  *   2026-12-13 — An approval by a session on a personal access token records that token on the app
  *     (`approvedByPat`); revoking the token sets the app's status to 'revoked' and ends its sessions,
@@ -111,7 +112,7 @@ import { registerEcosystemAdvisoryRoutes } from './ecosystem-apps-advisories.js'
 import { registerEcoCapabilityApprovalRoutes } from './ecosystem-apps-capability-approvals.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemories } from '../services/classification/present-memory.js';
-import { ecoHelloProofVerifies, markReturnProven, returnProven } from '../services/device-return-proof.js';
+import { ecoHelloProofVerifies, markReturnProven, returnProven, spendReturnProof } from '../services/device-return-proof.js';
 import { reconnectView } from './ecosystem-apps-reconnect.js';
 import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-scopes.js';
 import { approvableDataAreas } from '../services/ecosystem/access.js';
@@ -233,9 +234,12 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       setup,
     });
     // A hello for an app already connected under this key may prove it holds that key; the pending
-    // row says whether it did (secaudit2026oct26, token-pickup-without-pinned-key-proof).
+    // row says whether it did (secaudit2026oct26, token-pickup-without-pinned-key-proof). The proof
+    // names this node (v2) or no node (v1), and is taken once, as an agent's return proof is.
     const live = req.body?.proof ? await storage.getEcosystemAppByOwnerAndApp(owner, app) : null;
-    if (live && live.publicKey === public_key && await ecoHelloProofVerifies(public_key, owner, app, req.body.proof)) {
+    if (live && live.publicKey === public_key
+      && await ecoHelloProofVerifies(public_key, owner, app, req.body.proof, Date.now(), config.nodeId)
+      && await spendReturnProof(storage, `${owner}@${config.nodeId}`, req.body.proof)) {
       await markReturnProven(storage, `${owner}@${config.nodeId}`, userCode, live.geai);
     }
 

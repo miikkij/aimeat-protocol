@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateGHII reads the row it writes with no await between them (security review portion 53).
  *   2026-12-23 — countOpenOwnersByManager: the open accounts per manager, one grouped query (security review portion 46).
  *   2026-12-23 — startAgentStoppedBy (security review portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
@@ -651,8 +652,11 @@ export const identityMethods = {
   },
 
   async updateGHII(this: SqliteStorage, ghii: string, updates: GHIIPatch): Promise<GHIIRecord | null> {
-    const existing = await this.getGHII(ghii);
-    if (!existing) return null;
+    // Read and written with no await between them: the whole row is written, so a change made in between
+    // (a spent backup code) would be written back as it was.
+    const stored = this.db.prepare('SELECT * FROM ghiis WHERE ghii = ?').get(ghii) as Record<string, unknown> | undefined;
+    if (!stored) return null;
+    const existing = this.deserializeGHII(stored);
     // Match PostgreSQL's patch contract. Null clears an optional field and reads as absent;
     // undefined is not an instruction to clear a value already stored on the account.
     const patch = Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined)

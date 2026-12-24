@@ -36,6 +36,8 @@
  *   - PasskeyCeremony: what a caller gets back, and the refusal shape both doors render
  * @usage const r = await beginLogin(config, storage, 'alice');
  * @version-history
+ *   2026-12-25 — A sign-in to an account whose home is another node is refused before the device is marked
+ *     as used (services/owner/sign-in-refusal.ts; security review portion 53, C5).
  *   v1.5.1 — 2026-12-03 — PASSKEY_UNKNOWN and NO_PASSKEY name the Access and security page; "Account
  *     security" is no page.
  *   v1.5.0 — 2026-11-04 — The ceremonies in flight are kept in the node's storage (oneTimeStore
@@ -65,6 +67,7 @@ import type { Storage, GHIIRecord } from '../storage/interface.js';
 import type { PasskeyRecord } from '../storage/types/passkeys.js';
 import { logger } from '../utils/logger.js';
 import { oneTimeStore } from './ephemeral-claims.js';
+import { signInRefusalFor } from './owner/sign-in-refusal.js';
 
 /** A ceremony lives one minute. Long enough for a fingerprint, short enough not to be a store. */
 const CHALLENGE_TTL_MS = 60_000;
@@ -102,7 +105,8 @@ async function take(id: string): Promise<PendingCeremony | null> {
 
 export type PasskeyResult<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number; code: string; message: string };
+  /** `home`: the node the account signs in on, when that is why (SIGN_IN_AT_HOME). */
+  | { ok: false; status: number; code: string; message: string; home?: string };
 
 /** Every origin a ceremony may legitimately come from. The node's own always counts. */
 function expectedOrigins(config: AimeatConfig): string[] {
@@ -379,9 +383,10 @@ export async function finishLogin(
   if (owner?.createdAt && Date.parse(stored.createdAt) < Date.parse(owner.createdAt)) {
     return { ok: false, status: 401, code: 'PASSKEY_UNKNOWN', message: 'That device is not registered here. Sign in with your password, then add it on the Access and security page.' };
   }
-  if (owner?.disabledAt) {
-    return { ok: false, status: 403, code: 'ACCOUNT_DISABLED', message: 'This account has been deactivated' };
-  }
+  // Deactivated, or an account whose home is another node: the rules every sign-in asks before it
+  // writes (services/owner/sign-in-refusal.ts).
+  const refused = signInRefusalFor(owner, stored.owner);
+  if (refused) return { ok: false, status: 403, ...refused };
 
   // TWO FACTORS WHERE THE OWNER ASKED FOR TWO. This door completes a login with no code step, so on
   // an account with two-step sign-in armed the device's own check of the person is the second

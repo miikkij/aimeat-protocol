@@ -27,7 +27,7 @@
  *   no longer sign in), and it lapses after HELD_TTL_HOURS.
  * @structure IssuedKeyCredentials · NS_HELD · HELD_TTL_HOURS · pendingCodeInvitationOf · accountMadeBy ·
  *   keyCredentialsPending · notePreSignInAgentKey · issueFirstLoginKeyCredentials ·
- *   owePendingKeyCredentials · takeOwedKeyCredentials · sendHeldKeyCredentials
+ *   owePendingKeyCredentials · takeOwedKeyCredentials · forgetKeyCredentials · sendHeldKeyCredentials
  *
  *   AN AGENT KEY FROM BEFORE THE FIRST SIGN-IN STOPS AT IT. A mailbox proof (POST /v1/ghii/verify-email,
  *   GET /v1/ghii/magic-link/verify) hands out the account's app agent key without counting as the first
@@ -38,6 +38,7 @@
  *   const cred = await issueFirstLoginKeyCredentials(storage, config, ghiiRecord); // null if N/A
  *   await sendHeldKeyCredentials(storage, config, ghii);                           // after the address is proven
  * @version-history
+ *   2026-12-25 — forgetKeyCredentials, for an erased account (security review portion 53, F-b5668af62a).
  *   v1.3.2 — 2026-12-21 — The agent-key note calls the code an invitation code, the word the language
  *     context settled on for the code that makes an account (an app's access code is another thing).
  *   v1.3.1 — 2026-12-15 — endPreSignInAgentKeys ends each key through the shared endAgentApproval
@@ -368,6 +369,14 @@ export async function takeOwedKeyCredentials(
   const password = generateReadablePassword();
   await storage.updateGHII(ghii, { passwordHash: await hashPassword(password) });
   return { credentials: { username: rec.username, password, email_sent: false, ...agentKeysAnswer(owed.agentKeysEnded ?? 0) }, back: owed.back };
+}
+
+/**
+ * Remove every record of this file that names an erased account for good, a used one in the bin too:
+ * the sealed password, the agent keys and the waiting details (services/owner/erasure.ts). Answers how many.
+ */
+export function forgetKeyCredentials(storage: Storage, ghii: string): Promise<number> {
+  return storage.bulkDeleteMemory([heldKey(ghii), preSignInAgentsKey(ghii), owedKey(ghii)].map(key => ({ ownerGaii: NS_HELD, key })));
 }
 
 /**

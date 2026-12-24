@@ -32,6 +32,9 @@
  *   ghii, back, link?) · registerLoginLinkSecondFactorRoute(router, config, storage)
  * @usage registerLoginLinkSecondFactorRoute(router, config, storage);
  * @version-history
+ *   2026-12-25 — A code is counted against the ticket in one conditional write before it is compared, the
+ *     ticket is never written again, and it ends when the account's credentials change: codes sent at the
+ *     same moment each counted as the first (security review portion 53, C4).
  *   2026-12-15 — The code step refuses an account whose home is another node (SIGN_IN_AT_HOME) before it
  *     saves a provider link, as the password sign-in does (services/owner/session.ts refuseSignIn; coherence C1).
  *   2026-12-14 — cookieSecure is the shared one in utils/cookies.ts, moved with no change (coherence R4).
@@ -56,6 +59,8 @@ import { refuseSignIn, signInRefusalOf } from '../../services/owner/session.js';
 import { establishForGhii, externalIdUpdate } from '../../services/external-login.js';
 import { ensureSsoMembership } from '../../services/sso/membership.js';
 import { checkSecondFactor } from '../../services/password-check.js';
+import { credentialStateOf } from '../../services/two-step-setup.js';
+import { windowCounter } from '../../services/ephemeral-claims.js';
 import { success, error } from '../../middleware/envelope.js';
 import { keepErrorMessage } from '../../middleware/internal-error-text.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -71,6 +76,8 @@ const TICKET_TYPE = 'login_second_factor';
 const TICKET_TTL_MS = 5 * 60 * 1000;
 /** Wrong codes one ticket takes before it is deleted. The account's TOTP lock counts as well. */
 const MAX_WRONG = 5;
+/** The codes sent with each ticket, by the ticket's key, across every process of the node. */
+const codeTries = windowCounter('link-second-factor');
 
 /**
  * A provider identity that an external sign-in matched to this account by its verified address
@@ -79,7 +86,8 @@ const MAX_WRONG = 5;
  */
 export interface TicketLink { providerId: string; sub: string; sso?: string }
 
-interface TicketPayload { owner: string; back: string | null; wrong: number; link?: TicketLink }
+/** `credentials`: credentialStateOf() of the account when the ticket was made (services/two-step-setup.ts). */
+interface TicketPayload { owner: string; back: string | null; credentials: string; link?: TicketLink }
 
 function parseLink(raw: unknown): TicketLink | undefined {
     if (!raw || typeof raw !== 'object') return undefined;
@@ -115,7 +123,8 @@ function parsePayload(raw: string | null | undefined): TicketPayload | null {
         if (typeof p.owner !== 'string' || !p.owner) return null;
         const link = parseLink(p.link);
         return {
-            owner: p.owner, back: typeof p.back === 'string' ? p.back : null, wrong: typeof p.wrong === 'number' ? p.wrong : 0,
+            owner: p.owner, back: typeof p.back === 'string' ? p.back : null,
+            credentials: typeof p.credentials === 'string' ? p.credentials : '',
             ...(link ? { link } : {}),
         };
     } catch {
@@ -136,7 +145,7 @@ export async function startLinkSecondFactor(
 ): Promise<void> {
     const raw = randomBytes(32).toString('base64url');
     const now = Date.now();
-    const payload: TicketPayload = { owner: ghii.ownerName, back, wrong: 0, ...(link ? { link } : {}) };
+    const payload: TicketPayload = { owner: ghii.ownerName, back, credentials: credentialStateOf(ghii), ...(link ? { link } : {}) };
     await storage.createVerificationNonce({
         id: randomUUID(),
         owner: ghii.ownerName,
@@ -177,30 +186,30 @@ export function registerLoginLinkSecondFactorRoute(router: Router, config: Aimea
             return;
         }
         const ghii = await storage.getGHII(`${payload.owner}@${config.nodeId}`);
-        if (!ghii) {
+        // A ticket whose account has another password, address or second factor by now has ended.
+        if (!ghii || payload.credentials !== credentialStateOf(ghii)) {
             await storage.deleteVerificationNonce(key);
             expired();
             return;
         }
 
         const body = req.body ?? {};
+        // A code is counted against the ticket before it is compared, in one conditional write, so codes
+        // sent at the same moment are bounded by MAX_WRONG together. The ticket itself is never written
+        // again. A request without a code counts nothing: it only learns that one is asked for.
+        const codeSent = !!body.totp_code || !!body.backup_code;
+        const tried = codeSent ? (await codeTries.bump(key, { windowMs: TICKET_TTL_MS })).count : 0;
+        if (tried > MAX_WRONG) {
+            await storage.deleteVerificationNonce(key);
+            expired();
+            return;
+        }
         const check = await checkSecondFactor(storage, config, ghii, { totp_code: body.totp_code, backup_code: body.backup_code });
         if (!check.ok) {
-            if (check.code === 'TOTP_LOCKED') {
-                // The account is paused; this ticket ends with it. A new link after the pause.
+            // The account is paused, or this was the ticket's last try: the ticket ends. A new link after.
+            if (check.code === 'TOTP_LOCKED' || tried >= MAX_WRONG) {
                 await storage.deleteVerificationNonce(key);
                 clearTicketCookie(req, res);
-            } else if (check.code !== 'TOTP_REQUIRED') {
-                // A wrong or replayed code counts against the ticket as well as the account. The
-                // nonce table has no update, so the ticket is written again under the same key with
-                // its original expiry.
-                const wrong = payload.wrong + 1;
-                await storage.deleteVerificationNonce(key);
-                if (wrong < MAX_WRONG) {
-                    await storage.createVerificationNonce({ ...ticket, id: randomUUID(), payload: JSON.stringify({ ...payload, wrong }) });
-                } else {
-                    clearTicketCookie(req, res);
-                }
             }
             res.status(check.status).json(error(config.nodeId, check.code, check.message));
             return;

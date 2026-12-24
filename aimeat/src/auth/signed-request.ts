@@ -24,10 +24,13 @@
  *   - SIGNATURE_WINDOW_MS — how far from now a signed timestamp may sit, in either direction
  *   - signatureTimestampFresh(timestamp) — the freshness half
  *   - spendSignature(signature) — the single-use half; true the first time, false ever after
+ *   - signatureSpendKey(signature) — the bytes a signature is spent under, for every spender of one
  * @usage
  *   if (!signatureTimestampFresh(timestamp)) return refuse('Timestamp too old or too far in the future');
  *   if (!await spendSignature(signature)) return refuse('That signature has already been used');
  * @version-history
+ *   2026-12-25 — signatureSpendKey is exported: a return proof is spent under the same key
+ *     (services/device-return-proof.ts; security review portion 53, F-cd67065d6a).
  *   v1.3.0 — 2026-12-14 — A spent signature is remembered for two windows from its first use, so a
  *     signature whose timestamp was ahead of the node's clock cannot be used again while it is fresh.
  *   v1.2.0 — 2026-11-08 — spendSignature spends the decoded signature bytes, not the text, so a second
@@ -77,6 +80,6 @@ export function spendSignature(signature: string, windowMs = SIGNATURE_WINDOW_MS
  * a spend keyed on the text let the same signature through once per spelling. The federation guard
  * (services/signed-node-request.ts signedMessageOnce) keys on the bytes in the same way.
  */
-function signatureSpendKey(signature: string): string {
+export function signatureSpendKey(signature: string): string {
     return createHash('sha256').update(Buffer.from(String(signature), 'base64')).digest('hex');
 }

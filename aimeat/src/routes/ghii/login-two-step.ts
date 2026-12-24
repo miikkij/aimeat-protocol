@@ -25,6 +25,9 @@
  * @structure twoStepSetupAnswer() · twoStepSetupRedirect() · registerLoginTwoStepRoutes(router, config, storage)
  * @usage registerLoginTwoStepRoutes(router, config, storage);
  * @version-history
+ *   2026-12-25 — The setup token ends when the account's credentials change, an account whose home is
+ *     another node is refused before anything is written, and a start whose token was spent meanwhile
+ *     answers SETUP_TOKEN_EXPIRED (security review portion 53, F-6aac328512, C5).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.0 — 2026-11-02 — Initial (IT review: an operator can require two-step sign-in).
  */
@@ -40,7 +43,8 @@ import { setupTotp, generateBackupCodes, totpConfigOf, TotpEncryptionUnavailable
 import { checkEnrolmentCode } from '../../services/password-check.js';
 import { twoStepArmed } from '../../services/passkeys.js';
 import { TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
-import { issueSetupToken, readSetupTicket, storePendingSecret, spendSetupTicket, SETUP_TOKEN_TTL_MS } from '../../services/two-step-setup.js';
+import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
+import { credentialStateOf, issueSetupToken, readSetupTicket, storePendingSecret, spendSetupTicket, SETUP_TOKEN_TTL_MS } from '../../services/two-step-setup.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { TwoStepStartSchema, TwoStepFinishSchema, validateBody } from '../../models/schemas.js';
 
@@ -76,16 +80,23 @@ export function registerLoginTwoStepRoutes(router: Router, config: AimeatConfig,
       res.status(401).json(error(config.nodeId, 'SETUP_TOKEN_EXPIRED', EXPIRED));
       return null;
     }
-    const owner = await storage.getOwner(ghii.ownerName);
-    if (owner?.disabledAt) {
+    // A deactivated account, and one whose home is another node, as every sign-in asks it.
+    const refused = signInRefusalFor(await storage.getOwner(ghii.ownerName), ghii.ownerName);
+    if (refused) {
       await spendSetupTicket(storage, ticket);
-      res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
+      res.status(403).json(error(config.nodeId, refused.code, refused.message, 403, refused.home ? { home_node: refused.home } : undefined));
       return null;
     }
     if (twoStepArmed(ghii)) {
       // Armed some other way since the token was made: the ordinary sign-in with a code is the way in.
       await spendSetupTicket(storage, ticket);
       res.status(409).json(error(config.nodeId, 'TOTP_ALREADY_ENABLED', 'Two-step sign-in is already set up for this account. Sign in again with your code.'));
+      return null;
+    }
+    if (ticket.credentials !== credentialStateOf(ghii)) {
+      // The password or the address the sign-in was checked with has been replaced since then.
+      await spendSetupTicket(storage, ticket);
+      res.status(401).json(error(config.nodeId, 'SETUP_TOKEN_EXPIRED', EXPIRED));
       return null;
     }
     return { ticket, ghii };
@@ -109,7 +120,10 @@ export function registerLoginTwoStepRoutes(router: Router, config: AimeatConfig,
       }
       throw err;
     }
-    await storePendingSecret(storage, found.ticket, made.encryptedSecret);
+    if (!await storePendingSecret(storage, found.ticket, made.encryptedSecret)) {
+      res.status(401).json(error(config.nodeId, 'SETUP_TOKEN_EXPIRED', EXPIRED));
+      return;
+    }
     res.json(success(config.nodeId, {
       secret: made.secret,
       otpauth_url: made.uri,

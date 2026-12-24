@@ -10,6 +10,7 @@
  *   - IdentityRepository: interface for GHII CRUD + lookups, chat-instance CRUD, and email-verification lifecycle
  *
  * @version-history
+ *   2026-12-25 — spendTotpBackupCode: a backup code leaves the stored list once (security review portion 53).
  *   2026-10-27 — reserveEmailVerificationAttempt: a conditional increment of a code's guess count, so
  *     the five-guess cap holds under overlapping guesses (secaudit2026oct26, password-reset-attempt-cap-read-then-write).
  *   v1.3.0 — 2026-10-05 — spendEmailVerification: a conditional spend, so a single-use link is spent
@@ -55,4 +56,10 @@ export interface IdentityRepository {
    * compared, false when the cap is reached or the record is no longer pending.
    */
   reserveEmailVerificationAttempt(id: string, max: number): Promise<boolean>;
+  /**
+   * Remove one hashed backup code from the account's list, in one write on the list as it is stored
+   * now: true for the one caller that removed it, false when the list no longer holds it (another
+   * sign-in used it, or the codes were replaced).
+   */
+  spendTotpBackupCode(ghii: string, hashedCode: string): Promise<boolean>;
 }

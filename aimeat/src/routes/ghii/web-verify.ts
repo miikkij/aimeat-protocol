@@ -6,6 +6,9 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The app agent's new key clears the old key's ML-DSA-65 pin, and its permissions are
+ *     written over the stored list only (security review portion 53, C3). The emailed code is spent after
+ *     the last refusal, in one conditional write (coherence remark 1).
  *   2026-12-24 — register-web keeps the address it gave, unproven, also when another account proved it, so
  *     the new account's profile does not tell (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-22 — A new app agent waits until a removed one is cleared; until then the code and the link
@@ -141,6 +144,8 @@ import { usageLimitOptions } from '../../config/usage-limits.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
+import { newAgentKey } from '../../services/agent/credential-cut.js';
+import { changeScopeList } from '../../services/scope/list-swap.js';
 import { checkSecondFactor } from '../../services/password-check.js';
 import { recoveryAddressIs, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
@@ -214,10 +219,18 @@ async function appAgentWithFreshKey(
     // The person's own proof approves the app agent, so on a store place it gets the place's default here,
     // once (services/place-agent-scopes.ts; codebase analysis 2026-11-03, decision 8b of 2026-11-05).
     if (existing) {
-        const defaultScopes = await applyPlaceDefault(storage, config, existing.gaii,
-            Array.isArray(existing.defaultScopes) ? existing.defaultScopes : [...config.defaultAgentScopes]);
-        await storage.updateAgent(existing.gaii, { publicKey: keys.publicKey, defaultScopes });
-        return { agent: { ...existing, defaultScopes }, privateKey: keys.privateKey, publicKey: keys.publicKey };
+        const listed = Array.isArray(existing.defaultScopes) ? existing.defaultScopes : null;
+        const given = await applyPlaceDefault(storage, config, existing.gaii, listed ?? [...config.defaultAgentScopes]);
+        // Only the words the default adds are written, over the list stored at that moment: a word the
+        // owner takes away while the key is made stays away (services/scope/list-swap.ts).
+        const added = listed ? given.filter(w => !listed.includes(w)) : [];
+        await changeScopeList(storage, { kind: 'agent', id: existing.gaii }, listed, held => {
+            const missing = added.filter(w => !held.includes(w));
+            return missing.length ? [...held, ...missing] : null;
+        });
+        // The new key clears the ML-DSA-65 pin of the old one (services/agent/credential-cut.ts newAgentKey).
+        const stored = await storage.updateAgent(existing.gaii, { ...newAgentKey(keys.publicKey), ...(listed ? {} : { defaultScopes: given }) });
+        return { agent: stored ?? { ...existing, defaultScopes: given }, privateKey: keys.privateKey, publicKey: keys.publicKey };
     }
     const gaii = buildGAII('app', ownerName, config.nodeId);
     // Both callers asked before they spent the code or the link (appAgentHeld); an agent removed since is asked here.
@@ -540,14 +553,6 @@ export function registerWebVerifyRoutes(
             return;
         }
 
-        // Mark as verified
-        const now = new Date().toISOString();
-        await storage.updateEmailVerification(verification_id, {
-            status: 'verified',
-            verifiedAt: now,
-        });
-
-        // Update GHII with verified email info + track login
         const ghii = `${record.ownerName}@${config.nodeId}`;
         // One-email-per-account-per-node: refuse to claim an email hash already verified elsewhere. The
         // DB partial-unique index is the hard backstop; this returns a clean 409 instead of a 500.
@@ -556,6 +561,16 @@ export function registerWebVerifyRoutes(
             res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email is already verified on another account.'));
             return;
         }
+
+        // Spent after the last refusal, in one conditional write: of two requests with the right code
+        // one goes on, so the key answered below is the one the agent keeps.
+        const now = new Date().toISOString();
+        if (!(await storage.spendEmailVerification(verification_id, now))) {
+            res.status(400).json(error(config.nodeId, 'ALREADY_VERIFIED', 'This verification has already been completed'));
+            return;
+        }
+
+        // Update GHII with verified email info + track login
         const ghiiBeforeUpdate = await storage.getGHII(ghii);
         // A code key's holder on a node that requires a confirmed address confirms it before the first
         // sign-in. Counted as a login, it made that sign-in look like a later one, and the sign-in that

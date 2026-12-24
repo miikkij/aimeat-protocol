@@ -15,10 +15,14 @@
  *   it, and only the request whose delete removed the row goes on). Start writes the pending secret,
  *   encrypted, into the payload; the nonce table has no update, so the row is written again under the
  *   same key with its first expiry.
- * @structure SETUP_TOKEN_TYPE · SETUP_TOKEN_TTL_MS · SetupTicket · issueSetupToken() · readSetupTicket() ·
- *   storePendingSecret() · spendSetupTicket()
+ *   It ends when the account's credentials change (credentialStateOf; login-two-step.ts compares it), and
+ *   the emailed link's second-factor ticket keeps the same hash.
+ * @structure SETUP_TOKEN_TYPE · SETUP_TOKEN_TTL_MS · credentialStateOf() · SetupTicket · issueSetupToken() ·
+ *   readSetupTicket() · storePendingSecret() · spendSetupTicket()
  * @usage const token = await issueSetupToken(storage, ghii, back);
  * @version-history
+ *   2026-12-25 — The ticket keeps the account's credential state and ends with it, and storePendingSecret
+ *     writes the row again only when its delete removed it (security review portion 53, F-6aac328512).
  *   v1.0.0 — 2026-11-02 — Initial (required two-step sign-in, IT review).
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -28,11 +32,26 @@ import { logger } from '../utils/logger.js';
 export const SETUP_TOKEN_TYPE = 'two_step_setup';
 export const SETUP_TOKEN_TTL_MS = 10 * 60 * 1000;
 
+/**
+ * The credentials of an account as one hash: its password, its proven and its mail address, its armed
+ * second factor, and the account itself (a name may be registered again). A ticket given after a password
+ * or a link was checked keeps it, and a ticket whose hash is no longer the account's has ended: the
+ * sign-in it carries on rests on a credential the account has replaced.
+ */
+export function credentialStateOf(rec: GHIIRecord): string {
+  return createHash('sha256').update(JSON.stringify([
+    rec.createdAt, rec.passwordHash ?? null, rec.emailHash ?? null, rec.notificationEmail ?? null,
+    rec.totpEnabled ? rec.totpSecret ?? null : null,
+  ])).digest('hex');
+}
+
 /** What a setup token carries. `back` is the checked return address of an emailed link, or null. */
 export interface SetupTicket {
   key: string;
   owner: string;
   back: string | null;
+  /** credentialStateOf() of the account when the ticket was made; empty never matches. */
+  credentials: string;
   /** The secret start made, encrypted as setupTotp() encrypts it; absent until start runs. */
   pendingSecret?: string;
   expiresAt: string;
@@ -40,14 +59,17 @@ export interface SetupTicket {
 
 const tokenKey = (raw: string): string => createHash('sha256').update(raw).digest('hex');
 
-/** Make a setup token for this account and store its hash. Returns the raw token, given once. */
-export async function issueSetupToken(storage: Storage, ghii: Pick<GHIIRecord, 'ownerName'>, back: string | null = null): Promise<{ token: string; expiresAt: string }> {
+/**
+ * Make a setup token for this account and store its hash. Returns the raw token, given once. `ghii` is
+ * the record the password or the link was checked against, so a password changed since then ends it.
+ */
+export async function issueSetupToken(storage: Storage, ghii: GHIIRecord, back: string | null = null): Promise<{ token: string; expiresAt: string }> {
   const raw = randomBytes(32).toString('base64url');
   const now = Date.now();
   const expiresAt = new Date(now + SETUP_TOKEN_TTL_MS).toISOString();
   await storage.createVerificationNonce({
     id: randomUUID(), owner: ghii.ownerName, type: SETUP_TOKEN_TYPE, state: tokenKey(raw), nonce: '', redirectUri: '',
-    payload: JSON.stringify({ owner: ghii.ownerName, back }),
+    payload: JSON.stringify({ owner: ghii.ownerName, back, credentials: credentialStateOf(ghii) }),
     createdAt: new Date(now).toISOString(), expiresAt,
   });
   return { token: raw, expiresAt };
@@ -66,7 +88,7 @@ export async function readSetupTicket(storage: Storage, raw: unknown): Promise<S
     await storage.deleteVerificationNonce(key);
     return null;
   }
-  let p: { owner?: unknown; back?: unknown; pendingSecret?: unknown };
+  let p: { owner?: unknown; back?: unknown; credentials?: unknown; pendingSecret?: unknown };
   try {
     p = JSON.parse(row.payload ?? '') as typeof p;
   } catch (err) {
@@ -77,19 +99,24 @@ export async function readSetupTicket(storage: Storage, raw: unknown): Promise<S
   if (typeof p.owner !== 'string' || !p.owner || p.owner !== row.owner) return null;
   return {
     key, owner: p.owner, back: typeof p.back === 'string' ? p.back : null, expiresAt: row.expiresAt,
+    credentials: typeof p.credentials === 'string' ? p.credentials : '',
     ...(typeof p.pendingSecret === 'string' && p.pendingSecret ? { pendingSecret: p.pendingSecret } : {}),
   };
 }
 
-/** Keep the secret start made in the ticket, under the same key and with the first expiry. */
-export async function storePendingSecret(storage: Storage, ticket: SetupTicket, encryptedSecret: string): Promise<void> {
+/**
+ * Keep the secret start made in the ticket, under the same key and with the first expiry. False when
+ * the ticket is gone: the row is written again only by the request whose delete removed it, so a ticket
+ * that was spent in the meantime does not come back.
+ */
+export async function storePendingSecret(storage: Storage, ticket: SetupTicket, encryptedSecret: string): Promise<boolean> {
   const row = await storage.getVerificationNonce(ticket.key);
-  if (!row) return;
-  await storage.deleteVerificationNonce(ticket.key);
+  if (!row || !await storage.deleteVerificationNonce(ticket.key)) return false;
   await storage.createVerificationNonce({
     ...row, id: randomUUID(),
-    payload: JSON.stringify({ owner: ticket.owner, back: ticket.back, pendingSecret: encryptedSecret }),
+    payload: JSON.stringify({ owner: ticket.owner, back: ticket.back, credentials: ticket.credentials, pendingSecret: encryptedSecret }),
   });
+  return true;
 }
 
 /** Spend the ticket. True only for the request whose delete removed the row (single use under a race). */

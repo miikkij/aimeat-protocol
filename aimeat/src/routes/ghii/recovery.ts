@@ -8,6 +8,9 @@
  * @version-history
  *   2026-12-24 — A first password set from a session is noted with its time, so it does not confirm the
  *     erasure of the account in that same session (services/owner/erasure-confirmation.ts).
+ *   2026-12-25 — /password/reset answers 403 SIGN_IN_AT_HOME, after the right code and before it is spent,
+ *     for an account whose home is another node (security review portion 53, C5). /email/confirm spends
+ *     its code after the last refusal, in one conditional write (coherence remark 1).
  *   2026-12-23 — A password reset and a password change also end every computer approved to back up the
  *     account (services/backup-computers/).
  *   2026-12-23 — The username reminder is written in Spanish for an account in Spanish.
@@ -108,6 +111,7 @@ import { recordAuthFailure } from '../../services/auth-audit.js';
 import { auditContext } from '../../auth/deny.js';
 import { sixDigitCode } from '../../utils/one-time-code.js';
 import { endPersonSessionsAfterPasswordChange } from '../../services/owner/session.js';
+import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
 import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, resetAccountName, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { emailHashOf } from '../../services/owner/provisioning.js';
 import { tellOwnerTokensKept } from '../../services/owner/tokens-kept-notice.js';
@@ -129,6 +133,12 @@ async function replaceOwnerSigningKey(storage: Storage, ownerName: string): Prom
     await storage.updateOwner(ownerName, { publicKey });
 }
 
+/** Whether the address with this hash is verified on an account other than `ghii`. */
+async function verifiedElsewhere(storage: Storage, ghii: string, emailHash: string): Promise<boolean> {
+    const holder = await storage.getGHIIByEmailHash(emailHash);
+    return !!holder && holder.ghii !== ghii;
+}
+
 /**
  * Mark the address with hash `emailHash` as the account's proven recovery address, after a code
  * mailed to it came back, and do what a proven address unlocks: address-book entries that named it
@@ -138,8 +148,7 @@ async function replaceOwnerSigningKey(storage: Storage, ownerName: string): Prom
  * (one email per account per node, ahead of the DB partial-unique index).
  */
 async function bindProvenAddress(storage: Storage, config: AimeatConfig, ghii: string, emailHash: string, codeAskedAt: string): Promise<boolean> {
-    const emailOwner = await storage.getGHIIByEmailHash(emailHash);
-    if (emailOwner && emailOwner.ghii !== ghii) return false;
+    if (await verifiedElsewhere(storage, ghii, emailHash)) return false;
     // A proven address turns sign-in links on, as POST /v1/ghii/verify-email does. An address change
     // turns them off (POST /v1/ghii/email/verify, PUT /v1/ghii), and only verify-email turned them back
     // on, so a person who changed their address asked for a link, was told it was sent, and got no
@@ -417,19 +426,18 @@ export function registerRecoveryRoutes(
             return;
         }
 
-        // Mark as verified
-        const now = new Date().toISOString();
-        await storage.updateEmailVerification(record.id, {
-            status: 'verified',
-            verifiedAt: now,
-        });
+        // An address verified on another account stays that account's, and the code is not used up.
+        const refuseTaken = () => { res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email is already verified on another account.')); };
+        if (await verifiedElsewhere(storage, ghii, record.emailHash)) { refuseTaken(); return; }
 
-        // The address becomes the proven one, with what that unlocks (bindProvenAddress); an address
-        // verified on another account stays that account's.
-        if (!(await bindProvenAddress(storage, config, ghii, record.emailHash, record.createdAt))) {
-            res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email is already verified on another account.'));
+        // Spent in one conditional write: of two requests with the right code one goes on.
+        if (!(await storage.spendEmailVerification(record.id, new Date().toISOString()))) {
+            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No pending verification found'));
             return;
         }
+
+        // The address becomes the proven one, with what that unlocks (bindProvenAddress).
+        if (!(await bindProvenAddress(storage, config, ghii, record.emailHash, record.createdAt))) { refuseTaken(); return; }
 
         res.json(success(config.nodeId, {
             ok: true,
@@ -540,6 +548,13 @@ export function registerRecoveryRoutes(
         const resetOwner = await storage.getOwner(username);
         if (resetOwner?.disabledAt) {
             res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated, so its password cannot be reset. Ask the operator of this server.'));
+            return;
+        }
+        // Nor does an account whose home is another node: a password set here would sign nobody in. The
+        // same place, so without the code the answer is the one every other account gives.
+        const away = signInRefusalFor(resetOwner, username);
+        if (away) {
+            res.status(403).json(error(config.nodeId, away.code, away.message, 403, away.home ? { home_node: away.home } : undefined));
             return;
         }
 

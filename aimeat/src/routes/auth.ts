@@ -10,6 +10,9 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-25 — POST /v1/auth/token refuses an agent whose ML-DSA-65 key is pinned (401
+ *     PQ_SIGNATURE_REQUIRED), and asks that and the move through agentKeySignIn
+ *     (services/agent/key-sign-in.ts), the rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
  *   2026-12-24 — A sign-out ends the browser's push device: POST /v1/auth/revoke takes `push_endpoint` and
  *     answers `push_device_ended`, and the session routes end the devices of the sign-ins they end
  *     (services/notifications/sign-out-devices.ts; security review, item 32.1; Jouni, 2026-12-24).
@@ -138,7 +141,7 @@ import { randomBytes } from 'node:crypto';
 import { AuthTokenRequestSchema, validateBody } from '../models/schemas.js';
 import { getStats } from '../services/stats.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
-import { movedAgent } from '../services/identity/move-store.js';
+import { agentKeySignIn } from '../services/agent/key-sign-in.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
 import { endDevicesAtSignOut, endDevicesOfSessions, signedOutBearer } from '../services/notifications/sign-out-devices.js';
 import { logger } from '../utils/logger.js';
@@ -273,6 +276,17 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Timestamp too old or too far in the future'));
         return;
       }
+      // The account this agent acts for. The agent record exists here, so its GAII is one of this
+      // node's, and localAccountName names its owner as the parse did.
+      const agentOwner = localAccountName(gaii);
+      const agentOwnerRecord = await storage.getOwner(agentOwner);
+      // A pinned post-quantum key, and an agent that moved with its person: the rules every route
+      // where an agent signs in with its key asks (services/agent/key-sign-in.ts).
+      const keyed = await agentKeySignIn(storage, config.nodeId, agent, agentOwnerRecord, 'ed25519-only');
+      if (!keyed.ok) {
+        res.status(keyed.status).json(error(config.nodeId, keyed.code, keyed.message));
+        return;
+      }
       // Spent on first use, as on the MCP OAuth signature path and the ecosystem refresh: within the
       // window above, a captured request body minted a fresh token every time it was sent again
       // (Core 2026-11 AUTH-11). After the freshness check, so a stale signature is not remembered.
@@ -299,26 +313,13 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       // runs where it belongs: on the owner's own doors in routes/ghii/register-login.ts, at
       // registration and again at password login.
       const roles = ['agent'];
-      // The account this agent acts for. The agent record exists here, so its GAII is one of this
-      // node's, and localAccountName names its owner as the parse did.
-      const agentOwner = localAccountName(gaii);
 
       // Deactivated owner (BR-04): the agent acts in a person's name, and that person is gone from
       // this node's point of view. After the signature check (no state disclosure to strangers),
       // before any row is written.
-      const agentOwnerRecord = await storage.getOwner(agentOwner);
       if (agentOwnerRecord?.disabledAt) {
         res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'The account this agent acts for has been deactivated'));
         return;
-      }
-      // An agent that moved with its person (federation phase 4): its owner's home is another node
-      // now, and the agent signs in there under its new identifier with the same key.
-      if (agentOwnerRecord?.managedBy?.startsWith('federation:')) {
-        const moved = await movedAgent(storage, `${agentOwner}@${config.nodeId}`, gaii);
-        if (moved) {
-          res.status(403).json(error(config.nodeId, 'AGENT_MOVED', `This agent moved with its person. Sign in as ${moved} on its new home, with the same key.`));
-          return;
-        }
       }
 
       // P3-7: Create session record for JWT tracking

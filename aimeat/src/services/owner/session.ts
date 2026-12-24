@@ -12,6 +12,8 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-25 — The sign-in refusal rules (signInHomeOf, refuseSignIn, signInRefusalOf) moved to
+ *     owner/sign-in-refusal.ts and re-exported here, so services/passkeys.ts asks them too (security review portion 53).
  *   2026-12-24 — endPersonSessions ends the push devices of the sign-ins it ends, at a sign-out and at a
  *     password change or reset alike (security review, item 32.1).
  *   2026-12-23 — The date of the old refresh cookie is stored in a turn and counts as seen, so the first
@@ -91,9 +93,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, OwnerRecord } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import type { SessionRecord } from '../../storage/repositories/session.repository.js';
-import { issueJWT, AccountDisabledError } from '../../auth/jwt.js';
+import { issueJWT } from '../../auth/jwt.js';
+import { refuseSignIn } from './sign-in-refusal.js';
 import { ownerRefuses, recordIssuedAt } from '../../auth/credential-age.js';
 import { recordAccountEvent } from '../account/events.js';
 import { issueFirstLoginKeyCredentials, owePendingKeyCredentials, type IssuedKeyCredentials } from '../key-credentials.js';
@@ -308,52 +311,8 @@ async function freshOwnerRoles(storage: Storage, owner: string): Promise<string[
   return ownerRecord?.roles ?? ['owner'];
 }
 
-/**
- * The node an account's home is when it is not this one: a member account (its home node manages it
- * here) or the account of a person who moved their home away (services/identity/move-home.ts). Both
- * are marked `managedBy: federation:<node>`. Null for an account that signs in here.
- */
-export function signInHomeOf(owner: Pick<OwnerRecord, 'managedBy'> | null | undefined): string | null {
-  const by = owner?.managedBy;
-  return typeof by === 'string' && by.startsWith('federation:') ? by.slice('federation:'.length) : null;
-}
-
-/** Thrown when a sign-in reaches an account whose home is another node, other than through that home. */
-export class SignInAtHomeError extends Error {
-  readonly code = 'SIGN_IN_AT_HOME';
-  /** Read by the global error handler so an uncaught throw still answers 403, not 500. */
-  readonly status = 403;
-  constructor(owner: string, readonly home: string) {
-    super(`The home of the account "${owner}" is ${home}`);
-    this.name = 'SignInAtHomeError';
-  }
-}
-
-/**
- * The two account rules every sign-in asks before it writes anything (invariant 14): a deactivated
- * account opens nothing (AccountDisabledError), and an account whose home is another node signs in
- * only through that home (SignInAtHomeError). `viaHome` is the federated sign-in, which comes through
- * the home (routes/ghii/login-federated.ts). Throws; answers nothing.
- */
-export function refuseSignIn(owner: Pick<OwnerRecord, 'disabledAt' | 'managedBy'> | null | undefined, name: string, opts: { viaHome?: boolean } = {}): void {
-  if (owner?.disabledAt) throw new AccountDisabledError(name);
-  const home = opts.viaHome ? null : signInHomeOf(owner);
-  if (home) throw new SignInAtHomeError(name, home);
-}
-
-/** The one sentence of every SIGN_IN_AT_HOME answer: where the account signs in, and what to do. */
-export function signInAtHomeSentence(home: string): string {
-  return `This account signs in on another server, ${home}. Sign in there, and come here from that server.`;
-}
-
-/** A sign-in refusal as a route answers it: its code and a sentence, or null for any other error. */
-export function signInRefusalOf(err: unknown): { code: 'ACCOUNT_DISABLED' | 'SIGN_IN_AT_HOME'; message: string; home?: string } | null {
-  if (err instanceof AccountDisabledError) return { code: 'ACCOUNT_DISABLED', message: 'This account has been deactivated' };
-  if (err instanceof SignInAtHomeError) {
-    return { code: 'SIGN_IN_AT_HOME', message: signInAtHomeSentence(err.home), home: err.home };
-  }
-  return null;
-}
+// The account rules every sign-in asks before it writes, in a file of their own (sign-in-refusal.ts).
+export { signInHomeOf, SignInAtHomeError, refuseSignIn, signInAtHomeSentence, signInRefusalOf, signInRefusalFor, type SignInRefusal } from './sign-in-refusal.js';
 
 export interface EstablishedSession {
   token: string;

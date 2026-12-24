@@ -23,6 +23,7 @@
  *   - POST /v1/ghii/login/passkey/options|verify: sign in with a device
  * @usage app.use(passkeysRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A refused sign-in to an account whose home is another node names that node (details.home_node).
  *   v1.1.0 — 2026-09-14 — The verify door takes the account record from finishLogin, which now
  *     refuses a missing or deactivated account before it marks the device as used.
  *   v1.0.0 — 2026-09-04 — Initial.
@@ -180,10 +181,13 @@ export function passkeysRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     const r = await finishLogin(config, storage, { ceremonyId: ceremony_id, response });
-    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
+    if (!r.ok) {
+      res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.home ? { home_node: r.home } : undefined));
+      return;
+    }
 
-    // The credential outliving its account, and the account being deactivated, are both refused
-    // inside finishLogin — before it marks the device as used, so a refused sign-in leaves no
+    // The credential outliving its account, the account being deactivated and its home being another
+    // node are all refused inside finishLogin — before it marks the device as used, so a refused sign-in leaves no
     // trace of a sign-in on the owner's device list. The record comes back from there.
     // From here it is a login like any other, in the same code the password door runs.
     await completeOwnerLogin(config, storage, req, res, {

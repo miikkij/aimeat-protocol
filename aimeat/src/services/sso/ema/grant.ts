@@ -23,7 +23,7 @@
  *        of two requests carrying one assertion exactly one goes on. Spent before the account is
  *        read: a valid assertion that fails a later step is used up as well.
  *     6. The subject is an account of the assertion's connection, and the account is not
- *        deactivated (access_denied).
+ *        deactivated and has its home on this node (access_denied).
  *     7. The groups claim selects the permission sets (services/sso/ema/scopes.ts). No listed group:
  *        access_denied.
  *     8. The agent: found by its name under the account when this connection made it, otherwise
@@ -44,6 +44,8 @@
  *   const r = await exchangeIdJag({ config, storage, namesResource }, { assertion, clientId, clientSecret, ip });
  *   res.status(r.ok ? 200 : r.status).json(r.ok ? r.body : { error: r.error, error_description: r.description });
  * @version-history
+ *   2026-12-25 — An account whose home is another node gets no token (access_denied) and no agent, as at
+ *     every other sign-in (services/owner/sign-in-refusal.ts; security review portion 53, C2).
  *   2026-12-22 — A new agent waits until a removed one of the name is cleared; the exchange is refused
  *     until then (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.2.0 — 2026-12-15 — The per-issuer limit counts only statements whose signature verified against
@@ -62,6 +64,7 @@ import { issueJWT } from '../../../auth/jwt.js';
 import { generateKeyPair } from '../../../auth/keypair.js';
 import { ownerRefuses } from '../../../auth/credential-age.js';
 import { intersectScopes } from '../../../auth/effective-scopes.js';
+import { signInHomeOf } from '../../owner/sign-in-refusal.js';
 import { buildGAII, isValidAgentName } from '../../../utils/gaii.js';
 import { mcpResourceOf } from '../../../utils/mcp-resource.js';
 import { logger } from '../../../utils/logger.js';
@@ -348,11 +351,13 @@ export async function exchangeIdJag(deps: EmaDeps, req: EmaRequest): Promise<Ema
     return refuse(400, 'invalid_grant', INVALID_GRANT);
   }
 
-  // 6. The subject's account, among this connection's accounts, and not deactivated.
+  // 6. The subject's account, among this connection's accounts, not deactivated, and with its home on
+  // this node: an account that lives on another node signs in only through that home, an AI of it too.
   const ghii = await accountOf(storage, trust, claims);
   const owner = ghii ? await storage.getOwner(ghii.ownerName) : null;
-  if (!ghii || !owner || ownerRefuses(owner, null)) {
-    logger.info('ema: the subject has no active account of the connection', { connection: trust.connection.id, client: clientId, known: !!ghii });
+  const home = signInHomeOf(owner);
+  if (!ghii || !owner || ownerRefuses(owner, null) || home) {
+    logger.info('ema: the subject has no active account of the connection here', { connection: trust.connection.id, client: clientId, known: !!ghii, home });
     return refuse(400, 'access_denied', ACCESS_DENIED);
   }
 

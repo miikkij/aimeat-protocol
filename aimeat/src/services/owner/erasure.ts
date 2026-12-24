@@ -30,9 +30,11 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-25 — Step sign_in_records: what the sign-in keeps under the node's own names (F-b5668af62a).
  *   2026-12-24 — The step chat_tool_copy: goose's copy goes when its process ends (goose/process-store.ts); no change here.
  *   2026-12-24 — Step service_records also takes the records of an account on a node whose id is a single
  *     word (`svc:alice@localhost`), where the time of a first password is kept (erasure-confirmation.ts).
+ *   2026-12-24 — Step person_log also takes the records of the person's home moves (F-dadc799af7).
  *   2026-12-24 — The account's home computers go with it: their peers and the record of who allowed each.
  *   2026-12-24 — Step compliance_docs also takes the person out of the use-case register and the reminder
  *     dates (compliance/account-erasure.ts; security review portion 52, F-52535c6294).
@@ -374,7 +376,10 @@ import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
+import { forgetMoves } from '../identity/move-store.js';
 import { forgetExternalMark } from '../account/external.js';
+import { forgetKeyCredentials } from '../key-credentials.js';
+import { forgetSignInAttempts } from '../password-check.js';
 import { erasePublicationsOf } from '../federation/publications/store.js';
 import { keepErasureNotices } from '../federation/publications/erased.js';
 import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
@@ -537,7 +542,9 @@ export async function eraseOwner(
       // A member account keeps a copy of its person's log, a local account its own home log.
       const copyId = (await storage.getGHII(ghii))?.externalIdentities?.person;
       const copy = copyId ? await forgetRemoteLog(storage, copyId) : false;
-      return (await forgetHomeLog(storage, ghii)) || copy ? 'person_log' : null;
+      // The records of a home move name the person, their homes and their agents; read before the log goes.
+      const moves = await forgetMoves(storage, ghii);
+      return (await forgetHomeLog(storage, ghii)) || copy || moves ? 'person_log' : null;
     }, deletionLog, storage, failed);
     // The person's classification exceptions are records of system@<node>, keyed by their GHII.
     await step('classification_exceptions', async () => {
@@ -933,6 +940,12 @@ export async function eraseOwner(
     await step('passkeys', async () => {
       const n = await storage.deletePasskeysByOwner(name);
       return n ? `passkeys:${n}` : null;
+    }, deletionLog, storage, failed);
+    // The sign-in records the node keeps under names of its own, one per address: a code key's sealed
+    // first password and agent keys, and the wrong passwords and codes counted (F-b5668af62a).
+    await step('sign_in_records', async () => {
+      const n = await forgetKeyCredentials(storage, ghii) + await forgetSignInAttempts(storage, ghii);
+      return n ? `sign_in_records:${n}` : null;
     }, deletionLog, storage, failed);
 
     // Extensions this person or their agents installed. The installer is who may upload new code to

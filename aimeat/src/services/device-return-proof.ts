@@ -23,15 +23,18 @@
  *
  *   ECOSYSTEM APPS (secaudit2026oct26, token-pickup-without-pinned-key-proof). A hello for an app the
  *   owner already connected may carry the same proof, signed with the app's pinned key over
- *   `aimeat-eco-hello:v1\n<owner>\n<app>\n<signed_at>`. The mark is the same record, holding the GEAI,
- *   and GET /v1/ecosystem-apps/pending reports it as `key_proven`.
+ *   `aimeat-eco-hello:v2\n<node id>\n<owner>\n<app>\n<signed_at>` (or the v1 text, which names no node).
+ *   It is taken once too. The mark is the same record, holding the GEAI, and GET
+ *   /v1/ecosystem-apps/pending reports it as `key_proven`.
  * @structure RETURN_PROOF_PREFIX · RETURN_PROOF_MAX_AGE_MS · returnProofMessage · returnProofMessageV2 ·
- *   ecoHelloProofMessage · proofVerifies · ecoHelloProofVerifies · spendReturnProof · markReturnProven ·
- *   returnProven
+ *   ecoHelloProofMessage · ecoHelloProofMessageV2 · proofVerifies · ecoHelloProofVerifies ·
+ *   spendReturnProof · markReturnProven · returnProven
  * @usage
  *   if (existing && await proofVerifies(existing.publicKey, owner, name, body.proof, Date.now(), nodeId)
  *     && await spendReturnProof(storage, ownerGhii, body.proof)) await markReturnProven(storage, ownerGhii, userCode, gaii);
  * @version-history
+ *   2026-12-25 — A proof is spent by its signature bytes, not its text, and an ecosystem app's proof may
+ *     name this node (ecoHelloProofMessageV2) (security review portion 53, F-cd67065d6a, F-7c859a0b0a).
  *   2026-11-04 — No pass for a storage without createMemoryIfAbsent: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   v1.1.0 — 2026-10-27 — ecoHelloProofMessage and ecoHelloProofVerifies: an ecosystem app proves a
@@ -42,9 +45,9 @@
  *     (secaudit2026oct26, device-return-proof:return-proof-unbound-to-node-and-request).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
-import { createHash } from 'node:crypto';
 import type { Storage } from '../storage/interface.js';
 import { verify } from '../auth/keypair.js';
+import { signatureSpendKey } from '../auth/signed-request.js';
 
 /** Where a proven return is marked, by user code. Service-owned (utils/reserved-keys.ts). */
 export const RETURN_PROOF_PREFIX = 'agent-device-return.';
@@ -69,11 +72,17 @@ export function returnProofMessageV2(nodeId: string, owner: string, agentName: s
 }
 
 /**
- * The exact text an ecosystem app signs with its pinned key when it says hello again for an app the
- * owner already connected (secaudit2026oct26, token-pickup-without-pinned-key-proof).
+ * The v1 text an ecosystem app signs with its pinned key when it says hello again for an app the
+ * owner already connected (secaudit2026oct26, token-pickup-without-pinned-key-proof). It names no
+ * node; still accepted, for the apps that sign it.
  */
 export function ecoHelloProofMessage(owner: string, app: string, signedAt: string): string {
   return `aimeat-eco-hello:v1\n${owner}\n${app}\n${signedAt}`;
+}
+
+/** The v2 text: the same, naming the node the hello goes to, so the proof verifies on that node only. */
+export function ecoHelloProofMessageV2(nodeId: string, owner: string, app: string, signedAt: string): string {
+  return `aimeat-eco-hello:v2\n${nodeId}\n${owner}\n${app}\n${signedAt}`;
 }
 
 /**
@@ -103,9 +112,15 @@ export async function proofVerifies(publicKey: string | undefined, owner: string
   ], now);
 }
 
-/** Does an ecosystem app's hello `proof` verify against `publicKey`, and is it fresh? Never throws. */
-export async function ecoHelloProofVerifies(publicKey: string | undefined, owner: string, app: string, proof: unknown, now = Date.now()): Promise<boolean> {
-  return signedProofVerifies(publicKey, proof, (at) => [ecoHelloProofMessage(owner, app, at)], now);
+/**
+ * Does an ecosystem app's hello `proof` verify against `publicKey`, and is it fresh? The v2 text naming
+ * `nodeId` is tried first, then the v1 text. Never throws.
+ */
+export async function ecoHelloProofVerifies(publicKey: string | undefined, owner: string, app: string, proof: unknown, now: number, nodeId: string): Promise<boolean> {
+  return signedProofVerifies(publicKey, proof, (at) => [
+    ecoHelloProofMessageV2(nodeId, owner, app, at),
+    ecoHelloProofMessage(owner, app, at),
+  ], now);
 }
 
 /** The proofs this process took, by signature, until they could no longer verify. */
@@ -118,8 +133,9 @@ const spentHere = new Map<string, number>();
  * the owner's namespace for as long as the proof is fresh, so another process of the node sees it too.
  */
 export async function spendReturnProof(storage: Storage, ownerGhii: string, proof: unknown, now = Date.now()): Promise<boolean> {
+  // By the signature's bytes, not its text: one signature has several base64 forms, and each of them verifies.
   const signature = String((proof as { signature?: unknown } | null)?.signature ?? '');
-  const id = createHash('sha256').update(signature).digest('hex').slice(0, 32);
+  const id = signatureSpendKey(signature).slice(0, 32);
   for (const [k, until] of spentHere) if (until < now) spentHere.delete(k);
   if (spentHere.has(id)) return false;
   spentHere.set(id, now + 2 * RETURN_PROOF_MAX_AGE_MS);

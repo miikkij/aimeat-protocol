@@ -42,6 +42,8 @@
  *   const off = passwordSignInRefusal(config);           // before the password is read
  *   if (off) { res.status(off.status).json(error(config.nodeId, off.code, off.message)); return; }
  * @version-history
+ *   v1.6.1 — 2026-12-24 — hasIdentityProviderLink does not count the keys about a person's identifier and earlier homes:
+ *     an account whose home moved here passed the two-step policy with a password alone (F-257c49a65e).
  *   v1.6.0 — 2026-12-24 — An operator's agent also makes the policy less strict; signInPolicyLoosens and
  *     signInPolicyChangeRefusal are removed (security review, item 50.5a; Jouni, 2026-12-24).
  *   v1.5.0 — 2026-12-23 — twoStepWriteOrder and twoStepWriteRefusal: a request that is saved only in part
@@ -60,6 +62,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, GHIIRecord, OwnerRecord } from '../storage/interface.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { twoStepArmed } from './passkeys.js';
+import { HOME_BOOKKEEPING_KEYS } from './federation/member-account/lookup.js';
 
 export const TWO_STEP_REQUIRED_PATH = 'auth.two_step_required';
 export const PASSWORD_SIGN_IN_PATH = 'auth.password_sign_in';
@@ -86,13 +89,15 @@ export function twoStepCovers(config: PolicyConfig, owner: Pick<OwnerRecord, 'ro
 /**
  * Whether the account signs in through an identity provider: an OIDC provider (google, entra, casdoor)
  * or a SAML connection (`saml:<id>`). The SCIM bookkeeping keys (`scim:`, `scimuser:`, `scimadopted:`)
- * provision an account and sign nobody in, so they do not count.
+ * provision an account and sign nobody in, so they do not count. Neither do the keys about a person's
+ * identifier and earlier homes (HOME_BOOKKEEPING_KEYS): an account whose home moved here keeps them and
+ * signs in here by itself. A member account counts, through the home it is signed in by.
  */
 export function hasIdentityProviderLink(ghii: Pick<GHIIRecord, 'externalIdentities' | 'googleSub'> | null | undefined): boolean {
   if (!ghii) return false;
   if (ghii.googleSub) return true;
   return Object.entries(ghii.externalIdentities ?? {})
-    .some(([k, v]) => !!v && !k.startsWith('scim:') && !k.startsWith('scimuser:') && !k.startsWith('scimadopted:'));
+    .some(([k, v]) => !!v && !HOME_BOOKKEEPING_KEYS.includes(k) && !k.startsWith('scim:') && !k.startsWith('scimuser:') && !k.startsWith('scimadopted:'));
 }
 
 /** Whether the account has a way in that satisfies the two-step policy: TOTP, a passkey or an identity provider link. */

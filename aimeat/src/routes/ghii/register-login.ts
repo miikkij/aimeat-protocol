@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The required two-step answer refuses an account whose home is another node before it makes
+ *     a setup token (security review portion 53, C5).
  *   2026-12-24 — A registration keeps the address it gave, unproven, also when another account proved it,
  *     so the new account's profile does not tell (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-21 — A code key alone on a node that requires a confirmed address answers EMAIL_NOT_VERIFIED
@@ -133,6 +135,7 @@ import { eraseOwner } from '../../services/owner/erasure.js';
 import { passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal, twoStepCovers } from '../../services/sign-in-policy.js';
 import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepSetupAnswer } from './login-two-step.js';
+import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
 import { roleCallsFor } from '../../services/federation/network/role-calls.js';
 
 export function registerRegisterLoginRoutes(
@@ -718,10 +721,11 @@ export function registerRegisterLoginRoutes(
 
         // Required two-step sign-in (services/sign-in-policy.ts): a covered account with no code app
         // gets no session, but a setup token to enrol with (login-two-step.ts). A deactivated account
-        // gets its own answer first, as completeOwnerLogin would give it.
+        // and one whose home is another node get their own answer first, as completeOwnerLogin gives it.
         if (!twoStepArmed(ghiiRecord) && twoStepCovers(config, account)) {
-            if (account?.disabledAt) {
-                res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
+            const refused = signInRefusalFor(account, loginName);
+            if (refused) {
+                res.status(403).json(error(config.nodeId, refused.code, refused.message, 403, refused.home ? { home_node: refused.home } : undefined));
                 return;
             }
             await twoStepSetupAnswer(storage, config, res, ghiiRecord);

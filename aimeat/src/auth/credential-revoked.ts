@@ -11,6 +11,7 @@
  *   module-private)
  * @usage import { credentialRevoked } from './credential-revoked.js';   // re-exported by ./middleware.ts
  * @version-history
+ *   2026-12-25 — A comment only: the one about the ecosystem app stands on ecosystemAppGone, not on patGone.
  *   2026-12-15 — standingIds asks a fourth id: the MCP OAuth grant (`mcp_grant`) an access token was
  *     minted under counts only while the grant is not ended. Revoking the grant's refresh token, or a
  *     rotated refresh token of it presented again, ends its access tokens at once (F-fedea8f2e4,
@@ -114,13 +115,6 @@ async function accountRefuses(verified: VerifiedToken, grant: AppGrantRecord | n
 }
 
 /**
- * Is the ecosystem app this token names gone? An app acts under `eco:<app>#<owner>@<node>`, built
- * from the account name, and the name is released for reuse. So a token counts only while its app
- * record is there and active, and only when the record is not newer than the token: a record made
- * later is a later connection that reuses the identity, and the older token is not its credential.
- * One keyed read per ecosystem request, uncached for the same reason as the checks above.
- */
-/**
  * Is the personal access token this JWT was minted from gone? The exchange and the PAT-backed refresh
  * cookie write the PAT's id into the `pat` claim; without it the JWT named no row, and revoking the
  * PAT left it working until its own expiry, long enough for an owner-level one to mint a fresh PAT
@@ -162,6 +156,13 @@ export async function credentialIdsRevoked(ids: CredentialIds): Promise<boolean>
   return (await standingIds(ids)) === false;
 }
 
+/**
+ * Is the ecosystem app this token names gone? An app acts under `eco:<app>#<owner>@<node>`, built
+ * from the account name, and the name is released for reuse. So a token counts only while its app
+ * record is there and active, and only when the record is not newer than the token: a record made
+ * later is a later connection that reuses the identity, and the older token is not its credential.
+ * One keyed read per ecosystem request, uncached for the same reason as the checks above.
+ */
 async function ecosystemAppGone(verified: VerifiedToken): Promise<boolean> {
   const storage = sessionStorage();
   if (!verified.roles.includes('ecosystem') || !storage) return false;

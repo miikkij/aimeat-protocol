@@ -11,6 +11,7 @@
  *   about the key (a spent rate budget) stays a failed attempt: it throws, and the next resolve
  *   asks again.
  * @version-history
+ *   2026-12-25 — An agent that moved with its person (AGENT_MOVED) is asked about once too.
  *   v1.0.0 — 2026-10-11 — Initial.
  */
 import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
@@ -70,6 +71,14 @@ describe('a key the node refuses as not pinned', () => {
     await layKey('moved', 'bob');
     expect(await resolveToken('moved', 'bob', NODE)).toBeNull();
     expect(node).toHaveBeenCalledTimes(3);
+  });
+
+  it('is the same for an agent that moved with its person: asked about once', async () => {
+    await layKey('moved-home', 'alice');
+    const node = nodeAnswering(403, { ok: false, error: { code: 'AGENT_MOVED', message: 'This agent moved with its person.' } });
+    expect(await resolveToken('moved-home', 'alice', NODE)).toBeNull();
+    expect(await resolveToken('moved-home', 'alice', NODE)).toBeNull();
+    expect(node).toHaveBeenCalledTimes(1);
   });
 
   it('is told apart from a refusal that is not about the key, which is asked again', async () => {

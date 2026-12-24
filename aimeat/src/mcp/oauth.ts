@@ -12,6 +12,9 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-25 — The agent signature path of authorize refuses an agent whose ML-DSA-65 key is pinned
+ *     and one that moved with its person, through agentKeySignIn (services/agent/key-sign-in.ts), the
+ *     rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
  *   2026-12-18 — Every answer of POST /v1/mcp/token and POST /v1/mcp/authorize-consent carries
  *     Cache-Control: no-store and Pragma: no-cache (RFC 6749 5.1). Only the jwt-bearer grant did;
  *     the authorization code and refresh token grants answered with no cache header, and a node
@@ -119,6 +122,7 @@ import { keepRefreshRow, newGrantId, noteRotated, rotatedTokenPresented } from '
 import { hashToken } from '../services/owner/session.js';
 import { signatureTimestampFresh, spendSignature } from '../auth/signed-request.js';
 import { verify } from '../auth/keypair.js';
+import { agentKeySignIn } from '../services/agent/key-sign-in.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { registerOAuthMetadataRoutes } from './oauth-metadata.js';
 import { resolveClientIdMetadata, isClientIdUrl } from '../services/oauth/client-metadata.js';
@@ -302,6 +306,14 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 res.status(401).json({ error: 'access_denied', error_description: 'Timestamp too old or too far in the future' });
                 return;
             }
+            const agentOwner = await storage.getOwner(localAccountName(gaii));
+            // A pinned post-quantum key, and an agent that moved with its person: the rules every route
+            // where an agent signs in with its key asks (services/agent/key-sign-in.ts).
+            const keyed = await agentKeySignIn(storage, config.nodeId, agent, agentOwner, 'ed25519-only');
+            if (!keyed.ok) {
+                res.status(keyed.status).json({ error: 'access_denied', error_description: keyed.message });
+                return;
+            }
             if (!await spendSignature(signature)) {
                 res.status(401).json({ error: 'access_denied', error_description: 'That signature has already been used. Sign a new timestamp.' });
                 return;
@@ -310,7 +322,6 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             // BR-04, and for the reason the twin door states: the agent acts in a person's name and
             // that person is gone from this node's point of view. After the signature check, so a
             // stranger learns nothing about which accounts exist, and before a credential is minted.
-            const agentOwner = await storage.getOwner(localAccountName(gaii));
             if (agentOwner?.disabledAt) {
                 res.status(403).json({ error: 'access_denied', error_description: 'The account this agent acts for has been deactivated' });
                 return;

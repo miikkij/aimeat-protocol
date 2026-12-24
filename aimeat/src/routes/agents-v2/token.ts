@@ -24,6 +24,9 @@
  * @structure registerAgentV2TokenRoute(router, config, storage)
  * @usage registerAgentV2TokenRoute(router, config, storage);
  * @version-history
+ *   2026-12-25 — An agent that moved with its person gets no token here (403 AGENT_MOVED), as at
+ *     POST /v1/auth/token; asked with the post-quantum pin in agentKeySignIn
+ *     (services/agent/key-sign-in.ts; security review portion 53, F-b486fc7b04).
  *   2026-12-03 — `assertion_pq`, an ML-DSA-65 JWS over the same payload: pinned from the first that
  *     verifies, required once pinned (PQ_SIGNATURE_REQUIRED, PQ_SIGNATURE_INVALID; services/agent/pq-assertion.ts).
  *   2026-11-05 — The minted scopes are the record's and nothing is added: a store place's default is given at
@@ -46,7 +49,7 @@ import { error } from '../../middleware/envelope.js';
 import { isValidGAII } from '../../utils/gaii.js';
 import { verifyCardJws, base64KeyToJwkX } from '../../services/agent/card.js';
 import { spendAssertion } from '../../services/assertion-spend.js';
-import { pqAssertionCheck } from '../../services/agent/pq-assertion.js';
+import { agentKeySignIn } from '../../services/agent/key-sign-in.js';
 import { issueJWT, generateSessionId, AccountDisabledError } from '../../auth/jwt.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
@@ -167,11 +170,12 @@ export function registerAgentV2TokenRoute(router: Router, config: AimeatConfig, 
     // an assertion is worth one call ACROSS them rather than one call each. Written BEFORE the
     // token is minted, so a failure below burns this assertion rather than leaving a replayable one
     // in the caller's hands.
-    // The post-quantum half, before anything is written: required once the agent's ML-DSA-65 key is
-    // pinned, and pinned from the first one that verifies (services/agent/pq-assertion.ts).
-    const pq = pqAssertionCheck(assertion, assertionPq, agent.pqPublicKey, agent.pqPinnedAt);
+    // Before anything is written, the rules every route where an agent signs in with its key asks
+    // (services/agent/key-sign-in.ts): the post-quantum half, required once the agent's ML-DSA-65 key
+    // is pinned and pinned from the first one that verifies, and an agent that moved with its person.
+    const pq = await agentKeySignIn(storage, config.nodeId, agent, await storage.getOwner(agent.owner), { assertion, assertionPq });
     if (!pq.ok) {
-      res.status(401).json(error(config.nodeId, pq.code, pq.message));
+      res.status(pq.status).json(error(config.nodeId, pq.code, pq.message));
       return;
     }
 
