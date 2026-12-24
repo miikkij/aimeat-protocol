@@ -31,7 +31,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
 import { sameJson } from './helpers/same-json.js';
 
-const KINDS = ['agent_proposal', 'agent_sign_in', 'agent_task', 'invitation', 'publish_request', 'reply', 'help_question', 'workflow_input', 'team', 'open_item', 'unread', 'approval', 'join_request', 'matter', 'learned_rule', 'team_proposal', 'team_unit'];
+const KINDS = ['agent_proposal', 'agent_sign_in', 'agent_task', 'invitation', 'publish_request', 'reply', 'help_question', 'workflow_input', 'team', 'open_item', 'unread', 'approval', 'join_request', 'matter', 'learned_rule', 'team_proposal', 'team_unit', 'team_handover'];
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {

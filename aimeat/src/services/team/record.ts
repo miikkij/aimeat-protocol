@@ -91,6 +91,12 @@ export interface TeamRecord {
     parts?: TeamPart[];
     /** On a unit: its decisions that the teams in it are asked to adopt, by decision id. */
     forTeams?: { id: string; by: string; at: string }[];
+    /** The work this team takes in from other teams, and on which terms (handovers.ts). Absent: it takes none. */
+    intake?: TeamIntake;
+    /** Work other teams sent to this one. The work itself is in the sender's workspace until it is taken. */
+    incoming?: IncomingWork[];
+    /** The teams this team has sent work to, the latest first. */
+    sentTo?: string[];
     createdBy: string;
     createdAt: string;
     updatedAt: string;
@@ -100,6 +106,25 @@ export interface TeamRecord {
 export interface TeamShares { blockers: boolean; decisions: boolean }
 export interface TeamPartOf extends TeamShares { organism_id: string; by: string; at: string }
 export interface TeamPart { organism_id: string; state: 'asked' | 'active' | 'declined'; by: string; at: string; reason?: string }
+
+export interface TeamIntake { takes: string; terms: { id: string; text: string }[]; receivers: string[]; by: string; at: string }
+/** An answer to one term, with the term's words as they were then. */
+export interface HandoverCheck { term: string; text: string; state: 'met' | 'missing' | 'not_needed'; basis: string }
+export interface IncomingWork {
+    id: string;
+    /** The team that sent it, and the item in its shared knowledge. */
+    organism_id: string; item: string;
+    /** Counts the sendings: 1 is the first. */
+    rev: number;
+    state: 'sent' | 'taken' | 'returned';
+    by: string; at: string; changed_at: string;
+    /** The latest returns, with the terms the receiver answered, and how many there were in all. */
+    returns: { at: string; by: string; reason: string; checks: HandoverCheck[] }[];
+    returned?: number;
+    decided?: { by: string; who: string; at: string; checks?: HandoverCheck[] };
+    /** When the receiving team said how it ended. */
+    done_at?: string;
+}
 
 export function teamRecordKey(orgId: string): string {
     return `organism.${orgId}.meta.team`;

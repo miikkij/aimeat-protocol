@@ -23,6 +23,7 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.8.0 — 2026-12-24 — Kind `team_handover`: work that came to a team, and the person's own work that came back.
  *   v1.7.0 — 2026-12-24 — Kind `team_unit`: what a lead decides between a unit and its teams.
  *   v1.6.0 — 2026-12-24 — Kind `team_proposal`: what the person's AI proposes to a team of theirs.
  *   v1.5.0 — 2026-12-23 — Kind `matter`: a shared matter that needs the person, worded by what it needs.
@@ -200,6 +201,13 @@ export function wordsOf(item) {
       };
     case 'team_unit':
       return { name: unitWords(item.needs, v), desc: detail };
+    case 'team_handover':
+      return {
+        name: item.needs === 'take'
+          ? fill(tr('home.waiting.kind.handoverTake', 'Work for the team {from} that nobody has taken: {n}. The oldest: {subject}'), v)
+          : fill(tr('home.waiting.kind.handoverFix', 'Your work came back to the team {from}: {subject}. Correct it and send it again.'), v),
+        desc: detail,
+      };
     case 'team_proposal':
       return { name: fill(tr('home.waiting.kind.teamProposal', 'From your work to the team {from}: {subject}. Waiting for your yes: {n}'), v), desc: detail };
     case 'team':

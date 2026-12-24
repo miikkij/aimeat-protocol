@@ -16,6 +16,7 @@
  *   const word = requiredScopeForAction('aimeat_app_manage', 'settings'); // 'app:write'
  * @version-history
  *   2026-12-24 — aimeat_reuse: each action's word (definitions/reuse.ts).
+ *   2026-12-24 — aimeat_team_handover: read needs organism:read, the rest organism:write (definitions/team-handover.ts).
  *   2026-12-24 — aimeat_team_unit: read needs organism:read, the rest organism:write (definitions/team-unit.ts).
  *   2026-12-24 — aimeat_team_proposal: list needs organism:read, the rest organism:write (definitions/team-work.ts).
  *   2026-12-23 — aimeat_learned_rule: approve, decline, confirm and remove need rules:approve, the rest
@@ -55,6 +56,7 @@ import { LEARNED_RULE_ACTION_SCOPES } from './definitions/learned-rules.js';
 import { REUSE_ACTIONS } from './definitions/reuse.js';
 import { TEAM_PROPOSAL_ACTION_SCOPES } from './definitions/team-work.js';
 import { TEAM_UNIT_ACTION_SCOPES } from './definitions/team-unit.js';
+import { TEAM_HANDOVER_ACTION_SCOPES } from './definitions/team-handover.js';
 import { WORK_DISPUTE_ACTIONS } from './definitions/work-dispute.js';
 
 /** tool → action → permission word (null: the action needs none). Built from each tool's own table. */
@@ -75,6 +77,7 @@ export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> =
     aimeat_learned_rule: { ...LEARNED_RULE_ACTION_SCOPES },
     aimeat_team_proposal: { ...TEAM_PROPOSAL_ACTION_SCOPES },
     aimeat_team_unit: { ...TEAM_UNIT_ACTION_SCOPES },
+    aimeat_team_handover: { ...TEAM_HANDOVER_ACTION_SCOPES },
     // The routes take any of the work words; this is the one the owner is asked for when none is held.
     aimeat_work_dispute: Object.fromEntries(Object.entries(WORK_DISPUTE_ACTIONS).map(([a, spec]) => [a, a === 'read' ? 'work:read' : spec.side === 'provider' ? 'work:accept' : 'work:request'])),
 };

@@ -19,6 +19,7 @@
  * @structure ShareTarget · shareTeamDecision
  * @usage const out = await shareTeamDecision(deps, caller, { organismId, decisionId, to, withdraw, dryRun });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The copy keeps the decision's classification (copy-label.ts).
  *   2026-12-23 — A decision held from the AI that asks is not shared: 409 CONTENT_HELD, and nothing is
  *     written (security review portion 41).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T19).
@@ -32,6 +33,8 @@ import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { emitChange } from '../event-bus.js';
 import { readTeamRecord, teamDisplayName } from './record.js';
+import { keepLabel } from './copy-label.js';
+import { ProposalRefusal } from './proposals.js';
 import type { TeamDoorFailure } from './prompt.js';
 import { heldRecords } from '../content/risk-titles.js';
 
@@ -146,6 +149,14 @@ export async function shareTeamDecision(deps: Deps, caller: CallerContext, args:
         const write = (value: Record<string, unknown>) => writeWorkspaceDraftsOp(deps, opsCaller, {
             organismId: w.orgId, ws: w.ws, items: [{ space: 'decision', id: w.id, value }], pipeline: 'team.decision-share',
         });
+        try {
+            await keepLabel(deps, { orgId: args.organismId, ws: source.workspaces.decisions, ns: 'shared.decisions', id: args.decisionId }, { orgId: w.orgId, ws: w.ws, ns: 'shared.decisions', id: w.id });
+        } catch (err) {
+            if (!(err instanceof ProposalRefusal)) throw err;
+            const t = targets.find(x => x.organism_id === w.orgId);
+            if (t) { t.result = 'refused'; t.reason = err.message; delete t.record_id; }
+            continue;
+        }
         let r = await write(w.value);
         // A team made before 2026-11-15 has a Decisions schema without the share's fields; the same
         // facts then go into the fields it has, in words.

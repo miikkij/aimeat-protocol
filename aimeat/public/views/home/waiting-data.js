@@ -19,6 +19,7 @@
  * @structure WAITING_MAX · WAITING_DOMAINS · waitingKey(max) · waitingPath(max) · useWaiting(on) · waitingByTab(data)
  * @usage const waiting = useWaiting(!!session); // waiting.total, waiting.unread, waiting.byTab.agents
  * @version-history
+ *   v1.6.0 — 2026-12-24 — Work between teams counts on the Organisms row.
  *   v1.5.0 — 2026-12-24 — What a lead decides between a unit and its teams counts on the Organisms row.
  *   v1.4.0 — 2026-12-24 — What the person's AI proposes to a team of theirs counts on the Organisms row
  *     (live domain `team-proposals`).
@@ -57,6 +58,7 @@ const TAB_OF_KIND = {
   learned_rule: 'learned-rules',
   team_proposal: 'organisms',
   team_unit: 'organisms',
+  team_handover: 'organisms',
 };
 
 /**

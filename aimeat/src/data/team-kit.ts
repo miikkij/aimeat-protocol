@@ -21,6 +21,7 @@
  *   const made = await applyOrganismShape(deps, orgId, owner, TEAM_KIT, 'fi');
  *   const md = teamSkillMarkdown({ lang: 'fi', skillName, teamName, orgId, ws });
  * @version-history
+ *   v1.6.0 — 2026-12-24 — An item may be a work on its way to another team: `to`, `checks`, `refs`.
  *   v1.5.0 — 2026-12-24 — An item may be a blocker or a risk, and may carry which team it came from.
  *   v1.4.1 - 2026-12-23 - Approved wording: the team hint, the shared workspace's purpose, team type names,
  *     the context's heading of open matters, and "tiimin taito" for the team skill in Finnish.
@@ -78,6 +79,10 @@ export const TEAM_KIT: OrganismShape = {
                         id: str, title: str, status: { type: 'string', enum: ['open', 'done'] }, notes: str, owner: str,
                         kind: { type: 'string', enum: ['blocker', 'risk'] },
                         from: { type: 'object', properties: { organism_id: str, team: str, item_id: str } }, answer: str,
+                        // A work on its way to another team, with the answers to its terms (services/team/handovers.ts).
+                        to: { type: 'object', properties: { organism_id: str, team: str, handover: str } },
+                        refs: { type: 'array', items: str },
+                        checks: { type: 'array', items: { type: 'object', properties: { term: str, state: { type: 'string', enum: ['met', 'missing', 'not_needed'] }, basis: str } } },
                     }) },
                 { name: 'context', namespace: TEAM_CONTEXT_SPACE, mode: 'records', writeRole: 'member', versioned: true,
                     schema: req(['id', 'core'], { id: str, name: str, summary: str, core: str }) },

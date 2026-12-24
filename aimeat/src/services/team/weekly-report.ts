@@ -29,6 +29,7 @@ import { readTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.j
 import { FROM_WORK_PREFIX } from './proposals-store.js';
 import { readerFor } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
+import { isOpenMatter } from './matters-read.js';
 
 const WEEK_MS = 7 * 86_400_000;
 
@@ -70,7 +71,7 @@ export async function teamWeekRecords(storage: Storage, orgId: string, team: Tea
         rows(team.workspaces.decisions, 'shared.decisions'), rows(team.workspaces.shared, 'shared.items'), rows(team.workspaces.waiting, 'shared.waiting'),
     ]);
     const decisions = allDecisions.filter(d => d.at >= since);
-    const isOpen = (r: { value: Record<string, unknown> }) => (r.value.status ?? 'open') === 'open';
+    const isOpen = (r: { value: Record<string, unknown> }) => isOpenMatter(r.value);
     // A record that came from a member's work carries it in its id (proposals.ts FROM_WORK_PREFIX).
     const fromWork = [...allDecisions, ...items, ...waits].filter(r => r.at >= since && r.id.startsWith(FROM_WORK_PREFIX)).length;
     return { decided: decisions.map(d => d.rec), open: items.filter(isOpen).length, waiting: waits.filter(isOpen).length, fromWork };

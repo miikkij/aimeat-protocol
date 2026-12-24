@@ -145,6 +145,7 @@ import { forgetTeamProposals } from '../team/proposals-store.js';
 import { forgetTeamStart } from '../team/start-store.js';
 import { readTeamRecord } from '../team/record.js';
 import { forgetTeamLinks } from '../team/unit-links.js';
+import { forgetHandovers } from '../team/handovers.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
 
@@ -769,7 +770,10 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // What its members' AIs proposed to it, waiting in each member's service namespace.
   await forgetTeamProposals(storage, organismId, `system@${nodeId}`);
   await forgetTeamStart(storage, organismId, `system@${nodeId}`);
-  if (team) await forgetTeamLinks(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
+  if (team) {
+    await forgetTeamLinks(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
+    await forgetHandovers(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
+  }
   // Its classification exceptions are records of system@<node>, which the cascade does not reach.
   await purgeExceptions(storage, nodeId, { organism: organismId });
   // Its compliance documents (plan doc-mvlftkh9zmc9) are records of system@<node> too.

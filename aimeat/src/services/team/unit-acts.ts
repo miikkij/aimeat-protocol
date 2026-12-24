@@ -24,6 +24,7 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor } from '../classification/reader.js';
+import { keepLabel } from './copy-label.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
@@ -77,6 +78,7 @@ export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: str
 
   const note = str(input.note).trim().slice(0, 2000) || str(before?.value.notes) || str(matter.value.notes);
   const teamName = teamDisplayName(link.team, unit.language, link.teamOrg.name);
+  await keepLabel(deps, { orgId: teamId, ws: link.team.workspaces.shared, ns: 'shared.items', id: itemId }, { orgId: unitId, ws: unit.workspaces.shared, ns: 'shared.items', id });
   await write(deps, caller, unitId, unit.workspaces.shared, { space: 'item', id, value: {
     id, title: str(matter.value.title), kind: matter.value.kind, owner: who, ...(note ? { notes: note } : {}),
     from: { organism_id: teamId, team: teamName, item_id: itemId },
@@ -169,6 +171,7 @@ export async function answerDecision(deps: Deps, caller: CallerContext, orgId: s
   const record = own.some(d => d.id === base) ? `${base.slice(0, 108)}-${Date.now().toString(36)}` : base;
   const now = new Date().toISOString();
   const from = { organism_id: unitId, team: teamDisplayName(link.unit, team.language, link.unitOrg.name), decision_id: id };
+  await keepLabel(deps, { orgId: unitId, ws: link.unit.workspaces.decisions, ns: 'shared.decisions', id }, { orgId, ws: team.workspaces.decisions, ns: 'shared.decisions', id: record });
   await write(deps, caller, orgId, team.workspaces.decisions, { space: 'decision', id: record, value: input.adopt
     ? { id: record, title, decision: str(source.value.decision) || title, ...(str(source.value.why) ? { why: str(source.value.why) } : {}), date: now.slice(0, 10), from, by: caller.owner, shared_by: caller.owner, shared_at: now }
     : { id: record, title: `${NOT_ADOPTED[team.language]}: ${title}`, decision: `${NOT_ADOPTED[team.language]}: ${title}`, why: reason, date: now.slice(0, 10), from, by: caller.owner, status: 'not_adopted' } }, 'team.unit-decision');

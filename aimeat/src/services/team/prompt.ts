@@ -30,7 +30,7 @@ import { readerFor } from '../classification/reader.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
-import { teamMatters } from './matters-read.js';
+import { isOpenMatter, teamMatters } from './matters-read.js';
 import { noteTeamAct } from './start-store.js';
 import { teamStatusFor } from './status.js';
 import { teamWaitingFor } from './waiting.js';
@@ -70,7 +70,7 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const who = { sub: caller.principal, ownerName: caller.owner, accessorGaii: caller.ownerGhii };
     const matters = await teamMatters(deps, reader, who, orgId, team.workspaces);
     const decisions = matters.decisions.map(m => m.value).slice(0, 10);
-    const open = matters.items.map(m => m.value).filter(v => (v.status ?? 'open') === 'open').slice(0, 15);
+    const open = matters.items.map(m => m.value).filter(isOpenMatter).slice(0, 15);
     const waiting = (await teamWaitingFor(deps, caller)).items.filter(i => i.organism_id === orgId);
     const f = FRAME[lang];
     const list = (rows: string[]) => (rows.length ? rows.map(r => `- ${r}`).join('\n') : f.none);

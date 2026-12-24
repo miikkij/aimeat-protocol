@@ -10,8 +10,9 @@
  *   Used by whatever compares with the team's records or quotes them: the prompt for an AI without a
  *   connection (prompt.ts), the proposals (proposals.ts) and the message that starts the work
  *   (start-message.ts).
- * @structure TeamMatter · latestRecords · TeamMatters · teamMatters
+ * @structure TeamMatter · isOpenMatter · latestRecords · TeamMatters · teamMatters
  * @version-history
+ *   v1.2.0 — 2026-12-24 — isOpenMatter: a work on its way to another team is no open matter of its own.
  *   v1.1.0 — 2026-12-24 — A matter carries when it was first written (`created`).
  *   v1.0.0 — 2026-12-24 — Initial; latestRecords moved from prompt.ts and now carries the id and the time.
  */
@@ -27,6 +28,9 @@ import type { TeamRecord } from './record.js';
 export interface TeamMatter { id: string; at: string; created: string; value: Record<string, unknown> }
 /** A matter with the stored record it was read from. */
 export type ReadMatter = TeamMatter & { rec: MemoryRecord };
+
+/** Whether a matter is open in its own team: not done, and not on its way to another team (handovers.ts). */
+export const isOpenMatter = (v: Record<string, unknown>): boolean => (v.status ?? 'open') === 'open' && !v.to;
 
 /** The newest value of each record under `prefix` (`.latest` over `.draft` over the bare key), newest first. */
 export function latestRecords(rows: MemoryRecord[], prefix: string): ReadMatter[] {

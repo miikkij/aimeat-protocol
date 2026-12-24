@@ -8,6 +8,7 @@
  *   decisions travel between a team and its unit (aimeat_team_unit, services/team/unit-*.ts).
  * @structure TEAM_WORK_SKILL_ENTRY
  * @version-history
+ *   v1.2.0 — 2026-12-24 — Work that goes on in another team (aimeat_team_handover).
  *   v1.1.0 — 2026-12-24 — Blockers and risks, and the unit a team belongs to (aimeat_team_unit).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
@@ -18,7 +19,7 @@ export const TEAM_WORK_SKILL_ENTRY: BuiltinSkill = {
   visibility: 'members',
   skillMd: `---
 name: aimeat-team-work
-description: "How to bring what happened in your owner's work to their team, and how to get a team going. Use at the end of a conversation, a meeting note or a mail that touched a team of theirs, when they say \\"tell the team\\", \\"write this down for the team\\", \\"what of this belongs to the team\\", when they paste a prompt a team lead sent them, when a project is stuck on something its team cannot settle, when a decision should reach every team of a unit, or when a lead says that nothing happens in the team."
+description: "How to bring what happened in your owner's work to their team, and how to get a team going. Use at the end of a conversation, a meeting note or a mail that touched a team of theirs, when they say \\"tell the team\\", \\"write this down for the team\\", \\"what of this belongs to the team\\", when they paste a prompt a team lead sent them, when a project is stuck on something its team cannot settle, when a decision should reach every team of a unit, when work goes on in another team or came from one, or when a lead says that nothing happens in the team."
 license: MIT
 metadata:
   audience: agent
@@ -106,6 +107,28 @@ both directions.
   decision may need a change.
 - Never compare the teams with each other by their blockers. A team that writes them down is doing what
   was asked.
+
+## Work that goes on in another team
+
+When one team's work continues in another (sales to delivery, a project to its maintenance), the work waits
+where the first team left it until somebody asks. \`aimeat_team_handover { organism_id }\` shows what came in
+and what went out, and carries the work across.
+
+- **Before sending:** read what the other team needs: \`{ to }\`, with its id or the address its lead gives.
+  Go through its terms with your owner, one question at a time. Answer each one \`met\` with what it rests on,
+  \`missing\` with who finds it out and by when, or \`not_needed\` with why. Never answer \`met\` from a guess:
+  the other team starts from it.
+- **The text** is for somebody who was not there: what is agreed, what is done, what is open, what must not
+  be promised or changed, and by when. Show it to your owner, then \`action: "send"\`. An open matter of the
+  team goes with \`item\`, so that it is not written twice.
+- **Work that came in:** \`{ id }\` reads one whole. Tell your owner what is missing before they decide.
+  \`take\` it with the name of the one who goes on with it, or \`return\` it with what must be corrected. A
+  return is an ordinary step and says what was missing, never who was careless.
+- **Work that came back** keeps its history: correct it with your owner and send it again with the same \`id\`.
+- **When it is finished,** \`done\` with an \`answer\`: the team that sent it reads how it ended.
+- **A lead whose team gets unclear work:** \`action: "intake"\` with what the team takes in and three to five
+  terms, taken from what they had to ask last time. The most missing term in the answer says which one to
+  word better.
 
 ## What not to do
 

@@ -27,6 +27,7 @@
  *   2026-12-25 — registerConnectionTools gets the caller, so a stored attachment names who writes it
  *     (security review portion 54).
  *   2026-12-25 — registerSecretTools gets the caller (security review, items E2.1 and E2.2).
+ *   2026-12-24 — registerTeamHandoverTool (aimeat_team_handover, mcp/team-handover.ts).
  *   2026-12-24 — registerTeamUnitTool (aimeat_team_unit, mcp/team-unit.ts).
  *   2026-12-24 — registerTeamWorkTools (aimeat_team_proposal and aimeat_team_start_message, mcp/team-work.ts).
  *   2026-12-22 — registerAiProviderTools gets the caller, so an app reads no name of the owner's agents
@@ -279,6 +280,7 @@ import { registerMatterTool } from './matters.js';
 import { registerLearnedRuleTool } from './learned-rules.js';
 import { registerTeamWorkTools } from './team-work.js';
 import { registerTeamUnitTool } from './team-unit.js';
+import { registerTeamHandoverTool } from './team-handover.js';
 import { registerCsmTool } from './csm.js';
 import { registerWorkDisputeTool } from './work-dispute.js';
 import type { SurfaceRole } from '../tool-catalog/surfaces.js';
@@ -378,6 +380,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerLearnedRuleTool(mcp, storage, config, caller);
     registerTeamWorkTools(mcp, storage, config, caller);
     registerTeamUnitTool(mcp, storage, config, caller);
+    registerTeamHandoverTool(mcp, storage, config, caller);
     registerCommerceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerExchangeTools(mcp, storage, config, agentGaii);
     registerExchangeRunTools(mcp, storage, config, agentGaii, getToken, scopes, caller);

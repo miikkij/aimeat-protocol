@@ -124,7 +124,7 @@ describe('homeWaitingFor', () => {
     it('lists every kind of the contract once, each source reading the word its route asks', () => {
         expect(WAITING_SOURCES.map(s => s.kind).sort()).toEqual([
             'agent_proposal', 'agent_sign_in', 'agent_task', 'approval', 'help_question', 'invitation', 'join_request',
-            'learned_rule', 'matter', 'open_item', 'publish_request', 'reply', 'team', 'team_proposal', 'team_unit', 'unread', 'workflow_input',
+            'learned_rule', 'matter', 'open_item', 'publish_request', 'reply', 'team', 'team_handover', 'team_proposal', 'team_unit', 'unread', 'workflow_input',
         ]);
         // The person in person reads every kind; an agent holding only memory:read reads the two its word covers.
         expect(WAITING_SOURCES.filter(s => !s.readable(alice, deps)).map(s => s.kind)).toEqual([]);

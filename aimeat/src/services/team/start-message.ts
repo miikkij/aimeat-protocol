@@ -36,7 +36,7 @@ import { appendMailLog, readNotificationSettings } from '../notifications/settin
 import { isOrganismOwner } from '../organism/ownership.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
 import { teamAgentGate } from './action-gate.js';
-import { teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
+import { isOpenMatter, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
 import { ProposalRefusal, teamOfCaller, teamProposalPath } from './proposals.js';
 import { readTeamRecord, readTeamRecordWithVersion, teamDisplayName, writeTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
 import { giveWeekBack, sentThisWeek, startRecordOf, takeWeek, START_WEEK_MS } from './start-store.js';
@@ -54,7 +54,7 @@ const plain = (v: unknown, max: number): string => {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').replace(/`{3,}/g, "'''").trim() : '';
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
-const isOpen = (m: TeamMatter) => (m.value.status ?? 'open') === 'open';
+const isOpen = (m: TeamMatter) => isOpenMatter(m.value);
 const sameAccount = (v: unknown, account: string) => typeof v === 'string' && v !== '' && (localAccountOf(v) ?? v) === account;
 
 /**

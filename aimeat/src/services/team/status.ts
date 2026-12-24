@@ -16,6 +16,7 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.10.0 — 2026-12-24 — `handover_waiting` on the read of one team (handover-view.ts).
  *   v1.9.0 — 2026-12-24 — `unit` and `unit_waiting` on the read of one team (unit-view.ts, unit-waiting.ts).
  *   v1.8.0 — 2026-12-24 — `week.from_work`, and for a lead `start`: the start message's weekly sending and
  *     its result as counts (start-message.ts).
@@ -93,6 +94,8 @@ export interface TeamStatus {
      */
     unit?: UnitView['unit'];
     unit_waiting?: { needs: 'ask' | 'blocker' | 'decision'; count: number; first: string }[];
+    /** On the read of one team: work from other teams you can take, and your own work that came back. */
+    handover_waiting?: { needs: 'take' | 'fix'; count: number; first: string }[];
     /** On: an AI's delete in the team, and a send or payment by an agent working for it, waits for a lead (T7). */
     approval_gate: boolean;
     /**

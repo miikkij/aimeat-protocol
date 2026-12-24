@@ -11,6 +11,7 @@
  * @usage import { AGENT_PEOPLE_MD } from './agent-people.js';
  * @version-history
  *   v1.1.1 — 2026-12-24 — help:decide (security review, item 50.5f).
+ *   v1.4.0 — 2026-12-24 — Work that goes from one team to another.
  *   v1.3.0 — 2026-12-24 — A team and its unit: blockers go up, decisions come down.
  *   v1.2.0 — 2026-12-24 — Bringing work to a team, and the message that starts a team.
  *   v1.1.0 — 2026-12-23 — Learned rules: a correction becomes a rule every AI of the owner follows.
@@ -61,4 +62,8 @@ way of working.
 **A project that is stuck, and a decision for every team.** A project can belong to a team and a team to a
 unit. A \`blocker\` proposed to the team then goes to somebody in the unit who takes it forward, and the
 unit's lead can ask every team to adopt a decision. \`aimeat_team_unit\` shows and does both; the unit sees
-only what the team chose to show.`;
+only what the team chose to show.
+
+**Work that goes on in another team.** \`aimeat_team_handover\` sends work to a team that takes work in: that
+team has written what it needs before it starts, and the sender answers each point. The work stays with the
+sender until somebody there takes it by name; a return says what must be corrected.`;

@@ -190,6 +190,10 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // Held at 'propose', the POST /v1/learned-rules that carries the rule; the fields of the other
     // actions are measured in test/unit/shared-work-dispatch.test.ts.
     aimeat_team_unit: { shaped: { action: 'take' }, always: { action: 'take', organism_id: 'zqxorgzqx', team: 'zqxteamzqx', item: 'zqxitemzqx' } },
+    aimeat_team_handover: {
+        shaped: { action: 'send', refs: ['zqxrefszqx'], checks: [{ term: 'zqxcheckszqx', state: 'met', basis: 'x' }] },
+        always: { action: 'send', organism_id: 'zqxorgzqx' },
+    },
     aimeat_team_proposal: {
         shaped: { action: 'propose', items: [{ kind: 'open', title: 'zqxitemszqx' }] },
         always: { action: 'propose', organism_id: 'zqxorgzqx' },
@@ -439,6 +443,15 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         decision: "Conditional, not dropped: it rides only on 'for_teams' and 'adopt'. The same test.",
         on: "Conditional, not dropped: it rides only on 'for_teams'. The same test.",
         adopt: "Conditional, not dropped: it rides only on 'adopt', in the body of POST /v1/teams/:id/unit/decisions/:decision. The same test.",
+    },
+    aimeat_team_handover: {
+        who: "Conditional, not dropped: it rides only on 'take', in the body of POST /v1/teams/:id/handovers/:handover, and the probe holds `action` at 'send'. Measured in test/unit/shared-work-dispatch.test.ts.",
+        reason: "Conditional, not dropped: it rides only on 'return'. The same test.",
+        answer: "Conditional, not dropped: it rides only on 'done'. The same test.",
+        on: "Conditional, not dropped: it rides only on 'intake', in the body of POST /v1/teams/:id/handovers/intake. The same test.",
+        takes: "Conditional, not dropped: it rides only on 'intake'. The same test.",
+        terms: "Conditional, not dropped: it rides only on 'intake'. The same test.",
+        receivers: "Conditional, not dropped: it rides only on 'intake'. The same test.",
     },
     aimeat_team_start_message: {
         weekly: "Conditional, not dropped: a boolean goes to POST /v1/teams/:id/start-message/weekly in place of the sending. The same test.",

@@ -26,6 +26,7 @@ import { teamStatusFor, type TeamStatus } from './status.js';
 import { teamWaitingFor } from './waiting.js';
 import { readUnitView } from './unit-view.js';
 import { waitingIn } from './unit-waiting.js';
+import { handoverWaiting } from './handover-view.js';
 
 export interface TeamDoorRefusal { ok: false; status: number; code: string; message: string }
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -63,7 +64,8 @@ export async function teamStatusForCaller(deps: Deps, caller: CallerContext, org
     if (!teams) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No team with that organism_id that you are in' };
     if (orgId && teams[0]) {
         const view = await readUnitView(deps, caller, orgId);
-        teams[0] = { ...teams[0], unit: view.unit, unit_waiting: waitingIn(view).map(({ needs, count, first }) => ({ needs, count, first })) };
+        teams[0] = { ...teams[0], unit: view.unit, unit_waiting: waitingIn(view).map(({ needs, count, first }) => ({ needs, count, first })),
+            handover_waiting: (await handoverWaiting(deps, caller, orgId)).map(({ needs, count, first }) => ({ needs, count, first })) };
     }
     return { ok: true, teams };
 }

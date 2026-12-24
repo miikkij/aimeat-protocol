@@ -200,7 +200,7 @@
         "aimeat/src/services/team/start-message.ts",
         "aimeat/src/services/team/start-store.ts"
       ],
-      "digest": "sha256:15c242041de9ef3499b7d98d",
+      "digest": "sha256:c51a6974b06e0680e8779c38",
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {

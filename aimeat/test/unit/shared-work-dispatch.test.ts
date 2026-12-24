@@ -8,6 +8,7 @@
  *   so the fields of the other actions are measured here.
  * @usage pnpm exec vitest run test/unit/shared-work-dispatch.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-24 — aimeat_team_handover: every action.
  *   v1.1.0 — 2026-12-24 — aimeat_team_unit: every action.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
@@ -89,6 +90,26 @@ describe('aimeat_team_unit on the CLI dispatch', () => {
     expect(await unit({ action: 'take', team: 't2', item: 'it-1', who: 'bob', note: 'On Monday', answer: 'Bought' })).toEqual(post('/blockers', { team: 't2', item: 'it-1', who: 'bob', note: 'On Monday', answer: 'Bought' }));
     expect(await unit({ action: 'for_teams', decision: 'd 1', on: false })).toEqual(post('/for-teams', { decision: 'd 1', on: false }));
     expect(await unit({ action: 'adopt', decision: 'd 1', adopt: false, reason: 'We have no lab' })).toEqual(post('/decisions/d%201', { adopt: false, reason: 'We have no lab' }));
+  });
+});
+
+describe('aimeat_team_handover on the CLI dispatch', () => {
+  const at = '/v1/teams/t%201/handovers';
+  const get = (path: string) => [{ method: 'GET', path: `${at}${path}`, body: undefined }];
+  const post = (path: string, body: unknown) => [{ method: 'POST', path: `${at}${path}`, body }];
+  const work = (input: JsonObject) => run('aimeat_team_handover', { organism_id: 't 1', ...input });
+  const checks = [{ term: 't1', state: 'met', basis: 'The offer' }];
+
+  it('each action reaches its route with its own fields', async () => {
+    expect(await work({})).toEqual(get(''));
+    expect(await work({ to: 'https://n/?org=t2&x' })).toEqual(get('?to=https%3A%2F%2Fn%2F%3Forg%3Dt2%26x'));
+    expect(await work({ id: 'h 1' })).toEqual(get('/h%201'));
+    expect(await work({ action: 'intake', on: true, takes: 'Projects', terms: ['a'], receivers: ['bob'], who: 'not its field' })).toEqual(post('/intake', { on: true, takes: 'Projects', terms: ['a'], receivers: ['bob'] }));
+    expect(await work({ action: 'send', to: 't2', id: 'h1', item: 'i1', title: 'A', text: 'B', refs: ['c'], checks, reason: 'not its field' })).toEqual(post('', { to: 't2', id: 'h1', item: 'i1', title: 'A', text: 'B', refs: ['c'], checks }));
+    expect(await work({ action: 'take', id: 'h 1', who: 'bob', checks })).toEqual(post('/h%201', { action: 'take', who: 'bob', checks }));
+    expect(await work({ action: 'return', id: 'h1', reason: 'No date', checks })).toEqual(post('/h1', { action: 'return', reason: 'No date', checks }));
+    expect(await work({ action: 'done', id: 'h1', answer: 'Delivered' })).toEqual(post('/h1', { action: 'done', answer: 'Delivered' }));
+    expect(await work({ action: 'withdraw', id: 'h1' })).toEqual(post('/h1', { action: 'withdraw' }));
   });
 });
 
