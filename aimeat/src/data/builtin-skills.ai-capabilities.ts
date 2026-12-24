@@ -101,11 +101,9 @@ No provider key ever reaches the app: it gets the answer, the usage and the cost
 \`ai:use\` alone covers the call, a prompt or a \`data:\` URL you send, a new \`storage_key\` or
 \`result_key\`, and the pictures and answers the app made itself. Content the person already has asks
 its own scope as well: \`storage:read\` to give a stored file to a model (\`files\`, \`reference_images\`,
-\`transcribe\`, a job's \`audio_key\`), \`memory:read\` to give a record to a model (a job's
-\`prompt_key\` and \`input_keys\`, an AI schedule's input keys, a decision run's \`keys\` and
-\`prefix\`), \`storage:write\` to store a picture over another file, and \`memory:write\` to store a
-job's answer over another record. Without it the call is refused with SCOPE_DENIED, which names the
-scope in \`details.required_scopes\`.
+\`transcribe\`, a job's \`audio_key\`), \`storage:write\` to store a picture over another file, and
+\`memory:write\` to store a job's answer over another record. Without it the call is refused with
+SCOPE_DENIED, which names the scope in \`details.required_scopes\`.
 
 ## 1. Check first
 
