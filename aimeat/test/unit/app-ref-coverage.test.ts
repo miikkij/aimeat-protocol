@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   2026-12-24 — A team's app (aimeat_team_tools.app and its route) resolves in services/app/open-to.ts.
  *   2026-12-20 — The msc-roles path and tool name an app by its stable id.
  *   2026-12-20 — GET and DELETE /v1/apps/errors ?filename resolve the bare name.
  *   2026-12-19 — GET /v1/prompts/build-app-atelier ?part is listed as a part of the build specification.
@@ -202,6 +203,7 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'aimeat_classification.app': { file: 'src/services/classification/labels.ts', why: 'The label target resolves where both surfaces read and write it.' },
   'aimeat_dataproduct.sources[].app': { file: 'src/services/dataproduct/sources-memory.ts', why: 'The data-map id (appDataMapId) is one id for name and name.html.' },
   'aimeat_trail_list.app': { file: 'src/services/place-trail.ts', why: 'readOwnTrail, which both surfaces call (fixed 2026-12-07).' },
+  'aimeat_team_tools.app': { file: 'src/services/app/open-to.ts', why: 'appFromAddress, which every act of both surfaces calls (services/team/tools.ts).' },
   'aimeat_cultivar_copies.app': { file: 'src/services/cultivar/copies.ts', why: 'appParts tries the rule\'s candidates.' },
   'aimeat_cultivar_offer.part': { file: 'src/services/cultivar/service.ts', why: 'A part\'s origin.app resolves among the caller\'s own apps (ownAppRef).' },
 };
@@ -376,6 +378,7 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'POST /v1/capabilities function.visibility.bindings[].app': at('src/services/ai-functions/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
   'GET /v1/auth/app-grant-silent ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef for the framing app.'),
   'POST /v1/appdev/templates derived_from.filename': at('src/services/app/template-proposals.ts', 'proposeTemplate, both surfaces.'),
+  'POST /v1/teams/{id}/tools app': at('src/services/app/open-to.ts', 'appFromAddress, which every act on a team\'s apps calls (services/team/tools.ts).'),
   'POST /v1/classification/exceptions app': at('src/services/classification/labels.ts', 'The label target resolves in the service.'),
   'GET /v1/classification/label ?app': at('src/services/classification/labels.ts', 'The label target resolves in the service.'),
   'PUT /v1/classification/label app': at('src/services/classification/labels.ts', 'The label target resolves in the service.'),
