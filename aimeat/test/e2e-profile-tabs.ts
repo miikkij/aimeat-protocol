@@ -8,6 +8,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=profile-tabs
  * @version-history
+ *   2026-12-24 — A sibling agent holding social:write deletes a post on its owner's board (security review, item
+ *     32.6; Jouni, 2026-12-24); another owner's agent is refused as before.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — The uploaded and the pasted portfolio page are read back where GET /v1/portfolio/config
  *     points, which serves the stored page also while the page is off.
@@ -1097,13 +1099,11 @@ const postIdsOf = async (): Promise<string[]> => {
     return posts.map(p => p.post_id || p.id || '');
 };
 
-await test('DELETE /v1/boards/:id/posts/:pid — another owner\'s agent and a sibling agent are refused, and the post stays', async () => {
+await test('DELETE /v1/boards/:id/posts/:pid — another owner\'s agent is refused, and the post stays', async () => {
     if (!boardId || !postId) { assert(false, 'no board/post id'); return; }
-    for (const [who, token] of [['another owner\'s agent', agent2Token], ['a sibling agent that neither wrote it nor owns the board', agent3Token]] as const) {
-        const { status, body } = await authJson(`/v1/boards/${boardId}/posts/${postId}`, token, { method: 'DELETE' });
-        assert(status === 403 && body.error?.code === 'ACCESS_DENIED', `${who}: expected 403 ACCESS_DENIED, got ${status} ${JSON.stringify(body.error)}`);
-    }
-    assert((await postIdsOf()).includes(postId), 'the post is still on the board after the refused deletes');
+    const { status, body } = await authJson(`/v1/boards/${boardId}/posts/${postId}`, agent2Token, { method: 'DELETE' });
+    assert(status === 403 && body.error?.code === 'ACCESS_DENIED', `another owner's agent: expected 403 ACCESS_DENIED, got ${status} ${JSON.stringify(body.error)}`);
+    assert((await postIdsOf()).includes(postId), 'the post is still on the board after the refused delete');
 });
 
 await test('DELETE /v1/boards/:id/posts/:pid — the author deletes its own post, and it is gone on read', async () => {
@@ -1115,16 +1115,16 @@ await test('DELETE /v1/boards/:id/posts/:pid — the author deletes its own post
     assert(again.status === 404, `a second delete finds nothing: ${again.status}`);
 });
 
-await test('DELETE /v1/boards/:id/posts/:pid — the board owner may delete another agent\'s post', async () => {
+await test('DELETE /v1/boards/:id/posts/:pid — the agent that made the board and a sibling holding social:write delete each other\'s post', async () => {
     if (!boardId) { assert(false, 'no board id'); return; }
-    const made = await authJson(`/v1/boards/${boardId}/posts`, agent3Token, {
-        method: 'POST', body: JSON.stringify({ title: 'Sibling post', body: 'Written by the sibling agent' }),
-    });
-    assert(made.body.ok === true, `the sibling posts on the shared board: ${made.status} ${JSON.stringify(made.body.error)}`);
-    const siblingPost = made.body.data?.post_id || made.body.data?.id || '';
-    const { status, body } = await authJson(`/v1/boards/${boardId}/posts/${siblingPost}`, agentToken, { method: 'DELETE' });
-    assert(status === 200 && body.data?.deleted === true, `board owner deletes: ${status} ${JSON.stringify(body.error)}`);
-    assert(!(await postIdsOf()).includes(siblingPost), 'the post the board owner deleted is still listed');
+    for (const [who, writer, deleter] of [['the board\'s agent', agent3Token, agentToken], ['the sibling', agentToken, agent3Token]] as const) {
+        const made = await authJson(`/v1/boards/${boardId}/posts`, writer, { method: 'POST', body: JSON.stringify({ title: 'Shared post', body: 'Deleted by the other agent' }) });
+        assert(made.body.ok === true, `a post for ${who} to delete: ${made.status} ${JSON.stringify(made.body.error)}`);
+        const post = made.body.data?.post_id || made.body.data?.id || '';
+        const { status, body } = await authJson(`/v1/boards/${boardId}/posts/${post}`, deleter, { method: 'DELETE' });
+        assert(status === 200 && body.data?.deleted === true, `${who} deletes: ${status} ${JSON.stringify(body.error)}`);
+        assert(!(await postIdsOf()).includes(post), `the post ${who} deleted is still listed`);
+    }
 });
 
 // ══════════════════════════════════════════════════════════════════
