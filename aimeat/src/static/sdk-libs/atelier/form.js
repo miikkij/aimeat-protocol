@@ -45,11 +45,14 @@
  *         AIMEAT.atelier.form({ target: host, submit: false, fields: [
  *           { name: 't', label: 'Lämpötila', type: 'range', min: -20, max: 45, step: 0.5,
  *             unit: '°C', value: 22, onInput(v) { doc.set('t', v); } } ] });
- * @parts form root · field · label · input · req · hint · error · range · readout · alert · gate · bar · submit · cancel
+ * @parts form root · field · label · input · req · hint · error · action · range · readout · alert · gate · bar · submit · cancel
  * @tokens form --ak-range-track · --ak-range-thumb
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.78.0 — 2026-12-24 — The field types person (the people the caller knows) and picture (stored as it
+ *     is chosen, form-controls.js). With `from`, the form asks a record of the app's data model and
+ *     stores it (model-form.js).
  *   v0.75.0 — 2026-12-19 — `submitId` gives the submit button a fixed id, and the reference says
  *     that a field's `id` is its control's fixed id. Builders that needed an id set one by hand on
  *     the kit's elements or built the field beside the kit.
@@ -81,14 +84,19 @@ import { switchMotion, rangeMotion } from './controls.js';
 import { tai } from './ai-task-i18n.js';
 import { compile } from '../validate/core.js';
 import { schemaFromFields } from './form-check.js';
+import { personControl, pictureControl } from './form-controls.js';
 
 /**
  * @typedef {object} FormField
  * @property {string} name
  * @property {string} label
- * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'} [type]
+ * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'|'person'|'picture'} [type]  or
+ *   another type of the browser's own input: email, url, tel, datetime-local
  * @property {string} [capability]  a model field's capability: which models it lists ('text' by
  *   default, or 'vision', 'files', 'image', 'speech', 'transcription', 'embed')
+ * @property {(file: File) => Promise<string>} [upload]  a picture field: stores the file and answers the value to keep
+ * @property {(value: string) => string|Promise<string>} [load]  a picture field: the address that shows a stored value
+ * @property {string} [org]  a person field: the organism whose members it lists first
  * @property {boolean} [required]
  * @property {string} [hint]
  * @property {any} [value]
@@ -110,6 +118,8 @@ import { schemaFromFields } from './form-check.js';
  * @property {'short'|'date'|'medium'|'long'|'full'} [width]  how wide the control is drawn: short
  *   (a number, about 10 characters), date (18), medium (a name, 30), long (a URL or a sentence,
  *   32rem) or full. Omitted, the control fills its column as before.
+ * @property {{ label: string, run: (choose: (value: any) => void) => void }} [action]  a button under the
+ *   control that finds the value another way; `choose` puts it into the field
  * @property {(value: any, field: FormField) => void} [onInput]  every keystroke, every drag
  * @property {(value: any, field: FormField) => void} [onChange]  when the person lets go
  */
@@ -209,7 +219,7 @@ function modelControl(field, id, describedBy) {
  * }}
  */
 export function form(spec) {
-  /** @type {Map<string, { field: FormField, input: HTMLElement, error: HTMLElement, wrap: HTMLElement, readout: HTMLElement|null, motion?: { sync: () => void }, ensure?: (value: string) => void }>} */
+  /** @type {Map<string, { field: FormField, input: HTMLElement, error: HTMLElement, wrap: HTMLElement, readout: HTMLElement|null, motion?: { sync: () => void }, ensure?: (value: string) => void, own?: import('./form-controls.js').Control }>} */
   const controls = new Map();
   const root = el('form', { class: 'ak-root ak-form', 'data-ak-part': 'root', novalidate: true });
   if (spec.target) resolve(spec.target).appendChild(root);
@@ -359,6 +369,7 @@ export function form(spec) {
   function valueOf(name) {
     const c = controls.get(name);
     if (!c) return undefined;
+    if (c.own && c.own.read) return c.own.read();
     const type = c.field.type || 'text';
     const node = /** @type {HTMLInputElement} */ (c.input);
     if (type === 'checkbox' || type === 'toggle') return node.checked;
@@ -383,6 +394,18 @@ export function form(spec) {
     c.input.setAttribute('aria-valuetext', words);
   }
 
+  /** The button of a field's `action`. What it finds is a choice the person made, so the field is checked. @param {FormField} field @returns {HTMLElement} */
+  function actionButton(field) {
+    const action = /** @type {NonNullable<FormField['action']>} */ (field.action);
+    return el('button', { type: 'button', class: 'ak-btn ak-btn--ghost ak-form__action', 'data-ak-part': 'action', on: { click: function () {
+      action.run(function (value) {
+        handle.setValues({ [field.name]: value });
+        const c = controls.get(field.name);
+        if (c) c.input.dispatchEvent(new Event('change'));
+      });
+    } } }, action.label);
+  }
+
   /** @param {FormField} field @returns {HTMLElement} */
   function buildControl(field) {
     const type = field.type || 'text';
@@ -398,7 +421,12 @@ export function form(spec) {
     let readout = null;
     /** @type {((value: string) => void)|null} */
     let ensure = null;
-    if (type === 'model') {
+    /** @type {import('./form-controls.js').Control|null} */
+    let own = null;
+    if (type === 'person' || type === 'picture') {
+      own = (type === 'person' ? personControl : pictureControl)(field, id, describedBy);
+      input = own.input;
+    } else if (type === 'model') {
       const m = modelControl(field, id, describedBy);
       input = m.input;
       ensure = m.ensure;
@@ -446,7 +474,7 @@ export function form(spec) {
     // sits beside it, so the eye reads where the value is without leaving the control.
     const body = readout
       ? el('div', { class: 'ak-form__range', 'data-ak-part': 'range' }, [input, readout])
-      : input;
+      : own ? own.body : input;
 
     const inline = type === 'checkbox' || type === 'toggle';
     // THE WIDTH IS THE CONTENT'S: a four-digit number in a field as wide as the page reads as a
@@ -456,7 +484,7 @@ export function form(spec) {
       class: 'ak-form__field' + (inline ? ' ak-form__field--inline' : '') + (type === 'range' ? ' ak-form__field--range' : '')
         + (width ? ' ak-form__field--w-' + width : ''),
       'data-ak-part': 'field', 'data-ak-field': field.name,
-    }, inline ? [input, label, hint, error] : [label, body, hint, error]);
+    }, inline ? [input, label, hint, error] : [label, body, field.action ? actionButton(field) : null, hint, error]);
     controls.set(field.name, { field: field, input: input, error: error, wrap: wrap, readout: readout });
 
     // THE CONTINUOUS PATH, beside the submit one. Every control reports as it is touched and
@@ -488,6 +516,7 @@ export function form(spec) {
     if (type === 'toggle') controls.get(field.name).motion = switchMotion(/** @type {HTMLInputElement} */ (input));
     if (type === 'range') controls.get(field.name).motion = rangeMotion(/** @type {HTMLInputElement} */ (input));
     if (ensure) controls.get(field.name).ensure = ensure;
+    if (own) controls.get(field.name).own = own;
     return wrap;
   }
 
@@ -553,7 +582,9 @@ export function form(spec) {
     ev.preventDefault();
     if (!spec.onSubmit) return;
     if (showProblems() !== null) return;
-    whileBusy(submitBtn, Promise.resolve().then(function () { return spec.onSubmit(values()); }))
+    // A picture that is still going up is part of what the form hands over, so the submit waits for it.
+    const settled = Array.from(controls.values()).map(function (c) { return c.own && c.own.settled ? c.own.settled() : null; });
+    whileBusy(submitBtn, Promise.all(settled).then(function () { return spec.onSubmit(values()); }))
       .catch(function (e) {
         const named = e && e.field && controls.has(e.field);
         if (named) {
@@ -568,7 +599,7 @@ export function form(spec) {
       });
   });
 
-  return {
+  const handle = {
     el: root,
     values: values,
     /** @param {Record<string, any>} next */
@@ -577,6 +608,7 @@ export function form(spec) {
         const c = controls.get(name);
         if (!c) continue;
         const type = c.field.type || 'text';
+        if (c.own && c.own.write) { c.own.write(next[name]); continue; }
         if (c.ensure) c.ensure(next[name] == null ? '' : String(next[name]));
         if (type === 'checkbox' || type === 'toggle') /** @type {HTMLInputElement} */ (c.input).checked = !!next[name];
         else /** @type {HTMLInputElement} */ (c.input).value = next[name] == null ? '' : String(next[name]);
@@ -635,4 +667,5 @@ export function form(spec) {
     },
     destroy() { if (root.parentNode) root.parentNode.removeChild(root); },
   };
+  return handle;
 }

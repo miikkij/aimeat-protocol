@@ -120,6 +120,15 @@ export const PARTS = {
     fork: "Copying it out means calling AIMEAT.decide's isAvailable(), unavailableReason(), providers(), ask() or gate() or rule(id).ask(), decisions({ id }) and review() yourself, drawing every answer with its number, threshold, removed data, cost and provider, every round of a chained ask, a stored decision with its record, and recording the person's verdict only when they press.",
     file: "decision.js",
   },
+  "detail": {
+    parts: ["root","picture","title","facts","fact","label","value","actions"],
+    slots: ["title(record)","value(record, field)"],
+    variants: ["plain"],
+    tokens: ["--ak-detail-label","--ak-detail-picture"],
+    use: ["view","act"],
+    fork: "Do not fork it to leave a field out or to change its words: name the `fields`, or change the model. For one value drawn another way, fill the `value` slot.",
+    file: "detail.js",
+  },
   "dialog": {
     parts: ["root","panel","head","title","close","body","text","before","after","actions","action"],
     slots: ["before()","after()","actions()","aside()"],
@@ -166,7 +175,7 @@ export const PARTS = {
     file: "fingerprint.js",
   },
   "form": {
-    parts: ["root","field","label","input","req","hint","error","range","readout","alert","gate","bar","submit","cancel"],
+    parts: ["root","field","label","input","req","hint","error","action","range","readout","alert","gate","bar","submit","cancel"],
     slots: [],
     variants: [],
     tokens: ["--ak-range-track","--ak-range-thumb"],
@@ -371,6 +380,15 @@ export const PARTS = {
     use: ["count"],
     fork: "Copy .ak-rating* out of content.css; the clip trick is four rules.",
     file: "hero.js",
+  },
+  "records": {
+    parts: ["root","tools","axis","list","row","picture","mark","body","title","person","when","note","extra","state","track","actions"],
+    slots: ["mark(record)","title(record)","person(record)","when(record)","note(record)","extra(record)","state(record)"],
+    variants: ["dense","plain"],
+    tokens: ["--ak-records-gap","--ak-records-pad-y","--ak-records-mark-size","--ak-records-title-size","--ak-records-card-min","--ak-records-picture","--ak-records-bar"],
+    use: ["list","view","act","status"],
+    fork: "Do not fork it for a layout or a look: set `layout`, `look` or a token. For content it does not have, fill the `extra` slot.",
+    file: "records.js",
   },
   "requestPanel": {
     parts: ["root","line","caret","input","send","scan","plan","intent","meta","step","mark","gate","row","approve","cancel","extra","loop","console"],

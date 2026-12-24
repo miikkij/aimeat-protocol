@@ -1,0 +1,216 @@
+/**
+ * @file data/model-fields.js
+ * @description What one kind of record in an app's data model means, with no request in it: its
+ *   fields resolved to the page's language, a stored record read through the fields' earlier names,
+ *   the smallest patch between two versions of a record, one field as a person reads it, and what is
+ *   wrong with a record before it is stored.
+ *
+ *   The node checks the same block on every draft write (src/services/app/data-model.ts), so this
+ *   file reads it as declared and does not check its shape again.
+ * @structure readModelBlock() · words(text) · fieldsOf(raw) · toView(raw, fields) ·
+ *   patchBetween(before, after) · applyPatch(target, patch) · plainText(field, value) ·
+ *   problemOf(fields, rec) · orderOf(items, fields, sort)
+ * @usage
+ *   const fields = fieldsOf(block.kinds.loan.fields);
+ *   plainText(fields.due, '2026-12-24');   // "24.12.2026"
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
+ */
+import { pageLang } from '../_core/lang.js';
+import { calendar, dateTime, money, num } from '../_core/format.js';
+
+/**
+ * One field of a kind, in the page's language.
+ * @typedef {object} ModelField
+ * @property {string} name
+ * @property {string} type  text, longtext, number, money, date, datetime, yesno, choice, person,
+ *   picture, email, url, phone, list or ref
+ * @property {string} label
+ * @property {boolean} required
+ * @property {boolean} readonly  set by the app's code: shown, never asked
+ * @property {{ value: string, label: string }[]} [options]  a choice's values
+ * @property {string} [to]  the kind a ref points at
+ * @property {string} [was]  the field's earlier name
+ * @property {string} [currency]  a money field's ISO 4217 code
+ * @property {string} [hint]
+ * @property {number} [min]
+ * @property {number} [max]
+ * @property {string} [unit]
+ */
+
+const WORDS = {
+  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', gone: 'This record was deleted elsewhere, so the change was not saved.', inUse: 'Other records still use this, so it cannot be deleted.' },
+  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.' },
+  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.' },
+};
+
+/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'gone'|'inUse'} key @returns {string} */
+export const say = (key) => (/** @type {any} */ (WORDS)[pageLang()] || WORDS.en)[key];
+
+const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const blank = (/** @type {any} */ v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+
+/** The model the page declares. Throws with what to do when the block is missing or not JSON. */
+export function readModelBlock() {
+  const node = typeof document !== 'undefined' ? document.getElementById('aimeat-model') : null;
+  if (!node) throw new Error('AIMEAT.data.model(): the page has no <script type="application/json" id="aimeat-model"> block, which declares the data the app keeps.');
+  try {
+    return JSON.parse(node.textContent || '');
+  } catch (e) {
+    throw new Error('AIMEAT.data.model(): the aimeat-model block is not JSON: ' + /** @type {Error} */ (e).message, { cause: e });
+  }
+}
+
+/** One text, or the page language's of several, then English, then the first. @param {any} text @returns {string} */
+export function words(text) {
+  if (!isObject(text)) return text == null ? '' : String(text);
+  return text[pageLang()] || text.en || String(Object.values(text)[0] || '');
+}
+
+/** @param {string} name @param {any} f @returns {ModelField} */
+function fieldOf(name, f) {
+  /** @type {ModelField} */
+  const out = { name: name, type: f.type, label: words(f.label), required: f.required === true, readonly: f.readonly === true };
+  if (f.type === 'choice') {
+    out.options = Array.isArray(f.options)
+      ? f.options.map(function (/** @type {string} */ v) { return { value: v, label: v }; })
+      : Object.keys(f.options || {}).map(function (v) { return { value: v, label: words(f.options[v]) }; });
+  }
+  if (f.type === 'money') out.currency = f.currency || 'EUR';
+  if (f.to) out.to = f.to;
+  if (f.was) out.was = f.was;
+  if (f.hint) out.hint = words(f.hint);
+  if (f.unit) out.unit = words(f.unit);
+  if (typeof f.min === 'number') out.min = f.min;
+  if (typeof f.max === 'number') out.max = f.max;
+  return out;
+}
+
+/** The fields of a kind, by name, in the order declared. @param {Record<string, any>} raw @returns {Record<string, ModelField>} */
+export function fieldsOf(raw) {
+  /** @type {Record<string, ModelField>} */
+  const out = {};
+  Object.keys(raw || {}).forEach(function (name) { out[name] = fieldOf(name, raw[name]); });
+  return out;
+}
+
+/** The day on this device, as a date field stores it: YYYY-MM-DD. @returns {string} */
+export function dayNow() {
+  const d = new Date();
+  const two = (/** @type {number} */ n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+}
+
+/**
+ * The values with "today" in a date field and "now" in a datetime field written out, so an action
+ * or a new record can say when it happened as data. @param {Record<string, ModelField>} fields @param {any} rec
+ */
+export function datedValues(fields, rec) {
+  const out = Object.assign({}, rec);
+  Object.keys(out).forEach(function (n) {
+    const type = fields[n] && fields[n].type;
+    if (type === 'date' && out[n] === 'today') out[n] = dayNow();
+    else if (type === 'datetime' && out[n] === 'now') out[n] = new Date().toISOString();
+  });
+  return out;
+}
+
+/** A stored record as the model names it: a field that was renamed is read from its earlier name. */
+export function toView(/** @type {any} */ raw, /** @type {Record<string, ModelField>} */ fields) {
+  const out = Object.assign({}, raw);
+  Object.keys(fields).forEach(function (name) {
+    const was = fields[name].was;
+    if (!was || !(was in out)) return;
+    if (out[name] === undefined) out[name] = out[was];
+    delete out[was];
+  });
+  return out;
+}
+
+/**
+ * The JSON Merge Patch that turns one record into the other: only what differs, null for what is
+ * gone. Two people who change different fields of one record therefore both keep their change.
+ * @param {any} before @param {any} after @returns {Record<string, any>}
+ */
+export function patchBetween(before, after) {
+  /** @type {Record<string, any>} */
+  const out = {};
+  const was = isObject(before) ? before : {};
+  Object.keys(was).forEach(function (k) { if (after[k] === undefined || after[k] === null) { if (was[k] !== null) out[k] = null; } });
+  Object.keys(after).forEach(function (k) {
+    const a = after[k];
+    if (a === undefined || a === null) return;
+    if (isObject(a) && isObject(was[k])) {
+      const inner = patchBetween(was[k], a);
+      if (Object.keys(inner).length) out[k] = inner;
+    } else if (JSON.stringify(a) !== JSON.stringify(was[k])) out[k] = a;
+  });
+  return out;
+}
+
+/** A merge patch applied to a copy. @param {any} target @param {any} patch @returns {any} */
+export function applyPatch(target, patch) {
+  const out = Object.assign({}, isObject(target) ? target : {});
+  Object.keys(patch).forEach(function (k) {
+    if (patch[k] === null) delete out[k];
+    else out[k] = isObject(patch[k]) ? applyPatch(out[k], patch[k]) : patch[k];
+  });
+  return out;
+}
+
+/** One value as a person reads it. A ref is the collection's to name, not this function's. @param {ModelField} f @param {any} v @returns {string} */
+export function plainText(f, v) {
+  if (blank(v)) return '';
+  switch (f.type) {
+    case 'date': return calendar(v);
+    case 'datetime': return dateTime(v);
+    case 'money': return typeof v === 'number' ? money(v, f.currency) : String(v);
+    case 'number': return typeof v === 'number' ? num(v) + (f.unit ? ' ' + f.unit : '') : String(v);
+    case 'yesno': return say(v ? 'yes' : 'no');
+    case 'choice': {
+      const o = (f.options || []).find(function (x) { return x.value === v; });
+      return o ? o.label : String(v);
+    }
+    case 'list': return Array.isArray(v) ? v.map(String).join(', ') : String(v);
+    default: return typeof v === 'object' ? '' : String(v);
+  }
+}
+
+/** The first thing wrong with a record, in the shape the kit's form places at its field, or null. */
+export function problemOf(/** @type {Record<string, ModelField>} */ fields, /** @type {any} */ rec) {
+  for (const name of Object.keys(fields)) {
+    const f = fields[name];
+    const v = rec[name];
+    /** @type {'required'|'choice'|'number'|'date'|null} */
+    let wrong = null;
+    if (blank(v)) wrong = f.required ? 'required' : null;
+    else if (f.type === 'choice' && !(f.options || []).some(function (o) { return o.value === v; })) wrong = 'choice';
+    else if ((f.type === 'number' || f.type === 'money') && !(typeof v === 'number' && Number.isFinite(v))) wrong = 'number';
+    else if ((f.type === 'date' || f.type === 'datetime') && Number.isNaN(new Date(v).getTime())) wrong = 'date';
+    if (wrong) return { field: name, label: f.label, message: say(wrong) };
+  }
+  return null;
+}
+
+/**
+ * The records in the order asked: a field's name, "-name" for the other way round, or a compare
+ * function. A record with no value in the field comes last either way.
+ * A ref is ordered by the name of the record it points at, which `nameOf` answers.
+ * @param {any[]} items @param {Record<string, ModelField>} fields @param {string|((a: any, b: any) => number)} sort
+ * @param {(rec: any, name: string) => string} [nameOf]
+ */
+export function orderOf(items, fields, sort, nameOf) {
+  if (typeof sort === 'function') return items.slice().sort(sort);
+  const back = sort.charAt(0) === '-';
+  const name = back ? sort.slice(1) : sort;
+  if (!fields[name] && name !== 'id') throw new Error('The records cannot be sorted by "' + name + '": the model has no such field. It has: ' + Object.keys(fields).join(', '));
+  const lang = pageLang();
+  return items.slice().sort(function (a, b) {
+    const named = nameOf && fields[name] && fields[name].type === 'ref';
+    const x = named ? nameOf(a, name) : a[name];
+    const y = named ? nameOf(b, name) : b[name];
+    if (blank(x) || blank(y)) return (blank(x) ? 1 : 0) - (blank(y) ? 1 : 0);
+    const n = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), lang, { numeric: true });
+    return back ? -n : n;
+  });
+}

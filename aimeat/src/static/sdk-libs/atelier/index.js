@@ -57,6 +57,11 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.78.0 — 2026-12-24 — records (records.js): the app's own records with their actions in the row,
+ *     as rows, cards, a timeline or a table; fields bound by name, Undo or a question in the row, and
+ *     uses(), the fields each place reads (wish-atelier-taso-2-rivikomponentti). records and form take
+ *     a collection of the app's data model as `from` (AIMEAT.data.model()) and then read and store it
+ *     themselves; detail and openRecord show one record of it, editRecord asks one in a dialog.
  *   v0.77.2 — 2026-12-23 — The story rail's label follows the page's language.
  *   v0.77.1 — 2026-12-21 — scene3d: a browser with no WebGL context gets its own hint, not the
  *     library-load one.
@@ -488,8 +493,13 @@ import { aide } from './aide.js';
 import { delegate, agentActivity } from './agentic.js';
 import { emptyState, skeleton } from './state.js';
 import { list, listDetail } from './list.js';
+import { records } from './records.js';
 import { cardGrid, mediaCard } from './grid.js';
-import { form } from './form.js';
+import { form as plainForm } from './form.js';
+import { boundForm, editRecord } from './model-form.js';
+import { detail, openRecord } from './detail.js';
+import { isCollection } from './model-bind.js';
+import { boundCalendar, boundPlan } from './model-dates.js';
 import { table, searchBar } from './table.js';
 import { timeline } from './timeline.js';
 import { chart } from './chart.js';
@@ -500,7 +510,7 @@ import { graph } from './graph.js';
 import { waveform } from './waveform.js';
 import { scene3d } from './scene3d.js';
 import { health, queue, gauge } from './ops.js';
-import { kanban, plan, schedule, steps } from './planner.js';
+import { kanban, plan as plainPlan, schedule, steps } from './planner.js';
 import { konsole } from './konsole.js';
 import { atlas } from './atlas.js';
 import { map } from './map.js';
@@ -538,7 +548,7 @@ import { toggle, segmented, slider, switchMotion, rangeMotion } from './controls
 import { menu, contextMenu, popover, tooltip } from './menu.js';
 import { island, stateButton } from './island.js';
 import { carousel, lightbox } from './motion-parts.js';
-import { calendar, priceTable } from './anime-parts.js';
+import { calendar as plainCalendar, priceTable } from './anime-parts.js';
 import { thread, checkout } from './lenis-parts.js';
 import { sortable, notices, facets, flipFrom } from './flow-parts.js';
 import { cart } from './cart.js';
@@ -564,7 +574,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.77.2',
+  version: '0.78.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -641,13 +651,13 @@ const atelier = {
   },
 
   // ── Content ──
-  list, listDetail, cardGrid, mediaCard, timeline, chart, matrix, graph, waveform, scene3d,
+  list, listDetail, records, detail, openRecord, editRecord, cardGrid, mediaCard, timeline, chart, matrix, graph, waveform, scene3d,
 
   // ── The ops family and the maps (an admin panel is an arrangement, not app code) ──
   health, queue, gauge, console: konsole, atlas, map,
 
   // ── The work-planning family (work against people and time) ──
-  kanban, plan, schedule, steps,
+  kanban, schedule, steps,
 
   // ── The things that open ──
   reveal, drawer, dialog, confirm, prompt, sheet,
@@ -707,7 +717,7 @@ const atelier = {
 
   // ── The parts that ride the motion libraries: Motion (carousel, lightbox), anime.js (calendar,
   //    priceTable), Lenis (thread, checkout) — each lazy-loads its pack from this node ──
-  carousel, lightbox, calendar, priceTable, thread, checkout,
+  carousel, lightbox, priceTable, thread, checkout,
 
   // ── The parts on the kit's own primitives (sortable, notices, facets also mosaic blocks) ──
   sortable, cart, notices, facets,
@@ -728,7 +738,12 @@ const atelier = {
   fx, fxPlay,
 
   // ── Data ──
-  form, table, searchBar,
+  /** The declared form; with `from`, a record of the app's data model, which it stores itself (model-form.js). */
+  form(spec) { return isCollection(spec && spec.from) ? boundForm(spec) : plainForm(spec); },
+  /** The month grid and the time axis; with `from`, the records of the app's data model on their days (model-dates.js). */
+  calendar(spec) { return isCollection(spec && spec.from) ? boundCalendar(spec, plainCalendar) : plainCalendar(spec); },
+  plan(spec) { return isCollection(spec && spec.from) ? boundPlan(spec, plainPlan) : plainPlan(spec); },
+  table, searchBar,
 
   // ── Designed states ──
   emptyState, skeleton,

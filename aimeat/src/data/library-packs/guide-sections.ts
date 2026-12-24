@@ -12,6 +12,8 @@
  * @usage import { GUIDE_SECTIONS } from './guide-sections.js';
  * @version-history
  *   2026-12-24 — aimeat-agents: its guide passed 7 000 characters with an app's answer to an agent's question, so it has four parts.
+ *   2026-12-24 — aimeat-data: its guide passed 7 000 characters with model(), so it has two parts and a
+ *     core; aimeat-atelier has a part for the records of the data model.
  *   2026-12-22 — aimeat-datapackage: its guide passed 7 000 characters with links(), so it has four parts.
  *   2026-12-23 — aimeat-exchange: the contracts part starts at accept(offering, …), as its guide now reads.
  *   2026-12-21 — aimeat-ai: the picture part starts at the prompt limit per model, and its title says so.
@@ -47,6 +49,9 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'run(name, task, { onProgress?(task, events)', title: 'Run, cancel and refresh', what: 'Commission and wait in one call, cancel a task or a whole run, and drop the caches.' },
     { at: 'TAG WHAT YOU COMMISSION: createTask(agent', title: 'Finding results again', what: 'Tag the tasks an app gives, show a schedule, and read a deliverable that names no key.' },
     { at: 'AIMEAT.spend (attached by this bundle, shared', title: 'Confirming a cost', what: 'Ask the person before a paid call, and keep one press from sending it twice.' },
+  'aimeat-data': [
+    { at: 'THE DATA MODEL (1.11.0)', title: 'The data model', what: 'Declare the kinds of record the app keeps, and read, check, save and follow each as a live collection.' },
+    { at: 'APP CONFIG: an app that needs values', title: 'App config and app workspace', what: 'Values the app\'s owner sets, and the organism workspace an install made for the app.' },
   ],
   'aimeat-datapackage': [
     { at: 'THE SHAPE OF A PUBLISH:', title: 'Publishing step by step', what: 'A whole publish in code, and the four answers that surprise: required changes, the quality gate, unchanged, inference.' },
@@ -155,6 +160,7 @@ export const GUIDE_SECTIONS: Record<string, GuideSection[]> = {
     { at: 'Level editor (DOM): const ed =', title: 'Level editor and other calls', what: 'The level editor, ensurePhaser, fromLibrary, parseMap, and the checklist to pass before publishing.' },
   ],
   'aimeat-atelier': [
+    { at: 'RECORDS OF THE DATA MODEL (0.78.0', title: 'Records of the data model', what: 'Rows, cards, a timeline or a table of the app\'s own records, the record view and the form, bound to the data model.' },
     { at: 'MOTION IS THE KIT\'S, AND IT IS ALREADY ON', title: 'Motion and ambient layer', what: 'What the kit animates by itself, how to switch motion off, and the moving background behind the frame.' },
     { at: 'I18N: the kit ships EN + FI + ES', title: 'App strings and helpers', what: 'Add the app\'s own words in several languages, and the small DOM and button helpers.' },
     { at: 'THEMING: never write a colour in JavaScript', title: 'Theming and effects', what: 'Choose a look, set colours and type with the --ak-* variables, name fonts, and apply picture filters.' },

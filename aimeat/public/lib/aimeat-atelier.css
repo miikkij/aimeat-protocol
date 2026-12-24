@@ -56,6 +56,9 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.78.0 — 2026-12-24 — records.css joins the imports, with its seven tokens in the contract: the
+ *     records component's rows, cards, timeline and table (wish-atelier-taso-2-rivikomponentti).
+ *     detail.css too, with two tokens: one record of the data model, and the form's picture field.
  *   v0.77.2 — 2026-12-23 — No style change: the story rail's label in three languages.
  *   v0.77.1 — 2026-12-21 — No style change: scene3d's no-WebGL hint uses the empty state as it is.
  *   v0.77.0 — 2026-12-21 — No style change: the sign-in card's button is the empty state's existing
@@ -433,6 +436,8 @@
  * them, and the variants a builder picks. It follows the four sheets above so a variant rule
  * always lands after the rule it narrows. */
 @import url('./aimeat-atelier/custom.css');
+@import url('./aimeat-atelier/records.css');
+@import url('./aimeat-atelier/detail.css');
 @import url('./aimeat-atelier/commercial.css');
 @import url('./aimeat-atelier/members.css');
 @import url('./aimeat-atelier/workspace.css');
@@ -685,6 +690,15 @@
   --ak-list-row-pad-x:    var(--ak-pad);
   --ak-list-line-gap:     2px;                  /* title to sub to the third line            */
   --ak-list-aside-size:   var(--ak-text-body);  /* the right-hand figure                     */
+  --ak-records-gap:        8px;                 /* between two records                       */
+  --ak-records-pad-y:      14px;                /* above and under a record's content        */
+  --ak-records-mark-size:  1.9rem;              /* the leading figure; a word is 62 % of it  */
+  --ak-records-title-size: 1.1rem;
+  --ak-records-card-min:   15rem;               /* the narrowest card                        */
+  --ak-records-picture:    56px;                /* the picture in a row                      */
+  --ak-records-bar:        18px;                /* a record's bar on the timeline            */
+  --ak-detail-label:       11rem;               /* the column of the labels                  */
+  --ak-detail-picture:     18rem;               /* the tallest a record's picture is         */
   --ak-card-min:          11rem;                /* the grid's narrowest card                 */
   --ak-card-gap:          var(--ak-gap);
   --ak-card-aspect:       4 / 3;

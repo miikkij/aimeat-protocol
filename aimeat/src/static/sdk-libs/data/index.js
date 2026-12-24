@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script>
  *   await AIMEAT.data.set('key', { value }); await AIMEAT.data.get('key');
  * @version-history
+ *   v1.11.0 — 2026-12-24 — model(): the data model the page declares, as one live collection per kind of
+ *     record, which the Atelier components take as `from` (model.js, model-fields.js, model-stores.js).
  *   v1.10.1 — 2026-12-12 — get() reads the app creator's public seed only when the reader is someone
  *     else: for the creator it was their own absent key read again, anonymously, which a signed-in-only
  *     place answered with a 401 in the console (Corp Home on a sold place).
@@ -71,6 +73,7 @@ import { thisApp, purchasesHeader } from '../_core/purchases.js';
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-data.js');
 import { attach } from '../_core/namespace.js';
+import { appModel } from './model.js';
 
 /**
  * Cross-namespace read scoping, shared by get/getEntry/list/search.
@@ -609,6 +612,17 @@ const data = {
     if (!res || !res.ok) throw refusal(res, 'The action failed.', 'EXTENSION_ERROR');
     return res.data;
   },
+
+  /**
+   * The app's data model, declared in `<script type="application/json" id="aimeat-model">`, as one
+   * live collection per kind of record: `model.loan.items()`, `.get(id)`, `.save(rec)`,
+   * `.remove(rec)`, `.on(fn)`. A kit component takes a collection as `from` and needs no loading or
+   * saving code. The page has one model, so every call answers the same one. `opts` gives the calls
+   * of the kinds the app's own server code keeps (`"store": "app"`).
+   * @param {import('./model.js').ModelOptions} [opts]
+   * @returns {any}
+   */
+  model(opts) { return appModel(data, opts); },
 };
 
 // ── Expose globally ──
