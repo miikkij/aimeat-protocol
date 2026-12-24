@@ -110,19 +110,21 @@ function ownStep(col, step) { return typeof col.run === 'function' ? col.run(ste
 
 /**
  * An action that asks something first: its `fields` in a dialog named after it, then `set` with what the
- * person answered, or `run(rec, values)`. It has happened when the dialog closes on an answer.
+ * person answered, or `run(rec, values)`. It has happened when the dialog closes on an answer. `fields`,
+ * `title` and `text` (a line above the form) take a function of the record too.
  * @param {any} col @param {any} a @param {(rec: any) => boolean} mine @param {(rec: any) => any} change @param {(rec: any, opts: any) => void} ask
  */
 function askingAction(col, a, mine, change, ask) {
   const label = function (/** @type {any} */ rec) { return typeof a.label === 'function' ? String(a.label(rec)) : String(a.label || ''); };
-  const names = a.fields.flatMap(function (/** @type {any} */ f) { return typeof f === 'string' ? [f] : [f.name, f.to]; }).filter(function (/** @type {any} */ n) { return n && col.fields[n]; });
+  const own = function (/** @type {any} */ v, /** @type {any} */ rec) { return typeof v === 'function' ? v(rec) : v; };
+  const names = function (/** @type {any} */ rec) { return own(a.fields, rec).flatMap(function (/** @type {any} */ f) { return typeof f === 'string' ? [f] : [f.name, f.to]; }).filter(function (/** @type {any} */ n) { return n && col.fields[n]; }); };
   const out = Object.assign({}, a, {
     feel: 'now', when: a.set ? mine : a.when,
     run: function (/** @type {any} */ rec) {
       return new Promise(function (resolve) {
         ask(rec, {
-          title: (typeof a.title === 'function' ? a.title(rec) : a.title) || label(rec), submitLabel: a.submitLabel || label(rec),
-          fields: a.fields, prepare: a.prepare, onClosed: resolve,
+          title: own(a.title, rec) || label(rec), text: own(a.text, rec), submitLabel: a.submitLabel || label(rec),
+          fields: own(a.fields, rec), prepare: a.prepare, onClosed: resolve,
           onSubmit: function (/** @type {any} */ next) {
             const values = Object.assign({}, next);
             delete values.id;
@@ -136,7 +138,7 @@ function askingAction(col, a, mine, change, ask) {
   if (a.set && !a.undo) {
     out.undo = function (/** @type {any} */ rec) {
       const held = Object.assign({}, change(rec));
-      names.forEach(function (/** @type {string} */ n) { held[n] = null; });
+      names(rec).forEach(function (/** @type {string} */ n) { held[n] = null; });
       return col.save(earlier(rec, held));
     };
   }

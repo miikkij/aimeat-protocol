@@ -287,6 +287,13 @@ describe('records the app\'s own server code keeps', () => {
         });
     });
 
+    it('keep what the server says beside the fields, for the app to read', async () => {
+        const m = await model({ loan: { ...loan, store: 'app' } }, { load: async () => ({ loan: [{ id: 'l1', thing: 'Tent', can: { answer: true } }] }), save: async () => undefined });
+        await m.loan.load();
+        expect(m.loan.get('l1').can).toEqual({ answer: true });
+        expect(m.loan.items({ where: (l: any) => l.can.answer })).toHaveLength(1);
+    });
+
     it('are read again after a save that answers nothing and after a step, and the rest of the answer is at hand', async () => {
         let rows = [{ id: 'l1', thing: 'Tent' }];
         const m = await model({ loan: { ...loan, store: 'app' } }, { load: async () => ({ loan: rows, me: { helper: true } }), save: async (_k: string, rec: any) => { rows = [{ ...rec, holder: 'set by the server' }]; } });

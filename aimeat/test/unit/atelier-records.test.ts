@@ -188,6 +188,17 @@ describe('an action that asks something first', () => {
     expect(await b.run(m.loan.get('b'))).toBe(false);
   });
 
+  it('asks what the record calls for, with a line about it', async () => {
+    const m = await model();
+    await m.loan.load();
+    const seen: any[] = [];
+    const [a] = bind.boundActions(m.loan, [{ id: 'more', label: 'More days', text: (l: any) => l.who + ' has it', fields: (l: any) => [{ name: 'due', value: l.due }], set: {} }], asked({ id: 'a', due: '2026-12-28' }, seen));
+    await a.run(m.loan.get('a'));
+    expect(seen[0]).toMatchObject({ text: 'carol has it', fields: [{ name: 'due', value: '2026-12-20' }] });
+    await a.undo({ id: 'a', due: '2026-12-20' });
+    expect(saved.map((r) => r.due)).toEqual(['2026-12-28', '2026-12-20']);
+  });
+
   it('stores the answers with set, and Undo puts each of them back', async () => {
     const m = await model();
     await m.loan.load();

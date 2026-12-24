@@ -203,7 +203,7 @@ export function boundForm(spec) {
 /**
  * The form in a dialog: a new record, or a change to one.
  * @param {any} col @param {any} rec  null for a new one
- * @param {{ title?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void, onSubmit?: any, submitLabel?: string, onClosed?: (saved: boolean) => void }} [opts]
+ * @param {{ title?: string, text?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void, onSubmit?: any, submitLabel?: string, onClosed?: (saved: boolean) => void }} [opts]
  */
 export function editRecord(col, rec, opts) {
   const o = opts || {};
@@ -212,7 +212,7 @@ export function editRecord(col, rec, opts) {
   let stored = false;
   const box = dialog({
     title: o.title || tb(rec ? 'editTitle' : 'addTitle', { what: rec ? col.text(rec, col.title) || col.label : col.label }),
-    size: 'roomy',
+    text: o.text || undefined, size: 'roomy',
     body: function (host) {
       drawn = boundForm({
         target: host, from: col, rec: rec || undefined, fields: o.fields, values: o.values, prepare: o.prepare, onSubmit: o.onSubmit, submitLabel: o.submitLabel,
