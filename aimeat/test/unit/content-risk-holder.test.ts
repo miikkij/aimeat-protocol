@@ -25,6 +25,7 @@ import { riskTextOf } from '../../src/services/content/risk-text.js';
 import { markFp } from '../../src/services/content/risk-rules.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
 import { getRiskMarks } from '../../src/services/content/risk-store.js';
+import { memoryIdOf, memoryPartsOf } from '../../src/services/content/risk-holder.js';
 import { acceptRiskFor, releaseHeldFor, unacceptRiskFor } from '../../src/services/content/risk-hold.js';
 import { acceptFor, releaseFor, unacceptFor } from '../../src/services/content/service.js';
 import type { RiskMarks } from '../../src/services/content/risk-types.js';
@@ -54,6 +55,20 @@ async function publish(who: string, value: unknown): Promise<void> {
 const mark = (owner: string, key: string, value: unknown, writer = owner) =>
   markText(m.w.deps, { subject: { kind: 'memory', owner, key }, text: riskTextOf(value), point: 'shared-write', writer });
 const holders = (): Promise<string[]> => m.ids();
+
+describe('the holder and the key of an id', () => {
+  const at = 'organism.o1.w.ws-1.shared.note.d1';
+  it.each(['', 'alice@node-1', 'claude#alice@node-1', 'eco:shop#alice@node-1', 'organism:o1'])('reads back the holder "%s"', (holder) => {
+    expect(memoryPartsOf(memoryIdOf(holder, at))).toEqual({ holder, key: at });
+  });
+  it('takes the first place where a key can start', () => {
+    expect(memoryPartsOf('memory:a:organism.b:organism.c')).toEqual({ holder: 'a', key: 'organism.b:organism.c' });
+    expect(memoryPartsOf('memory:organism.b:organism.c')).toEqual({ holder: '', key: 'organism.b:organism.c' });
+  });
+  it.each(['', 'file:1', 'memory:', 'memory:notes.x', 'memory:alice@node-1:notes.x', 'memory::organism.o1', 'memory:organism.', 'memory:a:organism.', 'x-memory:organism.o1'])('is no workspace record: "%s"', (id) => {
+    expect(memoryPartsOf(id)).toBeNull();
+  });
+});
 
 describe('use kept: one member alone', () => {
   it('publish, release, edit, accept, take back, delete and restore', async () => {

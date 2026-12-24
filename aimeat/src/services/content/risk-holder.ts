@@ -31,6 +31,7 @@
  *   entryOfWords · changeEntries · HolderChange · carryRiskEntries · copyRiskEntry · binGoneRiskEntries
  * @usage await bindOld(storage, items, [key]); const entry = items[memoryIdOf(holder, key)];
  * @version-history
+ *   2026-12-24 — memoryPartsOf finds the key with a plain search; the answers are the same (code scanning #1928).
  *   2026-12-24 — updateRiskRecord waits a random moment between more attempts: a workspace has one risk record,
  *     and ten publishes at once made some of them give up (security review portion 41).
  *   2026-12-23 — changeEntries is exported, for risk-publish.ts (security review portion 41).
@@ -50,6 +51,8 @@ import type { RiskMarks } from './risk-types.js';
 
 /** Rows of the bin, or stored records, read per page. */
 const PAGE = 100;
+/** How the key of a workspace's record starts. */
+const KEY_START = 'organism.';
 
 type Items = Record<string, RiskMarks>;
 type Row = { ownerGaii: string; value: unknown };
@@ -63,9 +66,13 @@ export const memoryIdOf = (holder: string, key: string): string => (holder ? `me
  * before. Null for another kind of item.
  */
 export function memoryPartsOf(id: string): { holder: string; key: string } | null {
+  if (!id.startsWith('memory:')) return null;
+  const rest = id.slice('memory:'.length);
   // A holder can have a colon of its own (`eco:shop#alice@n`, `organism:<id>`); a workspace's key starts with `organism.`.
-  const m = /^memory:(?:(?!organism\.)(.+?):)?(organism\..+)$/su.exec(id);
-  return m ? { holder: m[1] ?? '', key: m[2]! } : null;
+  const at = rest.startsWith(KEY_START) ? 0 : rest.indexOf(`:${KEY_START}`, 1) + 1;
+  if (at === 0 && !rest.startsWith(KEY_START)) return null;
+  const key = rest.slice(at);
+  return key.length > KEY_START.length ? { holder: rest.slice(0, Math.max(0, at - 1)), key } : null;
 }
 
 /** An id of a workspace's risk record as the people's list and the notices give it: without the holder. */
