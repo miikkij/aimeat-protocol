@@ -437,7 +437,8 @@ async function setWorkspaceShareOnce(
     const alone = onePage && await opensHtmlPage(storage, await spacesDeclared(), orgId, ws, sharedNow[0]) ? `${onePage}&view=page` : null;
     // The pages this call opens that are held from AIs for their risk marks: people with the link read
     // them, so the one who shares is told. Nothing is asked and nothing is stopped.
-    const opensNow = body.public === true || next.access !== prev.access || [docsIn, (body.spaces as Record<string, boolean> | undefined) ?? {}].some(m => Object.values(m).includes(true));
+    // A new end date opens a target again whose share had ended.
+    const opensNow = body.public === true || Object.keys(untilIn).length > 0 || next.access !== prev.access || [docsIn, (body.spaces as Record<string, boolean> | undefined) ?? {}].some(m => Object.values(m).includes(true));
     const heldPages = opensNow ? await heldPagesOf(deps, orgId, ws, await spacesDeclared(), (space, id) => isDocPublicAt(next, space, id, nowMs)) : [];
     // A new feed key is in this answer and in no later one: only its hash is kept.
     return {

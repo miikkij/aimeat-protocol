@@ -18,6 +18,7 @@ import { memoryPartsOf } from '../content/risk-holder.js';
 import { listKept, workspaceRiskKey } from '../content/risk-store.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { systemOwnerOf } from '../content/shared-profile-key.js';
+import { spaceRowAt } from './record-key.js';
 
 /** The most pages one answer names; the count says how many there are. */
 export const HELD_SHARE_LISTED = 50;
@@ -37,15 +38,19 @@ export async function heldPagesOf(
 ): Promise<Array<{ space: string; id: string }>> {
   const { storage, config } = deps;
   const kept = await listKept(storage, systemOwnerOf(config.nodeId), workspaceRiskKey(orgId, ws));
+  const spaces = objectTypes.flatMap((o) => (typeof o.name === 'string' && typeof o.namespace === 'string' && o.namespace
+    ? [{ name: o.name, prefix: `organism.${orgId}.w.${ws}.${o.namespace}.` }] : []));
+  const prefixes = spaces.map((s) => s.prefix);
   const found = new Map<MemoryRecord, { space: string; id: string }>();
   for (const entry of kept) {
     if (entry.marks.hold?.status !== 'held' || entry.marks.binned) continue;
     const at = memoryPartsOf(entry.id);
     if (!at?.holder || !at.key.endsWith('.latest')) continue;
-    const page = objectTypes.flatMap((o) => {
-      const root = typeof o.name === 'string' && typeof o.namespace === 'string' ? `organism.${orgId}.w.${ws}.${o.namespace}.` : null;
-      return root && at.key.startsWith(root) ? [{ space: o.name as string, id: at.key.slice(root.length, -'.latest'.length) }] : [];
-    }).find((p) => p.id && opens(p.space, p.id));
+    // A page of a space declared inside another belongs to the inner one, as the public read decides (spaceRowAt).
+    const page = spaces.flatMap((s) => {
+      const row = spaceRowAt(at.key, s.prefix, prefixes);
+      return row ? [{ space: s.name, id: row.id }] : [];
+    }).find((p) => opens(p.space, p.id));
     const rec = page ? await storage.getMemory(at.holder, at.key) : null;
     if (page && rec) found.set(rec, page);
   }

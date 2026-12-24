@@ -16,7 +16,7 @@ import { searchOrganismContent } from '../../src/services/organism/search.js';
 import { readerForAgent } from '../../src/services/classification/reader.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
-import { INJECTION, ORG, WS, ghii, makeRiskWorld } from '../helpers/content-risk-world.js';
+import { INJECTION, ORG, ROOT, WS, ghii, makeRiskWorld } from '../helpers/content-risk-world.js';
 
 let w: Awaited<ReturnType<typeof makeRiskWorld>>;
 
@@ -58,6 +58,26 @@ describe('a share that opens a held page', () => {
     expect((await share({ spaces: { notes: true } })).held_items).toEqual([{ space: 'notes', id: 'report' }]);
     expect((await share({ spaces: { notes: false }, public: true })).held_items).toBeUndefined();
     expect((await share({ spaces: { notes: true }, docs: { 'notes/report': false } })).held_items).toBeUndefined();
+  });
+});
+
+describe('which pages the answer names', () => {
+  it('names a page whose ended share this call opens again with a new end date', async () => {
+    await fill('hold');
+    await share({ docs: { 'notes/report': true }, until: { 'notes/report': '2030-01-01T00:00:00.000Z' } });
+    const meta = (await w.storage.listMemory(ghii('dave'), { prefix: `${ROOT}.meta.share` }))[0]!;
+    await w.storage.setMemory({ ...meta, value: { ...(meta.value as object), until: { 'notes/report': '2020-01-01T00:00:00.000Z' } } });
+    expect((await share({ until: { 'notes/report': '2031-01-01T00:00:00.000Z' } })).held_items).toEqual([{ space: 'notes', id: 'report' }]);
+  });
+  it('does not name a page of a space inside the shared one, which the share does not open', async () => {
+    await w.put(ghii('alice'), `${ROOT}.meta.manifest`, { manifestVersion: '1', name: 'Notes', kind: 'project', objectTypes: [
+      { name: 'notes', namespace: 'shared.notes', kind: 'document', writeRole: 'member' },
+      { name: 'archive', namespace: 'shared.notes.old', kind: 'document', writeRole: 'member' },
+    ] });
+    await w.publish('bob', 'old.p1', { title: 'Zebra old', markdown: INJECTION });
+    await fill('hold');
+    expect((await share({ spaces: { notes: true } })).held_items).toEqual([{ space: 'notes', id: 'report' }]);
+    expect((await share({ spaces: { notes: false, archive: true } })).held_items).toEqual([{ space: 'archive', id: 'p1' }]);
   });
 });
 
