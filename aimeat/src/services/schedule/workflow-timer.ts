@@ -16,6 +16,7 @@
  */
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import type { ScheduleWriteCaller } from './write-types.js';
+import type { WorkflowDef } from '../../models/workflow-schemas.js';
 import { getWorkflow } from '../workflow/store.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 
@@ -26,21 +27,34 @@ const workflowIdOf = (job: ScheduledJobRecord): string | null => {
 
 /** Whether this schedule is the timer of a workflow that exists and starts on a clock. */
 export async function isWorkflowTimer(storage: Storage, job: ScheduledJobRecord): Promise<boolean> {
+    return (await workflowOfTimer(storage, job)) !== null;
+}
+
+/** The workflow whose timer this schedule is; null when it is the timer of none. */
+async function workflowOfTimer(storage: Storage, job: ScheduledJobRecord): Promise<WorkflowDef | null> {
     const id = workflowIdOf(job);
-    if (!id || !job.ownerScope) return false;
-    return (await getWorkflow(storage, job.ownerScope, id))?.trigger?.kind === 'schedule';
+    if (!id || !job.ownerScope) return null;
+    const def = await getWorkflow(storage, job.ownerScope, id);
+    return def?.trigger?.kind === 'schedule' ? def : null;
 }
 
 /** What a new time for a workflow's timer, or its removal, answers; null when the schedule is no workflow's timer. */
 export async function workflowTimerRefusal(
     storage: Storage, job: ScheduledJobRecord,
 ): Promise<{ status: 409; code: 'WORKFLOW_TIMER'; message: string } | null> {
-    if (!(await isWorkflowTimer(storage, job))) return null;
+    const def = await workflowOfTimer(storage, job);
+    if (!def) return null;
+    // A published workspace workflow is changed by a draft and a new version; its installed copy takes no save.
+    const at = def.scope;
+    const place = at ? `organism_id "${at.organism}", ws "${at.ws}"` : '';
+    const how = at
+        ? `in its workspace: save a draft with a new trigger and publish it, on the workspace's page or with aimeat_workflow_save (id "${at.id}", ${place}) and then aimeat_workflow_publish (the same id, organism_id and ws)`
+        : 'in the workflow: on its page (/v1/profile?tab=workflows), or with aimeat_workflow_save and a new trigger';
+    const run = at ? `aimeat_workflow_run (id "${at.id}", ${place})` : 'aimeat_workflow_run';
     return {
         status: 409, code: 'WORKFLOW_TIMER',
-        message: `This is the timer of the workflow "${workflowIdOf(job)}", and the workflow has the time. Change the time, or take the timer off, in the workflow: `
-            + 'on its page (/v1/profile?tab=workflows), or with aimeat_workflow_save and a new trigger. The schedule was not changed. '
-            + 'On the schedule you can pause it and turn it on again. To run it now, run the workflow (aimeat_workflow_run).',
+        message: `This is the timer of the workflow "${at?.id ?? workflowIdOf(job)}", and the workflow has the time. Change the time, or take the timer off, ${how}. `
+            + `The schedule was not changed. On the schedule you can pause it and turn it on again. To run it now, run the workflow (${run}).`,
     };
 }
 

@@ -140,8 +140,8 @@ await test('a workflow\'s timer gets its time and its removal from the workflow;
     const gone = await call(A, `/v1/schedules/${listed.id}`, 'DELETE');
     assert(gone.status === 409 && gone.body.error?.code === 'WORKFLOW_TIMER', `the removal: ${gone.status} ${short(gone.body)}`);
     const overMcp = await callTool(readerMcp, 'aimeat_schedule_delete', { schedule_id: listed.id });
-    assert(overMcp.isError && overMcp.text.includes('aimeat_workflow_save'), `the tool says where: ${overMcp.text.slice(0, 300)}`);
-    const as = await read();
+    assert(overMcp.isError && overMcp.text.includes('and a new trigger') && overMcp.text.includes(wf), `the tool says where: ${overMcp.text.slice(0, 300)}`);
+    const as = (await call(A, `/v1/schedules/${listed.id}`)).body.data;
     assert(as.schedule.cron === '0 7 1 1 *' && as.schedule.timezone === 'Europe/Helsinki' && as.schedule.enabled === true, `nothing changed: ${short(as.schedule)}`);
 
     // What the Schedules page and an agent do there as before, an edit form that sends the same time included.
