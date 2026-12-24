@@ -417,7 +417,8 @@ export async function dependencyIndex(storage: Storage): Promise<{
   ]);
   const file = (m: Map<string, DependencyEdge[]>, name: string, e: DependencyEdge) => { (m.get(name) ?? m.set(name, []).get(name)!).push(e); };
   for (const e of edges) {
-    if (e.toKind === 'cortex') file(byCortex, cortexOf(e.toName, edgeOwner(e)), e);
+    // The lib route reads a bare cortex name with no caller; an extension call has one, whose own comes first.
+    if (e.toKind === 'cortex') file(byCortex, cortexOf(e.toName, null), e);
     else if (e.toKind === 'extension') file(byExtension, extensionOf(e.toName, edgeOwner(e)), e);
     else if (e.toKind === 'pack') (byPack.get(e.toName) ?? byPack.set(e.toName, []).get(e.toName)!).push(e);
     else if (e.toKind === 'hand') (byHand.get(e.toName) ?? byHand.set(e.toName, []).get(e.toName)!).push(e);

@@ -84,6 +84,15 @@ describe('a use counts under the record its address reaches', () => {
     expect(files(idx.byCortex.get('twice'))).toEqual(['ambiguous.html']);
   });
 
+  it('a bare name its holder gave up is not the same-named cortex the app\'s owner installs later, as the lib route answers', async () => {
+    await storage.recordReleasedComponentName({ kind: 'cortex', name: 'gone', holder: 'alice', releasedAt: now } as never);
+    await cortex('carol/gone', 'carol');
+    await app('carol', 'left.html', lib('gone'));
+    const idx = await dependencyIndex(storage);
+    expect(idx.byCortex.has('carol/gone')).toBe(false);
+    expect(files(idx.byCortex.get('gone'))).toEqual(['left.html']);
+  });
+
   it('an extension called by its full name counts too', async () => {
     const idx = await dependencyIndex(storage);
     expect(files(idx.byExtension.get('weather'))).toEqual(['full.html', 'short.html']);
