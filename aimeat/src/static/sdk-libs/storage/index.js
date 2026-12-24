@@ -337,7 +337,7 @@ const storage = {
     if (!el) throw new Error('Drop zone element not found: ' + selector);
 
     const accept = opts?.accept || '*/*';
-    const maxSize = opts?.maxSize || (10 * 1024 * 1024);
+    const maxSize = opts?.maxSize || (50 * 1024 * 1024);
 
     el.addEventListener('dragover', (e) => { e.preventDefault(); el.style.outline = '2px dashed #38bdf8'; });
     el.addEventListener('dragleave', () => { el.style.outline = ''; });

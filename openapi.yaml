@@ -38967,7 +38967,9 @@ paths:
         - `extension { ext, action, input?, rows_at?, instance_id? }`: the owner's own active
           extension's action, run by the node. Needs `ext:invoke`. The product's audience is at most
           that of the narrowest record, file, data package or workspace the action read.
-        - `file { key, sheet? }`: a stored CSV or XLSX. Needs `storage:read`.
+        - `file { key, sheet? }`: a stored CSV or XLSX, read whole. A file past the node's limits
+          (`quota.table_file_max_mb`, `quota.table_file_max_rows`; 50 MB and 50 000 rows by default)
+          answers 413 with its own size, and no part of it is read. Needs `storage:read`.
         - `datapackage { name, owner?, resource? }`: another data package the caller may read; its
           version goes into the new version's lineage.
         A source may name `columns`: a list to keep, or a map of column name to a dotted path.
@@ -39028,6 +39030,8 @@ paths:
           description: NOT_FOUND or NO_DATA_MAP. A source names nothing the caller can reach
         '409':
           description: AUDIENCE_WIDER_THAN_SOURCE, PERSONAL_DATA_PUBLIC, HISTORY_PERSONAL_DATA or SCHEDULE_LIMIT (the account has `schedules.max_per_owner` schedules; a product's new time takes the place of its old one and is not counted beside it)
+        '413':
+          description: 'TOO_MANY_ROWS, FILE_TOO_LARGE, TABLE_TOO_LARGE or READ_LIMIT: a file source is past what the node reads from one file. The message says the size; nothing was read'
     delete:
       operationId: deleteDataProduct
       summary: Delete a data product and its schedules
@@ -39075,6 +39079,8 @@ paths:
           description: SCOPE_DENIED or FORBIDDEN
         '404':
           description: NOT_FOUND
+        '413':
+          description: A file source is past what the node reads from one file, as in POST .../run
   /v1/dataproducts/{name}/describe:
     post:
       operationId: describeDataProduct
@@ -39174,6 +39180,8 @@ paths:
             `details.consumers`); or PACKAGE_WITHDRAWN, when an app starts the
             run of a product whose package its owner withdrew (the owner's own run restores it; a scheduled
             or on-change run of such a product fails the same way and records it on `last_run`)
+        '413':
+          description: 'TOO_MANY_ROWS, FILE_TOO_LARGE, TABLE_TOO_LARGE or READ_LIMIT: a file source is past what the node reads from one file. The message says the size; nothing was read'
         '422':
           description: QUALITY_GATE. A row fails its schema
         '502':

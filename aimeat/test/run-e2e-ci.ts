@@ -24,6 +24,7 @@
  *   2026-12-23 -- Add e2e-provenance-statement-rights.ts: who may state how content was made, and who reads it.
  *   2026-12-22 -- Add e2e-ai-use-reach.ts: what ai:use alone lets an app and an agent read and replace.
  *   2026-12-22 -- Add e2e-capability-reader-view.ts: what the capability registry answers somebody who does not own an entry.
+ *   2026-12-24 -- Add e2e-table-file.ts: a stored Excel or CSV file is read whole or refused with its size.
  *   2026-12-24 -- Add e2e-workspace-published-over-bare.ts: a publish wins over a record from before versions, in every reader and in a workflow's question.
  *   2026-12-23 -- Add e2e-admin-acts-recorded.ts: an operator's acts on the admin routes are in the trail, on REST, MCP and the CLI (security review portion 45).
  *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
@@ -2319,6 +2320,8 @@ const ALL_SUITES = [
     'test/e2e-purpose-reuse.ts',
     // Data products: a definition builds a package version from six kinds of material (plan doc-mvwxcas3dom3, D9).
     'test/e2e-dataproduct.ts',
+    // A stored Excel or CSV file is read whole or refused with its size.
+    'test/e2e-table-file.ts',
     // The canvas capabilities WP9a lacked: a run when a source changes, the AI description draft, the column descriptions from the source (WP9c).
     'test/e2e-dataproduct-canvas.ts',
     // A records source allows the audience its workspace admits, not the whole organism (secaudit2026nov02d round 13).
