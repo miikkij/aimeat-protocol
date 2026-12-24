@@ -28,6 +28,11 @@
  * @usage
  *   const url = await requestSecretApproval({ storage, config }, { ownerGhii, secret, extension, installer, host, why, requestedBy });
  * @version-history
+ *   v1.5.0 — 2026-12-24 — An answer names the installer its question named, on the notice and on the page,
+ *     so Allow on one account's question never allows another account's extension of the same name. An
+ *     answer that names none (a notice sent before this) counts while one question waits, and is
+ *     answered 409 APPROVAL_AMBIGUOUS while two do. A question that leaves a full list closes its notice
+ *     (security review portion 53, F-5f2a1e69c2, F-4f6f31316f).
  *   v1.4.0 — 2026-10-25 — The owner's notice carries its question's ref, and Allow, Don't allow and a
  *     withdrawal close it: the answer shows with where to change it, and the buttons go (closeQuestion).
  *   v1.3.0 — 2026-10-25 — Allow and Don't allow tell the one whose call asked (approval-standard.ts
@@ -114,12 +119,12 @@ function askNotice(baseUrl: string, secret: string, key: ApprovalKey, why: strin
         actions: [{
             id: 'deny', label: 'Don\'t allow', kind: 'api', method: 'POST',
             endpoint: `/v1/secrets/${encodeURIComponent(secret)}/approvals/decline`,
-            body: { extension: key.extension, host: key.host }, style: 'default',
+            body: { ...key }, style: 'default',
             i18n: { key: `${SECRET_USE_ASK_TYPE}.deny` },
         }, {
             id: 'allow', label: 'Allow', kind: 'api', method: 'POST',
             endpoint: `/v1/secrets/${encodeURIComponent(secret)}/approvals`,
-            body: { extension: key.extension, host: key.host }, style: 'primary',
+            body: { ...key }, style: 'primary',
             i18n: { key: `${SECRET_USE_ASK_TYPE}.allow` },
         }],
     };
@@ -136,17 +141,22 @@ export async function requestSecretApproval(
 ): Promise<string> {
     const url = secretAllowUrl(deps.config.baseUrl, req.secret, req.key.extension, req.key.host);
     try {
+        let dropped: SecretApproval | null = null;
         const out = await updateApprovals(deps.storage, req.ownerGhii, req.secret, (list) => {
+            dropped = null;
             if (list.some(a => sameKey(a, req.key))) return null;   // already asked, or already allowed
             const entry: SecretApproval = {
                 ...req.key, ...(req.why ? { why: req.why } : {}),
                 requestedAt: new Date().toISOString(), requestedBy: req.requestedBy,
             };
             const pending = list.filter(a => !a.approvedAt);
-            const drop = pending.length >= MAX_PENDING ? pending[0] : null;
-            return [...list.filter(a => a !== drop), entry];
+            dropped = pending.length >= MAX_PENDING ? pending[0] : null;
+            return [...list.filter(a => a !== dropped), entry];
         });
         if (out?.changed) {
+            // A question that left the full list waits no longer: its notice says so and loses its buttons.
+            const left = dropped as SecretApproval | null;
+            if (left) await closeSecretQuestion(deps.storage, req.ownerGhii, req.secret, left, 'outdated', null);
             await notify(deps.storage, req.ownerGhii, askNotice(deps.config.baseUrl, req.secret, req.key, req.why));
             emitChange('secrets', req.ownerGhii);
         }
@@ -181,9 +191,12 @@ export async function readApprovalRequest(
     storage: Storage, ownerGhii: string, secret: string, extension: string, host: string,
 ): Promise<ApprovalView | null> {
     const record = await storage.getSecret(ownerGhii, secret);
-    const entry = (record?.approvals ?? []).filter(a => a.extension === extension && a.host === host).pop();
-    if (!entry) return null;
+    const asked = (record?.approvals ?? []).filter(a => a.extension === extension && a.host === host);
+    if (!asked.length) return null;
     const ext = await storage.getExtension(extension);
+    // Two accounts may have asked under one extension name: the one that has the name now is the one to
+    // answer. When neither has it, the last question shows, and the page says that it changed hands.
+    const entry = asked.find(a => a.installer === ext?.installedBy) ?? asked.at(-1)!;
     return {
         secret, extension, installer: entry.installer, host, why: entry.why ?? null,
         requested_at: entry.requestedAt, requested_by: entry.requestedBy, approved_at: entry.approvedAt ?? null,
@@ -218,11 +231,26 @@ export type ApprovalAnswer =
     | { ok: true; approval: SecretApproval }
     | { ok: false; status: number; code: string; message: string };
 
+/** The question an answer is about. A notice sent before 2026-12-24 names no installer. */
+export interface AnsweredQuestion { extension: string; host: string; installer?: string }
+
 /**
- * The owner allows a waiting request. It must exist, and the extension must still be installed by the
- * account that asked: a reinstall by someone else is a different question, and the old page must not
- * answer it.
+ * May this answer be read as one question? An answer that names the installer is. One that names none
+ * is only while a single account's question waits for this extension and host: with two, nothing says
+ * which of them the person read about, so nothing is answered (security review portion 53).
  */
+function ambiguous(list: readonly SecretApproval[], q: AnsweredQuestion): boolean {
+    return !q.installer && list.filter(a => a.extension === q.extension && a.host === q.host && !a.approvedAt).length > 1;
+}
+
+function ambiguousAnswer(secret: string, q: AnsweredQuestion): { ok: false; status: number; code: string; message: string } {
+    return {
+        ok: false, status: 409, code: 'APPROVAL_AMBIGUOUS',
+        message: `Two accounts have installed an extension with the name ${q.extension}, and both asked about your secret ${secret} for ${q.host}. `
+            + 'This button does not say which one it is about. Nothing was allowed or refused. Open the question itself: it shows who has the extension now, and you answer it there.',
+    };
+}
+
 /** Tell the one whose call asked how the owner answered (services/approval-standard.ts). */
 async function tellSecretAsker(
     config: AimeatConfig | undefined, storage: Storage, ownerGhii: string, secret: string,
@@ -242,20 +270,32 @@ async function tellSecretAsker(
     });
 }
 
+/**
+ * The owner allows a waiting request. It must exist, and the extension must still be installed by the
+ * account that asked: a reinstall by someone else is a different question, and the old page or notice
+ * must not answer it.
+ */
 export async function approveSecretUse(
-    storage: Storage, ownerGhii: string, secret: string, extension: string, host: string, approvedBy: string,
+    storage: Storage, ownerGhii: string, secret: string, q: AnsweredQuestion, approvedBy: string,
     /** With the node's config, the one whose call asked is told (services/approval-standard.ts). */
     config?: AimeatConfig,
 ): Promise<ApprovalAnswer> {
+    const { extension, host } = q;
     const ext = await storage.getExtension(extension);
     let approved: SecretApproval | null = null;
+    let unclear = false;
     const out = await updateApprovals(storage, ownerGhii, secret, (list) => {
-        const i = list.findIndex(a => a.extension === extension && a.host === host && a.installer === ext?.installedBy);
+        approved = null;
+        unclear = ambiguous(list, q);
+        if (unclear) return null;
+        const i = list.findIndex(a => a.extension === extension && a.host === host && a.installer === ext?.installedBy
+            && (!q.installer || a.installer === q.installer));
         if (i < 0) return null;
         if (list[i].approvedAt) { approved = list[i]; return null; }
         approved = { ...list[i], approvedAt: new Date().toISOString(), approvedBy };
         return list.map((a, j) => (j === i ? approved! : a));
     });
+    if (unclear) return ambiguousAnswer(secret, q);
     // A notice in the bell can outlive its question: the secret was removed or stored again (which
     // empties its questions), or the question was answered. Then nothing is allowed, and the person
     // is told so in plain words.
@@ -273,25 +313,31 @@ export async function approveSecretUse(
     return { ok: true, approval: approved };
 }
 
-/** The owner says no to a waiting request: it is removed, the one who asked is told, and the next refused call asks again. */
+/**
+ * The owner says no to a waiting request: it is removed, the one who asked is told, and the next refused
+ * call asks again. `declined` is false when none waited.
+ */
 export async function declineSecretUse(
-    storage: Storage, ownerGhii: string, secret: string, extension: string, host: string,
+    storage: Storage, ownerGhii: string, secret: string, q: AnsweredQuestion,
     /** With the node's config and who pressed, the one whose call asked is told. */
     tell?: { config: AimeatConfig; by: string },
-): Promise<boolean> {
+): Promise<{ ok: true; declined: boolean } | { ok: false; status: number; code: string; message: string }> {
     let dropped: SecretApproval | null = null;
+    let unclear = false;
     const out = await updateApprovals(storage, ownerGhii, secret, (list) => {
-        dropped = list.find(a => a.extension === extension && a.host === host && !a.approvedAt) ?? null;
-        const next = list.filter(a => !(a.extension === extension && a.host === host && !a.approvedAt));
-        return next.length === list.length ? null : next;
+        unclear = ambiguous(list, q);
+        dropped = unclear ? null : list.find(a => a.extension === q.extension && a.host === q.host && !a.approvedAt
+            && (!q.installer || a.installer === q.installer)) ?? null;
+        return dropped ? list.filter(a => a !== dropped) : null;
     });
+    if (unclear) return ambiguousAnswer(secret, q);
     if (out?.changed) {
         emitChange('secrets', ownerGhii);
         await tellSecretAsker(tell?.config, storage, ownerGhii, secret, dropped, 'declined', tell?.by ?? ownerGhii);
         const gone = dropped as SecretApproval | null;
         if (gone) await closeSecretQuestion(storage, ownerGhii, secret, gone, 'declined', tell?.by ?? ownerGhii);
     }
-    return !!out?.changed;
+    return { ok: true, declined: !!out?.changed };
 }
 
 /** Withdraw an approval (or drop a waiting request) for this extension, installer and host. */

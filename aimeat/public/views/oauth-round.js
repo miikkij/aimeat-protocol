@@ -12,6 +12,8 @@
  * @structure default export OAuthRound() — signed out: sign in; signed in: the round, then Continue
  * @usage routed at /v1/oauth-round?state=<state> by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The page shows the address of the sign-in page and of the server, which the one
+ *     who started the round chose (security review portion 53, F-c7cc82d77b).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09, chapter 2).
  */
 import { h } from 'preact';
@@ -102,6 +104,9 @@ export default function OAuthRound() {
         <${Loud} onClick=${proceed} disabled=${busy}>${t('oauthRound.continue')}<//>`}>
       <${Box} tone="dim">
         <${Note} kind="lead">${fill(t(leadKey), vars)}<//>
+        ${r.server?.address ? html`<${Note} kind="lead">${fill(t('oauthRound.serverAddress'), { address: r.server.address })}<//>` : null}
+        ${r.sign_in_address ? html`<${Note} kind="lead">${fill(t('oauthRound.address'), { address: r.sign_in_address })}<//>` : null}
+        ${r.instance || r.server ? html`<${Note}>${fill(t('oauthRound.checkAddress'), { name: isAccount ? vars.provider : vars.server })}<//>` : null}
       <//>
       <${Note}>${t('oauthRound.warn')}<//>
       ${failed ? html`<${Note} kind="message" error>${failed}<//>` : null}

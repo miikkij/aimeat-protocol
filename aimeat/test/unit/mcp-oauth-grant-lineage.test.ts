@@ -16,6 +16,7 @@
  *   redirects register and get their code.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-oauth-grant-lineage.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A refresh that runs while its grant ends leaves no row (F-f3a933f959).
  *   v1.0.0 — 2026-12-15 — Initial (F-fedea8f2e4, F-49be3b3e70, lead u003).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
@@ -41,6 +42,8 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { hashToken } from '../../src/services/owner/session.js';
 import { mcpRouter } from '../../src/mcp/index.js';
+import { endMcpGrant, keepRefreshRow, newGrantId } from '../../src/services/mcp/oauth-grant-lineage.js';
+import { agentCutMark } from '../../src/services/mcp/oauth-grant-cut.js';
 
 const NODE_ID = 'aimeat-mcp-grant-lineage-test';
 const BASE_URL = 'https://node.test';
@@ -184,6 +187,41 @@ describe('revoking a refresh token (F-fedea8f2e4)', () => {
         const renewed = await refresh(g.refresh);
         expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
         expect(await mcpStatus(renewed.body.access_token)).toBe(200);
+    });
+});
+
+describe('a refresh that runs while its grant ends (F-f3a933f959)', () => {
+    const row = (grantId: string) => ({ clientId, gaii: GAII, owner: OWNER, roles: ['agent'], createdAt: new Date().toISOString(), grantId });
+
+    it('leaves no refresh row, however the two interleave', async () => {
+        const mark = agentCutMark(await real.getAgent(GAII));
+        const grantId = newGrantId();
+        const raw = randomBytes(32).toString('hex');
+        let kept: string | null | undefined;
+        // The refresh writes its row the moment after the ending has deleted the rows that were there.
+        const between = new Proxy(real as unknown as Storage, {
+            get(target, name) {
+                if (name === 'deleteOAuthRefreshTokensByGrant') return async (id: string) => {
+                    const n = await real.deleteOAuthRefreshTokensByGrant(id);
+                    kept = await keepRefreshRow(real as unknown as Storage, raw, row(grantId), mark);
+                    return n;
+                };
+                const v = Reflect.get(target, name);
+                return typeof v === 'function' ? v.bind(target) : v;
+            },
+        });
+        await endMcpGrant(between, config, grantId);
+        expect(kept).toMatch(/ended while its tokens were renewed/);
+        expect(await real.getOAuthRefreshToken(hashToken(raw))).toBeNull();
+    });
+
+    it('kept: a refresh of a grant that goes on keeps its row while another grant ends', async () => {
+        const mark = agentCutMark(await real.getAgent(GAII));
+        const mine = newGrantId();
+        const raw = randomBytes(32).toString('hex');
+        expect(await keepRefreshRow(real as unknown as Storage, raw, row(mine), mark)).toBeNull();
+        await endMcpGrant(real as unknown as Storage, config, newGrantId());
+        expect((await real.getOAuthRefreshToken(hashToken(raw)))?.grantId).toBe(mine);
     });
 });
 

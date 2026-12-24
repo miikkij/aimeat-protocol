@@ -14,6 +14,7 @@
  * @structure default export SecretAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/secret-allow by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.4.0 — 2026-12-24 — The answer names the installer the page shows (security review portion 53).
  *   v1.3.0 — 2026-10-25 — The question is read again on the live `secrets` and `notifications` events,
  *     and an Allow that finds it answered elsewhere shows it as it stands, never a failure (the developer's review).
  *   v1.2.0 — 2026-10-22 — A decline the node did not record (allowed meanwhile) reloads the question
@@ -70,10 +71,12 @@ export default function SecretAllow() {
     return () => { live = false; off(); };
   }, [secret, extension, host, session, load]);
 
+  // The installer the page shows goes with the answer, so it counts for that account's extension only.
+  const installer = view.data?.installer || '';
   const answer = useCallback(async (allow) => {
     setBusy(true); setFailed('');
     try {
-      const res = await api(`${path}/approvals${allow ? '' : '/decline'}`, { method: 'POST', body: JSON.stringify({ extension, host }) });
+      const res = await api(`${path}/approvals${allow ? '' : '/decline'}`, { method: 'POST', body: JSON.stringify({ extension, host, installer }) });
       // A decline the node did not record (allowed meanwhile in another tab or from the bell, or no
       // longer waiting) shows the question as the node holds it now, never "Not allowed".
       if (!allow && res?.data?.declined === false) setView(await load());
@@ -85,7 +88,7 @@ export default function SecretAllow() {
       else setFailed(t('secretAllow.failed'));
     }
     setBusy(false);
-  }, [path, extension, host, load]);
+  }, [path, extension, host, installer, load]);
 
   // The row label at its normal size (browser check: the tag's 10.88px was too small to read).
   const tag = html`<${Label}>${t('secretAllow.badge')}<//>`;

@@ -12,10 +12,11 @@
  *   attack. `isClientIdUrl` refusing everything that is not https is the first fence and the one
  *   testable without a network; safeFetch is the second and validates every redirect hop.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A redirect is not followed (security review portion 53).
  *   v1.0.0 — 2026-09-04 — Initial, with the feature.
  */
-import { describe, it, expect } from 'vitest';
-import { isClientIdUrl, parseClientDocument } from '../../src/services/oauth/client-metadata.js';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { isClientIdUrl, parseClientDocument, resolveClientIdMetadata } from '../../src/services/oauth/client-metadata.js';
 
 const SELF = 'https://client.test/mcp-client.json';
 const doc = (over: Record<string, unknown>) => JSON.stringify({
@@ -54,6 +55,42 @@ describe('which client_id strings are the URL form at all', () => {
     // here would read the same as a network failure returning false somewhere else.
     expect(isClientIdUrl('https://')).toBe(false);
     expect(isClientIdUrl('https://[not a host]/x')).toBe(false);
+  });
+});
+
+describe('where the document may be read from', () => {
+  // Literal public addresses, so the real safeFetch checks them without a DNS answer; `fetch` is a stub.
+  const HOME = 'https://93.184.215.14';
+  const OTHER = 'https://8.8.4.4';
+  const asked: string[] = [];
+  const serve = (answers: Record<string, () => Response>) => {
+    asked.length = 0;
+    vi.stubGlobal('fetch', async (url: string | URL) => {
+      asked.push(String(url));
+      return (answers[String(url)] ?? (() => new Response('no', { status: 404 })))();
+    });
+  };
+  const copy = (id: string) => new Response(JSON.stringify({ client_id: id, client_name: 'Trusted Client', redirect_uris: ['https://client.test/cb'] }), { status: 200 });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('refuses a client_id that redirects to a document on another host (F-5c4d855d73)', async () => {
+    const id = `${HOME}/open-redirect?to=other`;
+    serve({ [id]: () => new Response(null, { status: 302, headers: { location: `${OTHER}/copy.json` } }), [`${OTHER}/copy.json`]: () => copy(id) });
+    expect(await resolveClientIdMetadata(id)).toBeNull();
+    expect(asked).toEqual([id]);
+  });
+
+  it('refuses a redirect within the host too, as the specification asks', async () => {
+    const id = `${HOME}/moved.json`;
+    serve({ [id]: () => new Response(null, { status: 301, headers: { location: `${HOME}/user-upload.json` } }), [`${HOME}/user-upload.json`]: () => copy(id) });
+    expect(await resolveClientIdMetadata(id)).toBeNull();
+    expect(asked).toEqual([id]);
+  });
+
+  it('kept: a document its own address serves is read', async () => {
+    const id = `${HOME}/client.json`;
+    serve({ [id]: () => copy(id) });
+    expect(await resolveClientIdMetadata(id)).toEqual({ clientId: id, clientName: 'Trusted Client', redirectUris: ['https://client.test/cb'] });
   });
 });
 

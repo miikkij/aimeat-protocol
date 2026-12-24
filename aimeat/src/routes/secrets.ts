@@ -38,6 +38,8 @@
  *   - DELETE /v1/secrets/:name/approvals?extension=&installer=&host= — withdraw one
  * @usage app.use(secretsRouter(config, storage));
  * @version-history
+ *   2026-12-24 — Allow and Don't allow take `installer`, the account the question named (security review
+ *     portion 53, F-4f6f31316f).
  *   2026-10-25 — Allow and Don't allow tell the one whose call asked (secaudit2026oct22, the approval standard).
  *   v1.2.0 — 2026-10-21 — PATCH sets the address without the value; the approvals routes answer a
  *     refused first use (services/secret-approvals.ts; secaudit 2026-10, v58 and v59 follow-up).
@@ -114,6 +116,10 @@ export function secretsRouter(config: AimeatConfig, storage: Storage): Router {
     extension: typeof src?.extension === 'string' ? src.extension : '',
     host: typeof src?.host === 'string' ? src.host.toLowerCase() : '',
   });
+  /** The question an answer names: with the installer the person read about, when the button carries it. */
+  const answeredQuestion = (body: Record<string, unknown> | undefined) => ({
+    ...keyOf(body), ...(typeof body?.installer === 'string' && body.installer ? { installer: body.installer } : {}),
+  });
 
   // The vault's own gate first (an owner session passes it), then the in-person test, so an app grant
   // or an agent is refused at the scope and again here.
@@ -129,8 +135,7 @@ export function secretsRouter(config: AimeatConfig, storage: Storage): Router {
   router.post('/v1/secrets/:name/approvals', ...gate, async (req, res) => {
     const ownerGhii = inPerson(req, res);
     if (!ownerGhii) return;
-    const k = keyOf(req.body);
-    const r = await approveSecretUse(storage, ownerGhii, req.params.name as string, k.extension, k.host, resolveIdentity(req.auth!, config.nodeId), config);
+    const r = await approveSecretUse(storage, ownerGhii, req.params.name as string, answeredQuestion(req.body), resolveIdentity(req.auth!, config.nodeId), config);
     if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
     res.json(success(config.nodeId, { approval: r.approval }));
   });
@@ -138,10 +143,10 @@ export function secretsRouter(config: AimeatConfig, storage: Storage): Router {
   router.post('/v1/secrets/:name/approvals/decline', ...gate, async (req, res) => {
     const ownerGhii = inPerson(req, res);
     if (!ownerGhii) return;
-    const k = keyOf(req.body);
-    const declined = await declineSecretUse(storage, ownerGhii, req.params.name as string, k.extension, k.host,
+    const r = await declineSecretUse(storage, ownerGhii, req.params.name as string, answeredQuestion(req.body),
       { config, by: resolveIdentity(req.auth!, config.nodeId) });
-    res.json(success(config.nodeId, { declined }));
+    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
+    res.json(success(config.nodeId, { declined: r.declined }));
   });
 
   // Withdraw an approval, or drop a waiting request: a narrowing, so secrets:manage is enough.

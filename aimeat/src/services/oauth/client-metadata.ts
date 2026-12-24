@@ -19,6 +19,11 @@
  *   they can copy — the URL would name a location and the document would name an identity, and the
  *   two would not have to agree. With it, a client's identity is a place it controls.
  *
+ *   AND THE DOCUMENT COMES FROM THAT URL, NOT FROM WHERE IT LEADS. A redirect is not followed, and only
+ *   a 200 answers (draft-ietf-oauth-client-id-metadata-document, from version 01). With redirects
+ *   followed, one redirecting address on a client's host was enough for somebody else's document,
+ *   which names that address as its client_id, to be read as the client's.
+ *
  *   AND IT IS AN OUTBOUND FETCH TO AN ADDRESS A STRANGER CHOSE, which is the SSRF shape exactly:
  *   `client_id=http://169.254.169.254/…` is the attack, and it arrives through a public endpoint.
  *   So it goes through `safeFetch` — which validates every hop, not just the first — the scheme is
@@ -30,6 +35,8 @@
  * @usage
  *   const doc = isClientIdUrl(clientId) ? await resolveClientIdMetadata(clientId) : null;
  * @version-history
+ *   v1.0.2 — 2026-12-24 — A redirect is not followed and only a 200 is read (security review portion 53,
+ *     F-5c4d855d73).
  *   v1.0.1 — 2026-09-26 — The document is read with its 32 KB cap while it arrives
  *     (utils/read-capped.ts); text() read all of it before the cap was asked (secaudit 2026-09, N3).
  *   v1.0.0 — 2026-09-04 — Initial: MCP 2025-11-25's recommended registration, and the successor to
@@ -129,11 +136,14 @@ export async function resolveClientIdMetadata(clientId: string): Promise<ClientI
     try {
       const res = await safeFetch(clientId, {
         headers: { Accept: 'application/json' },
+        // No redirect is followed: the document has to come from the client_id itself. The body's own
+        // client_id cannot prove that, because whoever a redirect leads to writes the body.
+        maxRedirects: 0,
         // A client document is a small static file. A client that cannot serve one in five seconds
         // is one an owner is about to be asked to approve, and waiting longer helps nobody.
         signal: AbortSignal.timeout(5_000),
       });
-      if (!res.ok) {
+      if (res.status !== 200) {
         logger.info('client-id metadata: the document did not answer', { clientId, status: res.status });
         return null;
       }

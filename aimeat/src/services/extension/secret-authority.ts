@@ -49,7 +49,9 @@
  *   const vaultOwner = vaultOwnerForCall(deps.caller);
  *   resolveSecretForHeaders({ ..., ownerGhii: vaultOwner, firstUse: () => decideFirstUse({ ... }) });
  * @version-history
- *   2026-12-10 — secretRefusalText words the refusal of an installer's shared secret sent to another
+ *   2026-12-24 — The refusal of a shared secret's new host says whether the operators were told
+ *     (services/shared-secret-ask.ts; security review portion 53).
+ *   2026-12-10— secretRefusalText words the refusal of an installer's shared secret sent to another
  *     host: the installer sets that host, not the caller (services/extension/shared-vault-secrets.ts).
  *   2026-10-25 — decideFirstUse reads the owner's "Ask me before my secret is sent to a new address
  *     for the first time" (services/secret-host-ask-setting.ts, on unless switched off). On: code an
@@ -194,11 +196,11 @@ export async function secretRefusalText(
         // The operator's shared value: the operators approve the host, never the caller's own vault page.
         const allowHostsField = !!deps.extConfig && Object.hasOwn(deps.extConfig, 'allow_hosts');
         const extName = deps.extension?.name ?? deps.extName;
-        await askOperatorsAboutSharedHost({ storage: deps.storage, config: deps.config }, {
+        const asked = await askOperatorsAboutSharedHost({ storage: deps.storage, config: deps.config }, {
             extName, installer: deps.extension?.owner ?? '', secret: refusal.secretName, host: refusal.host,
             requestedBy: deps.caller.gaii, allowHostsField,
         });
-        return `SECRET_HOST: ${sharedFirstUseMessage(refusal.headerName, refusal.secretName, refusal.host, extName, allowHostsField)}`;
+        return `SECRET_HOST: ${sharedFirstUseMessage(refusal.headerName, refusal.secretName, refusal.host, extName, allowHostsField, asked)}`;
     }
     const why = declaredUse(deps.extConfig, refusal.secretName)?.why;
     const installer = deps.extension?.owner ?? refusal.firstUse.foreign?.installer ?? 'an unknown account';

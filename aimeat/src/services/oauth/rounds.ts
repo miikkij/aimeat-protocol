@@ -20,6 +20,8 @@
  * @structure findOwnersRound · describeRound · bindRound
  * @usage const found = await findOwnersRound(storage, state, caller.ownerGhii);
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The view names the server the round chose and the host of the sign-in page
+ *     (`instance`, `server.address`, `sign_in_address`; security review portion 53, F-c7cc82d77b).
  *   v1.2.0 — 2026-10-31 — bindRound records which cookie carries the binding (`bindCookie`), so the
  *     callback reads the `__Host-` one for a round confirmed over https (secaudit2026oct31w2 round 10, W2-19).
  *   v1.1.0 — 2026-10-10 — bindRound refuses a round that is already bound (secaudit 2026-10-10 I6).
@@ -41,7 +43,11 @@ export interface OwnersRound {
   payload: Record<string, unknown>;
 }
 
-/** What the confirmation page shows. No secret and no provider address: those come with the confirmation. */
+/**
+ * What the confirmation page shows. No secret and not the provider's full address: those come with the
+ * confirmation. The hosts are shown, because the one who started the round chose them: a service such as
+ * Mastodon runs on many servers, and its name does not say whose this one is.
+ */
 export interface RoundView {
   kind: RoundKind;
   /** The identity the account or the sign-in will belong to: the owner, or one of their agents. */
@@ -50,9 +56,17 @@ export interface RoundView {
   started_by: string;
   provider: string | null;
   provider_label: string | null;
-  server: { id: string; slug: string; title: string } | null;
+  /** The host of the server the round names, for a service that runs on many servers; else null. */
+  instance: string | null;
+  /** `address` is the host the calls go to. */
+  server: { id: string; slug: string; title: string; address: string | null } | null;
+  /** The host of the page where the person signs in, or null when the address does not parse. */
+  sign_in_address: string | null;
   expires_at: string;
 }
+
+/** The host of an address, with its port when it names one; null when it does not parse. */
+const hostOf = (url: string | null): string | null => (url && URL.canParse(url) ? new URL(url).host || null : null);
 
 const KIND_OF: Record<string, RoundKind> = { connect: 'account', mcp_connect: 'mcp_server' };
 
@@ -87,15 +101,17 @@ export async function describeRound(storage: Storage, providers: OutboundProvide
     const provider = id ? findProvider(providers, id) : undefined;
     return {
       kind, for: round.owner, started_by: round.owner,
-      provider: id, provider_label: provider?.label ?? id, server: null, expires_at: round.expiresAt,
+      provider: id, provider_label: provider?.label ?? id, instance: hostOf(str(payload.instance)), server: null,
+      sign_in_address: hostOf(str(payload.authorizeUrl)), expires_at: round.expiresAt,
     };
   }
   const serverId = str(payload.serverId);
   const server = serverId ? await storage.getMcpServer(serverId) : undefined;
   return {
     kind, for: round.owner, started_by: str(payload.startedBy) ?? round.owner,
-    provider: null, provider_label: null,
-    server: server ? { id: server.id, slug: server.slug, title: server.title } : null,
+    provider: null, provider_label: null, instance: null,
+    server: server ? { id: server.id, slug: server.slug, title: server.title, address: 'url' in server.transport ? hostOf(server.transport.url) : null } : null,
+    sign_in_address: hostOf(str(payload.authorizeUrl)),
     expires_at: round.expiresAt,
   };
 }

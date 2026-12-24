@@ -32,6 +32,8 @@
  *   const refusal = await keepRefreshRow(storage, row, agentCutMark(agent));
  *   if (refusal) return invalid_grant(refusal);
  * @version-history
+ *   v1.0.2 — 2026-12-24 — endMcpGrant marks the grant ended before it deletes the rows, so a refresh
+ *     between the two leaves none (security review portion 53, F-f3a933f959).
  *   v1.0.1 — 2026-12-15 — keepRefreshRow also takes the row back when the grant was ended while it was
  *     written: a revoke racing a refresh left the refresh's new row standing (change-prover, m15).
  *   v1.0.0 — 2026-12-15 — Initial (F-fedea8f2e4, F-49be3b3e70, coherence C1).
@@ -116,15 +118,17 @@ export async function rotatedTokenPresented(
 }
 
 /**
- * End the MCP OAuth grant `grantId`: its refresh rows are deleted and every access token minted under
- * it is refused from now on, until the longest such token would have expired anyway. Answers how many
+ * End the MCP OAuth grant `grantId`: every access token minted under it is refused from now on, until
+ * the longest such token would have expired anyway, and its refresh rows are deleted. Answers how many
  * refresh rows went.
+ *
+ * The mark is written before the rows go. A refresh that writes its row before the delete loses it
+ * here; one that writes it after the delete reads the mark in keepRefreshRow and takes its row back.
  */
 export async function endMcpGrant(
   storage: Storage, config: Pick<AimeatConfig, 'jwtTtlSeconds'>, grantId: string, now = Date.now(),
 ): Promise<number> {
-  const rows = await storage.deleteOAuthRefreshTokensByGrant(grantId);
   // A minute past the access token lifetime, so a token minted the moment before is covered.
   await revokeTokenFamily(grantId, Math.ceil(now / 1000) + config.jwtTtlSeconds + 60);
-  return rows;
+  return storage.deleteOAuthRefreshTokensByGrant(grantId);
 }
