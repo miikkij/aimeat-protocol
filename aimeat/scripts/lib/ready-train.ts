@@ -38,6 +38,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.15.0 — 2026-12-24 — A chosen set of unit files runs four at a time and takes no machine lock: a run
+ *     of five minutes waited an hour for another session's whole unit run.
  *   v1.14.0 — 2026-12-24 — A unit stage runs the change's own unit files, those the last run was red for
  *     and at most UNIT_CAP others, the closest ones (scripts/lib/unit-use.ts); CI runs the rest.
  *   v1.13.0 — 2026-12-23 — The two unit stages are one function. A unit file that a record proves green on
@@ -431,6 +433,8 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 cfg.say(`${name}: the change reaches ${all} file(s)${left ? `, and CI runs the ${left} farthest from it after the push` : ''}; ${proven.length} green on the same code already, ${run.length} to run`);
                 if (run.length === 0) { passed?.add(key); return { ok: true }; }
                 env.AIMEAT_UNIT_FILES = writeUnitFiles(run);
+                // A chosen set is short and runs few files at a time, so it takes no turn after a whole unit run.
+                env.AIMEAT_VITEST_NO_LOCK = '1';
             }
             const from = logSize(cfg);
             let report: string | null = null;
@@ -442,7 +446,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 if (alone >= 0) again = args.slice(alone + 1);
                 return runLoggedSync(cfg, name, cmd, args, { cwd, env });
             };
-            const cmd = ['pnpm', 'exec', 'vitest', 'run', ...(o.pg ? [`--maxWorkers=${PG_UNIT_WORKERS}`] : [])];
+            const cmd = ['pnpm', 'exec', 'vitest', 'run', ...(o.pg || !o.all ? [`--maxWorkers=${PG_UNIT_WORKERS}`] : [])];
             const r = await timed(cfg, name, () => runUnitWithRerun({ cwd: aimeat, cmd, tag: 'ready', run }), x => x.ok);
             if (r.ok) {
                 passed?.add(key);
