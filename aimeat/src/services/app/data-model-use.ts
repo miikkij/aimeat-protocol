@@ -8,7 +8,7 @@
  *   HOW IT READS THE CODE. One pass over each inline script pairs the brackets and marks strings,
  *   comments and regular expressions, so a bracket or a field name inside a comment counts for
  *   nothing. A component call belongs to a kind when its `from`, `items` or `rows` option names the
- *   kind's collection (`model.loan`, or a variable it was put in). It is a reading of names and not of
+ *   kind's collection (`model.loan`, or a variable it was put in, in any script of the page). It is a reading of names and not of
  *   program flow. The form and the record view a list opens ('edit', 'add', 'open') show the kind's
  *   fields too, so each counts as a component on the list's line. A field reached
  *   through a computed name is not found, and the report says lines, never "all places".
@@ -48,7 +48,7 @@ const MAX_LINES = 200;
 /** The options that carry a kind's records into a component. */
 const SOURCE_OPTIONS = ['from', 'items', 'rows'];
 /** Options of a bound call that never read a field. */
-const NOT_PLACES = new Set([...SOURCE_OPTIONS, 'target', 'label', 'look', 'variant', 'layout', 'feel', 'id', 'data', 'submitLabel', 'submitId', 'empty', 'today', 'undoMs', 'sort']);
+const NOT_PLACES = new Set([...SOURCE_OPTIONS, 'with', 'target', 'label', 'look', 'variant', 'layout', 'feel', 'id', 'data', 'submitLabel', 'submitId', 'empty', 'today', 'undoMs', 'sort']);
 
 /** The line number of an index, from the positions of the line breaks. */
 export function lineCounter(text: string): (index: number) => number {
@@ -195,11 +195,13 @@ export function modelUse(html: string, model: AppModel): ModelUse {
     const components: ComponentUse[] = [];
     const rest: { code: string; bare: string; at: number }[] = [];
     let calls = 0;
-    for (const s of scriptElements(html)) {
-        if (/\bsrc\s*=/i.test(s.attrs) || /\btype\s*=\s*["']application\//i.test(s.attrs) || !s.body.trim()) continue;
+    const scripts = scriptElements(html)
+        .filter((s) => !/\bsrc\s*=/i.test(s.attrs) && !/\btype\s*=\s*["']application\//i.test(s.attrs) && s.body.trim())
+        .map((s) => ({ s, ...scanScript(s.body) }));
+    // The scripts of a page share their variables, so the model made in one is the model in them all.
+    const kindIn = aliasesOf(scripts.map((x) => x.bare).join('\n'), model);
+    for (const { s, bare, closeOf } of scripts) {
         const base = html.indexOf(s.body, s.start + 7 + s.attrs.length);
-        const { bare, closeOf } = scanScript(s.body);
-        const kindIn = aliasesOf(bare, model);
         const taken: [number, number][] = [];
         for (const m of bare.matchAll(/\.([a-zA-Z][\w$]{0,40})\(\s{0,40}\{/g)) {
             if (calls >= MAX_CALLS) break;

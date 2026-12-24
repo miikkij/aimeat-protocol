@@ -110,6 +110,18 @@ describe('a model that the page hands on', () => {
     });
 });
 
+describe('a page in several scripts', () => {
+    it('finds a component in a script before the one that makes the model, and takes no field from `with`', () => {
+        const kinds = { loan, item: { ...loan, label: 'Item', fields: { name: { type: 'text', label: 'Name' }, loan: { type: 'text', label: 'Loan' } } } };
+        const code = `var model = null;
+function draw() { K.records({ target: a, from: model.item, with: [model.loan], fields: { title: 'name' } }); }
+</script><script>
+model = AIMEAT.data.model(); draw();`;
+        const got = modelUse(page(block(kinds), code), modelOf(block(kinds))).components;
+        expect(got.map((c) => [c.component, c.kind, c.places])).toEqual([['records', 'item', { title: ['name'] }]]);
+    });
+});
+
 describe('the views a list opens', () => {
     it('counts the form and the record view, and the form leaves out what only code sets', () => {
         const kinds = { loan: { ...loan, fields: { ...loan.fields, state: { ...(loan.fields.state as object), readonly: true } } } };
