@@ -46,6 +46,10 @@
  * @version-history
  *   2026-12-24 — home_link: the AIMEAT this one joined as a home computer; standingOf, where a home
  *     computer that is off is no fault.
+ *   2026-12-24 — `erased_names`: the servers that have not confirmed that an erased person's name is out of
+ *     finished work (work/forget-party.ts; Jouni, 2026-12-24).
+ *   2026-12-24 — `support`: who answers support here, and how many messages still wait for another support
+ *     server (support-switch.ts; Jouni, 2026-12-24).
  *   2026-12-23 — Each roster row has `member_accounts` (security review portion 46).
  *   2026-12-23 — A waiting request carries its key, the peer held under its id and whether the operator
  *     removed that server before (peer/decide-request.ts; security review portion 47).
@@ -80,9 +84,11 @@ import { pendingRegistrationView } from '../peer/origin.js';
 import { peeringRequestView } from '../peer/decide-request.js';
 import { sweepExpiredPeeringRequests } from '../peering-request-expiry.js';
 import { listWorkSettlements } from './work/settlement.js';
+import { forgetStanding } from './work/forget-party.js';
 import { openMemberAccountsByHome } from './member-account/close-by-home.js';
 import { homeLinkView } from '../home-link/join.js';
 import { isHomePeer } from './tiers.js';
+import { supportStanding, type SupportStanding } from './support-switch.js';
 
 type WorkSettlements = Awaited<ReturnType<typeof listWorkSettlements>>;
 
@@ -214,6 +220,13 @@ export interface FederationOverview {
    * settlements, the proposals waiting for an answer, and the days the two servers' books differed.
    */
   work_settlements: WorkSettlements;
+  /**
+   * Finished work whose person was erased here, by the other server that has not confirmed that the name is
+   * out of its own record of the work (work/forget-party.ts). It names nobody.
+   */
+  erased_names: Awaited<ReturnType<typeof forgetStanding>>;
+  /** Who answers support here, and how many messages still wait for another support server. */
+  support: SupportStanding;
   /** The highest version anywhere in the federation, this node included. The badge's baseline. */
   newest_version: string | null;
   this_node: { node_id: string; software_version: string | null; is_primary: boolean };
@@ -497,6 +510,8 @@ export async function buildFederationOverview(
     },
     relay_claims: relayClaimSummary(config, all),
     work_settlements: await listWorkSettlements(storage, undefined, 30),
+    erased_names: await forgetStanding(storage),
+    support: await supportStanding(config, storage, peers),
     newest_version: newest,
     this_node: { node_id: config.nodeId, software_version: ownVersion, is_primary: isPrimary },
     home_link: await homeLinkView({ config, storage }),

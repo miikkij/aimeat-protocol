@@ -31,6 +31,9 @@
  *   the 404s and the denials
  * @usage cd aimeat && node --import tsx test/e2e-genesis-federation.ts
  * @version-history
+ *   2026-12-24 — The network statistics: everybody reads servers and public organisms, so the counts of
+ *     accounts and agents are asserted on the operator's request, and are absent for everybody else
+ *     (test change approved by the developer on 2026-12-24).
  *   2026-12-15 — Rule 2b: after the eleventh genesis peering is refused, the operator's peer list does not hold it.
  *   2026-11-15 — The filler, eleventh, dead and blocked genesis peerings carry generated Ed25519 keys:
  *     POST /v1/federation/genesis-peer refuses text that is not one (400 INVALID_PEER_KEY, audit
@@ -736,11 +739,11 @@ async function run(): Promise<void> {
     await test('GET /v1/federation/network-stats counts the federation this node can reach', async () => {
         const { status, body } = await json('/v1/federation/network-stats');
         assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-        const s = body.data.stats;
+        const s = body.data.stats, all = (await json('/v1/federation/network-stats', { headers: auth(operatorToken) })).body.data?.stats ?? {};
         assert(s.localNode === NODE_ID, `local node: ${s.localNode}`);
         assert(s.totalGenesisPeers === 1 && s.activeGenesisPeers === 1, `peers: ${JSON.stringify(s)}`);
         assert(s.networkReach === 2, `reach is the active peers plus self, got ${s.networkReach}`);
-        assert(s.localOwners >= 2 && s.localAgents >= 2, `local counts: ${JSON.stringify(s)}`);
+        assert(!('localOwners' in s) && !('localAgents' in s) && all.localOwners >= 2 && all.localAgents >= 2, `local counts, for everybody and for the operator: ${JSON.stringify([s, all])}`);
     });
 
     await test('GET /v1/organisms/:id/reputation scores a real organism and 404s on a made-up one', async () => {

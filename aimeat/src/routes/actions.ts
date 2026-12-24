@@ -12,6 +12,7 @@
  *   - ALLOWED_CATEGORIES: whitelist validated on publish/update
  *
  * @version-history
+ *   2026-12-24 — GET /v1/actions answers a repeated `q` with 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-10-15 — DELETE takes ?provider so the owner in person can remove their agent's action (it answered 404); GET takes ?provider for an exact-identity filter and returns visibility, status and, for the provider or its owner, call_count (feature-list audit #80).
  *   v1.5.0 -- 2026-10-11 -- An action's morsel amount is pacing, not a price (ruling
  *     decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa). Publish and update take
@@ -31,6 +32,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, ActionRecord } from '../storage/interface.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { calculateTrustScore } from '../services/trust.js';
 import { ActionPublishSchema, ActionUpdateSchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
@@ -158,7 +160,7 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
   // `provider` narrows the list to one provider by its exact identity. The agent's Services tab
   // used to filter the whole list in the browser by a substring of the agent's name, so another
   // owner's agent with the same name showed up as this one's.
-  router.get('/v1/actions', async (req, res) => {
+  router.get('/v1/actions', singleQuery(config.nodeId, 'q'), async (req, res) => {
     const q = req.query.q as string | undefined;
     const category = req.query.category as string | undefined;
     const provider = typeof req.query.provider === 'string' && req.query.provider.trim()

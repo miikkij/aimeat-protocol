@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-24 — federation-work-outbox also asks other servers to take an erased person's name out of finished
+ *     work (Jouni, 2026-12-24).
  *   2026-12-23 — The dispute timeout moved to disputes/timeout.ts, which writes a dispute's log with the one
  *     writer; it is exported from here as before (security review portion 43, F-5901e6d4f1).
  *   2026-12-23 — federation-work-outbox also settles the forwarded calls whose answer did not come, closes the
@@ -162,6 +164,7 @@ export function registerCoreHandlers(
     const { repairStoppedCalls } = await import('./federation/member-act/act-ledger.js');
     const { retryAccountNotices } = await import('./federation/member-account/notice.js');
     const { retryErasureNotices } = await import('./federation/publications/erased.js');
+    const { runForgetAsks } = await import('./federation/work/forget-party.js');
     // Each part has its own failure: one that fails leaves the others to run, and the job says so at the end.
     const failed: string[] = [];
     const parts: Array<[string, () => Promise<unknown>]> = [
@@ -170,6 +173,7 @@ export function registerCoreHandlers(
       ['the calls a stop of this server cut off', () => repairStoppedCalls({ storage, config })],
       ['the account notices', () => retryAccountNotices(config.nodeId)],
       ['the messages about an erased account\'s publications', () => retryErasureNotices({ storage, config })],
+      ['the erased names in finished work', () => runForgetAsks({ storage, config })],
     ];
     for (const [what, run] of parts) {
       try {

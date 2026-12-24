@@ -21,6 +21,7 @@
  *   made appeared under "asking to join" with Approve and Refuse beside it, naming this node as the
  *   asker. Found by driving the browser on 2026-09-12.
  * @version-history
+ *   2026-12-24 -- aimeat_admin_federation_support_set in chat: who answers support, and what still waits (Jouni, 2026-12-24).
  *   2026-12-15 -- Rule 2b: the peer list is read after the ceiling is handed back to the node's.
  *   2026-11-15 -- The peers are made with a generated Ed25519 key: 32 bytes of 'a' are not a curve
  *     point, and a peer key must be one since audit 2026-11 L056. No assertion changed.
@@ -426,6 +427,25 @@ await test("In chat, the operator's agent sets a peer's daily settlement ceiling
     assert(backRow && backRow.settlement_ceiling !== 500, `the peer list still shows the peer's own ceiling: ${JSON.stringify(backRow)}`);
     const ghost = await mcpRpc('tools/call', { name: 'aimeat_admin_federation_settlement_ceiling_set', arguments: { node_id: 'peer-nobody-001', settlement_ceiling: 'none' } }, 9);
     assert(ghost?.result?.isError === true && String(ghost.result.content[0].text).startsWith('NOT_FOUND'), `an unknown peer: ${JSON.stringify(ghost?.result).slice(0, 300)}`);
+});
+
+await test("In chat, the operator's agent changes who answers support, and reads how many messages still wait", async () => {
+    const args = { node_id: 'peer-waiting-001', support: true };
+    const on = await mcpRpc('tools/call', { name: 'aimeat_admin_federation_support_set', arguments: args }, 10);
+    assert(on?.result?.isError !== true, `the tool refused: ${JSON.stringify(on?.result ?? on).slice(0, 300)}`);
+    const out = JSON.parse(on.result.content[0].text);
+    assert(out.support_upstream === true && Array.isArray(out.support_waiting), `the tool answers the change and the count: ${on.result.content[0].text}`);
+    const list = async () => (await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${opToken}` } })).body.data?.peers?.find((p: any) => p.node_id === 'peer-waiting-001');
+    assert((await list())?.support_upstream === true, 'the peer list shows it');
+    const off = await mcpRpc('tools/call', { name: 'aimeat_admin_federation_support_set', arguments: { ...args, support: false } }, 11);
+    const back = JSON.parse(off.result.content[0].text);
+    assert(back.support_upstream === false && back.support_answered_by === null && back.support_waiting.length === 0 && back.support_waiting_note === null,
+        `support is this server's own again and nothing waits: ${off.result.content[0].text}`);
+    assert((await list())?.support_upstream !== true, 'and the peer list agrees');
+    const ghost = await mcpRpc('tools/call', { name: 'aimeat_admin_federation_support_set', arguments: { ...args, node_id: 'peer-nobody-001' } }, 12);
+    assert(ghost?.result?.isError === true && String(ghost.result.content[0].text).startsWith('NOT_FOUND'), `an unknown peer: ${JSON.stringify(ghost?.result).slice(0, 300)}`);
+    const after = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${opToken}` } });
+    assert(!after.body.data?.peers?.some((p: any) => p.support_upstream === true), `the refusal moved support nowhere: ${JSON.stringify(after.body.data?.peers).slice(0, 300)}`);
 });
 
 await test('The door is operator-only', async () => {

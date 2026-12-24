@@ -10,6 +10,7 @@
  * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseNamedPlacesDb(db, name, ghiis, holderSince)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.2 — 2026-12-24 — stopUsageRunsDb is exported for work-forget.ts.
  *   v1.4.1 — 2026-12-23 — stopUsageRunsDb: a usage summary run beside the erasure writes nothing back (change-prover, security review portion 49).
  *   v1.4.0 — 2026-12-23 — eraseCounterpartiesDb: the usage rows of other accounts name the person by the
  *     pseudonym (security review portion 49).
@@ -119,7 +120,7 @@ async function eraseCounterpartiesDb(db: Kysely<DB>, ids: Array<{ identity: stri
  * them, and the next run reads the rows as the erasure left them. A longer id sorts after the last counted
  * row and before every other one. Before the rows go, so a run that is writing now ends first.
  */
-async function stopUsageRunsDb(db: Kysely<DB>): Promise<void> {
+export async function stopUsageRunsDb(db: Kysely<DB>): Promise<void> {
   await sql`INSERT INTO "UsageRollupState" ("stream", "lastTs", "lastId", "updatedAt") VALUES ('call', '', '0', ${new Date().toISOString()}), ('llm', '', '0', ${new Date().toISOString()})
     ON CONFLICT ("stream") DO UPDATE SET "lastId" = "UsageRollupState"."lastId" || '0'`.execute(db);
 }

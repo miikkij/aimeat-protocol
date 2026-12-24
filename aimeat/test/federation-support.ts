@@ -14,6 +14,8 @@
  *   Nodes: V (vendor) 28288, two operators. C (customer) 28289, one owner who IS its operator, plus
  *   an agent — the principal that actually writes to support when something breaks.
  * @version-history
+ *   2026-12-24 — S16: a message that waits for a vendor that is away is counted when the customer changes
+ *     who answers support (Jouni, 2026-12-24).
  *   2026-12-22 — S14, S15: a support message that names the id of a private thread here opens a ticket
  *     beside it, and the answer goes back in the id the sender used (security review portion 32, F-d621a6466d).
  *   2026-12-15 — Rule 2b: S10c reads the pair thread after the refused continuation; S11 reads the peer
@@ -513,6 +515,35 @@ await test('S11. Taking support back makes support@operators local again, immedi
     const convo = await C.json(`/v1/messages/conversations/${r.body.data.conversation_id}`, { headers: auth(C.ownerToken) });
     assert(convo.body.data?.conversation?.alias === 'support@operators' && (convo.body.data.messages ?? []).some((m: any) => m.body === 'Who answers now?'),
         `the customer reads the local support thread: ${JSON.stringify(convo.body.data ?? convo.body.error).slice(0, 300)}`);
+});
+
+await test('S16. A message written while the vendor was away is counted when the customer changes who answers support, and it still belongs to the vendor', async () => {
+    const on = await C.json(`/v1/federation/peers/${V.nodeId}/support`, { method: 'PUT', headers: auth(C.ownerToken), body: JSON.stringify({ support: true }) });
+    assert(on.status === 200 && on.body.data.support_answered_by === V.nodeId && on.body.data.support_waiting.length === 0,
+        `support points at the vendor and nothing waits: ${on.status} ${JSON.stringify(on.body)}`);
+
+    const closed = new Promise<void>(resolve => V.server.close(() => resolve()));
+    V.server.closeAllConnections();
+    await closed;
+    const sent = await C.json('/v1/messages', {
+        method: 'POST', headers: auth(agent.token),
+        body: JSON.stringify({ to: 'support@operators', subject: 'While you were away', body: 'The vendor does not answer.' }),
+    });
+    assert(sent.status === 201 && sent.body.data.addressed_to === `support@${V.nodeId}`, `the message is written to the vendor: ${sent.status} ${JSON.stringify(sent.body)}`);
+
+    // An owner's agent without the operator's permission changes nothing.
+    const refused = await C.json(`/v1/federation/peers/${V.nodeId}/support`, { method: 'PUT', headers: auth(agent.token), body: JSON.stringify({ support: false }) });
+    assert(refused.status === 403, `an agent without operator:admin: ${refused.status}`);
+
+    const off = await C.json(`/v1/federation/peers/${V.nodeId}/support`, { method: 'PUT', headers: auth(C.ownerToken), body: JSON.stringify({ support: false }) });
+    assert(off.status === 200 && off.body.data.support_answered_by === null, `support is local again: ${off.status} ${JSON.stringify(off.body)}`);
+    assert(off.body.data.support_waiting.length === 1 && off.body.data.support_waiting[0].node_id === V.nodeId && off.body.data.support_waiting[0].messages === 1,
+        `one message still waits for the vendor: ${JSON.stringify(off.body.data)}`);
+    assert(String(off.body.data.support_waiting_note).includes(V.nodeId), `and it says so in words: ${off.body.data.support_waiting_note}`);
+
+    // The Federation page reads the same count.
+    const page = await C.json('/v1/admin/federation/overview', { headers: auth(C.ownerToken) });
+    assert(page.body.data?.support?.support_waiting?.[0]?.messages === 1, `the page's read has it: ${JSON.stringify(page.body.data?.support ?? page.body.error)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

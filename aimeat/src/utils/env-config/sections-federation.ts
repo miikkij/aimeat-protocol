@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Federation, work-queue, and rate-limit config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.2.0 — 2026-12-24 — AIMEAT_DISPUTE_OPEN_DAYS in the Work Queue section
  *   v1.1.0 — 2026-07-14 — AIMEAT_WEB_BOT_AUTH_SIGN in the Federation section (Web Bot Auth)
  *   v1.0.0 — 2026-07-13 — Extracted from env-config.ts (max-file-lines)
  */
@@ -146,6 +147,12 @@ export function federationSections(config: AimeatConfig): ConfigSection[] {
           description: 'Maximum pending work items per agent',
           value: String(config.workQueueMaxPending),
           defaultVal: '10',
+        },
+        {
+          envVar: 'AIMEAT_DISPUTE_OPEN_DAYS',
+          description: 'Days from a delivery in which its requester may open a dispute (0 = no limit)',
+          value: String(config.disputeOpenDays),
+          defaultVal: '30',
         },
       ],
     },

@@ -19,6 +19,8 @@
  *     genesis push (services/genesis/sync.ts) uses both
  *
  * @version-history
+ *   v1.9.0 — 2026-12-24 — A round sends an unchanged record again 72 hours after its last send, so the copy a
+ *     peer holds does not run out while the record is public (federation/replica-life.ts; Jouni, 2026-12-24).
  *   v1.8.0 — 2026-12-23 — One person's records have at most 500 jobs waiting, a send says when the record never left
  *     this node, and the scheduled round leaves a peer that takes none of five sends in a row for the next
  *     round (security review portion 46). A refusal of the record itself does not end the round, that
@@ -72,6 +74,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { eachAtMost } from '../../utils/each-at-most.js';
 import { leaveMemoriesToPeer, WITHHELD_REASON } from '../classification-exits.js';
 import { matchesRecipient } from '../../storage/consent-recipient.js';
+import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
 
 export interface ReplicationResult {
   peer_node_id: string;
@@ -97,7 +100,9 @@ interface SentRecord {
 /**
  * Per-key per-peer replication tracking, and what the scheduled round reconciles against. It lives in
  * this process only: after a restart the node no longer knows what it sent, so a retraction can be
- * missed and the receiving peer's 168 h TTL (services/cache-cleanup.ts) is the backstop.
+ * missed and the copy's 168 h life at the receiving peer (services/federation/replica-life.ts) is the
+ * backstop. For the same reason a restarted node sends every eligible record in its first round, which
+ * renews the copies.
  */
 const replicationState = new Map<string, SentRecord>(); // `${peerId}:${gaii}:${key}` → what was sent
 
@@ -450,6 +455,8 @@ export async function replicateMemoryToAllPeers(
   storage: Storage,
   peers: Map<string, PeerInfo>,
   atOnce: number = config.maxConcurrentSyncs,
+  /** Only the records whose copy is due for renewal: what a node with a long sync interval runs daily. */
+  only: { renewals?: boolean } = {},
 ): Promise<ReplicationResult[]> {
   const activePeers = [...peers.values()].filter(p => p.status === 'active');
   if (activePeers.length === 0) return [];
@@ -517,7 +524,10 @@ export async function replicateMemoryToAllPeers(
           // Check if already synced and unchanged
           const trackKey = replicationTrackingKey(peer.nodeId, agent.gaii, memory.key);
           const lastSync = replicationState.get(trackKey);
-          if (lastSync && new Date(lastSync.lastSyncAt) >= new Date(memory.updatedAt)) {
+          // A copy there runs out REPLICA_LIFE_HOURS after it arrived, so an unchanged record is sent
+          // again well before that (services/federation/replica-life.ts).
+          const renew = !!lastSync && Date.now() - Date.parse(lastSync.lastSyncAt) >= REPLICA_RENEW_AFTER_MS;
+          if (!renew && (only.renewals || (lastSync && new Date(lastSync.lastSyncAt) >= new Date(memory.updatedAt)))) {
             continue; // Already synced, no changes
           }
 

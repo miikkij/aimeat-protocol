@@ -4,6 +4,10 @@
  *   trust advisories and the node's own federation surface.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=federation
  * @version-history
+ *   2026-12-24 — The repeated `keyword` answers 400 INVALID_INPUT with the parameter's name, no more 500 (it
+ *     reached matchesKeyword as an array and threw); the test has the name of what it proves, and the 500
+ *     sentence (secrets audit 2026-10-09, d4) is proved in test/unit/public-catalogue-answers.test.ts, on
+ *     the server's own error handler (test change approved by the developer on 2026-12-24).
  *   2026-12-15 — Rule 2b: the operator's peer list is read after the peer update and both de-peerings, the replica
  *     after a replicate and a refused one, and the requests and advisories after a plain owner's refusals (23c).
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
@@ -95,7 +99,6 @@ async function signMsg(privateKeyB64: string, message: string): Promise<string> 
 
 // ─── State ───
 let ownerToken = '';
-let ownerPrivKey = '';
 const ownerName = `fedowner${Date.now()}`;
 let agentToken = '';
 let agentPrivKey = '';
@@ -121,7 +124,7 @@ console.log('\n=== T-1: Federation E2E Tests ===\n');
 console.log('Setup — Owner & Agent');
 
 await test('Register owner', async () => {
-    ownerPrivKey = (await registerOwner(BASE, ownerName)).privateKey;
+    await registerOwner(BASE, ownerName);
 });
 
 await test('Owner auth', async () => {
@@ -1334,13 +1337,10 @@ await test('28. the outbound genesis read needs memory:read, and an agent withou
     assert(allowed.status !== 403, `owner was refused: ${allowed.status} ${JSON.stringify(allowed.body)}`);
 });
 
-// ─── A public route's 500 carries no internal text (secrets audit 2026-10-09, d4) ───
-// Until 2026-10-09 the public federation routes answered a failure with String(err), so a caller
-// read the node's own exception text (a TypeError, a SQL error with the database's words). A
-// repeated `keyword` parameter reaches matchesKeyword as an array, which throws on every backend.
-console.log('\nPublic 500 answers');
+// ─── A repeated parameter is refused with its name, and with no internal text ───
+console.log('\nA repeated parameter');
 
-await test('A public 500 says what happened in a sentence, and the exception text stays in the log', async () => {
+await test('A catalogue search with the same parameter twice is refused, names the parameter and shows no exception text', async () => {
     const tmpl = await fetch(`${BASE}/v1/csm/templates/hobby-directory`);
     assert(tmpl.status === 200, `template fetch ${tmpl.status}`);
     const yaml = (await tmpl.text()).replace('"Harrastehakemisto"', JSON.stringify(`Fed500 Directory ${Date.now()}`));
@@ -1351,11 +1351,14 @@ await test('A public 500 says what happened in a sentence, and the exception tex
     assert(reg.status === 201, `csm: ${reg.status} ${JSON.stringify(reg.body?.error)}`);
 
     const broken = await json('/v1/federation/cross-catalogue?source=local&keyword=a&keyword=b');
-    assert(broken.status === 500, `the repeated parameter still breaks the route: ${broken.status} ${JSON.stringify(broken.body)}`);
-    assert(broken.body.error?.code === 'INTERNAL_ERROR', `the code is kept: ${JSON.stringify(broken.body.error)}`);
+    assert(broken.status === 400, `the repeated parameter is refused: ${broken.status} ${JSON.stringify(broken.body)}`);
+    assert(broken.body.error?.code === 'INVALID_INPUT', `it is an error of the request: ${JSON.stringify(broken.body.error)}`);
     const message = String(broken.body.error?.message ?? '');
     assert(!/TypeError|toLowerCase|is not a function|at \w+ \(/.test(message), `no exception text reaches the caller: ${message}`);
-    assert(message.includes(String(broken.body.request_id)), `the sentence names the request id the log carries: ${message}`);
+    assert(message.includes('"keyword"'), `the sentence names the parameter: ${message}`);
+    // Each value once finds the service, so the refusal is about the repetition alone.
+    const once = await json('/v1/federation/cross-catalogue?source=local&keyword=Fed500');
+    assert(once.status === 200 && once.body.data.entries.some((e: any) => String(e.name).includes('Fed500')), `one keyword: ${once.status} ${JSON.stringify(once.body.data?.entries ?? once.body.error).slice(0, 300)}`);
 });
 
 // ─── Cleanup ───

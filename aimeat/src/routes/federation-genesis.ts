@@ -13,6 +13,9 @@
  *   - genesis-memory-read (POST/GET): forwards reads to peers or answers peer reads under federation consent
  *   - subscriptions + network-stats + /v1/organisms/:id/reputation
  * @version-history
+ *   2026-12-24 — A parameter given twice to GET /v1/federation/cross-catalogue answers 400 INVALID_INPUT and
+ *     names it; it answered 500. GET /v1/federation/network-stats counts the servers and the public organisms
+ *     for everybody, and all of it for the operator (Jouni, 2026-12-24).
  *   2026-12-23 — The cross-catalogue, the storing of a push and the memory read moved to
  *     services/genesis/: an entry is listed once, a peer has a maximum, a suspended or removed one is not
  *     listed, and a peer is believed about its own people only. While cross-federation is switched off
@@ -59,7 +62,9 @@
 import { Router, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { optionalAuth, requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
+import { hasSession, optionalAuth, requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
+import { callerOf } from '../middleware/caller.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { success, error } from '../middleware/envelope.js';
 import { carryError } from '../middleware/internal-error-text.js';
 import type { PeerInfo } from '../services/federation.js';
@@ -187,7 +192,7 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
 
     // GET /v1/federation/cross-catalogue — E.4: Enhanced cross-federation catalogue
     // Aggregates local CSMs + federated actions + genesis entries with filtering
-    router.get('/v1/federation/cross-catalogue', async (req, res) => {
+    router.get('/v1/federation/cross-catalogue', singleQuery(config.nodeId, 'service_type', 'location', 'keyword', 'source'), async (req, res) => {
         try {
             const serviceType = req.query.service_type as string | undefined;
             const location = req.query.location as string | undefined;
@@ -471,10 +476,16 @@ export function federationGenesisRouter(config: AimeatConfig, storage: Storage, 
         }
     });
 
-    // GET /v1/federation/network-stats — Network statistics
-    router.get('/v1/federation/network-stats', async (_req, res) => {
+    // GET /v1/federation/network-stats — Network statistics. Anybody reads how many servers and public
+    // organisms there are; the operator reads the private organisms, the accounts and the agents too.
+    router.get('/v1/federation/network-stats', optionalAuth(), async (req, res) => {
         try {
-            const stats = await genesisPeeringService.getNetworkStats();
+            const operator = hasSession(req) && await callerOf(req, config.nodeId, storage).operator();
+            const stats = await genesisPeeringService.getNetworkStats(operator ? 'operator' : 'public');
+            // One address with two answers: a shared cache keeps neither the operator's nor one for the other.
+            res.vary('Authorization');
+            res.vary('Cookie');
+            if (operator) res.setHeader('Cache-Control', 'private, no-store');
             res.json(success(config.nodeId, { stats }));
         } catch (err) {
             failed(res, err);

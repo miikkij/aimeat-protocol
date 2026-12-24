@@ -9,6 +9,7 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-24 — countOutboundWaiting (Jouni, 2026-12-24).
  *   2026-12-23 — listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
  *     portion 31, D6).
  *   2026-12-22 — listIdentitiesNamedInConversations (security review portion 31, round 11).
@@ -435,6 +436,15 @@ export const directMessageMethods = {
     const rows = await this.db.selectFrom('DirectMessage').selectAll()
       .where('direction', '=', 'outbound').where('status', 'in', ['queued', 'failed']).orderBy('createdAt', 'asc').limit(limit).execute();
     return rows.map(toDirectMessageRecord);
+  },
+
+  async countOutboundWaiting(this: PostgresKyselyStorage, prefix: string): Promise<{ recipient: string; count: number; oldestAt: string }[]> {
+    const rows = await this.db.selectFrom('DirectMessage')
+      .select(['recipientGhii', sql<string>`count(*)`.as('n'), sql<Date>`min("createdAt")`.as('oldest')])
+      .where('direction', '=', 'outbound').where('status', 'in', ['queued', 'failed'])
+      .where(sql<boolean>`starts_with("recipientGhii", ${prefix})`)
+      .groupBy('recipientGhii').orderBy('recipientGhii').execute();
+    return rows.map(r => ({ recipient: r.recipientGhii, count: Number(r.n), oldestAt: new Date(r.oldest).toISOString() }));
   },
 
   /**

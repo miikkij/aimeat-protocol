@@ -19,6 +19,8 @@
  *   - CleanupResult / FEDERATION_PREFIXES: result shape and the scanned key prefixes
  *
  * @version-history
+ *   2026-12-24 — A replica is aged by its own life, 168 hours from its arrival, and no more by the genesis
+ *     cache TTL (federation/replica-life.ts; Jouni, 2026-12-24).
  *   2026-12-23 — The cycle also removes the copies of the peers' actions that ran out: the end of a
  *     de-peering grace removed the peer and left its actions in the catalogue (`peerActionsRemoved`;
  *     security review portion 48).
@@ -44,6 +46,7 @@ import { logger } from '../utils/logger.js';
 import { NONCE_WINDOW_MS } from './request/nonce.js';
 import { claimedSweep } from './process-lease.js';
 import { sweepPeerActions } from './federation/peer-actions.js';
+import { REPLICA_LIFE_HOURS, replicaLifeOver } from './federation/replica-life.js';
 
 export interface CleanupResult {
   federatedRemoved: number;
@@ -107,8 +110,8 @@ export async function runCleanupCycle(
     cleanedAt: now.toISOString(),
   };
 
-  // Cache TTL for federated/replica/genesis entries (from genesis sync config, fallback to 168h/7 days)
-  const cacheTtlHours = config.genesisMemoryCacheTtlHours || 168;
+  // Cache TTL for federated/genesis entries (from genesis sync config); a replica never reads it.
+  const cacheTtlHours = config.genesisMemoryCacheTtlHours || REPLICA_LIFE_HOURS;
   const cacheCutoff = new Date(now.getTime() - cacheTtlHours * 3_600_000);
 
   // Conflict entries: 7-day fixed TTL
@@ -120,7 +123,7 @@ export async function runCleanupCycle(
   const cutoffFor = (prefix: FederationPrefix, key: string): Date => {
     if (isConflictCopy(prefix, key)) return conflictCutoff;
     if (prefix === 'expiring:') return graceCutoff;
-    // federated:, replica:, genesis: — all use cache TTL
+    // federated:, genesis: — the cache TTL. replica: has a life of its own (federation/replica-life.ts).
     return cacheCutoff;
   };
 
@@ -157,7 +160,10 @@ export async function runCleanupCycle(
       for (const row of rows) {
         result.rowsScanned++;
         owners.add(row.ownerGaii);
-        if (new Date(row.updatedAt).getTime() > now.getTime() + NONCE_WINDOW_MS) {
+        // A replica is aged by its createdAt too (federation/replica-life.ts), so that one is read as well.
+        const isReplica = prefix === 'replica:' && !isConflictCopy(prefix, row.key);
+        const ahead = (iso: string): boolean => Date.parse(iso) > now.getTime() + NONCE_WINDOW_MS;
+        if (ahead(row.updatedAt) || (isReplica && ahead(row.createdAt))) {
           // Dated ahead of this node's clock: a replica stored before the replicate route took the
           // receive time for such a record (secaudit2026oct26). Kept as this cycle's time, so it ages
           // out from now instead of staying for as long as the time a peer chose.
@@ -165,7 +171,8 @@ export async function runCleanupCycle(
           try {
             // Written on the version read: a replicate landing in between keeps its own write.
             const full = await storage.getMemory(row.ownerGaii, row.key);
-            if (full && await storage.setMemoryIfVersion({ ...full, version: full.version + 1, updatedAt: now.toISOString() }, full.version)) result.futureClamped++;
+            const present = (iso: string): string => Date.parse(iso) > now.getTime() ? now.toISOString() : iso;
+            if (full && await storage.setMemoryIfVersion({ ...full, version: full.version + 1, createdAt: present(full.createdAt), updatedAt: present(full.updatedAt) }, full.version)) result.futureClamped++;
           } catch (err) {
             logger.warn('runCleanupCycle: a row dated ahead of the clock could not be brought to the present, continuing', {
               prefix, key: row.key, owner: row.ownerGaii, error: String(err),
@@ -173,7 +180,9 @@ export async function runCleanupCycle(
           }
           continue;
         }
-        if (new Date(row.updatedAt) >= cutoffFor(prefix, row.key)) { kept++; continue; }
+        // A replica is aged by its arrival here, not by the record's last change (federation/replica-life.ts).
+        const over = isReplica ? replicaLifeOver(row, now) : new Date(row.updatedAt) < cutoffFor(prefix, row.key);
+        if (!over) { kept++; continue; }
         try {
           if (await storage.deleteMemory(row.ownerGaii, row.key)) countRemoval(prefix, row.key);
           else kept++;

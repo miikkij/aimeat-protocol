@@ -15,6 +15,7 @@
  *   - settleDeletedAgentWorkDb(db, gaii) — that rule for one agent its owner deletes
  * @usage import { settleLeavingPartyWorkDb } from './work-ledger-erasure.js';
  * @version-history
+ *   2026-12-24 — The task made from the work, and the notice for a personal node, take the pseudonym too (Jouni, 2026-12-24).
  *   2026-12-23 — Work another server asked for returns no morsels here (security review portion 43, coherence C2).
  *   2026-12-15 — An erasure empties the signed steps of work between two servers (work.federation.steps) (federation phase 5.3).
  *   v1.0.0 — 2026-09-26 — Moved out of owner-cascade.ts v1.9.0, with `onlyToAccountsThen` on
@@ -26,6 +27,7 @@ import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { resolveGhii } from '../ghii-resolve.js';
 import { OPEN_WORK_STATUSES, erasedAccountParty, deletedAgentParty, type LeavingParty } from '../../../erased-party.js';
+import { renameRequesterInWorkTextsDb } from './work-texts.js';
 
 /** A Kysely handle: the root connection or an open transaction. */
 type Db = Kysely<DB>;
@@ -155,6 +157,7 @@ export async function settleLeavingPartyWorkDb(
         .where('disputeId', 'in', disputeIds)
         .where(eb => eb.or([eb('actor', 'in', exact), ...suffixPatterns.map(p => eb('actor', 'like', p))]))
         .execute();
+      if (requesterGone) await renameRequesterInWorkTextsDb(db, w.trackingCode, w.requesterGaii, pseudonym);
     }
     if (open) out.cancelled++; else out.kept++;
   }

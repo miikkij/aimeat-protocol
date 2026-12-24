@@ -10,6 +10,7 @@
  *   step goes to the side of the work it is for.
  * @structure receiveWorkStep() · WorkStepSender
  * @version-history
+ *   v1.5.0 — 2026-12-24 — A forget step goes to receiveForget (Jouni, 2026-12-24).
  *   v1.4.0 — 2026-12-23 — Every refusal carries this server's signature (signedRefusal; security review portion 47,
  *     F-99db906758).
  *   v1.3.0 — 2026-12-23 — A new request from a peer in its de-peering grace is refused with the reason
@@ -29,6 +30,7 @@ import { receiveStatus } from './requester.js';
 import { receiveHomeCancel, receiveRating, receiveRequest } from './provider.js';
 import { receiveDisputeStep } from './dispute.js';
 import { receiveSettlement } from './settlement.js';
+import { receiveForget } from './forget-party.js';
 
 type Answer = { status: number; body: unknown };
 
@@ -90,6 +92,7 @@ async function runStep(
     case 'rating': return receiveRating(deps, from.node, step, signed);
     case 'dispute': return receiveDisputeStep(deps, from.node, step, signed);
     case 'settlement': return receiveSettlement(deps, from.node, step, signed);
+    case 'forget': return receiveForget(deps, from.node, step);
     default: return { status: 400, body: error(deps.config.nodeId, 'VALIDATION_ERROR', 'An ack answers a step; it is never sent on its own.') };
   }
 }

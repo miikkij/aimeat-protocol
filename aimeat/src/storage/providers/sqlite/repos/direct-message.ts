@@ -8,6 +8,7 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-24 -- countOutboundWaiting (Jouni, 2026-12-24).
  *   2026-12-23 -- listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
  *     portion 31, D6).
  *   2026-12-22 -- listIdentitiesNamedInConversations (security review portion 31, round 11).
@@ -479,6 +480,15 @@ export function listOutboundForRetry(db: Database.Database, limit = 200): Direct
     "SELECT * FROM direct_messages WHERE direction = 'outbound' AND status IN ('queued', 'failed') ORDER BY createdAt ASC LIMIT ?",
   ).all(limit) as Record<string, unknown>[];
   return rows.map(deserializeMessage);
+}
+
+/** The waiting outbound copies to an address that starts with `prefix`, counted per address (repository contract). */
+export function countOutboundWaiting(db: Database.Database, prefix: string): { recipient: string; count: number; oldestAt: string }[] {
+  return db.prepare(
+    `SELECT recipientGhii AS recipient, COUNT(*) AS count, MIN(createdAt) AS oldestAt FROM direct_messages
+      WHERE direction = 'outbound' AND status IN ('queued', 'failed') AND substr(recipientGhii, 1, ?) = ?
+      GROUP BY recipientGhii ORDER BY recipientGhii`,
+  ).all(prefix.length, prefix) as { recipient: string; count: number; oldestAt: string }[];
 }
 
 /**

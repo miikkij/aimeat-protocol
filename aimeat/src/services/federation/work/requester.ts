@@ -25,6 +25,7 @@
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
  *   2026-12-24 — Paid work over a link that settles nothing is refused before the escrow.
+ *   v1.6.0 — 2026-12-24 — A delivery from another server writes its time (WorkRecord.deliveredAt).
  *   v1.5.0 — 2026-12-23 — A request the provider's server took is answered as made, also when its answer was lost; a
  *     repeated status step is answered and not stored; a remote delivery's metadata has the local limit
  *     (security review portion 47, F-fb81715933, F-bd31e3eb57).
@@ -260,7 +261,7 @@ export async function receiveStatus(deps: Deps, fromNode: string, step: WorkStep
     if (move.to === 'delivered') {
       await settlePayment(storage, config, work, [], { providerElsewhere: fromNode });
       await storage.updateWork(work.trackingCode, {
-        status: 'delivered', updatedAt: at,
+        status: 'delivered', updatedAt: at, deliveredAt: at,
         ...(step.output !== undefined ? { output: step.output } : {}),
         ...(step.metadata !== undefined ? { deliveryMetadata: step.metadata } : {}),
       });

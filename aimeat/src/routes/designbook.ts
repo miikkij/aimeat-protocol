@@ -14,6 +14,7 @@
  * @structure designbookRouter(config, storage): Router
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-24 — GET /v1/designbook answers a repeated `q` with 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-11-20 — keep, adopt and propose take an app named without `.html` (services/app/app-ref-inputs.ts).
  *   2026-11-19 — The map, the listing, the part read and the preview offer a genre grown out of an app
  *     only to the readers the app's audience admits; a genre's preview_url carries the preview token,
@@ -79,6 +80,7 @@ import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { isAnonymousPrincipal, refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { resolveIdentity } from '../utils/gaii.js';
@@ -165,7 +167,7 @@ export function designbookRouter(config: AimeatConfig, storage: Storage): Router
   // (the sessionless /ui read set the precedent): a visitor who has not signed in browses the
   // finished Book read-only instead of meeting a blank wall. A signed-in caller also sees the
   // parts still in proposal.
-  router.get('/v1/designbook', async (req: Request, res: Response) => {
+  router.get('/v1/designbook', singleQuery(config.nodeId, 'q'), async (req: Request, res: Response) => {
     try {
       // The whole published shelf as one page of text, for a reader that does not know yet what
       // to search for. Public, as the listing is.

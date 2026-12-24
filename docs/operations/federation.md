@@ -157,6 +157,15 @@ defaults are far above what an ordinary network sends:
 | `federation.replicates_per_minute` | 6000 | 429 `RATE_LIMITED` with `Retry-After`, and the peer sends the record again later |
 | `federation.broadcasts_per_hour` | 60 | 429 `RATE_LIMITED` with `Retry-After` |
 
+A copy of a peer's public record lives 168 hours from the moment it arrived here, and the hourly clean-up
+then removes it. A peer sends an
+unchanged record again 72 hours after its last send (in its next scheduled round, and in a daily round of
+its own when `AIMEAT_SYNC_INTERVAL_HOURS` is more than 24), so the copy stays while the record is public
+and both nodes work. Either node can be away for two days without the copy running out. After a longer
+stop the copy is back with the first round, one minute after the peer starts. A peer on an older version
+sends a record when it changes and after a restart only, so its copy ends when 168 hours pass without
+either.
+
 An action that a peer withdrew leaves this node's catalogue at the peer's next whole catalogue, which
 this node asks for once a day. A peer on an older version sends it when it restarts. The actions of a
 peer that has not synced for 30 days are deleted.
@@ -171,6 +180,11 @@ peer that has not synced for 30 days are deleted.
   `recovered` and `purged after de-peering grace period expired`. The relay check writes `relay:
   refused a relayed request` and the reason. Alert on peers going offline and on relay refusals that
   keep coming from one peer.
+- **Messages to support that wait.** When the support server does not answer, a message to
+  `support@operators` waits for it. A change of the support server
+  (`aimeat_admin_federation_support_set`, `PUT /v1/federation/peers/{nodeId}/support`) does not move
+  such a message: the answer and the Federation page say how many still wait, for which server, and when
+  the oldest is given up. A person who needs an answer sooner writes again.
 - **A version that jumps.** When the primary's node book has a version far ahead of the one this node
   holds, the node keeps its own and writes an incident on the Security page (`PRIMARY_VERSION_JUMP`).
   When the primary's operator says the version is right, take it with
@@ -197,6 +211,16 @@ peer that has not synced for 30 days are deleted.
   `unstated_codes` has their codes. The list is cut
   to 30 rows by leaving out older differences only: every row with a `reason` or `unstated` stays in it. When
   a difference is no longer kept, the uses it named are in the `not_stated` row of their period again.
+- **Names of erased people on other servers.** When a person's account is erased here, another server
+  may hold the person's name in finished work the two servers did together. This server sends it a signed
+  request to put a pseudonym in place of the person on its own row. The request names the work by its tracking codes and
+  does not name the person. It goes out within a minute or two, again after 5 minutes, after 30 minutes and
+  then every 2 hours for seven days, until the other server confirms. `aimeat_admin_federation` lists in
+  `erased_names.unanswered` each server that has not confirmed, with the tracking codes, how many items it is
+  still asked about (`waiting`) and how many were given up (`given_up`); the Federation page shows the same
+  under Work settlements. A server of an earlier version does not know the request and is listed until it is
+  updated. After seven days this server does not ask again: write to the other server's operator with the
+  tracking codes. The free text of the work (input, output, a comment) is not changed on either server.
 - **Work between two servers has limits per server.** One other server can hold half of a provider's queue
   (429 `QUEUE_FULL`) and send 20 new settlement proposals a day (429 `SETTLEMENT_LIMIT`). An older server
   reads both answers as before: a refused request returns what it held.

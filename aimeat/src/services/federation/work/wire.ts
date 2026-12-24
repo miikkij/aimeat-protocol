@@ -20,6 +20,7 @@
  *   WorkStep · WorkStepBody · withoutWords() · ownPartyErased() · stepAfterErasure() · signWorkStep() · ackFor() ·
  *   refusalFor() · readWorkStep()
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The step `forget`: finished work without the name of an erased person (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — The step `refusal`: a refusal carries the answering server's signature, as an ack does
  *     (security review portion 47, F-99db906758). A step is signed without the words of an erased account
  *     (F-1a18e09b81).
@@ -40,12 +41,13 @@ export const WORK_STEP_MAX_BYTES = 1_000_000;
 
 /**
  * What a step is: a new work item, a move of its status, a rating, a move of a dispute, the answer to
- * a step (`ack` when it was taken, `refusal` when it was not), or the two servers' settlement
- * (federation phase 5.4; its tracking code is the settlement's id).
+ * a step (`ack` when it was taken, `refusal` when it was not), the two servers' settlement
+ * (federation phase 5.4; its tracking code is the settlement's id), or the request to put a pseudonym in
+ * place of an erased person in finished work (`forget`, forget-party.ts; Jouni, 2026-12-24).
  */
-export type WorkStepName = 'request' | 'status' | 'rating' | 'dispute' | 'ack' | 'refusal' | 'settlement';
+export type WorkStepName = 'request' | 'status' | 'rating' | 'dispute' | 'ack' | 'refusal' | 'settlement' | 'forget';
 
-const STEP_NAMES: readonly WorkStepName[] = ['request', 'status', 'rating', 'dispute', 'ack', 'refusal', 'settlement'];
+const STEP_NAMES: readonly WorkStepName[] = ['request', 'status', 'rating', 'dispute', 'ack', 'refusal', 'settlement', 'forget'];
 
 /** One work item a settlement takes in: who owes its toll ('from' the sender, or 'to' the receiver), and what came back in a dispute. */
 export interface SettlementItem {
@@ -113,6 +115,14 @@ export interface WorkStep {
   burned?: number;
   // settlement
   settlement?: SettlementBody;
+  // forget
+  /** The finished items whose person of the sending server was erased; `tracking_code` is the first of them. */
+  tracking_codes?: string[];
+  /** What takes the person's place. The step names nobody. */
+  pseudonym?: string;
+  // ack of a forget
+  /** The items that are still open on the answering server, which stay as they are until they end. */
+  open?: string[];
   // ack and refusal
   /** The id of the step this answers. */
   of?: string;

@@ -12,6 +12,10 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-24 — idx_agent_tasks_work, and the tasks of requesters erased earlier take the pseudonym (migration 0183).
+ *     The fill of the full-text indexes moved to schema-memory-search.ts unchanged.
+ *   2026-12-24 — idx_work_across, the work with another server (migration 0182).
+ *   2026-12-24 — work.deliveredAt, when the provider delivered (migration 0181).
  *   2026-12-23 — federation_peers.depeerGraceEnd and reachedPublicAt (migration 0180).
  *   2026-12-22 — finance_vouchers indexed by the payment they name (migration 0178).
  *   2026-12-23 — trusted_issuers.credentialTypes (migration 0178).
@@ -128,9 +132,10 @@ import { applySchemaTables3 } from './schema-tables-3.js';
 import { applySchemaTables4 } from './schema-tables-4.js';
 import { splitPushSubscriptionsPerDevice, relaxPushLastUsedAt, relaxInvitationsOrganismId } from './schema-rebuilds.js';
 import { moveActionsAndWorkToFullIdentity } from './schema-identity-backfill.js';
+import { renameErasedRequestersInTasks } from './repos/work-texts.js';
 import { settleOncePerTrackingCode, settleOutOncePerTrackingCode } from './schema-settlement-once.js';
 import { bindKnowledgeReviewsToSubject } from './schema-knowledge-reviews.js';
-import { backfillMemorySearchValues } from './schema-memory-search.js';
+import { backfillMemorySearchValues, fillMemorySearchIndexes } from './schema-memory-search.js';
 import { applySchedulerColumns } from './schema-columns-scheduler.js';
 import { applyExtensionColumns } from './schema-columns-extensions.js';
 import { applyAgentRuntimeColumns } from './schema-columns-agents.js';
@@ -820,6 +825,12 @@ export function initializeSchema(db: Database.Database): void {
   // Work between two servers (JSON text): this side, the other server, the route, the signed steps.
   // NULL when both parties are on this server. Mirrors Postgres 0167.
   safeAddColumn('work', 'federation', 'TEXT');
+  // Work with another server, for the reads that look only at it (listWorkToForget each minute). Mirrors Postgres 0182.
+  db.exec('CREATE INDEX IF NOT EXISTS idx_work_across ON work(createdAt) WHERE federation IS NOT NULL;');
+  // The task made from a work item, found by its tracking code when the requester is erased. Mirrors Postgres 0183.
+  db.exec('CREATE INDEX IF NOT EXISTS idx_agent_tasks_work ON agent_tasks(workTrackingCode) WHERE workTrackingCode IS NOT NULL;');
+  // When the provider delivered (ISO text); NULL when not delivered, or delivered earlier. Mirrors Postgres 0181.
+  safeAddColumn('work', 'deliveredAt', 'TEXT');
   // How a voucher's money moved ('cash', 'card', 'transfer', 'other'); NULL when nobody recorded it. Mirrors Postgres 0133.
   safeAddColumn('finance_vouchers', 'paymentMethod', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_finance_vouchers_payment_method ON finance_vouchers(paymentMethod, date) WHERE paymentMethod IS NOT NULL;');
@@ -889,27 +900,12 @@ export function initializeSchema(db: Database.Database): void {
   `);
   // Rows written before searchValues existed get it now; the update trigger re-indexes each one.
   backfillMemorySearchValues(db);
-
-  // Backfill — idempotent + archive-aware + self-healing. Inserts only missing rowids into whichever
-  // index matches the row's archived state, and evicts any row that landed in the wrong index (e.g.
-  // archived before the split triggers existed). Cheap on every boot (NOT IN over a small index).
-  db.exec(`
-    INSERT INTO memory_fts(rowid, key, value, tags)
-    SELECT m.rowid, m.key, COALESCE(m.searchValues, m.value, ''), COALESCE(m.tags, '')
-    FROM memory m
-    WHERE m.archived = 0 AND m.rowid NOT IN (SELECT rowid FROM memory_fts);
-
-    INSERT INTO memory_archive_fts(rowid, key, value, tags)
-    SELECT m.rowid, m.key, COALESCE(m.searchValues, m.value, ''), COALESCE(m.tags, '')
-    FROM memory m
-    WHERE m.archived = 1 AND m.rowid NOT IN (SELECT rowid FROM memory_archive_fts);
-
-    DELETE FROM memory_fts WHERE rowid IN (SELECT rowid FROM memory WHERE archived = 1);
-    DELETE FROM memory_archive_fts WHERE rowid IN (SELECT rowid FROM memory WHERE archived = 0);
-  `);
+  fillMemorySearchIndexes(db);
   // Ledger, action and work rows move from the bare account name to the GHII on evidence, once (Postgres 0086);
   // then one ledger row per federation settlement (Postgres 0122), after the move has renamed rows.
   moveActionsAndWorkToFullIdentity(db);
+  // Tasks made from the work of requesters erased before the erasure reached them (Postgres 0183).
+  renameErasedRequestersInTasks(db);
   settleOncePerTrackingCode(db);
   // One debit row per outbound settlement (Postgres 0166).
   settleOutOncePerTrackingCode(db);

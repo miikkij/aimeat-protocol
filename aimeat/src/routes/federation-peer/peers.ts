@@ -6,6 +6,9 @@
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-24 — A home computer's address, key and tier come from its joining: the edit and the promotion refuse them (HOME_COMPUTER).
+ *   2026-12-24 — A change of the support server answers how many messages still wait for another one, and
+ *     PUT /v1/federation/peers/:nodeId/support is the change on its own (services/federation/support-switch.ts;
+ *     Jouni, 2026-12-24).
  *   2026-12-23 — The decision of a peering request moved to services/peer/decide-request.ts: an approval
  *     that would replace a peer held under another key asks for `replace_key`, and the list shows both keys.
  *     The presence answer says how many entries were left out. The decision is on the operator trail
@@ -111,6 +114,7 @@ import { sweepExpiredPeeringRequests } from '../../services/peering-request-expi
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
 import { noteSupportUpstreamChoice } from '../../services/federation/support-upstream.js';
+import { recordSupportMove, setSupportUpstream, supportStanding, supportUpstreamRefusal, takeSupportFromOthers } from '../../services/federation/support-switch.js';
 import { recordPeeringDecision } from '../../services/operator/access-audit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 
@@ -557,24 +561,13 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         if (Array.isArray(federation_auth_scopes)) next.federationAuthScopes = federation_auth_scopes;
         Object.assign(next, clampFlagsToTier(effectiveTier, next));
 
-        // Where this node's `support@operators` is answered. Refused when another active peer already
-        // holds it, so "who answers support here" cannot become two answers: a support request going
-        // to two vendors at once serves neither of them, and the invalid state is better made
-        // unrepresentable than resolved later by whichever peer the iterator reached first.
+        // Where this node's `support@operators` is answered: one peer at most, and one that may deliver
+        // messages here (services/federation/support-switch.ts, which the /support route below calls too).
         if (typeof support_upstream === 'boolean') {
-            if (support_upstream) {
-                const held = [...peers.values()].find(p => p.nodeId !== nodeId && p.status === 'active' && p.supportUpstream);
-                if (held) {
-                    res.status(409).json(error(config.nodeId, 'ONE_UPSTREAM_ONLY',
-                        `Support on this node is already answered by ${held.nodeId}. Turn that off before pointing it here.`));
-                    return;
-                }
-                // Routing to a peer that cannot carry a message is a black hole with a green light.
-                if (next.allowMessaging === false) {
-                    res.status(409).json(error(config.nodeId, 'MESSAGING_DISABLED',
-                        'This peer may not deliver messages here, so it cannot answer support. Enable allow_messaging first.'));
-                    return;
-                }
+            const refused = support_upstream ? supportUpstreamRefusal(peers, nodeId, next.allowMessaging) : null;
+            if (refused) {
+                res.status(refused.status).json(error(config.nodeId, refused.code, refused.message));
+                return;
             }
             next.supportUpstream = support_upstream;
         }
@@ -620,18 +613,12 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         // they give is their word on where the peer is, also on a private network (utils/public-origin.ts).
         if (next.status !== peer.status) next.depeerGraceEnd = undefined;
         if (url) { next.reachedPublicAt = null; forgetPublic(next.url); }
-        // Support moves here from a server that is down or parked: its flag goes off, so that server does
-        // not take support back when it answers again (an active one was refused above). In memory at
-        // once with the commit below, so no request sees two answers.
-        const supportFrom = support_upstream === true
-            ? [...peers.values()].filter(p => p.nodeId !== nodeId && p.supportUpstream) : [];
-        for (const p of supportFrom) p.supportUpstream = false;
+        // Support moves here from a server that is down or parked, in memory at once with the commit
+        // below, so no request sees two answers.
+        const supportFrom = support_upstream === true ? takeSupportFromOthers(peers, nodeId) : [];
         // All refusals are behind us: commit to the live object and persist the same state.
         Object.assign(peer, next);
-        for (const p of supportFrom) {
-            await storage.saveFederationPeer(p, { fields: ['supportUpstream'] });
-            await noteSupportUpstreamChoice(storage, config, p.nodeId, false);
-        }
+        await recordSupportMove(storage, config, supportFrom);
         await storage.saveFederationPeer(peer);
         if (ceiling) await writePeerSettlementCeiling(storage, nodeId, ceiling.value, req.auth?.owner ?? 'operator');
         // The operator's own choice about the upstream the settings name holds over a restart
@@ -655,8 +642,23 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             federation_auth_scopes: peer.federationAuthScopes,
             relay_claim: peer.relayClaim ?? null,
             settlement_ceiling: await peerSettlementCeiling(storage, nodeId),
+            // A change of the support server says how many messages still wait for another one.
+            ...(typeof support_upstream === 'boolean' ? await supportStanding(config, storage, peers) : {}),
             updated: true,
         }));
+        emitChange('federation');
+    });
+
+    // PUT /v1/federation/peers/:nodeId/support — point this node's support at this peer, or take it back
+    // to this node's own operators (operator only). aimeat_admin_federation_support_set does the same;
+    // services/federation/support-switch.ts does the work for both and for the PUT above.
+    router.put('/v1/federation/peers/:nodeId/support', requireAuth(), requireOperator(storage), async (req, res) => {
+        const out = await setSupportUpstream({ config, storage, peers }, req.params.nodeId as string, req.body?.support);
+        if (!out.ok) {
+            res.status(out.status).json(error(config.nodeId, out.code, out.message));
+            return;
+        }
+        res.json(success(config.nodeId, out.view));
         emitChange('federation');
     });
 

@@ -27,6 +27,8 @@
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
  *   2026-12-24 — A home computer: how it arrived, and that it is off without that being a fault.
+ *   2026-12-24 — Above the peers, how many messages to support still wait for a server that does not answer
+ *     support here any more, or not now, and until when (Jouni, 2026-12-24).
  *   2026-12-23 — A request says what its approval does to a peer held under the same id, with both keys, and
  *     that the server was removed here before (security review portion 47).
  *   v2.2.0 — 2026-12-22 — "Join a server" first among the doors: asking another server to become a peer
@@ -44,7 +46,7 @@
 import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, tn } from '/js/i18n.js';
 import { num, dt } from './shared.js';
 import PeerPolicyCell, { TierLadderLegend } from './federation-peer-policy.js';
 import { Section } from '/components/Section.js';
@@ -135,6 +137,8 @@ export function PeerTable({ peers, overview, onActivate, onPromote, onRemove, on
         <${Action} small soft onClick=${onTest}>${S('peers.test')}<//>`}>
       <${Note} kind="lead">${S('peers.lead')}<//>
       <${TierLadderLegend} />
+      ${(overview.support?.support_waiting || []).map(w => html`
+        <${Note} kind="state" tone="attention" key=${w.node_id}>${tn('admin.fed.peers.supportWaiting', w.messages, { node: w.node_id, when: dt(w.oldest_given_up_at) })}<//>`)}
 
       <${List} cols="name-state-kind-code-when-desc-edit-doors" labels empty=${S('peers.empty')}
         head=${[S('peers.colNode'), S('peers.colState'), S('peers.colRung'), S('peers.colVersion'),

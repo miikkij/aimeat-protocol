@@ -37,6 +37,8 @@
  * @structure
  *   - ERASED_PARTY_PREFIX: what every pseudonym starts with
  *   - erasedPartyPseudonym(): one fresh pseudonym, for one erasure
+ *   - isErasedPartyPseudonym(v): whether a value another server sends is one
+ *   - ownRollupPseudonym(pseudonym): a value of its own for usage summaries
  *   - erasedPartyTraceIn(stepText): what a signed step would bring back onto an erased party's row
  *   - partyIdentities(name, ghiis): every value a receipt may name this person by
  *   - isPartyIdentity(identity, name, ghiis): the same identities, as a test on one value
@@ -47,6 +49,8 @@
  *   import { erasedPartyPseudonym, partyIdentities } from '../../../erased-party.js';
  *   const { exact, suffixPatterns } = partyIdentities(name, ghiis);
  * @version-history
+ *   v1.7.0 — 2026-12-24 — isErasedPartyPseudonym and ownRollupPseudonym: another server's request to forget its
+ *     person in finished work (services/federation/work/forget-party.ts; Jouni, 2026-12-24).
  *   v1.6.0 — 2026-12-23 — erasedPartyTraceIn: a signed step stored after the erasure does not bring the person's name or
  *     words back (security review portion 47).
  *   v1.5.0 — 2026-09-26 — leavingAppsParty: ecosystem apps that leave without their account (a deleted
@@ -77,6 +81,19 @@ export const ERASED_PARTY_PREFIX = 'erased:';
 /** A fresh pseudonym. Draw ONE per erasure and write it on every row, so the books stay linkable. */
 export function erasedPartyPseudonym(): string {
   return `${ERASED_PARTY_PREFIX}${randomBytes(12).toString('hex')}`;
+}
+
+/** Whether `v` is a pseudonym as erasedPartyPseudonym draws it, for one another server sends. */
+export function isErasedPartyPseudonym(v: unknown): v is string {
+  return typeof v === 'string' && v.startsWith(ERASED_PARTY_PREFIX) && /^[0-9a-f]{24}$/.test(v.slice(ERASED_PARTY_PREFIX.length));
+}
+
+/**
+ * A value of its own for usage summaries, whose unique key holds the counterparty: two identities of one
+ * person that took the same pseudonym would meet on it.
+ */
+export function ownRollupPseudonym(pseudonym: string): string {
+  return `${pseudonym}.${randomBytes(6).toString('hex')}`;
 }
 
 /**

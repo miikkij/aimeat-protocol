@@ -14,6 +14,7 @@
  *   - settleDeletedAgentWork(db, gaii, resolvePayer) — one deleted agent
  * @usage settleErasedPartyWork(this.db, name, ghiis, pseudonym, id => this.resolveGhii(id));
  * @version-history
+ *   2026-12-24 — The task made from the work, and the notice for a personal node, take the pseudonym too (Jouni, 2026-12-24).
  *   2026-12-23 — Work another server asked for returns no morsels here (security review portion 43, coherence C2).
  *   2026-12-15 — An erasure empties the signed steps of work between two servers (work.federation.steps): they name
  *     the person and hold the input in text that cannot be rewritten to the pseudonym (federation phase 5.3, change-prover run).
@@ -35,6 +36,7 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { OPEN_WORK_STATUSES, deletedAgentParty, erasedAccountParty, type LeavingParty } from '../../../erased-party.js';
+import { renameRequesterInWorkTexts } from './work-texts.js';
 
 /** What one pass did to the work it touched. */
 export interface WorkErasureResult { cancelled: number; returned: number; kept: number; deleted: number }
@@ -69,6 +71,9 @@ export type PayerResolver = (identity: string, writtenAt: string) => string | nu
  *   - A DISPUTE on a kept row stays with it. With a pseudonym, who opened it and the log entries the
  *     leaving party wrote take it; the hashes stay as they were, so an entry an erasure rewrote no
  *     longer hashes to its stored value, which shows an operator which entries an erasure touched.
+ *   - THE TASK the work made for the provider's agent, and the notice waiting for a personal node, name the
+ *     requester: with a pseudonym, a leaving requester takes it there too, whatever the task's status,
+ *     which stays as it was (work-texts.ts).
  *   - A row with the leaving party on both sides is deleted with its dispute: nobody else keeps it.
  *
  * `createdBefore` limits the pass to rows written before a time: the boot migration's rows of a
@@ -133,6 +138,7 @@ export function settleLeavingPartyWork(
         `UPDATE dispute_audit SET actor = ?
          WHERE disputeId IN (SELECT id FROM disputes WHERE trackingCode = ?) AND (${matches('actor')})`,
       ).run(pseudonym, w.trackingCode, ...params);
+      if (requesterGone) renameRequesterInWorkTexts(db, w.trackingCode, w.requesterGaii, pseudonym);
     }
     if (open) out.cancelled++; else out.kept++;
   }

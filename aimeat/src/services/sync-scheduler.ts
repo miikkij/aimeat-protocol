@@ -13,6 +13,8 @@
  *   - drainSyncQueue(): catalogue and memory jobs per peer, each marked by its result
  *
  * @version-history
+ *   v1.5.0 — 2026-12-24 — A node whose sync interval is longer than a day renews the copies at its peers in a
+ *     daily round of their own (federation/replica-life.ts; Jouni, 2026-12-24).
  *   v1.4.0 — 2026-12-23 — A peer that keeps failing is held back alone: a drain leaves its rows waiting and sends the
  *     others theirs (security review portion 46).
  *   v1.3.0 — 2026-12-23 — A peer's `resync_required` is followed by a sync of the whole catalogue
@@ -45,6 +47,7 @@ import {
 } from './sync-health.js';
 import { logger } from '../utils/logger.js';
 import { eachAtMost } from '../utils/each-at-most.js';
+import { RENEWAL_ROUND_MS } from './federation/replica-life.js';
 
 /**
  * One catalogue sync of this scheduler. A peer that answers `resync_required` gets the whole catalogue
@@ -260,11 +263,25 @@ export function startSyncScheduler(
   // One round at a time: with slow peers a round can outlast the interval, and a second one beside it would send
   // every record the first has not reached yet once more.
   let roundRuns = false;
+  let renewalRuns: Promise<void> | null = null;
   const startRound = (): void => {
     if (roundRuns) { logger.warn('Scheduled sync: the last round still runs; the next one waits for its next time'); return; }
     roundRuns = true;
-    void runScheduledSync(config, storage, peers).finally(() => { roundRuns = false; });
+    const round = (): Promise<void> => runScheduledSync(config, storage, peers);
+    // A round due while a renewal runs starts after it, and is not left for its next time.
+    void (renewalRuns ? renewalRuns.then(round) : round()).finally(() => { roundRuns = false; });
   };
+
+  // The copies this node's records have at its peers run out 168 hours after they arrived. The scheduled
+  // round renews them, and with an interval longer than a day it comes too late for that, so the renewals
+  // have a round of their own (services/federation/replica-life.ts).
+  const renewalTimer = BASE_INTERVAL_MS > RENEWAL_ROUND_MS ? setInterval(() => {
+    if (roundRuns || renewalRuns) return;
+    renewalRuns = peersAtOnce(config, storage)
+      .then(async atOnce => { await replicateMemoryToAllPeers(config, storage, peers, atOnce, { renewals: true }); })
+      .catch(err => { logger.warn('Memory renewal round failed', { error: err instanceof Error ? err.message : String(err) }); })
+      .finally(() => { renewalRuns = null; });
+  }, RENEWAL_ROUND_MS) : null;
 
   // Initial sync after 60 seconds (allow server startup to complete)
   const initialTimer = setTimeout(startRound, 60_000);
@@ -289,6 +306,7 @@ export function startSyncScheduler(
     stop() {
       clearTimeout(initialTimer);
       clearTimeout(recurringTimer);
+      if (renewalTimer) clearInterval(renewalTimer);
       // Emptied too: a pending window is what keeps notifyCatalogueChange from opening another.
       if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
       unregisterMemoryDrain();

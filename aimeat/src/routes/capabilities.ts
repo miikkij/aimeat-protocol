@@ -9,6 +9,7 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   2026-12-24 — A filter given twice to the list answers 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-12-24 — Telemetry and the test call answer 404 for a capability the caller may not read, as the read
  *     does and as a missing id does (F-d22a50e729).
  *   2026-12-22 — Another owner's row comes in its public form on the list and the read (public-view.ts); a list
@@ -86,6 +87,7 @@ import type { Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, CapabilityFilter } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
 import { callAuthority } from '../auth/effective-scopes.js';
@@ -128,7 +130,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
 
   // ── Discovery (Tier 0 for public, Tier 1 for private) ──
 
-  router.get('/v1/capabilities', async (req, res) => {
+  router.get('/v1/capabilities', singleQuery(config.nodeId, 'search', 'tags', 'authRequired', 'source_type', 'status', 'owner'), async (req, res) => {
     const filters: CapabilityFilter = {};
     if (req.query.search) filters.search = req.query.search as string;
     if (req.query.tags) filters.tags = (req.query.tags as string).split(',');

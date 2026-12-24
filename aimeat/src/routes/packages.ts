@@ -21,6 +21,8 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-24 — A text parameter given twice to the list or the export answers 400 and names it, and a
+ *     `limit` or `offset` that is no number is the default; both answered 500 (Jouni, 2026-12-24).
  *   2026-12-23 — `places` and the sheet name what an install makes in the language of the reader's
  *     account, as the install writes it (services/install/set-texts.ts).
  *   2026-12-22 — A buyer whose purchase was a test payment reads in the 402 why it opens nothing now
@@ -105,6 +107,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, TemplateListingRecord, PackageRecord } from '../storage/interface.js';
 import { requireAuth, requireRole, requireScope, requireAnyScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery, wholeQuery } from '../middleware/single-query.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { createPackagesTabService } from '../services/db/packages-tab-db-service.js';
 import { emitChange } from '../services/event-bus.js';
@@ -401,7 +404,7 @@ export function packagesRouter(
   });
 
   // GET /v1/packages — list packages
-  router.get('/v1/packages', async (req, res) => {
+  router.get('/v1/packages', singleQuery(config.nodeId, 'author', 'category', 'status', 'search'), async (req, res) => {
     // `for_sale=true`: the packages their authors sell to accounts here, as listings (no content but
     // the preview parts), each with its price and the checkout line that buys it.
     if (req.query.for_sale === 'true') {
@@ -409,8 +412,8 @@ export function packagesRouter(
         category: req.query.category as string | undefined,
         author: req.query.author as string | undefined,
         search: req.query.search as string | undefined,
-        limit: parseInt(req.query.limit as string ?? '50', 10),
-        offset: parseInt(req.query.offset as string ?? '0', 10),
+        limit: wholeQuery(req.query.limit, 50),
+        offset: wholeQuery(req.query.offset, 0),
       });
       res.json(success(config.nodeId, { packages: sold.packages, total: sold.total }));
       return;
@@ -424,8 +427,8 @@ export function packagesRouter(
       // their components. Dropped from the parameter list rather than ignored, here and in
       // openapi.yaml, because a parameter that silently does nothing is the next person's bug.
       search: req.query.search as string | undefined,
-      limit: parseInt(req.query.limit as string ?? '50', 10),
-      offset: parseInt(req.query.offset as string ?? '0', 10),
+      limit: wholeQuery(req.query.limit, 50),
+      offset: wholeQuery(req.query.offset, 0),
     });
 
     // `places` on a package whose install makes shared places and workspaces (services/install/set-examples.ts).
@@ -610,15 +613,15 @@ export function packagesRouter(
     const groupId = decodeURIComponent(req.params.groupId as string);
 
     const result = await listPackageVersionsFor(storage, groupId, req.auth, {
-      limit: parseInt(req.query.limit as string ?? '50', 10),
-      offset: parseInt(req.query.offset as string ?? '0', 10),
+      limit: wholeQuery(req.query.limit, 50),
+      offset: wholeQuery(req.query.offset, 0),
     });
 
     res.json(success(config.nodeId, { versions: result.versions, total: result.total }));
   });
 
   // GET /v1/packages/:groupId/export — export as ZIP bundle
-  router.get('/v1/packages/:groupId/export', async (req, res) => {
+  router.get('/v1/packages/:groupId/export', singleQuery(config.nodeId, 'version'), async (req, res) => {
     const groupId = decodeURIComponent(req.params.groupId as string);
     const versionParam = req.query.version as string | undefined;
 

@@ -24,10 +24,13 @@
  *     8. Refusals: B's agent rejects an item, and H returns the escrow; D's agent is refused at K
  *        (no routed work between viesti and tyo) and holds nothing; a step posted to B with no link
  *        is refused; another person on H reads nothing of the item.
+ *     9. Erasure: a person of H erases their account; H asks B through K, and B's finished work names a
+ *        pseudonym. When B is down, H's operator reads that B has not answered.
  *
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-work-across
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Test 9: an erased person's name in work the other server holds.
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
 import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
@@ -230,6 +233,52 @@ try {
     const other = await registerOwner(H.baseUrl, `waother${stamp}`);
     const peek = await H.json(`/v1/work/${tc}`, { headers: auth(other.token) });
     assert(peek.status === 403 && peek.body?.data === undefined, `another person on H: ${peek.status}`);
+  });
+
+  await test('9. A person of H erases their account: H asks B, B\'s finished work names a pseudonym, and a server that does not answer is on H\'s operator\'s page', async () => {
+    const job = '/v1/admin/scheduler/jobs/core:federation-work-outbox';
+    // The job runs each minute; paused here, so each round below is the operator's own.
+    const pause = await H.json(job, { method: 'PATCH', headers: auth(H.operator.token), body: JSON.stringify({ enabled: false }) });
+    assert(pause.status === 200, `pause the outbox job: ${pause.status} ${JSON.stringify(pause.body).slice(0, 200)}`);
+    const round = async () => {
+      const r = await H.json(`${job}/trigger`, { method: 'POST', headers: auth(H.operator.token) });
+      assert(r.status === 200, `the outbox round: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+    };
+    const unanswered = async () => (await H.json('/v1/admin/federation/overview', { headers: auth(H.operator.token) })).body?.data?.erased_names?.unanswered;
+    /** A person of H with an agent, and one item of theirs that B's agent delivered. */
+    const personWithWork = async (name: string) => {
+      const who = await registerOwner(H.baseUrl, name);
+      const agent = await makeAgent(H.baseUrl, who, ['*'], 'helper');
+      const mint = await H.json('/v1/admin/mint', { method: 'POST', headers: auth(H.operator.token), body: JSON.stringify({ gaii: agent.gaii, amount: 50 }) });
+      assert(mint.status === 200, `mint: ${mint.status} ${JSON.stringify(mint.body).slice(0, 200)}`);
+      const r = await ask(H, agent);
+      assert(r.status === 201, `ask: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+      const code = r.body.data.tracking_code as string;
+      assert((await step(code, 'accept')).status === 200, 'accept');
+      assert((await step(code, 'deliver', { output: { result: 'hei' } })).status === 200, 'deliver');
+      return { who, agent, code };
+    };
+    const erin = await personWithWork(`waerin${stamp}`);
+    const frank = await personWithWork(`wafrank${stamp}`);
+    assert((await item(B, doer.token, erin.code))?.requester_gaii === erin.agent.gaii, 'B\'s item names the agent of the person before the erasure');
+
+    const gone = await H.json(`/v1/owners/${erin.who.name}`, { method: 'DELETE', headers: auth(erin.who.token) });
+    assert(gone.status === 200, `erase on H: ${gone.status} ${JSON.stringify(gone.body).slice(0, 300)}`);
+    await round();
+    const atB = await B.json(`/v1/work/${erin.code}`, { headers: auth(doer.token) });
+    assert(atB.status === 200 && atB.body.data.status === 'delivered' && atB.body.data.output?.result === 'hei', `B's agent still reads its work: ${atB.status} ${JSON.stringify(atB.body).slice(0, 300)}`);
+    assert(String(atB.body.data.requester_gaii).startsWith('erased:'), `B's item names a pseudonym: ${atB.body.data.requester_gaii}`);
+    assert(!JSON.stringify(atB.body).includes(erin.who.name), `nothing in B's answer names the person: ${JSON.stringify(atB.body).slice(0, 600)}`);
+    assert((await item(B, doer.token, frank.code))?.requester_gaii === frank.agent.gaii, 'another person\'s item on B is as it was');
+    assert((await unanswered())?.length === 0, `nothing waits on H's operator's page: ${JSON.stringify(await unanswered())}`);
+
+    await stopNodeProcess(B);
+    const second = await H.json(`/v1/owners/${frank.who.name}`, { method: 'DELETE', headers: auth(frank.who.token) });
+    assert(second.status === 200, `the erasure does not wait for B: ${second.status} ${JSON.stringify(second.body).slice(0, 300)}`);
+    await round();
+    const rows = await unanswered();
+    assert(rows?.length === 1 && rows[0].node_id === B_ID && rows[0].waiting === 1 && rows[0].given_up === 0 && rows[0].tracking_codes?.[0] === frank.code, `H's operator sees B: ${JSON.stringify(rows)}`);
+    assert(!JSON.stringify(rows).includes(frank.who.name), 'and the page does not name the person');
   });
 } finally {
   await Promise.all([K, H, B, D].map(n => stopNodeProcess(n)));

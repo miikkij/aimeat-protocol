@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · outboundRouter
  * @usage app.use(outboundRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-24 — An agent's message with an invoice whose mail the owner has not approved is refused, when
+ *     the owner approves each send (INVOICE_APPROVAL_REQUIRED; Jouni, 2026-12-24).
  *   2026-12-24 — A contact is saved for the account that asked, or not at all (410 ACCOUNT_GONE; security
  *     review portion 51, change-prover).
  *   2026-12-23 — The unsubscribe page says the same in Spanish too.
@@ -72,6 +74,7 @@ import { INVOICE_ATTACH_REFUSAL, INVOICE_ATTACH_WORD, mayAttachInvoice } from '.
 import { denyScope403 } from '../auth/deny.js';
 import { resolveCompanyScope } from '../services/finance/company-scope.js';
 import { FinanceError } from '../services/finance/errors.js';
+import { requireInvoiceMailApproved } from '../services/finance/invoice-mail.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { mailboxHolderFor } from '../services/connections/access.js';
 import { resolveSendingCompany } from '../services/outbound/company-sender-access.js';
@@ -337,6 +340,11 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
       if (b.invoice_id && !isOwnerInPerson(req.auth!) && !mayAttachInvoice(req.auth!.scopes ?? [])) {
         denyScope403(req, res, [INVOICE_ATTACH_WORD], INVOICE_ATTACH_REFUSAL);
         return;
+      }
+      // And the way it goes: an agent's mail of an invoice the owner approved another way waits (finance/send-method.ts).
+      if (b.invoice_id) {
+        await requireInvoiceMailApproved({ config, storage }, resolve(req), b.invoice_id,
+          { inPerson: isOwnerInPerson(req.auth!), principal: resolveIdentity(req.auth!, config.nodeId) });
       }
       const result = await sendOutbound(config, storage, resolve(req), {
         principal: resolveIdentity(req.auth!, config.nodeId),

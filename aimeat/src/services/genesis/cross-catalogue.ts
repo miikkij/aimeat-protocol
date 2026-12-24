@@ -66,8 +66,8 @@ function guarded(what: string, from: string, add: () => void): void {
 export async function crossCatalogueEntries(deps: CrossCatalogueDeps, filters: CrossCatalogueFilters): Promise<Entry[]> {
   const { config, storage } = deps;
   const { serviceType, source } = filters;
-  // Read once, before any entry: a filter that is no text (a parameter given twice) fails the request here,
-  // and is not one logged failure per entry of the guards below.
+  // Read once, before any entry: a filter that is no text fails the call here, and is not one logged failure
+  // per entry of the guards below. The route refuses a parameter given twice before it calls (singleQuery).
   const location = filters.location?.toLowerCase();
   const keyword = filters.keyword?.toLowerCase();
   const wants = (section: string): boolean => !source || source === section;

@@ -9,6 +9,8 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-24 — A text parameter given twice (`search`, the library's `tags`, the directory's place and
+ *     interests) answers 400 INVALID_INPUT and names it; it answered 500 (singleQuery; Jouni, 2026-12-24).
  *   2026-12-23 — A copy of an action of a peer in its de-peering grace is listed as that peer's, not as
  *     this node's own (federation/peer-actions.ts isPeerAction; security review portion 46, F-01a432447d).
  *   2026-12-14 — GET /v1/catalogue/agents takes ?search= and ?category=, filtered as aimeat_catalogue_agents
@@ -63,6 +65,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
@@ -96,7 +99,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   const cachedBoards = () => cached('cat:boards', TTL.catalogue, () => storage.listBoards(), ['domain:boards']);
 
   // GET /v1/catalogue — public action catalogue (Tier 0, no auth)
-  router.get('/v1/catalogue', async (req, res) => {
+  router.get('/v1/catalogue', singleQuery(config.nodeId, 'search'), async (req, res) => {
     const search = req.query.search as string | undefined;
     const category = req.query.category as string | undefined;
     const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
@@ -251,7 +254,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   // not the token POST /v1/auth/anonymous mints, which carries no anonymous claim. That token reached
   // this listing with catalogue:read until 2026-10-20, so the shared anonymous principal is refused
   // here by identity (auth/anonymous-principal.ts; secaudit 2026-10, anonymous-claim-not-signed).
-  router.get('/v1/catalogue/directory', requireAuth(), refuseAnonymousPrincipal(), requireScope('catalogue:read'), async (req, res) => {
+  router.get('/v1/catalogue/directory', requireAuth(), refuseAnonymousPrincipal(), requireScope('catalogue:read'), singleQuery(config.nodeId, 'city', 'area', 'country', 'interest', 'interests'), async (req, res) => {
     if (!directoryService) {
       res.status(503).json(error(config.nodeId, 'FEATURE_DISABLED', 'Directory service is not available'));
       return;
@@ -317,7 +320,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
 
   // GET /v1/catalogue/knowledge — the library: knowledge and data packages, by the reader's reach
   // (reach=public is the default and needs no session; shared, own and party: routes/catalogue-library.ts).
-  router.get('/v1/catalogue/knowledge', async (req, res) => {
+  router.get('/v1/catalogue/knowledge', singleQuery(config.nodeId, 'tags'), async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10) || 1);
     const perPage = Math.min(50, Math.max(1, parseInt(req.query.limit as string ?? '20', 10) || 20));
     const reach = (typeof req.query.reach === 'string' ? req.query.reach : 'public') as LibraryReach;

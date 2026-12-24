@@ -14,9 +14,10 @@
  *   one transaction; the memory_fts_au trigger then re-indexes each row it updates, so the index holds
  *   the new text without a separate rebuild. A database whose rows all carry the column does nothing
  *   here beyond one indexed count.
- * @structure backfillMemorySearchValues(db)
+ * @structure backfillMemorySearchValues(db) · fillMemorySearchIndexes(db)
  * @usage backfillMemorySearchValues(db);   // from initializeSchema in schema.ts, after the FTS triggers
  * @version-history
+ *   2026-12-24 — fillMemorySearchIndexes moved here from schema.ts unchanged (file length).
  *   2026-10-15 — Initial (feature-list audit #52).
  */
 import type Database from 'better-sqlite3';
@@ -47,4 +48,26 @@ export function backfillMemorySearchValues(db: Database.Database): number {
   });
   fill(rows);
   return rows.length;
+}
+
+/**
+ * Backfill of the two full-text indexes — idempotent + archive-aware + self-healing. Inserts only missing
+ * rowids into whichever index matches the row's archived state, and evicts any row that landed in the wrong
+ * index (e.g. archived before the split triggers existed). Cheap on every boot (NOT IN over a small index).
+ */
+export function fillMemorySearchIndexes(db: Database.Database): void {
+  db.exec(`
+    INSERT INTO memory_fts(rowid, key, value, tags)
+    SELECT m.rowid, m.key, COALESCE(m.searchValues, m.value, ''), COALESCE(m.tags, '')
+    FROM memory m
+    WHERE m.archived = 0 AND m.rowid NOT IN (SELECT rowid FROM memory_fts);
+
+    INSERT INTO memory_archive_fts(rowid, key, value, tags)
+    SELECT m.rowid, m.key, COALESCE(m.searchValues, m.value, ''), COALESCE(m.tags, '')
+    FROM memory m
+    WHERE m.archived = 1 AND m.rowid NOT IN (SELECT rowid FROM memory_archive_fts);
+
+    DELETE FROM memory_fts WHERE rowid IN (SELECT rowid FROM memory WHERE archived = 1);
+    DELETE FROM memory_archive_fts WHERE rowid IN (SELECT rowid FROM memory WHERE archived = 0);
+  `);
 }

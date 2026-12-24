@@ -13,6 +13,9 @@
  *   - getNetworkStats: totals peers/organisms/owners/agents and derives networkReach
  *
  * @version-history
+ *   v1.4.0 — 2026-12-24 — getNetworkStats counts the servers and the public organisms for everybody, and the
+ *     private organisms, the accounts and the agents for the operator only (Jouni, 2026-12-24). It counts
+ *     every organism, not the first page of 20.
  *   v1.3.0 — 2026-12-23 — removePeering removes what this node kept of the peer (removeGenesisPeerRows).
  *     crossFederationOff: the one refusal while cross-federation is switched off, and
  *     GenesisPeeringRefused, a refusal the caller may read (security review portion 48).
@@ -48,7 +51,9 @@ export interface GenesisPeeringService {
   approvePeering(id: string): Promise<GenesisPeerRecord | null>;
   suspendPeering(id: string): Promise<GenesisPeerRecord | null>;
   removePeering(id: string): Promise<boolean>;
-  getNetworkStats(): Promise<Record<string, unknown>>;
+  /** `public` (the default) counts the servers and the public organisms only; `operator` counts the private
+   *  organisms, the accounts and the agents too. */
+  getNetworkStats(view?: 'public' | 'operator'): Promise<Record<string, unknown>>;
 }
 
 export function createGenesisPeeringService(config: AimeatConfig, storage: Storage): GenesisPeeringService {
@@ -111,22 +116,30 @@ export function createGenesisPeeringService(config: AimeatConfig, storage: Stora
       return removed;
     },
 
-    async getNetworkStats() {
+    async getNetworkStats(view = 'public') {
       const peers = await storage.listGenesisPeers();
       const activePeers = peers.filter(p => p.status === 'active');
-      const organisms = await storage.listOrganisms();
-      const owners = await storage.listOwners();
-      const agents = await storage.listAgents();
-
-      return {
+      const servers = {
         localNode: config.nodeId,
         totalGenesisPeers: peers.length,
         activeGenesisPeers: activePeers.length,
-        localOrganisms: organisms.length,
-        localOwners: owners.length,
-        localAgents: agents.length,
+      };
+      const reach = {
         networkReach: activePeers.length + 1, // +1 for self
         lastUpdated: new Date().toISOString(),
+      };
+      // Every one of them: without perPage the list is one page of 20.
+      const every = { perPage: Number.MAX_SAFE_INTEGER };
+      if (view === 'public') {
+        // The organisms the front page counts too (services/live/node-totals.ts).
+        const organisms = await storage.listOrganisms({ ...every, visibility: 'public', archived: 'exclude' });
+        return { ...servers, localOrganisms: organisms.length, ...reach };
+      }
+      const organisms = await storage.listOrganisms(every);
+      const owners = await storage.listOwners();
+      const agents = await storage.listAgents();
+      return {
+        ...servers, localOrganisms: organisms.length, localOwners: owners.length, localAgents: agents.length, ...reach,
       };
     },
   };

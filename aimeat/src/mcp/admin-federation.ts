@@ -23,11 +23,13 @@
  *   NETWORKS: aimeat_federation_network creates and runs networks of nodes on the hub and joins and
  *   connects them on a member, through services/federation/network/operations.ts, the functions the
  *   routes in routes/federation-peer/network.ts call too.
- * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, five writes, the networks tool.
+ * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, six writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
  *   2026-12-24 — aimeat_admin_federation_join: tier home_account and end.
  *   2026-12-24 — aimeat_admin_federation_join takes tier home: this AIMEAT joins another as a person's home computer.
+ *   2026-12-24 — aimeat_admin_federation_support_set: which server answers support here, and how many
+ *     messages still wait for another one (services/federation/support-switch.ts; Jouni, 2026-12-24).
  *   2026-12-23 — aimeat_admin_federation_request_decide: approve or reject a waiting peering request, through
  *     the service PUT /v1/admin/peering/requests/:id calls (security review portion 47).
  *   2026-12-23 — aimeat_admin_federation_peer_remove takes `close_member_accounts` (security review portion 46).
@@ -77,6 +79,7 @@ import { joinAnyTier } from '../services/home-link/join-tier.js';
 import { decidePeeringRequest } from '../services/peer/decide-request.js';
 import { recordFederationJoin, recordPeeringDecision } from '../services/operator/access-audit.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
+import { setSupportUpstream } from '../services/federation/support-switch.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {
   connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, previewRulesOp, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
@@ -129,6 +132,17 @@ export function registerAdminFederationTools(
       if (!out.ok) return toolError(out.code, out.message);
       emitChange('federation');
       return text({ node_id: out.peer.nodeId, settlement_ceiling: out.view });
+    });
+
+  mcp.registerTool('aimeat_admin_federation_support_set', { description: descriptionFor('aimeat_admin_federation_support_set'),
+    inputSchema: zodShapeFor('aimeat_admin_federation_support_set'),
+    annotations: annotationsFor('aimeat_admin_federation_support_set') },
+    async ({ node_id, support }) => {
+      if (!(await resolveOperatorAgentName(storage, agentGaii, scopes))) return refuse(OPERATOR_AGENT_REFUSAL);
+      const out = await setSupportUpstream({ config, storage, peers }, node_id, support);
+      if (!out.ok) return toolError(out.code, out.message);
+      emitChange('federation');
+      return text(out.view);
     });
 
   mcp.registerTool('aimeat_admin_federation_peer_remove', { description: descriptionFor('aimeat_admin_federation_peer_remove'),

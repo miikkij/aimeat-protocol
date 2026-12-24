@@ -6,6 +6,7 @@
  *   into copies that run out with the grace (`expiring:<peer>:`), or deleted.
  * @structure settleReplicas() · removeExpiringReplicas()
  * @version-history
+ *   2026-12-24 — A copy in its grace has no life of its own beside it (replica-life.ts; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — settleReplicas moved out of peer-remove.ts for the end of the grace (peer-end.ts),
  *     and moves each copy in one transaction (portion 48); removeExpiringReplicas (security review portion 46).
  */
@@ -64,6 +65,8 @@ export async function settleReplicas(storage: Storage, nodeId: string, mode: 'gr
                         key: `expiring:${nodeId}:${mem.key.slice(replicaPrefix.length)}`,
                         tags: [...mem.tags.filter(t => !t.startsWith('replica:')), `expiring:${nodeId}`],
                         updatedAt: new Date().toISOString(),
+                        // The grace counts from now, so the copy's own life (replica-life.ts) ends here.
+                        ttlHours: null,
                     });
                     return true;
                 });

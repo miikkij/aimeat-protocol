@@ -12,6 +12,8 @@
  *   - Routes: POST /v1/work[/request|/batch], GET inbox/sent/:tc, POST :tc/{accept,progress,reject,deliver,rate}
  *
  * @version-history
+ *   2026-12-24 — A delivered item says when it was delivered and until when it can be disputed
+ *     (`delivered_at`, `dispute_until`; services/disputes/window.ts).
  *   2026-12-23 — The party that made the output gets its provenance record whole, as over MCP (security
  *     review portion 38, C6).
  *   2026-12-15 — A refused delivery carries its `details` (AGREEMENT_CAP, federation phase 5.4).
@@ -108,6 +110,7 @@ import { identitiesActingFor } from '../services/db/owner-identity.js';
 import { listPendingWork } from '../services/work/work-inbox.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';
 import { workServerFields } from '../services/work/work-server.js';
+import { disputeWindowFields } from '../services/disputes/window.js';
 import { tellRequesterHome } from '../services/federation/work/provider.js';
 import { tellProviderRating } from '../services/federation/work/requester.js';
 
@@ -264,6 +267,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
         ...(w.deliveryMetadata !== undefined ? { metadata: w.deliveryMetadata } : {}),
         ttl_expires_at: w.ttlExpiresAt,
         created_at: w.createdAt,
+        ...disputeWindowFields(config, w),
         ...workServerFields(w),
       })),
       total: items.length,
@@ -311,6 +315,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       ttl_expires_at: work.ttlExpiresAt,
       created_at: work.createdAt,
       updated_at: work.updatedAt,
+      ...disputeWindowFields(config, work),
       ...workServerFields(work),
       // How the output was made, with the record itself: it is private, and the requester could
       // not resolve the id at /v1/provenance/:id (aiprov D8).

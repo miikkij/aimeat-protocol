@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Capability, agent-task, directive, sharing, usage-ledger, and messaging record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.8.1 — 2026-12-24 — AgentUsageDailyRecord.reported: a read marks the row of reported node-key calls.
  *   v1.8.0 — 2026-12-08 — AgentTaskRecord.telemetry.costUsd: what the agent reported the work cost on completion
  *     (the same JSON column, no migration; workflow pipelines plan, landing L4b).
  *   v1.7.0 — 2026-12-08 — AgentTaskRecord.telemetry.model and .provider: what the agent reported on completion
@@ -493,6 +494,8 @@ export interface AgentUsageDailyRecord {
   calls: number;
   /** Calls whose costUsd was null (unpriced) — keeps "missing price" visible. */
   unpricedCalls: number;
+  /** On a read of the account's own rows: `node` is what a report said, not a call the node made (reported-node-scope.ts). */
+  reported?: true;
 }
 
 /** Filter for reading daily usage aggregates. Always owner-scoped. */

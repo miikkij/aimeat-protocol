@@ -19,6 +19,9 @@
  * @version-history
  *   2026-12-24 — A home computer is asked through its connection, and tells the AIMEAT it joined its address there.
  *   v1.3.1 — 2026-12-24 — The publisher's address is read in one pass (stripTrailingSlashes).
+ *   v1.4.0 — 2026-12-24 — Following a publication id that is already followed from another publisher of the same
+ *     node is refused with ALREADY_FOLLOWING; it replaced the first follow, which then got no more changes
+ *     (Jouni, 2026-12-24).
  *   v1.3.0 — 2026-12-23 — A notice is checked with each publisher key held here, inside five minutes and once, and has
  *     one answer when it reaches no follow; a long stream is pulled in parts; a request carries this node's
  *     ML-DSA-65 signature; a follow ends when its publisher's account was erased (security review portion 47).
@@ -82,6 +85,9 @@ export interface FollowRecord {
 
 const isFollow = (v: unknown): v is FollowRecord => !!v && typeof v === 'object' && (v as FollowRecord).spec === 'aimeat.follow/1';
 const notFollowing = (publisher: string, id: string): Refusal => refuse(404, 'NOT_FOLLOWING', `You do not follow "${id}" of ${publisher}. Follow it first with the credential its publisher gave you.`);
+const alreadyFollowing = (f: FollowRecord, asked: string): Refusal => refuse(409, 'ALREADY_FOLLOWING',
+  `You already follow "${f.publication}" of ${f.publisher_owner} on ${f.publisher}, and one publication id of one server is followed from one publisher at a time. `
+  + `Your follow stays as it was. To follow the one of ${asked}, unfollow "${f.publication}" of ${f.publisher} first, or ask ${asked} to publish it under another id.`);
 
 async function readFollow(storage: Storage, owner: string, publisher: string, id: string): Promise<FollowRecord | null> {
   const v = (await storage.getMemory(PUB_GAII, keys.follow(owner, publisher, id)))?.value;
@@ -129,11 +135,16 @@ export async function followOp(
   };
   const key = keys.follow(owner, card.nodeId, input.publication);
   const gone = () => erasedMeanwhile(deps.storage, owner, was, key, v => isFollow(v) && sameFollow(v, rec));
-  // A new follow replaces the one before it. It is written on the version it read, so a pull of that one
-  // that is under way writes again on what is there now, and finds another follow (pullOp).
-  await updateRecord<FollowRecord | null>(deps.storage, PUB_GAII, key,
-    v => (isFollow(v) ? v : null), () => rec, { tag: 'publication-follow', firstVersion: randomInt(1, 1_000_000_000) });
+  // A new follow replaces the one before it of the same publisher. It is written on the version it read, so a
+  // pull of that one that is under way writes again on what is there now, and finds another follow (pullOp).
+  // The key names the publisher's node and not its account, so a follow of another account's publication with
+  // the same id stays, and this one is refused. One whose publisher was erased stays too: its copy is kept
+  // until the person unfollows it.
+  const stored = await updateRecord<FollowRecord | null>(deps.storage, PUB_GAII, key, v => (isFollow(v) ? v : null),
+    cur => (cur && cur.publisher_owner !== rec.publisher_owner ? UNCHANGED : rec),
+    { tag: 'publication-follow', firstVersion: randomInt(1, 1_000_000_000) });
   if (await gone()) return ACCOUNT_GONE;
+  if (stored && stored.publisher_owner !== rec.publisher_owner) return alreadyFollowing(stored, rec.publisher_owner);
   emitChange('publications', owner);
   // Ask to be told of changes, at this node's receiver; a publisher that cannot reach it still answers a pull.
   const told = await holderCall(deps, rec, 'notify', { url: noticeUrl(deps, card.nodeId) });

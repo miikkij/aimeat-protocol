@@ -7,6 +7,7 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-24 -- countOutboundWaiting: how many messages wait for a support server (Jouni, 2026-12-24).
  *   2026-12-23 -- listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
  *     portion 31, D6).
  *   2026-12-22 -- listIdentitiesNamedInConversations, for the start step that clears what removed agents had
@@ -193,6 +194,9 @@ export interface DirectMessageRepository {
   setMessageReadReceipt(id: string, readAt: string): Promise<DirectMessageRecord | null>;
   /** Outbound copies still awaiting cross-node delivery (status queued/failed), oldest first. */
   listOutboundForRetry(limit?: number): Promise<DirectMessageRecord[]>;
+  /** The same waiting outbound copies whose recipient starts with `prefix` (`support@`), counted per
+   *  recipient address, with the time the oldest was written. */
+  countOutboundWaiting(prefix: string): Promise<{ recipient: string; count: number; oldestAt: string }[]>;
   /** Inbound copies that carry attachments (for the attachment duplication/expiry sweep). */
   listInboundWithAttachments(limit?: number): Promise<DirectMessageRecord[]>;
   /** Persist (re)resolved attachment descriptors after duplication/quota handling. */

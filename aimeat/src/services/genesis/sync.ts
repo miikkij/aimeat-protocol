@@ -14,6 +14,8 @@
  *   - federableCatalogue(storage): the public federable CSMs and their actions, which the push sends
  *
  * @version-history
+ *   2026-12-24 — With a sync interval of more than about two days, the subscribed records are sent every third
+ *     day as well, so the copies do not run out (federation/replica-life.ts; Jouni, 2026-12-24).
  *   2026-12-23 — The pulled entries are stored by storePeerEntries (catalogue-entries.ts): one hop, a
  *     maximum per peer. The push sends no peer's copy as this node's own, and a record the subscribed
  *     push sent is taken back from the peer when it is deleted, made private or loses its consent, as a
@@ -52,6 +54,7 @@ import { logger } from '../../utils/logger.js';
 import { leaveToPeer } from '../classification/egress.js';
 import { presentActionPricing } from '../action-pacing.js';
 import { federationConsentCovers, noteSentToPeer, recordMark, retractNoLongerEligible } from '../memory/replication.js';
+import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
 import { csmMayReadAs } from '../csm/readers.js';
 import { isPeerAction } from '../federation/peer-actions.js';
 import { forgetEndedGenesisPeer, isGenesisCatalogueRow, storePeerEntries } from './catalogue-entries.js';
@@ -103,6 +106,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
 
   let intervalTimer: NodeJS.Timeout | null = null;
   let initialTimer: NodeJS.Timeout | null = null;
+  let renewalTimer: NodeJS.Timeout | null = null;
 
   /**
    * Fetch catalogue from a genesis peer's cross-catalogue endpoint.
@@ -359,6 +363,12 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
     return totalSent;
   }
 
+  /** Send every active peer the records it subscribed to, and nothing else of a round. */
+  async function renewSubscribed(): Promise<void> {
+    if (!config.crossFederationEnabled) return;
+    for (const peer of await storage.listGenesisPeers({ status: 'active' })) await syncSubscribedMemory(peer, new Set());
+  }
+
   /**
    * Main sync cycle — fetches from peers, stores entries, pushes local catalogue.
    */
@@ -472,6 +482,15 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
         }, nextMs);
       }
 
+      // The records a peer subscribed to are copies there that run out 168 hours after they arrived, and
+      // each round sends them again. With an interval that long, they are sent every third day as well
+      // (federation/replica-life.ts).
+      if (baseMs * 1.25 > REPLICA_RENEW_AFTER_MS) {
+        renewalTimer = setInterval(() => {
+          renewSubscribed().catch(err => { logger.warn('Genesis memory renewal failed', { error: String(err) }); });
+        }, REPLICA_RENEW_AFTER_MS);
+      }
+
       // Initial sync 30s after start (allow server startup to complete). Kept so stop() can clear
       // it: background-jobs.ts discards the returned handle.
       initialTimer = setTimeout(() => {
@@ -486,6 +505,10 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
     },
 
     stop() {
+      if (renewalTimer) {
+        clearInterval(renewalTimer);
+        renewalTimer = null;
+      }
       if (intervalTimer) {
         clearTimeout(intervalTimer);
         intervalTimer = null;

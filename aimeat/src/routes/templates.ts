@@ -21,6 +21,7 @@
  *   import { templatesRouter } from '../routes/templates.js';
  *   app.use(templatesRouter(config, storage));
  * @version-history
+ *   2026-12-24 — A filter given twice to the list answers 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   v1.9.0 — 2026-12-05 — POST /v1/templates asks packages:publish, which packages:write covers.
  *   v1.8.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.7.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
@@ -52,6 +53,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, TemplateListingRecord, TemplateReview, TemplateDiscussion } from '../storage/interface.js';
 import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { singleQuery } from '../middleware/single-query.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
@@ -153,7 +155,7 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
   });
 
   // ── GET /v1/templates — Gallery with filters/sort ───────────────────
-  router.get('/v1/templates', async (req, res) => {
+  router.get('/v1/templates', singleQuery(config.nodeId, 'category', 'tags'), async (req, res) => {
     try {
       const category = req.query.category as string | undefined;
       const tagsParam = req.query.tags as string | undefined;

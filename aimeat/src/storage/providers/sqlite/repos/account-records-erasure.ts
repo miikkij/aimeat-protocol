@@ -10,6 +10,7 @@
  * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseNamedPlaces(db, name, ghiis, upTo)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.2 — 2026-12-24 — stopUsageRuns is exported for work-forget.ts.
  *   v1.4.1 — 2026-12-23 — stopUsageRuns: a usage summary run beside the erasure writes nothing back (change-prover, security review portion 49).
  *   v1.4.0 — 2026-12-23 — eraseCounterparties: the usage rows of other accounts name the person by the
  *     pseudonym (security review portion 49).
@@ -99,7 +100,7 @@ function eraseCounterparties(db: Database.Database, ids: Array<{ identity: strin
  * them, and the next run reads the rows as the erasure left them. A longer id sorts after the last counted
  * row and before every other one. Before the rows go, so a run that is writing now ends first.
  */
-function stopUsageRuns(db: Database.Database): void {
+export function stopUsageRuns(db: Database.Database): void {
   const now = new Date().toISOString();
   db.prepare(`INSERT INTO usage_rollup_state (stream, lastTs, lastId, updatedAt) VALUES ('call', '', '0', ?), ('llm', '', '0', ?)
     ON CONFLICT(stream) DO UPDATE SET lastId = lastId || '0'`).run(now, now);

@@ -5,6 +5,8 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A replica lives 168 hours from its arrival, and the same record sent again starts that time
+ *     over and leaves no conflict copy (services/federation/replica-life.ts; Jouni, 2026-12-24).
  *   2026-12-23 — A replicate meets a size, a pace and a number of records per node, and leaves one conflict
  *     copy per record (services/federation/replica-intake.ts). A broadcast meets the size of a message and
  *     a pace per hour. A read receipt counts from the node the message went to
@@ -302,10 +304,15 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         const incomingTime = new Date(incomingUpdatedAt).getTime();
         let existing: Awaited<ReturnType<typeof storage.getMemory>> = null;
         let stored = false;
+        // The sender sends an unchanged record again to keep its copy here (replica-life.ts): the copy's
+        // life starts over, and nothing was replaced (Jouni, 2026-12-24).
+        let renewed = false;
         for (let attempt = 0; attempt < CAS_ATTEMPTS && !stored; attempt++) {
             existing = await storage.getMemory(gaii, replicaKey);
-            if (existing && incomingTime <= new Date(existing.updatedAt).getTime()) {
-                // Incoming is older or equal — reject silently
+            const held = existing ? new Date(existing.updatedAt).getTime() : -Infinity;
+            renewed = incomingTime === held;
+            if (existing && incomingTime < held) {
+                // Incoming is older — reject silently
                 res.json(success(config.nodeId, {
                     replicated: true,
                     key: replicaKey,
@@ -323,9 +330,11 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 value,
                 visibility: visibility ?? 'public',
                 tags: [`replica:${source_node}`],
+                // The copy lives from its arrival, which is its createdAt; updatedAt is the record's own time.
+                // No ttlHours: the hourly sweep ends the copy (replica-life.ts says why).
                 ttlHours: null,
                 version,
-                createdAt: incomingUpdatedAt,
+                createdAt: new Date().toISOString(),
                 updatedAt: incomingUpdatedAt,
             };
             if (!existing) {
@@ -343,8 +352,8 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         }
 
         // Incoming is newer and is stored: the version it replaced is kept beside it (one copy per record).
-        if (existing) await keepConflictCopy({ config, storage }, peer.nodeId, key, existing);
-        else noteReplicaStored(config, peer.nodeId);
+        if (existing && !renewed) await keepConflictCopy({ config, storage }, peer.nodeId, key, existing);
+        else if (!existing) noteReplicaStored(config, peer.nodeId);
         // The peer was stopped, removed or banned while this was stored: this copy goes as the others did.
         await settleAfterStore({ config, storage, peers }, peer.nodeId, 'replicas');
 
@@ -353,9 +362,10 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
             key: replicaKey,
             source_node,
             version,
-            conflict: !!existing,
+            conflict: !!existing && !renewed,
+            ...(renewed ? { renewed: true } : {}),
         }));
-        emitChange('federation');
+        if (!renewed) emitChange('federation');
     });
 
     // POST /v1/federation/message — Receive a human↔human direct message from a peer node.

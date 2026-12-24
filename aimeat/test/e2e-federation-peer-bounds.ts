@@ -38,6 +38,8 @@
  *   6 own node id · 7 replicas
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-peer-bounds
  * @version-history
+ *   2026-12-24 — Y4: a replica lives 168 hours and no more by the genesis cache TTL, so the row is aged by its
+ *     own two times, which the test first reads as brought to the present (approved by the developer on 2026-12-24).
  *   2026-12-15 — Rule 2b: after a non-operator's refused ceiling, the operator's GET /v1/federation/peers
  *     still shows the node's own ceiling for the peer.
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
@@ -71,7 +73,7 @@ import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof, deliveryProof } from '../src/services/signed-node-request.js';
 import { buildHopSigningMessage } from '../src/types/route-manifest.js';
 import { runCleanupCycle } from '../src/services/cache-cleanup.js';
-import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
+import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 
@@ -752,10 +754,14 @@ try {
         const key = `replica:aimeat-bounds-gone-${stamp}:old-future`;
         const ahead = new Date(Date.now() + 365 * 24 * 3_600_000).toISOString();
         await H.storage.setMemory({ key, ownerGaii: owner, value: { old: true }, visibility: 'public', tags: ['replica:x'], ttlHours: null, version: 1, createdAt: ahead, updatedAt: ahead });
-        const shortTtl = { ...H.config, genesisMemoryCacheTtlHours: 0.0001 };
-        await runCleanupCycle(shortTtl, H.storage);
-        await sleep(800);
-        await runCleanupCycle(shortTtl, H.storage);
+        await runCleanupCycle(H.config, H.storage);
+        // A replica lives 168 hours from its arrival, so its two times are this node's now, and then older than that.
+        const brought = await H.storage.getMemory(owner, key);
+        assert(!!brought && Date.parse(brought.createdAt) <= Date.now() && Date.parse(brought.updatedAt) <= Date.now(),
+            `both times are brought to the present: ${brought?.createdAt}, ${brought?.updatedAt}`);
+        const longAgo = new Date(Date.now() - 169 * 3_600_000).toISOString();
+        await H.storage.setMemory({ ...brought!, createdAt: longAgo, updatedAt: longAgo });
+        await runCleanupCycle(H.config, H.storage);
         assert(!(await H.storage.getMemory(owner, key)), 'the future-dated row is removed once its time is this node\'s');
     });
 } finally {

@@ -25,7 +25,7 @@ response schemas belong in [openapi.yaml](../openapi.yaml).
 | Receive a signed catalogue | `POST /v1/federation/genesis-catalogue-ingest` |
 | Read across cross-federation peers | `GET` / `POST /v1/federation/genesis-memory-read` |
 | Read or update subscriptions | `GET` / `PUT /v1/federation/genesis-peer/:id/subscriptions` |
-| Network statistics | `GET /v1/federation/network-stats` |
+| Network statistics (servers and public organisms for everybody; the counts of accounts and agents as well for an operator) | `GET /v1/federation/network-stats` |
 | Organism reputation | `GET /v1/organisms/:id/reputation` |
 
 Peering management requires operator authority. Catalogue ingestion verifies an

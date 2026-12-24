@@ -14,6 +14,8 @@
  * @structure WorkSettlements({ overview })
  * @usage html`<${WorkSettlements} overview=${overview} />` in FederationTab (federation-tab.js)
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A server that has not confirmed that an erased person's name is out of finished work is named
+ *     above the list, with the tracking codes for its operator (Jouni, 2026-12-24).
  *   v1.1.1 — 2026-12-23 — An older difference that names money uses in no statement is shown beside the newest one (security
  *     review portion 47, prover round 5).
  *   v1.1.0 — 2026-12-23 — The newest difference with each server is shown (it was the oldest) with the rows it names, and money
@@ -55,6 +57,15 @@ function differText(m, newest) {
   return S('differedPart', { peer: m.peer, at: dt(m.at), n: num(n), codes: shown });
 }
 
+/** One server that has not confirmed that an erased person's name is out of finished work: how far the asking is, and why. */
+function erasedText(r) {
+  const n = r.waiting + r.given_up;
+  const codes = r.tracking_codes.slice(0, 5).join(', ') + (n > 5 ? ' …' : '');
+  const why = r.last ? ` ${S('erasedLast_' + r.last)}` : '';
+  if (r.waiting) return S('erasedAsking', { node: r.node_id, n: num(n), until: r.ends_at ? dt(r.ends_at) : '—', codes }) + why;
+  return S('erasedGivenUp', { node: r.node_id, n: num(n), codes }) + why;
+}
+
 /** The settlements, the proposals waiting, the latest disagreement with each server and those that name money in no statement. */
 export function WorkSettlements({ overview }) {
   const w = overview?.work_settlements ?? { settlements: [], waiting: [], mismatches: [] };
@@ -68,6 +79,7 @@ export function WorkSettlements({ overview }) {
     <${Section} id="adm-fed-09" num="09" title=${S('title')}>
       <${Stack}>
         <${Note} kind="lead">${S('lead')}<//>
+        ${(overview?.erased_names?.unanswered ?? []).map(r => html`<${Note} key=${'e' + r.node_id} kind="state" tone=${r.waiting ? undefined : 'attention'}>${erasedText(r)}<//>`)}
         ${w.waiting.map(p => html`<${Note} key=${'w' + p.peer} kind="meta">${S('waiting', { peer: p.peer, at: dt(p.at), n: p.items })}<//>`)}
         ${differ.map(m => html`<${Note} key=${'m' + m.peer + m.at + (m.id ?? '')} kind="meta">${differText(m, newest.get(m.peer) === m)}<//>`)}
         ${outside.map((m, i) => html`<${Note} key=${'o' + m.peer + m.at + i} kind="meta">${S(m.reason === 'late_rows' ? 'lateRows' : 'notStated', { peer: m.peer, at: dt(m.at), n: num(m.differing), id: m.id ?? '' })}<//>`)}

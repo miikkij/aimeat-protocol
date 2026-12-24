@@ -5,6 +5,8 @@
  * @description Auto-creates an AgentTask when a work item is accepted by an agent
  *   that has the task system enabled. Links via workTrackingCode.
  * @version-history
+ *   v1.3.0 -- 2026-12-24 -- The sentence that names the requester is composed in storage/work-task-text.ts, where
+ *     an erasure replaces the name; keepTaskWithItsWork for an erasure beside the accept (Jouni, 2026-12-24).
  *   v1.2.0 -- 2026-11-15 -- taskFieldsFromInput(): a nested object or array value becomes its JSON, not
  *     "[object Object]", and an old row whose input is not an object becomes one field `input`.
  *   v1.1.0 -- 2026-09-08 -- The accepted job wakes the provider's agent: createTaskFromWork built
@@ -16,6 +18,7 @@ import type { Storage, WorkRecord, AgentTaskRecord } from '../../storage/interfa
 import { randomUUID } from 'node:crypto';
 import { emitDelivery } from '../event-bus.js';
 import { isWorkPayload } from './work-payload.js';
+import { workTaskDescription, withWorkTaskRequester } from '../../storage/work-task-text.js';
 
 /** A field value as text: text stays as it is, anything else (a number, an object, an array) is its JSON. */
 const asText = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value) ?? String(value));
@@ -46,7 +49,7 @@ export async function createTaskFromWork(
     agentGaii: providerGaii,
     ownerGaii: providerGaii.split('#')[1] ?? providerGaii,
     title: `Work: ${action?.displayName ?? work.actionId}`,
-    description: `Auto-created from work request ${work.trackingCode}. Requester: ${work.requesterGaii}.`,
+    description: workTaskDescription(work.trackingCode, work.requesterGaii),
     scope: taskFieldsFromInput(work.input),
     rules: [],
     verification: {
@@ -86,4 +89,18 @@ export async function createTaskFromWork(
   // caller's only signal is emitChange('work'), which is a UI refresh. → pitfalls §58
   emitDelivery({ target: task.agentGaii, kind: 'task_assigned', id: created.id, payload: created });
   return created;
+}
+
+/**
+ * Name in the task whoever the work row names now. The erasure of the requester replaces the name in the
+ * work and in every task it has; a task it did not find was stored from a row read before it.
+ *
+ * The write before the read changes nothing but the row's time. On PostgreSQL it waits for an erasure that
+ * holds the row and is not committed yet; a read alone answers the name that erasure is about to replace.
+ */
+export async function keepTaskWithItsWork(storage: Storage, task: AgentTaskRecord, trackingCode: string): Promise<void> {
+  await storage.transitionWorkStatus(trackingCode, ['accepted'], 'accepted', new Date().toISOString());
+  const work = await storage.getWork(trackingCode);
+  const description = work ? withWorkTaskRequester(task.description, trackingCode, work.requesterGaii) : null;
+  if (description !== null) await storage.updateAgentTask(task.id, { description });
 }

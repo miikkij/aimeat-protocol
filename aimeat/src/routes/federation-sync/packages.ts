@@ -12,6 +12,7 @@
  * @structure registerFederationPackageRoutes(router, config, storage, peers)
  * @usage import { registerFederationPackageRoutes } from './federation-sync/packages.js';
  * @version-history
+ *   2026-12-24 — The attestation answers a repeated `version` with 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-12-03 — POST /v1/federation/packages/pull takes `repository: true`: the package repository the node's
  *     settings name, the Apps view's install (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B4).
  *   v1.3.0 — 2026-10-17 — The attestation passes the request's auth to package-read.ts and serves no
@@ -31,6 +32,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { requireAuth, requireScope, optionalAuth } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { pullPackage, listRepositoryPackages } from '../../services/packages/peer/package-pull.js';
 import { getPackageFor, getPackageVersionFor } from '../../services/packages/compose/package-read.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
@@ -49,7 +51,7 @@ export function registerFederationPackageRoutes(
     // Public, on exactly the terms the export door is public: a public package is readable by
     // anyone and a private one answers 404 to everyone but its author. It carries no component
     // CONTENT, only the digests, so it says what a package is without handing it over.
-    router.get('/v1/federation/packages/:groupId/attestation', optionalAuth(), async (req, res) => {
+    router.get('/v1/federation/packages/:groupId/attestation', optionalAuth(), singleQuery(config.nodeId, 'version'), async (req, res) => {
         const groupId = decodeURIComponent(req.params.groupId as string);
         const version = req.query.version as string | undefined;
 

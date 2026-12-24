@@ -34,6 +34,8 @@
  *   test is what crosses the wire, and the storage of both is the same code either way.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-two-real-nodes
  * @version-history
+ *   2026-12-24 — The aged replica is aged by its arrival (createdAt) too: a replica lives 168 hours from its
+ *     arrival (set-up change approved by the developer on 2026-12-24).
  *   2026-12-23 — Two nodes that hold each other as offline are both active after one cycle of one of them.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Cross-node work runs since federation phase 5.3, so the three steps that asserted the old
@@ -318,12 +320,13 @@ try {
         const open = await B.json(replicaPath);
         assert(open.status === 200, `B does not serve the replica: ${open.status} ${JSON.stringify(open.body)}`);
 
-        // Age it past the 168 h cache TTL. It sits under A's agent principal, which is in no agents
+        // Age it past the 168 h a replica lives from its arrival. It sits under A's agent principal, which is in no agents
         // table on B, so the sweep that walked storage.listAgents() visited none of these rows and
         // the TTL never applied (secaudit 2026-10).
         const stored = await B.storage.getMemory(agentGaii, REPLICA_KEY);
         assert(!!stored, 'the replica is not on B');
-        await B.storage.setMemory({ ...stored!, updatedAt: new Date(Date.now() - 30 * 24 * 3600_000).toISOString() });
+        const longAgo = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
+        await B.storage.setMemory({ ...stored!, createdAt: longAgo, updatedAt: longAgo });
 
         const swept = await runCleanupCycle(B.config, B.storage);
         assert(swept.replicaRemoved >= 1, `the sweep removed no replica: ${JSON.stringify(swept)}`);
