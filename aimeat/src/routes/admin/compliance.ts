@@ -38,7 +38,7 @@
  *   app.use(adminComplianceRouter(config, storage));
  * @version-history
  *   v1.6.0 — 2026-12-24 — Security review portion 52: the reads of the register and the question set answer
- *     `record_version`, and a whole write takes it (409 VERSION_CONFLICT; F-83690b617c). The rows of the operator's trail are
+ *     `record_version` from the read of the record itself, and a whole write takes it (409 VERSION_CONFLICT; F-83690b617c). The rows of the operator's trail are
  *     written by services/compliance/operator-reads.ts, which the MCP tools call too.
  *   v1.5.2 — 2026-12-23 — The audit rows name the principal that read or stored the report, and reading a
  *     kept report or the draft writes one too (security review portion 45, F-516c2a45f5).
@@ -77,7 +77,7 @@ import { complianceUnlabelledDetail, MONTH_RE } from '../../services/compliance/
 import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../../services/compliance/operator-reads.js';
 import { provenancePopulations } from '../../services/ai/transparency-report.js';
 import {
-  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, questionnaireRecord, readUseCasesVersioned,
+  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaireVersioned, readUseCasesVersioned,
   listStoredReports, storedReportKind,
   type ComplianceQuestionnaire, type ComplianceUseCase,
 } from '../../services/compliance/register.js';
@@ -246,9 +246,8 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
 
   // ── The question set ──────────────────────────────────────────────────────────────────────
   router.get('/v1/admin/compliance/questionnaire', ...canRead, async (_req: Request, res: Response) => {
-    const questionnaire = await effectiveQuestionnaire(storage, config.nodeId);
-    // Beside the set, not inside it: the stored record stays what the operator wrote.
-    const { version } = await questionnaireRecord(storage, config.nodeId);
+    // The version is beside the set, not inside it: the stored record stays what the operator wrote.
+    const { questionnaire, version } = await effectiveQuestionnaireVersioned(storage, config.nodeId);
     res.json(success(config.nodeId, { questionnaire, built_in: builtInQuestionIds(questionnaire), record_version: version }));
   });
 

@@ -17,7 +17,8 @@
  * @usage
  *   const out = await replaceUseCases({ storage, config }, { usecases, record_version: 4 }, { by: 'alice@node', forSomeone: false });
  * @version-history
- *   v1.0.0 — 2026-12-24 — Initial (security review portion 52: F-83690b617c, F-fdc741c9cb).
+ *   v1.0.0 — 2026-12-24 — Initial (security review portion 52: F-83690b617c, F-fdc741c9cb). A
+ *     person who takes an answer over in a whole write clears who sent it (takenOver).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -43,6 +44,14 @@ const answersOf = (u: ComplianceUseCase | undefined) => ({ answers: u?.answers ?
 
 const withoutSender = ({ answerSentBy: _sent, ...rest }: ComplianceUseCase): ComplianceUseCase => rest;
 
+/**
+ * The answers whose mark the sent entry leaves out while it carries `answerSentBy`: that is how the
+ * register page says that the person gives the answer themselves (markSenders reads it for a person
+ * only). An entry without the field says nothing about the marks, so they stay.
+ */
+const takenOver = (stored: ComplianceUseCase | undefined, sent: ComplianceUseCase): string[] =>
+  (sent.answerSentBy ? Object.keys(stored?.answerSentBy ?? {}).filter(q => !Object.hasOwn(sent.answerSentBy!, q)) : []);
+
 /** The answers the node's draft holds, by use case: the drafted entries, and the makers' answers to stored ones. */
 async function draftedAnswers(deps: Deps): Promise<Map<string, { answers: Record<string, unknown>; sources: Record<string, unknown> }>> {
   const draft = await draftRegisterFromActivity(deps.storage, deps.config);
@@ -66,7 +75,9 @@ export async function markUseCases(
     const byId = new Map(stored.map(u => [u.id, u]));
     return asked.map((u) => {
       const own = drafted?.get(u.id);
-      const sentBy = markSenders(answersOf(byId.get(u.id)), answersOf(u), sender, (q, value, word) => !sender.forSomeone
+      const kept = byId.get(u.id);
+      const touched = new Set([...(sender.touched ?? []), ...takenOver(kept, u)]);
+      const sentBy = markSenders(answersOf(kept), answersOf(u), { ...sender, touched }, (q, value, word) => !sender.forSomeone
         || (own?.sources[q] === word && stableStringify(own.answers[q]) === stableStringify(value)));
       return sentBy ? { ...withoutSender(u), answerSentBy: sentBy } : withoutSender(u);
     });

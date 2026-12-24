@@ -80,7 +80,7 @@ export interface AnswerSender {
   by: string;
   /** True when it acts for a person (an agent, an app); false for the person signed in themselves. */
   forSomeone: boolean;
-  /** The answers this call names one by one: a person who gives one again makes it their own statement. */
+  /** The answers this call names one by one or takes over: a person who gives one again makes it their own statement. */
   touched?: ReadonlySet<string>;
 }
 

@@ -15,6 +15,7 @@ import {
   classifyUseCase, effectiveQuestionnaire, readUseCases, writeUseCases, type ComplianceQuestionnaire, type ComplianceUseCase,
 } from '../../src/services/compliance/register.js';
 import { patchUseCase } from '../../src/services/compliance/usecase-patch.js';
+import { savedAnswersOf } from '../../src/services/compliance/usecase-answers.js';
 import { replaceUseCases } from '../../src/services/compliance/usecase-write.js';
 import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
 import { appCompliance } from '../../src/services/app/compliance-check.js';
@@ -78,7 +79,8 @@ describe('an answer the question set does not know (F-95aec2a29d)', () => {
 describe('every read of an app\'s open questions (C4)', () => {
   const ref = 'alice/shop.html';
   const at = new Date().toISOString();
-  const alice = { ownerName: 'alice', principal: `alice@${NODE}`, roles: ['owner'], readsDataProducts: true };
+  // As the endpoints describe the owner: a member of this node, without which nobody is an app's owner.
+  const alice = { ownerName: 'alice', principal: `alice@${NODE}`, roles: ['owner'], member: true, readsDataProducts: true };
   const maker = (answers: Record<string, unknown>) => putMap(n.storage, 'alice', 'shop', dataMap([row({ personalData: 'no' })], { machinery: ['ai-generation'], aiAct: { answers } }));
   const ownerCheck = async (): Promise<number> => {
     const rec = (await n.storage.listApps({ limit: 10, adminView: true })).apps.find(a => a.filename === 'shop.html')!;
@@ -103,5 +105,44 @@ describe('every read of an app\'s open questions (C4)', () => {
     expect(drafted!.answers).not.toHaveProperty('q-interacts-with-people');
     await maker({ 'q-annex3-area': 'none', 'q-interacts-with-people': true, 'q-publishes-publicly': false });
     expect([await mapList(), await ownerCheck()]).toEqual([[], 0]);
+  });
+
+  it('the map of a public app shows the register\'s answers to its owner, their agent and the operator, and nothing of them to another reader', async () => {
+    await maker({});
+    const caller = (name: string, sub = `${name}@${NODE}`, roles = ['owner'], scopes: string[] = []) => ({
+      ownerName: name, principal: sub, roles, scopes, member: true, auth: { sub, owner: name, roles, scopes },
+    });
+    const readers: Record<string, unknown> = {
+      visitor: null, bob: caller('bob'), operatorsAgent: caller('op', `claude#op@${NODE}`, ['agent'], ['memory:read']),
+      owner: caller('alice'), ownersAgent: caller('alice', `claude#alice@${NODE}`, ['agent'], ['memory:read']),
+      operator: caller('op', undefined, ['owner', 'operator']), operatorsReader: caller('op', `reader#op@${NODE}`, ['agent'], ['compliance:read']),
+    };
+    const seen = async (): Promise<Record<string, unknown>> => Object.fromEntries(await Promise.all(Object.entries(readers).map(async ([who, c]) => {
+      const { asked, unanswered } = ((await readProgramMap(n.storage, n.config, c as never, ref, at)) as any).aiAct;
+      return [who, { asked, unanswered }];
+    })));
+    const before = await seen();
+    await writeUseCases(n.storage, NODE, [useCase({ 'q-annex3-area': 'employment' }, { apps: [ref] })], op.by);
+    const after = await seen();
+    for (const who of ['visitor', 'bob', 'operatorsAgent']) expect([who, after[who]]).toEqual([who, before[who]]);
+    for (const who of ['owner', 'ownersAgent', 'operator', 'operatorsReader']) {
+      expect([who, (after[who] as any).unanswered.includes('q-annex3-area')]).toEqual([who, false]);
+      expect((after[who] as any).asked.length).toBeGreaterThan((before[who] as any).asked.length);
+    }
+  });
+
+  it('an entry of another app in other letter case gives this app no answers; without that app it still does', async () => {
+    await writeUseCases(n.storage, NODE, [useCase({ 'q-annex3-area': 'none' }, { apps: ['alice/Shop.html'] })], op.by);
+    const register = [useCase({ 'q-annex3-area': 'none' }, { apps: ['alice/Shop.html'] })];
+    const real = n.storage.getMemory.bind(n.storage);
+    // The register holds the name as an older write left it, not as withStoredAppNames would store it now.
+    n.storage.getMemory = async (o: string, k: string) => {
+      const rec = await real(o, k);
+      return k === 'compliance.usecases' && rec ? { ...rec, value: { ...(rec.value as object), usecases: register } } as typeof rec : rec;
+    };
+    expect(await savedAnswersOf(n.storage, NODE, ref)).toEqual({ 'q-annex3-area': 'none' });
+    await addApp(n.storage, 'alice', 'Shop.html');
+    expect(await savedAnswersOf(n.storage, NODE, ref)).toEqual({});
+    expect(await savedAnswersOf(n.storage, NODE, 'alice/Shop.html')).toEqual({ 'q-annex3-area': 'none' });
   });
 });

@@ -4,17 +4,22 @@
  * SPDX-License-Identifier: MIT
  * @description What the compliance records keep of a person, and what they send to one: the onboarding
  *   reminder, the place a company names, the dates its makers were asked, and what an erased account
- *   leaves in the use-case register.
+ *   leaves in the use-case register and in the other compliance documents.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-people-traces.test.ts
  * @version-history
- *   v1.0.0 — 2026-12-24 — Initial (security review portion 52).
+ *   v1.0.0 — 2026-12-24 — Initial (security review portion 52; the names in the other documents after the change
+ *     proof).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { complianceStore, ghii, NODE, type ComplianceStore } from './compliance-apps-fixture.js';
 import { buildCompanyAiActStatus, inviteMissingToOnboarding } from '../../src/services/compliance/ai-act-status.js';
 import { askMakersForAiAct } from '../../src/services/compliance/ask-makers.js';
 import { buildComplianceReport } from '../../src/services/compliance/report.js';
-import { USECASES_KEY } from '../../src/services/compliance/register.js';
+import { readUseCases, systemGhiiFor, USECASES_KEY } from '../../src/services/compliance/register.js';
+import { readDoc } from '../../src/services/compliance/docs.js';
+import { writeDocOp } from '../../src/services/compliance/docs-ops.js';
+import { scopeGaps } from '../../src/services/compliance/scope-gaps.js';
+import { replaceUseCases } from '../../src/services/compliance/usecase-write.js';
 import { createCompany } from '../../src/services/company/company-service.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { listOwnerNotifications } from '../../src/services/notifications/sweeps.js';
@@ -117,5 +122,60 @@ describe('an erased account in the compliance records (F-52535c6294)', () => {
     await s.person('bob');
     const mine = await buildComplianceReport(s.storage, s.config, { ownerGhii: ghii('bob') });
     expect(mine.register.usecases.map(u => u.id)).toEqual(['uc-node']);
+  });
+});
+
+describe('an erased account in the other compliance documents', () => {
+  const caller = (name: string, roles = ['owner']) => ({ sub: ghii(name), owner: name, roles, scopes: [] });
+  const register = (id: string, over: Record<string, unknown> = {}) => ({
+    id, title: id, type: 'personal', purpose: 'member', role: 'controller', subjects: ['users'], dataCategories: ['notes'], domains: ['health'],
+    retentionText: 'Until removed.', reviewEveryMonths: 12, legalBasis: ['legitimate-interests'], answerSources: { purpose: 'human' }, ...over,
+  });
+
+  it('is named by none of them, and nothing else in them changes', async () => {
+    await s.person('dave', { roles: ['owner', 'operator'] });
+    await s.place('org-1', [['alice', 'creator'], ['dave', 'admin']]);
+    const agent = { sub: `scout#${ghii('dave')}`, owner: 'dave', roles: ['agent'], scopes: ['compliance:read', 'compliance:write', 'operator:admin'] };
+    await writeDocOp(deps(), agent as never, 'registers', { scope: 'node' } as never, { items: [
+      register('r1', { domains: undefined }), register('r2', { legalBasis: ['consent'], containers: [{ kind: 'organism', organism_id: 'org-1' }] }),
+    ] });
+    await writeDocOp(deps(), caller('dave', ['owner', 'operator']) as never, 'lias', { scope: 'node' } as never, { items: [{ id: 'lia-1', registerId: 'r1', notes: {} }] });
+    await s.system('compliance.frameworks', { answers: { c1: { q1: true } }, answerSentBy: { c1: { q1: `an app acting for ${ghii('dave')}` } }, updatedBy: ghii('dave') });
+    await s.system('compliance.lias.app.carol.hers-html', { items: [
+      { id: 'lia-2', approvedBy: `scout#${ghii('dave')}`, requestedBy: ghii('dave'), preparedBy: ghii('carol'), summary: 'What dave wrote.', contactTold: { 'org-1': 'dave:suitable', 'org-2': 'carol:suitable' } },
+    ] });
+    await s.system('compliance.contact.org.org-1', { privacyContact: 'dave', notifyApprovedLia: true, updatedBy: ghii('alice') });
+    await eraseOwner(s.storage, NODE, 'dave', s.config);
+
+    const { items } = await s.storage.listAllMemory({ ownerPrefix: systemGhiiFor(NODE), prefix: 'compliance.', limit: 500, excludeVersionRows: true });
+    // The list of requests keeps the account name, as the proof of the erasure.
+    const named = items.filter(r => r.key !== 'compliance.requests' && JSON.stringify(r.value).includes(ghii('dave'))).map(r => r.key);
+    expect(named).toEqual([]);
+    const [lia] = (await s.systemValue('compliance.lias.app.carol.hers-html')).items;
+    expect(lia).toMatchObject({ preparedBy: ghii('carol'), summary: 'What dave wrote.', contactTold: { 'org-2': 'carol:suitable' } });
+    expect(lia.contactTold['org-1']).toMatch(/^(?!dave).+:suitable$/);
+    expect(lia.approvedBy).toBeTruthy();
+    expect(await s.systemValue('compliance.contact.org.org-1')).toEqual({ notifyApprovedLia: true, updatedBy: ghii('alice') });
+    expect((await s.systemValue('compliance.frameworks')).answers).toEqual({ c1: { q1: true } });
+  });
+
+  it('is not the one who confirmed a place, in the register or in the gap list, and the place waits for a confirmation', async () => {
+    await s.place('org-a', [['alice', 'creator'], ['bob', 'admin']]);
+    await s.place('org-b', [['carol', 'creator'], ['bob', 'admin']]);
+    await writeDocOp(deps(), caller('bob') as never, 'registers', { scope: 'organism', organism_id: 'org-a' }, { items: [{
+      id: 'r1', title: 'Care', type: 'personal', role: 'controller', domains: ['health'], containers: [{ kind: 'organism', organism_id: 'org-b' }] }] });
+    await eraseOwner(s.storage, NODE, 'bob', s.config);
+    const scope = { kind: 'organism' as const, organismId: 'org-a' };
+    const [reg] = (await readDoc(s.storage, NODE, 'registers', scope)).items;
+    const gap = (await scopeGaps(deps(), scope)).find(g => g.kind === 'register-container-unconfirmed');
+    expect(gap).toBeDefined();
+    expect({ confirmed: JSON.stringify(reg!.containers), gap: gap?.detail }).toEqual({ confirmed: expect.not.stringContaining('bob'), gap: expect.not.stringContaining('bob') });
+  });
+
+  it('is not named as the sender of an answer in a use case', async () => {
+    const uc = { id: 'u1', title: 'Search', answers: { 'q-publishes-publicly': true }, answerSources: { 'q-publishes-publicly': 'human' }, callers: [`scout#${ghii('bob')}`] };
+    await replaceUseCases(deps(), { usecases: [uc] as never }, { by: `an app acting for ${ghii('bob')}`, forSomeone: true });
+    await eraseOwner(s.storage, NODE, 'bob', s.config);
+    expect(JSON.stringify(await readUseCases(s.storage, NODE))).not.toContain('bob');
   });
 });

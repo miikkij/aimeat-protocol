@@ -12,7 +12,8 @@
  * @usage
  *   const { usecases, unknown } = settleAnswers(await effectiveQuestionnaire(storage, nodeId), stored, asked);
  * @version-history
- *   v1.0.0 — 2026-12-24 — Initial (security review portion 52, F-95aec2a29d and coherence C4).
+ *   v1.0.0 — 2026-12-24 — Initial (security review portion 52, F-95aec2a29d and coherence C4). An
+ *     entry of another app whose name differs in letter case gives no answers (savedAnswersOf).
  */
 import type { Storage } from '../../storage/interface.js';
 import { stableStringify } from '../../utils/stable-json.js';
@@ -58,9 +59,19 @@ export const unknownReply = (unknown: readonly UnknownAnswer[]): { unknown_answe
   unknown_note: 'These answers were kept as they came, and their questions stay open: the question set does not know them. Send each again with one of the values it accepts.',
 } : {});
 
-/** The answers the register holds for one app, `owner/filename`; none when no entry names it. */
+/**
+ * The answers the register holds for one app, `owner/filename`; none when no entry names it. An entry
+ * that writes the name another way is read beside the owner's other apps, as in the gap list: it may
+ * be the exact name of one of them.
+ */
 export async function savedAnswersOf(storage: Storage, nodeId: string, ref: string): Promise<Record<string, unknown>> {
   const usecases = await readUseCases(storage, nodeId);
-  const named = appsNamed(usecases.flatMap(u => u.apps ?? []), [ref]);
+  const refs = usecases.flatMap(u => u.apps ?? []);
+  let named = appsNamed(refs, [ref]);
+  if ([...named.keys()].some(a => a !== ref)) {
+    const ownerName = ref.slice(0, ref.indexOf('/'));
+    const { apps } = await storage.listApps({ ownerGaii: `${ownerName}@${nodeId}`, limit: 1000, adminView: true });
+    named = appsNamed(refs, [ref, ...apps.map(a => `${ownerName}/${a.filename}`)]);
+  }
   return usecases.filter(u => (u.apps ?? []).some(a => named.get(a) === ref)).at(-1)?.answers ?? {};
 }

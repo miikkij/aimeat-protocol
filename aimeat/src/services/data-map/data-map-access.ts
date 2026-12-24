@@ -15,7 +15,8 @@
  *   2026-12-24 — Whether a row is personal and what the maker answered come from map-read.ts, as in every
  *     compliance read (security review portion 52, coherence C2 and F-69c6e23fb5).
  *   2026-12-24 — Which EU AI Act questions are open comes from register.ts openQuestions, with the answers
- *     the register holds first, as every other read does (security review portion 52, coherence C4).
+ *     the register holds first, as every other read does (security review portion 52, coherence C4), for the
+ *     app's owner, what acts for them and a reader of the register; not for another reader of the map.
  *   2026-12-22 — The rows of packages that are not public go only to the owner and to a principal of theirs
  *     that may read data products, on a read and in the answer of a write (mapToldTo); a writer that was
  *     not shown them does not delete them. readMap refuses a `held` row that is no object and keeps its
@@ -75,7 +76,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryWriteCaller } from '../memory/write.js';
 import { localAccountName } from '../../utils/gaii.js';
-import type { OperatorAuth } from '../operator/override.js';
+import { COMPLIANCE_READ_SCOPE } from '../../utils/scope-coverage.js';
+import { isOperatorCaller, type OperatorAuth } from '../operator/override.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import { mayViewApp } from '../app/visibility.js';
 import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
@@ -238,7 +240,10 @@ export async function readProgramMap(
   if (!isOwn) delete stamp.gap;
 
   const registers = (await readDoc(storage, config.nodeId, 'registers', { kind: 'app', ownerName: record.ownerName, app: ref.filename })).items;
-  const aiAct = await aiActQuestions(storage, config, map, record);
+  // What the operator answered in the node's register is told to the app's owner, whose app it is about,
+  // and to whoever may read the register; another reader gets the questions by the maker's answers alone.
+  const readsRegister = caller === NODE_READ || isOwn || await isOperatorCaller(storage, person?.auth, COMPLIANCE_READ_SCOPE);
+  const aiAct = await aiActQuestions(storage, config, map, record, readsRegister);
   const regulatedAi = await appDomainModes({ storage, config }, record.ownerName, ref.filename,
     (map?.held ?? []).flatMap(r => r.domains ?? []));
   const deps = { storage, config };
@@ -294,11 +299,12 @@ export function regulatedAiOut(modes: Record<string, AppDomainMode>): Record<str
  * here instead of being sent to an operator-only tool.
  */
 async function aiActQuestions(
-  storage: Storage, config: AimeatConfig, map: DataMap | null, record: AppRecord,
+  storage: Storage, config: AimeatConfig, map: DataMap | null, record: AppRecord, readsRegister: boolean,
 ): Promise<ProgramMapResult['aiAct'] | null> {
   if (!appAiSignals(map, record.manifest?.aiPosture).usesAi) return null;
   const [set, saved] = await Promise.all([
-    effectiveQuestionnaire(storage, config.nodeId), savedAnswersOf(storage, config.nodeId, `${record.ownerName}/${record.filename}`),
+    effectiveQuestionnaire(storage, config.nodeId),
+    readsRegister ? savedAnswersOf(storage, config.nodeId, `${record.ownerName}/${record.filename}`) : {},
   ]);
   const given = aiAnswersOf(map);
   // Only what the maker's answers so far make it ask (askedWhen): outside an Annex III area the area

@@ -37,6 +37,8 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-24 — The compliance documents that move are the app's own, not every one under its slug
+ *     (compliance/docs.ts moveAppDocs; security review portion 52, F-2a071410e1).
  *   2026-12-23 — Step 'AI settings' reads the one list the delete reads too (services/app/ai-settings-names.ts):
  *     another person's model list for the app and exception from the generation rules name its new
  *     address as well (security review portion 38, coherence C2).
@@ -78,6 +80,7 @@ import { openingKey, openingOwner } from '../../internet-opening/opening-types.j
 import { refreshOpenings } from '../../internet-opening/opening-registry.js';
 import { removeDomainsOfApp } from '../../app-domains/remove-all.js';
 import { appTarget } from '../../classification/containers.js';
+import { moveAppDocs } from '../../compliance/docs.js';
 import { renameAppInAiSettings } from '../ai-settings-names.js';
 import { updateMemoryRecord, UNCHANGED } from '../../record-cas.js';
 import { reconcileOwnerOfferings } from '../../exchange/projection.js';
@@ -368,23 +371,10 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
   },
   {
     // Its compliance documents (privacy notice, terms) move and are marked: they name the former owner
-    // until the new owner reviews them (spec §9).
-    name: 'compliance documents', run: async c => {
-      const system = `system@${c.nodeId}`;
-      let n = 0;
-      for (const r of await c.storage.listMemoryKeysByPrefix('compliance.')) {
-        const m = /^compliance\.([^.]+)\.app\.([^.]+)\.(.+)$/.exec(r.key);
-        if (r.ownerGaii !== system || !m || m[2] !== c.from.ownerName) continue;
-        const target = appTarget(c.from.ownerName, c.filename).key;
-        if (m[3] !== target) continue;
-        const rec = await c.storage.getMemory(system, r.key);
-        if (!rec) continue;
-        await rekey(c.storage, rec, system, `compliance.${m[1]}.app.${c.to.ownerName}.${m[3]}`,
-          v => (v && typeof v === 'object' ? { ...(v as object), ownerChanged: { from: c.from.ownerName, at: new Date().toISOString() } } : v));
-        n++;
-      }
-      return n;
-    },
+    // until the new owner reviews them (spec §9). Which records are this app's is compliance/docs.ts's to
+    // say: another app of either owner may have the same slug.
+    name: 'compliance documents', run: c => moveAppDocs(c.storage, c.nodeId, { kind: 'app', ownerName: c.from.ownerName, app: c.filename }, c.to.ownerName,
+      v => (v && typeof v === 'object' ? { ...(v as object), ownerChanged: { from: c.from.ownerName, at: new Date().toISOString() } } : v)),
   },
   {
     // The former owner afterwards: no access by default, or a collaborator at the level the offer named.

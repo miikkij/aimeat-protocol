@@ -125,6 +125,20 @@ describe('which AI use the draft leaves out because the register holds it', () =
     }
   });
 
+  it('knows an older entry of an AI function by its id after a person renamed it and named another system', async () => {
+    const n = await node();
+    const fn = (id: string) => ({ id, title: 'Summary', ownerGhii: `alice@${NODE}`, models: ['m/one'], personalData: [] });
+    functions.rows = [fn('alice/a.b')];
+    const drafted = (await draftRegisterFromActivity(n.storage, n.config)).usecases[0]!;
+    const older = { ...drafted, callers: undefined, title: 'Meeting summaries' };
+    await replaceUseCases(n.deps, { usecases: [{ ...older, systems: ['OpenRouter'] }] }, OP);
+    expect((await draftRegisterFromActivity(n.storage, n.config)).usecases).toEqual([]);
+    // Another function whose name gives the same id is drafted while the entry names the first one.
+    functions.rows = [fn('alice/a.b'), fn('alice/a-b')];
+    await replaceUseCases(n.deps, { usecases: [older] }, OP);
+    expect((await draftRegisterFromActivity(n.storage, n.config)).usecases.map(u => u.callers)).toEqual([['alice/a-b']]);
+  });
+
   it('leaves out what the register holds: by its caller after a rename, and an older entry of the same account', async () => {
     const n = withUse(await node(), [{ gaii: ASSISTANT, title: 'A new name' }]);
     await replaceUseCases(n.deps, { usecases: [stored({ callers: [ASSISTANT] })] }, OP);

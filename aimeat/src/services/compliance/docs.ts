@@ -36,7 +36,7 @@
  *   A SCOPE THAT GOES TAKES ITS DOCUMENTS. removeComplianceDocs() is called when an organism is
  *   deleted, an app is deleted or an owner is erased (their apps' documents).
  * @structure ComplianceScope · SCOPES_OF · scopeAllows() · docKey() · scopeOfKey() · isAppScope() ·
- *   readDoc() · readDocVersioned() · settleDoc() · changeDoc() · replaceDoc() · writeDoc() · patchDocItem() · putDocItem() · oneMonthAfter() · requestDueAt() ·
+ *   appDocRecords() · moveAppDocs() · readDoc() · readDocVersioned() · settleDoc() · changeDoc() · replaceDoc() · writeDoc() · patchDocItem() · putDocItem() · oneMonthAfter() · requestDueAt() ·
  *   appendRequest() · listDocs() · removeComplianceDocs() · appDocsOfOwner() · removeAppDocsOfOwner()
  * @usage
  *   const doc = await readDoc(storage, nodeId, 'registers', { kind: 'organism', organismId });
@@ -44,7 +44,8 @@
  * @version-history
  *   2026-12-24 — Security review portion 52: only changed entries are stamped (F-67e7586eb4), `auto` is the
  *     node's (F-816947c890), a write takes the version its caller read (F-48c9ec2d49), each app has its
- *     own documents (F-2a071410e1), a full request list drops only closed automatic exports and one
+ *     own documents (F-2a071410e1), also when three share a slug, two write at once, or one of them moves
+ *     to another owner or is erased (appDocRecords, moveAppDocs), a full request list drops only closed automatic exports and one
  *     day's exports are one entry (F-12a3bae5e1), one due date for a request (C1), and a change of one
  *     entry may be checked asynchronously (F-4795d1f6b7).
  *   2026-12-23 — listDocs reads every page: it stopped at 5 000 documents without a word. putDocItem adds or
@@ -179,19 +180,66 @@ async function locate(
 }
 
 /**
- * The key a write goes to. A record with no filename that two apps read is given to both first: a
- * copy under this app's own key, and the other app's name on the record itself.
+ * The key a write goes to. A record with no filename that several apps read is given to each of them
+ * first: the first by name keeps the record, every other one gets a copy under its own key. Every
+ * writer divides it the same way, so two writes at one moment end at two keys; the place is read
+ * again afterwards, because the other write may have named the record meanwhile.
  */
 async function writeKey(storage: Storage, nodeId: string, kind: ComplianceDocKind, scope: ComplianceScope): Promise<string | null> {
   const at = await locate(storage, nodeId, kind, scope);
   if (!at || scope.kind !== 'app' || !at.rec || appOfRecord(at.rec)) return at?.key ?? null;
-  const [other] = await sameSlugApps(storage, nodeId, scope);
-  if (!other) return at.key;
-  const own = digestKey(kind, scope);
-  await storage.createMemoryIfAbsent({ ...at.rec, key: own, tags: tagsOf(kind, scope) });
-  await updateMemoryRecord(storage, systemGhiiFor(nodeId), at.key,
-    rec => (rec && !appOfRecord(rec) ? { tags: tagsOf(kind, other) } : UNCHANGED));
-  return own;
+  const others = await sameSlugApps(storage, nodeId, scope);
+  if (!others.length) return at.key;
+  const [keeper, ...rest] = [scope, ...others].sort((a, b) => (a.app < b.app ? -1 : 1));
+  for (const app of rest) await storage.createMemoryIfAbsent({ ...at.rec, key: digestKey(kind, app), tags: tagsOf(kind, app) });
+  // The keeper's own write names the record; a write of another app names it for the keeper.
+  if (keeper!.app !== scope.app) {
+    await updateMemoryRecord(storage, systemGhiiFor(nodeId), at.key,
+      rec => (rec && !appOfRecord(rec) ? { tags: tagsOf(kind, keeper!) } : UNCHANGED));
+  }
+  return (await locate(storage, nodeId, kind, scope))?.key ?? null;
+}
+
+/**
+ * The stored documents of one app: the records that carry its filename, and one from before the
+ * filename was kept. Whoever takes an app's documents somewhere (a move to another owner, the records
+ * kept at an erasure) asks this, never the slug, which another app of the owner may have too.
+ */
+export async function appDocRecords(
+  storage: Storage, nodeId: string, app: AppScope,
+): Promise<Array<{ kind: ComplianceDocKind; key: string; rec: MemoryRecord }>> {
+  const out: Array<{ kind: ComplianceDocKind; key: string; rec: MemoryRecord }> = [];
+  for (const kind of COMPLIANCE_DOC_KINDS) {
+    if (!scopeAllows(kind, app)) continue;
+    const at = await locate(storage, nodeId, kind, app);
+    if (at?.rec && (appOfRecord(at.rec) ?? app.app) === app.app) out.push({ kind, key: at.key, rec: at.rec });
+  }
+  return out;
+}
+
+/**
+ * Move an app's documents to its new owner, each changed by `mark`. Beside another app of the new
+ * owner with the same slug they get a key of their own, and what another app of the former owner reads
+ * too stays there. Answers how many documents moved.
+ */
+export async function moveAppDocs(
+  storage: Storage, nodeId: string, app: AppScope, toOwnerName: string, mark: (value: unknown) => unknown,
+): Promise<number> {
+  const system = systemGhiiFor(nodeId);
+  const to: AppScope = { ...app, ownerName: toOwnerName };
+  const others = await sameSlugApps(storage, nodeId, app);
+  let n = 0;
+  for (const { kind, key, rec } of await appDocRecords(storage, nodeId, app)) {
+    const target = await writeKey(storage, nodeId, kind, to);
+    if (!target) continue;
+    await updateMemoryRecord(storage, system, target, () => ({ value: mark(rec.value), visibility: rec.visibility, tags: tagsOf(kind, to), ttlHours: rec.ttlHours ?? null }));
+    n++;
+    if (others.length && !appOfRecord(rec)) continue;
+    await storage.deleteMemory(system, key);
+    await storage.pruneMemoryHistory(system, key, 0);
+    if (key === docKey(kind, app)) await takeSlugKey(storage, nodeId, kind, others);
+  }
+  return n;
 }
 
 /** The document, or the empty one when nothing is stored. */
@@ -402,7 +450,12 @@ export async function removeComplianceDocs(storage: Storage, nodeId: string, sco
   for (const kind of COMPLIANCE_DOC_KINDS) {
     if (!scopeAllows(kind, scope)) continue;
     const at = await locate(storage, nodeId, kind, scope);
-    if (!at?.rec || (others.length && !appOfRecord(at.rec))) continue;
+    if (!at?.rec) continue;
+    if (others.length && !appOfRecord(at.rec)) {
+      // A copy made for this app before a write (writeKey) is this app's alone.
+      if (scope.kind === 'app') await storage.deleteMemory(system, digestKey(kind, scope));
+      continue;
+    }
     if (await storage.deleteMemory(system, at.key)) n++;
     if (at.key === docKey(kind, scope)) await takeSlugKey(storage, nodeId, kind, others);
   }

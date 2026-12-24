@@ -42,7 +42,7 @@
  * @version-history
  *   v1.6.0 — 2026-12-24 — "A person reviews before publishing" says how many of the public items were
  *     reviewed when it was not all, and an agent or AI function is recognised by its identity (`callers`),
- *     not its title (F-bb44c2fc69, F-5726d50de2). A maker's answer counts when it fits its question
+ *     not its title; an older entry of a function also by its id (F-bb44c2fc69, F-5726d50de2). A maker's answer counts when it fits its question
  *     (register.ts answerFor, F-95aec2a29d; security review portion 52). An app whose data map cannot
  *     be read is named in the notes and the others are drafted, every app is read, and which app an
  *     entry or a call names is one rule (app-scan.ts, F-69c6e23fb5, F-1b810a1210, coherence C6).
@@ -244,9 +244,17 @@ function heldCallers(stored: readonly ComplianceUseCase[], callers: readonly Dra
     && !!c.ownerGhii && u.ownerGhii === c.ownerGhii && !(c.createdAt && u.updatedAt && c.createdAt > u.updatedAt)));
 }
 
-/** The register entry an AI function has: by its id in `callers`, or, before callers were kept, in `systems`. */
-const holdsFunction = (stored: readonly ComplianceUseCase[], fnId: string): boolean =>
-  stored.some(u => (u.callers?.length ? u.callers : u.id.startsWith('uc-aifn-') ? u.systems ?? [] : []).includes(fnId));
+/**
+ * Does the register hold an entry for this AI function? Its `callers` say so. An entry from before
+ * callers were kept is known by its `systems`, or by the id it was drafted under when a person wrote
+ * something else there; `all` are the ids of every function, so another one's entry is not taken for it.
+ */
+const holdsFunction = (stored: readonly ComplianceUseCase[], fnId: string, all: ReadonlySet<string>): boolean => stored.some((u) => {
+  if (u.callers?.length) return u.callers.includes(fnId);
+  if (!u.id.startsWith('uc-aifn-')) return false;
+  const systems = u.systems ?? [];
+  return systems.includes(fnId) || (u.id === slugOf('uc-aifn', fnId, new Set()) && !systems.some(s => all.has(s)));
+});
 
 /**
  * A drafted entry cut to the register's own limits (UseCaseSchema in register.ts). The text comes
@@ -485,8 +493,10 @@ export async function draftRegisterFromActivity(
   // ── AI functions, by their own statements (ai-functions/register-feed.ts) ─────────────────
   // Each function is its own use of AI: its purpose is the author's aiAct.purpose, its models the ones
   // its recent runs went to, and an Annex III area its purpose names is proposed, as an app's is.
-  for (const fn of await functionRegisterRows(storage)) {
-    if (holdsFunction(stored, fn.id)) continue;
+  const functions = await functionRegisterRows(storage);
+  const functionIds = new Set(functions.map(f => f.id));
+  for (const fn of functions) {
+    if (holdsFunction(stored, fn.id, functionIds)) continue;
     const id = slugOf('uc-aifn', fn.id, usedIds);
     const answers: Record<string, unknown> = {};
     const answerSources: Record<string, ComplianceAnswerSource> = {};

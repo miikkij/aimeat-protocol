@@ -32,6 +32,7 @@
  *   - readQuestionnaire / writeQuestionnaire / readUseCases / writeUseCases
  *   - withStoredAppNames(storage, usecases) — each `apps` entry as the app's stored `owner/filename`
  *   - effectiveQuestionnaire(storage, nodeId) — the stored set, or the seed; never null
+ *   - effectiveQuestionnaireVersioned(storage, nodeId) — the same with its record's version
  *   - reportKeyFor / storedReportKind / snapshotIdFor — the id shapes of a stored report
  *   - writeStoredReport / readStoredReport / listStoredReports — the stored reports themselves
  * @usage
@@ -39,7 +40,8 @@
  *   const verdict = classifyUseCase(useCase, q);
  * @version-history
  *   v1.6.0 — 2026-12-24 — Security review portion 52: the register, the question set and a stored report
- *     are written on the version of their record, and a caller may name the one it read (F-83690b617c);
+ *     are written on the version of their record, and a caller may name the one it read (F-83690b617c;
+ *     effectiveQuestionnaireVersioned answers the question set and its version from one read);
  *     the node stamps the entries that changed (F-cc64fdb73d); `answerSentBy` (F-fdc741c9cb); an answer
  *     the question does not know leaves it open (answerFor, F-95aec2a29d), and openQuestions() is the one
  *     list of what is open (coherence C4). listStoredReports reads every page (F-5563219743).
@@ -465,10 +467,11 @@ export async function questionnaireRecord(storage: Storage, nodeId: string): Pro
 export async function readQuestionnaire(
   storage: Storage, nodeId: string,
 ): Promise<ComplianceQuestionnaire | null> {
-  const rec = await storage.getMemory(systemGhiiFor(nodeId), QUESTIONNAIRE_KEY);
-  const value = rec?.value as ComplianceQuestionnaire | undefined;
-  return value && Array.isArray(value.questions) ? value : null;
+  return asQuestionnaire((await questionnaireRecord(storage, nodeId)).value);
 }
+
+const asQuestionnaire = (value: unknown): ComplianceQuestionnaire | null =>
+  (value && Array.isArray((value as ComplianceQuestionnaire).questions) ? value as ComplianceQuestionnaire : null);
 
 /**
  * `updatedAt` is optional on the way IN and always present on the way out: this function stamps it,
@@ -640,7 +643,23 @@ export async function listStoredReports(
 export async function effectiveQuestionnaire(
   storage: Storage, nodeId: string,
 ): Promise<ComplianceQuestionnaire> {
-  const stored = await readQuestionnaire(storage, nodeId);
+  return (await effectiveQuestionnaireVersioned(storage, nodeId)).questionnaire;
+}
+
+/**
+ * The same set with the version of the record it was read from, 0 when the node has none. Both come
+ * from one read: a version read afterwards may belong to a set another writer stored meanwhile, and a
+ * write that names it would replace that set.
+ */
+export async function effectiveQuestionnaireVersioned(
+  storage: Storage, nodeId: string,
+): Promise<{ questionnaire: ComplianceQuestionnaire; version: number }> {
+  const { value, version } = await questionnaireRecord(storage, nodeId);
+  return { questionnaire: await withShippedConditions(asQuestionnaire(value)), version };
+}
+
+/** A stored set as it is asked: the seed without one, and the shipped conditions where it lacks them. */
+async function withShippedConditions(stored: ComplianceQuestionnaire | null): Promise<ComplianceQuestionnaire> {
   const { COMPLIANCE_QUESTIONNAIRE_SEED, builtInQuestionIds } = await import('../../data/compliance-questionnaire.js');
   if (!stored) return COMPLIANCE_QUESTIONNAIRE_SEED;
   // A set stored before the shipped questions had conditions (2026-10-29) takes them for every

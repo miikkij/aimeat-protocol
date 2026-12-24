@@ -13,19 +13,26 @@
  *   register is the operator's record that the use existed, so the entry keeps its answers and its
  *   class, and names the erasure's pseudonym as its account and in its title. The person's identities
  *   in the rest of the register (who changed an entry, who sent an answer) get the same pseudonym. Only
- *   the operator removes an entry.
+ *   the operator removes an entry. The other compliance documents of the node, of organisms and of other
+ *   people's apps stay too, with the pseudonym where they name the person or their agents as who changed,
+ *   answered, prepared, asked for, approved or confirmed something. A confirmation by somebody who has
+ *   gone counts as it does when they leave the organism: the place reads as unconfirmed (domain-floor.ts).
+ *   The account name in a data subject request stays, as the proof that the erasure was done.
  * @structure eraseAccountFromCompliance()
  * @usage const line = await eraseAccountFromCompliance(storage, nodeId, { name, ghii }, pseudonym);
  * @version-history
- *   v1.0.0 — 2026-12-24 — Initial (security review portion 52, F-52535c6294, F-ff371686bb, F-ffec79c2ee).
+ *   v1.0.0 — 2026-12-24 — Initial (security review portion 52, F-52535c6294, F-ff371686bb, F-ffec79c2ee);
+ *     the names in the other compliance documents (after the change proof).
  */
 import type { Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { emitChange } from '../event-bus.js';
 import { renamer } from '../incident/person-names.js';
-import { UNCHANGED, updateRecord } from '../record-cas.js';
+import { UNCHANGED, updateMemoryRecord, updateRecord } from '../record-cas.js';
 import { forgetOnboardingRemindersOf } from './ai-act-status.js';
 import { forgetMakerAsksOf } from './ask-makers.js';
-import { removeAppDocsOfOwner } from './docs.js';
+import { removeAppDocsOfOwner, scopeOfKey } from './docs.js';
+import { COMPLIANCE_DOC_KINDS } from './docs-schemas.js';
 import { systemGhiiFor, USECASES_KEY, type ComplianceUseCase } from './register.js';
 
 type Register = { usecases: ComplianceUseCase[] };
@@ -57,6 +64,57 @@ async function forgetInUseCases(storage: Storage, nodeId: string, person: { name
   return changed;
 }
 
+/** The fields of a compliance document's entry that name who did something. */
+const NAME_FIELDS = ['updatedBy', 'preparedBy', 'requestedBy', 'approvedBy'];
+
+type Entry = Record<string, unknown>;
+const isObject = (v: unknown): v is Entry => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** One entry of a compliance document, or a document that is one object, without the person. */
+function forgetInEntry(entry: Entry, swap: (v: unknown) => unknown, name: string): Entry {
+  const next: Entry = { ...entry };
+  for (const field of NAME_FIELDS) if (field in next) next[field] = swap(next[field]);
+  // Who sent each answer: one name per question, or per framework and question.
+  const senders = (v: unknown): unknown => (isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, senders(x)])) : swap(v));
+  if (next.answerSentBy) next.answerSentBy = senders(next.answerSentBy);
+  if (Array.isArray(next.containers)) {
+    next.containers = next.containers.map((c: unknown) => (isObject(c) && isObject(c.confirmed) ? { ...c, confirmed: { ...c.confirmed, by: swap(c.confirmed.by) } } : c));
+  }
+  // Which contact heard of an approval, as `<account name>:<outcome>`.
+  if (isObject(next.contactTold)) {
+    next.contactTold = Object.fromEntries(Object.entries(next.contactTold).map(([k, v]) => {
+      const at = String(v).indexOf(':');
+      return [k, at < 0 ? swap(v) : `${String(swap(String(v).slice(0, at)))}${String(v).slice(at)}`];
+    }));
+  }
+  // An organism's privacy contact is a member's bare name: with the member gone there is none.
+  if (next.privacyContact === name) delete next.privacyContact;
+  return next;
+}
+
+/** The person's names in every other compliance document, under the pseudonym. Answers how many documents changed. */
+async function forgetInDocs(storage: Storage, nodeId: string, person: { name: string; ghii: string }, pseudonym: string): Promise<number> {
+  const system = systemGhiiFor(nodeId);
+  const rename = renamer(person, pseudonym);
+  const swap = (v: unknown): unknown => (typeof v !== 'string' ? v : rename.names(v) ? pseudonym : rename.record(v, false));
+  const without = (value: unknown): unknown => {
+    if (!isObject(value)) return value;
+    const items = Array.isArray(value.items) ? { items: value.items.map((x: unknown) => (isObject(x) ? forgetInEntry(x, swap, person.name) : x)) } : {};
+    return { ...forgetInEntry(value, swap, person.name), ...items };
+  };
+  const names = (value: unknown): boolean => JSON.stringify(without(value)) !== JSON.stringify(value);
+  let changed = 0;
+  for (const kind of COMPLIANCE_DOC_KINDS) {
+    const { items } = await listAllMemoryPages(storage, { ownerPrefix: system, prefix: `compliance.${kind}`, excludeVersionRows: true });
+    for (const row of items) {
+      if (row.ownerGaii !== system || scopeOfKey(row.key)?.kind !== kind || !names(row.value)) continue;
+      if (await updateMemoryRecord(storage, system, row.key, rec => (rec && names(rec.value) ? { value: without(rec.value) } : UNCHANGED))) changed++;
+    }
+  }
+  if (changed) emitChange('compliance');
+  return changed;
+}
+
 /** Take an erased account out of the compliance records. Answers the line for the deletion log, or null when nothing named it. */
 export async function eraseAccountFromCompliance(
   storage: Storage, nodeId: string, person: { name: string; ghii: string }, pseudonym: string,
@@ -64,6 +122,7 @@ export async function eraseAccountFromCompliance(
   const parts: Array<[string, number]> = [
     ['compliance_docs', await removeAppDocsOfOwner(storage, nodeId, person.name)],
     ['compliance_usecases', await forgetInUseCases(storage, nodeId, person, pseudonym)],
+    ['compliance_names', await forgetInDocs(storage, nodeId, person, pseudonym)],
     ['compliance_reminders', await forgetMakerAsksOf(storage, nodeId, person.name) + await forgetOnboardingRemindersOf(storage, nodeId, person.name)],
   ];
   return parts.filter(([, n]) => n > 0).map(([what, n]) => `${what}:${n}`).join(',') || null;

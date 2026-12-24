@@ -132,6 +132,26 @@ describe('the source of an answer in the AI register (F-fdc741c9cb)', () => {
     expect(uc!.answerSentBy).toEqual({ 'q-publishes-publicly': opAgent.sub });
   });
 
+  it('a person takes an agent\'s answer over on the page; one sent back with its mark, or by an agent, keeps it', async () => {
+    const Q = 'q-publishes-publicly', OTHER = 'q-interacts-with-people';
+    const entry = { id: 'one', title: 'One', answers: { [Q]: true, [OTHER]: true }, answerSources: { [Q]: 'human' as const, [OTHER]: 'human' as const } };
+    const agent = { by: opAgent.sub, forSomeone: true }, me = { by: op.sub, forSomeone: false };
+    const marks = async () => (await readUseCases(n.storage, NODE))[0]!.answerSentBy;
+    await replaceUseCases(n.deps, { usecases: [entry] }, agent);
+    const both = { [Q]: opAgent.sub, [OTHER]: opAgent.sub };
+    expect(await marks()).toEqual(both);
+    // The register as it was read, a client that does not know the field, and an agent that leaves the marks out.
+    await replaceUseCases(n.deps, { usecases: [{ ...entry, answerSentBy: both }] }, me);
+    await replaceUseCases(n.deps, { usecases: [entry] }, me);
+    await replaceUseCases(n.deps, { usecases: [{ ...entry, answerSentBy: {} }] }, agent);
+    expect(await marks()).toEqual(both);
+    // What the page sends after the person gives one answer: the same value, and that answer's mark taken away.
+    await replaceUseCases(n.deps, { usecases: [{ ...entry, answerSentBy: { [OTHER]: opAgent.sub } }] }, me);
+    expect(await marks()).toEqual({ [OTHER]: opAgent.sub });
+    await replaceUseCases(n.deps, { usecases: [{ ...entry, answerSentBy: {} }] }, me);
+    expect(await marks()).toBeUndefined();
+  });
+
   it('an entry taken from the node\'s draft keeps its evidence as evidence', async () => {
     await addApp(n.storage, 'alice', 'shop.html', { operatorHidden: true }, { aiPosture: { usesAi: true, generates: ['text'] } });
     await putMap(n.storage, 'alice', 'shop', dataMap([row({ personalData: 'no' })], { machinery: ['ai-generation'] }));

@@ -24,7 +24,8 @@ import { approveLiaAs } from '../../src/services/compliance/lia-write.js';
 import { liaApproveOp } from '../../src/services/compliance/lia-ops.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { LIA_QUESTION_IDS } from '../../src/data/compliance-lia.js';
-import { NODE, addApp, agentOf, dataMap, node, person, putMap, row, type TestNode } from './compliance-integrity-fixture.js';
+import { storeDpiaDraft } from '../../src/services/kyc/assessment.js';
+import { NODE, addApp, addOrganism, agentOf, dataMap, node, person, putMap, row, type TestNode } from './compliance-integrity-fixture.js';
 
 type Items = Array<Record<string, any>>;
 const op = person('op', true);
@@ -89,6 +90,32 @@ describe('a whole write of a document (F-48c9ec2d49)', () => {
     await writeDocOp(n.deps, op, 'breaches', AT_NODE, { items: [breach('one')], record_version: 0 });
     expect(await refusal(writeDocOp(n.deps, op, 'breaches', AT_NODE, { items: [], record_version: 0 }, { dryRun: true }))).toMatchObject({ status: 409, code: 'VERSION_CONFLICT' });
     expect(((await read('breaches')).items as Items)).toHaveLength(1);
+  });
+
+  it('the assessment the node drafts for customer due diligence is stored beside one another writer adds at that moment', async () => {
+    const own = await node({ amlMode: 'owners' } as never);
+    await addOrganism(own.storage, 'org-a', 'alice');
+    const at = { scope: 'organism', organism_id: 'org-a' };
+    const scope = { kind: 'organism' as const, organismId: 'org-a' };
+    await writeDocOp(own.deps, person('alice'), 'aml', at, { items: [{ id: 'd1', type: 'declaration', legalName: 'Alice Oy', businessId: '1234567-1', sector: 'accounting', complianceOfficer: 'alice', scope: 'Books' }] });
+    // The other write lands right after the read the draft is built from.
+    let reads = 0;
+    const storage = new Proxy(own.storage, { get(t, p) {
+      const v = Reflect.get(t, p, t) as unknown;
+      if (p !== 'getMemory') return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      return async (owner: string, k: string) => {
+        const rec = await t.getMemory(owner, k);
+        if (k === docKey('dpias', scope) && ++reads === 2) {
+          await writeDocOp(own.deps, person('alice'), 'dpias', at, { items: [{ id: 'dpia-other', registerId: 'r', description: 'Another assessment' }], record_version: 0 });
+        }
+        return rec;
+      };
+    } }) as Storage;
+    const alice = { ...person('alice'), auth: person('alice'), owner: 'alice', ownerGhii: `alice@${NODE}`, principal: `alice@${NODE}`, kind: 'person', isPerson: true, inPerson: true, visitor: false };
+    await storeDpiaDraft({ storage, config: own.config } as never, alice as never, 'org-a');
+    expect(reads).toBeGreaterThan(2);
+    const kept = (await readDocOp(own.deps, person('alice'), 'dpias', at)).items as Items;
+    expect(kept.map(i => i.id).sort()).toEqual(['dpia-kyc-customer-due-diligence', 'dpia-other']);
   });
 });
 

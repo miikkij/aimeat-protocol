@@ -24,6 +24,9 @@
  * @structure LegalConsent · LegalRecordsConsentRequired · handAppsOnBeforeErasure
  * @usage const log = await handAppsOnBeforeErasure(deps, { name, ghii, pseudonym, choices, consent });
  * @version-history
+ *   2026-12-24 — The compliance documents held for an app are its own, not another app's with the same slug
+ *     (compliance/docs.ts appDocRecords; security review portion 52, F-2a071410e1). The key kept beside a held record names
+ *     the pseudonym too (heldKey).
  *   2026-12-23 — The offer's notification is written in the recipient's language (notices.ts).
  *   2026-12-17 — An app planned for a holder who cannot take it (no custody account, the holder already
  *     has an app of that name, an organism with no interim holder) stays with the person and is deleted
@@ -38,7 +41,7 @@ import { handBoundAppOnErasure, interimHolderOf } from '../organism-binding/hook
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import { appKeySegment } from '../record-keys.js';
-import { appTarget } from '../../classification/containers.js';
+import { appDocRecords } from '../../compliance/docs.js';
 import { erasurePlanOf, type ErasureChoice } from './erasure-plan.js';
 import { placeInCustody, custodyAccountOf } from './service.js';
 import { writeOffer } from './offers.js';
@@ -79,14 +82,7 @@ async function legalRecordsOf(storage: Storage, nodeId: string, name: string, gh
     }
   };
   await add(ghii, `audit.apps.${filename}`, `audit.apps.${filename}`);
-  const slug = appTarget(name, filename).key;
-  const systemHolder = `system@${nodeId}`;
-  for (const r of await storage.listMemoryKeysByPrefix('compliance.')) {
-    const m = /^compliance\.[^.]+\.app\.([^.]+)\.(.+)$/.exec(r.key);
-    if (r.ownerGaii !== systemHolder || !m || m[1] !== name || m[2] !== slug) continue;
-    const rec = await storage.getMemory(r.ownerGaii, r.key);
-    if (rec) out.push(rec);
-  }
+  out.push(...(await appDocRecords(storage, nodeId, { kind: 'app', ownerName: name, app: filename })).map(d => d.rec));
   await add(PRODUCT_PURCHASE_NS, `appprodpur.${appKeySegment(`${name}/${filename}`)}.`);
   return out;
 }
@@ -98,6 +94,13 @@ function pseudonymised(value: unknown, name: string, ghii: string, pseudonym: st
     .split(`"${name}/`).join(`"${pseudonym}/`)
     .split(`"${name}"`).join(`"${pseudonym}"`);
   return JSON.parse(text) as unknown;
+}
+
+/** The key a held record had, with the pseudonym where the key names the person: `.app.<name>.`, or the app's hex segment. */
+function heldKey(key: string, input: { name: string; ghii: string; pseudonym: string }, filename: string, nodeId: string): string {
+  return String(pseudonymised(key, input.name, input.ghii, input.pseudonym, nodeId))
+    .replace(`.app.${input.name}.`, () => `.app.${input.pseudonym}.`)
+    .replace(appKeySegment(`${input.name}/${filename}`), () => appKeySegment(`${input.pseudonym}/${filename}`));
 }
 
 /** Copy `held` into the node's legal hold, pseudonymised, named for `holder`. The count of records held. */
@@ -117,7 +120,7 @@ async function holdRecords(
         createdAt: now.toISOString(), updatedAt: now.toISOString(),
         value: {
           holder, heldAt: now.toISOString(), retainUntil, app: `${input.pseudonym}/${h.filename}`,
-          source: { namespace: rec.ownerGaii === input.ghii ? 'owner' : rec.ownerGaii, key: String(pseudonymised(rec.key, input.name, input.ghii, input.pseudonym, config.nodeId)) },
+          source: { namespace: rec.ownerGaii === input.ghii ? 'owner' : rec.ownerGaii, key: heldKey(rec.key, input, h.filename, config.nodeId) },
           value: pseudonymised(rec.value, input.name, input.ghii, input.pseudonym, config.nodeId),
         },
       });

@@ -26,7 +26,7 @@
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
  *   2026-12-24 — Security review portion 52: the register and the question set are read with
- *     `record_version`, and a whole write takes it (VERSION_CONFLICT; services/compliance/usecase-write.ts,
+ *     `record_version` from the read of the record itself, and a whole write takes it (VERSION_CONFLICT; services/compliance/usecase-write.ts,
  *     F-83690b617c). The node-wide report, the draft and a kept or read snapshot leave a line in the
  *     operator's trail, as the REST endpoints do (services/compliance/operator-reads.ts).
  *   2026-12-23 — aimeat_compliance_snapshot keeps the report's mailing list too: mail_list, mail_set,
@@ -70,7 +70,7 @@ import { complianceRefusal } from '../services/compliance/access.js';
 import { buildComplianceReport, MONTH_RE } from '../services/compliance/report.js';
 import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../services/compliance/operator-reads.js';
 import {
-  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaire, questionnaireRecord, readUseCasesVersioned,
+  QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaireVersioned, readUseCasesVersioned,
   listStoredReports, storedReportKind,
 } from '../services/compliance/register.js';
 import { removeReportMailRecipient, reportMailView, setReportMailRecipient, testReportMail } from '../services/compliance/report-mail.js';
@@ -207,8 +207,8 @@ export function registerComplianceTools(
         return text(await readRegisterDraft(docDeps, agentGaii, { sinceDays: since_days }));
       }
       if (part === 'questionnaire') {
-        const [questionnaire, rec] = await Promise.all([effectiveQuestionnaire(storage, config.nodeId), questionnaireRecord(storage, config.nodeId)]);
-        return text({ questionnaire, record_version: rec.version });
+        const { questionnaire, version } = await effectiveQuestionnaireVersioned(storage, config.nodeId);
+        return text({ questionnaire, record_version: version });
       }
       const { usecases, version } = await readUseCasesVersioned(storage, config.nodeId);
       return text({ usecases, total: usecases.length, record_version: version });
