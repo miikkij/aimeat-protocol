@@ -16,6 +16,7 @@
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-capability-extension-ref
  * @version-history
  *   v1.0.0 — 2026-10-24 — Initial (secaudit2026oct22).
+ *   v1.2.0 — 2026-12-24 — A change of another account's draft answers 404, as a missing id does (F-d22a50e729).
  *   v1.1.0 — 2026-10-25 — Another account's capability over the caller's own extension is 403
  *     EXTENSION_CAPABILITY_NOT_YOURS; the caller's own capability over it runs (secaudit2026oct22).
  */
@@ -114,13 +115,13 @@ await test('PUT a source with such a ref onto an existing capability is 400, and
         `source must stay manual, got ${JSON.stringify(back.body.data?.source)}`);
 });
 
-await test('Another owner may not PUT a source onto the registrant\'s capability: 403, and the source stays', async () => {
+await test('Another owner may not PUT a source onto the registrant\'s draft: 404 as for a missing id, and the source stays', async () => {
     const id = `capref-put-${suffix}`;
     const put = await json(`/v1/capabilities/${id}`, {
         method: 'PUT', headers: auth(caller),
         body: JSON.stringify({ source: { type: 'extension', ref: `ext:no-such-ext-${suffix}:echo`, version: '1.0.0' } }),
     });
-    assert(put.status === 403 && put.body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN, got ${put.status} ${put.body.error?.code}`);
+    assert(put.status === 404 && put.body.error?.code === 'NOT_FOUND', `expected 404 NOT_FOUND, got ${put.status} ${put.body.error?.code}`);
     const back = await json(`/v1/capabilities/${id}`, { headers: auth(registrant) });
     assert(back.body.data?.source?.type === 'manual', `source must stay manual, got ${JSON.stringify(back.body.data?.source)}`);
 });
