@@ -32,6 +32,8 @@
  * @structure Question · MailMintRoute · MAX_DEPTH · analyseMailMintRoutes(program, files, root)
  * @usage const routes = analyseMailMintRoutes(program, files, AIMEAT);
  * @version-history
+ *   2026-12-24 — A purchase limit in a function's name is no rate limiter either: the removal of an agent
+ *     ends the agent's.
  *   2026-12-22 — A tool limit in a function's name is no rate limiter: one behind removeAgent made
  *     device-authorize read as rate limited.
  *   2026-12-15 — Initial (security review portion 12, the closing note of its candidates).
@@ -68,8 +70,8 @@ const MINT_SINKS = new Set([
 /** Storage writes that mint, matched by method name on the storage interface. */
 const MINT_STORAGE_METHODS = new Set(['createPat', 'createOwnerSession']);
 const TWO_STEP = new Set(['twoStepCovers', 'twoStepArmed']);
-/** A name that says limit. A crew definition's tool limit (`forgetToolLimitNotice`) counts an agent's tool calls, not a caller's requests. */
-const LIMIT_NAME = /(?<!tool)limit/i;
+/** A name that says limit. A crew definition's tool limit (`forgetToolLimitNotice`) counts an agent's tool calls, and an agent's purchase limit (`endPurchaseLimit`) counts money, not a caller's requests. */
+const LIMIT_NAME = /(?<!tool|purchase)limit/i;
 
 const VERBS = new Set(['get', 'post', 'put', 'patch', 'delete', 'all']);
 const rel = (fileName: string, root: string): string => relative(root, fileName).split('\\').join('/');
