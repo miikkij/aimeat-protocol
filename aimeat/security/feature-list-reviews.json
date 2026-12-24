@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:aea89c1ee01be4fa61e4af61"
+      "digest": "sha256:b42c4d3c55c419655660f7c2"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-24",
@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:0bfee19966a8af8899c9c84b"
+      "digest": "sha256:2d8d2ba1d965851f0474d469"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-24",
@@ -902,7 +902,7 @@
       "aimeat/src/routes/ghii/login-link-second-factor.ts": "d6815f8613ec0bd3",
       "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
       "aimeat/src/routes/registration-invites.ts": "93d40f7243646f8f",
-      "aimeat/src/routes/verification.ts": "3def8d4c85d8b3ef",
+      "aimeat/src/routes/verification.ts": "5629f22abbbc5ee0",
       "aimeat/src/routes/passkeys.ts": "2fd468bfd1baa71f",
       "aimeat/src/routes/totp.ts": "478f9458f095d500",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
@@ -1376,7 +1376,7 @@
       "aimeat/src/routes/federation-peer/network.ts": "1c96a6005ce26c72",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
       "aimeat/src/routes/federation-peer/own-nodes.ts": "80d5b08da4e976cf",
-      "aimeat/src/routes/federation-peer/peers.ts": "7ce6988c8ccb7e80",
+      "aimeat/src/routes/federation-peer/peers.ts": "facd3cd87e36b834",
       "aimeat/src/routes/federation-peer/policy-book.ts": "64bbb78a5382880e",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
       "aimeat/src/routes/federation-peer/publications.ts": "4cbdaa112a65a015",
