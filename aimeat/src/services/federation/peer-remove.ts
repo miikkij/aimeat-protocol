@@ -13,6 +13,7 @@
  *   that is only a waiting package registration is deleted as that.
  * @structure PeerRemoveResult · removePeer()
  * @version-history
+ *   2026-12-25 — The computer's record goes before its folders, so a sync that is running cleans up after itself.
  *   2026-12-24 — The folders a removed home computer shared go with it.
  *   2026-12-24 — A person's home computer ends at once, with its connection and the record of its account
  *     (services/home-link/). One the operator stopped or bans keeps its peer row, `suspended` (keepStopped).
@@ -139,9 +140,10 @@ export async function removePeer(
         try {
             await storage.saveFederationPeer(parked);
             if (computer) {
-                // The list of its shared folders and the files kept of them, before the record that names them.
-                await forgetFoldersOf({ config, storage }, computer.ownerGhii, computer.id);
+                // The record first: a sync of its folders that is running sees it gone and removes what it
+                // wrote. The recorded origin still names the computer, so a second call finishes the rest.
                 await homeComputers(storage).delete(computer.ownerGhii, computer.id);
+                await forgetFoldersOf({ config, storage }, computer.ownerGhii, computer.id);
                 emitChange(HOME_COMPUTERS_DOMAIN, computer.ownerGhii);
             }
             // Every open work item with the peer ends and what was held for it is returned (open-work.ts).

@@ -43864,6 +43864,7 @@
   "discover.material.updating": "Fetching…",
   "discover.material.updateInProject": "The newest version of {title} is now in the workspace.",
   "discover.material.updateDone": "The newest version of {title} is now recorded as the one you use. Open the material to read it.",
+  "discover.material.updateSome": "Workspaces that did not get the new version: {n}. Check that you may still write in them.",
   "discover.material.updateSame": "You already have the newest version of {title}.",
   "discover.material.autoFetch": "Fetch new versions automatically",
   "discover.material.newLicenceTitle": "The licence has changed",

@@ -9,6 +9,8 @@
  *   into a project, and who is told. The connection itself is test/e2e-home-folders.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/folder-share.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The defects a proof run found: a copy, a list or a day's count left behind, an address
+ *     of an access token or an app, terms that change during a transfer, and a deactivated account.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -28,9 +30,13 @@ import { describeDownload, initSharedFileKeys, openDownload } from '../../src/se
 import { answerFolderAsk, folderRequestRefusal } from '../../src/services/folder-share/wire.js';
 import { homeComputers } from '../../src/services/home-link/store.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
+import { listReceipts } from '../../src/services/reuse/receipts.js';
+import { runNewVersions, setAutomatic, updateMaterial } from '../../src/services/reuse/updates.js';
 import { reuseFind, reuseImport, reuseLook, reuseTake, reuseUses, reuseWatch, reuseWatches, reuseUnwatch } from '../../src/services/reuse/service.js';
 import type { OrganismMembershipRecord, OrganismRecord, Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { registerSessionAuth } from '../../src/auth/node-auth.js';
+import { requestContext } from '../../src/utils/request-context.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { homeUrlOf, setHomeTransport } from '../../src/utils/home-route.js';
 
@@ -110,8 +116,10 @@ async function makeWorld() {
   // The computer's end of the connection: the signature is checked, then the question is answered.
   const homeDeps = { config: homeConfig, storage: home };
   const asked: string[] = [];
+  const hook: { during?: (path: string) => Promise<void> } = {};
   const off = setHomeTransport(HC, async (r) => {
     asked.push(r.path);
+    await hook.during?.(r.path);
     const checked = await folderRequestRefusal({ ...homeDeps, peers: homePeers }, Object.fromEntries(r.headers), r.path, 'joined');
     const out = checked.ok ? await answerFolderAsk(homeDeps, r.path) : checked;
     if (!out.ok) return new Response(JSON.stringify({ ok: false, error: { code: out.code, message: out.message } }), { status: out.status });
@@ -120,7 +128,7 @@ async function makeWorld() {
   const deps = { config, storage: online };
   const alice = signedIn(home, HOME, 'alice', ['owner', 'operator']);
   return {
-    deps, homeDeps, computer, folder, put, asked, alice, homePeers,
+    deps, homeDeps, computer, folder, put, asked, hook, alice, homePeers,
     who: (n: string) => signedIn(online, ONLINE, n),
     share: async (over: Record<string, unknown> = {}) => {
       const out = await changeFolder(homeDeps, alice, FID, { title: 'Harbour pictures', description: 'Ferries and rents of the harbour city', license: 'CC-BY-4.0', visibility: 'members', share: true, ...over });
@@ -371,7 +379,125 @@ describe('into a project', () => {
   });
 });
 
+describe('nothing is left behind, and nobody is let in by an old address', () => {
+  const left = async () => ({
+    records: (await w.deps.storage.listAllMemory({ prefix: 'home.shared', limit: 100 })).items.map(r => r.key),
+    files: (await w.deps.storage.listStorageFiles(`alice@${ONLINE}`)).map(f => f.key),
+  });
+  /** A new state of a file, and the home computer and the joined AIMEAT both know it. */
+  const change = async (name: string, body: string | Buffer, later = 5000) => {
+    w.put(name, body);
+    utimesSync(path.join(w.folder, name), new Date(), new Date(Date.now() + later));
+    await changeFolder(w.homeDeps, w.alice, FID, { keep: ['old/ferry at dawn.jpg'] });
+    await w.sync();
+  };
+  const project = async (file: string) => {
+    const out = await reuseImport(w.deps, w.who('bob'), { id: ITEM, organism_id: ORG, ws: `ws-${ORG}`, purpose: 'City newsletter', file });
+    if (!out.ok) throw new Error(`${out.code} ${out.message}`);
+    return out.data;
+  };
+  /** Do this once, while the first piece of a file is on its way. */
+  const duringTheFile = (act: () => Promise<unknown>) => {
+    w.hook.during = async (p) => { if (/\/files\/[0-9a-f]{16}/.test(p)) { delete w.hook.during; await act(); } };
+  };
+
+  it('a kept copy whose file grew too large goes with the share', async () => {
+    w.deps.config.storageMaxFileSizeMb = 1;
+    await w.share({ keep: ['notes.txt'] });
+    expect((await left()).files).toHaveLength(1);
+    await change('notes.txt', Buffer.alloc(2 * 1024 * 1024, 65));
+    // The old copy is not given for the new file.
+    expect(await download((await take('bob', 'notes.txt')).read.files[0]!.url)).toMatchObject({ size: 2 * 1024 * 1024 });
+    await endFolder(w.homeDeps, w.alice, FID);
+    await w.sync();
+    expect(await left()).toEqual({ records: [], files: [] });
+  });
+
+  it('a computer removed while its files are being kept leaves nothing', async () => {
+    await w.share();
+    await changeFolder(w.homeDeps, w.alice, FID, { keep: ['notes.txt', 'prices.csv'] });
+    duringTheFile(async () => {
+      await homeComputers(w.deps.storage).delete(`alice@${ONLINE}`, HC);
+      await forgetFoldersOf(w.deps, `alice@${ONLINE}`, HC);
+    });
+    await w.sync();
+    expect(await left()).toEqual({ records: [], files: [] });
+  });
+
+  it('a download that ends after its account was erased writes nothing', async () => {
+    w.put('five.bin', Buffer.alloc(9 * 1024 * 1024, 1));
+    await w.share();
+    const p = partsOf((await take('bob', 'five.bin')).read.files[0]!.url);
+    const got = await openDownload(w.deps, p.token, p.file);
+    if (!got.ok) throw new Error(got.code);
+    const days = async () => (await w.deps.storage.listAllMemory({ prefix: 'home.transfer', limit: 10 })).items.length;
+    expect(await days()).toBe(1);
+    await w.deps.storage.deleteAllMemory(`svc:bob@${ONLINE}`);
+    expect(await days()).toBe(0);
+    got.data.stream.destroy();
+    await new Promise(r => { setTimeout(r, 300); });
+    expect(await days()).toBe(0);
+  });
+
+  it.each(['scoped token', 'token of the person', 'ecosystem app', 'hosted app'] as const)('an address given to a caller works until its permission ends: %s', async (kind) => {
+    registerSessionAuth(w.deps.storage, w.deps.config);
+    const pat = kind === 'scoped token' || kind === 'token of the person';
+    const scopes = ['memory:read', 'memory:write', 'storage:read', 'organism:read'];
+    const st = w.deps.storage;
+    const sub = kind === 'scoped token' ? `apptester-1#bob@${ONLINE}` : kind === 'ecosystem app' ? `eco:drum-news#bob@${ONLINE}` : 'bob';
+    if (pat) await st.createPat({ id: 'p1', owner: 'bob', label: 'P', tokenHash: 'h', tokenPrefix: 'x', gaii: sub, scopes, createdAt: at, expiresAt: null, revoked: false, lastUsedAt: null } as never);
+    if (kind === 'ecosystem app') await st.createEcosystemApp({ app: 'drum-news', owner: 'bob', geai: sub, publicKey: 'pk', scopes, status: 'active', morselBalance: 0, createdAt: at, updatedAt: at, lastSeen: at } as never);
+    if (kind === 'hosted app') await st.createAppGrant({ grantId: 'g1', app: 'alice/letter.html', appName: 'Letter', owner: 'bob', scopes, appOrigin: 'http://localhost', gaii: sub, refreshTokenHash: null, createdAt: at, lastUsedAt: at, revoked: false } as never);
+    await w.share();
+    const role = { 'scoped token': 'agent', 'token of the person': 'owner', 'ecosystem app': 'ecosystem', 'hosted app': 'app' }[kind];
+    const caller = callerFromAuth({ sub, owner: 'bob', roles: [role], scopes, ...(pat ? { via: 'pat' } : {}) }, ONLINE, st);
+    const credentialIds = { sessionId: 's1', ...(pat ? { pat: 'p1' } : {}), ...(kind === 'hosted app' ? { app_grant: 'g1' } : {}) };
+    const out = await requestContext.run({ credentialIds }, () => reuseTake(w.deps, caller, { id: ITEM, purpose: 'x', file: 'notes.txt' }));
+    if (!out.ok) throw new Error(out.code);
+    const url = (out.data.read.files as Array<{ url: string }>)[0]!.url;
+    const got = await download(url);
+    expect('bytes' in got ? got.bytes.toString() : got).toBe('Harbour notes');
+    if (pat) await st.revokePat('p1', 'bob');
+    if (kind === 'ecosystem app') await st.updateEcosystemApp(sub, { status: 'revoked' } as never);
+    if (kind === 'hosted app') await st.updateAppGrant('g1', { revoked: true });
+    expect(await download(url)).toMatchObject({ ok: false, status: 404 });
+    registerSessionAuth(null, null);
+  });
+
+  it.each(['song.mp3', 'prices.csv'])('a licence that changes while %s is on its way writes nothing', async (file) => {
+    w.put('song.mp3', Buffer.alloc(1024, 1));
+    await w.share();
+    const got = await project(file);
+    await change(file, file.endsWith('csv') ? 'city,year,rent\nPori,2026,10\n' : Buffer.alloc(2048, 2));
+    const before = JSON.stringify((await w.deps.storage.listStorageFiles(`bob@${ONLINE}`)).map(f => [f.key, f.size, f.updatedAt]));
+    duringTheFile(async () => { await changeFolder(w.homeDeps, w.alice, FID, { license: 'CC-BY-NC-4.0' }); await w.sync(); });
+    expect(await updateMaterial(w.deps, w.who('bob'), { receipt: got.receipt.id })).toMatchObject({ ok: false, code: 'CHANGED_MEANWHILE' });
+    expect(JSON.stringify((await w.deps.storage.listStorageFiles(`bob@${ONLINE}`)).map(f => [f.key, f.size, f.updatedAt]))).toBe(before);
+  });
+
+  it('a file saved at the wrong moment does not end the automatic fetching', async () => {
+    await w.share();
+    const got = await project('prices.csv');
+    await setAutomatic(w.deps, w.who('bob'), { receipt: got.receipt.id, auto: true });
+    await change('prices.csv', 'city,year,rent\nTurku,2026,15\n');
+    // Saved again, and the joined AIMEAT has not heard of it yet.
+    w.put('prices.csv', 'city,year,rent\nTurku,2026,15\nOulu,2026,16\n');
+    utimesSync(path.join(w.folder, 'prices.csv'), new Date(), new Date(Date.now() + 60_000));
+    await runNewVersions(w.deps, new Date(Date.now() + 86_400_000));
+    expect((await listReceipts(w.deps.storage, `bob@${ONLINE}`))[0]!.projects?.[0]?.auto).toMatchObject({ failed: 1 });
+  });
+});
+
 describe('tell me when it is found', () => {
+
+  it('waits while the account is deactivated', async () => {
+    const saved = await reuseWatch(w.deps, w.who('bob'), { q: 'ferry pictures', where: ['here'] });
+    await w.deps.storage.updateOwner('bob', { disabledAt: at } as never);
+    await w.share({ title: 'Ferry pictures' });
+    await new Promise(r => { setTimeout(r, 300); });
+    const o = await reuseWatches(w.deps, w.who('bob'));
+    expect(saved.ok && o.ok && o.data.watches[0]?.told).toBe(0);
+  });
 
   it('tells each match once, only what the person may have, and stops when it is ended', async () => {
     const bob = w.who('bob');

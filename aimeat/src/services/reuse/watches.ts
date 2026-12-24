@@ -18,6 +18,7 @@
  * @structure Watch · addWatch · listWatches · endWatch · meets(words, text) · metBy(parts, news) · tellWatchers · runReuseDaily
  * @usage await addWatch(deps, caller, { q: 'cycling counts, pyörälaskenta' });
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The searches of a deactivated account wait.
  *   v1.0.0 — 2026-12-24 — Initial (tell me when it is found).
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -26,6 +27,7 @@ import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { deactivatedAccountSkip } from '../account/deactivated.js';
 import type { CallerContext } from '../caller-context.js';
 import { usesNotGiven, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
@@ -184,11 +186,14 @@ export function metBy(parts: readonly string[], news: News): { mark: string; tit
 
 async function everyWatch(deps: Store): Promise<Array<{ ownerGhii: string; watches: Watch[] }>> {
     const { items } = await listAllMemoryPages(deps.storage, { prefix: PREFIX });
-    return items.flatMap((r) => {
+    const all = items.flatMap((r) => {
         const ownerGhii = ownerOfServiceNamespace(r.ownerGaii);
         const watches = ownerGhii ? live(r.value as unknown as Kept) : [];
         return ownerGhii && watches.length ? [{ ownerGhii, watches }] : [];
     });
+    // A deactivated account's searches wait, and go on when it is active again.
+    const off = await Promise.all(all.map(a => deactivatedAccountSkip(deps.storage, a.ownerGhii)));
+    return all.filter((_, i) => !off[i]);
 }
 
 /** Tell the people whose saved search the new material answers, each once. */

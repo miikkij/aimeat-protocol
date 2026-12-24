@@ -50,6 +50,7 @@
  *     (recordNamespaceOf; security review portion 31).
  *   v1.3.0 -- 2026-12-22 -- moveServicePrefixOnce takes `visitors`, for the AI allowance, which this node
  *     also keeps for the accounts of other nodes (F-26de5f11ee).
+ *   v1.3.0 -- 2026-12-25 -- `update` takes `existingOnly`: a record that is gone is not made again.
  *   v1.2.1 -- 2026-12-23 -- `put` and `update` wait a random moment after a lost attempt and try 20 times,
  *     not 5 in a row: ten simultaneous writes of one record are all kept on PostgreSQL.
  *   v1.2.0 -- 2026-12-12 -- `put` and `update` take `ttlHours`, so a record kept for a while (an AI function's cache) ends with the TTL sweep.
@@ -111,7 +112,7 @@ export interface ServiceRecords<T> {
    * when there is none) and answers the new one, and runs again on the newer value when a concurrent
    * writer got there first. A throw from `change` writes nothing and passes through.
    */
-  update(ownerGhii: string, key: string, change: (live: T | null) => T, opts?: { ttlHours?: number | null }): Promise<T>;
+  update(ownerGhii: string, key: string, change: (live: T | null) => T, opts?: { ttlHours?: number | null; existingOnly?: boolean }): Promise<T>;
   /** Every record of this kind the account holds, in key order. */
   list(ownerGhii: string): Promise<Array<{ key: string; value: T }>>;
   /** Remove one record. True when there was one. */
@@ -249,6 +250,8 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
         const at = new Date().toISOString();
         const existing = await storage.getMemory(ns, k);
         const next = change(existing ? parse(existing.value) : null);
+        // The account was erased, or the record removed, after the caller read it: nothing comes back.
+        if (!existing && opts?.existingOnly) return next;
         const record: MemoryRecord = {
           key: k, ownerGaii: ns, value: next as MemoryRecord['value'], visibility: 'private', tags: [], ttlHours: opts?.ttlHours ?? null,
           version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? at, updatedAt: at,

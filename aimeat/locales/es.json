@@ -44804,6 +44804,7 @@
   "discover.material.updating": "Trayendo…",
   "discover.material.updateInProject": "La versión más reciente de {title} ya está en el espacio de trabajo.",
   "discover.material.updateDone": "La versión más reciente de {title} quedó registrada como la que usas. Abre el material para leerlo.",
+  "discover.material.updateSome": "Espacios de trabajo que no recibieron la versión nueva: {n}. Revisa que todavía puedas escribir en ellos.",
   "discover.material.updateSame": "Ya tienes la versión más reciente de {title}.",
   "discover.material.autoFetch": "Traer las versiones nuevas automáticamente",
   "discover.material.newLicenceTitle": "La licencia cambió",

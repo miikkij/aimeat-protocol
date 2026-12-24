@@ -15,6 +15,7 @@
  * @structure SharedFolder · syncFolders · sharedFolders · folderFilesOf · keptKeyOf · forgetFoldersOf · dropStaleFolders · onFolderNews
  * @usage await syncFolders(deps, peer);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A copy whose file grew too large, and a computer removed during a sync, leave nothing.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -80,22 +81,31 @@ export async function syncFolders(deps: ListDeps, peer: PeerInfo): Promise<void>
   await serialByKey(`home-folders ${config.nodeId} ${peer.nodeId}`, async () => {
     const at = await homeComputerOfPeer(storage, peer);
     if (!at?.record) return;
-    for (let attempt = 0; attempt < TRIES; attempt++) {
-      const said = await askComputerJson(deps, peer, FOLDERS_PATH, FolderListSchema);
-      // An AIMEAT from before shared folders answers that it knows no such address.
-      if (!said.ok) { logger.debug('folder-share: a home computer gave no list of folders', { peer: peer.nodeId, code: said.code }); return; }
-      const held = (await books(storage).list(at.ownerGhii)).filter(r => r.value.computer === at.id);
-      const now = new Set(said.data.folders.map(f => f.id));
-      for (const h of held) if (!now.has(h.value.card.id)) await forget(deps, at.ownerGhii, h.value);
-      let again = false;
-      for (const card of said.data.folders) {
-        const was = held.find(h => h.value.card.id === card.id)?.value ?? null;
-        if (!await take(deps, peer, { ownerGhii: at.ownerGhii, computer: at.id, name: at.record.name }, card, was)) again = true;
-      }
-      emitChange('memory', at.ownerGhii);
-      if (!again) return;
+    try {
+      await syncOnce(deps, peer, { ownerGhii: at.ownerGhii, computer: at.id, name: at.record.name });
+    } finally {
+      // Removed while its lists were read: what was written after the removal goes too.
+      if (!(await homeComputerOfPeer(storage, peer))?.record) await forgetFoldersOf(deps, at.ownerGhii, at.id);
     }
   });
+}
+
+async function syncOnce(deps: ListDeps, peer: PeerInfo, whose: { ownerGhii: string; computer: string; name: string }): Promise<void> {
+  for (let attempt = 0; attempt < TRIES; attempt++) {
+    const said = await askComputerJson(deps, peer, FOLDERS_PATH, FolderListSchema);
+    // An AIMEAT from before shared folders answers that it knows no such address.
+    if (!said.ok) { logger.debug('folder-share: a home computer gave no list of folders', { peer: peer.nodeId, code: said.code }); return; }
+    const held = (await books(deps.storage).list(whose.ownerGhii)).filter(r => r.value.computer === whose.computer);
+    const now = new Set(said.data.folders.map(f => f.id));
+    for (const h of held) if (!now.has(h.value.card.id)) await forget(deps, whose.ownerGhii, h.value);
+    let again = false;
+    for (const card of said.data.folders) {
+      const was = held.find(h => h.value.card.id === card.id)?.value ?? null;
+      if (!await take(deps, peer, whose, card, was)) again = true;
+    }
+    emitChange('memory', whose.ownerGhii);
+    if (!again) return;
+  }
 }
 
 /** Take in one folder. False when it changed while its list was read. */
@@ -151,7 +161,7 @@ async function keepChosen(deps: ListDeps, peer: PeerInfo, ownerGhii: string, row
   }
   for (const [id, f] of chosen) {
     if (kept[id] === fileVersion(f)) continue;
-    delete kept[id];
+    // The state of the copy that is here stays until the new one is: ending the share removes what this names.
     const bytes = f.s <= deps.config.storageMaxFileSizeMb * 1024 * 1024 ? await wholeFile(deps, peer, row.card.id, f) : null;
     if (!bytes) { logger.info('folder-share: a file could not be kept here', { peer: peer.nodeId, bytes: f.s }); continue; }
     const wrote = await writeStorageFile(deps, ownerGhii, { key: keptKeyOf(row.card.id, id), data: bytes, mimeType: mediaTypeOf(f.p), visibility: 'private', tags: ['shared-folder'] });

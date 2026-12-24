@@ -27,6 +27,7 @@
  *   const { receipt, first } = await addReceipt(storage, ownerGhii, draft);
  *   await recordUse(deps, { material: 'pkg:alice/prices', owner: 'alice', ... }, entry);
  * @version-history
+ *   v1.2.1 — 2026-12-25 — A change of a receipt makes no record again that an erasure removed.
  *   v1.2.0 — 2026-12-24 — A receipt is renewed in place, and knows the projects the material is in.
  *   v1.1.0 — 2026-12-24 — A receipt of a free material that was not used after all can be removed.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -84,7 +85,7 @@ export async function changeReceipt(storage: Storage, ownerGhii: string, id: str
     await books(storage).update(ownerGhii, month.key, live => {
         state.now = null;
         return { receipts: (live?.receipts ?? []).map(r => (r.id === id ? state.now = change(r) ?? r : r)) };
-    });
+    }, { existingOnly: true });
     return state.now;
 }
 
@@ -152,7 +153,7 @@ export async function removeReceipt(storage: Storage, ownerGhii: string, id: str
         const receipts = live?.receipts ?? [];
         gone = receipts.find(r => r.id === id && !r.paid);
         return { receipts: receipts.filter(r => r !== gone) };
-    });
+    }, { existingOnly: true });
     return gone ?? null;
 }
 

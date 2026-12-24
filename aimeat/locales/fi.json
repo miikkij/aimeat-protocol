@@ -44804,6 +44804,7 @@
   "discover.material.updating": "Haetaan…",
   "discover.material.updateInProject": "Aineiston {title} uusin versio on nyt työtilassa.",
   "discover.material.updateDone": "Käytössäsi on nyt aineiston {title} uusin versio. Voit lukea sen, kun avaat aineiston.",
+  "discover.material.updateSome": "Työtiloja, joihin uutta versiota ei saatu: {n}. Tarkista, että saat yhä kirjoittaa niihin.",
   "discover.material.updateSame": "Sinulla on jo aineiston {title} uusin versio.",
   "discover.material.autoFetch": "Hae uudet versiot automaattisesti",
   "discover.material.newLicenceTitle": "Lisenssi on muuttunut",

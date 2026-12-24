@@ -81,6 +81,7 @@ export function SecUses({ data, onChanged }) {
   const fetchNew = (u, licence) => run(u, async () => {
     const got = await reuse.updateMaterial(u.id, licence ? { accept_licence: licence } : {});
     setSaid(m(!got.changed ? 'updateSame' : got.projects.length ? 'updateInProject' : 'updateDone', { title: u.material.title }));
+    if (got.not_fetched?.length) setError(m('updateSome', { n: got.not_fetched.length }));
   });
   const remove = (u) => confirm([m('untakeAsk', { title: u.material.title }), u.maker_told ? m('untakeMaker') : ''].filter(Boolean).join(' '), () => {
     setError('');

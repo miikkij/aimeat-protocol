@@ -24,6 +24,7 @@
  * @structure updateMaterial · setAutomatic · headsOf · runNewVersions
  * @usage const out = await updateMaterial(deps, caller, { receipt: 'use-…' });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A deactivated account waits; one project's refusal does not stop the others (`not_fetched`).
  *   v1.0.0 — 2026-12-24 — Initial (new versions of material in use).
  */
 import { createHash } from 'node:crypto';
@@ -31,6 +32,8 @@ import { fileIdOf, fileVersion } from '../folder-share/contract.js';
 import { folderFilesOf } from '../folder-share/lists.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { isOrganismMember } from '../audience.js';
 import { callerFromAuth, type CallerContext } from '../caller-context.js';
 import { termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
 import { openPackage } from '../datapackage/store.js';
@@ -98,6 +101,8 @@ export interface Updated {
     receipt: Receipt;
     /** Each project that got the new version. */
     projects: Array<{ organism_id: string; ws: string; title: string; rows: number | null; document: unknown; publish_request?: unknown }>;
+    /** The projects that did not get it, each with the reason. */
+    not_fetched?: Array<{ organism_id: string; ws: string; code: string; message: string }>;
     /** How the new version is read, when the material is in no project. */
     read?: Record<string, unknown>;
 }
@@ -147,15 +152,22 @@ export async function updateMaterial(
         return { ok: true, data: { changed: true, receipt: taken.data.receipt, projects: [], read: taken.data.read } };
     }
     const done: Updated['projects'] = [];
+    const left: NonNullable<Updated['not_fetched']> = [];
+    let first: ReuseRefusal | null = null;
     let last = receipt;
     for (const p of todo) {
         const got = await importMaterial(deps, caller, { ...what, organism_id: p.organism_id, ws: p.ws, space: p.space, language: p.language, file: p.file, sheet: p.sheet, filter: p.filter, columns: p.columns }, how);
-        // What was fetched before this one stands, and the next call goes on from here.
-        if (!got.ok) return refuse(got.status, got.code, got.message, { ...got.details, ...(done.length ? { fetched: done } : {}) });
+        // A project the account has left does not keep the version from the others.
+        if (!got.ok) {
+            first ??= got;
+            left.push({ organism_id: p.organism_id, ws: p.ws, code: got.code, message: got.message });
+            continue;
+        }
         last = got.data.receipt;
         done.push({ organism_id: p.organism_id, ws: p.ws, title: got.data.title, rows: got.data.rows, document: got.data.document, ...(got.data.publish_request ? { publish_request: got.data.publish_request } : {}) });
     }
-    return { ok: true, data: { changed: true, receipt: last, projects: done } };
+    if (first && !done.length) return first;
+    return { ok: true, data: { changed: true, receipt: last, projects: done, ...(left.length ? { not_fetched: left } : {}) } };
 }
 
 /** Let the projects this material is in fetch its new versions by themselves, or end that. */
@@ -211,7 +223,7 @@ async function fetchAsMaker(deps: ReuseDeps, ownerGhii: string, receipt: Receipt
 /** Count a failure, or end the fetching by itself and say why. */
 async function fetchFailed(deps: ReuseDeps, ownerGhii: string, receipt: Receipt, project: ReceiptProject & { auto: AutoFetch }, why: ReuseRefusal): Promise<void> {
     const failed = (project.auto.failed ?? 0) + 1;
-    const mayPass = why.status >= 500 || why.status === 429 || why.code === 'CHANGED_MEANWHILE';
+    const mayPass = why.status >= 500 || why.status === 429 || why.code === 'CHANGED_MEANWHILE' || why.code === 'FILE_CHANGED';
     const ends = !mayPass || failed >= TRIES;
     const key = projectKey(project);
     logger.info('reuse: a new version was not fetched into a project', { code: why.code, ends });
@@ -260,7 +272,10 @@ async function roundOfMaterial(deps: ReuseDeps, person: CallerContext, receipts:
             else round.fetched++;
         }
         if (version === null) continue;
-        const waits = behind.some(p => !p.auto) || (!behind.length && !head.projects?.length && head.material.version !== version);
+        // A project in an organism the account has left waits for nothing: the person cannot fetch into it.
+        let open = false;
+        for (const p of behind) if (!p.auto && !open) open = await isOrganismMember(deps.storage, p.organism_id, { sub: person.owner, owner: person.owner });
+        const waits = open || (!behind.length && !head.projects?.length && head.material.version !== version);
         if (own || (!waits && !head.newer)) continue;
         await changeReceipt(deps.storage, ownerGhii, head.id, r => {
             const { newer, ...rest } = r;
@@ -276,6 +291,8 @@ async function roundOfMaterial(deps: ReuseDeps, person: CallerContext, receipts:
 
 async function roundOfAccount(deps: ReuseDeps, ownerGhii: string, round: Round): Promise<void> {
     if (!await deps.storage.getOwner(localAccountName(ownerGhii))) return;
+    // Nothing is switched off: the fetching goes on when the account is active again.
+    if (await deactivatedAccountSkip(deps.storage, ownerGhii)) return;
     const person = asPerson(deps, ownerGhii);
     const materials = new Map<string, Receipt[]>();
     for (const r of await listReceipts(deps.storage, ownerGhii)) materials.set(r.material.id, [...(materials.get(r.material.id) ?? []), r]);

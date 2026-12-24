@@ -39311,7 +39311,7 @@ paths:
           accept_licence: { type: string, maxLength: 500, description: 'The new licence, as `details.after` of the refusal names it.' } } } } }
       responses:
         '200':
-          description: '`{ changed, receipt, projects: [{ organism_id, ws, title, rows, document, publish_request? }], read? }`. `changed` is false when the use has the newest version already.'
+          description: '`{ changed, receipt, projects: [{ organism_id, ws, title, rows, document, publish_request? }], not_fetched?: [{ organism_id, ws, code, message }], read? }`. `changed` is false when the use has the newest version already. `not_fetched` names the projects that did not get the version, for example one the account has left; when none got it, the call is refused with the first reason.'
         '400':
           description: INVALID_INPUT
         '401':
@@ -39321,7 +39321,7 @@ paths:
         '404':
           description: NOT_FOUND. No such receipt, or the material is not offered to the caller any more
         '409':
-          description: 'NEW_LICENCE (`details`: before, after), PAID_RECEIPT, ON_SALE, NOT_UPDATABLE (on another node), or a refusal of POST /v1/reuse/imports. `details.fetched` lists the projects that got the version before a refusal'
+          description: 'NEW_LICENCE (`details`: before, after), PAID_RECEIPT, ON_SALE, NOT_UPDATABLE (on another node), or a refusal of POST /v1/reuse/imports.'
         '413':
           description: As POST /v1/reuse/imports
         '422':

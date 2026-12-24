@@ -8,6 +8,7 @@
  *   publisher's server are stand-ins; the storage is a real SQLite one.
  * @usage cd aimeat && pnpm exec vitest run test/unit/reuse-updates.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A deactivated account, and a project that refuses beside one that does not.
  *   v1.0.0 — 2026-12-24 — Initial (new versions of material in use).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -28,7 +29,7 @@ const { callerFromAuth } = await import('../../src/services/caller-context.js');
 const { setThisNodeId } = await import('../../src/utils/gaii.js');
 const { forgetCatalogueAnswers } = await import('../../src/services/reuse/catalogues.js');
 const { importMaterial } = await import('../../src/services/reuse/import.js');
-const { listReceipts } = await import('../../src/services/reuse/receipts.js');
+const { changeReceipt, listReceipts } = await import('../../src/services/reuse/receipts.js');
 const { takeMaterial } = await import('../../src/services/reuse/take.js');
 const { headsOf, runNewVersions, setAutomatic, updateMaterial } = await import('../../src/services/reuse/updates.js');
 
@@ -241,6 +242,31 @@ describe('new versions of material in use', () => {
         expect(await setAutomatic(w.deps, w.mallory, { receipt: taken.data.receipt.id, auto: true })).toMatchObject({ ok: false, code: 'NO_PROJECT' });
         publish('2026-12-05', ['Oulu,3']);
         expect(await updateMaterial(w.deps, w.mallory, { receipt: taken.data.receipt.id })).toMatchObject({ ok: true, data: { changed: true, projects: [], read: { files: [{ url: CSV }] } } });
+    });
+
+    it('nothing is fetched or told for a deactivated account, and it goes on when the account is active again', async () => {
+        const id = (await bring()).receipt.id;
+        await setAutomatic(w.deps, w.alice, { receipt: id, auto: true });
+        await w.storage.updateOwner('alice', { disabledAt: '2026-12-04T00:00:00.000Z' } as never);
+        publish('2026-12-05', ['Oulu,3']);
+        expect(await round('2026-12-06')).toEqual({ told: 0, fetched: 0 });
+        expect(await rowsNow()).not.toContain('Oulu');
+        await w.storage.updateOwner('alice', { disabledAt: null } as never);
+        expect(await round('2026-12-07')).toEqual({ told: 0, fetched: 1 });
+    });
+
+    it('a project the account may not write to does not keep the version from another', async () => {
+        await bring('ws-a');
+        const { receipt } = await bring('ws-b');
+        await changeReceipt(w.storage, ALICE, receipt.id, r => ({ ...r, projects: r.projects?.map(p => (p.ws === 'ws-a' ? { ...p, organism_id: 'org-left' } : p)) }));
+        publish('2026-12-05', ['Oulu,3']);
+        expect((await round('2026-12-06')).told).toBe(1);
+        expect(await updateMaterial(w.deps, w.alice, { receipt: receipt.id })).toMatchObject({ ok: true, data: { changed: true, projects: [{ ws: 'ws-b' }], not_fetched: [{ organism_id: 'org-left', ws: 'ws-a' }] } });
+        expect(await rowsNow('ws-b')).toContain('Oulu');
+        // The project that was left waits for nothing, so the next round offers nothing.
+        expect((await round('2026-12-20')).told).toBe(0);
+        expect((await one()).newer).toBeUndefined();
+        expect(await updateMaterial(w.deps, w.alice, { receipt: receipt.id })).toMatchObject({ ok: false });
     });
 
     it('only the newest receipt of a material counts, and the newest in each project', () => {

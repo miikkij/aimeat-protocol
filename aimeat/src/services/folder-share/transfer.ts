@@ -18,6 +18,8 @@
  * @structure folderFor · findFolder · fileAddress · partAsked · openDownload · describeDownload · readFile · readTicket · dailyLimitOf · leftToday
  * @usage const got = await openDownload(deps, ticket, fileId, { range: req.headers.range }); got.data.stream.pipe(res);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An address works for an access token and an ecosystem app, and ends with the
+ *     permission of whoever took it, an app's included.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { createHash } from 'node:crypto';
@@ -26,10 +28,13 @@ import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { ownerRefuses, recordIssuedAt } from '../../auth/credential-age.js';
 import { signFor, verifyFor } from '../../auth/node-signer.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { credentialIdsRevoked } from '../../auth/credential-revoked.js';
+import { currentCredentialIds, type CredentialIds } from '../../utils/request-context.js';
+import { isGEAI, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { audienceAllows, isOrganismMember, type AudienceAuth } from '../audience.js';
 import { serviceRecords } from '../service-records.js';
+import { saverAuthority } from '../workflow/trigger-authority.js';
 import { fileIdOf, fileVersion, type FileEntry } from './contract.js';
 import { folderFilesOf, keptKeyOf, piecePath, sharedFolders, standing, type FolderRow, type ListDeps } from './lists.js';
 import { mediaTypeOf } from './rules.js';
@@ -71,18 +76,28 @@ let keys: Keys | null = null;
 export function initSharedFileKeys(privateKey: CryptoKey, publicKey: CryptoKey): void { keys = { privateKey, publicKey }; }
 
 /**
+ * The permission the request was made with: an app's grant, an access token, an AI connection. The address
+ * ends with it. The session is left out: an address outlives the chat or the sign-in it was given in.
+ */
+function permissionNow(): CredentialIds | undefined {
+  const { app_grant, pat, mcp_grant } = currentCredentialIds() ?? {};
+  return app_grant || pat || mcp_grant ? { app_grant, pat, mcp_grant } : undefined;
+}
+
+/**
  * The address where `reader` gets the files of the folder for a day; a file's id goes after it. With
  * `file`, the address of that one file.
  */
 export async function fileAddress(deps: ListDeps, row: FolderRow, reader: FolderReader, file?: string): Promise<string> {
   if (!keys) throw new Error('The keys of shared file addresses are not set');
+  const cred = permissionNow();
   const token = await signFor('shared-file', new SignJWT({
-    typ: 'shared-file', owner: reader.owner, of: localAccountName(row.ownerGhii), folder: row.card.id, licence: licenceMark(row.card.licence), ...(file ? { file } : {}),
+    typ: 'shared-file', owner: reader.owner, of: localAccountName(row.ownerGhii), folder: row.card.id, licence: licenceMark(row.card.licence), ...(file ? { file } : {}), ...(cred ? { cred } : {}),
   }).setSubject(reader.sub).setIssuedAt().setExpirationTime(`${ADDRESS_HOURS}h`), keys.privateKey);
   return `${deps.config.baseUrl.replace(/\/+$/, '')}/v1/reuse/files/${token}${file ? `/${file}` : ''}`;
 }
 
-interface Ticket { sub: string; owner: string; of: string; folder: string; licence: string; file?: string; iat: number }
+interface Ticket { sub: string; owner: string; of: string; folder: string; licence: string; file?: string; cred?: CredentialIds; iat: number }
 
 /** What an address of a shared file says, when this node signed it and it has not ended. */
 export async function readTicket(token: string): Promise<Ticket | null> {
@@ -124,7 +139,7 @@ async function count(deps: ListDeps, ownerGhii: string, bytes: number): Promise<
 
 async function giveBack(deps: ListDeps, ownerGhii: string, day: string, bytes: number): Promise<void> {
   if (!dailyLimitOf(deps) || bytes <= 0) return;
-  await days(deps).update(ownerGhii, 'day', live => (live?.day === day ? { day, bytes: Math.max(0, live.bytes - bytes) } : live ?? { day: today(), bytes: 0 }));
+  await days(deps).update(ownerGhii, 'day', live => (live?.day === day ? { day, bytes: Math.max(0, live.bytes - bytes) } : live ?? { day: today(), bytes: 0 }), { existingOnly: true });
 }
 
 // process-local: a computer's connection is in one process, and so are the downloads through it.
@@ -158,7 +173,10 @@ async function named(deps: ListDeps, token: string, fileId: string | undefined):
   if (!t || !wanted || (t.file && t.file !== wanted)) return GONE;
   const account = await deps.storage.getOwner(t.owner);
   if (!account || ownerRefuses(account, { ms: t.iat * 1000, exact: false })) return GONE;
-  if (t.sub.includes('#') && !await deps.storage.getAgent(t.sub)) return GONE;
+  // Whoever took it and lost the permission since reads nothing by the address: an agent or an ecosystem app
+  // that is gone, an app's grant or an access token that was withdrawn.
+  if (t.sub.includes('#') && (await saverAuthority(deps.storage, { kind: isGEAI(t.sub) ? 'ecosystem' : 'agent', id: t.sub })).gone) return GONE;
+  if (t.cred && await credentialIdsRevoked(t.cred)) return GONE;
   const reader: FolderReader = { sub: t.sub, owner: t.owner };
   const row = await findFolder(deps, t.of, t.folder, reader);
   if (!row) return GONE;

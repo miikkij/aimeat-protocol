@@ -14,6 +14,7 @@
  * @structure importFromFolder(deps, caller, id, input, space, opts)
  * @usage return importFromFolder(deps, caller, id, input, space.data, opts);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The terms are read again after the file arrived and before it is written.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { pubEmbedUrl } from '../doc-images.js';
@@ -67,6 +68,9 @@ export async function importFromFolder(
     }
     const got = await readFile(deps, row, entry, caller.owner);
     if (!got.ok) return refuse(got.status, got.code, got.message);
+    // A large file is long on its way. Its terms are read again before anything of it is written.
+    const still = await openFolder(deps, caller, id);
+    if (!still || still.card.licence !== row.card.licence) return refuse(409, 'CHANGED_MEANWHILE', 'The licence or the audience of the folder changed while the file was fetched, so nothing was written. Fetch it again to see the terms of now.');
 
     const fileId = fileIdOf(row.card.id, entry.p);
     const itemId = `folder:${id.owner}/${row.card.id}/${fileId}`;
