@@ -59,7 +59,7 @@ describe('a decision whose answer cannot be used', () => {
             expect(await spent()).toBe(1);
             expect(node.ledger).toHaveLength(1);
             expect(node.ledger[0]).toMatchObject({ source: 'ai-decide', costUsd: 1, model: 'jev', promptTokens: 1000, completionTokens: 3, apiKeyScope: 'node' });
-            expect((await node.storage.listAiDecisions(node.owner, { limit: 10 } as never)).total).toBe(0);
+            expect((await node.storage.listAiDecisions({ ownerGhii: node.owner, limit: 10 })).total).toBe(0);
         });
     }
 

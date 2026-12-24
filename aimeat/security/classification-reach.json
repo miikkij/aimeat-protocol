@@ -1999,9 +1999,10 @@
     },
     "src/services/content/service.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 2,
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-11-14, the node's own read: sourceFor decides which record an agent's facts, inspect or correct request names. The first read asks whether the agent holds a record of its own under the key; the second asks whether the owner's record exists and whether the owner-scope memory rule admits the agent (memory:read-as-owner, or a record kept at owner, members or public visibility). Nothing from either record is answered here; a refused or absent record answers as absent, and the item is read again by pipeline.ts loadItem through the caller's classification reader before anything is read from it."
+      "why": "Reviewed 2026-11-14, the node's own read: sourceFor decides which record an agent's facts, inspect or correct request names. The first read asks whether the agent holds a record of its own under the key; the second asks whether the owner's record exists and whether the owner-scope memory rule admits the agent (memory:read-as-owner, or a record kept at owner, members or public visibility). Nothing from either record is answered here; a refused or absent record answers as absent, and the item is read again by pipeline.ts loadItem through the caller's classification reader before anything is read from it. 2026-12-24: listMemory reads which keys a scan's prefix reaches in the caller's own namespace, to find whose content risk rules apply to them (prefixAsksModel). Only the keys are used, and nothing of a record is answered or sent."
     },
     "src/services/content/settings.ts": {
       "reads": {
