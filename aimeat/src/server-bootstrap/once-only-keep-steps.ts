@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-24 -- keepAppAiScheduleRecordsOnce and keepAiRecordsForAppsOnce: the ai schedules of apps and the
+ *     published apps from before an AI call asked memory:read for the record it names (services/ai/use-reach.ts).
  *   2026-12-24 -- dropTemplatePolicyOnce, last: the AI rules the project template wrote leave the places
  *     where nobody has saved rules of their own (services/workspace/template-policy-drop.ts).
  *   2026-12-23 -- moveRowLabelsBeforeServing: the start waits for the process that moves the row labels
@@ -175,9 +177,10 @@ import { keepStorageReadForAppsOnce } from '../services/app/storage-read-keep-mi
 import { keepOnDoneForAppsOnce } from '../services/app/on-done-keep-migration.js';
 import { keepDatapackageReadForAppsOnce } from '../services/app/datapackage-read-keep-migration.js';
 import { keepAppExtensionSchedulesOnce } from '../services/schedule/extension-keep.js';
-import { keepAiScheduleReadsOnce, keepAiScheduleWordsOnce } from '../services/schedule/ai-read.js';
+import { keepAiScheduleReadsOnce, keepAiScheduleWordsOnce, keepAppAiScheduleRecordsOnce } from '../services/schedule/ai-read.js';
 import { removeOrphanInstructionHolds } from '../services/schedule/forget.js';
 import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js';
+import { keepAiRecordsForAppsOnce } from '../services/app/ai-record-keep-migration.js';
 import { keepProvenanceForAppsOnce } from '../services/app/provenance-keep-migration.js';
 import { keepWorkflowRecordsForAppsOnce } from '../services/app/workflow-keep-migration.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
@@ -245,6 +248,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // its answer replaces keeps working as before until its input changes (the same file). Awaited too.
   await keepAiScheduleWordsOnce(storage, config)
     .catch(err => logger.error('Failed to keep the reach of the older app and agent ai schedules; the next boot tries again', { error: String(err) }));
+  // An app's ai schedule made before a fire asked memory:read for the records it names (the same file). Awaited too.
+  await keepAppAiScheduleRecordsOnce(storage, config)
+    .catch(err => logger.error('Failed to keep the reads of the older app ai schedules; the next boot tries again', { error: String(err) }));
   // Every data package that has a version gets the service-owned record of its audience, as its pointer
   // and descriptor files have it at the update, so it keeps its readers (services/datapackage/
   // audience-record.ts). Awaited, so no read meets a package without its record.
@@ -331,6 +337,8 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .then(() => keepOnDoneForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // The data permissions for the published apps whose AI calls name stored content (services/app/ai-data-keep-migration.ts).
     .then(() => keepAiDataForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
+    // memory:read for the published apps whose AI calls name memory records (services/app/ai-record-keep-migration.ts).
+    .then(() => keepAiRecordsForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // provenance:write for the published apps that state how their content was made (services/app/provenance-keep-migration.ts).
     .then(() => keepProvenanceForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // memory:read and memory:delete for the published apps whose workflows read or delete records (services/app/workflow-keep-migration.ts).

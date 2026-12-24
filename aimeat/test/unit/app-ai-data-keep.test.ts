@@ -21,6 +21,8 @@
  *   - Both steps run once per node.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-ai-data-keep.test.ts
  * @version-history
+ *   2026-12-24 — The step of its own that keeps memory:read for the apps and the app schedules that name
+ *     records as AI input (services/app/ai-record-keep-migration.ts; F-a2e515a103).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33, F-c06a8d99f2, F-2ab1206f01, F-3b733d9785).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -29,11 +31,12 @@ import type { ScheduledJobRecord, Storage } from '../../src/storage/interface.js
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { keepAiDataForAppsOnce, APP_AI_DATA_KEEP_KEY } from '../../src/services/app/ai-data-keep-migration.js';
+import { keepAiRecordsForAppsOnce, APP_AI_RECORD_KEEP_KEY } from '../../src/services/app/ai-record-keep-migration.js';
 import { readAppScopeAllowance, writeAppScopeAllowance, APP_SCOPE_ALLOWANCE_SPEC } from '../../src/services/app/scope-allowance-store.js';
 import { undeclaredScopeNeeds } from '../../src/services/app/scope-needs.js';
 import { readAccountEvents } from '../../src/services/account/events.js';
 import { listSecurityIncidents } from '../../src/services/security-incident.js';
-import { aiScheduleAnswerRefusal, aiScheduleInputRefusal, keepAiScheduleWordsOnce } from '../../src/services/schedule/ai-read.js';
+import { aiScheduleAnswerRefusal, aiScheduleFireViewer, aiScheduleInputRefusal, keepAiScheduleWordsOnce, keepAppAiScheduleRecordsOnce } from '../../src/services/schedule/ai-read.js';
 import { writeScheduleAnswer } from '../../src/services/schedule/ai-job.js';
 import { scheduleActor, type ScheduleActor } from '../../src/services/schedule/actor.js';
 
@@ -141,6 +144,43 @@ describe('the data permissions of published apps whose AI calls name stored cont
     });
 });
 
+describe('memory:read for the published apps whose AI calls name records', () => {
+    const DECIDE = "const o = { questions, keys: ['deals.q3'] }; await AIMEAT.decide.run.start(o);";
+    const DECIDE_ITEMS = 'await AIMEAT.decide.run.start({ questions, items });';
+    const SCHEDULE = "await session.fetch('/v1/schedules', { method: 'POST', body: JSON.stringify({ kind: 'ai', prompt: p, input_keys: ['notes.today'] }) });";
+
+    it('gives memory:read to each app whose calls name a record, and to nothing else', async () => {
+        await publish('decides.html', page(DECIDE));
+        await publish('rows.html', page(DECIDE_ITEMS));
+        await publish('timed.html', page(SCHEDULE));
+        await publish('reader.html', page(JOB, '<meta name="aimeat-scopes" content="ai:use memory:read">'));
+        await publish('refused.html', page(JOB));
+        await writeAppScopeAllowance(storage, {
+            spec: APP_SCOPE_ALLOWANCE_SPEC, appId: `${OWNER}/refused.html`, words: [], removed: ['memory:read'], evidence: [], at: past,
+        });
+        const startedAt = new Date().toISOString();
+        await publish('newjob.html', page(JOB), new Date(Date.now() + 1000).toISOString());
+        const r = await keepAiRecordsForAppsOnce(storage, config, { existedBefore: startedAt });
+        expect(r.apps.map(a => [a.appId.split('/')[1], a.words]).sort()).toEqual([
+            ['decides.html', ['memory:read']], ['job.html', ['memory:read']], ['timed.html', ['memory:read']],
+        ]);
+        // The live grant holds it, beside the word the earlier step gave the app.
+        expect((await storage.getAppGrant('g-job'))!.scopes).toEqual(['ai:use', 'memory:write', 'memory:read']);
+        expect((await allowance('job.html'))!.words).toEqual(expect.arrayContaining(['memory:write', 'memory:read']));
+        expect((await allowance('refused.html'))!.words).toEqual([]);
+        for (const app of ['rows.html', 'reader.html', 'newjob.html', 'plain.html']) expect(await allowance(app), app).toBeNull();
+        expect((await readAccountEvents(storage, GHII)).map(e => e.subject)).toContain(APP_AI_RECORD_KEEP_KEY);
+        expect((await keepAiRecordsForAppsOnce(storage, config)).ran).toBe(false);
+    });
+
+    it('the publish answer names it for the call itself', () => {
+        for (const code of [JOB, SCHEDULE, "AIMEAT.decide.run.start({ questions, prefix: 'deals.' })"]) {
+            expect(undeclaredScopeNeeds(page(code), [], { publish: true }).missing, code).toContain('memory:read');
+        }
+        expect(undeclaredScopeNeeds(page(DECIDE_ITEMS), [], { publish: true }).missing).not.toContain('memory:read');
+    });
+});
+
 describe('the answer of a schedule an app or an agent made', () => {
     const job = (id: string, by: Partial<ScheduledJobRecord>, outputKey: string, over: Partial<ScheduledJobRecord> = {}): ScheduledJobRecord => ({
         id, name: id, type: 'ai', cron: '0 5 * * *', enabled: true, input: { prompt: 'x', outputKey }, createdAt: past, updatedAt: past,
@@ -243,8 +283,25 @@ describe('the answer of a schedule an app or an agent made', () => {
             .toMatchObject({ status: 403, code: 'SCOPE_DENIED' });
         expect(await aiScheduleInputRefusal(storage, { ...saver, isOwnerSession: true }, GHII, input, config)).toBeNull();
         expect(await aiScheduleInputRefusal(storage, { ...saver, isApp: true, appGrant: 'g-sched' }, GHII, { ...input, outputKey: 'sched.fresh' }, config)).toBeNull();
-        // An app reads the person's records as an AI input on ai:use alone, as before.
-        expect(await aiScheduleInputRefusal(storage, { ...saver, isApp: true, appGrant: 'g-sched' }, GHII,
-            { prompt: 'x', inputKeys: ['notes.private'] }, config)).toBeNull();
+        // An app names the person's record as an AI input with memory:read beside ai:use.
+        const names = { prompt: 'x', inputKeys: ['notes.private'] };
+        expect(await aiScheduleInputRefusal(storage, { ...saver, isApp: true, appGrant: 'g-sched' }, GHII, names, config))
+            .toMatchObject({ status: 403, code: 'SCOPE_DENIED', message: expect.stringContaining('memory:read') });
+        expect(await aiScheduleInputRefusal(storage, { ...saver, scopes: ['ai:use', 'memory:read'], isApp: true, appGrant: 'g-sched' }, GHII, names, config)).toBeNull();
+    });
+
+    it('a schedule an app made before keeps reading its records until its input changes; a new one asks memory:read', async () => {
+        const input = { prompt: 'x', inputKeys: ['notes.private'] };
+        const viewerOf = async (j: ScheduledJobRecord) =>
+            (await aiScheduleFireViewer(storage, config, j, await scheduleActor(storage, j) as Extract<ScheduleActor, { ok: true }>))?.lacks?.record;
+        const old = job('r-app', byApp, 'x', { input });
+        await storage.createScheduledJob(old);
+        await storage.createScheduledJob(job('r-agent', byAgent, 'x', { input }));
+        const step = await keepAppAiScheduleRecordsOnce(storage, config, { existedBefore: new Date().toISOString() });
+        expect(step.ids).toContain('r-app');
+        expect(step.ids).not.toContain('r-agent');
+        expect(await viewerOf(old)).toBeUndefined();
+        expect(await viewerOf({ ...old, input: { prompt: 'x', inputKeys: ['notes.other'] } })).toBe('memory:read');
+        expect(await viewerOf(job('r-new', byApp, 'x', { input }))).toBe('memory:read');
     });
 });

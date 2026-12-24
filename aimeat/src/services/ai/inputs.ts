@@ -28,6 +28,8 @@
  *   const recs = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer);
  *   const file = await readAiFile({ storage, config }, reader, ownerGhii, key, { capability: 'text' });
  * @version-history
+ *   2026-12-24 -- A viewer that lacks memory:read (an app grant) is refused the record it names, unless the record
+ *     is public or the same app wrote it (security review portion 33, F-a2e515a103).
  *   v1.7.0 -- 2026-12-24 -- A record held for its content risk marks is left out and says so.
  *   v1.6.0 -- 2026-12-23 -- readAiFile takes `firstBytes`: a caller that quotes only the start of a text file
  *     loads only that (security review portion 42, F-959638f7da).
@@ -57,7 +59,7 @@ import { presentMemories } from '../classification/present-memory.js';
 import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { visibleToSameOwnerReader } from '../owner/scope-read.js';
-import { aiFileRefusal, fileWordError, hiddenRecordError, AiInputHiddenError, type AiReadViewer } from './read-viewer.js';
+import { aiFileRefusal, fileWordError, hiddenRecordError, recordWordError, AiInputHiddenError, type AiReadViewer } from './read-viewer.js';
 import { storedFileShownTo } from '../datapackage/source-labels.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
@@ -104,6 +106,11 @@ export async function readAiRecords(
   const found = await Promise.all(keys.map(k => k.namespace
     ? storage.getMemory(k.namespace, k.key)
     : getOwnerScopeMemory(storage, config.nodeId, ownerName, k.key)));
+  // The permission the memory route asks before its reach applies (services/ai/use-reach.ts).
+  for (let i = 0; viewer?.lacks?.record && i < found.length; i++) {
+    const missing = await recordWordError(deps, viewer, keys[i].key, found[i]);
+    if (missing) throw missing;
+  }
   if (viewer && !viewer.readsAll) {
     for (let i = 0; i < found.length; i++) {
       const rec = found[i];

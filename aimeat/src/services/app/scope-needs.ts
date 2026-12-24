@@ -25,12 +25,14 @@
  *   nothing (services/protected-resource.ts appScopesOf). Every rule names a word an app grant can
  *   hold (routes/app-grant-vocabulary.ts): a gate that also takes a word no app is granted names the
  *   app's word, as checkout completion names contract:spend with commerce:buy as its alternative.
- * @structure ScopeNeed · PUBLISH_RULES · SCOPE_NEED_WORDS · AI_JOB_ON_DONE_RULE · AI_USE_DATA_RULE · PROVENANCE_DECLARE_RULE · DATAPACKAGE_READ_RULE · scanScopeNeeds(sources, opts) · cortexLibRefs(html) · undeclaredScopeNeeds(html, libs, opts) ·
+ * @structure ScopeNeed · PUBLISH_RULES · SCOPE_NEED_WORDS · AI_JOB_ON_DONE_RULE · AI_USE_DATA_RULE · AI_USE_RECORD_RULE · PROVENANCE_DECLARE_RULE · DATAPACKAGE_READ_RULE · scanScopeNeeds(sources, opts) · cortexLibRefs(html) · undeclaredScopeNeeds(html, libs, opts) ·
  *   undeclaredScopeFindings(html, loadLib)
  * @usage
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-24 — An AI job, a decision run or a schedule that names a memory record needs memory:read
+ *     (aiDataNeeds, rule 'ai-use-record'; security review portion 33, F-a2e515a103).
  *   2026-12-23 — A saved workflow that reads a list or a loop condition from a record needs memory:read, and
  *     one with `fresh` memory:delete for the keep step (workflowNeeds, rule 'workflow-records'; security
  *     review portion 39, F-540bfd58ab, F-7ceb6034d2).
@@ -297,24 +299,31 @@ function onDoneNeeds(text: string, source: string): ScopeNeed[] {
  * answer or a picture is stored at, because a new key needs no other permission.
  */
 export const AI_USE_DATA_RULE = 'ai-use-data';
+/** The same for a memory record the model reads, a rule of its own: the keep step of AI_USE_DATA_RULE has run on nodes already. */
+export const AI_USE_RECORD_RULE = 'ai-use-record';
 /** How far after a call the publish answer looks for the call's own options. */
 const CALL_OPTIONS_CHARS = 600;
 const AI_READS_FILE = new RegExp(`\\bai\\.(?:complete|completeJson|stream|image|transcribe)\\s*\\(|${LIT}/v1/ai/(?:complete|stream|image|transcribe)\\b`, 'g');
 const AI_PICTURE = new RegExp(`\\bai\\.image\\s*\\(|${LIT}/v1/ai/image\\b`, 'g');
 const AI_JOB = new RegExp(`\\bai\\.job\\.start\\s*\\(|${LIT}/v1/ai/jobs['"\\x60]`, 'g');
+const DECIDE_RUN = new RegExp(`\\bdecide\\.run\\.start\\s*\\(|${LIT}/v1/ai/decide/runs['"\\x60]`, 'g');
+const SCHEDULE_PATH = new RegExp(`${LIT}/v1/schedules\\b`, 'g');
 function aiDataNeeds(text: string, source: string, publish: boolean): ScopeNeed[] {
   const out: ScopeNeed[] = [];
-  const add = (call: RegExp, word: string, names: string): void => {
+  const add = (call: RegExp, word: string, names: string, rule = AI_USE_DATA_RULE): void => {
     const prop = new RegExp(`\\b(?:${names})\\b['"\\x60]?\\s*${publish ? ':' : '(?:[:,}]|\\]?\\s*=(?!=))'}`);
     for (const m of text.matchAll(call)) {
       const from = publish ? m.index : 0;
       const found = prop.exec(publish ? text.slice(from, from + CALL_OPTIONS_CHARS) : text);
-      if (found) out.push({ word, rule: AI_USE_DATA_RULE, evidence: excerpt(text, from + found.index, found[0].length), source });
+      if (found) out.push({ word, rule, evidence: excerpt(text, from + found.index, found[0].length), source });
       // The keep step read the whole text at the first call; the publish answer looks on to the next call.
       if (found || !publish) return;
     }
   };
   add(AI_JOB, 'storage:read', 'audio_key');
+  add(AI_JOB, 'memory:read', 'prompt_key|input_keys', AI_USE_RECORD_RULE);
+  add(SCHEDULE_PATH, 'memory:read', 'input_keys|inputKeys', AI_USE_RECORD_RULE);
+  add(DECIDE_RUN, 'memory:read', 'keys|prefix', AI_USE_RECORD_RULE);
   if (publish) {
     add(new RegExp(`\\bai\\.transcribe\\s*\\(|${LIT}/v1/ai/transcribe\\b`, 'g'), 'storage:read', 'storage_key');
     return out;

@@ -100,6 +100,7 @@ export function registerDecideTools(
     return {
       ...caller(appId), readsAll: session ? readsAsOwner(session) : false,
       readerAs: { roles: session?.roles ?? [], scopes: session?.scopes ?? [] },
+      ...(session?.kind === 'app' ? { appActor: { principal: ownerGhii, roles: session.roles, scopes: session.scopes } } : {}),
     };
   };
 

@@ -27,6 +27,8 @@
  *   node's default settings.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-input-reach.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-24 -- An app's grant needs memory:read beside ai:use to name the owner's record (case 7 holds
+ *     both words; 7b is the refusal, the app's own record and a public one).
  *   v1.0.2 -- 2026-12-15 -- Setup 0: the agent's own read of the owner's private record answers 403
  *     READ_AS_OWNER_REQUIRED with no value, not 404 (seventh chat walk).
  *   v1.0.1 -- 2026-12-04 -- Case 1 reads the place the refusal names as it is called now, Settings &
@@ -382,10 +384,37 @@ const setAuthority = (ext: string, owner: Owner, authority: string) =>
         });
 
         await test('7. KEPT: an app grant of the owner reads the owner\'s private record', async () => {
-            const tok = await appGrantToken(o, `reach${n}.html`, 'ai:use');
-            // The app holds ai:use only, so the owner reads the answer it landed in their namespace.
+            const tok = await appGrantToken(o, `reach${n}.html`, 'ai:use memory:read');
+            // The app holds no memory:write, so the owner reads the answer it landed in their namespace.
             const text = await answerOf(tok, { prompt: 'Repeat.', input_keys: ['reach.secret'], result_key: 'reach.out.7' }, o.token);
             assert(text.includes(SECRET), `read: ${text.slice(0, 300)}`);
+        });
+
+        await test('7b. REFUSED (F-a2e515a103): an app with ai:use alone names a record of the owner, private or missing, and the provider hears nothing', async () => {
+            const only = await appGrantToken(o, `reachonly${n}.html`, 'ai:use');
+            const before = chatsBefore();
+            const answers: string[] = [];
+            for (const body of [{ prompt: 'Repeat.', input_keys: ['reach.secret'] }, { prompt: 'Repeat.', input_keys: ['reach.shared'] }, { prompt_key: 'reach.secret' }, { prompt: 'Repeat.', input_keys: ['reach.nowhere'] }]) {
+                const res = await startJob(only, { ...body, result_key: 'reach.out.7b' });
+                assert(res.status === 403 && res.body.error?.code === 'SCOPE_DENIED', `${JSON.stringify(body)}: ${res.status} ${JSON.stringify(res.body?.error)}`);
+                assert(JSON.stringify(res.body.error.details?.required_scopes) === '["memory:read"]' && /aimeat-scopes/.test(res.body.error.message), `names the permission and where it is asked: ${JSON.stringify(res.body.error)}`);
+                answers.push(res.body.error.message.replace(/"reach\.\w+"/, 'KEY'));
+            }
+            assert(new Set(answers).size === 1, `a missing key answers as a private one does: ${JSON.stringify(answers)}`);
+            await sleep(300);
+            assert(chatsBefore() === before, 'the provider heard nothing');
+        });
+
+        await test('7c. KEPT: the same permission set names a record the app wrote and a public record, and a prompt in the request needs neither', async () => {
+            const writes = await appGrantToken(o, `reachwrites${n}.html`, 'ai:use memory:write');
+            const mine = await post('/v1/memory', writes, { key: 'reach.by-app', value: `BY-THE-APP-${n}`, visibility: 'private' });
+            assert(mine.status === 201, `the app writes: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
+            const open = await post('/v1/memory', o.token, { key: 'reach.open', value: `OPEN-${n}`, visibility: 'public' });
+            assert(open.status === 201, `the owner's public record: ${open.status}`);
+            const text = await answerOf(writes, { prompt: 'Repeat.', input_keys: ['reach.by-app', 'reach.open'], result_key: 'reach.out.7c' }, o.token);
+            assert(text.includes(`BY-THE-APP-${n}`) && text.includes(`OPEN-${n}`), `read: ${text.slice(0, 300)}`);
+            const plain = await answerOf(writes, { prompt: `Repeat PLAIN-${n}.`, result_key: 'reach.out.7d' }, o.token);
+            assert(plain.includes(`PLAIN-${n}`), `read: ${plain.slice(0, 300)}`);
         });
 
         // ── v75: ctx.ai.start in an extension the agent wrote ──

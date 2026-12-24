@@ -24,6 +24,8 @@
  * @structure DECIDE_SKILL_ENTRY
  * @usage import { DECIDE_SKILL_ENTRY } from './builtin-skills.decide.js';
  * @version-history
+ *   v1.4.6 -- 2026-12-24 -- An outside app declares the provider in a data map of its own, and an app's run
+ *     over stored records asks memory:read beside ai:use (security review portion 33).
  *   v1.4.5 -- 2026-12-23 -- An app does not record the review of a decision it asked for itself
  *     (security review portion 42).
  *   v1.4.4 — 2026-12-23 — Who sees which decisions, which review stands, and what a run keeps and for how
@@ -124,6 +126,9 @@ decision model card). An Atelier app gets all of this, and the answers with thei
   probability.
 - **What you send is your responsibility.** Only the fields the questions need, the people the record
   mentions as \`names\`, TypeSafe declared in the app's data map, the app requests \`ai:use\`.
+  An app that runs outside the node states the same map itself, with its own token:
+  \`PUT /v1/datamap/apps/{owner}/eco:{app}\`. An app whose run reads stored records (\`keys\` or
+  \`prefix\`) requests \`memory:read\` too; rows it sends itself (\`items\`) need only \`ai:use\`.
   The node removes e-mails, phones, identity codes, IBANs, street addresses and the owner's contacts,
   in the keys of an object as well as in its values, except the classes the owner allows in
   their decision settings; the decision's \`scrub.allowed\` names those, so a \`total\` of 0 there is not

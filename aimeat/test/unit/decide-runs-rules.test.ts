@@ -11,6 +11,7 @@
  *   the limit of 50 (F-c43cd08b6e) · fields (F-791a50cda1) · what is kept (F-5a0049dbd4)
  * @usage cd aimeat && pnpm exec vitest run test/unit/decide-runs-rules.test.ts
  * @version-history
+ *   2026-12-24 — A run over stored records asks memory:read of an app, at the start and at a resume.
  *   v1.0.0 — 2026-12-23 — Initial, with the fixes.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -27,6 +28,7 @@ import {
 import { forgetRunsOf, saveRun } from '../../src/services/decide/run-store.js';
 import { runDecisionPrune } from '../../src/services/decide/prune-job.js';
 import { getDecision, reviewDecision, type DecideCaller } from '../../src/services/decide/service.js';
+import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map/data-map-types.js';
 import { forgetRemovedAgent } from '../../src/services/agent/forget-agent-grants.js';
 
 let node: AiUnitNode;
@@ -265,6 +267,44 @@ describe('fields', () => {
         await ended((await start(inPerson(), { keys: ['mail.one'], fields: ['title', 'absent'] })).id);
         await ended((await start(inPerson(), { keys: ['mail.text'] })).id);
         expect(sentStates()).toEqual([{ title: 'Invoice' }, 'one text']);
+    });
+});
+
+describe('a run an app starts over the stored records (F-a2e515a103)', () => {
+    const byApp = (scopes: string[]): DecideCaller => ({
+        gaii: node.owner, principal: node.owner, isOwner: false, readsAll: true, appRef: 'alice/tool.html',
+        appActor: { principal: node.owner, roles: ['app'], scopes, app: 'alice/tool.html' },
+    });
+    const DENIED = { code: 'SCOPE_DENIED', status: 403, details: { required_scopes: ['memory:read'] } };
+
+    it('ATTACK: with ai:use alone it names no record, at the start or by resuming a run that reads them', async () => {
+        await node.record('mail.one', 'words of alice');
+        for (const input of [{ keys: ['mail.one'] }, { prefix: 'mail.' }, { keys: ['mail.none'] }]) {
+            expect(await start(byApp(['ai:use']), input).catch(refusal), JSON.stringify(input)).toMatchObject(DENIED);
+        }
+        await stored('of-keys', { state: 'stopped', source: 'keys', items: [{ subject: 'mail.one' }], results: {} });
+        expect(await resumeDecideRun(node.storage, node.config, byApp(['ai:use']), 'of-keys').catch(refusal)).toMatchObject(DENIED);
+        expect(providerNet.sent).toHaveLength(0);
+    });
+
+    it('KEPT: rows it sends itself, and every record with memory:read', async () => {
+        await node.storage.createApp({
+            ownerGaii: node.owner, ownerName: 'alice', filename: 'tool.html', versionNumber: 1, manifest: { name: 'Tool', description: 'An app.' } as never,
+            access: 'public', mimeType: 'text/html', size: 4, data: Buffer.from('page'), createdAt: new Date().toISOString(),
+        });
+        await node.record(appDataMapKey('tool'), {
+            spec: DATA_MAP_SPEC, what: 'Tool', usedFor: 'Sorting', form: 'one-person', arrangement: '', machinery: [], held: [], elsewhere: [],
+            source: 'declared', at: '2026-12-24', leaves: [{ what: 'the scrubbed text', to: 'TypeSafe', recallable: false }],
+        });
+        // A run goes on only while the app that started it still has the owner's grant.
+        await node.storage.createAppGrant({
+            grantId: 'g-tool', app: 'alice/tool.html', appName: 'tool', appOrigin: 'https://x.node.test', owner: 'alice', gaii: node.owner,
+            scopes: ['ai:use', 'memory:read'], refreshTokenHash: null, createdAt: new Date().toISOString(), lastUsedAt: null, revoked: false,
+        } as never);
+        await node.record('mail.one', 'words of alice');
+        expect((await ended((await start(byApp(['ai:use']), {}, 1)).id)).counts).toMatchObject({ done: 1 });
+        expect((await ended((await start(byApp(['ai:use', 'memory:read']), { keys: ['mail.one'] })).id)).counts).toMatchObject({ done: 1 });
+        expect(providerNet.sent.map(c => c.body.state)).toEqual([{ text: 'item 0' }, 'words of alice']);
     });
 });
 

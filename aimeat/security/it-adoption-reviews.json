@@ -695,7 +695,7 @@
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/middleware/rate-limit.ts": "758f7e3f3d80c740",
-      "aimeat/src/services/ai-jobs/service.ts": "14fcb8a74a19df18",
+      "aimeat/src/services/ai-jobs/service.ts": "9d64392479e188e3",
       "aimeat/src/services/config/apply.ts": "2cea14ba89fd460c",
       "aimeat/src/services/operator/access-audit.ts": "294e11cb81c2b251",
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",

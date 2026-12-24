@@ -19,6 +19,8 @@
  * @structure decideRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-24 — An app's caller carries its scopes (appActor), so a run over stored records asks memory:read
+ *     of it (services/decide/runs.ts; security review portion 33, F-a2e515a103).
  *   v1.9.1 — 2026-12-23 — A decision counts under the app the token names, with its author, and an app that
  *     asks for its own decisions finds them under its bare name too (coherence review of portion 42, C1).
  *   v1.9.0 — 2026-12-23 — A decision and a run a hosted app asked for name the app as who asked, so it no
@@ -128,7 +130,9 @@ export function decideReaderOf(req: Request, config: AimeatConfig, storage: Stor
   const readsAll = who ? readsAsOwner(who) : false;
   // An agent's run reads the owner's records as that agent, so its clearance applies (secaudit2026oct22).
   const readerAs = who?.kind === 'agent' ? { roles: who.roles, scopes: who.scopes } : undefined;
-  return { ...decideCallerOf(req, config.nodeId, bodyAppId), readsAll, ...(readerAs ? { readerAs } : {}) };
+  const caller = decideCallerOf(req, config.nodeId, bodyAppId);
+  const appActor = who?.kind === 'app' ? { principal: caller.gaii, roles: who.roles, scopes: who.scopes, app: caller.appRef } : undefined;
+  return { ...caller, readsAll, ...(readerAs ? { readerAs } : {}), ...(appActor ? { appActor } : {}) };
 }
 
 /**

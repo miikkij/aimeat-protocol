@@ -18,30 +18,34 @@
  *   their own records and files, the records whose visibility admits a same-owner reader, and the
  *   files authorizeRead admits them to (the guard GET /v1/pub and ctx.files ask).
  *
- *   WHAT THE ROUTE ASKS FIRST. The storage route asks storage:read before that reach applies. An app's
- *   identity is its owner's own, so the reach alone never stopped it: a viewer of an app grant carries
- *   the word it lacks (`lacks`, from services/ai/use-reach.ts), and a named file is refused with it,
- *   whether or not it exists, unless the same app made it.
+ *   WHAT THE ROUTE ASKS FIRST. The memory route asks memory:read before that reach applies, and the
+ *   storage route storage:read. An app's identity is its owner's own, so the reach alone never stopped
+ *   it: a viewer of an app grant carries the words it lacks (`lacks`, from services/ai/use-reach.ts), and
+ *   a named record or file is refused with them, whether or not it exists, unless the same app made it. A
+ *   public record passes, because anybody reads it without a permission.
  * @structure AiReadViewer · AiInputHiddenError · aiReadViewerOf(who, note?) · withoutWordRule(viewer) ·
- *   hiddenRecordError(key, viewer) · fileWordError(storage, viewer, key, file) ·
+ *   withoutRecordWord(viewer) · hiddenRecordError(key, viewer) · recordWordError(deps, viewer, key, record) ·
+ *   fileWordError(storage, viewer, key, file) ·
  *   aiFileRefusal(storage, config, viewer, file)
  * @usage
  *   const viewer = aiReadViewerOf(job.started_by);
  *   const refusal = await aiFileRefusal(storage, config, viewer, meta);
  * @version-history
+ *   v1.3.0 -- 2026-12-24 -- The viewer of an app grant carries memory:read when it lacks it, asked for a record
+ *     its owner's space holds (recordWordError; security review portion 33, F-a2e515a103).
  *   v1.2.0 -- 2026-12-22 -- The viewer of an app grant carries the permission it lacks for a stored file of its
  *     owner, storage:read (security review portion 33, F-c06a8d99f2).
  *   v1.1.0 -- 2026-12-22 -- aiFileRefusal takes `noAudit`, for the adopt plan (services/app-space/adopt-access.ts).
  *   v1.0.1 -- 2026-11-05 -- Moved unchanged from src/services/ai-read-viewer.ts to src/services/ai/read-viewer.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 -- 2026-10-22 -- Initial (secaudit 2026-10, r49, v75).
  */
-import type { Storage, StorageFileRecord } from '../../storage/interface.js';
+import type { MemoryRecord, Storage, StorageFileRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { READ_AS_OWNER_NOTE, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
 import { authorizeRead } from '../access-guard.js';
-import { aiUseMissingWord, aiUseRefusal, madeBySameCaller, type AiUseActor } from './use-reach.js';
+import { aiUseMissingWord, aiUseRefusal, madeBySameCaller, wroteTheRecord, type AiUseActor } from './use-reach.js';
 
 /**
  * Who a model reads the owner scope for. `readsAll`: the owner in person, an app grant of the owner,
@@ -57,8 +61,8 @@ export interface AiReadViewer {
   federated?: boolean;
   /** Said after READ_AS_OWNER_NOTE in a refusal, when the reach was narrowed by something the owner can change. */
   note?: string;
-  /** The permission this caller lacks for any stored file of its owner; absent when none is missing. */
-  lacks?: { actor: AiUseActor; file: string };
+  /** The permission this caller lacks for any record, and for any file, of its owner; absent when none is missing. */
+  lacks?: { actor: AiUseActor; record?: string; file?: string };
 }
 
 /** A named input the viewer may not read. `code` and `status` are what an endpoint answers with. */
@@ -83,12 +87,13 @@ export function aiReadViewerOf(
 ): AiReadViewer | undefined {
   if (!who) return undefined;
   const readsAll = isOwnerInPerson(who) || who.roles.includes('app') || scopeIsCovered(who.scopes, READ_AS_OWNER_SCOPE);
+  const record = aiUseMissingWord(who, 'read-record', who.principal);
   const file = aiUseMissingWord(who, 'read-file', who.principal);
   return {
     principal: who.principal, owner: who.owner, readsAll,
     ...(who.federated ? { federated: true } : {}),
     ...(note ? { note } : {}),
-    ...(file ? { lacks: { actor: who, file } } : {}),
+    ...(record || file ? { lacks: { actor: who, ...(record ? { record } : {}), ...(file ? { file } : {}) } } : {}),
   };
 }
 
@@ -103,6 +108,29 @@ export function withoutWordRule(viewer: AiReadViewer | undefined): AiReadViewer 
   return rest;
 }
 
+/** The same viewer asked nothing for a record, for work the owner's app started before 2026-12-24. */
+export function withoutRecordWord(viewer: AiReadViewer | undefined): AiReadViewer | undefined {
+  if (!viewer?.lacks?.record) return viewer;
+  const { actor, file } = viewer.lacks;
+  return file ? { ...viewer, lacks: { actor, file } } : withoutWordRule(viewer);
+}
+
+/**
+ * The refusal when the viewer lacks the permission that reads a record of its owner (memory:read), or
+ * null. Asked with the record found, or null when there is none: both are refused alike, so the answer
+ * says nothing about which keys exist. A public record and one the same app wrote pass.
+ */
+export async function recordWordError(
+  deps: { storage: Pick<Storage, 'getAppIdentityByApp'>; config: Pick<AimeatConfig, 'nodeId'> },
+  viewer: AiReadViewer | undefined, key: string, record: Pick<MemoryRecord, 'writtenByApp' | 'visibility'> | null | undefined,
+): Promise<AiInputHiddenError | null> {
+  const lacks = viewer?.lacks;
+  if (!lacks?.record) return null;
+  if (record && (record.visibility === 'public' || await wroteTheRecord(deps, record, lacks.actor.app))) return null;
+  const refusal = aiUseRefusal(lacks.actor, lacks.record, `"${key}" names a memory record of the account, and the call would give it to an AI model.`);
+  return new AiInputHiddenError(refusal.message, refusal.details);
+}
+
 /**
  * The refusal when the viewer lacks the permission that reads a stored file of its owner (storage:read),
  * or null. Asked with the file found, or null when there is none: both are refused alike, so the answer
@@ -113,7 +141,7 @@ export async function fileWordError(
   file: { aiProvenanceId?: string } | null | undefined,
 ): Promise<AiInputHiddenError | null> {
   const lacks = viewer?.lacks;
-  if (!lacks) return null;
+  if (!lacks?.file) return null;
   if (file && await madeBySameCaller(storage, file, lacks.actor)) return null;
   const refusal = aiUseRefusal(lacks.actor, lacks.file, `"${key}" names a stored file of the account, and the call would give it to an AI model.`);
   return new AiInputHiddenError(refusal.message, refusal.details);

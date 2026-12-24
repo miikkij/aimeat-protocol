@@ -3,27 +3,25 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What `ai:use` ALONE lets a caller read and replace in the owner's space: the one decision
- *   every AI code path asks (security review portion 33, F-c06a8d99f2, F-2ab1206f01, F-3b733d9785).
+ *   every AI code path asks (security review portion 33, F-c06a8d99f2, F-a2e515a103, F-2ab1206f01,
+ *   F-3b733d9785).
  *
- *   `ai:use` is the permission to spend the owner's AI. An AI call also names stored content: a file the
- *   model reads, a storage key or a memory key the answer is written to. Each of those has a permission
- *   of its own on its own route, and an AI call asks the same one:
+ *   `ai:use` is the permission to spend the owner's AI. An AI call also names stored content: a file or a
+ *   memory record the model reads, a storage key or a memory key the answer is written to. Each of those
+ *   has a permission of its own on its own route, and an AI call asks the same one:
  *
  *     a stored file the model reads           storage:read
+ *     a memory record the model reads         memory:read
  *     a stored file the answer replaces       storage:write
  *     a memory record the answer replaces     memory:write (an agent in its owner's space: memory:write-as-owner)
  *
- *   A MEMORY RECORD THE MODEL READS is not asked here: an app grant reads its owner's records as an
- *   AI input on `ai:use` alone, a use kept on purpose on 2026-10-22 (test/e2e-ai-input-reach.ts,
- *   test/e2e-ai-decide.ts).
- *
  *   WHO IS ASKED. An app grant, whose identity IS the owner's own, so no comparison of identities can
- *   stop it: all three. An agent: only the two replacements, and only in its owner's space; what it reads
+ *   stop it: all four. An agent: only the two replacements, and only in its owner's space; what it reads
  *   there is decided by the viewer rule (services/ai/read-viewer.ts, memory:read-as-owner). The owner in
  *   person, a caller in its own namespace, and a run with no starter recorded (ctx.ai in an extension, a
  *   chain) are asked nothing.
  *
- *   WHAT NEEDS NO WORD. Text and data: URLs in the request, a new key, a file or a picture the same app
+ *   WHAT NEEDS NO WORD. Text and data: URLs in the request, a public record, a new key, a file or a picture the same app
  *   or agent made with an AI call (its provenance record, stamped by this node), a record the same app
  *   wrote (MemoryRecord.writtenByApp), and a record an earlier AI job or AI schedule wrote, so a job that
  *   runs every day to one key keeps working.
@@ -33,7 +31,8 @@
  *   const refusal = await aiRecordReplaceRefusal(deps, actor, ownerGhii, key, existing);
  *   if (refusal) throw new AiJobError(refusal.code, refusal.status, refusal.message, undefined, refusal.details);
  * @version-history
-
+ *   v1.1.0 -- 2026-12-24 -- An app asks memory:read for a record the model reads (F-a2e515a103). Until now an
+ *     app grant read its owner's records as an AI input on ai:use alone.
  *   v1.0.0 -- 2026-12-22 -- Initial (security review portion 33).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -44,7 +43,7 @@ import { stableIdOfAppRef } from '../app-space/identity.js';
 import { allowAddressFor, serviceAsk } from '../permission-ask.js';
 
 /** What an AI call does with stored content it names. */
-export type AiUseAct = 'read-file' | 'replace-file' | 'replace-record';
+export type AiUseAct = 'read-file' | 'read-record' | 'replace-file' | 'replace-record';
 
 /** Who asks, from the verified credential or from what a stored job kept of it. Never from a request body. */
 export interface AiUseActor {
@@ -68,7 +67,7 @@ export interface AiUseRefusal {
 }
 
 const APP_WORD: Readonly<Record<AiUseAct, string>> = {
-  'read-file': 'storage:read', 'replace-file': 'storage:write', 'replace-record': 'memory:write',
+  'read-file': 'storage:read', 'read-record': 'memory:read', 'replace-file': 'storage:write', 'replace-record': 'memory:write',
 };
 
 const isAppGrant = (actor: AiUseActor): boolean => actor.roles.includes('app');
@@ -79,7 +78,7 @@ export function aiUseMissingWord(actor: AiUseActor | undefined, act: AiUseAct, n
   let word: string;
   if (isAppGrant(actor)) word = APP_WORD[act];
   else {
-    if (act === 'read-file' || namespace === actor.principal) return null;
+    if (act === 'read-file' || act === 'read-record' || namespace === actor.principal) return null;
     word = act === 'replace-file' ? 'storage:write' : WRITE_AS_OWNER_SCOPE;
   }
   return scopeIsCovered([...actor.scopes], word) ? null : word;

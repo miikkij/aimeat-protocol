@@ -17,6 +17,7 @@
  *   - A record deleted and made again at the result key is not the job's answer.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-job-reach-and-limits.test.ts
  * @version-history
+ *   2026-12-24 — The record a job names: memory:read of an app, and the jobs stored before it was asked.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -43,6 +44,7 @@ vi.mock('../../src/services/ai/completion.js', () => {
 
 const { AiJobService } = await import('../../src/services/ai-jobs/service.js');
 const { runAiJobLogPrune } = await import('../../src/services/ai-jobs/prune-job.js');
+const { jobReadViewer } = await import('../../src/services/ai-jobs/starter.js');
 
 const NODE = 'aimeat-ai-job-reach';
 const OWNER = `alice@${NODE}`;
@@ -100,6 +102,39 @@ async function until(cond: () => boolean): Promise<void> {
 const releaseAll = () => { model.hold = false; for (const open of model.release.splice(0)) open(); };
 
 beforeEach(() => { model.hold = false; model.prompts.length = 0; model.who.length = 0; model.release.length = 0; });
+
+describe('the record a job names (F-a2e515a103)', () => {
+    it('ATTACK: an app with ai:use alone gives the model no record of the person, and a missing key answers the same', async () => {
+        const w = await world();
+        await w.put('notes.private', 'SECRET-NOTE');
+        const s = new AiJobService(w.config, w.storage);
+        for (const input of [{ prompt: 'x', input_keys: ['notes.private'] }, { prompt_key: 'notes.private' }, { prompt: 'x', input_keys: ['notes.none'] }]) {
+            await expect(s.startJob({ ...input, result_key: 'out.new' }, asApp), JSON.stringify(input))
+                .rejects.toMatchObject({ code: 'SCOPE_DENIED', status: 403, details: { required_scopes: ['memory:read'] } });
+        }
+        expect(model.prompts).toHaveLength(0);
+    });
+
+    it('KEPT: an app with memory:read, an agent holding its owner\'s reach, and the person in person', async () => {
+        const w = await world();
+        await w.put('notes.private', 'SECRET-NOTE');
+        await w.storage.updateAgent(AGENT, { defaultScopes: ['ai:use', 'memory:read-as-owner'] });
+        const s = new AiJobService(w.config, w.storage);
+        const agent = { ownerGhii: OWNER, createdBy: AGENT, startedBy: byAgent(['ai:use', 'memory:read-as-owner']) };
+        for (const [i, who] of [{ ...asApp, startedBy: byApp(['ai:use', 'memory:read']) }, agent, asPerson].entries()) {
+            const { job_id } = await s.startJob({ prompt: 'x', input_keys: ['notes.private'], result_key: `out.${i}` }, who);
+            expect((await finished(s, job_id)).state, String(i)).toBe('done');
+            expect(model.prompts.at(-1), String(i)).toContain('SECRET-NOTE');
+        }
+    });
+
+    it('KEPT: a job an app started before the permission was asked reads its records as it was started', () => {
+        const stored = { started_by: byApp(), asks_data_words: true as const };
+        expect(jobReadViewer(stored)?.lacks).toEqual({ actor: stored.started_by, file: 'storage:read' });
+        expect(jobReadViewer({ ...stored, asks_record_word: true })?.lacks).toMatchObject({ record: 'memory:read', file: 'storage:read' });
+        expect(jobReadViewer({ started_by: byApp() })?.lacks).toBeUndefined();
+    });
+});
 
 describe('the record an answer replaces', () => {
     it('refuses the start of an app without memory:write at a key that holds the person\'s record', async () => {

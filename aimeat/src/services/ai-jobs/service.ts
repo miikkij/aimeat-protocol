@@ -22,6 +22,8 @@
  *   const service = new AiJobService(config, storage);
  *   await service.startJob({ prompt, result_key }, { ownerGhii, createdBy });
  * @version-history
+ *   2026-12-24 -- A start marks its job `asks_record_word` too: an app's job asks memory:read for the records it
+ *     names (security review portion 33, F-a2e515a103).
  *   2026-12-22 -- A start marks its job `asks_data_words`, so its reads and its answer ask the starter's
  *     own permission beside ai:use, and holds its queue place while it reads its input
  *     (start-places.ts; security review portion 33, F-c06a8d99f2, F-2ab1206f01, F-241bd2ef03).
@@ -282,7 +284,7 @@ export class AiJobService implements AiJobStarter {
         let prepared: Awaited<ReturnType<AiJobService['prepareInput']>>;
         try {
             prepared = await this.prepareInput(ownerGhii, {
-                ...input, function: fn, op, asks_data_words: true, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
+                ...input, function: fn, op, asks_data_words: true, asks_record_word: true, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
             });
 
             // The prompt is held until the job ends, so all held prompts together have a limit (queue-room.ts).
@@ -340,6 +342,7 @@ export class AiJobService implements AiJobStarter {
             ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}),
             ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
             asks_data_words: true,
+            asks_record_word: true,
             ...(warnings ? { classification_warnings: warnings } : {}),
         };
 
@@ -802,7 +805,7 @@ export class AiJobService implements AiJobStarter {
      */
     private async prepareInput(
         ownerGhii: string,
-        spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as' | 'asks_data_words' | 'function'>,
+        spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as' | 'asks_data_words' | 'asks_record_word' | 'function'>,
     ): Promise<{ prompt: string; warnings?: AiJobClassificationWarnings; labelRank?: number | null }> {
         const deps = { storage: this.storage, config: this.config };
         // An AI function's job reads nothing here: its input is on the record, and its run reads the function.

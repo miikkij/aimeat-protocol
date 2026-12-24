@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:51d86c741eb3a3d46443c44c"
+      "digest": "sha256:bd89266694e2c377e3387749"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-24",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:6d83b853ed290c13aba1ba90"
+      "digest": "sha256:bf4ac1c875699414ff98220e"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-24",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:3cdfa62ba159ce9551417e97"
+      "digest": "sha256:31f8ee0df0bbd4bacc590c4f"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-24",
@@ -924,11 +924,11 @@
       "aimeat/src/services/ecosystem/automation.ts": "0b61c56d9a2e3a3d",
       "aimeat/src/services/ecosystem/events.ts": "1374e9573e3fd937",
       "aimeat/src/services/ecosystem/own-tick-scopes.ts": "29008c8458081c7a",
-      "aimeat/src/services/ecosystem/owner-apps.ts": "5a9ca3d344d21486",
+      "aimeat/src/services/ecosystem/owner-apps.ts": "d126d9e1a0a05bcd",
       "aimeat/src/services/ecosystem/refresh.ts": "5d44ceb0492ff97b",
       "aimeat/src/services/ecosystem/subscriptions-by-owner.ts": "a61b41227110bcee",
       "aimeat/src/routes/ecosystem-apps-capability-approvals.ts": "eb04114d3b453d71",
-      "aimeat/src/tool-catalog/definitions/ecosystem-apps.ts": "c4caa827e051b133",
+      "aimeat/src/tool-catalog/definitions/ecosystem-apps.ts": "8d3162fff24a3e3a",
       "aimeat/src/routes/agents-v2.ts": "f3bfd084417b528c",
       "aimeat/src/routes/access-tokens.ts": "9993cb763a4e69a4",
       "aimeat/src/routes/attestations.ts": "81a336094c62e110",
@@ -1066,7 +1066,7 @@
       "aimeat/src/services/schedule/agent-task-input.ts": "de7510d9ea10ee40",
       "aimeat/src/services/schedule/agent-task.ts": "151b98bf271a671e",
       "aimeat/src/services/schedule/ai-job.ts": "01e1908bf5f35ee5",
-      "aimeat/src/services/schedule/ai-read.ts": "3b2dc64196999084",
+      "aimeat/src/services/schedule/ai-read.ts": "654244269c591780",
       "aimeat/src/services/schedule/catch-up.ts": "403303a97a37fa37",
       "aimeat/src/services/schedule/constraints.ts": "c6e7802641546022",
       "aimeat/src/services/schedule/cron-check.ts": "7681bc66939db027",
@@ -1122,7 +1122,7 @@
       "aimeat/src/routes/ai.ts": "005be372f50bbd12",
       "aimeat/src/routes/llm-proxy.ts": "b07b437dcdb6e831",
       "aimeat/src/routes/ai-providers.ts": "14a8817635877801",
-      "aimeat/src/routes/ai-decide.ts": "e676d468b77897a8",
+      "aimeat/src/routes/ai-decide.ts": "f46a0eec22b7e87b",
       "aimeat/src/routes/ai-decide-rules.ts": "7b7ec9c3ddb27e04",
       "aimeat/src/routes/ai-jobs.ts": "c61235a204dcaa4d",
       "aimeat/src/routes/calibrator.ts": "32cddc001776de08",

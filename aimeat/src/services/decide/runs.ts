@@ -46,6 +46,8 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   v1.9.1 — 2026-12-24 — A run over stored records asks memory:read of an app beside ai:use, at the start and
+ *     at a resume (requireRecordWord; security review portion 33, F-a2e515a103).
  *   v1.9.0 — 2026-12-24 — A record held for its content risk marks is not sent: its item says CONTENT_HELD (ai/inputs.ts).
  *   v1.8.1 — 2026-12-23 — A run is recorded under the app its starter's credential names
  *     (asking-app.ts), and stops when a new agent has the name of the removed one that started it (coherence
@@ -88,6 +90,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { watchAccount } from '../ai/account-watch.js';
+import { aiUseMissingWord, aiUseRefusal } from '../ai/use-reach.js';
 import { WORK_ENDED } from '../ai/budget-hold.js';
 import type { JevQuestion } from './limits.js';
 import { decideAppOf } from './asking-app.js';
@@ -333,11 +336,22 @@ function validateInput(input: StartRunInput): void {
 }
 
 /** Start a run. Returns the run record at once; the work continues in the background. */
+/** Refuse an app without memory:read a run over the owner's stored records. Rows it sends itself (`items`) need no other permission. */
+function requireRecordWord(caller: DecideCaller, what: string): void {
+  const word = aiUseMissingWord(caller.appActor, 'read-record', caller.gaii);
+  if (!word) return;
+  const refusal = aiUseRefusal(caller.appActor!, word, what);
+  throw new DecideError(refusal.code, refusal.status, refusal.message, refusal.details);
+}
+
 export async function startDecideRun(
   storage: Storage, config: AimeatConfig, caller: DecideCaller, input: StartRunInput,
 ): Promise<DecideRun> {
   if (!config.decideEnabled) {
     throw new DecideError('DECIDE_DISABLED', 503, 'The operator has turned the decision model off on this node.');
+  }
+  if (input.keys !== undefined || input.prefix !== undefined) {
+    requireRecordWord(caller, '`keys` and `prefix` name memory records of the account, and the run would give them to an AI model.');
   }
   // POST /v1/ai/decide/runs and aimeat_decide_run both arrive here: a run is one AI call started on
   // a request, counted against the account before the run record is written.
@@ -476,7 +490,11 @@ export async function resumeDecideRun(
   storage: Storage, config: AimeatConfig, caller: DecideCaller, id: string,
 ): Promise<DecideRun | null> {
   const viewer = runViewerOf(caller);
-  if (!(await getDecideRun(storage, caller.gaii, id, viewer))) return null;
+  const stored = await getDecideRun(storage, caller.gaii, id, viewer);
+  if (!stored) return null;
+  if (stored.source !== 'items') {
+    requireRecordWord(caller, 'This run reads memory records of the account, and resuming it would give them to an AI model.');
+  }
   // A run that is writing its end is over in a moment, and may then be resumed.
   await active.get(id)?.ending;
   // From here to the claim nothing is awaited: of two resumes one works the run.

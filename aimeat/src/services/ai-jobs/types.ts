@@ -14,6 +14,7 @@
  *   StartAiJobInput · AiJobError · AiJobResultRead · AiJobStarter
  * @usage import type { AiJobRecord } from './types.js';
  * @version-history
+ *   2026-12-24 -- `asks_record_word`: a job started since then asks memory:read of an app for the records it names.
  *   2026-12-22 -- `asks_data_words`: a job started since the start asks the permission for the stored
  *     file and the replaced record the job names (security review portion 33, F-c06a8d99f2, F-2ab1206f01).
  *     `result_at`: when the answer was written, so a record made again later is not taken for it.
@@ -167,6 +168,9 @@ export interface AiJobRecord {
      *  (services/ai/use-reach.ts), and the run asks them again. Absent on a job stored before
      *  2026-12-22, which runs as it was started. */
     asks_data_words?: true;
+    /** The start also asked memory:read of an app for the records the job names, and the run asks it again.
+     *  Absent on a job stored before 2026-12-24, which reads its records as it was started. */
+    asks_record_word?: true;
     /** The warning-classified items the job gave its model: the prompt's records when the job was
      *  started, the audio when it ran. Absent when there were none. */
     classification_warnings?: AiJobClassificationWarnings;

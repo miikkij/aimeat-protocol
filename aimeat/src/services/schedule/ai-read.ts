@@ -32,6 +32,9 @@
  *   THE PERMISSION BESIDE ai:use (2026-12-22). An app's or an agent's answer replaces a record no AI wrote
  *   only with the permission a memory write asks (services/ai/use-reach.ts). The schedules made before
  *   that rule are listed the same way, by a step and under a key of their own (AI_SCHEDULE_WORDS_KEEP_KEY).
+ *   AN APP'S INPUT RECORDS (2026-12-24). An app's schedule names a record as input with memory:read, beside
+ *   ai:use. The schedules apps made before that are listed by a third step (AI_SCHEDULE_RECORD_KEEP_KEY).
+ *   Each step has a key of its own, because the steps before it have run on nodes already.
  * @structure AI_SCHEDULE_READ_KEEP_KEY · AI_SCHEDULE_WORDS_KEEP_KEY · aiScheduleInputFingerprint(input) ·
  *   keepAiScheduleReadsOnce(storage, config) · keepAiScheduleWordsOnce(storage, config, opts?) ·
  *   isKeptAiScheduleRead(storage, nodeId, job) · isKeptAiScheduleWords(storage, nodeId, job) ·
@@ -42,6 +45,8 @@
  *   const viewer = await aiScheduleFireViewer(storage, config, job, actor);  // services/schedule/ai-job.ts
  *   const bad = await aiScheduleInputRefusal(storage, caller, owner, input, config); // services/schedule/write.ts
  * @version-history
+ *   v1.2.0 -- 2026-12-24 -- An app's schedule needs memory:read for its input keys, at the save and at each fire;
+ *     the schedules made before are kept (keepAppAiScheduleRecordsOnce; security review portion 33, F-a2e515a103).
  *   v1.1.0 -- 2026-12-22 -- A schedule's answer replaces a record no AI wrote only with the maker's own write
  *     permission; the schedules made before are kept (security review portion 33, F-2ab1206f01).
  *   2026-10-27 -- secaudit2026oct26: only a schedule made before the rule's first try on this node is
@@ -53,7 +58,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { aiReadViewerOf, hiddenRecordError, type AiReadViewer } from '../ai/read-viewer.js';
+import { aiReadViewerOf, hiddenRecordError, recordWordError, withoutRecordWord, type AiReadViewer } from '../ai/read-viewer.js';
 import { aiRecordReplaceRefusal } from '../ai/use-reach.js';
 import { callerFromAuth } from '../caller-context.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
@@ -65,6 +70,8 @@ import { makerOf, type ScheduleActor } from './actor.js';
 export const AI_SCHEDULE_READ_KEEP_KEY = 'migrations.schedule-ai-read-as-owner-keep';
 /** The same for the schedules made before a fire asked the permissions of services/ai/use-reach.ts. */
 export const AI_SCHEDULE_WORDS_KEEP_KEY = 'migrations.schedule-ai-data-words-keep';
+/** The same for the schedules apps made before a fire asked memory:read for the records they name. */
+export const AI_SCHEDULE_RECORD_KEEP_KEY = 'migrations.schedule-ai-record-word-keep';
 
 /** JSON with its object keys sorted and undefined members left out, so equal inputs give equal text on both backends. */
 function canonical(v: unknown): string {
@@ -118,7 +125,27 @@ export async function keepAiScheduleReadsOnce(
 export async function keepAiScheduleWordsOnce(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, opts: { existedBefore?: string } = {},
 ): Promise<{ ran: boolean; ids: string[] }> {
-  const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, AI_SCHEDULE_WORDS_KEEP_KEY);
+  return keepSchedulesOnce(storage, config, AI_SCHEDULE_WORDS_KEEP_KEY, kind => kind !== 'owner',
+    'made by an app or an agent keep storing their answers as before until they are changed', opts);
+}
+
+/**
+ * Record, once per node, every `ai` and `function` schedule an app made before a fire asked memory:read for
+ * the records its input names, with the fingerprint of its input. Fails as the step above does.
+ */
+export async function keepAppAiScheduleRecordsOnce(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, opts: { existedBefore?: string } = {},
+): Promise<{ ran: boolean; ids: string[] }> {
+  return keepSchedulesOnce(storage, config, AI_SCHEDULE_RECORD_KEEP_KEY, kind => kind === 'app',
+    'made by an app keep reading their records as before until they are changed', opts);
+}
+
+/** One once-only list of schedules under `key`: the `ai` and `function` ones whose maker's kind `wanted` admits. */
+async function keepSchedulesOnce(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, key: string,
+  wanted: (kind: string) => boolean, said: string, opts: { existedBefore?: string },
+): Promise<{ ran: boolean; ids: string[] }> {
+  const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, key);
   if (!claim) return { ran: false, ids: [] };
   try {
     const kept: Array<{ id: string; input: string }> = [];
@@ -127,12 +154,12 @@ export async function keepAiScheduleWordsOnce(
       for (const job of await storage.listScheduledJobs({ type })) {
         if (!madeBefore(job.createdAt, cutoff)) continue;
         const maker = makerOf(job);
-        if (maker === 'unknown-app' || maker.kind === 'owner') continue;
+        if (maker === 'unknown-app' || !wanted(maker.kind)) continue;
         kept.push({ id: job.id, input: aiScheduleInputFingerprint(job.input) });
       }
     }
     await claim.finish({ at: new Date().toISOString(), kept });
-    if (kept.length) logger.info(`AI schedules: ${kept.length} made by an app or an agent keep storing their answers as before until they are changed`, { ids: kept.map(k => k.id) });
+    if (kept.length) logger.info(`AI schedules: ${kept.length} ${said}`, { ids: kept.map(k => k.id) });
     return { ran: true, ids: kept.map(k => k.id) };
   } catch (err) {
     await claim.release();
@@ -178,10 +205,13 @@ export async function aiScheduleFireViewer(
   const agentName = kind === 'agent' ? (parseGaiiLoose(actor.principal).agent || actor.principal) : '';
   const note = `This schedule reads what ${actor.principal}, which made it, may read.`
     + (agentName ? ` The agent's page: ${agentPageUrl(config.baseUrl, agentName)}` : '');
-  return aiReadViewerOf({
+  const viewer = aiReadViewerOf({
     principal: actor.principal, owner: localAccountName(job.ownerScope ?? actor.principal),
-    roles: actor.roles, scopes: actor.scopes,
+    roles: actor.roles, scopes: actor.scopes, ...(actor.appRef ? { app: actor.appRef } : {}),
   }, note);
+  // An app names a record with memory:read; a schedule made before that was asked reads as before.
+  if (!viewer?.lacks?.record) return viewer;
+  return isListed(await storage.getMemory(`system@${config.nodeId}`, AI_SCHEDULE_RECORD_KEEP_KEY), job) ? withoutRecordWord(viewer) : viewer;
 }
 
 /**
@@ -250,8 +280,13 @@ export async function aiScheduleInputRefusal(
     const refusal = await aiRecordReplaceRefusal({ storage, config }, who, ownerGhii, outputKey, await storage.getMemory(ownerGhii, outputKey));
     if (refusal) return { status: refusal.status, code: refusal.code, message: refusal.message };
   }
-  if (isApp) return null;
   const viewer = aiReadViewerOf(who, `A schedule reads what ${saver.identity}, which saves it, may read.`);
+  if (viewer?.lacks?.record) {
+    for (const { key, namespace } of namedInputs(input, ownerGhii)) {
+      const missing = await recordWordError({ storage, config }, viewer, key, await storage.getMemory(namespace, key));
+      if (missing) return { status: 403, code: 'SCOPE_DENIED', message: missing.message };
+    }
+  }
   if (!viewer || viewer.readsAll) return null;
   for (const { key, namespace } of namedInputs(input, ownerGhii)) {
     const rec = await storage.getMemory(namespace, key);

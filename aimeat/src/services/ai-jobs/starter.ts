@@ -22,6 +22,8 @@
  *   const reader = jobReader({ storage, config }, job);
  *   const written = await writeMemoryRecord(deps, jobWriter(job), { ... });
  * @version-history
+ *   v1.6.0 -- 2026-12-24 -- jobReadViewer(): a job an app grant started also asks memory:read for the records it
+ *     names, for a job started since then (`asks_record_word`; security review portion 33, F-a2e515a103).
  *   v1.5.0 -- 2026-12-22 -- jobReadViewer(): a job an app grant started also asks the permission for the
  *     stored file it names (storage:read), for a job started since then (`asks_data_words`; security
  *     review portion 33, F-c06a8d99f2).
@@ -49,7 +51,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { readerForCaller, type ContentReader } from '../classification/reader.js';
 import { aiCallerFromCredential, aiCallerOfPrincipal, type AiCallerContext } from '../ai/caller-context.js';
 import type { MemoryWriteCaller } from '../memory/write.js';
-import { aiReadViewerOf, withoutWordRule, type AiReadViewer } from '../ai/read-viewer.js';
+import { aiReadViewerOf, withoutRecordWord, withoutWordRule, type AiReadViewer } from '../ai/read-viewer.js';
 import type { AiJobRecord, AiJobStartedBy } from './types.js';
 
 type ReaderDeps = { storage: Storage; config: AimeatConfig };
@@ -154,7 +156,7 @@ export function unattendedReader(deps: ReaderDeps, ownerGaii: string): ContentRe
  * starter and no `read_as` (ctx.ai.start on the owner's reach, a chain, a job stored before
  * starters) is no viewer, which reads the owner scope as before.
  */
-export function jobReadViewer(job: Pick<AiJobRecord, 'started_by' | 'read_as' | 'asks_data_words'>): AiReadViewer | undefined {
+export function jobReadViewer(job: Pick<AiJobRecord, 'started_by' | 'read_as' | 'asks_data_words' | 'asks_record_word'>): AiReadViewer | undefined {
     const r = job.read_as;
     if (r) {
         // An extension's ctx.ai is asked who its code reads as, never a permission of an app that called it.
@@ -163,7 +165,8 @@ export function jobReadViewer(job: Pick<AiJobRecord, 'started_by' | 'read_as' | 
     }
     const viewer = aiReadViewerOf(job.started_by);
     // A job stored before the start asked the permission runs as it was started.
-    return job.asks_data_words ? viewer : withoutWordRule(viewer);
+    if (!job.asks_data_words) return withoutWordRule(viewer);
+    return job.asks_record_word ? viewer : withoutRecordWord(viewer);
 }
 
 /** The reader an AI job reads its prompt record, its input records and its audio file with. */
