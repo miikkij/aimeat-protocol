@@ -13,6 +13,8 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-24 -- aimeat-phaser-saves: the store follows the account by itself (phaser save.js
+ *     1.4.0); the instruction to call load() again after a sign-in is gone.
  *   v1.3.3 -- 2026-12-23 -- aimeat-phaser-controls-hud: the settings page is in the page's language.
  *   v1.3.2 -- 2026-12-23 -- aimeat-phaser-controls-hud: the touch buttons are named in the page's language.
  *   v1.3.1 -- 2026-12-09 -- aimeat-phaser-saves: `board` in the spec table, a new game names it, and the
@@ -118,15 +120,13 @@ else you put there is kept and never removed.
   accumulator goes back to zero. It returns the score it just filed.
 - **\`settings(patch)\`** merges and saves; \`settings()\` returns a COPY, so changing what you
   got back changes nothing.
-- **\`onChange(fn)\`** fires on every change and returns the function that stops listening.
+- **\`onChange(fn)\`** fires on every change, also when another player's file has taken the place of
+  the one on the screen, and returns the function that stops listening.
 
 ### The guest-to-signed-in merge
 
-The first \`load()\` after a person signs in folds the browser copy into the node's copy, and
-nothing re-runs it for you: \`saves()\` reads the session at the moment \`load()\` is called and
-registers no login listener at all. **Call \`store.load()\` again from wherever your app learns
-that somebody signed in** (the Atelier shell's \`onReady\`, or \`onSession\`), or the merge never
-happens. The node's copy is the base, because that is the one the player has been building on
+When a person signs in, the store loads their file by itself and folds the browser copy into it;
+you call \`load()\` once, when the game starts. The node's copy is the base, because that is the one the player has been building on
 their other devices; the guest copy only ever RAISES something:
 
 - \`levels\`: \`unlocked\` is a union, \`stars\` and \`best\` take the higher of the two.
@@ -135,6 +135,14 @@ their other devices; the guest copy only ever RAISES something:
 - \`settings\`, \`inventory\`, \`profile.name\`: the node's copy wins.
 
 The guest copy is then cleared, so the merge happens exactly once.
+
+### Another person at the same browser
+
+When a different account signs in on the page, or the person signs out, the store puts the
+progress not yet written aside for the player who made it, takes the new player's file and calls
+\`onChange\`. One player's progress is never written to another's file, and what was put aside goes
+to the node the next time its player is here. **Draw the menu and the level list again in
+\`onChange\`**, because they still show the player before; the running score starts from zero.
 
 ### The version gate
 

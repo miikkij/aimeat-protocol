@@ -15,14 +15,22 @@
  *   stars and per-level bests take the higher of the two. The guest copy is then cleared, so the
  *   merge happens exactly once.
  *
+ *   A SAVE BELONGS TO THE PLAYER WHO MADE IT. The store remembers whose state it holds, and writes
+ *   it only while that account is the one signed in. When the account changes, by an event of
+ *   AIMEAT.auth or found at the next write, the store sets the old state aside, starts the new
+ *   player from an empty one, reads their save and reports it through onChange. What a signed-in
+ *   player's account has not taken yet (a refused write, a change of account inside the write
+ *   window) waits in the browser under that account's own name and is folded in at their next load.
+ *
  *   THE LEADERBOARD IS A SECOND, PUBLIC RECORD, or a row of the app's own board. The save itself stays private. A small subset of it
  *   (name, best, level, updated by default) is written to the public key '<app>.score', which is
  *   what `leaderboard()` reads back across players. What goes in that subset is the app's choice
  *   through `spec.public`, so a game never publishes more of a save than it meant to. With
  *   `spec.board` the subset is a row of that row space of the app's own space instead: the app owns
  *   the board, every player reads it without a sign-in, and the node keeps each player's best.
- * @structure helpers (the AIMEAT handles, guest storage, state shaping, version gating, merging) ·
- *   saves(spec) building load/get/set/save/levels/score/settings/isGuest/onChange/leaderboard/destroy
+ * @structure helpers (the AIMEAT handles, browser copies, state shaping, version gating, merging) ·
+ *   saves(spec): the player (adopt), building load/get/set/save/levels/score/settings/isGuest/
+ *   onChange/leaderboard/destroy
  * @usage
  *   const store = AIMEAT.phaser.saves({ app: 'ridge', version: 2, defaults: { best: 0 } });
  *   const state = await store.load();
@@ -30,6 +38,9 @@
  *   if (store.levels.best('2-1', 4200)) store.score(4200);
  *   const top = await store.leaderboard({ limit: 10 });
  * @version-history
+ *   v1.4.0 - 2026-12-24 - The state is bound to the player it was read for: a change of account no
+ *     longer writes one player's progress to the next one's account, and the guest copy holds a
+ *     guest's play only. A save the node could not read is read again before anything replaces it.
  *   v1.3.0 - 2026-12-08 - `spec.board` names a row space of the app's own space (AIMEAT.appSpace.rows):
  *     the public subset is appended there, one row per player with the higher best kept by the node,
  *     and leaderboard() reads it best first, also for a guest. Without it, the public key as before.
@@ -42,7 +53,9 @@
  *     public score subset and the leaderboard read.
  */
 
-/** Where a guest's save file lives in the browser. */
+import { onAccountChange } from '../_core/account-change.js';
+
+/** Where a guest's save file lives in the browser. A signed-in player's waiting copy adds '@account'. */
 const GUEST_PREFIX = 'ak.phaser.';
 
 /** How long a burst of writes is collected before one goes out. */
@@ -115,12 +128,52 @@ function currentSession() {
   }
 }
 
+/** The account the page is signed in as, or '' for a guest. */
+function currentPlayer() {
+  const s = currentSession();
+  return s ? String(s.ghii || s.owner || 'signed-in') : '';
+}
+
+/** A save file in this browser, or null. @param {string} at */
+function readCopy(at) {
+  try {
+    const raw = localStorage.getItem(at);
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    console.warn('[aimeat-phaser] the save in this browser could not be read:', err);
+    return null;
+  }
+}
+
+/** Keep a save file in this browser. Returns the text it wrote. @param {string} at @param {any} value */
+function writeCopy(at, value) {
+  const text = JSON.stringify(value);
+  try {
+    localStorage.setItem(at, text);
+  } catch (err) {
+    console.warn('[aimeat-phaser] the save could not be written to this browser:', err);
+  }
+  return text;
+}
+
+/** Remove a save file from this browser; with `only`, not when it holds something else by now. */
+function clearCopy(at, only) {
+  try {
+    if (only === undefined || localStorage.getItem(at) === only) localStorage.removeItem(at);
+  } catch (err) {
+    console.warn('[aimeat-phaser] the save in this browser could not be cleared:', err);
+  }
+}
+
 /** A number, or 0 for anything that is not one. */
 function num(v) {
   return typeof v === 'number' && isFinite(v) ? v : 0;
 }
 
-/** A fresh save file for this spec. */
+/**
+ * A fresh save file for this spec. The defaults are copied to the bottom: a game changes its state in
+ * place, and a shared object would carry one player's changes into the next player's fresh file.
+ */
 function baseState(spec) {
   return /** @type {SaveState} */ (Object.assign({
     version: spec.version,
@@ -129,7 +182,7 @@ function baseState(spec) {
     levels: {},
     scores: [],
     inventory: {},
-  }, spec.defaults || {}));
+  }, JSON.parse(JSON.stringify(spec.defaults || {}))));
 }
 
 /** Put back any of the six named fields a stored file is missing. */
@@ -277,33 +330,39 @@ export function saves(spec) {
   let lastPublic = '';
   let sessionScore = 0;
   let destroyed = false;
+  /** Whose state this is: an account, or '' for a guest. */
+  let holder = currentPlayer();
+  /** Something changed since the last write began. */
+  let unsaved = false;
+  /** The node refused the last read, so what it holds is not known. */
+  let unread = false;
+  /** @type {Promise<SaveState>|null} The read under way. */
+  let loading = null;
 
-  // ── The guest copy ────────────────────────────────────────────────────────────────────────
+  // ── The player ────────────────────────────────────────────────────────────────────────────
 
-  function readGuest() {
-    try {
-      const raw = localStorage.getItem(guestKey);
-      return raw ? JSON.parse(raw) : null;
-    } catch (err) {
-      console.warn('[aimeat-phaser] the guest save could not be read:', err);
-      return null;
-    }
+  /** Where this browser keeps a player's file: the guest copy, or one signed-in player's waiting copy. */
+  function copyOf(who) {
+    return who ? guestKey + '@' + who : guestKey;
   }
 
-  function writeGuest() {
-    try {
-      localStorage.setItem(guestKey, JSON.stringify(state));
-    } catch (err) {
-      console.warn('[aimeat-phaser] the guest save could not be written:', err);
-    }
-  }
-
-  function clearGuest() {
-    try {
-      localStorage.removeItem(guestKey);
-    } catch (err) {
-      console.warn('[aimeat-phaser] the guest save could not be cleared:', err);
-    }
+  /**
+   * Follow the account. When it is not the one this state belongs to, the state is set aside for its
+   * own player and a fresh one starts; the caller then loads. Returns true when it changed.
+   */
+  function adopt() {
+    const now = currentPlayer();
+    if (now === holder) return false;
+    if (unsaved) writeCopy(copyOf(holder), state);
+    // A guest who signs in goes on with the same run; another account's run is not this player's.
+    if (holder) sessionScore = 0;
+    holder = now;
+    state = baseState(spec);
+    lastPublic = '';
+    unsaved = false;
+    unread = false;
+    loading = null;
+    return true;
   }
 
   // ── Change reporting ──────────────────────────────────────────────────────────────────────
@@ -327,15 +386,31 @@ export function saves(spec) {
   // ── Writing ───────────────────────────────────────────────────────────────────────────────
 
   async function writeNow() {
-    writeGuest();
+    if (adopt()) load();
+    while (loading) await loading;
+    if (!unsaved) return;
+    unsaved = false;
+    const who = holder;
+    const kept = writeCopy(copyOf(who), state);
     const d = dataLib();
-    if (!d || !currentSession()) return;
+    if (!d || !who) return;
     try {
+      if (unread) {
+        // The save on the node was never read: read it now, or this write would replace it.
+        const remote = applyVersion(await d.get(key), spec);
+        if (who !== holder || who !== currentPlayer()) return;
+        if (remote) state = mergeGuest(normalize(remote, spec), state);
+        unread = false;
+        emit();
+      }
       await d.set(key, state, { visibility: 'private' });
     } catch (err) {
-      console.warn('[aimeat-phaser] the save could not be written to the node:', err);
+      console.warn('[aimeat-phaser] the save could not be written to the node, and waits in this browser:', err);
       return;
     }
+    clearCopy(copyOf(who), kept);
+    // The account may have changed during the write; the board row below belongs to the same player.
+    if (who !== holder || who !== currentPlayer()) return;
     let subset;
     try {
       subset = toPublic(state);
@@ -377,6 +452,7 @@ export function saves(spec) {
    */
   function save() {
     if (destroyed) return Promise.resolve();
+    unsaved = true;
     if (!pending) {
       /** @type {() => void} */
       let settle = function () { /* replaced below, before the timer can fire */ };
@@ -392,36 +468,54 @@ export function saves(spec) {
 
   /**
    * Read the save file. A guest reads the browser copy; a signed-in player reads the node and, the
-   * first time after playing as a guest, gets the two folded together.
+   * first time after playing as a guest, gets the two folded together. A call during a read gets
+   * that read's answer. When the account changes during the read, the answer is the new player's.
    * @returns {Promise<SaveState>}
    */
-  async function load() {
-    const guestRaw = readGuest();
-    if (!currentSession()) {
-      state = normalize(applyVersion(guestRaw, spec) || baseState(spec), spec);
-      emit();
-      return state;
-    }
+  function load() {
+    adopt();
+    if (loading) return loading;
+    const run = read(holder);
+    const done = function () { if (loading === run) loading = null; };
+    loading = run;
+    run.then(done, done);
+    return run;
+  }
+
+  /** @param {string} who @returns {Promise<SaveState>} */
+  async function read(who) {
     let remote = null;
+    let refused = false;
     const d = dataLib();
-    if (d) {
+    if (who && d) {
       try {
         remote = await d.get(key);
       } catch (err) {
         console.warn('[aimeat-phaser] the save could not be read from the node:', err);
+        refused = true;
       }
+      if (who !== holder || who !== currentPlayer()) return load();
     }
     let next = applyVersion(remote, spec);
-    let merged = false;
-    if (guestRaw) {
-      const guest = normalize(applyVersion(guestRaw, spec) || baseState(spec), spec);
-      next = next ? mergeGuest(normalize(next, spec), guest) : guest;
-      clearGuest();
-      merged = true;
-    }
+    const fold = function (file) {
+      const f = normalize(applyVersion(file, spec) || baseState(spec), spec);
+      next = next ? mergeGuest(normalize(next, spec), f) : f;
+    };
+    const own = readCopy(copyOf(who));
+    if (own) fold(own);
+    const guest = who ? readCopy(guestKey) : null;
+    if (guest) fold(guest);
+    // Played while the read was under way, or not written yet.
+    if (unsaved) fold(state);
     state = normalize(next || baseState(spec), spec);
+    unread = refused;
+    if (guest) {
+      // The guest copy goes only when this player's own copy holds what was in it.
+      writeCopy(copyOf(who), state);
+      clearCopy(guestKey);
+    }
     emit();
-    if (merged) save();
+    if (who && (own || guest)) save();
     return state;
   }
 
@@ -649,7 +743,13 @@ export function saves(spec) {
     }
     destroyed = true;
     listeners = [];
+    unfollow();
   }
+
+  // The account changed: this player's file, without waiting for the game to ask for it.
+  const unfollow = onAccountChange(function () {
+    if (!destroyed && adopt()) load();
+  });
 
   return {
     load: load,
