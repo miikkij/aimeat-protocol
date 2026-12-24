@@ -10,6 +10,7 @@
  *   tableOfPackage · partOf · sourceLines · writeDocument · partInWords · titleOf · documentId · finish
  * @usage const space = await spaceFor(deps, caller, input.organism_id, input.ws, input.space, input.language);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — ImportOptions carries what a renewed use needs (./updates.ts).
  *   v1.0.0 — 2026-12-24 — Extracted from ./import.ts, unchanged (a folder's file is imported too).
  */
 import { createHash } from 'node:crypto';
@@ -31,6 +32,7 @@ import { totalsIn } from '../table-file/survey.js';
 import { tableFormat, type CatalogueFile } from './catalogues.js';
 import { cut, refuse, type Receipt, type ReuseDeps, type ReuseRefusal, type ReuseResult } from './contract.js';
 import { WORKS_RESOURCE } from './find.js';
+import type { TakeOptions } from './take.js';
 
 export interface ImportInput {
     id: string;
@@ -82,7 +84,7 @@ export interface Imported {
 /** The file an import read. `path`: its place in a shared folder, whose files have no address of their own on the web. */
 export type ImportedFile = CatalogueFile & { path?: string };
 
-export interface ImportOptions { app?: string; appGrant?: string }
+export interface ImportOptions extends TakeOptions { app?: string; appGrant?: string }
 
 const NAMESPACE = 'shared.materials';
 const PREVIEW_ROWS = 10;

@@ -52,6 +52,10 @@ export async function myPlaces() {
 }
 /** Remove the receipt of a free material that was not used after all. */
 export async function untakeMaterial(id) { return data(await apiDelete(`/v1/reuse/uses/${encodeURIComponent(id)}`)); }
+/** `{ changed, receipt, projects }`: the newest version of a material in use; `accept_licence` is the new licence the person read. */
+export async function updateMaterial(id, body = {}) { return data(await apiPost(`/v1/reuse/uses/${encodeURIComponent(id)}/update`, body)); }
+/** Whether the projects of a material fetch its new versions by themselves. */
+export async function setAutoUpdate(id, auto) { return data(await apiPatch(`/v1/reuse/uses/${encodeURIComponent(id)}`, { auto })); }
 /** `{ uses, total, credits }`. */
 export async function myUses() { return data(await apiGet('/v1/reuse/uses?limit=200')); }
 /** `{ materials }`: each of the account's materials somebody used. */

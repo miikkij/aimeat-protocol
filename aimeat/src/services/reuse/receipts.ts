@@ -17,11 +17,17 @@
  *
  *   The same material, version, work and purpose is one use, however many times it is taken: an agent
  *   that runs its job again gets the same receipt, and the maker's count does not grow.
- * @structure addReceipt · listReceipts · removeReceipt · recordUse · uncountUse · usesOfMine · readMaterialUses · changeMaterialUses · forgetReuseOf · materialKey
+ *
+ *   A NEWER VERSION OF THE SAME USE stays on the same receipt (renewReceipt), and the maker's count does
+ *   not grow. Under another licence it is another use, with a receipt of its own.
+ *
+ *   A PROJECT STANDS ON ONE RECEIPT of a material (placeProject): the one of the version that is in it.
+ * @structure addReceipt · listReceipts · changeReceipt · renewReceipt · settleReceipt · projectKey · placeProject · receiptAccounts · removeReceipt · recordUse · renewUse · uncountUse · usesOfMine · readMaterialUses · changeMaterialUses · forgetReuseOf · materialKey
  * @usage
  *   const { receipt, first } = await addReceipt(storage, ownerGhii, draft);
  *   await recordUse(deps, { material: 'pkg:alice/prices', owner: 'alice', ... }, entry);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A receipt is renewed in place, and knows the projects the material is in.
  *   v1.1.0 — 2026-12-24 — A receipt of a free material that was not used after all can be removed.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -29,14 +35,16 @@ import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { serviceRecords } from '../service-records.js';
-import { REUSE_LIMITS, type MaterialUses, type Receipt, type ReuseDeps, type UseEntry } from './contract.js';
+import { REUSE_LIMITS, type AutoFetch, type MaterialUses, type Receipt, type ReceiptProject, type ReuseDeps, type UseEntry } from './contract.js';
 
 interface MonthRecord { receipts: Receipt[] }
 const parseMonth = (v: unknown): MonthRecord | null =>
     (v && typeof v === 'object' && Array.isArray((v as MonthRecord).receipts) ? v as MonthRecord : null);
-const books = (storage: Storage) => serviceRecords<MonthRecord>(storage, 'reuse.receipts.', { parse: parseMonth });
+const RECEIPTS_PREFIX = 'reuse.receipts.';
+const books = (storage: Storage) => serviceRecords<MonthRecord>(storage, RECEIPTS_PREFIX, { parse: parseMonth });
 
 const sameUse = (a: Receipt, b: Receipt): boolean =>
     a.material.id === b.material.id && a.material.version === b.material.version && a.work === b.work && a.purpose === b.purpose
@@ -66,6 +74,73 @@ export async function addReceipt(storage: Storage, ownerGhii: string, receipt: R
         if (same) return { receipt: same, first: false };
         if (!full) return { receipt, first: true };
     }
+}
+
+/** Change one receipt as it is now; `change` answers null to leave it. The receipt after it, or null when there is none. */
+export async function changeReceipt(storage: Storage, ownerGhii: string, id: string, change: (live: Receipt) => Receipt | null): Promise<Receipt | null> {
+    const month = (await books(storage).list(ownerGhii)).find(r => r.value.receipts.some(x => x.id === id));
+    if (!month) return null;
+    const state: { now: Receipt | null } = { now: null };
+    await books(storage).update(ownerGhii, month.key, live => {
+        state.now = null;
+        return { receipts: (live?.receipts ?? []).map(r => (r.id === id ? state.now = change(r) ?? r : r)) };
+    });
+    return state.now;
+}
+
+/** The same use with the material as it is now. Null when it is another use: another licence, a purchase, or no such receipt. */
+export async function renewReceipt(storage: Storage, ownerGhii: string, id: string, now: Receipt): Promise<Receipt | null> {
+    const state = { same: false };
+    const receipt = await changeReceipt(storage, ownerGhii, id, r => {
+        state.same = !r.paid && r.material.id === now.material.id && r.terms.licence === now.terms.licence;
+        if (!state.same) return null;
+        const { newer: _told, ...rest } = r;
+        void _told;
+        if (r.material.version === now.material.version) return { ...rest, material: now.material, terms: now.terms, credit: now.credit };
+        return {
+            ...rest, material: now.material, terms: now.terms, credit: now.credit, renewed_at: now.at,
+            versions: [...(r.versions ?? []), { version: r.material.version, at: r.renewed_at ?? r.at }].slice(-REUSE_LIMITS.versions),
+        };
+    });
+    return state.same ? receipt : null;
+}
+
+/** The account has the newer version on another receipt, so this one offers none. */
+export const settleReceipt = (storage: Storage, ownerGhii: string, id: string): Promise<Receipt | null> => changeReceipt(storage, ownerGhii, id, ({ newer: _told, ...rest }) => {
+    void _told;
+    return rest;
+});
+
+/** What makes one project's import of a material: the workspace, and the part of the material taken. */
+export const projectKey = (p: Omit<ReceiptProject, 'version' | 'licence'>): string =>
+    [p.organism_id, p.ws, p.file ?? '', p.sheet ?? '', p.filter ?? '', (p.columns ?? []).join('\u0001')].join('\n');
+
+/** The material is now in this project, on this receipt. The person's word to fetch new versions follows it from an earlier receipt. */
+export async function placeProject(storage: Storage, ownerGhii: string, id: string, project: ReceiptProject): Promise<Receipt | null> {
+    const key = projectKey(project);
+    const has = (r: Receipt): ReceiptProject | undefined => r.projects?.find(p => projectKey(p) === key);
+    const all = await listReceipts(storage, ownerGhii);
+    const material = all.find(r => r.id === id)?.material.id;
+    const others = all.filter(r => r.id !== id && r.material.id === material && has(r));
+    const before = others.map(r => has(r)?.auto).find(Boolean);
+    const placed = await changeReceipt(storage, ownerGhii, id, r => {
+        const { failed: _failed, ...auto } = has(r)?.auto ?? before ?? {} as Partial<AutoFetch>;
+        void _failed;
+        return { ...r, projects: [...(r.projects ?? []).filter(p => projectKey(p) !== key), { ...project, ...(auto.by ? { auto: auto as AutoFetch } : {}) }].slice(-REUSE_LIMITS.projects) };
+    });
+    if (placed) for (const r of others) await changeReceipt(storage, ownerGhii, r.id, live => {
+        const { newer, ...rest } = live;
+        const projects = live.projects?.filter(p => projectKey(p) !== key);
+        // A receipt whose last project went to another receipt has nothing left to fetch a new version for.
+        return { ...rest, projects, ...(newer && projects?.length ? { newer } : {}) };
+    });
+    return placed;
+}
+
+/** Every account that has receipts, for the daily round. */
+export async function receiptAccounts(storage: Storage): Promise<string[]> {
+    const { items } = await listAllMemoryPages(storage, { prefix: RECEIPTS_PREFIX });
+    return [...new Set(items.map(r => ownerOfServiceNamespace(r.ownerGaii)).filter((o): o is string => !!o))];
 }
 
 /** Take one free receipt out of the account's book. Null when there is none with this id, or it was paid. */
@@ -107,6 +182,12 @@ export async function recordUse(
             total: (live?.total ?? 0) + 1, entries: [entry, ...(live?.entries ?? [])].slice(0, REUSE_LIMITS.usesKept), holders,
         };
     }, { tag: TAG });
+}
+
+/** The same use has another version now; it is not one more use. */
+export async function renewUse(deps: ReuseDeps, m: { owner: string; material: string }, id: string, version: string | null): Promise<void> {
+    await changeMaterialUses(deps.storage, deps.config.nodeId, m.owner, m.material, live =>
+        (live.entries.some(e => e.id === id && e.version !== version) ? { ...live, entries: live.entries.map(e => (e.id === id ? { ...e, version } : e)) } : null));
 }
 
 /** The use was not one: out of the maker's count, and out of the accounts a notice goes to when it was their only use. */

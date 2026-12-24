@@ -30,9 +30,13 @@
  *   another page has already is left to it. It shows no rows and no description of a table made from
  *   content with its own readers (a label, a regulated register), because everybody in the workspace
  *   reads the document; the table itself still answers each reader by those rules.
- * @structure importMaterial(deps, caller, input, opts)
+ *
+ *   THE RECEIPT KNOWS THE PROJECT: what was asked of the material is kept on it, so that a new version
+ *   comes in the same way (./updates.ts).
+ * @structure importMaterial(deps, caller, input, opts) · fileTerms
  * @usage const out = await importMaterial(deps, caller, { id: 'avoindata:hinnat', organism_id, ws, purpose: 'City newsletter' }, {});
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The receipt keeps the project.
  *   v1.1.0 — 2026-12-24 — `filter` and `columns`, a file past the size limit by its publisher's datastore,
  *     the values that add up others, and refusals that say what to do next.
  *   2026-12-24 — A file of a shared folder is imported too (./import-folder.ts); the steps every import
@@ -49,6 +53,7 @@ import { WORKS_RESOURCE } from './find.js';
 import { importFromFolder } from './import-folder.js';
 import { finish, spaceFor, tableOfPackage, titleOf, type Imported, type ImportInput, type ImportOptions } from './import-steps.js';
 import { copyTable } from './import-table.js';
+import { placeProject } from './receipts.js';
 import { takeMaterial, termsRefusal } from './take.js';
 
 export type { Imported, ImportInput, ImportOptions } from './import-steps.js';
@@ -68,6 +73,19 @@ function candidates(files: CatalogueFile[], wanted?: string): CatalogueFile[] {
 
 /** Bring one item into a workspace. */
 export async function importMaterial(deps: ReuseDeps, caller: CallerContext, input: ImportInput, opts: ImportOptions = {}): Promise<ReuseResult<Imported>> {
+    const out = await bringIn(deps, caller, input, opts);
+    if (!out.ok) return out;
+    const { receipt, file, terms } = out.data;
+    const kept = await placeProject(deps.storage, caller.ownerGhii, receipt.id, {
+        organism_id: input.organism_id, ws: input.ws, version: receipt.material.version, licence: terms.licence,
+        ...(file && parseItemId(receipt.material.id, deps.config.nodeId)?.kind === 'catalogue' ? { file: file.url } : {}),
+        ...(input.space?.trim() ? { space: input.space.trim() } : {}), ...(input.language ? { language: input.language } : {}),
+        ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.filter?.trim() ? { filter: input.filter.trim() } : {}), ...(input.columns?.length ? { columns: input.columns } : {}),
+    });
+    return { ok: true, data: { ...out.data, receipt: kept ?? receipt } };
+}
+
+async function bringIn(deps: ReuseDeps, caller: CallerContext, input: ImportInput, opts: ImportOptions): Promise<ReuseResult<Imported>> {
     const purpose = input.purpose?.trim();
     if (!purpose) return refuse(400, 'PURPOSE_REQUIRED', 'Say in purpose what the material is used for. The maker sees it.');
     const id = parseItemId(input.id, deps.config.nodeId);
@@ -90,7 +108,7 @@ export async function importMaterial(deps: ReuseDeps, caller: CallerContext, inp
         if (readers !== 'public' && readers !== 'members' && readers !== `organism:${input.organism_id}`) {
             return refuse(409, 'NOT_OPEN_TO_PROJECT', 'The members of this organism cannot open this material: its maker shares it with fewer people. Take it into your own use with action take, or ask the maker to share it with the organism.', { readers });
         }
-        const taken = await takeMaterial(deps, caller, take);
+        const taken = await takeMaterial(deps, caller, take, opts);
         if (!taken.ok) return taken;
         const table = await tableOfPackage(deps, caller, `pkg:${id.owner}/${id.name}`, readers);
         if (!table) return refuse(404, 'NOT_FOUND', `There is no material "${input.id}" that you can open.`);
@@ -123,7 +141,7 @@ export async function importMaterial(deps: ReuseDeps, caller: CallerContext, inp
             if (input.file || !['NOT_ROWS', 'SOURCE_UNREACHABLE'].includes(copied.code)) return refuse(copied.status, copied.code, `${copied.message}${otherFiles(files, file)}`, { ...copied.details, file: { title: file.title || file.format, url: file.url }, files: listed });
             continue;
         }
-        const taken = await takeMaterial(deps, caller, take);
+        const taken = await takeMaterial(deps, caller, take, opts);
         if (!taken.ok) return taken;
         const others = files.filter(f => f.url !== file.url && tableFormat(f)).map(f => ({ title: f.title || f.format, format: f.format, url: f.url }));
         const done = await finish(deps, caller, input, space.data, item, fileTerms(item.terms, file), taken.data.receipt, copied.data.table, file, files);
@@ -137,7 +155,7 @@ export async function importMaterial(deps: ReuseDeps, caller: CallerContext, inp
 }
 
 /** A dataset's files may have different licences; the document and the package state the one of the file read. */
-function fileTerms(item: ReuseTerms, file: CatalogueFile): ReuseTerms {
+export function fileTerms(item: ReuseTerms, file: CatalogueFile): ReuseTerms {
     return file.licence && file.licence !== item.licence ? termsOfLicence(file.licence) : item;
 }
 

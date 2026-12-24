@@ -27,7 +27,10 @@
  *   R11 A table is looked at before it is taken, over REST, MCP and the CLI, and the look leaves no
  *      receipt; a receipt of something unused is removed and the maker's count goes down, a paid one and
  *      another account's stay; a part of a table past the row limit becomes a data product, packed or not.
+ *   R12 A newer version: the daily round tells it once, a fetch keeps the receipt and the maker's count, a
+ *      project that may fetch by itself does, and a changed licence waits until the caller accepts it.
  * @version-history
+ *   v1.4.0 — 2026-12-24 — R12.
  *   v1.3.0 — 2026-12-24 — R11.
  *   v1.2.0 — 2026-12-24 — R10.
  *   v1.1.0 — 2026-12-24 — R9.
@@ -328,6 +331,10 @@ await test('R8 each endpoint refuses an agent without its word, and the permissi
     expectRefusal(looked, 403);
     const untaken = await json('/v1/reuse/uses/use-x', { method: 'DELETE', ...as(files.token) });
     expectRefusal(untaken, 403);
+    const updated = await json('/v1/reuse/uses/use-x/update', { method: 'POST', ...as(files.token, {}) });
+    expectRefusal(updated, 403);
+    const automatic = await json('/v1/reuse/uses/use-x', { method: 'PATCH', ...as(files.token, { auto: true }) });
+    expectRefusal(automatic, 403);
     const wanted = await json('/v1/reuse/wants', { method: 'POST', ...as(words.token, { q: `refused${stamp}` }) });
     expectRefusal(wanted, 403);
     const shared = await json('/v1/reuse/share', { method: 'POST', ...as(words.token, { name: `refused-${stamp}`, license: 'CC0-1.0', works: [{ title: 'x', text: 'y' }] }) });
@@ -659,6 +666,87 @@ await test('R11 a long CSV and a part of it become a data product, from a packed
         const wrong = await run({ url: `${at}/a.csv`, filter: 'yaer eq 2019' });
         assert(codeOf(wrong) === 'BAD_FILTER', `a column that is not there: ${show(wrong)}`);
     } finally { server.close(); }
+});
+
+console.log('\nR12 a new version of material in use');
+const TRAMS = `trams${stamp}`;
+const trams = () => `pkg:${alice.name}/${TRAMS}`;
+const newTrams = async (value: number, licence = 'CC-BY-4.0') => {
+    const p = await publish(alice, TRAMS, 'Tram lines', licence, 'public', [{ city: 'Turku', value }]);
+    assert(p.status === 201, `publish ${value}: ${show(p)}`);
+};
+/** Bob's receipts of the trams, the newest first. */
+const myTrams = async (): Promise<Body[]> => ((await call('/v1/reuse/uses?limit=500', { token: bob.token })).body.data.uses as Body[]).filter(u => u.material.id === trams());
+const tramUses = async (): Promise<Body> => ((await call('/v1/reuse/users', { token: alice.token })).body.data.materials as Body[]).find(x => x.material === trams())!;
+const versionNotices = async () => (await noticesOf(bob)).filter(n => n.type === 'reuse_new_version' && JSON.stringify(n).includes('Tram lines'));
+let operator = '';
+/** The daily round, started by the operator: the first account of the emptied database. */
+const dailyRound = async () => {
+    for (const p of operator ? [] : [alice, bob, carol, dave]) if ((await call('/v1/admin/scheduler/jobs', { token: p.token })).status === 200) operator = p.token;
+    const run = await call('/v1/admin/scheduler/jobs/core:reuse-daily/trigger', { token: operator, method: 'POST' });
+    assert(run.status === 200, `the daily round: ${show(run)}`);
+};
+let tramReceipt = '';
+
+await test('R12 the daily round marks a newer version and tells its user once', async () => {
+    await newTrams(1);
+    const got = await call('/v1/reuse/imports', { token: bob.token, body: { id: trams(), organism_id: org, ws, purpose: 'The tram table', work: 'Letter 55', uses: ['publish'] } });
+    assert(got.status === 201 && got.body.data.receipt.projects?.[0]?.ws === ws, `import: ${show(got)}`);
+    tramReceipt = got.body.data.receipt.id;
+    await dailyRound();
+    assert((await myTrams())[0]!.newer === undefined, 'nothing is newer yet');
+    await newTrams(2);
+    await dailyRound();
+    await until('the mark', async () => (await myTrams())[0]!.newer?.version);
+    await dailyRound();
+    assert((await versionNotices()).length === 1, `one notice: ${(await versionNotices()).length}`);
+});
+
+await test('R12 who may not fetch it is refused, and nothing changes', async () => {
+    const before = JSON.stringify([await myTrams(), await tramUses()]);
+    const weak = await makeAgent(BASE, bob, ['memory:read', 'memory:write']);
+    const at = `/v1/reuse/uses/${tramReceipt}`;
+    for (const [who, token, status] of [['another account', carol.token, 404], ['an agent without memory:write', reader.token, 403], ['an agent without organism:write', weak.token, 403], ['no account', undefined, 401]] as Array<[string, string | undefined, number]>) {
+        const fetched = await call(`${at}/update`, { token, body: {} });
+        assert(fetched.status === status, `${who} fetches: ${show(fetched)}`);
+        const auto = await call(at, { token, method: 'PATCH', body: { auto: true } });
+        assert(auto.status === status, `${who} turns it on: ${show(auto)}`);
+    }
+    const paid = ((await call('/v1/reuse/uses?limit=500', { token: bob.token })).body.data.uses as Body[]).find(u => u.paid)!;
+    const no = await call(`/v1/reuse/uses/${paid.id}/update`, { token: bob.token, body: {} });
+    assert(no.status === 409 && codeOf(no) === 'PAID_RECEIPT', `a purchase: ${show(no)}`);
+    assert(JSON.stringify([await myTrams(), await tramUses()]) === before, 'a refusal changed a receipt or a count');
+});
+
+await test('R12 the new version comes on the same receipt, and the maker counts no new use', async () => {
+    const got = await tool(project, { action: 'update', receipt: tramReceipt });
+    assert(!got.isError && got.data.changed === true && got.data.projects[0]?.document?.published === true, `update: ${got.text.slice(0, 500)}`);
+    const all = await myTrams();
+    assert(all.length === 1 && all[0]!.id === tramReceipt && !all[0]!.newer && all[0]!.versions?.length === 1, `the receipt: ${JSON.stringify(all)}`);
+    const uses = await tramUses();
+    assert(uses.total === 1 && uses.uses[0].version === all[0]!.material.version, `the maker's side: ${JSON.stringify(uses)}`);
+    const same = await call(`/v1/reuse/uses/${tramReceipt}/update`, { token: bob.token, body: {} });
+    assert(same.status === 200 && same.body.data.changed === false, `the second time: ${show(same)}`);
+});
+
+await test('R12 a project fetches by itself while it may, and a changed licence waits for the person', async () => {
+    const on = await call(`/v1/reuse/uses/${tramReceipt}`, { token: bob.token, method: 'PATCH', body: { auto: true } });
+    assert(on.status === 200 && on.body.data.receipt.projects[0].auto, `on: ${show(on)}`);
+    await newTrams(3);
+    await dailyRound();
+    await until('the fetched version', async () => (await myTrams())[0]!.versions?.length === 2);
+    assert((await versionNotices()).length === 1, 'a fetched version was told as well');
+    await newTrams(4, 'CC-BY-SA-4.0');
+    await dailyRound();
+    await until('the end of the fetching', async () => !(await myTrams())[0]!.projects[0].auto);
+    assert((await noticesOf(bob)).some(n => n.type === 'reuse_auto_licence'), 'the person is told why');
+    const no = await call(`/v1/reuse/uses/${tramReceipt}/update`, { token: bob.token, body: {} });
+    assert(no.status === 409 && codeOf(no) === 'NEW_LICENCE' && no.body.error.details.after === 'CC-BY-SA-4.0', `refused: ${show(no)}`);
+    assert((await myTrams()).length === 1 && (await tramUses()).total === 1, 'a refusal wrote a use');
+    const yes = await cli((await makeAgent(BASE, bob, ['memory:read', 'memory:write', 'storage:read', 'storage:write', 'organism:read', 'organism:write'])).token, { action: 'update', receipt: tramReceipt, accept_licence: 'CC-BY-SA-4.0' });
+    assert(yes.data?.changed === true, `accepted: ${JSON.stringify(yes).slice(0, 400)}`);
+    const all = await myTrams();
+    assert(all.length === 2 && all.find(r => r.id === tramReceipt)!.terms.licence === 'CC-BY-4.0' && (await tramUses()).total === 2, `two uses under two licences: ${JSON.stringify(all.map(r => r.terms.licence))}`);
 });
 
 finish();

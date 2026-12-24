@@ -13,10 +13,11 @@
  *     folder:alice/ab12cd34ef56    a folder on alice's own computer; with /<16 hex> after it, one file of it
  *     avoindata:<name>             a dataset of avoindata.suomi.fi
  *     europa:<id>                  a dataset of data.europa.eu
- * @structure ReuseDeps · ReuseResult · ReuseItem · Receipt · UseEntry · MaterialUses · ReuseRule · ItemId ·
+ * @structure ReuseDeps · ReuseResult · ReuseItem · ReceiptProject · Receipt · UseEntry · MaterialUses · ReuseRule · ItemId ·
  *   parseItemId · itemIdOn · localItemId · REUSE_LIMITS · refuse
  * @usage const id = parseItemId('pkg:alice@other-node/prices', config.nodeId);  // { kind: 'pkg', node: 'other-node', ... }
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A receipt knows the projects the material was brought into and its newer version.
  *   v1.2.0 — 2026-12-24 — `folder:` ids: a folder shared from a person's own computer.
  *   v1.1.0 — 2026-12-24 — `importable` and COPY_KEYWORD, for a table imported into a project.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -51,6 +52,8 @@ export const REUSE_LIMITS = {
     usesKept: 500,
     /** Accounts one material tells about a withdrawal or a changed licence. */
     holders: 5000,
+    /** Projects and earlier versions one receipt remembers. */
+    projects: 20, versions: 10,
 } as const;
 
 /** What one charge costs, as a person reads it. */
@@ -86,6 +89,27 @@ export interface ReuseItem {
     connected?: boolean;
 }
 
+/** Who let the node fetch new versions into a project by itself; each fetch runs as that maker is then. */
+export interface AutoFetch {
+    /** The principal, and whether it is an agent or an app: what services/schedule/actor.ts asks. */
+    by: string; agent: boolean; app?: string;
+    at: string;
+    /** Rounds in a row that failed for a reason that may pass. */
+    failed?: number;
+}
+
+/** A project an import brought the material into, and what was asked of it, so a new version comes in the same way. */
+export interface ReceiptProject {
+    organism_id: string; ws: string;
+    space?: string; language?: string;
+    /** The file of a dataset that was read, by its address. A file of a folder is named by the material's id. */
+    file?: string;
+    sheet?: string; filter?: string; columns?: string[];
+    /** What the project has now: the version, and the licence of the file it was read from. */
+    version: string | null; licence: string | null;
+    auto?: AutoFetch;
+}
+
 /** One use, kept by the account that uses the material. */
 export interface Receipt {
     id: string;
@@ -109,6 +133,14 @@ export interface Receipt {
     paid?: { contract: string; price: ReusePrice };
     /** The maker's node counted this use. False for a catalogue, which has no way to be told. */
     maker_told: boolean;
+    projects?: ReceiptProject[];
+    /** A version newer than the one in use, found by the daily round (./updates.ts). */
+    newer?: { version: string; at: string };
+    /** When the person was last told of a newer version. */
+    told_at?: string;
+    /** The versions this use had before, the latest last, and when the one it has now was taken. */
+    versions?: Array<{ version: string | null; at: string }>;
+    renewed_at?: string;
 }
 
 /** One use as the maker's side keeps it. `who` leaves this record only when the user or a payment allows it. */

@@ -19,7 +19,7 @@ import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
 import type { ReuseResult } from '../services/reuse/contract.js';
 import {
-    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleRead, reuseShare, reuseTake, reuseUntake, reuseUnwatch, reuseUsers, reuseUses, reuseWant, reuseWatch, reuseWatches,
+    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleRead, reuseShare, reuseTake, reuseUntake, reuseUpdate, reuseUnwatch, reuseUsers, reuseUses, reuseWant, reuseWatch, reuseWatches,
     reuseFolder, reuseFolders,
 } from '../services/reuse/service.js';
 import { REUSE_ACTIONS } from '../tool-catalog/definitions/reuse.js';
@@ -61,6 +61,7 @@ export function registerReuseTool(mcp: McpServer, config: AimeatConfig, storage:
             }));
             case 'look': return answer(await reuseLook(deps, who, { id: a.id!, file: a.file, sheet: a.sheet, q: a.q, from: a.from }));
             case 'untake': return answer(await reuseUntake(deps, who, { receipt: a.receipt! }));
+            case 'update': return answer(await reuseUpdate(deps, who, { receipt: a.receipt!, auto: a.auto, accept_licence: a.accept_licence }));
             case 'take': return answer(await reuseTake(deps, who, {
                 id: a.id!, file: a.file, purpose: a.purpose!, work: a.work, uses: a.uses, name_visible: a.name_visible, stated: { price: a.accept_price, currency: a.accept_currency },
             }));

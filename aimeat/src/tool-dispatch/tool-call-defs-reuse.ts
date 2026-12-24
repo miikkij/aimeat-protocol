@@ -18,7 +18,7 @@ import { requiredString } from './tool-call-helpers.js';
 
 export const reuseCliTools: ConnectCliToolDefinition[] = [
     {
-        // → GET /v1/reuse/find, /material, /uses, /users and /rule; POST /v1/reuse/uses, /imports, /wants, /share, /watches and /rule/ask; DELETE /v1/reuse/uses/{receipt} and /watches/{id}; GET /v1/home-folders and /v1/home-folders/{id}/files; PATCH, DELETE /v1/home-folders/{id}
+        // → GET /v1/reuse/find, /material, /uses, /users and /rule; POST /v1/reuse/uses, /imports, /wants, /share, /watches and /rule/ask; DELETE /v1/reuse/uses/{receipt} and /watches/{id}; POST /v1/reuse/uses/{receipt}/update and PATCH /v1/reuse/uses/{receipt}; GET /v1/home-folders and /v1/home-folders/{id}/files; PATCH, DELETE /v1/home-folders/{id}
         name: 'aimeat_reuse',
         handler: ({ client }, input) => {
             const action = requiredString(input, 'action');
@@ -34,6 +34,11 @@ export const reuseCliTools: ConnectCliToolDefinition[] = [
                 case 'find': return client.get(`/v1/reuse/find${query()}`);
                 case 'look': return client.get(`/v1/reuse/material${query()}`);
                 case 'untake': return client.delete(`/v1/reuse/uses/${encodeURIComponent(String(body.receipt))}`);
+                case 'update': {
+                    const { receipt, auto, ...rest } = body;
+                    const at = `/v1/reuse/uses/${encodeURIComponent(String(receipt))}`;
+                    return auto === undefined ? client.post(`${at}/update`, rest) : client.patch(at, { auto });
+                }
                 case 'take': return client.post('/v1/reuse/uses', body);
                 case 'import': return client.post('/v1/reuse/imports', body);
                 case 'uses': return client.get(`/v1/reuse/uses${query()}`);

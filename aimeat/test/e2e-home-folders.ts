@@ -20,6 +20,7 @@
  *     - Ending the share, and removing the computer, leave nothing on O.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-home-folders
  * @version-history
+ *   v1.1.0 — 2026-12-24 — 7b: a changed table of the folder is fetched again.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { randomBytes } from 'node:crypto';
@@ -213,6 +214,18 @@ try {
     assert(picture.status < 300 && picture.body.data.stored?.media_type === 'image/jpeg', `the picture: ${show(picture)}`);
     const read = await callTool(os, 'aimeat_workspace_read', { organism_id: orgId, ws, ids: [picture.body.data.document.id] });
     assert(read.text.includes('CC-BY-4.0') && read.text.includes(alice.name ?? `alice${stamp}`), `the document: ${read.text.slice(0, 500)}`);
+  });
+
+  await test('7b. A changed table of the folder comes into the same document, on the same receipt', async () => {
+    const mine = async () => ((await O.json('/v1/reuse/uses?limit=500', { headers: auth(bob.token) })).body.data.uses as any[]).filter(u => u.material.id.startsWith(itemId) && u.material.title.endsWith('rents.csv') && u.projects?.length);
+    const [before] = await mine();
+    assert(!!before, 'the receipt of the table knows its project');
+    writeFileSync(path.join(folder, 'rents.csv'), 'city,year,rent\nTurku,2025,14.2\nOulu,2025,12.1\nPori,2025,10.4\n');
+    const fetchIt = () => O.json(`/v1/reuse/uses/${before.id}/update`, { method: 'POST', headers: auth(bob.token), body: '{}' });
+    const got = await until('the new version', async () => { const r = await fetchIt(); return r.status !== 200 || r.body.data.changed ? r : null; }, 60_000);
+    assert(got.status === 200 && got.body.data.projects[0].rows === 3, `the update: ${show(got)}`);
+    const after = await mine();
+    assert(after.length === 1 && after[0].id === before.id && after[0].material.version !== before.material.version, `one receipt: ${JSON.stringify(after).slice(0, 500)}`);
   });
 
   await test('8. With the computer off the search says so, a kept file is there, and it works again after', async () => {

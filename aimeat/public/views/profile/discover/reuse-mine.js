@@ -5,9 +5,11 @@
  * @description The person's own side of content reuse on the Discover page: what they have taken into
  *   use, by the work it went into, with that work's source list to copy; who uses the material they
  *   made; and what their agents may take without asking.
+ *   A material with a newer version is marked, and one in a workspace may get its new versions by itself.
  * @structure SecUses · SecUsers · SecRule
  * @usage html`<${SecUses} data=${uses} />`  // discover/reuse.js
  * @version-history
+ *   v1.2.0 — 2026-12-24 — New versions: a mark, fetching one, and fetching them automatically.
  *   v1.1.1 — 2026-12-24 — A material that is gone or has another licence is marked in coral.
  *   v1.1.0 — 2026-12-24 — A free material that was not used after all is removed from the list.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -24,6 +26,7 @@ import { List, Row, Name, Desc, When, Group, More, Doors } from '/components/Lis
 import { Action, Loud } from '/components/Action.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
+import { Check } from '/components/Check.js';
 import { Choice } from '/components/Choice.js';
 import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
@@ -31,6 +34,7 @@ import { Facts } from '/components/Facts.js';
 import { useConfirm } from '/components/Modal.js';
 import { getNodeId } from '/js/services/auth.js';
 import { rel } from './frame.js';
+import { errWords } from './reuse-import.js';
 import { USES } from './reuse-terms.js';
 
 const m = (key, vars) => t('discover.material.' + key, vars);
@@ -44,11 +48,40 @@ export const licenceWords = (x) => (/https?:/.test(x.terms?.licence || '') ? m('
 const usesLine = (uses) => (uses || []).map((u) => m('can.' + u)).join(', ');
 const loading = html`<${Note} kind="loading" />`;
 
+const licenceNamed = (l) => (!l || l === 'none' ? m('noLicence') : l);
+const workspacePage = (p) => `/v1/profile?tab=organisms&org=${encodeURIComponent(p.organism_id)}&ws=${encodeURIComponent(p.ws)}`;
+
+/** Where the material is, and whether its new versions come there by themselves. */
+function VersionsPanel({ use, busy, onAuto }) {
+  return html`
+    <${Facts} rows=${[
+      { k: m('versionFrom'), v: rel(use.renewed_at || use.at) },
+      { k: m('inWorkspace'), v: use.projects.map((p) => html`<${Action} key=${p.organism_id + p.ws + (p.file || '') + (p.filter || '')} small soft href=${workspacePage(p)}>${m('openWorkspace')}<//>`) },
+    ]} />
+    <${Check} checked=${use.projects.some((p) => p.auto)} disabled=${busy} help="reuse.auto" onChange=${onAuto}>${m('autoFetch')}<//>`;
+}
+
 /* ── What the person has used ──────────────────────────────────────────────────────────────── */
 export function SecUses({ data, onChanged }) {
   const [all, setAll] = useState(false);
   const [error, setError] = useState('');
+  const [said, setSaid] = useState('');
+  const [busy, setBusy] = useState('');
+  const [open, setOpen] = useState('');
   const { confirm, ConfirmUI } = useConfirm();
+  const run = async (u, call) => {
+    setBusy(u.id); setError(''); setSaid('');
+    try { await call(); await onChanged(); } catch (err) {
+      const { before, after } = err?.response?.error?.details || {};
+      if (err?.code === 'NEW_LICENCE') confirm(m('newLicenceAsk', { title: u.material.title, before: licenceNamed(before), after: licenceNamed(after) }), () => fetchNew(u, after), { title: m('newLicenceTitle'), confirmLabel: m('updateGet') });
+      else setError(errWords(err));
+    }
+    setBusy('');
+  };
+  const fetchNew = (u, licence) => run(u, async () => {
+    const got = await reuse.updateMaterial(u.id, licence ? { accept_licence: licence } : {});
+    setSaid(m(!got.changed ? 'updateSame' : got.projects.length ? 'updateInProject' : 'updateDone', { title: u.material.title }));
+  });
   const remove = (u) => confirm([m('untakeAsk', { title: u.material.title }), u.maker_told ? m('untakeMaker') : ''].filter(Boolean).join(' '), () => {
     setError('');
     reuse.untakeMaterial(u.id).then(onChanged).catch((err) => setError(err?.message || m('err.other')));
@@ -67,12 +100,15 @@ export function SecUses({ data, onChanged }) {
         doors=${html`<${Action} small soft copy=${[...new Set(uses.map((u) => u.credit))].join('\n')} copiedLabel=${t('common.copied')}>${m('copySources')}<//>`}>
         <${List} cols="name-desc-when-doors">
           ${uses.map((u) => html`
-            <${Row} key=${u.id}>
+            <${Row} key=${u.id} open=${open === u.id} panel=${open === u.id && u.projects?.length ? html`<${VersionsPanel} use=${u} busy=${busy === u.id} onAuto=${(on) => run(u, () => reuse.setAutoUpdate(u.id, on))} />` : null}>
               <${Name} href=${/^https?:\/\//.test(u.material.address || '') ? u.material.address : undefined} newTab clip=${2} meta=${`${licenceWords(u)} · ${makerWords(u.material.maker, u.material.where)}`}>${u.material.title}<//>
               <${Desc} sub=${usesLine(u.uses)}>${u.purpose}<//>
               <${When}>${rel(u.at)}<//>
               <${Doors}>
                 ${u.now === 'gone' || u.now === 'licence_changed' ? html`<${Mark} kind="status" tone="attention">${m('now.' + u.now)}<//>` : null}
+                ${u.newer && !u.paid && u.now !== 'gone' ? html`<${Action} small row disabled=${!!busy} onClick=${() => fetchNew(u)}>${busy === u.id ? m('updating') : m('updateGet')}<//>` : null}
+                ${u.newer && u.paid ? html`<${Mark}>${m('newVersion')}<//>` : null}
+                ${u.projects?.length ? html`<${Action} small row expanded=${open === u.id} onClick=${() => setOpen(open === u.id ? '' : u.id)}>${m('versions')}<//>` : null}
                 ${u.paid ? html`<${Mark}>${fmtMoney(u.paid.price.amount, u.paid.price.currency)}<//>`
                   : html`<${Action} small row tone="danger" onClick=${() => remove(u)}>${m('untake')}<//>`}
               <//>
@@ -80,6 +116,7 @@ export function SecUses({ data, onChanged }) {
         <//>
       <//>`)}
     ${list.length > WORKS_SHOWN ? html`<${More} onMore=${() => setAll((v) => !v)} label=${all ? t('discover.cover.showFewer') : t('discover.cover.showMore', { n: list.length - WORKS_SHOWN })} />` : null}
+    ${said ? html`<${Note} kind="message">${said}<//>` : null}
     ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
     <${ConfirmUI} />
   <//>`;

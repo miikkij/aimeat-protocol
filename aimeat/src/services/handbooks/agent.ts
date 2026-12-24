@@ -797,7 +797,8 @@ source list to put at the end. When the work is in a workspace, use \`import\` i
 item marked \`importable\`: the node fetches the file, keeps the whole table for the members and files a
 document with its source, licence and credit line in the workspace. A large table is brought in part with
 \`filter\` (\`year eq 2026 and city eq 'Turku'\`) and \`columns\`, and \`untake\` removes the receipt of something
-that did not go into the work. Nothing found: \`want\` asks for it in public under the person's name, so
+that did not go into the work. \`update\` with a receipt fetches the newest version of a material into the projects it
+is in, and with \`auto\` true they fetch each new version by themselves: ask the person first. Nothing found: \`want\` asks for it in public under the person's name, so
 tell them first. When the server offers packages to data spaces (the Eclipse Dataspace
 Protocol), a partner's connector asks for a package and the request waits for the person:
 \`aimeat_dataspace\` action \`list\` with \`waiting\` true, then \`approve\` or \`decline\` on the person's word.

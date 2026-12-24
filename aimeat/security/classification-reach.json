@@ -5051,9 +5051,9 @@
       "reads": {
         "listMemory": 1,
         "getMemory": 1,
-        "listAllMemoryPages": 1
+        "listAllMemoryPages": 2
       },
-      "why": "Reviewed 2026-12-24, the node's own read: the node's record of who uses one material (a count, the stated purpose, and the name only when the user allowed it), kept under the node's system owner. It is answered to the maker of that material only, and the whole list is read when an account is erased. No material's own content."
+      "why": "Reviewed 2026-12-24, the node's own read: the node's record of who uses one material (a count, the stated purpose, and the name only when the user allowed it), kept under the node's system owner. It is answered to the maker of that material only, and the whole list is read when an account is erased. The second list read finds which accounts have receipts for the daily round of new versions; it takes only the owner of each record, and each account's receipts are then compared and told to that account alone. No material's own content."
     },
     "src/services/reuse/share.ts": {
       "reads": {

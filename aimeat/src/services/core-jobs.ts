@@ -362,10 +362,13 @@ export function registerCoreHandlers(
   });
 
   // Material of others (services/reuse/): the folders of home computers away for a month leave the
-  // search, and saved searches ask the open data catalogues what is new.
+  // search, saved searches ask the open data catalogues what is new, and material in use is compared
+  // with the version its source has now.
   scheduler.registerCoreHandler('reuse-daily', async () => {
     const { runReuseDaily } = await import('./reuse/watches.js');
     await runReuseDaily({ storage, config });
+    const { runNewVersions } = await import('./reuse/updates.js');
+    await runNewVersions({ storage, config });
   });
 
   // The makers of apps that use AI and have left the EU AI Act questions open get a message with a

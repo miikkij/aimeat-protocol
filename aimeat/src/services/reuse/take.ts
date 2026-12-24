@@ -19,9 +19,10 @@
  *   MATERIAL ON ANOTHER NODE is taken there by the person's member account, so its maker's node counts the
  *   use, and the receipt is written here as well. Something on sale there is accepted there first
  *   (aimeat_exchange_accept with `node`): this node's permission for money covers this node.
- * @structure TakeInput · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
+ * @structure TakeInput · TakeOptions · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
  * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A newer version for a use that has a receipt (TakeOptions, ./updates.ts).
  *   v1.1.0 — 2026-12-24 — A folder on somebody's own computer, or one file of it.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -41,7 +42,7 @@ import { countedAs, cut, itemIdOn, localItemId, parseItemId, refuse, REUSE_LIMIT
 import { cleanTerms, WORKS_RESOURCE } from './find.js';
 import { folderSource, openFolder } from './folders.js';
 import { howToRead, offerItem, offersForData } from './offers.js';
-import { addReceipt, recordUse } from './receipts.js';
+import { addReceipt, recordUse, renewReceipt, renewUse } from './receipts.js';
 import { worksOf, WORKS_MAX } from './share.js';
 
 export interface TakeInput {
@@ -53,6 +54,14 @@ export interface TakeInput {
     uses?: ReuseUse[];
     name_visible?: boolean;
     stated?: StatedPrice;
+}
+
+/** Set by this node's own code, never by a request. */
+export interface TakeOptions {
+    /** The receipt that gets the version of now, when the licence is the same. */
+    renew?: string;
+    /** Refuse anything on sale, so nothing is bought. */
+    freeOnly?: boolean;
 }
 
 export interface Taken {
@@ -181,7 +190,7 @@ async function onOtherNode(
 }
 
 /** Take one item into use. The answer is the receipt, the credit line and how the material is read. */
-export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input: TakeInput): Promise<ReuseResult<Taken>> {
+export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input: TakeInput, opts: TakeOptions = {}): Promise<ReuseResult<Taken>> {
     const purpose = cut((input.purpose ?? '').trim(), REUSE_LIMITS.purpose);
     if (!purpose) return refuse(400, 'PURPOSE_REQUIRED', 'Say in purpose what the material is used for. The maker sees it.');
     if (!caller.has('memory:write')) return refuse(403, 'SCOPE_DENIED', 'Taking material into use writes a receipt and needs "memory:write".');
@@ -218,6 +227,7 @@ export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input
         const refused = termsRefusal(source.terms, uses);
         if (refused) return refused;
         if (source.offer && source.owner !== caller.owner) {
+            if (opts.freeOnly) return refuse(409, 'ON_SALE', 'This material is on sale now, so it is not fetched without a decision to buy it. Action take buys it within the permission for money.');
             const deal = await contractForOffer(deps, caller, source.offer, source.terms, input.stated ?? {});
             if (!deal.ok) return deal;
             if (deal.data.bought) paid = { contract: deal.data.contract, price: deal.data.bought };
@@ -233,8 +243,12 @@ export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input
         credit: credit ?? creditLine({ title: source.title, maker: source.maker, terms: source.terms, address: source.address, words: source.words }),
         by: caller.principal, name_visible: input.name_visible === true, maker_told: told || counts, ...(paid ? { paid } : {}),
     };
-    const { receipt, first } = await addReceipt(deps.storage, caller.ownerGhii, draft);
-    if (counts) {
+    const renewed = opts.renew ? await renewReceipt(deps.storage, caller.ownerGhii, opts.renew, draft) : null;
+    // Without this, a licence that changed after the caller compared it would be taken with no word from anybody.
+    if (opts.renew && !renewed) return refuse(409, 'CHANGED_MEANWHILE', 'The licence or the receipt changed while the new version was fetched, so nothing was put on a receipt. Fetch it again to see the terms of now.');
+    const { receipt, first } = renewed ? { receipt: renewed, first: false } : await addReceipt(deps.storage, caller.ownerGhii, draft);
+    if (counts && renewed) await renewUse(deps, { owner: source.owner!, material: countedAs(source.id) }, receipt.id, source.version);
+    else if (counts) {
         // By the receipt's id, so a retry after a failure here counts the use once.
         await recordUse(deps, { owner: source.owner!, material: countedAs(source.id), title: source.title, licence: source.terms.licence, version: source.version }, {
             id: receipt.id, who: caller.ownerGhii, at: receipt.at, version: source.version, purpose, work, uses, name_visible: receipt.name_visible, ...(receipt.paid ? { paid: true as const } : {}),

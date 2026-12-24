@@ -10,6 +10,8 @@
  *   - GET    /v1/reuse/find       search (a signed-in account)
  *   - GET    /v1/reuse/material   what one item holds, before it is taken (storage:read)
  *   - DELETE /v1/reuse/uses/:receipt   remove the receipt of a free material not used after all (memory:write)
+ *   - POST   /v1/reuse/uses/:receipt/update   fetch the newest version (memory:write; into a project also storage:write, organism:write)
+ *   - PATCH  /v1/reuse/uses/:receipt   whether its projects fetch new versions by themselves (the same words)
  *   - POST   /v1/reuse/uses       take one item into use (memory:write)
  *   - GET    /v1/reuse/uses       the account's receipts and credit lines (memory:read)
  *   - GET    /v1/reuse/users      who uses the account's own material (storage:read)
@@ -23,6 +25,7 @@
  *   - POST   /v1/reuse/rule/ask   an agent asks for it (memory:read, memory:write)
  * @usage app.use(reuseRouter(config, storage))
  * @version-history
+ *   v1.4.0 — 2026-12-24 — A new version of material in use.
  *   v1.3.0 — 2026-12-24 — Saved searches; `maker` in the search; `file` when one file of a folder is taken.
  *   v1.2.0 — 2026-12-24 — GET /v1/reuse/material and DELETE /v1/reuse/uses/:receipt.
  *   v1.1.0 — 2026-12-24 — POST /v1/reuse/imports.
@@ -37,13 +40,13 @@ import type { AimeatConfig } from '../../config.js';
 import { callerOf } from '../../middleware/caller.js';
 import { error, success } from '../../middleware/envelope.js';
 import {
-    ReuseCountrySchema, ReuseImportBodySchema, ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseWantBodySchema, ReuseWatchBodySchema,
+    ReuseAutoBodySchema, ReuseCountrySchema, ReuseImportBodySchema, ReuseRuleAskBodySchema, ReuseRuleBodySchema, ReuseShareBodySchema, ReuseTakeBodySchema, ReuseUpdateBodySchema, ReuseWantBodySchema, ReuseWatchBodySchema,
 } from '../../models/reuse-schemas.js';
 import { validateBody } from '../../models/schemas.js';
 import { readUses, unknownUsesText } from '../../services/datapackage/reuse-terms.js';
 import type { ReuseResult } from '../../services/reuse/contract.js';
 import {
-    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUntake, reuseUsers, reuseUnwatch, reuseUses, reuseWant, reuseWatch, reuseWatches,
+    reuseFind, reuseImport, reuseLook, reuseRuleAsk, reuseRuleClear, reuseRuleRead, reuseRuleSet, reuseShare, reuseTake, reuseUntake, reuseUpdate, reuseUsers, reuseUnwatch, reuseUses, reuseWant, reuseWatch, reuseWatches,
     type RuleInput,
 } from '../../services/reuse/service.js';
 import type { ImportInput } from '../../services/reuse/import.js';
@@ -90,6 +93,17 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
         render(req, res, await reuseUntake(deps, who(req), { receipt: req.params.receipt as string }));
     });
 
+    const asApp = (req: Request) => (req.auth!.roles.includes('app') ? { app: req.auth!.app, appGrant: req.auth!.app_grant } : {});
+
+    router.post('/v1/reuse/uses/:receipt/update', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), validateBody(ReuseUpdateBodySchema, config.nodeId), async (req, res) => {
+        const { accept_licence } = req.body as { accept_licence?: string };
+        render(req, res, await reuseUpdate(deps, who(req), { receipt: req.params.receipt as string, accept_licence }, asApp(req)));
+    });
+
+    router.patch('/v1/reuse/uses/:receipt', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), validateBody(ReuseAutoBodySchema, config.nodeId), async (req, res) => {
+        render(req, res, await reuseUpdate(deps, who(req), { receipt: req.params.receipt as string, auto: (req.body as { auto: boolean }).auto }, asApp(req)));
+    });
+
     router.post('/v1/reuse/uses', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:write'), validateBody(ReuseTakeBodySchema, config.nodeId), async (req, res) => {
         const { id, file, purpose, work, uses, name_visible, accept_price: price, accept_currency: currency } = req.body as TakeInput & { accept_price?: number; accept_currency?: string };
         const out = await reuseTake(deps, who(req), { id, file, purpose, work, uses, name_visible, stated: { price, currency } });
@@ -97,8 +111,7 @@ export function reuseRouter(config: AimeatConfig, storage: Storage): Router {
     });
 
     router.post('/v1/reuse/imports', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:write', 'memory:write', 'organism:write'), validateBody(ReuseImportBodySchema, config.nodeId), async (req, res) => {
-        const isApp = req.auth!.roles.includes('app');
-        const out = await reuseImport(deps, who(req), req.body as ImportInput, isApp ? { app: req.auth!.app, appGrant: req.auth!.app_grant } : {});
+        const out = await reuseImport(deps, who(req), req.body as ImportInput, asApp(req));
         render(req, res, out, 201, [{ description: 'Your receipts and credit lines', method: 'GET', url: '/v1/reuse/uses' }]);
     });
 

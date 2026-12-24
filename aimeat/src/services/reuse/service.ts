@@ -11,9 +11,10 @@
  *
  *   WHO. The account and its agents and apps. The shared anonymous principal and a visitor from another
  *   node have no account here to keep a receipt in, and are refused.
- * @structure reuseFind · reuseTake · reuseUses · reuseUsers · reuseWant · reuseShare · reuseRuleRead · reuseRuleAsk · reuseRuleSet · reuseRuleClear
+ * @structure reuseFind · reuseTake · reuseUpdate · reuseUses · reuseUsers · reuseWant · reuseShare · reuseRuleRead · reuseRuleAsk · reuseRuleSet · reuseRuleClear
  * @usage const out = await reuseFind({ storage, config }, callerOf(req, config.nodeId, storage), { q: 'weather forecast, sääennuste' });
  * @version-history
+ *   v1.4.0 — 2026-12-24 — A new version of material in use (updates.ts).
  *   v1.3.0 — 2026-12-24 — Saved searches (watches.ts) and the person's own folders.
  *   v1.2.0 — 2026-12-24 — look and untake.
  *   v1.1.0 — 2026-12-24 — importMaterial (import.ts).
@@ -37,6 +38,7 @@ import { askRule, clearRule, readRule, ruleView, RULE_PAGE, setRule } from './ru
 import { importMaterial, type Imported, type ImportInput, type ImportOptions } from './import.js';
 import { shareWorks, type Shared, type ShareInput } from './share.js';
 import { takeMaterial, type Taken, type TakeInput } from './take.js';
+import { setAutomatic, updateMaterial, type Updated } from './updates.js';
 import { addWatch, endWatch, listWatches, type WatchInput, type WatchView } from './watches.js';
 import './notices.js';
 
@@ -72,6 +74,20 @@ export async function reuseImport(deps: ReuseDeps, caller: CallerContext, input:
     const missing = ['organism:write', 'memory:write'].filter(word => !caller.has(word));
     if (missing.length) return refuse(403, 'SCOPE_DENIED', `action "import" needs ${missing.map(m => `"${m}"`).join(' and ')}: it files a document in the workspace and publishes it.`);
     const out = await importMaterial(deps, caller, input, opts);
+    if (out.ok) emitChange('memory');
+    return out;
+}
+
+export interface UpdateInput { receipt: string; auto?: boolean; accept_licence?: string }
+
+/** Fetch the newest version for one use, or with `auto` say whether its projects fetch new versions by themselves. */
+export async function reuseUpdate(deps: ReuseDeps, caller: CallerContext, input: UpdateInput, opts: ImportOptions = {}): Promise<ReuseResult<Updated | { receipt: Receipt; auto: boolean }>> {
+    const no = refusal(caller, 'update');
+    if (no) return no;
+    if (input.auto !== undefined && input.accept_licence !== undefined) return refuse(400, 'INVALID_INPUT', 'auto says whether new versions are fetched later, and accept_licence belongs to fetching one now. Send them in two calls.');
+    const out = input.auto === undefined
+        ? await updateMaterial(deps, caller, { receipt: input.receipt, accept_licence: input.accept_licence }, opts)
+        : await setAutomatic(deps, caller, { receipt: input.receipt, auto: input.auto }, opts.appGrant);
     if (out.ok) emitChange('memory');
     return out;
 }

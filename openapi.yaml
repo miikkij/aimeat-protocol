@@ -39263,6 +39263,73 @@ paths:
           description: NOT_FOUND
         '409':
           description: PAID_RECEIPT
+    patch:
+      operationId: reuseAuto
+      summary: Let the projects fetch new versions by themselves, or end that
+      description: |
+        With `auto: true`, a daily round fetches each new version of the material into the projects it was
+        imported to, as the caller, with the permissions the caller has on that day. It ends by itself, and
+        the person is told, when the licence changes, when the caller may not do it any more, or when a week
+        of tries failed. Needs `memory:write`, and `storage:write` and `organism:write` to turn it on.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: receipt, in: path, required: true, schema: { type: string }, description: The receipt's id. }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [auto], properties: { auto: { type: boolean } } } } }
+      responses:
+        '200':
+          description: '`{ receipt, auto }`'
+        '400':
+          description: INVALID_INPUT
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED, or PERSON_OR_AGENT_ONLY
+        '404':
+          description: NOT_FOUND
+        '409':
+          description: NO_PROJECT (the material is in no project), or NOT_UPDATABLE (it is on another node)
+  /v1/reuse/uses/{receipt}/update:
+    post:
+      operationId: reuseUpdate
+      summary: Fetch the newest version of a material in use
+      description: |
+        Brings the version the source has now into every project the material was imported to, in the same
+        way as the import did, and writes it on the same receipt. The maker's count does not grow. A material
+        in no project gets the new version on its receipt, and `read` says how it is read. Under another
+        licence the new version is another use: the call is refused with NEW_LICENCE until `accept_licence`
+        names the new licence, and it gets a receipt of its own. Nothing is bought. Needs `memory:write`, and
+        `storage:write` and `organism:write` when the material is in a project.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: receipt, in: path, required: true, schema: { type: string }, description: The receipt's id. }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: {
+          accept_licence: { type: string, maxLength: 500, description: 'The new licence, as `details.after` of the refusal names it.' } } } } }
+      responses:
+        '200':
+          description: '`{ changed, receipt, projects: [{ organism_id, ws, title, rows, document, publish_request? }], read? }`. `changed` is false when the use has the newest version already.'
+        '400':
+          description: INVALID_INPUT
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED, ACCESS_DENIED (the caller may not write in the workspace), or LICENCE_FORBIDS
+        '404':
+          description: NOT_FOUND. No such receipt, or the material is not offered to the caller any more
+        '409':
+          description: 'NEW_LICENCE (`details`: before, after), PAID_RECEIPT, ON_SALE, NOT_UPDATABLE (on another node), or a refusal of POST /v1/reuse/imports. `details.fetched` lists the projects that got the version before a refusal'
+        '413':
+          description: As POST /v1/reuse/imports
+        '422':
+          description: As POST /v1/reuse/imports
+        '502':
+          description: CATALOGUE_UNREACHABLE, or SOURCE_UNREACHABLE
+        '503':
+          description: NOT_CONNECTED. The material is on a computer that is not connected now
   /v1/reuse/uses:
     get:
       operationId: reuseMyUses
@@ -39279,7 +39346,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
       responses:
         '200':
-          description: '`{ uses: [{ id, at, material: { id, title, maker, where, version, address? }, purpose, work, uses, terms, credit, by, name_visible, paid?, maker_told, now }], total, credits }`'
+          description: '`{ uses: [{ id, at, material: { id, title, maker, where, version, address? }, purpose, work, uses, terms, credit, by, name_visible, paid?, maker_told, now, newer?: { version, at }, projects?: [{ organism_id, ws, version, licence, auto? }], versions?: [{ version, at }], renewed_at? }], total, credits }`. `newer` is a version the source has and this use does not, found once a day; `versions` are the ones it had before.'
         '401':
           description: AUTH_REQUIRED
         '403':

@@ -35,6 +35,10 @@ export const ReuseImportBodySchema = z.object({
     filter: z.string().max(INPUT_LIMITS.line).optional(), columns: z.array(z.string().max(300)).max(200).optional(),
     space: z.string().max(100).optional(), language: z.enum(['en', 'fi', 'es']).optional(), name_visible: z.boolean().optional(),
 });
+/** The licence a new version is under, as the caller read it in the refusal. */
+export const ReuseLicenceSchema = z.string().max(500);
+export const ReuseUpdateBodySchema = z.object({ accept_licence: ReuseLicenceSchema.optional() });
+export const ReuseAutoBodySchema = z.object({ auto: z.boolean() });
 export const ReuseWatchBodySchema = z.object({
     q: z.string().min(1).max(500), uses: ReuseUsesSchema.optional(), free: z.boolean().optional(), country: ReuseCountrySchema.optional(),
     where: z.array(z.enum(['here', 'nodes', 'catalogues'])).max(3).optional(),

@@ -82,7 +82,7 @@ export async function importFromFolder(
             ? await copyTable(deps, caller, opts, input, item, file, terms, item.title, { bytes: got.data, kind, at: new Date().toISOString() })
             : refuse(422, 'NOT_ROWS', `The file is ${kind.not}, not a table.`);
         if (copied.ok) {
-            const taken = await takeMaterial(deps, caller, take);
+            const taken = await takeMaterial(deps, caller, take, opts);
             if (!taken.ok) return taken;
             const done = await finish(deps, caller, input, space, item, terms, taken.data.receipt, copied.data.table, file, [file]);
             return done.ok ? { ok: true, data: { ...done.data, file: at, ...(copied.data.publish_request ? { publish_request: copied.data.publish_request } : {}) } } : done;
@@ -90,12 +90,12 @@ export async function importFromFolder(
         // A JSON file of settings has a table's name and no rows. It is brought in as the file it is, unless a part of a table was asked.
         if (copied.code !== 'NOT_ROWS' || input.filter || input.sheet || input.columns?.length) return copied;
     }
-    return storeFile(deps, caller, input, space, { item, entry, file, fileId, bytes: got.data, take });
+    return storeFile(deps, caller, input, space, { item, entry, file, fileId, bytes: got.data, take, opts });
 }
 
 async function storeFile(
     deps: ReuseDeps, caller: CallerContext, input: ImportInput, space: { name: string; namespace: string },
-    f: { item: { id: string; title: string; description: string; maker: string; address: string; terms: ReturnType<typeof folderTerms> }; entry: FileEntry; file: ImportedFile; fileId: string; bytes: Buffer; take: Parameters<typeof takeMaterial>[2] },
+    f: { item: { id: string; title: string; description: string; maker: string; address: string; terms: ReturnType<typeof folderTerms> }; entry: FileEntry; file: ImportedFile; fileId: string; bytes: Buffer; take: Parameters<typeof takeMaterial>[2]; opts: ImportOptions },
 ): Promise<ReuseResult<Imported>> {
     const media = mediaTypeOf(f.entry.p);
     // The person's own storage, as the receipt is theirs: an agent brought it in, and nobody's AI made it.
@@ -104,7 +104,7 @@ async function storeFile(
         key, data: f.bytes, mimeType: media, visibility: 'workspace', workspaceRef: `${input.organism_id}/${input.ws}`,
     });
     if (!stored.ok) return passed(stored);
-    const taken = await takeMaterial(deps, caller, f.take);
+    const taken = await takeMaterial(deps, caller, f.take, f.opts);
     if (!taken.ok) return taken;
     const { receipt } = taken.data;
     const url = pubEmbedUrl(caller.ownerGhii, key);
