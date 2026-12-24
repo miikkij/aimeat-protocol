@@ -13,19 +13,18 @@
  *   readers ask for `node` and get what the node paid. The owner's readers ask statedKeyScope() and get
  *   the key the agent named, as before. The raw event is unchanged: it holds the reported key and
  *   `source: 'telemetry'`, which already tells the two apart.
- * @structure REPORTED_NODE_SCOPE · TELEMETRY_SOURCE · dailyKeyScope · statedKeyScope
+ * @structure TELEMETRY_SOURCE · dailyKeyScope · statedKeyScope
  * @usage
  *   apiKeyScope: dailyKeyScope(event)       // the daily row's key (metering.ts)
  *   statedKeyScope(row.apiKeyScope)          // 'node' | 'own', for the owner's own summary
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The mark itself is storage/reported-node-scope.ts, which the storage reads use too.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31).
  */
+import { REPORTED_NODE_SCOPE } from '../../storage/reported-node-scope.js';
 
 /** The `source` of a call an agent reported, which the node did not make. */
 export const TELEMETRY_SOURCE = 'telemetry';
-
-/** The daily scope of a reported call whose report names the node's key. */
-export const REPORTED_NODE_SCOPE = 'node-reported';
 
 /** The scope a usage event is counted under in the daily table. */
 export function dailyKeyScope(event: { apiKeyScope: string; source: string }): string {

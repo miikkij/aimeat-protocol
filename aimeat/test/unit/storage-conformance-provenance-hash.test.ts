@@ -148,7 +148,7 @@ describe('the lookup by content hash (F-e2e0461187)', () => {
       for (const d of [1, 11, 12, 13]) await state(storage, { owner: who('bob'), hash, createdAt: day(d) });
       for (let i = 0; i < 3; i++) await state(storage, { owner: who('grace'), hash, createdAt: day(2), key: doc(`p${i}`), visibility: 'private' });
       for (let a = 0; a < 6; a++) for (let i = 0; i < 3; i++) await state(storage, { owner: who(`late${a}`), hash, createdAt: day(3) });
-      expect.soft((await storage.findAiProvenanceByHash(hash))[0], `${name}: storage says when bob's first one was stored`)
+      expect.soft((await storage.findAiProvenanceByHash(hash)).items[0], `${name}: storage says when bob's first one was stored`)
         .toMatchObject({ ownerGhii: who('bob'), createdAt: day(13), accountFirstAt: day(1) });
       const seen = await provenanceByHash(storage, CONFIG, hash);
       expect.soft(seen.rows.slice(0, 6).map(r => r.ownerGhii), name).toEqual([...Array(3).fill(who('bob')), ...Array(3).fill(who('grace'))]);
@@ -168,7 +168,7 @@ describe('the lookup by content hash (F-e2e0461187)', () => {
   });
 
   it('answers an empty list and a total of zero for bytes nobody stated anything about', async () => {
-    for (const { name, storage } of provs) expect.soft(await provenanceByHash(storage, CONFIG, hashOf(`none ${name}`)), name).toEqual({ rows: [], total: 0 });
+    for (const { name, storage } of provs) expect.soft(await provenanceByHash(storage, CONFIG, hashOf(`none ${name}`)), name).toEqual({ rows: [], total: 0, truncated: false });
   });
 });
 

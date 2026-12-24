@@ -6,9 +6,11 @@
  *   the account was the sole owner of. Moved out of services/owner/erasure.ts, which calls it from its
  *   organisms step, when that file passed the 800-line limit (code-files.md); the move changed nothing.
  * @structure OrganismOutcome · removeAccountFromOrganism(storage, organism, name, ghii) ·
- *   nextPersonOf(storage, candidates, erased, nodeId)
- * @usage counts[await removeAccountFromOrganism(storage, organism, name, ghii)]++;
+ *   nextPersonOf(storage, candidates, erased, nodeId) · leaveOrganismsOf(storage, name, ghii)
+ * @usage await leaveOrganismsOf(storage, name, ghii);   // erasure.ts, step memberships
  * @version-history
+ *   2026-12-24 — leaveOrganismsOf: the whole of the step memberships, moved from erasure.ts (the 800-line
+ *     limit; the move changed nothing).
  *   2026-12-15 — nextPersonOf cuts a candidate to its account name with localAccountOf (utils/gaii.ts),
  *     not by hand (check:identity-shortening).
  *   2026-12-15 — Moved from erasure.ts. The successor of a sole owner is the first admin or member with an
@@ -18,6 +20,7 @@
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { localAccountOf } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
 
 /** What taking the erased account off one organism came to. */
 export type OrganismOutcome = 'none' | 'removed' | 'handed-on' | 'orphaned';
@@ -97,4 +100,46 @@ export async function nextPersonOf(
     if (account && !account.disabledAt) return c;
   }
   return undefined;
+}
+
+/**
+ * Organism membership. The row names a person by the BARE account name on create, on open join
+ * and on a direct add (organism-lifecycle.ts, invitations.ts), and the erasure read it by GHII
+ * only: it matched nothing, deleted nothing and left the roster arrays untouched, so the next
+ * holder of the released name was an active member of every organism this person belonged to
+ * and a manager where they were creator or admin (secaudit 2026-10). The owner EXPORT was fixed
+ * to read both spellings on 2026-09-08; the erasure was not. Both are read here, and the arrays
+ * are cleared whether or not a row was found, because they are a second record of the same fact.
+ *
+ * Answers the step's line for the deletion log, or null when there was nothing.
+ */
+export async function leaveOrganismsOf(storage: Storage, name: string, ghii: string): Promise<string | null> {
+  const byGhii = await storage.listMembershipsByGhii(ghii);
+  const byName = await storage.listMembershipsByGhii(name);
+  const rows = [...byGhii, ...byName.filter(m => !byGhii.some(g => g.id === m.id))];
+  const organismIds = new Set(rows.map(m => m.organismId));
+  // An array entry can outlive its row, so the organisms are collected by the roster too. The
+  // `member` filter reads `members`, which holds every owner and admin as well.
+  for (const spelling of [name, ghii]) {
+    for (const o of await storage.listOrganisms({ member: spelling })) organismIds.add(o.id);
+  }
+  for (const m of rows) await storage.deleteMembership(m.id);
+
+  const counts: Record<OrganismOutcome, number> = { none: 0, removed: 0, 'handed-on': 0, orphaned: 0 };
+  for (const id of organismIds) {
+    const organism = await storage.getOrganism(id);
+    if (!organism) continue;
+    counts[await removeAccountFromOrganism(storage, organism, name, ghii)]++;
+  }
+  const touched = counts.removed + counts['handed-on'] + counts.orphaned;
+  if (counts.orphaned) {
+    logger.warn('eraseOwner: organism left without a live owner', { owner: name, organisms: counts.orphaned });
+  }
+  const entry = [
+    rows.length ? `memberships:${rows.length}` : null,
+    touched ? `organism_rosters:${touched}` : null,
+    counts['handed-on'] ? `organisms_handed_on:${counts['handed-on']}` : null,
+    counts.orphaned ? `organisms_orphaned:${counts.orphaned}` : null,
+  ].filter(Boolean).join(',');
+  return entry || null;
 }

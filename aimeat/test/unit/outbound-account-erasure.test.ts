@@ -119,7 +119,7 @@ const makers: Record<string, (s: TestStorage, p: People) => Promise<() => Promis
   }),
 };
 const book = { 'a person added to the address book': async (s: TestStorage, p: People) => () => addContact(s, config, p.aliceGhii, { name: carol.name, email: carol.email }) };
-const savers = { ...makers, ...book };
+const savers: typeof makers = { ...makers, ...book };
 
 describe.each(names)('%s', (which) => {
   describe.each(Object.keys(savers))('%s', (what) => {

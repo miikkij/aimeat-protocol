@@ -116,7 +116,7 @@ describe('a copy carries the label of what it was copied from', () => {
     beforeEach(async () => {
       await storage.createAiProvenance({
         id: 'prov-1', ownerGhii: ALICE, principal: AGENT, contentHash: `sha256:${'a'.repeat(64)}`, generatedAt: at, createdAt: at,
-        record: { spec: 'aimeat.provenance/v1', level: 'ai-generated', mediaKind: 'image', generatedAt: at, attestation: { stampedBy: 'principal', observed: false } },
+        record: { spec: 'aimeat.provenance/v1', level: 'ai-generated', humanInvolvement: 'none', mediaKind: 'image', generatedAt: at, attestation: { stampedBy: 'principal', observed: false } },
       } as unknown as AiProvenanceRecordRow);
     });
 

@@ -32,6 +32,7 @@ import { BASE, assert, finish, test } from './helpers/harness.js';
 import { suitePort } from './helpers/free-port.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { name, newRsa, pem, plainPdf } from './fixtures/docsign/pdf-sign.js';
 import { buildCmsX, makeCertX, ocspResponse, type CmsOpts, type OcspStatus } from './fixtures/docsign/trust-fixtures.js';
@@ -147,7 +148,7 @@ async function run(): Promise<void> {
         };
         await test('2. two people signed one file: an entry for each, both valid', async () => {
             const all = await entries(two(signed(bob, [root])));
-            assert(JSON.stringify(all.map((s) => [s.signer?.name, s.verdict])) === JSON.stringify([['Alice Example', 'valid'], ['Bob Example', 'valid']]), JSON.stringify(all.map((s) => [s.signer?.name, s.verdict, s.reasons])));
+            assert(sameJson(all.map((s) => [s.signer?.name, s.verdict]), [['Alice Example', 'valid'], ['Bob Example', 'valid']]), JSON.stringify(all.map((s) => [s.signer?.name, s.verdict, s.reasons])));
         });
         const contract = signature(alice, path, plainPdf('A contract'));
         await test('3. a PDF signed again by a second person: the first signature stays valid', () => expectEntry(signature(bob, [root], contract), 'valid', 'NOT_WHOLE_FILE'));

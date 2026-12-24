@@ -18,6 +18,7 @@
 import { deflateSync } from 'node:zlib';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { document, offsetOf, signOver, stream, withUpdate, type Obj } from './fixtures/docsign/pdf-update.js';
 
@@ -45,7 +46,7 @@ async function reasonsOf(pdf: Buffer): Promise<{ reasons: string[]; verdict: str
     const t = await callTool(session, 'aimeat_docsign_validate', { content_base64: pdf.toString('base64') });
     assert(!t.isError, `tool: ${t.text.slice(0, 300)}`);
     const [a, b] = [r.body.data.report.signatures[0], t.data.report.signatures[0]];
-    assert(JSON.stringify(a.reasons) === JSON.stringify(b.reasons), `route ${a.reasons} and tool ${b.reasons} answer the same`);
+    assert(sameJson(a.reasons, b.reasons), `route ${a.reasons} and tool ${b.reasons} answer the same`);
     return { reasons: a.reasons, verdict: a.verdict };
 }
 async function reported(pdf: Buffer) {

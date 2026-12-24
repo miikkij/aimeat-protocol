@@ -78,11 +78,9 @@ describe('findAiProvenanceByHash', () => {
             await record(storage, 'carol', 'carol', { hash, created: 5, visibility: 'public' });
             const found = await storage.findAiProvenanceByHash(hash, { limit: 20 });
             expect(found.total, name).toBe(32);
-            expect(found.items, name).toHaveLength(20);
-            // Alice's observed record first; then every account's first five by the node's own clock; then the rest.
-            expect(names(found.items.map(r => r.id)).slice(0, 8), name).toEqual([
-                'true', 'false-29', 'false-28', 'false-27', 'false-26', 'false-25', 'carol', 'false-24',
-            ]);
+            // Alice's observed record first; then the accounts by when each one's first record was stored,
+            // with the newest three of each (HASH_RECORDS_PER_ACCOUNT); the total still counts them all.
+            expect(names(found.items.map(r => r.id)), name).toEqual(['true', 'carol', 'false-29', 'false-28', 'false-27']);
             const small = await storage.findAiProvenanceByHash(hash, { limit: 3 });
             expect({ first: names(small.items.map(r => r.id))[0], total: small.total }, name).toEqual({ first: 'true', total: 32 });
         }
@@ -97,7 +95,7 @@ describe('findAiProvenanceByHash', () => {
             const visitor = await storage.findAiProvenanceByHash(hash);
             expect({ ids: names(visitor.items.map(r => r.id)), total: visitor.total }, name).toEqual({ ids: ['open'], total: 1 });
             const bob = await storage.findAiProvenanceByHash(hash, { ownerGhii: `bob-${RUN}@node` });
-            expect({ ids: names(bob.items.map(r => r.id)), total: bob.total }, name).toEqual({ ids: ['open', 'mine'], total: 2 });
+            expect({ ids: names(bob.items.map(r => r.id)), total: bob.total }, name).toEqual({ ids: ['mine', 'open'], total: 2 });
             expect(await storage.findAiProvenanceByHash(hashOf('nobody said'), {}), name).toEqual({ items: [], total: 0 });
         }
     });

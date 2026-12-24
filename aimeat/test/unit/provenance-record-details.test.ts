@@ -85,7 +85,8 @@ describe('the records about one text', () => {
         }
         const found = (await node.call(`/v1/provenance/by-hash/${hash.replace('sha256:', '')}`)).body.data;
         expect(found.records[0].id).toBe(real.id);
-        expect(found).toMatchObject({ count: 20, total: 26, truncated: true });
+        // The observed one and the newest three of the other account (HASH_RECORDS_PER_ACCOUNT); the total counts all.
+        expect(found).toMatchObject({ count: 4, total: 26, truncated: true });
     });
 
     it('of a small page is the whole answer', async () => {
