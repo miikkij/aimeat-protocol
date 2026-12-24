@@ -13,7 +13,8 @@
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
  *   2026-12-24 — The address `owner/eco:<app>` reads and states the map of an outside app the account
- *     connected (outside-app-map.ts), for that account and the app alone.
+ *     connected (outside-app-map.ts), for that account and the app alone: a hosted app of the account gets
+ *     the 404 of a missing one, and a map stored while the app is being removed goes with it.
  *   2026-12-24 — Whether a row is personal and what the maker answered come from map-read.ts, as in every
  *     compliance read (security review portion 52, coherence C2 and F-69c6e23fb5).
  *   2026-12-24 — Which EU AI Act questions are open comes from register.ts openQuestions, with the answers
@@ -83,7 +84,7 @@ import { isOperatorCaller, type OperatorAuth } from '../operator/override.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import { mayViewApp } from '../app/visibility.js';
 import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
-import { OUTSIDE_APP_MAP_KEY, mayStateOutsideAppMap, outsideAppOf, readOutsideAppMap, writeOutsideAppMap } from './outside-app-map.js';
+import { OUTSIDE_APP_MAP_KEY, forgetOutsideAppMap, mayStateOutsideAppMap, outsideAppOf, readOutsideAppMap, writeOutsideAppMap } from './outside-app-map.js';
 import { checkMap, stampFor, type MapCheck } from './data-map-check.js';
 import { aiAnswersOf, heldRows, personalMarkOf } from './map-read.js';
 import { DATA_MAP_SPEC, type AiActStatement, type DataMap, type DataMapRow, type DataMapStamp, type InvitesStatement, type RegistersStatement } from './data-map-types.js';
@@ -285,7 +286,7 @@ async function readOutsideProgramMap(
 ): Promise<ProgramMapResult | null> {
   const geai = buildGEAI(named.app, named.owner, config.nodeId);
   const own = caller === NODE_READ || (!!caller && caller.member === true && caller.ownerName === named.owner
-    && (!caller.roles.includes('ecosystem') || caller.principal === geai));
+    && mayStateOutsideAppMap(caller, geai));
   if (!own || !await storage.getEcosystemApp(geai)) return null;
   const map = await readOutsideAppMap(storage, geai);
   return {
@@ -546,13 +547,17 @@ async function stateOutsideProgramMap(
   if (!mayStateOutsideAppMap(caller, geai)) {
     return { refusal: { status: 403, code: 'FORBIDDEN', message: 'An outside app states its own data map only.' } };
   }
-  if (!await storage.getEcosystemApp(geai)) {
-    return { refusal: { status: 404, code: 'NOT_FOUND', message: `No outside app "${named.app}" is connected to this account.` } };
-  }
+  const notConnected: DataMapRefusal = { refusal: { status: 404, code: 'NOT_FOUND', message: `No outside app "${named.app}" is connected to this account.` } };
+  if (!await storage.getEcosystemApp(geai)) return notConnected;
   const written = await writeOutsideAppMap({ storage, config },
     { principal: caller.principal, targetGaii: geai, roles: caller.roles, scopes: caller.scopes }, geai, map);
   if (!written.ok) {
     return { refusal: { status: written.status, code: written.code ?? 'WRITE_REFUSED', message: written.message ?? 'The map could not be stored.' } };
+  }
+  // Removed while the map was being stored: the map goes too, or the next app of the name would have it.
+  if (!await storage.getEcosystemApp(geai)) {
+    await forgetOutsideAppMap(storage, geai);
+    return notConnected;
   }
   emitChange('ecosystem-apps');
   return { app: named.appRef, dataMap: map, stamp: { ...stampFor(map, named.app, at), docKey: OUTSIDE_APP_MAP_KEY }, findings: checkMap(map, at).findings };

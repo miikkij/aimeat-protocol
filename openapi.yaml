@@ -25650,7 +25650,7 @@ paths:
         has only the packages that are public, and `reads_not_public` says how many others there are.
 
         `filename` may be `eco:<app>`: the map of an outside app (ecosystem app) the account connected.
-        The account and the app itself read it; everyone else gets the 404.
+        The account, its agents and the app itself read it; a hosted app and everyone else get the 404.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }

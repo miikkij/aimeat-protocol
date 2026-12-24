@@ -10,7 +10,7 @@
  *
  *   THE APP STATES IT WITH ITS OWN TOKEN, holding `ai:use` or `memory:write`, and no person approves it:
  *   an app that was connected before its map was asked for adds the map itself. The owner and the owner's
- *   agents may state it too, on `memory:write`. A hosted app and another outside app may not.
+ *   agents may state it too, on `memory:write`. A hosted app and another outside app neither state nor read it.
  *
  *   It goes when the owner removes the app (services/ecosystem/owner-apps.ts).
  * @structure OUTSIDE_APP_MAP_KEY · outsideAppOf · readOutsideAppMap · mayStateOutsideAppMap · writeOutsideAppMap · forgetOutsideAppMap
@@ -19,6 +19,7 @@
  *   v1.0.0 — 2026-12-24 — Initial: an outside app names the decision service before it sends to it.
  */
 import type { Storage } from '../../storage/interface.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteFanout } from '../memory/write.js';
 import { publicDataMap, DATA_MAP_SPEC, type DataMap } from './data-map-types.js';
 
@@ -37,7 +38,7 @@ export async function readOutsideAppMap(storage: Storage, geai: string): Promise
   return value && typeof value === 'object' && value.spec === DATA_MAP_SPEC ? value : null;
 }
 
-/** May this caller, already known to act in the app's owner's account, state the map of `geai`? */
+/** May this caller, already known to act in the app's owner's account, read and state the map of `geai`? */
 export const mayStateOutsideAppMap = (caller: { principal: string; roles: readonly string[] }, geai: string): boolean =>
   caller.principal === geai || !(caller.roles.includes('ecosystem') || caller.roles.includes('app'));
 
@@ -47,7 +48,7 @@ export async function writeOutsideAppMap(
 ): Promise<{ ok: true } | { ok: false; status: number; code?: string; message?: string }> {
   const result = await writeMemoryRecord(deps, { ...caller, targetGaii: geai }, {
     key: OUTSIDE_APP_MAP_KEY, value: publicDataMap(map), visibility: 'private', tags: ['datamap'], pipeline: 'rest.datamap',
-    ...(caller.principal === geai && !caller.scopes.includes('memory:write') ? { authorisingScope: 'ai:use' } : {}),
+    ...(caller.principal === geai && !scopeIsCovered(caller.scopes, 'memory:write') ? { authorisingScope: 'ai:use' } : {}),
   });
   return result.ok ? { ok: true } : { ok: false, status: result.status, code: result.code, message: result.message };
 }
