@@ -12,6 +12,9 @@
  *   so the delivery is a reason to look, never the proof. A checkout that is already complete is the
  *   normal case when the person did come back, and is answered as such.
  *
+ *   What the page paid is delivered as the buyer who opened it (card-page-opener.ts): an app tool that
+ *   runs an extension action runs with the buyer's token, and Stripe's notice carries none.
+ *
  *   A card page the node opened for an outside buyer's purchase of a data package names that purchase
  *   (`pp_…`) instead of a checkout; it is completed by the same rule through
  *   services/exchange/party-buy.ts completePartyPurchaseFromStripe.
@@ -28,6 +31,8 @@
  *   the page, the payment goes back (session-card-page.ts returnOrphanPage).
  * @structure CardPageResult · completeFromStripeCheckout
  * @version-history
+ *   v1.7.0 — 2026-12-24 — The lines are delivered as the opener of the page. An app tool that runs an extension
+ *     action was refunded every time the person did not come back.
  *   v1.6.0 — 2026-12-22 — A temporary failure throws, so Stripe sends the event again; a page paid for a
  *     checkout that expired, was cancelled, changed or was paid already is completed late or its
  *     payment goes back; a page whose purchase is gone goes back; the buyer is told (security review
@@ -58,6 +63,7 @@ import { isGuestMembershipId, completeGuestPurchase } from './membership-guest.j
 import { isProductPurchaseId, appOfProductBuyer, completeProductPurchase } from './product-sale.js';
 import { isPlacePurchaseId, completePlacePurchase } from '../services/packages/sale/package-place-purchase.js';
 import { CardPageNotSettled, temporaryFailure } from './late-card-page.js';
+import { deliveryTokenFor } from './card-page-opener.js';
 import { PaidPageRefused, returnOrphanPage } from './session-card-page.js';
 import { recordUndeliveredPayment } from './undelivered-payment.js';
 import { stripeMinorToMicros } from './money.js';
@@ -153,9 +159,9 @@ async function completeCheckout(
   // The usual second delivery: the person came back, and this payment completed the checkout.
   if (session.status === 'completed' && session.receipt?.trackingCode && session.receipt.trackingCode === object.payment_intent) return 'checkout_already_closed';
   try {
-    // No caller: the person approved the payment on Stripe's page, and the card page route asked an
-    // app's spend permission before opening it.
-    await completeSession(storage, config, session, STRIPE_CHECKOUT_HANDLER_ID, cs, '', null);
+    // No caller for the spend questions: the person approved the payment on Stripe's page, and the card
+    // page route asked an app's spend permission before opening it. The token is for the delivery only.
+    await completeSession(storage, config, session, STRIPE_CHECKOUT_HANDLER_ID, cs, await deliveryTokenFor({ config, storage }, session, cs), null);
     return 'checkout_completed';
   } catch (err) {
     const code = String((err as { code?: unknown }).code ?? '');

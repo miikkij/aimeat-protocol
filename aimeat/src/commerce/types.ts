@@ -12,6 +12,7 @@
  *   CheckoutSessionRecord · PaymentContext · PaymentResult · RefundOutcome · PaymentHandler
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
+ *   2026-12-24 — CheckoutSessionRecord.cardPageOpeners, who opened each card page.
  *   2026-12-23 — CheckoutReceipt.test, CheckoutSessionRecord.returned and refundReported, and the payout's
  *     `test` (security review portion 43).
  *   2026-12-22 — ucpOrder.taskLines (security review portion 34, F-a16734915b).
@@ -49,6 +50,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import type { StoredCardPageOpener } from './card-page-opener.js';
 
 /** Everything a custom distribution needs about one settled line item. */
 export interface DistributeArgs {
@@ -311,6 +313,11 @@ export interface CheckoutSessionRecord {
   charging?: { handler: string; account?: string; instrument?: string; attempt?: number; saveForLater?: boolean; nonce?: string; payer?: string };
   /** The seller each card page was opened for, when the cart moved to another seller later the page is still theirs. */
   cardPageSellers?: Record<string, string>;
+  /**
+   * Who opened each card page, by page: the delivery runs as them when the person paid and did not come
+   * back (commerce/card-page-opener.ts). Removed when the checkout completes.
+   */
+  cardPageOpeners?: Record<string, StoredCardPageOpener>;
   /**
    * Payments on this checkout's card pages that will not complete it, by tracking code: when the node
    * began to return each, and how that ended (commerce/session-card-page.ts).

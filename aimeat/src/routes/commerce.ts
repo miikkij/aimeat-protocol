@@ -19,6 +19,8 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-24 — The card page route keeps who opened the page, so what it pays is delivered as them when the
+ *     person never comes back (commerce/card-page-opener.ts).
  *   2026-12-22 — A hold is placed, and released by its buyer, with commerce:buy or contract:spend;
  *     commerce:sell alone still passes with the Deprecation headers until 5.0.0 (security review
  *     portion 34, F-1d38fe6068).
@@ -126,6 +128,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 const AppToolsPublishBody = z.object(zodShapeFor('aimeat_app_tools_publish')).omit({ app_id: true }).strict();
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../commerce/stripe-checkout.js';
 import { rememberCardPage } from '../commerce/session-claim.js';
+import { cardPageOpenerOf } from '../commerce/card-page-opener.js';
 import { settleBeforeCardPage } from '../commerce/session-card-page.js';
 import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
 import { appCheckoutReach, checkoutSpendRefusal, notOwnMessage, CHECKOUT_SCOPES, HOLD_BUYING_WORD_REQUIRED_IN, NOT_OWN_CODE, type CartLine } from '../commerce/app-checkout-reach.js';
@@ -716,7 +719,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
       }
       const page = await openStripeCheckout(config, ready.session, await readPsp(storage, session.sellerGhii), returnUrl);
       // The webhook completes the checkout only from a page the node opened (stripe-checkout-complete.ts).
-      await rememberCardPage(storage, session, page.stripeSession);
+      await rememberCardPage(storage, session, page.stripeSession, cardPageOpenerOf(req.auth!));
       res.json(success(config.nodeId, { url: page.url, stripe_session: page.stripeSession, handler: STRIPE_CHECKOUT_HANDLER_ID }, [
         { description: 'Send the person to the card page', method: 'GET', url: page.url },
         { description: 'Then complete with the stripe_session they return with', method: 'POST', url: `/v1/commerce/checkout-sessions/${encodeURIComponent(session.id)}/complete` },

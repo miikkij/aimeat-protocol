@@ -32,6 +32,7 @@
  *   await claimSessionForCompletion(storage, session, key);   // throws SESSION_NOT_OPEN
  *   const refusal = invoiceRailRefusal(handler?.id, sellables); if (refusal) throw refusal;
  * @version-history
+ *   v1.6.0 — 2026-12-24 — rememberCardPage keeps who opened the page (commerce/card-page-opener.ts).
  *   v1.5.0 — 2026-12-22 — The claim refuses a completion whose copy is older than the stored session
  *     (SESSION_CHANGED), takes a session a card page paid after its expiry, and keeps who is about to
  *     charge; rememberCardPage keeps the page's seller (security review portion 34, F-97c72e4d33,
@@ -60,6 +61,7 @@ import { INVOICE_HANDLER_ID } from './invoice-handler.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
 import { sessionRecordTtlHours } from './session-record.js';
 import { stableStringify } from '../utils/stable-json.js';
+import { cartDigest, type CardPageOpener } from './card-page-opener.js';
 
 const NOT_OPEN = (status: string) => new CommerceError('SESSION_NOT_OPEN', 409,
   status === 'completing'
@@ -160,13 +162,20 @@ export async function changeOpenSession(
  * Keep the id of a card page the node opened for this checkout (`cardPages`, the newest 20), so the
  * webhook completion takes only those (stripe-checkout-complete.ts). updatedAt stays as it was: the
  * card page's idempotency key is built from it, and opening the page again gives the same page.
+ * `opener` is who asked for the page, the latest one when it was asked for again: what the page pays is
+ * delivered as them when nobody comes back.
  */
-export async function rememberCardPage(storage: Storage, session: CheckoutSessionRecord, stripeSession: string): Promise<void> {
+export async function rememberCardPage(storage: Storage, session: CheckoutSessionRecord, stripeSession: string, opener?: CardPageOpener): Promise<void> {
   await changeOpenSession(storage, session, `commerce.session.${session.id}`, cur => {
     const cardPages = [...(cur.cardPages ?? []).filter(id => id !== stripeSession), stripeSession].slice(-20);
     // The page is on this seller's Stripe also after the buyer moves the cart to another seller.
     const sellers = { ...(cur.cardPageSellers ?? {}), [stripeSession]: session.sellerGhii };
-    return { ...cur, cardPages, cardPageSellers: Object.fromEntries(cardPages.filter(id => sellers[id]).map(id => [id, sellers[id]!])) };
+    const openers = { ...(cur.cardPageOpeners ?? {}), ...(opener ? { [stripeSession]: { ...opener, cart: cartDigest(session.items) } } : {}) };
+    return {
+      ...cur, cardPages,
+      cardPageSellers: Object.fromEntries(cardPages.filter(id => sellers[id]).map(id => [id, sellers[id]!])),
+      cardPageOpeners: Object.fromEntries(cardPages.filter(id => openers[id]).map(id => [id, openers[id]!])),
+    };
   });
 }
 

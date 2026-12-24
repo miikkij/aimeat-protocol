@@ -45639,6 +45639,8 @@ paths:
         `aimeat_checkout` and `stripe_session` (or `cancelled=1`); completing the checkout with
         `payment: { handler: 'com.stripe.checkout', instrument: <stripe_session> }` finishes the
         purchase, and the seller's Stripe webhook finishes it when the person never comes back. The
+        webhook delivers in the name of whoever opened the page, with the permissions they hold then,
+        so an app tool that runs an extension action is delivered too. The
         node reads the payment back from Stripe before it takes it. A line with `auto_renew` keeps the
         card for renewals. A credit card records the buyer as a verified adult. An agent is refused
         (it pays with x402 or a saved card); an app needs the spend permission, except for a checkout

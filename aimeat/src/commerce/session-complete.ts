@@ -26,6 +26,7 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   2026-12-24 — A completed session no longer holds who opened its card pages (card-page-opener.ts).
  *   2026-12-23 — The receipt, the fee, the shares and the payable entry of a test payment say so, and each
  *     line of the cart books its shares under a code of its own (security review portion 43, F-52cac75f0b,
  *     F-c091781bb4).
@@ -429,7 +430,7 @@ async function completeSessionInner(
     items, total,
     ...(undelivered ? { undelivered, pacingMorsels: paced?.morsels ?? 0 } : {}),
     // What only a completion at work needs.
-    charging: undefined, pendingPayments: undefined, collectedTrackingCode: undefined, closing: undefined,
+    charging: undefined, pendingPayments: undefined, collectedTrackingCode: undefined, closing: undefined, cardPageOpeners: undefined,
     receipt: {
       handler: handler?.id ?? 'none', charged: total, earned: total - totalFee, fee: totalFee, trackingCode: collected.trackingCode,
       ...(paced && paced.morsels > 0 ? { pacing: pacingReceipt(paced) } : {}),
