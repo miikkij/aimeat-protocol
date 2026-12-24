@@ -25,7 +25,7 @@ import { openSession, callTool, makeAgent } from './helpers/mcp-session.js';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-/** The test node's per-file ceiling: AIMEAT_STORAGE_MAX_FILE_SIZE_MB, default 10. */
+/** The test node's per-file ceiling: AIMEAT_STORAGE_MAX_FILE_SIZE_MB, which run-e2e-server.ts sets to 10. */
 const FILE_MAX = 10 * 1024 * 1024;
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });

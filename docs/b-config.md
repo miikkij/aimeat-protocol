@@ -205,7 +205,9 @@ Defaults as shipped in `.env.example`.
 | `quota.memory_max_keys_per_agent` | `AIMEAT_MEMORY_MAX_KEYS` | `1000` | Memory keys, for each owner and for each agent separately; query the target node for its configured limit |
 | `quota.memory_max_value_size_kb` | `AIMEAT_MEMORY_MAX_VALUE_SIZE_KB` | `1024` | One memory value |
 | `quota.storage_mb` | `AIMEAT_STORAGE_QUOTA_MB` | `100` | Files in MB, for each owner and for each agent separately. Past it as for memory above |
-| `quota.storage_max_file_size_mb` | `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `10` | One file |
+| `quota.storage_max_file_size_mb` | `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `50` | One file |
+| `quota.table_file_max_mb` | `AIMEAT_TABLE_FILE_MAX_MB` | `50` | The largest Excel or CSV file read as a table. A larger file is refused, never read in part |
+| `quota.table_file_max_rows` | `AIMEAT_TABLE_FILE_MAX_ROWS` | `50000` | The most rows read from one Excel or CSV file. A longer table is refused with its row count |
 | `quota.app_max_size_mb` | `AIMEAT_APP_MAX_SIZE_MB` | `5` | One published app |
 | `work.queue_max_pending` | `AIMEAT_WORK_QUEUE_MAX_PENDING` | `10` | Pending work items per agent |
 | `rate_limits.global` | `AIMEAT_RL_GLOBAL` | `300` | Requests per second, all endpoints |

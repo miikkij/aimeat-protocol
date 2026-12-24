@@ -26,6 +26,8 @@
  *   const got = await extractFileText(bytes, mimeType, filename, { pdfLimits: pdfReadLimits(config) });
  *   if (got) prompt.push(`Attached file: ${filename}\n\n${got.text}`);
  * @version-history
+ *   v1.2.0 -- 2026-12-24 -- A spreadsheet is read by services/table-file, and the note says how many
+ *     of its rows are shown. A sheet ended at 2 000 rows without a note, and a large one did not open.
  *   v1.1.0 -- 2026-10-29 -- secaudit2026oct26 round 8c (memory-b-09): a PDF whose decode cost the
  *     budget cannot measure is read in a worker under the time and memory limits (pdf-bounded.ts);
  *     past one, its text is not read and the note says so (`limit`).
@@ -40,7 +42,8 @@ import { pdfDecodeMeasure } from './pdf-budget.js';
 import { DEFAULT_PDF_READ_LIMITS, PdfLimitReached, limitsActive, readPdfBounded, type PdfReadLimits } from './pdf-bounded.js';
 import { safeUnzip, ZipSecurityError, type SafeZipLimits } from '../safe-zip.js';
 import { logger } from '../../utils/logger.js';
-import { extractXlsxText } from './xlsx.js';
+import { previewTable } from '../table-file/read-bounded.js';
+import { TableFileError, count } from '../table-file/contract.js';
 import { extractDocxText, trimSpacesAndTabsEnd } from './docx.js';
 
 /** What came out, and anything the reader has to be told about it. */
@@ -71,7 +74,7 @@ export const NAME: Record<ExtractableKind, string> = {
 const MAX_TEXT_BYTES = 200 * 1024;
 
 /**
- * Limits for an office file, which is a ZIP written by a program that is usually not hostile.
+ * Limits for a Word file, which is a ZIP written by a program that is usually not hostile.
  *
  * Tighter than the backup limits because the whole archive is decompressed into memory here to
  * reach three parts inside it, and a chat turn holds four of these at once.
@@ -123,16 +126,17 @@ export async function extractFileText(
     if (!kind) return null;
 
     try {
+        if (kind === 'spreadsheet') return await readSpreadsheet(bytes);
         const text = kind === 'pdf'
             ? await readPdf(bytes, opts.pdfLimits ?? DEFAULT_PDF_READ_LIMITS)
-            : await readOffice(bytes, kind);
+            : extractDocxText(await safeUnzip(bytes, OFFICE_ZIP_LIMITS));
         return finish(text, kind);
     } catch (err) {
         if (err instanceof PdfLimitReached) {
             logger.warn(`[file-text] pdf text of ${filename} not read: ${err.message}`);
             return { text: '', kind, limit: err.limit, note: pdfLimitNote(filename, err) };
         }
-        const why = err instanceof ZipSecurityError
+        const why = err instanceof ZipSecurityError || (err instanceof TableFileError && err.code === 'NOT_A_TABLE')
             ? 'it does not open as one'
             : 'it could not be read';
         logger.warn(`[file-text] ${kind} extraction failed for ${filename}: ${(err as Error).message}`);
@@ -146,9 +150,14 @@ export async function extractFileText(
     }
 }
 
-async function readOffice(bytes: Buffer, kind: ExtractableKind): Promise<string> {
-    const parts = await safeUnzip(bytes, OFFICE_ZIP_LIMITS);
-    return kind === 'spreadsheet' ? extractXlsxText(parts) : extractDocxText(parts);
+/** Whole rows up to the text limit, and how many rows the workbook has when that is not all of them. */
+async function readSpreadsheet(bytes: Buffer): Promise<ExtractedText> {
+    const { text, shown, total } = await previewTable(bytes, MAX_TEXT_BYTES);
+    if (!total) return finish('', 'spreadsheet');
+    return {
+        text, kind: 'spreadsheet',
+        ...(shown < total ? { note: `Only ${count(shown)} of its ${count(total)} rows are shown here. Say so when an answer needs all of them.` } : {}),
+    };
 }
 
 /**

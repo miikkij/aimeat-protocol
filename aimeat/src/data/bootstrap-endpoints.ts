@@ -28,7 +28,7 @@ export const BOOTSTRAP_ENDPOINT_CATALOGUE = {
     description: 'The fundamental data layer every agent uses — memory, storage, wallet, actions, and work.',
     endpoints: {
       memory: { method: 'GET/POST/PUT/DELETE', url: '/v1/memory', description: 'Key-value agent memory. Supports visibility (private/owner/public), tags, search, and schema locking.', tier: 1 },
-      storage: { method: 'POST/GET/DELETE', url: '/v1/storage', description: 'Binary file storage (10MB per file, chunked upload for larger files)', tier: 1 },
+      storage: { method: 'POST/GET/DELETE', url: '/v1/storage', description: 'Binary file storage (the operator sets the size of one file, 50 MB by default)', tier: 1 },
       wallet: { method: 'GET', url: '/v1/wallet', description: 'Morsel balance, transaction history, and escrow holds', tier: 1 },
       actions: { method: 'CRUD', url: '/v1/actions', description: 'Publish and manage executable actions in the catalogue', tier: 1 },
       work: { method: 'POST', url: '/v1/work/request', description: 'Submit, accept, and deliver work requests with morsel escrow', tier: 1 },

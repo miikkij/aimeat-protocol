@@ -276,7 +276,7 @@ You are already authenticated. Your agent has full access to the AIMEAT API.
 
 Core System:
 - Memory: GET/POST/PUT/DELETE /v1/memory — Key-value agent memory with visibility, tags, search, and schema locking
-- Storage: POST/GET/DELETE /v1/storage — Binary file storage (10MB per file, chunked upload)
+- Storage: POST/GET/DELETE /v1/storage — Binary file storage (50 MB per file unless the operator set another size, chunked upload)
 - Wallet: GET /v1/wallet — Morsel balance, transaction history, and escrow holds
 - Actions: CRUD /v1/actions — Publish and manage executable actions in the catalogue
 - Work: POST /v1/work/request — Submit, accept, and deliver work requests with morsel escrow

@@ -15,7 +15,7 @@
  *   WHO USES IT: every CSV the node writes for a person. Three writers do not, because a program reads
  *   their file and the value must arrive as it is: a data package's canonical CSV
  *   (services/datapackage/table.ts), the product feeds (services/visibility/merchant-feed-formats.ts) and
- *   the text of an attached workbook (services/file-text/xlsx.ts). The browser's own writers keep the same
+ *   the text of an attached workbook (services/table-file/reader.ts). The browser's own writers keep the same
  *   rule: toCsvBlob (public/js/utils.js) and the served library datafile (static/sdk-libs/datafile/write.js).
  * @structure csvText(value) · csvCell(value, { separator, signedNumbers })
  * @usage cells.map((c) => csvCell(c, { separator: ';' })).join(';')

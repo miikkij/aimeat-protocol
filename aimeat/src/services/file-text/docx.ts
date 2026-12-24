@@ -24,7 +24,9 @@
  *     line-end whitespace regexes ran in quadratic time on long runs of spaces).
  */
 import { eachTag } from './xml.js';
-import type { OfficeParts } from './xlsx.js';
+
+/** The parts of the unpacked ZIP by path. */
+export type OfficeParts = ReadonlyMap<string, Buffer>;
 
 /** Paragraphs. Past this the file is a book, and a prompt is not where a book goes. */
 const MAX_PARAGRAPHS = 5000;

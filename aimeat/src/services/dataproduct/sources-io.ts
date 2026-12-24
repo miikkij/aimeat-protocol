@@ -12,14 +12,16 @@
  *                personal makes every column personal (services/datapackage/personal-guard.ts).
  *   file         resolveFileRef, the check GET /v1/pub and the file references use: a bare key is the
  *                owner's file (an agent's own file first), `<owner ghii>/<key>` another account's, read
- *                only when its visibility admits the caller. CSV is read with the data package parser;
- *                XLSX through the spreadsheet reader, one sheet.
+ *                only when its visibility admits the caller. The table reader (services/table-file) reads a CSV
+ *                or one sheet of an XLSX whole, or refuses it with its size; it never reads a part.
  *   datapackage  openPackage and readAllRows as the caller, so a package's audience decides; the
  *                version read goes into the new version's lineage, and its label source and its file's
  *                label into the new version's (labelSources), as a file source's file label does.
  * @structure readExtensionSource · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-24 — A file source reads the whole table, up to the node's limits (table-file). A sheet ended
+ *     at 2 000 rows or 200 kB and nothing said so. A semicolon CSV and a Windows one read as written.
  *   2026-12-22 — Each source says which columns its rows held and which it declares, so a version that
  *     would change its readers' columns is seen (shape.ts).
  *   2026-12-22 — An extension source allows the audience of what its run read (readsAudience). It was
@@ -51,8 +53,9 @@ import { personalRowsFor } from '../datapackage/personal-guard.js';
 import { resolveFileRef } from '../file-refs.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
-import { extractFileText } from '../file-text/index.js';
-import { fromCsv } from '../datapackage/table.js';
+import { readTable } from '../table-file/read-bounded.js';
+import { TableFileError, tableFileLimits, type TableFileKind } from '../table-file/contract.js';
+import { columnType, decimalPoint } from '../table-file/columns.js';
 import { openPackage, readAllRows } from '../datapackage/store.js';
 import { trustedPackageOf } from '../datapackage/audience-record.js';
 import { fileCopyTargets, packageCopyTargets } from '../datapackage/source-labels.js';
@@ -162,28 +165,31 @@ async function actionRowSchema(call: SourceCall): Promise<Record<string, unknown
     return props && typeof props === 'object' ? props as Record<string, unknown> : null;
 }
 
-/** Strings from a CSV, typed: a column whose every value is a number becomes a number column. */
+/** Text values, typed: a column whose every value is a number becomes a number column. */
 export function typedFromStrings(rows: Array<Record<string, unknown>>, columns: string[]): { rows: Array<Record<string, unknown>>; types: Record<string, FieldType> } {
     const types: Record<string, FieldType> = {};
     for (const c of columns) {
-        const values = rows.map(r => r[c]).filter(v => v !== null && v !== undefined && v !== '').map(String);
-        if (values.length && values.every(v => /^-?\d+$/.test(v.trim()))) types[c] = 'integer';
-        else if (values.length && values.every(v => /^-?\d+([.,]\d+)?([eE][-+]?\d+)?$/.test(v.trim()))) types[c] = 'number';
-        else if (values.length && values.every(v => /^(true|false)$/i.test(v.trim()))) types[c] = 'boolean';
-        else if (values.length && values.every(v => /^\d{4}-\d{2}-\d{2}$/.test(v.trim()))) types[c] = 'date';
-        else types[c] = 'string';
+        const t = columnType(rows.map(r => (r[c] === null || r[c] === undefined ? null : String(r[c]))));
+        types[c] = t.type;
+        if (t.commas) for (const r of rows) if (r[c]) r[c] = decimalPoint(String(r[c]));
     }
     return { rows, types };
 }
 
-/** The CSV block of one sheet in the spreadsheet reader's text. */
-function sheetCsv(text: string, sheet: string | undefined): string | null {
-    const blocks = text.split(/^## Sheet: /m).filter(Boolean).map(b => {
-        const nl = b.indexOf('\n');
-        return { name: b.slice(0, nl).trim(), csv: b.slice(nl + 1).replace(/^\n/, '') };
-    });
-    const hit = sheet ? blocks.find(b => b.name === sheet) : blocks[0];
-    return hit ? hit.csv : null;
+/** The table of a stored file, whole. A file that is none, or is past a limit, is refused with what it is. */
+async function tableOfFile(call: SourceCall, data: Buffer, kind: TableFileKind): Promise<Array<Record<string, unknown>>> {
+    const { deps, spec } = call;
+    try {
+        const table = await readTable(data, { kind, ...(kind === 'xlsx' && spec.sheet ? { sheet: spec.sheet } : {}) }, tableFileLimits(deps.config));
+        return table.rows.map(r => Object.fromEntries(table.columns.map((c, i) => [c, r[i] ?? null])));
+    } catch (err) {
+        if (!(err instanceof TableFileError)) {
+            logger.warn('dataproduct: a table file did not read', { source: spec.id, error: String(err) });
+            throw sourceError(spec, 'NOT_ROWS', 'the file could not be read as a table.');
+        }
+        const none = err.code === 'NOT_A_TABLE' || err.code === 'NO_SUCH_SHEET';
+        throw sourceError(spec, none ? 'NOT_ROWS' : err.code, err.message, none ? 400 : 413);
+    }
 }
 
 /** A stored CSV or XLSX file. */
@@ -210,17 +216,8 @@ export async function readFileSource(call: SourceCall, exporting: boolean): Prom
     }
     const isXlsx = /spreadsheetml\.sheet/.test(file.mimeType) || /\.xlsx$/i.test(file.key);
     const isCsv = /csv/.test(file.mimeType) || /\.csv$/i.test(file.key);
-    let csv: string | null;
-    if (isXlsx) {
-        const text = await extractFileText(file.data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', file.key);
-        csv = text?.text ? sheetCsv(text.text, spec.sheet) : null;
-        if (csv === null) throw sourceError(spec, 'NOT_ROWS', text?.note ?? (spec.sheet ? `the workbook has no sheet "${spec.sheet}".` : 'the workbook has no sheet with data.'));
-    } else if (isCsv) {
-        csv = file.data.toString('utf8');
-    } else {
-        throw sourceError(spec, 'INVALID_INPUT', `"${key}" is ${file.mimeType}; a file source reads a CSV or an XLSX file.`);
-    }
-    const raw = fromCsv(Buffer.from(csv, 'utf8'), { fields: [] });
+    if (!isXlsx && !isCsv) throw sourceError(spec, 'INVALID_INPUT', `"${key}" is ${file.mimeType}; a file source reads a CSV or an XLSX file.`);
+    const raw = await tableOfFile(call, file.data, isXlsx ? 'xlsx' : 'csv');
     const shaped = shapeRows(raw, spec.columns);
     const table = tableOf(spec.id, shaped);
     const typed = typedFromStrings(table.rows, table.columns);

@@ -164,7 +164,7 @@ export const GROUP_PARTS = {
   ],
   quota: [
     { id: 'memory', paths: ['quota.memory_*'] },
-    { id: 'files', paths: ['quota.storage_*'] },
+    { id: 'files', paths: ['quota.storage_*', 'quota.table_file_*'] },
     { id: 'workspaces', paths: ['quota.ws_rows_*', 'quota.workspace_max_versions', 'quota.organism_decision_*', 'quota.approvals_export_max_rows'] },
     { id: 'app_space', paths: ['quota.app_space_*', 'quota.app_max_size_mb', 'quota.max_apps_per_agent'] },
     { id: 'actions', paths: ['quota.max_actions_per_agent', 'quota.min_trust_paid_actions'] },

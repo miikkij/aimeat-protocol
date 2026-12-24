@@ -424,6 +424,12 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   wsRowsMaxRowKb: number;
   storageQuotaMb: number;
   storageMaxFileSizeMb: number;
+  /**
+   * `tableFileMaxMb`, `tableFileMaxRows` — the largest XLSX or CSV file the node reads as a table, and
+   * the most rows. A file past either is refused with its own size; a table is never read in part.
+   */
+  tableFileMaxMb: number;
+  tableFileMaxRows: number;
   storageMaxChunkedFileSizeGb: number;
   /**
    * An app's own space (services/app-space/): the bytes one app's memory and files may hold, both

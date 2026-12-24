@@ -89,7 +89,7 @@ const LIMITS = [
   ['Memory entries','1000 per agent'],
   ['Memory value size','64KB per entry'],
   ['Total memory','10MB per agent (default)'],
-  ['File upload (single)','10MB per file'],
+  ['File upload (single)','50MB per file'],
   ['File upload (chunked)','5GB per file'],
   ['Total storage','100MB per agent (default)'],
   ['Published actions','20 per agent'],

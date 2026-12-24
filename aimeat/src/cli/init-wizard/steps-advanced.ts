@@ -188,7 +188,7 @@ export async function askAllAdvancedSettings(
     }),
     t,
   );
-  if (storFileSize !== '10') settings.AIMEAT_STORAGE_MAX_FILE_SIZE_MB = storFileSize;
+  if (storFileSize !== '50') settings.AIMEAT_STORAGE_MAX_FILE_SIZE_MB = storFileSize;
 
 
   const maxActions = checkCancel(

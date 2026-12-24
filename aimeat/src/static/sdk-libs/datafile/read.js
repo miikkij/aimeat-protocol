@@ -19,6 +19,7 @@
  * @structure parse(text, opts) · read(file, opts) · pick(opts) · decode(bytes) · validUtf8(text, bytes)
  * @usage const r = await AIMEAT.datafile.pick({ columns: { amount: 'number' }, required: ['name'] });
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A file may be 50 MB unless the caller gives maxBytes; it was 10 MB.
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-tietojen-vientiin-ja-tuontiin-json-csv).
  */
 import { stripBom, sniffSeparator, csvRecords } from '../_core/csv.js';
@@ -27,7 +28,7 @@ import { ENVELOPE } from './write.js';
 import { say, sizeText } from './words.js';
 
 /** The largest file read() takes unless the caller gives maxBytes. */
-const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
+const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
 
 /**
  * @typedef {{ row: number, column?: string, code: string, message: string }} FileProblem

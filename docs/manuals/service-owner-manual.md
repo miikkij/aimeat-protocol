@@ -404,7 +404,8 @@ The ones a service owner changes first:
 | Welcome morsels | `AIMEAT_WELCOME_BONUS` | `100` |
 | Daily accrual, and its ceiling | `AIMEAT_DAILY_ALLOWANCE`, `AIMEAT_DAILY_ALLOWANCE_CAP` | `50`, `500` |
 | Memory per owner, keys per principal | `AIMEAT_MEMORY_QUOTA_MB`, `AIMEAT_MEMORY_MAX_KEYS` | `10`, `1000` |
-| Files per owner, largest file | `AIMEAT_STORAGE_QUOTA_MB`, `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `100`, `10` |
+| Files per owner, largest file | `AIMEAT_STORAGE_QUOTA_MB`, `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `100`, `50` |
+| Largest Excel or CSV read as a table, most rows | `AIMEAT_TABLE_FILE_MAX_MB`, `AIMEAT_TABLE_FILE_MAX_ROWS` | `50`, `50000` |
 | MSM install role | `AIMEAT_MSM_INSTALL_ROLE` | `owner` |
 | Extension install role | `AIMEAT_EXT_INSTALL_ROLE` | `owner` |
 | Extension sandbox limits | `AIMEAT_EXT_MAX_MEMORY_MB`, `AIMEAT_EXT_TIMEOUT_MS`, `AIMEAT_EXT_MAX_API_CALLS` | `64`, `5000`, `500` |

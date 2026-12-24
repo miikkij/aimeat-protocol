@@ -262,7 +262,19 @@ export function nodeSections(config: AimeatConfig): ConfigSection[] {
           envVar: 'AIMEAT_STORAGE_MAX_FILE_SIZE_MB',
           description: 'Maximum single file upload size (MB)',
           value: String(config.storageMaxFileSizeMb),
-          defaultVal: '10',
+          defaultVal: '50',
+        },
+        {
+          envVar: 'AIMEAT_TABLE_FILE_MAX_MB',
+          description: 'Largest Excel or CSV file read as a table (MB)',
+          value: String(config.tableFileMaxMb),
+          defaultVal: '50',
+        },
+        {
+          envVar: 'AIMEAT_TABLE_FILE_MAX_ROWS',
+          description: 'Most rows read from one Excel or CSV file',
+          value: String(config.tableFileMaxRows),
+          defaultVal: '50000',
         },
         {
           envVar: 'AIMEAT_MAX_ACTIONS_PER_AGENT',

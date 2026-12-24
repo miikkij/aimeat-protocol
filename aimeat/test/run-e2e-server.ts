@@ -612,6 +612,8 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         AIMEAT_MEMORY_MAX_KEYS: process.env.AIMEAT_MEMORY_MAX_KEYS ?? '10000',
         AIMEAT_MEMORY_QUOTA_MB: process.env.AIMEAT_MEMORY_QUOTA_MB ?? '100',
         AIMEAT_STORAGE_QUOTA_MB: process.env.AIMEAT_STORAGE_QUOTA_MB ?? '100',
+        // Under the node's own default of 50: the suites that fill a file to its limit stay quick.
+        AIMEAT_STORAGE_MAX_FILE_SIZE_MB: process.env.AIMEAT_STORAGE_MAX_FILE_SIZE_MB ?? '10',
         AIMEAT_MICRO_MEMORY_QUOTA_KB: process.env.AIMEAT_MICRO_MEMORY_QUOTA_KB ?? '500',
         AIMEAT_EXTENSIONS_ENABLED: process.env.AIMEAT_EXTENSIONS_ENABLED ?? 'true',
         AIMEAT_EXT_INSTALL_ROLE: process.env.AIMEAT_EXT_INSTALL_ROLE ?? 'owner',

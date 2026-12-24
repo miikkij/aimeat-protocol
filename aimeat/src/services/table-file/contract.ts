@@ -1,0 +1,106 @@
+/**
+ * @file src/services/table-file/contract.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What a table file (XLSX or CSV) is read into, the limits it is read under, and the one
+ *   error a read ends with.
+ *
+ *   NOTHING IS CUT IN SILENCE. A table past a limit is refused with the limit and the table's own size;
+ *   no reader returns the first part of it as if it were all of it. The preview is the one reader that
+ *   answers a part, and it says how many rows the sheet has.
+ *
+ *   CELLS ARE TEXT. A cell is the text the file holds (a date as an ISO date), and `types` says what each
+ *   column is. Text keeps a number's own digits, so the same file publishes the same bytes every time.
+ * @structure TableFileLimits · tableFileLimits(config) · TableAsk · TableRead · PreviewRead · TableFileCode · TableFileError
+ * @usage import { TableFileError, tableFileLimits } from './contract.js';
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial: one reader for every table file, 50 MB and 50 000 rows by default.
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { FieldType } from '../datapackage/contract.js';
+
+export interface TableFileLimits {
+    /** The largest file, in bytes. */
+    maxBytes: number;
+    /** The most rows under the heading row. */
+    maxRows: number;
+    /** The most characters all the cells may hold together. */
+    maxChars: number;
+}
+
+export const DEFAULT_TABLE_FILE_MAX_MB = 50;
+export const DEFAULT_TABLE_FILE_MAX_ROWS = 50_000;
+
+const MB = 1024 * 1024;
+
+/** The node's limits for one table file. The text of the cells may be twice the file's largest size. */
+export function tableFileLimits(config: Partial<Pick<AimeatConfig, 'tableFileMaxMb' | 'tableFileMaxRows'>> | undefined): TableFileLimits {
+    const mb = config?.tableFileMaxMb && config.tableFileMaxMb > 0 ? config.tableFileMaxMb : DEFAULT_TABLE_FILE_MAX_MB;
+    const maxRows = config?.tableFileMaxRows && config.tableFileMaxRows > 0 ? config.tableFileMaxRows : DEFAULT_TABLE_FILE_MAX_ROWS;
+    return { maxBytes: mb * MB, maxRows, maxChars: 2 * mb * MB };
+}
+
+export type TableFileKind = 'xlsx' | 'csv';
+
+export interface TableAsk {
+    kind: TableFileKind;
+    /** The sheet by name. Absent: the first sheet that holds data, or the largest one with `pick`. */
+    sheet?: string;
+    pick?: 'first' | 'largest';
+    /** Where the headings are: the first row with data, or the first row as wide as the table ('auto'). */
+    header?: 'first' | 'auto';
+}
+
+/** One table, whole. */
+export interface TableRead {
+    columns: string[];
+    types: Record<string, FieldType>;
+    rows: Array<Array<string | null>>;
+    /** The sheet read, and every sheet the workbook has. */
+    sheet?: string;
+    sheets?: string[];
+    /** Rows with data above the headings, which are not part of the table. */
+    skipped: number;
+    /** Rows that hold a value to the right of the last heading. Those values are not in the table. */
+    outside: number;
+}
+
+/** The beginning of every sheet as CSV text, for a model to read. */
+export interface PreviewRead {
+    text: string;
+    /** Rows shown and rows held, over all sheets. They differ when the text is a part. */
+    shown: number;
+    total: number;
+}
+
+export type TableFileCode =
+    | 'TOO_MANY_ROWS' | 'FILE_TOO_LARGE' | 'TABLE_TOO_LARGE'
+    | 'NOT_A_TABLE' | 'NO_SUCH_SHEET' | 'READ_LIMIT';
+
+export class TableFileError extends Error {
+    constructor(public readonly code: TableFileCode, message: string, public readonly details: Record<string, unknown> = {}) {
+        super(message);
+        this.name = 'TableFileError';
+    }
+}
+
+/** A row count as people write it: 50 000. */
+export const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+
+export function tooManyRows(rows: number, maxRows: number): TableFileError {
+    return new TableFileError('TOO_MANY_ROWS',
+        `The table has ${count(rows)} rows, and this node reads at most ${count(maxRows)} from one file. Nothing was read. `
+        + 'Split the file, or ask the operator to raise quota.table_file_max_rows.', { rows, max_rows: maxRows });
+}
+
+export function fileTooLarge(bytes: number, maxBytes: number): TableFileError {
+    return new TableFileError('FILE_TOO_LARGE',
+        `The file is ${Math.ceil(bytes / MB)} MB, and this node reads a table file of at most ${Math.floor(maxBytes / MB)} MB. Nothing was read. `
+        + 'Split the file, or ask the operator to raise quota.table_file_max_mb.', { bytes, max_bytes: maxBytes });
+}
+
+export function tableTooLarge(maxChars: number): TableFileError {
+    return new TableFileError('TABLE_TOO_LARGE',
+        `The cells of the table hold more than ${Math.floor(maxChars / MB)} million characters together, more than this node reads from one file. Nothing was read. `
+        + 'Split the file, or ask the operator to raise quota.table_file_max_mb.', { max_chars: maxChars });
+}

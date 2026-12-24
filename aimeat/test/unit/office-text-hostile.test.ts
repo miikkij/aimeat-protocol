@@ -8,23 +8,30 @@
  *   limit; the reader now drops a cell past Excel's last column (XFD) and stops at a total size. The
  *   trailing-space regexes of the docx reader and of normalisePdfText took time quadratic in a run
  *   of spaces; both now trim in one pass. Each fix has a test that an ordinary file reads the same.
- *   The parts are built in the test; extractXlsxText and extractDocxText take the unzipped parts.
+ *   The parts are built in the test (test/helpers/xlsx-parts.ts); the readers take them unzipped.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The spreadsheet cases read through services/table-file, which replaced
+ *     file-text/xlsx.ts: one long string in many cells refuses the table instead of ending it early.
  *   v1.0.1 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
  *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-13 — Initial: a long column name in a cell reference, and the end-anchored and
  *     line-end whitespace regexes.
  */
 import { describe, it, expect } from 'vitest';
-import { extractXlsxText } from '../../src/services/file-text/xlsx.js';
+import { openWorkbook } from '../../src/services/table-file/xlsx-rows.js';
+import { previewSheets, readSheet } from '../../src/services/table-file/reader.js';
 import { extractDocxText } from '../../src/services/file-text/docx.js';
 import { normalisePdfText } from '../../src/services/file-text/index.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
+import { inline, partsOf, sheetXml } from '../helpers/xlsx-parts.js';
 
 const MB = 1024 * 1024;
 
-const sheet = (rows: string) => new Map([['xl/worksheets/sheet1.xml', Buffer.from(`<worksheet><sheetData>${rows}</sheetData></worksheet>`)]]);
-const inline = (ref: string, text: string) => `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+const LIMITS = { maxBytes: 50 * MB, maxRows: 50_000, maxChars: 8 * MB };
+const preview = async (files: Record<string, string>): Promise<string> => {
+  const parts = partsOf(files);
+  return (await previewSheets(parts, await openWorkbook(parts), 200 * 1024)).text;
+};
 const docx = (body: string) => new Map([['word/document.xml', Buffer.from(`<w:document><w:body>${body}</w:body></w:document>`)]]);
 
 /** Thread CPU milliseconds `fn` takes; waiting for a core under parallel load is not counted. */
@@ -33,24 +40,24 @@ function timed(fn: () => unknown): number {
 }
 
 describe('a spreadsheet with hostile cell references', () => {
-  it('a cell past the last column Excel has is dropped, not filled up to', () => {
-    const text = extractXlsxText(sheet(`<row r="1">${inline('A1', 'a')}${inline('ZZZZ1', 'x')}</row>`));
-    expect(text.length).toBeLessThan(100);
+  it('a cell past the last column Excel has is dropped, not filled up to', async () => {
+    const text = await preview(sheetXml(`<row r="1">${inline('A1', 'a')}${inline('ZZZZ1', 'x')}</row>`));
     expect(text).toBe('## Sheet: Sheet 1\n\na');
   });
 
-  it('one long shared string referenced from many cells stops at the total size', () => {
-    const strings = Buffer.from(`<sst><si><t>${'s'.repeat(MB)}</t></si></sst>`);
-    const rows = Array.from({ length: 64 }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="s"><v>0</v></c></row>`).join('');
-    const parts = sheet(rows);
-    parts.set('xl/sharedStrings.xml', strings);
-    const text = extractXlsxText(parts);
-    expect(text.length).toBeGreaterThan(MB);
-    expect(text.length).toBeLessThanOrEqual(10 * MB);
+  it('a column name of many letters is read in no time', async () => {
+    const cell = inline(`${'Z'.repeat(5 * MB)}1`, 'x');
+    expect(await preview(sheetXml(`<row r="1">${inline('A1', 'a')}${cell}</row>`))).toBe('## Sheet: Sheet 1\n\na');
   });
 
-  it('an ordinary sheet reads the same, with a cell in the last column XFD kept', () => {
-    const text = extractXlsxText(sheet(`<row r="1">${inline('A1', 'a')}${inline('C1', 'c')}</row><row r="2">${inline('A2', 'first')}${inline('XFD2', 'last')}</row>`));
+  it('one long shared string referenced from many cells refuses the table at the total size', async () => {
+    const rows = Array.from({ length: 64 }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="s"><v>0</v></c></row>`).join('');
+    const parts = partsOf({ ...sheetXml(rows), 'xl/sharedStrings.xml': `<sst><si><t>${'s'.repeat(MB)}</t></si></sst>` });
+    await expect(readSheet(parts, await openWorkbook(parts), { kind: 'xlsx' }, LIMITS)).rejects.toMatchObject({ code: 'TABLE_TOO_LARGE' });
+  });
+
+  it('an ordinary sheet reads the same, with a cell in the last column XFD kept', async () => {
+    const text = await preview(sheetXml(`<row r="1">${inline('A1', 'a')}${inline('C1', 'c')}</row><row r="2">${inline('A2', 'first')}${inline('XFD2', 'last')}</row>`));
     const [, , first, second] = text.split('\n');
     expect(first).toBe('a,,c');
     expect(second!.split(',')).toHaveLength(16384);

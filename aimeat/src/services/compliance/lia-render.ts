@@ -11,7 +11,7 @@
  *   last rows say who approved the test and when.
  *
  *   THE WORKBOOK is one sheet of text cells, written by utils/xlsx.ts without a spreadsheet library.
- *   Excel, LibreOffice and the node's own reader (file-text/xlsx.ts) open it.
+ *   Excel, LibreOffice and the node's own reader (services/table-file) open it.
  * @structure LiaRenderContext · LiaRow · liaRows() · liaMarkdown() · printable() · renderLiaPdf() · renderLiaXlsx()
  * @usage const pdf = await renderLiaPdf(lia, { app: 'crm.html', registerTitle: 'Customers', standing: 'approved' });
  * @version-history
