@@ -24,6 +24,8 @@
  *   const now = await starterNow(storage, { ownerGhii, principal, inPerson, startedAt }, TERMS);
  *   if ('stop' in now) { … now.stop … }
  * @version-history
+ *   v1.1.0 — 2026-12-24 — `held`: an app's present permissions beside `scopes`, for work that may go on
+ *     without one of them (a content scan without the AI model).
  *   v1.0.0 — 2026-12-23 — Initial: moved from decide/run-starter.ts for the refinery batch too, with the
  *     check for a new agent of the same name (coherence review of portion 42, C3).
  */
@@ -55,10 +57,11 @@ export interface StarterTerms {
 
 /**
  * `scopes`: what an agent or an ecosystem app holds now, or null for a starter that keeps what it has.
+ * `held`: what an agent or any app holds now; absent for the owner in person and when the read failed.
  * `stop`: nothing more is done, and this is what the record of the work says. `gone`: the starter does not
  * exist any more.
  */
-export type StarterNow = { scopes: string[] | null } | { stop: string; gone: boolean };
+export type StarterNow = { scopes: string[] | null; held?: string[] } | { stop: string; gone: boolean };
 
 /** The starter as the node holds it now. `replaced`: another one has its name. */
 export async function starterAuthority(storage: Storage, s: Omit<WorkStarter, 'inPerson'>): Promise<SaverNow & { replaced: boolean }> {
@@ -93,7 +96,7 @@ export async function starterNow(storage: Storage, starter: WorkStarter, terms: 
       const what = lost.map(n => `${n.to} ("${n.scope}")`).join(', ');
       return { stop: `This run was started by ${now.name}, which no longer has your permission ${what}, so nothing more was sent. ${terms.after.lost}`, gone: false };
     }
-    return { scopes: starter.appRef ? null : now.scopes };
+    return { scopes: starter.appRef ? null : now.scopes, held: now.scopes };
   } catch (err) {
     logger.warn('whether the starter of background work may go on could not be read; the item runs', { owner: starter.ownerGhii, starter: starter.appRef ?? starter.principal, error: String(err) });
     return { scopes: null };

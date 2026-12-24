@@ -213,8 +213,8 @@ export function startScan(deps: Deps, caller: CallerContext, opts: ScanOptions):
     for (const s of items) {
       const now = await starterOfScanNow(deps, caller, opts, state.startedAt);
       if ('stop' in now) { state.status = 'failed'; state.error = now.stop; return; }
-      // An agent that lost ai:use since the start of a scan that did not need it: no risk step asks a model.
-      const mayUseAi = now.scopes && !scopeIsCovered(now.scopes, 'ai:use') ? false : opts.mayUseAi;
+      // An agent or an app that lost ai:use since the start of a scan that did not need it: no risk step asks a model.
+      const mayUseAi = now.held && !scopeIsCovered(now.held, 'ai:use') ? false : opts.mayUseAi;
       state.i += 1; state.current = s.key; tick();
       try {
         const r = await inspectSource(deps, caller, s, {

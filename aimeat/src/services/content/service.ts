@@ -319,6 +319,20 @@ export async function correctFor(
 }
 
 /**
+ * Whether the risk step of a scan under this prefix asks a model for one of its records. A prefix can reach
+ * several workspaces, each with its own rules, so the records say which rules decide.
+ */
+async function prefixAsksModel(deps: Deps, caller: CallerContext, prefix: string): Promise<boolean> {
+  const homes = new Map<string, RiskHome>();
+  for (const r of await deps.storage.listMemory(caller.principal, { prefix })) {
+    const home = homeOf({ kind: 'memory', owner: caller.principal, key: r.key });
+    homes.set(JSON.stringify(home), home);
+  }
+  for (const home of homes.values()) if ((await resolveForHome(deps, home)).detect === 'rules+ai') return true;
+  return false;
+}
+
+/**
  * Start a scan of the caller's account. `appRef` (`owner/file.html`) names the app that asks: its scan
  * ends when the owner takes its permission back. An app's start of a scan that calls a model counts one
  * call against the AI call limit, as the start of a decision run and of a refinery batch does: over it,
@@ -362,7 +376,10 @@ export async function scanFor(
   };
   // Meeting a scan that is already working starts nothing, so it counts nothing.
   const isApp = caller.kind === 'app' || caller.kind === 'ecosystem';
-  if (isApp && usesAi && !runningScanOf(caller.ownerGhii)) await requireAiCallTurnOnNode(deps.config, caller.ownerGhii, undefined);
+  if (isApp && !runningScanOf(caller.ownerGhii)) {
+    const calls = usesAi || (caller.has('ai:use') && !!memoryPrefix && effective.includes('risk') && await prefixAsksModel(deps, caller, memoryPrefix));
+    if (calls) await requireAiCallTurnOnNode(deps.config, caller.ownerGhii, undefined);
+  }
   const { scan, already } = startScan(deps, caller, opts);
   return { scan: scanAsSeen(caller, scan), already };
 }
