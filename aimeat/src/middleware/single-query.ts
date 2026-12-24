@@ -13,15 +13,16 @@
  * @structure repeatedParameter(query, names) · wholeQuery(raw, fallback) · singleQuery(nodeId, ...names)
  * @usage router.get('/v1/catalogue', singleQuery(config.nodeId, 'search', 'category'), handler);
  * @version-history
+ *   2026-12-24 — repeatedParameter walks the query the request gives, so it reads no parameter by name.
  *   v1.0.0 — 2026-12-24 — Initial: GET /v1/federation/cross-catalogue and the public catalogue routes
  *     answer 400 where they answered 500 (Jouni, 2026-12-24).
  */
 import type { Request, Response, NextFunction } from 'express';
 import { error } from './envelope.js';
 
-/** The first of `names` the query gives as anything but one text, or undefined. */
+/** The first parameter in the query that is one of `names` and is given as anything but one text, or undefined. */
 export function repeatedParameter(query: Record<string, unknown>, names: readonly string[]): string | undefined {
-    return names.find(name => query[name] !== undefined && typeof query[name] !== 'string');
+    return Object.entries(query).find(([name, value]) => names.includes(name) && value !== undefined && typeof value !== 'string')?.[0];
 }
 
 /** A paging parameter as a whole number; `fallback` when it is absent or no number, which reached the

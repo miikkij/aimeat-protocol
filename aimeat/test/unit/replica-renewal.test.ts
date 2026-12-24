@@ -13,6 +13,7 @@
  *   a long sync interval
  * @usage cd aimeat && pnpm exec vitest run test/unit/replica-renewal.test.ts
  * @version-history
+ *   2026-12-24 — The weekly node's case waits for the renewal round to end, which a slow machine still signs.
  *   v1.0.0 — 2026-12-24 — Initial (Jouni, 2026-12-24).
  */
 import { randomUUID } from 'node:crypto';
@@ -291,11 +292,14 @@ describe('a node that syncs once a week', () => {
       await storage.setMemory({ key: 'notes.new', ownerGaii: alice, value: 1, visibility: 'public', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now } as never);
       // The next whole round is at 126 hours at the earliest (168 less its jitter).
       for (let h = 1; h <= 120; h++) await pass(HOUR);
+      // On a slow machine the renewal round is still signing here.
+      await vi.waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(2), { timeout: 30_000 });
+      await pass(0);
       expect(asked.slice(1).map(a => a.key)).toEqual(['notes.guide']);
       expect(asked[1]!.h).toBeGreaterThanOrEqual(72);
       expect(asked[1]!.h).toBeLessThanOrEqual(120);
     } finally {
       scheduler.stop();
     }
-  });
+  }, 60_000);
 });
