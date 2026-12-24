@@ -11,6 +11,7 @@
  *   waits for the operator while one that was only down keeps its rights. Beside each stands the designed use.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-introduction-bounds.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — A key exchange with a very long address is answered at once.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 47).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
@@ -358,6 +359,22 @@ describe('what a stranger learns of a private peer', () => {
       expect(rows.some(r => r.value.code === 'PEER_ID_HELD' && String(r.value.detail).includes(PEER))).toBe(true);
     });
   });
+
+  it('is answered at once however long the address in the request is, and the incident keeps 500 characters of it', async () => {
+    await seed({ peerMode: 'private' } as Partial<PeerInfo>, 'contact');
+    const began = performance.now();
+    expect(brief(await exchange(stranger, { node_url: `http://127.0.0.1:9${'/'.repeat(300_000)}x` }))).toEqual({ status: 403, code: 'FORBIDDEN' });
+    // The slow comparison took over ten seconds here; the bound leaves room for a busy machine.
+    expect(performance.now() - began).toBeLessThan(5_000);
+    await vi.waitFor(async () => {
+      const rows = (await securityIncidentsOfType(storage, config, 'federation_peer')) as Array<{ value: { detail?: unknown } }>;
+      const detail = rows.map(r => String(r.value.detail)).find(d => d.includes(PEER));
+      expect(detail).toBeDefined();
+      expect(detail!.length).toBeLessThan(2_000);
+    });
+    // The peer's own address with a slash more is still its address.
+    expect(brief(await exchange(stranger, { node_url: `${stubUrl}//` }))).toEqual({ status: 409, code: 'KEY_ROTATION_DENIED' });
+  }, 60_000);
 
   it('designed use: the holder of an id that a package grant registered hears that the id is held', async () => {
     await seed({ peerMode: 'private', allowMessaging: false } as Partial<PeerInfo>, 'contact');

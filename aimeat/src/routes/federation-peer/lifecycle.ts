@@ -5,6 +5,7 @@
  * @description Peer de-peering (grace + emergency), federation ping (cached service-summary hash), and
  *   Ed25519 key-exchange with key-continuity rotation guard. Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — key-exchange compares the caller's address in one pass, and an incident keeps 500 characters of it.
  *   2026-12-23 — A signed key rotation passes inside the five-minute window and once, and for this node when
  *     it names one. key-exchange answers about a private peer as about an unknown node to a caller it cannot
  *     check (security review portion 47).
@@ -75,7 +76,7 @@ import { logger } from '../../utils/logger.js';
 import { LIVENESS_RECOVERABLE, OPERATOR_PARKED, saveHeartbeat, type PeerInfo } from '../../services/federation.js';
 import { verify, ed25519PublicKeyProblem } from '../../auth/keypair.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../../services/signed-node-request.js';
-import { validateOutboundUrl } from '../../utils/url-validator.js';
+import { stripTrailingSlashes, validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { emitChange } from '../../services/event-bus.js';
 import { peerKeyCache } from '../../services/federation/helpers.js';
@@ -385,12 +386,13 @@ export function registerLifecycleRoutes(router: Router, config: AimeatConfig, st
             if (!rotationOk) {
                 void reportPeerIncident(storage, config.nodeId, {
                     kind: 'id-held', nodeId: node_id as string, via: 'key-exchange', actor: node_id as string,
-                    presented: { key: node_public_key as string, ...(typeof node_url === 'string' ? { url: node_url } : {}) },
+                    // 500 characters, as an introduction takes: the address is the caller's own text.
+                    presented: { key: node_public_key as string, ...(typeof node_url === 'string' ? { url: node_url.slice(0, 500) } : {}) },
                     other: { key: peer.publicKey, url: peer.url },
                 });
                 // A caller that names the address this node holds for a private peer knows of the link, and the
                 // peer itself reads here why its new key is not taken.
-                const base = (u: unknown): string => String(u ?? '').replace(/\/+$/, '');
+                const base = (u: unknown): string => stripTrailingSlashes(String(u ?? ''));
                 if (peer.peerMode === 'private' && base(node_url) !== base(peer.url)) { notRecognized(); return; }
                 res.status(409).json(error(config.nodeId, 'KEY_ROTATION_DENIED',
                     peer.pqPublicKey
