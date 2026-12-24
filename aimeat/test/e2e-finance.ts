@@ -9,6 +9,7 @@
  *   per-seller Stripe webhook (signature check, idempotent redelivery, invoice
  *   matching via metadata.aimeat_reference, payout as a transfer voucher).
  * @version-history
+ *   2026-12-23 — Case 35: a draft's PDF is a preview (it was refused with 409).
  *   2026-12-15 — Rule 2b: the stored invoice is read back after an edit, each send, a delivery and a reversal, and
  *     the invoice count and the draft are read after the refused writes (3, 18, 29).
  *   2026-12-05 — Case 29: an e-invoice send without the buyer's address is refused while the invoice is
@@ -651,6 +652,19 @@ await test('34. only the owner role manages accountants (agent → 403)', async 
   assert(lock.status === 403 && lock.body.error?.code === 'ACCESS_DENIED', `a finance:write agent may not lock a fiscal year: ${lock.status} ${JSON.stringify(lock.body.error)}`);
   const list = await json('/v1/finance/accountants', { headers: authed(A.token) });
   assert(!JSON.stringify(list.body.data.accountants).includes(C.owner), `no accountant grant was written: ${JSON.stringify(list.body.data)}`);
+});
+
+await test('35. a draft is looked at as a PDF before the send, and another owner gets nothing', async () => {
+  const id = (await json('/v1/finance/invoices', { method: 'POST', headers: authed(A.token), body: JSON.stringify(draftBody()) })).body.data.invoice.id as string;
+  const pdf = async (token: string) => fetch(`${BASE}/v1/finance/invoices/${id}/pdf`, { headers: authed(token) });
+  const looked = await pdf(A.token);
+  const bytes = Buffer.from(await looked.arrayBuffer());
+  assert(looked.status === 200 && looked.headers.get('content-type') === 'application/pdf' && bytes.subarray(0, 5).toString() === '%PDF-', `the draft's preview: ${looked.status} ${bytes.subarray(0, 200).toString()}`);
+  assert(decodeURIComponent(looked.headers.get('content-disposition') ?? '').includes('Laskuluonnos'), `its name says it is a draft: ${looked.headers.get('content-disposition')}`);
+  const other = await pdf(B.token);
+  assert(other.status === 404, `another owner: ${other.status}`);
+  const kept = (await json(`/v1/finance/invoices/${id}`, { headers: authed(A.token) })).body.data.invoice;
+  assert(kept.status === 'draft' && kept.invoiceNumber === null, `the look changed nothing: ${JSON.stringify(kept).slice(0, 200)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);

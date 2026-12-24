@@ -17,18 +17,17 @@
  *
  * @usage const xml = buildFinvoiceXml(invoice); // invoice must be sent (number + dates assigned)
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A control character in a name or a line is left out (utils/xml-text.ts): the
+ *     document was unreadable to every operator (security review portion 44: F-8af503587c).
  *   2026-12-23 — A seller outside the VAT register: no rate, no VAT amount and no VAT number, and the code O
  *     (not subject to VAT, UNTDID 5305) with the reason, as EN 16931 asks (BR-O-05, BR-O-10).
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import type { InvoiceRecord } from '../../models/finance-schemas.js';
+import { xmlText as esc } from '../../utils/xml-text.js';
 import { FinanceError } from './errors.js';
 import { sellerLang } from './seller-language.js';
 import { outsideVatRegister, NO_VAT_NOTE } from './seller-vat.js';
-
-function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 /** Cents → "1234,56" (comma decimal, exactly two decimals). */
 function money(minor: number): string {

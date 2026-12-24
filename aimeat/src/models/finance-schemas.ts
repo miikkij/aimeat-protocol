@@ -32,7 +32,9 @@
  *   2026-12-23 — VatStatus, and InvoiceParty.vatStatus: a seller outside the VAT register shows no VAT.
  *   2026-12-23 — Books, and companyId on a voucher and a fiscal year: every company of an account
  *     keeps its own books, with or without an organism (migration 0176, wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
- *   2026-12-23 — InvoiceQuery.seller replaces sellerBusinessId and sellerName.
+ *   2026-12-23 — BooksMatch and InvoiceQuery.books, creditsInvoiceId and after; VoucherQuery.reversesVoucherId
+ *     and after; BooksMatch replaces InvoiceQuery.seller, sellerBusinessId and sellerName (security review portion 44).
+ *   2026-12-22 — VoucherQuery.trackingCode: the vouchers of one payment (commerce/sale-income.ts).
  *   2026-12-06 — InvoiceQuery.sellerBusinessId and sellerName: the invoices a company with no organism
  *     sent as itself.
  *   2026-12-05 — InvoiceParty.peppolId: the party's Peppol participant id (NextGen 2026-12 #5).
@@ -295,19 +297,46 @@ export interface FiscalYearRecord {
   updatedAt: string;
 }
 
+/** A seller as an invoice names it; a field that is absent is not compared. Compared without case and surrounding spaces. */
+export interface SellerMatch {
+  businessId?: string;
+  name?: string;
+  /** Beside `businessId`: a row that names no business id matches by this name (sent before the company had one). */
+  nameWithoutId?: string;
+  /** Beside `name`: a row that names one of these business ids does not match (another company of that name). */
+  notBusinessIds?: string[];
+  /** Beside `name`: only a row that names no business id matches. */
+  noBusinessId?: boolean;
+}
+
+/**
+ * The rows of one set of books when some rows carry no organism (services/finance/company-scope.ts
+ * works it out). A row belongs when its organism is `organismId`; a row whose organism is absent, or is
+ * none of `otherOrganismIds`, belongs by its seller: `seller` must match, or none of `notSellers` may.
+ */
+export interface BooksMatch {
+  organismId?: string;
+  /** The organisms of the owner's other companies: their rows never belong. */
+  otherOrganismIds: string[];
+  /** A row belongs by its seller only when it carries no organism: what a read of one company shows. */
+  sellerRowsWithoutOrganism?: boolean;
+  seller?: SellerMatch;
+  notSellers?: SellerMatch[];
+}
+
 /** Repository query narrowing for invoices. */
 export interface InvoiceQuery {
   ownerGhii: string;
   organismId?: string;
+  /** One company's rows, those from before its organism included. */
+  books?: BooksMatch;
+  /** The credit notes of one invoice. */
+  creditsInvoiceId?: string;
+  /** The last row of the page before: a page then starts after it, whatever is added meanwhile. */
+  after?: { createdAt: string; id: string };
   status?: InvoiceStatus | InvoiceStatus[];
   type?: InvoiceType;
   buyerContactId?: string;
-  /**
-   * The company the invoice was made as: its business id, or its name on an invoice whose seller has no
-   * business id. Compared without case and surrounding spaces, as sellerCompanyOf (finvoice-operator.ts) does.
-   * Beside `organismId` it adds to it: the organism's invoices, and this seller's invoices of no organism.
-   */
-  seller?: { businessId?: string | null; name: string };
   /** invoiceDate >= from (ISO date). */
   from?: string;
   /** invoiceDate <= to (ISO date). */
@@ -324,6 +353,14 @@ export interface VoucherQuery {
   fiscalYearId?: string;
   source?: VoucherSource;
   direction?: VoucherDirection;
+  /** The payment the vouchers name. */
+  trackingCode?: string;
+  /** The reversal of one voucher. */
+  reversesVoucherId?: string;
+  /** The last row of the page before: a page then starts after it, whatever is booked meanwhile. */
+  after?: { voucherNumber: number; id: string };
+  /** The lowest voucher number first (the default is the highest first). `after` follows the same order. */
+  ascending?: boolean;
   /** date >= from (ISO date). */
   from?: string;
   /** date <= to (ISO date). */

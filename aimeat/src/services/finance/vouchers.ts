@@ -14,6 +14,9 @@
  *   2026-12-23 — A voucher is reversed once: the second reversal answers ALREADY_REVERSED. It booked a
  *     second counter-voucher, so a repeated request left the books wrong. reportSide() says on which side of
  *     the reports a correction counts (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
+ *   2026-12-23 — A booking runs in one transaction with the owner's books held, on a real day; a voucher
+ *     is reversed once; the VAT parts of a voucher entered by hand are checked (security review portion
+ *     44: F-b460e58002, F-cee4e6a716, F-ebcc76c4c1).
  *   2026-11-19 — VoucherInput.paymentMethod (cash, card, transfer, other), checked and stored; a reversal
  *     carries the original's, so the AML cash rule (services/aml/cash.ts) can pair the two and drop both.
  *   2026-11-13 — fiscalYearForDate comes from fiscal-years.ts, not from invoice-service.ts, which imports
@@ -23,9 +26,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { VOUCHER_PAYMENT_METHODS, type VoucherRecord, type VoucherSource, type VoucherDirection, type VatBreakdownEntry, type VoucherPaymentMethod } from '../../models/finance-schemas.js';
+import { businessDay, isRealDay } from './business-day.js';
 import { FinanceError } from './errors.js';
 import { fiscalYearForDate } from './fiscal-years.js';
-import { isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
+import { ensureVatCodesSeeded } from './vat-codes.js';
 
 export interface VoucherInput {
   organismId?: string | null;
@@ -50,11 +54,63 @@ export interface VoucherInput {
   paymentMethod?: VoucherPaymentMethod | null;
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** How far a voucher's VAT may be from what its rate gives, in cents. */
+const VAT_MARGIN_MINOR = 15;
 
-/** Books a voucher. Locked fiscal year → 409. externalRef reuse (webhook retry) returns the existing voucher. */
-export async function bookVoucher(storage: Storage, ownerGhii: string, input: VoucherInput): Promise<VoucherRecord> {
-  if (!DATE_RE.test(input.date)) throw new FinanceError('INVALID_DATE', 400, 'date must be yyyy-mm-dd');
+/**
+ * The VAT parts of a voucher a person or an agent enters by hand: each code is one of the registry, its
+ * rate is the code's, nothing is negative, and the parts with their VAT are the voucher's amount. On an
+ * income the VAT is what the rate gives of the net; on an expense it may be less, because VAT that is
+ * deducted only in part is entered as the part that is deducted (arvonlisäverolaki 1501/1993, 114 § and
+ * 117 §). Rounding is allowed for: fifteen cents or one per cent of the VAT, because a shop rounds per row
+ * (voucher-requests.ts allows ten cents of the gross amount, which can be thirteen here). The code's validity is not
+ * compared with the voucher's date, because a booking by payment carries the rate of the sale.
+ *
+ * The parts an invoice brings are computed by the invoice and are not asked again; a reversal carries the
+ * original's as they are.
+ */
+async function assertVatParts(storage: Storage, input: VoucherInput): Promise<void> {
+  const parts = input.vatBreakdown ?? [];
+  if (parts.length === 0) return;
+  await ensureVatCodesSeeded(storage);
+  let sum = 0;
+  for (const p of parts) {
+    const code = await storage.getVatCode(p.vatCodeId);
+    if (!code) throw new FinanceError('VAT_CODE_UNKNOWN', 422, `Unknown VAT code: ${p.vatCodeId}`);
+    if (p.vatRateBp !== code.rateBp) {
+      throw new FinanceError('INVALID_VAT_BREAKDOWN', 422, `The rate of ${code.id} is ${code.rateBp / 100} %, and the breakdown says ${p.vatRateBp / 100} %.`);
+    }
+    if (p.netMinor < 0 || p.vatMinor < 0) {
+      throw new FinanceError('INVALID_VAT_BREAKDOWN', 422, 'The parts of a VAT breakdown are not negative. Money going the other way is a voucher of the other direction, or a reversal.');
+    }
+    const full = Math.round((p.netMinor * code.rateBp) / 10000);
+    const margin = code.rateBp === 0 ? 0 : Math.max(VAT_MARGIN_MINOR, Math.round(full / 100));
+    if (p.vatMinor > full + margin || (input.direction === 'income' && p.vatMinor < full - margin)) {
+      throw new FinanceError('INVALID_VAT_BREAKDOWN', 422,
+        `${code.rateBp / 100} % of a net of ${p.netMinor} cents is ${full} cents, and the breakdown says ${p.vatMinor}.`);
+    }
+    sum += p.netMinor + p.vatMinor;
+  }
+  if (sum !== input.amountMinor) {
+    throw new FinanceError('INVALID_VAT_BREAKDOWN', 422,
+      `The parts of the VAT breakdown come to ${sum} cents, and the voucher is ${input.amountMinor}. Give every part of the amount: net and VAT together. A part without VAT uses a 0 % code (fi-zero or fi-exempt).`);
+  }
+}
+
+/**
+ * Run one booking with this owner's books held: two bookings of the same event, or two reversals of the
+ * same voucher, go one after the other, and the second one sees the first.
+ */
+async function withBooksHeld<T>(storage: Storage, ownerGhii: string, fn: () => Promise<T>): Promise<T> {
+  return storage.transaction(async () => {
+    await storage.nextFinanceCounter(ownerGhii, 'booking');
+    return fn();
+  });
+}
+
+/** Refuses an entry that cannot be booked, before anything is stored. A dry run asks it too (voucher-requests.ts). */
+export async function assertVoucherInput(storage: Storage, input: VoucherInput): Promise<void> {
+  if (!isRealDay(input.date)) throw new FinanceError('INVALID_DATE', 400, 'date must be a day in the calendar, yyyy-mm-dd');
   if (!input.description || typeof input.description !== 'string' || !input.description.trim()) {
     throw new FinanceError('INVALID_VOUCHER', 400, 'description is required');
   }
@@ -70,7 +126,18 @@ export async function bookVoucher(storage: Storage, ownerGhii: string, input: Vo
   if (input.paymentMethod != null && !(VOUCHER_PAYMENT_METHODS as readonly string[]).includes(input.paymentMethod)) {
     throw new FinanceError('INVALID_VOUCHER', 400, `paymentMethod must be one of ${VOUCHER_PAYMENT_METHODS.join(', ')}`);
   }
+  const byHand = (input.source === 'manual' || input.source === 'receipt') && !input.reversesVoucherId;
+  if (byHand) await assertVatParts(storage, input);
+}
 
+/** Books a voucher. Locked fiscal year → 409. externalRef reuse (webhook retry) returns the existing voucher. */
+export async function bookVoucher(storage: Storage, ownerGhii: string, input: VoucherInput): Promise<VoucherRecord> {
+  await assertVoucherInput(storage, input);
+  return withBooksHeld(storage, ownerGhii, () => writeVoucher(storage, ownerGhii, input));
+}
+
+/** The booking itself, with the books held (withBooksHeld). */
+async function writeVoucher(storage: Storage, ownerGhii: string, input: VoucherInput): Promise<VoucherRecord> {
   // Idempotency for external events: a Stripe webhook retry must not double-book.
   if (input.externalRef) {
     const existing = await storage.findVoucherByExternalRef(ownerGhii, input.externalRef);
@@ -111,9 +178,8 @@ const reversalRef = (voucherId: string): string => `reversal:${voucherId}`;
 export async function reversalOf(storage: Storage, ownerGhii: string, original: VoucherRecord): Promise<VoucherRecord | undefined> {
   const byRef = await storage.findVoucherByExternalRef(ownerGhii, reversalRef(original.id));
   if (byRef) return byRef;
-  // Reversals booked before 2026-12-23 carry no reference. One is dated the day it is made, so never before the original was.
-  const later = await storage.listVouchers({ ownerGhii, from: original.createdAt.slice(0, 10), limit: 10000 });
-  return later.find((v) => v.reversesVoucherId === original.id);
+  // Reversals booked before 2026-12-23 carry no reference.
+  return (await storage.listVouchers({ ownerGhii, reversesVoucherId: original.id, limit: 1 }))[0];
 }
 
 /**
@@ -136,52 +202,54 @@ export async function reportSide(storage: Pick<Storage, 'getVoucher'>, v: Pick<V
 
 /**
  * Books the counter-voucher that reverses an earlier booking (opposite direction, same
- * amount). This is THE correction mechanism — the original row is never touched.
+ * amount). This is THE correction mechanism — the original row is never touched. A voucher is
+ * reversed once: a second reversal would take its amount out of the result twice.
  */
 export async function reverseVoucher(storage: Storage, ownerGhii: string, voucherId: string, reason: string): Promise<VoucherRecord> {
   const original = await storage.getVoucher(voucherId);
   if (!original || original.ownerGhii !== ownerGhii) throw new FinanceError('NOT_FOUND', 404, 'Voucher not found');
   if (original.reversesVoucherId) throw new FinanceError('INVALID_REVERSAL', 422, 'A reversal voucher cannot itself be reversed');
-  const refuse = (by: VoucherRecord | undefined): never => {
-    throw new FinanceError('ALREADY_REVERSED', 409, `Voucher #${original.voucherNumber} is already reversed${by ? ` by voucher #${by.voucherNumber} of ${by.date}` : ''}`);
-  };
-  const earlier = await reversalOf(storage, ownerGhii, original);
-  if (earlier) refuse(earlier);
-  const input: VoucherInput = {
-    organismId: original.organismId,
-    companyId: original.companyId ?? null,
-    date: new Date().toISOString().slice(0, 10),
-    description: `Reversal of voucher #${original.voucherNumber}: ${reason}`,
-    direction: original.direction === 'transfer' ? 'transfer' : (original.direction === 'income' ? 'expense' : 'income'),
-    source: 'manual',
-    amountMinor: original.amountMinor,
-    currency: original.currency,
-    vatBreakdown: original.vatBreakdown,
-    counterparty: original.counterparty,
-    invoiceId: original.invoiceId,
-    trackingCode: original.trackingCode,
-    reversesVoucherId: original.id,
-    externalRef: reversalRef(original.id),
-    paymentMethod: original.paymentMethod ?? null,
-  };
-  try {
-    return await bookVoucher(storage, ownerGhii, input);
-  } catch (e) {
-    // Another reversal of the same voucher was stored between the read and this write.
-    if (isUniqueViolation(e)) refuse(await reversalOf(storage, ownerGhii, original));
-    throw e;
-  }
+  const date = await businessDay(storage, ownerGhii);
+  return withBooksHeld(storage, ownerGhii, async () => {
+    const earlier = await reversalOf(storage, ownerGhii, original);
+    if (earlier) {
+      throw new FinanceError('ALREADY_REVERSED', 409,
+        `Voucher #${original.voucherNumber} was reversed before, with voucher #${earlier.voucherNumber} of ${earlier.date}. If the reversal was a mistake, book the original again as a new voucher.`);
+    }
+    return bookVoucher(storage, ownerGhii, {
+      organismId: original.organismId,
+      companyId: original.companyId ?? null,
+      date,
+      description: `Reversal of voucher #${original.voucherNumber}: ${reason}`,
+      direction: original.direction === 'transfer' ? 'transfer' : (original.direction === 'income' ? 'expense' : 'income'),
+      source: 'manual',
+      amountMinor: original.amountMinor,
+      currency: original.currency,
+      vatBreakdown: original.vatBreakdown,
+      counterparty: original.counterparty,
+      invoiceId: original.invoiceId,
+      trackingCode: original.trackingCode,
+      reversesVoucherId: original.id,
+      externalRef: reversalRef(original.id),
+      paymentMethod: original.paymentMethod ?? null,
+    });
+  });
 }
 
-/** Adds evidence (storage keys) to a voucher — augments the record, never changes the booking. */
+/**
+ * Adds evidence (storage keys) to a voucher — augments the record, never changes the booking. The list is
+ * read and written with the books held, so two receipts attached at the same moment are both kept.
+ */
 export async function attachEvidence(storage: Storage, ownerGhii: string, voucherId: string, keys: string[]): Promise<VoucherRecord> {
-  const voucher = await storage.getVoucher(voucherId);
-  if (!voucher || voucher.ownerGhii !== ownerGhii) throw new FinanceError('NOT_FOUND', 404, 'Voucher not found');
-  if (!Array.isArray(keys) || keys.some((k) => typeof k !== 'string' || !k.trim())) {
-    throw new FinanceError('INVALID_ATTACHMENTS', 400, 'attachments must be storage keys (non-empty strings)');
-  }
-  const merged = [...new Set([...voucher.attachments, ...keys])];
-  if (merged.length > 20) throw new FinanceError('TOO_MANY_ATTACHMENTS', 422, 'A voucher holds at most 20 attachments');
-  await storage.setVoucherAttachments(voucherId, merged);
-  return { ...voucher, attachments: merged };
+  return withBooksHeld(storage, ownerGhii, async () => {
+    const voucher = await storage.getVoucher(voucherId);
+    if (!voucher || voucher.ownerGhii !== ownerGhii) throw new FinanceError('NOT_FOUND', 404, 'Voucher not found');
+    if (!Array.isArray(keys) || keys.some((k) => typeof k !== 'string' || !k.trim())) {
+      throw new FinanceError('INVALID_ATTACHMENTS', 400, 'attachments must be storage keys (non-empty strings)');
+    }
+    const merged = [...new Set([...voucher.attachments, ...keys])];
+    if (merged.length > 20) throw new FinanceError('TOO_MANY_ATTACHMENTS', 422, 'A voucher holds at most 20 attachments');
+    await storage.setVoucherAttachments(voucherId, merged);
+    return { ...voucher, attachments: merged };
+  });
 }

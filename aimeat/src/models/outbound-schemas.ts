@@ -18,6 +18,7 @@
  * @version-history
  *   2026-12-22 — optOutBy, who made the opt-out, OutboundContactCard, and companyId on the send log
  *     (security review portion 37, F-f3b36c806e, F-84e4a6d553).
+ *   2026-12-23 — OutboundLogQuery.invoiceId: which sends carried this invoice (payment reminders).
  *   v1.2.0 — 2026-08-30 — OutboundLogQuery.organismId: the send log answers "what did this
  *     company send" with the same organism scoping the finance queries use.
  *   v1.1.0 — 2026-08-17 — TARGET-063. The record is now also the ADDRESS-BOOK entry for a person
@@ -169,6 +170,8 @@ export interface OutboundLogQuery {
    * company resolves to matches nothing, deliberately.
    */
   organismId?: string;
+  /** The sends that carried this invoice (its delivery, its reminders). */
+  invoiceId?: string;
   limit?: number;
   offset?: number;
 }

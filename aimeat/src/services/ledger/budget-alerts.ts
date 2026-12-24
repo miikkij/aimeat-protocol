@@ -8,14 +8,19 @@
  *   notification — carrying the biggest-consumer breakdown — into the owner's notification
  *   inbox (which M-ROOM's ATTN band reads) via notify() + the `notifications` SSE domain.
  *
- *   Dedup is per-day, per-threshold: a small private state record `budget-alerts.<ghii>.<date>`
- *   records which thresholds already fired so repeated calls don't spam. V1 alerts, never
+ *   Dedup is per-day, per-threshold: a small state record `budget-alerts.<date>` in the account's
+ *   service namespace (services/service-records.ts) records which thresholds already fired so repeated
+ *   calls don't spam. It was in the owner's own namespace, where the agent whose spending the alert
+ *   tells about could write the mark before the alert was due, and the owner was told nothing. V1 alerts, never
  *   hard-stops (that is a separate operator decision, see the LEDGER spec).
  * @structure
  *   - evaluateBudgetAlerts(storage, ownerGhii) -- evaluate + fire once per threshold per day
  * @usage
  *   import { evaluateBudgetAlerts } from './budget-alerts.js';
  * @version-history
+ *   2026-12-23 -- The day's mark is in the account's service namespace, where no agent writes (security
+ *     review portion 43, F-57a7df3f29). A mark of the old place is not read: on the day of the update an
+ *     alert that already went out can come once more. Old marks end with their own TTL.
  *   2026-11-15 -- The alert opens the AI page, where the daily budget is (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-14 -- notify() passes i18n so the notification is written in its recipient's language
  *     (notiftext.budget_alert, budget_alert_top).
@@ -29,10 +34,13 @@ import { getOwnerBudgetStatus } from './budget.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { serviceRecords } from '../service-records.js';
 import { opsEvent } from '../node-admin/ops-events.js';
 
 interface AlertState { fired: number[]; updatedAt: string }
+
+/** Another usage event marked the level first, so there is nothing to write and nothing to send. */
+class AlreadyFired extends Error {}
 
 /**
  * Evaluate one owner's budget status now and emit a budget alert if a threshold was newly
@@ -46,26 +54,27 @@ export async function evaluateBudgetAlerts(storage: Storage, ownerGhii: string):
   // Which threshold level are we at? over (100%) supersedes warn (80%).
   const crossed = status.level === 'over' ? 100 : 80;
 
-  const stateKey = `budget-alerts.${ownerGhii}.${status.date}`;
+  const alerts = serviceRecords<AlertState>(storage, 'budget-alerts.', {
+    parse: (v) => (Array.isArray((v as AlertState | null)?.fired) ? v as AlertState : null),
+  });
   // Crossing 'over' implies 'warn' too — mark both so we don't later also fire the warn.
   const marks = crossed === 100 ? [80, 100] : [80];
-  const stateOpts = { tag: 'budget-alert', tags: ['ledger', 'budget-alert'], ttlHours: 24 * 3 }; // self-clears a few days after the day it covers
-  const stateOf = (v: unknown): AlertState => {
-    const prev = (v as AlertState | undefined)?.fired;
-    return { fired: Array.isArray(prev) ? prev : [], updatedAt: (v as AlertState | undefined)?.updatedAt ?? '' };
-  };
+  const stateOpts = { ttlHours: 24 * 3 }; // self-clears a few days after the day it covers
+  if ((await alerts.get(ownerGhii, status.date))?.fired.includes(crossed)) return; // alerted at this level today
 
-  // The level is marked fired BEFORE the alert is sent, on the version that was read (updateRecord):
-  // of two usage events at once, one marks it and sends, and the other re-reads it as fired.
-  const claim: { before: number[] | null } = { before: null };
-  await updateRecord(storage, ownerGhii, stateKey, stateOf, cur => {
-    claim.before = null;
-    if (cur.fired.includes(crossed)) return UNCHANGED; // already alerted at this level today
-    claim.before = cur.fired;
-    return { fired: [...new Set([...cur.fired, ...marks])], updatedAt: new Date().toISOString() };
-  }, stateOpts);
-  const firedBefore = claim.before;
-  if (!firedBefore) return;
+  // The level is marked fired BEFORE the alert is sent, on the version that was read: of two usage
+  // events at once, one marks it and sends, and the other finds it marked and writes nothing.
+  let firedBefore: number[] = [];
+  try {
+    await alerts.update(ownerGhii, status.date, (cur) => {
+      firedBefore = cur?.fired ?? [];
+      if (firedBefore.includes(crossed)) throw new AlreadyFired();
+      return { fired: [...new Set([...firedBefore, ...marks])], updatedAt: new Date().toISOString() };
+    }, stateOpts);
+  } catch (err) {
+    if (err instanceof AlreadyFired) return;
+    throw err;
+  }
 
   const pct = crossed === 100 ? '100%' : '80%';
   // For a monitoring that takes the kind `ops`: the account and the level, never who spent it.
@@ -89,8 +98,8 @@ export async function evaluateBudgetAlerts(storage: Storage, ownerGhii: string):
     });
   } catch (err) {
     // The alert did not go out, so the level is unmarked again and the next usage event tries again.
-    await updateRecord(storage, ownerGhii, stateKey, stateOf,
-      cur => ({ fired: cur.fired.filter(n => firedBefore.includes(n) || !marks.includes(n)), updatedAt: new Date().toISOString() }),
+    await alerts.update(ownerGhii, status.date,
+      cur => ({ fired: (cur?.fired ?? []).filter(n => firedBefore.includes(n) || !marks.includes(n)), updatedAt: new Date().toISOString() }),
       stateOpts).catch((undo: unknown) => logger.warn('ledger: budget alert mark not undone', { ownerGhii, error: String(undo) }));
     throw err;
   }

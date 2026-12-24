@@ -15,6 +15,7 @@
  *   - settleDeletedAgentWorkDb(db, gaii) — that rule for one agent its owner deletes
  * @usage import { settleLeavingPartyWorkDb } from './work-ledger-erasure.js';
  * @version-history
+ *   2026-12-23 — Work another server asked for returns no morsels here (security review portion 43, coherence C2).
  *   2026-12-15 — An erasure empties the signed steps of work between two servers (work.federation.steps) (federation phase 5.3).
  *   v1.0.0 — 2026-09-26 — Moved out of owner-cascade.ts v1.9.0, with `onlyToAccountsThen` on
  *     settleLeavingPartyWorkDb and `before` on pseudonymiseLedgerPartyDb for the operator's decision.
@@ -86,7 +87,7 @@ export async function settleLeavingPartyWorkDb(
 ): Promise<{ cancelled: number; returned: number; kept: number; deleted: number }> {
   const { exact, suffixPatterns, pseudonym } = party;
   const rows = await db.selectFrom('Work')
-    .select(['trackingCode', 'status', 'providerGaii', 'requesterGaii', 'costTotal', 'createdAt'])
+    .select(['trackingCode', 'status', 'providerGaii', 'requesterGaii', 'costTotal', 'createdAt', 'federation'])
     .where(eb => eb.or([
       eb('providerGaii', 'in', exact), ...suffixPatterns.map(p => eb('providerGaii', 'like', p)),
       eb('requesterGaii', 'in', exact), ...suffixPatterns.map(p => eb('requesterGaii', 'like', p)),
@@ -111,7 +112,9 @@ export async function settleLeavingPartyWorkDb(
     const open = OPEN_WORK_STATUSES.includes(w.status);
     const provider = providerGone && pseudonym ? pseudonym : w.providerGaii;
     const requester = requesterGone && pseudonym ? pseudonym : w.requesterGaii;
-    if (open && (!requesterGone || party.refundsItself) && w.costTotal > 0) {
+    // Work another server asked for: that server holds the escrow and returns it to its own person.
+    const askedElsewhere = (w.federation as { side?: string } | null)?.side === 'provider';
+    if (open && (!requesterGone || party.refundsItself) && !askedElsewhere && w.costTotal > 0) {
       let payer = await resolveGhii(db, w.requesterGaii);
       if (payer && opts.onlyToAccountsThen) {
         const then = await db.selectFrom('Ghii').innerJoin('Owner', 'Owner.name', 'Ghii.ownerName')

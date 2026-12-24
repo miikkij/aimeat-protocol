@@ -20,10 +20,12 @@
  *
  *   An invoice request written before the kind was in the key is keyed by the bare invoice id; it is
  *   read as `invoice:<id>`.
- * @structure SendKind · SendRequest · listSendRequests · fileSendRequest · clearSendRequest
+ * @structure SendKind · SendRequest · sendRequestView · listSendRequests · fileSendRequest · clearSendRequest
  * @usage if (!by.inPerson && (await readFinanceSettings(storage, owner)).sendWaitsForOwner) await fileSendRequest(...)
  * @version-history
  *   v2.0.1 — 2026-12-23 — The owner's notification is written in their language.
+ *   v2.1.0 — 2026-12-23 — A request keeps the content the agent asked to send, and a read says which parts
+ *     of the draft changed since (security review portion 44: F-4a7cf9aab4).
  *   v2.0.0 — 2026-12-06 — Quotes too: a request names its kind, and a quote's waiting send moved here
  *     from its row. The settings moved to finance-settings.ts.
  *   v1.1.0 — 2026-12-06 — The setting is `sendWaitsForOwner`, off by default: an agent's send goes out
@@ -34,6 +36,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvoiceDeliveryMethod } from '../../models/finance-schemas.js';
+import { changedParts, type ContentPart, type DraftContent } from './send-content.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import type { Locale } from '../../i18n.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
@@ -54,6 +57,17 @@ export interface SendRequest {
   /** The principal that asked (an agent's or an app's identity). */
   requestedBy: string;
   requestedAt: string;
+  /** What the draft held when the send was asked (send-content.ts). Absent on a request from before it was kept. */
+  content?: DraftContent;
+}
+
+/** A waiting request as a read answers it: what changed in the draft since it was filed, by part. */
+export type SendRequestView = Omit<SendRequest, 'content'> & { changed: ContentPart[] };
+
+/** `now` is the draft's content at the read. An empty `changed` says the draft is what the agent asked to send. */
+export function sendRequestView(request: SendRequest, now: DraftContent): SendRequestView {
+  const { content, ...rest } = request;
+  return { ...rest, changed: content ? changedParts(content, now) : [] };
 }
 
 type Requests = Record<string, SendRequest>;
@@ -84,7 +98,7 @@ function euros(minor: number): string {
 }
 
 /** What a request names of its draft: enough for the owner's notification. */
-export interface SendSubject { kind: SendKind; id: string; buyerName: string; totalGrossMinor: number; title?: string }
+export interface SendSubject { kind: SendKind; id: string; buyerName: string; totalGrossMinor: number; title?: string; content: DraftContent }
 
 /** How an invoice is to go out, as the notification says it. */
 const SEND_WAYS: Record<'finvoice' | 'email' | 'manual', Record<Locale, string>> = {
@@ -117,7 +131,7 @@ export async function fileSendRequest(
     ...(subject.kind === 'invoice' ? { invoiceId: subject.id } : {}),
     ...(asked.deliveryMethod ? { deliveryMethod: asked.deliveryMethod } : {}),
     ...(asked.referenceStyle ? { referenceStyle: asked.referenceStyle } : {}),
-    requestedBy, requestedAt: new Date().toISOString(),
+    requestedBy, requestedAt: new Date().toISOString(), content: subject.content,
   };
   await updateRecord(deps.storage, ownerGhii, REQUESTS_KEY, parseRequests, (cur) => ({ ...cur, [keyOf(subject.kind, subject.id)]: request }), { tag: 'finance' });
   await sendLocalizedNotice(

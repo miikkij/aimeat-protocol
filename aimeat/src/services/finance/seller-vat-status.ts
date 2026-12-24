@@ -20,9 +20,12 @@ import { FinanceError } from './errors.js';
 import { sellerCompanyOf } from './finvoice-operator.js';
 import { outsideVatRegister } from './seller-vat.js';
 
-/** The seller with the VAT status its company record says now. */
-export async function withCompanyVatStatus(storage: Storage, ownerGhii: string, seller: InvoiceParty): Promise<InvoiceParty> {
-  const company = await sellerCompanyOf(storage, ownerGhii, { seller });
+/**
+ * The seller with the VAT status its company record says now. `organismId` is the books the document is in:
+ * it tells two companies of one name apart (finvoice-operator.ts sellerCompaniesOf).
+ */
+export async function withCompanyVatStatus(storage: Storage, ownerGhii: string, seller: InvoiceParty, organismId?: string | null): Promise<InvoiceParty> {
+  const company = await sellerCompanyOf(storage, ownerGhii, { seller, organismId });
   return company?.vatStatus ? { ...seller, vatStatus: company.vatStatus } : seller;
 }
 
@@ -37,9 +40,9 @@ const statusChanged = (): FinanceError => new FinanceError('SELLER_VAT_STATUS_CH
  * refused at once.
  */
 export async function sellerAtEdit(
-  storage: Storage, ownerGhii: string, before: InvoiceParty, given: InvoiceParty, linesKept: boolean,
+  storage: Storage, ownerGhii: string, before: InvoiceParty, given: InvoiceParty, linesKept: boolean, organismId?: string | null,
 ): Promise<InvoiceParty> {
-  const now = await withCompanyVatStatus(storage, ownerGhii, given);
+  const now = await withCompanyVatStatus(storage, ownerGhii, given, organismId);
   if (!linesKept || !outsideVatRegister(before) || outsideVatRegister(now)) return now;
   if (!outsideVatRegister(given)) throw statusChanged();
   return given;
@@ -49,8 +52,8 @@ export async function sellerAtEdit(
  * The seller of a draft that is sent now. A draft written without VAT whose company has joined the
  * register since is refused: its lines would go out without the VAT the seller now owes.
  */
-export async function sellerAtSend(storage: Storage, ownerGhii: string, seller: InvoiceParty): Promise<InvoiceParty> {
-  const now = await withCompanyVatStatus(storage, ownerGhii, seller);
+export async function sellerAtSend(storage: Storage, ownerGhii: string, seller: InvoiceParty, organismId?: string | null): Promise<InvoiceParty> {
+  const now = await withCompanyVatStatus(storage, ownerGhii, seller, organismId);
   if (outsideVatRegister(seller) && !outsideVatRegister(now)) throw statusChanged();
   return now;
 }

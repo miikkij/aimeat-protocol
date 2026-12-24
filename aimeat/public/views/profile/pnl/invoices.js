@@ -16,6 +16,10 @@
  * @structure euros · day · stateOf · sentenceOf · why · nameOf · InvoiceActions · NewInvoice · InvoicesSection
  * @usage html`<${InvoicesSection} num="04" showToast=${showToast} />`
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A send names the draft the person was shown (content_hash), a draft that changed
+ *     after an agent asked says which parts changed, and a draft opens as a PDF. An e-invoice whose answer
+ *     never came can be sent again after a question. A credit note has no due date and is marked paid only
+ *     when money came in (security review portion 44: F-4a7cf9aab4, F-b652131d98, F-2d347a3473).
  *   2026-12-23 — A company outside the VAT register: the form offers no VAT rate, and the totals show no VAT.
  *   v1.0.2 — 2026-12-06 — The box "An invoice my agent sends waits for my approval" reads and sets
  *     send_waits_for_owner, off by default: an agent's send goes out at once unless the person ticks it.
@@ -45,6 +49,7 @@ import { Select } from '/components/Select.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { TextField } from '/components/TextField.js';
 import { Row as Line, Stack, Space } from '/components/Layout.js';
+import { changedPartNames } from '../pnl-quotes/format.js';
 
 const K = 'profile.pnl.inv.';
 const tt = (key, vars) => {
@@ -100,7 +105,9 @@ function sentenceOf(inv) {
   if (how === 'finvoice' && inv.deliveryStatus === 'rejected') parts.push(tt('s.operatorRejected'));
   if (how === 'finvoice' && inv.deliveryStatus === 'pending') parts.push(tt('s.operatorPending'));
   if (how === 'email' && inv.deliveryStatus !== 'delivered') parts.push(tt('s.mailNotGone'));
+  const credit = inv.type === 'credit_note';
   if (inv.status === 'paid') parts.push(tt('s.paid', { day: day(inv.paidAt) }));
+  else if (credit) return parts.map(closed).join(' '); // it gives money back, so nothing falls due
   else if (inv.status === 'overdue') parts.push(tt('s.dueWas', { day: day(inv.dueDate) }));
   else if (inv.status === 'credited') parts.push(tt('s.credited'));
   else parts.push(tt('s.dueIs', { day: day(inv.dueDate) }));
@@ -137,7 +144,16 @@ function InvoiceActions({ inv, onDone, showToast }) {
     let live = true;
     apiGet(`/v1/finance/invoices/${inv.id}`).then((r) => { if (live) setDetail(r?.data ?? null); }).catch((err) => swallowed('pnl invoices: one invoice', err));
     return () => { live = false; };
-  }, [inv.id, inv.status, inv.deliveryStatus]);
+  }, [inv.id, inv.status, inv.deliveryStatus, inv.contentHash]);
+
+  // A credit note is marked paid when its money went back, which needs money that came in: whether the invoice it is for was paid.
+  const [moneyCameIn, setMoneyCameIn] = useState(inv.type !== 'credit_note');
+  useEffect(() => {
+    if (inv.type !== 'credit_note' || !inv.creditsInvoiceId) return undefined;
+    let live = true;
+    apiGet(`/v1/finance/invoices/${inv.creditsInvoiceId}`).then((r) => { if (live) setMoneyCameIn(!!r?.data?.invoice?.paidAt); }).catch((err) => swallowed('pnl invoices: the invoice of a credit note', err));
+    return () => { live = false; };
+  }, [inv.id, inv.type, inv.status, inv.creditsInvoiceId]);
 
   const run = useCallback(async (work, doneKey) => {
     setBusy(true);
@@ -145,13 +161,14 @@ function InvoiceActions({ inv, onDone, showToast }) {
       await work();
       if (doneKey) showToast?.(tt(doneKey), 'success');
       await onDone();
-    } catch (e) { showToast?.(refusalMessage(e), 'error'); await onDone(); }
+    } catch (e) { showToast?.(e?.code === 'INVOICE_CHANGED' ? tt('changedNow') : refusalMessage(e), 'error'); await onDone(); }
     setBusy(false);
   }, [onDone, showToast]);
 
   const at = `/v1/finance/invoices/${inv.id}`;
+  // The send names the draft on the screen: one an agent changed meanwhile is not sent, and the list reads it again.
   const sendAs = (method) => run(async () => {
-    if (inv.status === 'draft') await apiPost(`${at}/send`, { delivery_method: method });
+    if (inv.status === 'draft') await apiPost(`${at}/send`, { delivery_method: method, content_hash: detail?.content_hash ?? inv.contentHash });
     if (method === 'email') await apiPost(`${at}/mail`, {});
   }, method === 'finvoice' ? 'done.finvoice' : method === 'email' ? 'done.email' : 'done.manual');
 
@@ -166,12 +183,14 @@ function InvoiceActions({ inv, onDone, showToast }) {
     return html`
       ${total}
       ${asked && html`<${Note} kind="lead">${tt(`asks.${asked.deliveryMethod}`, { who: asked.requestedBy.split('#')[0] })}<//>`}
+      ${asked?.changed?.length > 0 && html`<${Note} kind="message" error>${tt('changed', { parts: changedPartNames(asked.changed) })}<//>`}
       <${Actions} under>
         ${asked && html`<${Loud} control disabled=${busy || (delivery && !delivery[asked.deliveryMethod].ready)} onClick=${() => sendAs(asked.deliveryMethod)}>${tt('approveSend')}<//>`}
         ${asked && html`<${Action} disabled=${busy} onClick=${() => run(() => apiDelete(`${at}/send-request`), 'done.declined')}>${tt('decline')}<//>`}
         ${!asked && html`<${Loud} control disabled=${busy || !delivery?.finvoice?.ready} onClick=${() => sendAs('finvoice')}>${tt('sendFinvoice')}<//>`}
         ${!asked && html`<${Loud} control quiet disabled=${busy || !delivery?.email?.ready} onClick=${() => sendAs('email')}>${tt('sendEmail')}<//>`}
         ${!asked && html`<${Action} disabled=${busy} onClick=${() => sendAs('manual')}>${tt('sendManual')}<//>`}
+        <${Action} disabled=${busy} onClick=${() => run(() => downloadPdf(inv), null)}>${tt('preview')}<//>
         <${Action} disabled=${busy} onClick=${() => { if (confirm(tt('confirmDelete'))) run(() => apiDelete(at), 'done.deleted'); }}>${tt('deleteDraft')}<//>
       <//>
       ${delivery && !delivery.finvoice.ready && (!asked || asked.deliveryMethod === 'finvoice') && html`<${Hint}>${tt('why.finvoice')} ${why(delivery.finvoice)}<//>`}
@@ -180,14 +199,19 @@ function InvoiceActions({ inv, onDone, showToast }) {
 
   const open = inv.status === 'sent' || inv.status === 'overdue';
   const byOperator = inv.deliveryMethod === 'finvoice';
+  // After a refusal nothing went out, so it goes again without a question. With no answer the buyer may have it.
+  const deliverAgain = () => {
+    const refused = inv.deliveryStatus === 'rejected';
+    if (refused || confirm(tt('confirmDeliverAgain'))) run(() => apiPost(`${at}/deliver-finvoice`, refused ? {} : { again: true }), 'done.finvoice');
+  };
   const mailLeft = inv.deliveryMethod === 'email' && inv.deliveryStatus !== 'delivered' && inv.status !== 'credited';
   return html`
     ${total}
     <${Actions} under>
-      ${open && html`<${Loud} control disabled=${busy} onClick=${() => run(() => apiPost(`${at}/mark-paid`, {}), 'done.paid')}>${tt('markPaid')}<//>`}
+      ${open && moneyCameIn && html`<${Loud} control disabled=${busy} onClick=${() => run(() => apiPost(`${at}/mark-paid`, {}), 'done.paid')}>${tt('markPaid')}<//>`}
       ${mailLeft && html`<${Action} disabled=${busy || (delivery && !delivery.email.ready)} onClick=${() => sendAs('email')}>${tt('mailAgain')}<//>`}
       ${byOperator && open && inv.deliveryStatus !== 'delivered' && html`<${Action} disabled=${busy} onClick=${() => run(() => apiPost(`${at}/refresh-delivery`, {}), null)}>${tt('askStatus')}<//>`}
-      ${byOperator && open && inv.deliveryStatus === 'rejected' && html`<${Action} disabled=${busy} onClick=${() => run(() => apiPost(`${at}/deliver-finvoice`, {}), 'done.finvoice')}>${tt('deliverAgain')}<//>`}
+      ${byOperator && open && inv.deliveryStatus !== 'delivered' && html`<${Action} disabled=${busy} onClick=${deliverAgain}>${tt('deliverAgain')}<//>`}
       ${inv.status !== 'credited' && inv.type === 'invoice' && html`<${Action} disabled=${busy} onClick=${() => run(() => apiPost(`${at}/credit-note`, {}), 'done.credit')}>${tt('creditNote')}<//>`}
       <${Action} disabled=${busy} onClick=${() => run(() => downloadPdf(inv), null)}>${tt('pdf')}<//>
     <//>`;

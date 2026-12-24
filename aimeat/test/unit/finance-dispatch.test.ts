@@ -12,6 +12,9 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-dispatch.test.ts
  * @version-history
  *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: what book, attach and reverse send.
+ *   v1.3.0 — 2026-12-23 — send carries content_hash for an invoice and a quote, deliver carries again
+ *     (security review portion 44).
+ *   v1.2.0 — 2026-12-23 — send_reminder carries text_hash to the route (security review portion 43).
  *   v1.1.0 — 2026-12-06 — The quote's title and valid_days, and the reminder's message and subject, per
  *     action; the action table's run gives remind its required message.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5).
@@ -95,6 +98,26 @@ describe('aimeat_finance_invoice reaches the node from /local/call', () => {
     it('remind carries the message and the subject of the reminder', async () => {
         expect(await invoice({ action: 'remind', id: 'inv1', message: 'Lasku on erääntynyt.', subject: 'Maksumuistutus' }))
             .toEqual([{ method: 'PUT', path: '/v1/finance/reminders/inv1', body: { message: 'Lasku on erääntynyt.', subject: 'Maksumuistutus' } }]);
+    });
+    it('send_reminder carries the hash of the text the person read, and none when the caller names none', async () => {
+        const text_hash = 'a'.repeat(64);
+        expect(await invoice({ action: 'send_reminder', id: 'inv1', text_hash }))
+            .toEqual([{ method: 'POST', path: '/v1/finance/reminders/inv1/send', body: { text_hash } }]);
+        expect(await invoice({ action: 'send_reminder', id: 'inv1' }))
+            .toEqual([{ method: 'POST', path: '/v1/finance/reminders/inv1/send', body: {} }]);
+    });
+    it('send carries the hash of the draft the person saw, for an invoice and for a quote', async () => {
+        const content_hash = 'b'.repeat(64);
+        expect(await invoice({ action: 'send', id: 'inv1', delivery_method: 'manual', content_hash }))
+            .toEqual([{ method: 'POST', path: '/v1/finance/invoices/inv1/send', body: { delivery_method: 'manual', content_hash } }]);
+        expect(await invoice({ action: 'send', kind: 'quote', id: 'q1', content_hash }))
+            .toEqual([{ method: 'POST', path: '/v1/finance/quotes/q1/send', body: { content_hash } }]);
+    });
+    it('deliver carries again only when the caller gave it', async () => {
+        expect(await invoice({ action: 'deliver', id: 'inv1', again: true }))
+            .toEqual([{ method: 'POST', path: '/v1/finance/invoices/inv1/deliver-finvoice', body: { again: true } }]);
+        expect(await invoice({ action: 'deliver', id: 'inv1' }))
+            .toEqual([{ method: 'POST', path: '/v1/finance/invoices/inv1/deliver-finvoice', body: {} }]);
     });
     it('an action on one invoice without an id sends nothing', async () => {
         await expect(invoice({ action: 'send', delivery_method: 'manual' })).rejects.toThrow(/id/);

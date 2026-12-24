@@ -17,7 +17,10 @@
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
  *   2026-12-23 — companyId on vouchers and fiscal years; the voucher query narrows to one set of books (migration 0176).
- *   2026-12-22 — setInvoiceDelivery and markInvoiceOverdue (security review portion 37, F-cb5c614375).
+ *   2026-12-23 — Conditional invoice writes, lockInvoice, patchInvoiceDelivery, highestInvoiceNumber, the
+ *     books of a query, pages after a row, a counter with a floor (security review portion 44).
+ *   2026-12-23 — listOwnersWithInvoicesPastDue, listInvoicesPastDue per owner in pages, setInvoiceDelivery.
+ *   2026-12-22 — The voucher query narrows by the payment (trackingCode).
  *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
  *   2026-11-19 — FinanceVoucher.paymentMethod written and read; listVouchersByPaymentMethod and
@@ -26,8 +29,9 @@
  */
 import { sql, type RawBuilder, type Selectable } from 'kysely';
 import type { FinanceRepository, InvoiceDeliveryPatch, InvoiceStatusPatch } from '../../../repositories/finance.repository.js';
+import { booksWhere, invoiceSeller } from './finance-books.js';
 import type {
-  InvoiceRecord, InvoiceQuery, InvoiceStatus, InvoiceType, InvoiceParty, InvoiceLine,
+  BooksMatch, InvoiceRecord, InvoiceQuery, InvoiceStatus, InvoiceType, InvoiceParty, InvoiceLine,
   InvoiceDeliveryMethod, InvoiceDeliveryStatus, VatBreakdownEntry,
   Books, VoucherRecord, VoucherQuery, VoucherSource, VoucherDirection, VoucherPaymentMethod,
   VatCodeRecord, VatCategory, FiscalYearRecord,
@@ -77,18 +81,6 @@ function toInvoice(r: Selectable<InvoiceRow>): InvoiceRecord {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
-}
-
-/** Whose invoices the query is about: the organism's, those a company sent as itself, or both (InvoiceQuery.seller). */
-function invoiceBusiness(query: InvoiceQuery): RawBuilder<boolean> | undefined {
-  const text = (v: string | null | undefined): string => (v ?? '').trim().toLowerCase();
-  const s = query.seller;
-  const sent = s && sql<boolean>`(CASE WHEN coalesce(trim("seller"->>'businessId'), '') <> ''
-    THEN ${text(s.businessId)}::text <> '' AND lower(trim("seller"->>'businessId')) = ${text(s.businessId)}::text
-    ELSE lower(trim("seller"->>'name')) = ${text(s.name)}::text END)`;
-  if (!query.organismId) return sent || undefined;
-  if (!sent) return sql<boolean>`"organismId" = ${query.organismId}`;
-  return sql<boolean>`("organismId" = ${query.organismId} OR ("organismId" IS NULL AND ${sent}))`;
 }
 
 function toVoucher(r: Selectable<VoucherRow>): VoucherRecord {
@@ -157,6 +149,26 @@ function toFiscalYear(r: Selectable<FiscalYearRow>): FiscalYearRecord {
   };
 }
 
+/** The books, credit-note and page conditions, one for the list and its counter. */
+function invoiceMatch(query: InvoiceQuery): RawBuilder<boolean> {
+  const parts: RawBuilder<boolean>[] = [sql<boolean>`true`];
+  if (query.books) parts.push(booksWhere(query.books, invoiceSeller));
+  if (query.creditsInvoiceId) parts.push(sql<boolean>`"creditsInvoiceId" = ${query.creditsInvoiceId}`);
+  if (query.after) parts.push(sql<boolean>`("createdAt" < ${query.after.createdAt} OR ("createdAt" = ${query.after.createdAt} AND "id" < ${query.after.id}))`);
+  return sql<boolean>`${sql.join(parts, sql` AND `)}`;
+}
+
+/** The reversal and page conditions, one for the list and its counter. */
+function voucherMatch(query: VoucherQuery): RawBuilder<boolean> {
+  const parts: RawBuilder<boolean>[] = [sql<boolean>`true`];
+  if (query.reversesVoucherId) parts.push(sql<boolean>`"reversesVoucherId" = ${query.reversesVoucherId}`);
+  if (query.after) {
+    const past = query.ascending ? sql`>` : sql`<`;
+    parts.push(sql<boolean>`("voucherNumber" ${past} ${query.after.voucherNumber} OR ("voucherNumber" = ${query.after.voucherNumber} AND "id" ${past} ${query.after.id}))`);
+  }
+  return sql<boolean>`${sql.join(parts, sql` AND `)}`;
+}
+
 export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage> = {
   // ── Invoices ──────────────────────────────────────────────────────────────
   async createInvoice(this: PostgresKyselyStorage, row: InvoiceRecord): Promise<void> {
@@ -203,8 +215,7 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
 
   async listInvoices(this: PostgresKyselyStorage, query: InvoiceQuery): Promise<InvoiceRecord[]> {
     let q = this.db.selectFrom('FinanceInvoice').selectAll().where('ownerGhii', '=', query.ownerGhii);
-    const whose = invoiceBusiness(query);
-    if (whose) q = q.where(whose);
+    if (query.organismId) q = q.where('organismId', '=', query.organismId);
     if (query.status) {
       const statuses = Array.isArray(query.status) ? query.status : [query.status];
       q = statuses.length > 0 ? q.where('status', 'in', statuses) : q.where(sql<boolean>`1 = 0`);
@@ -213,7 +224,7 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     if (query.buyerContactId) q = q.where(sql<boolean>`"buyer"->>'contactId' = ${query.buyerContactId}`);
     if (query.from) q = q.where('invoiceDate', '>=', query.from);
     if (query.to) q = q.where('invoiceDate', '<=', query.to);
-    q = q.orderBy('createdAt', 'desc');
+    q = q.where(invoiceMatch(query)).orderBy('createdAt', 'desc').orderBy('id', 'desc');
     if (query.limit !== undefined) q = q.limit(query.limit);
     if (query.offset !== undefined) q = q.offset(query.offset);
     const rows = await q.execute();
@@ -224,8 +235,7 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     let q = this.db.selectFrom('FinanceInvoice')
       .select(sql<number>`count(*)`.as('n'))
       .where('ownerGhii', '=', query.ownerGhii);
-    const whose = invoiceBusiness(query);
-    if (whose) q = q.where(whose);
+    if (query.organismId) q = q.where('organismId', '=', query.organismId);
     if (query.status) {
       const statuses = Array.isArray(query.status) ? query.status : [query.status];
       q = statuses.length > 0 ? q.where('status', 'in', statuses) : q.where(sql<boolean>`1 = 0`);
@@ -234,12 +244,17 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     if (query.buyerContactId) q = q.where(sql<boolean>`"buyer"->>'contactId' = ${query.buyerContactId}`);
     if (query.from) q = q.where('invoiceDate', '>=', query.from);
     if (query.to) q = q.where('invoiceDate', '<=', query.to);
-    const r = await q.executeTakeFirst();
+    const r = await q.where(invoiceMatch(query)).executeTakeFirst();
     return Number(r?.n ?? 0);
   },
 
-  async updateInvoiceDraft(this: PostgresKyselyStorage, row: InvoiceRecord): Promise<void> {
-    await this.db.updateTable('FinanceInvoice').set({
+  async lockInvoice(this: PostgresKyselyStorage, id: string): Promise<InvoiceRecord | undefined> {
+    const r = await this.db.selectFrom('FinanceInvoice').selectAll().where('id', '=', id).forUpdate().executeTakeFirst();
+    return r ? toInvoice(r) : undefined;
+  },
+
+  async updateInvoiceDraft(this: PostgresKyselyStorage, row: InvoiceRecord): Promise<boolean> {
+    const res = await this.db.updateTable('FinanceInvoice').set({
       organismId: row.organismId,
       creditsInvoiceId: row.creditsInvoiceId,
       seller: jsonb(row.seller) as unknown as Json,
@@ -254,11 +269,12 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
       fiscalYearId: row.fiscalYearId,
       notes: row.notes,
       updatedAt: row.updatedAt,
-    }).where('id', '=', row.id).execute();
+    }).where('id', '=', row.id).where('status', '=', 'draft').executeTakeFirst();
+    return Number(res.numUpdatedRows) === 1;
   },
 
-  async setInvoiceStatus(this: PostgresKyselyStorage, id: string, status: InvoiceStatus, patch?: InvoiceStatusPatch): Promise<void> {
-    await this.db.updateTable('FinanceInvoice').set({
+  async setInvoiceStatus(this: PostgresKyselyStorage, id: string, status: InvoiceStatus, patch?: InvoiceStatusPatch, from?: InvoiceStatus[]): Promise<boolean> {
+    let q = this.db.updateTable('FinanceInvoice').set({
       status,
       ...(patch?.numberSeq !== undefined ? { numberSeq: patch.numberSeq } : {}),
       ...(patch?.invoiceNumber !== undefined ? { invoiceNumber: patch.invoiceNumber } : {}),
@@ -275,26 +291,22 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
       ...(patch?.externalRef !== undefined ? { externalRef: patch.externalRef } : {}),
       ...(patch?.fiscalYearId !== undefined ? { fiscalYearId: patch.fiscalYearId } : {}),
       updatedAt: new Date().toISOString(),
-    }).where('id', '=', id).execute();
-  },
-
-  async setInvoiceDelivery(this: PostgresKyselyStorage, id: string, patch: InvoiceDeliveryPatch): Promise<void> {
-    await this.db.updateTable('FinanceInvoice').set({
-      ...(patch.deliveryStatus !== undefined ? { deliveryStatus: patch.deliveryStatus } : {}),
-      ...(patch.deliveryMethod !== undefined ? { deliveryMethod: patch.deliveryMethod } : {}),
-      ...(patch.operatorMessageId !== undefined ? { operatorMessageId: patch.operatorMessageId } : {}),
-      updatedAt: new Date().toISOString(),
-    }).where('id', '=', id).execute();
-  },
-
-  async markInvoiceOverdue(this: PostgresKyselyStorage, id: string): Promise<void> {
-    await this.db.updateTable('FinanceInvoice').set({ status: 'overdue', updatedAt: new Date().toISOString() })
-      .where('id', '=', id).where('status', '=', 'sent').execute();
+    }).where('id', '=', id);
+    if (from) q = q.where('status', 'in', from);
+    return Number((await q.executeTakeFirst()).numUpdatedRows) === 1;
   },
 
   async deleteInvoice(this: PostgresKyselyStorage, id: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('FinanceInvoice').where('id', '=', id).executeTakeFirst();
+    const r = await this.db.deleteFrom('FinanceInvoice').where('id', '=', id).where('status', '=', 'draft').executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
+  },
+
+  async highestInvoiceNumber(this: PostgresKyselyStorage, ownerGhii: string, books: BooksMatch): Promise<number> {
+    const r = await this.db.selectFrom('FinanceInvoice')
+      .select(sql<string | null>`max(substring("invoiceNumber" from '-([0-9]+)$')::bigint)`.as('n'))
+      .where('ownerGhii', '=', ownerGhii).where('invoiceNumber', 'is not', null).where(booksWhere(books, invoiceSeller))
+      .executeTakeFirst();
+    return Number(r?.n ?? 0);
   },
 
   async findInvoiceByReference(this: PostgresKyselyStorage, ownerGhii: string, referenceNumber: string): Promise<InvoiceRecord | undefined> {
@@ -305,16 +317,45 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     return r ? toInvoice(r) : undefined;
   },
 
-  async listInvoicesPastDue(this: PostgresKyselyStorage, before: string, limit: number): Promise<InvoiceRecord[]> {
-    const rows = await this.db.selectFrom('FinanceInvoice').selectAll()
+  async listOwnersWithInvoicesPastDue(this: PostgresKyselyStorage, before: string, opts: { limit: number; after?: string }): Promise<string[]> {
+    const rows = await this.db.selectFrom('FinanceInvoice').select('ownerGhii').distinct()
       .where('status', 'in', ['sent', 'overdue'])
       .where('type', '=', 'invoice')
       .where('dueDate', 'is not', null)
       .where('dueDate', '<', before)
-      .orderBy('dueDate', 'asc')
-      .limit(limit)
+      .where('ownerGhii', '>', opts.after ?? '')
+      .orderBy('ownerGhii', 'asc')
+      .limit(opts.limit)
       .execute();
+    return rows.map(r => r.ownerGhii);
+  },
+
+  async listInvoicesPastDue(this: PostgresKyselyStorage, ownerGhii: string, before: string, opts: { limit: number; after?: { dueDate: string; id: string } }): Promise<InvoiceRecord[]> {
+    let q = this.db.selectFrom('FinanceInvoice').selectAll()
+      .where('ownerGhii', '=', ownerGhii)
+      .where('status', 'in', ['sent', 'overdue'])
+      .where('type', '=', 'invoice')
+      .where('dueDate', 'is not', null)
+      .where('dueDate', '<', before);
+    const from = opts.after;
+    if (from) q = q.where(eb => eb.or([eb('dueDate', '>', from.dueDate), eb.and([eb('dueDate', '=', from.dueDate), eb('id', '>', from.id)])]));
+    const rows = await q.orderBy('dueDate', 'asc').orderBy('id', 'asc').limit(opts.limit).execute();
     return rows.map(toInvoice);
+  },
+
+  async setInvoiceDelivery(this: PostgresKyselyStorage, id: string, deliveryStatus: string): Promise<void> {
+    await this.db.updateTable('FinanceInvoice').set({ deliveryStatus, updatedAt: new Date().toISOString() }).where('id', '=', id).execute();
+  },
+
+  async patchInvoiceDelivery(this: PostgresKyselyStorage, id: string, patch: InvoiceDeliveryPatch, expected?: { operatorMessageId: string | null }): Promise<boolean> {
+    let q = this.db.updateTable('FinanceInvoice').set({
+      ...(patch.deliveryMethod !== undefined ? { deliveryMethod: patch.deliveryMethod } : {}),
+      ...(patch.deliveryStatus !== undefined ? { deliveryStatus: patch.deliveryStatus } : {}),
+      ...(patch.operatorMessageId !== undefined ? { operatorMessageId: patch.operatorMessageId } : {}),
+      updatedAt: new Date().toISOString(),
+    }).where('id', '=', id);
+    if (expected) q = q.where('operatorMessageId', 'is not distinct from', expected.operatorMessageId);
+    return Number((await q.executeTakeFirst()).numUpdatedRows) === 1;
   },
 
   // ── Vouchers (append-only) ────────────────────────────────────────────────
@@ -358,8 +399,13 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     if (query.direction) q = q.where('direction', '=', query.direction);
     if (query.from) q = q.where('date', '>=', query.from);
     if (query.to) q = q.where('date', '<=', query.to);
-    // Every company and every year numbers from 1, so the number alone orders nothing across them.
-    q = q.orderBy('date', 'desc').orderBy('createdAt', 'desc').orderBy('id', 'desc');
+    if (query.trackingCode) q = q.where('trackingCode', '=', query.trackingCode);
+    q = q.where(voucherMatch(query));
+    // Every company and every year numbers from 1, so the number alone orders no list a person reads. A read
+    // of every row (services/finance/book-rows.ts) goes by the number and the id, which no two rows share.
+    q = query.ascending
+      ? q.orderBy('voucherNumber', 'asc').orderBy('id', 'asc')
+      : q.orderBy('date', 'desc').orderBy('createdAt', 'desc').orderBy('id', 'desc');
     if (query.limit !== undefined) q = q.limit(query.limit);
     if (query.offset !== undefined) q = q.offset(query.offset);
     const rows = await q.execute();
@@ -376,7 +422,8 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
     if (query.direction) q = q.where('direction', '=', query.direction);
     if (query.from) q = q.where('date', '>=', query.from);
     if (query.to) q = q.where('date', '<=', query.to);
-    const r = await q.executeTakeFirst();
+    if (query.trackingCode) q = q.where('trackingCode', '=', query.trackingCode);
+    const r = await q.where(voucherMatch(query)).executeTakeFirst();
     return Number(r?.n ?? 0);
   },
 
@@ -486,11 +533,11 @@ export const financeMethods: FinanceRepository & ThisType<PostgresKyselyStorage>
   },
 
   // ── Counters ──────────────────────────────────────────────────────────────
-  async nextFinanceCounter(this: PostgresKyselyStorage, ownerGhii: string, kind: string): Promise<number> {
+  async nextFinanceCounter(this: PostgresKyselyStorage, ownerGhii: string, kind: string, floor = 0): Promise<number> {
     const r = await this.db.insertInto('FinanceCounter')
-      .values({ ownerGhii, kind, value: 1 })
+      .values({ ownerGhii, kind, value: floor + 1 })
       .onConflict((oc) => oc.columns(['ownerGhii', 'kind']).doUpdateSet({
-        value: sql<number>`"FinanceCounter"."value" + 1`,
+        value: sql<number>`GREATEST("FinanceCounter"."value", ${floor}::integer) + 1`,
       }))
       .returning('value')
       .executeTakeFirstOrThrow();

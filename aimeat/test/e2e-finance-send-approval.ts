@@ -24,6 +24,8 @@
  *   about the real service. An overdue invoice is made by moving its due date in storage, because no
  *   route moves a date into the past.
  * @version-history
+ *   v1.2.0 — 2026-12-23 — 10c and 12: the approval names the text it approves; a reminder that did not go
+ *     out is told and shown, and two sends at once mail one (security review portion 43).
  *   v1.1.0 — 2026-12-06 — 10b: the reminder settings are part of the finance settings (one record, PUT
  *     /v1/finance/settings, the old route a deprecated alias), and an earlier choice is kept.
  *   v1.0.1 — 2026-12-06 — The owner's setting is send_waits_for_owner (off by default); a malformed
@@ -317,6 +319,25 @@ await test('10b. the reminder settings are part of the finance settings: one rec
   assert(changed.send_waits_for_owner === true && changed.reminders_propose === false && changed.reminders_after_days === 21, `the first write keeps it: ${JSON.stringify(changed)}`);
 });
 
+const reminderOf = async (id: string): Promise<Body> => {
+  const r = await rest('/v1/finance/reminders', alice.token);
+  return (r.body.data.reminders as Body[]).find((x) => x.invoice.id === id)?.reminder as Body;
+};
+
+// Security review portion 43, F-43cc347b92: the approval did not name the text that was sent.
+await test('10c. the owner approves the text they read: a text the agent wrote since is not mailed', async () => {
+  const read = await reminderOf(overdueId);
+  assert(/^[0-9a-f]{64}$/.test(read.textHash), `the list names the text: ${JSON.stringify(read)}`);
+  const w = await callTool(full, 'aimeat_finance_invoice', { action: 'remind', id: overdueId, message: 'Hei, lasku on erääntynyt. Uusi teksti, kiitos.' });
+  assert(!w.isError && w.data.reminder.textHash !== read.textHash, `remind ${w.text.slice(0, 300)}`);
+  const old = await rest(`/v1/finance/reminders/${overdueId}/send`, alice.token, { body: { text_hash: read.textHash } });
+  assert(old.status === 409 && old.body.error.code === 'REMINDER_CHANGED', `the text of before ${show(old)}`);
+  const bad = await rest(`/v1/finance/reminders/${overdueId}/send`, alice.token, { body: { text_hash: 'abc' } });
+  assert(bad.status === 400 && bad.body.error.code === 'VALIDATION_ERROR', `a malformed hash ${show(bad)}`);
+  assert(smtp.mailTo(`late${stamp}@example.test`).length === 0, 'a text the owner never read was mailed');
+  assert((await reminderOf(overdueId)).state === 'proposed', 'the reminder must still wait');
+});
+
 await test('11. bob neither reads nor sends alice\'s reminder; the owner sends it as the company', async () => {
   const bobs = await rest('/v1/finance/reminders', bob.token);
   assert(!JSON.stringify(bobs.body).includes(overdueId), 'bob sees alice\'s reminder');
@@ -328,6 +349,41 @@ await test('11. bob neither reads nor sends alice\'s reminder; the owner sends i
   assert(/laskut/.test(mail.headers.from ?? ''), `from ${mail.headers.from}`);
   const again = await runPaymentReminderJob(node.storage, node.config);
   assert(again.proposed === 0, 'a sent reminder was proposed again at once');
+});
+
+// F-eb6f0abc04 and F-b5094a8d4d: a mail that did not go out was forgotten, and two presses mailed twice.
+await test('12. a reminder of the node\'s own that did not go out is told, shown with its reason, and sent once when it is asked for', async () => {
+  const buyer = `failed${stamp}@example.test`;
+  const d = await rest('/v1/finance/invoices', alice.token, { body: { company_id: companyId, buyer: { name: 'Dave Hidas Oy', email: buyer }, lines: LINES } });
+  const id = d.body.data.invoice.id as string;
+  assert((await rest(`/v1/finance/invoices/${id}/send`, alice.token, { body: { delivery_method: 'manual' } })).status === 200, 'the invoice must be sent');
+  await node.storage.setInvoiceStatus(id, 'sent', { dueDate: new Date(Date.now() - 20 * 86_400_000).toISOString().slice(0, 10) });
+  const server = (port: number) => rest(`/v1/companies/${companyId}/smtp`, alice.token, { method: 'PUT', body: { host: '127.0.0.1', port, from_address: `laskut${stamp}@example.test` } });
+  assert((await server(1)).status === 200, 'the company\'s mail server is one that does not answer');
+  const on = await rest('/v1/finance/settings', alice.token, { method: 'PUT', body: { reminders_auto_send: true } });
+  assert(on.status === 200 && on.body.data.settings.reminders_auto_send === true, `auto ${show(on)}`);
+  const run = await runPaymentReminderJob(node.storage, node.config);
+  assert(run.sent === 0 && run.proposed === 1, `the job ${JSON.stringify(run)}`);
+  const shown = await reminderOf(id);
+  assert(shown.state === 'proposed' && shown.failed?.code === 'SEND_FAILED' && shown.failed.message.length > 10, `the reason is shown: ${JSON.stringify(shown)}`);
+  const number = d.body.data.invoice.invoiceNumber ?? (await rest(`/v1/finance/invoices/${id}`, alice.token)).body.data.invoice.invoiceNumber;
+  const notice = (await notifications()).filter((n) => n.type === 'finance_reminder_failed');
+  assert(notice.length === 1 && notice[0].title.includes(number), `told once: ${JSON.stringify(notice)}`);
+
+  assert((await server(SMTP_PORT)).status === 200, 'the mail server answers again');
+  const sends = await Promise.all([
+    callTool(full, 'aimeat_finance_invoice', { action: 'send_reminder', id, text_hash: shown.textHash }).then((r) => (r.isError ? r.text : 'sent')),
+    rest(`/v1/finance/reminders/${id}/send`, alice.token, { body: { text_hash: shown.textHash } }).then((r) => (r.status === 200 ? 'sent' : String(r.body.error?.code))),
+  ]);
+  assert(sends.filter((s) => s === 'sent').length === 1, `one of the two sends: ${JSON.stringify(sends)}`);
+  assert(sends.some((s) => /REMINDER_BEING_SENT|NO_REMINDER/.test(s)), `the other is refused by name: ${JSON.stringify(sends)}`);
+  await smtp.waitForMail(buyer, /eräpäivä/, 15_000);
+  assert((await reminderOf(id)).state === 'sent', 'the round is sent');
+  assert(smtp.mailTo(buyer).length === 1, `the customer got ${smtp.mailTo(buyer).length} mails`);
+  const off = await rest('/v1/finance/settings', alice.token, { method: 'PUT', body: { reminders_auto_send: false } });
+  assert(off.status === 200, show(off));
+  const settings = await rest('/v1/finance/settings', alice.token);
+  assert(settings.body.data.settings.reminders_auto_send === false, `the setting is off again ${show(settings)}`);
 });
 
 await new Promise<void>((r) => node.server.close(() => r()));

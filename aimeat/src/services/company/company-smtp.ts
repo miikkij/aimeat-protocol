@@ -28,6 +28,8 @@
  *     on every other way out (security review portion 37, C7). The From is a name and an address for the
  *     mail library to write, and the log lines carry the mail's type, the company and the error's code
  *     with every address replaced, never the subject (portion 37, F-6b897f4a05).
+ *   2026-12-23 — A stored secret that this node's key does not open is a CompanyError that says so, not a
+ *     fault with no code (security review portion 43).
  *   2026-12-21 — The kept token is found by the stored ciphertext of the client secret, not by a
  *     SHA-256 of the secret itself: a fast hash of a credential is what CodeQL js/insufficient-password-hash
  *     names, and the ciphertext changes with every saved secret just the same.
@@ -237,7 +239,13 @@ export async function resolveCompanySender(
       throw new CompanyError('NO_ENCRYPTION_KEY', 503,
         'The stored SMTP password cannot be read: AIMEAT_ENCRYPTION_KEY is unset');
     }
-    password = decrypt(smtp.passwordEnc, key);
+    try {
+      password = decrypt(smtp.passwordEnc, key);
+    } catch (e) {
+      logger.warn(`[company-smtp] the stored secret of company ${company.id} does not open with this node's key: ${(e as Error).message}`);
+      throw new CompanyError('SMTP_SECRET_UNREADABLE', 409,
+        'The company\'s stored mail password cannot be opened, because the server\'s encryption key has changed. Nothing was sent. Enter the password again in the company\'s mail settings.');
+    }
   }
   return { smtp, password, privateHosts: config.companySmtpPrivateHosts, entraAuthority: config.entraAuthority };
 }

@@ -10,6 +10,8 @@
  * @usage import { financeCliTools } from './tool-call-defs-finance.js';   // tool-dispatch/index.ts
  * @version-history
  *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher over /v1/finance/vouchers.
+ *   v1.2.0 — 2026-12-23 — send carries content_hash, deliver carries again (security review portion 44).
+ *   v1.1.1 — 2026-12-23 — send_reminder carries text_hash (security review portion 43).
  *   v1.1.0 — 2026-12-05 — Quotes (kind "quote", action to_invoice) over /v1/finance/quotes, and payment
  *     reminders (reminders, remind, send_reminder) over /v1/finance/reminders (NextGen 2026-12 #10).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
@@ -53,6 +55,9 @@ function sendBody(input: JsonObject): JsonObject {
     };
 }
 
+/** The draft the person was shown, on a send of an invoice or a quote. */
+const shownDraft = (input: JsonObject): JsonObject => (input.content_hash !== undefined ? { content_hash: input.content_hash } : {});
+
 export const financeCliTools: ConnectCliToolDefinition[] = [
     {
         // → the route of the action named (routes/finance.ts)
@@ -69,7 +74,10 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                 const subject = optionalString(input, 'subject');
                 return client.put(`/v1/finance/reminders/${id()}`, { message: requiredString(input, 'message'), ...(subject ? { subject } : {}) });
             }
-            if (action === 'send_reminder') return client.post(`/v1/finance/reminders/${id()}/send`, {});
+            if (action === 'send_reminder') {
+                const textHash = optionalString(input, 'text_hash');
+                return client.post(`/v1/finance/reminders/${id()}/send`, textHash ? { text_hash: textHash } : {});
+            }
             if (action === 'to_invoice') return client.post(`/v1/finance/quotes/${id()}/invoice`, {});
             if (optionalString(input, 'kind') === 'quote') {
                 switch (action) {
@@ -81,7 +89,7 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                     case 'draft': return client.post('/v1/finance/quotes', quoteBody(input));
                     case 'update': return client.patch(`/v1/finance/quotes/${id()}`, quoteBody(input));
                     case 'delete': return client.delete(`/v1/finance/quotes/${id()}`);
-                    case 'send': return client.post(`/v1/finance/quotes/${id()}/send`, {});
+                    case 'send': return client.post(`/v1/finance/quotes/${id()}/send`, shownDraft(input));
                     case 'deliver': return client.post(`/v1/finance/quotes/${id()}/mail`, {});
                     default: throw new Error(`With kind "quote", action is one of list, get, draft, update, delete, send, deliver, to_invoice.`);
                 }
@@ -103,8 +111,11 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                 }
                 case 'update': return client.patch(`/v1/finance/invoices/${id()}`, draftBody(input));
                 case 'delete': return client.delete(`/v1/finance/invoices/${id()}`);
-                case 'send': return client.post(`/v1/finance/invoices/${id()}/send`, sendBody(input));
-                case 'deliver': return client.post(`/v1/finance/invoices/${id()}/deliver-finvoice`, {});
+                case 'send': return client.post(`/v1/finance/invoices/${id()}/send`, { ...sendBody(input), ...shownDraft(input) });
+                case 'deliver': {
+                    const again = optionalBoolean(input, 'again');
+                    return client.post(`/v1/finance/invoices/${id()}/deliver-finvoice`, again !== undefined ? { again } : {});
+                }
                 case 'delivery_status': return client.post(`/v1/finance/invoices/${id()}/refresh-delivery`, {});
                 case 'mark_paid': {
                     const paidAt = optionalString(input, 'paid_at');

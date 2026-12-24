@@ -15,6 +15,8 @@
  * @structure stateOf · sentenceOf · ReminderPanel · RemindersSection
  * @usage html`<${RemindersSection} num="06" showToast=${showToast} />`
  * @version-history
+ *   v1.1.0 — 2026-12-23 — The approval names the text it approves (text_hash), and a reminder that did not
+ *     go out, or is on its way, says so, with the reason in the reader's language (security review portion 43).
  *   v1.0.1 — 2026-12-06 — The settings are saved with PUT /v1/finance/settings, the one record of the
  *     finance settings; the reminder route of their own is a deprecated alias.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
@@ -23,6 +25,7 @@ import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
+import { tOr } from '/js/i18n.js';
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { PageSection } from '/components/PageSection.js';
@@ -42,7 +45,7 @@ const tt = words('profile.pnl.rem.');
 function stateOf(line) {
   const r = line.reminder;
   if (!r) return ['notYet', 'off'];
-  if (r.state === 'proposed') return ['waits', 'attention'];
+  if (r.state === 'proposed') return r.sending ? ['sending', 'off'] : [r.failed ? 'failed' : 'waits', 'attention'];
   return r.state === 'sent' ? ['sent', 'fine'] : ['dismissed', 'off'];
 }
 
@@ -53,12 +56,17 @@ function writer(r) {
   return tt('by.agent', { who: r.writtenBy.split('#')[0] });
 }
 
+/** Why a reminder did not go out: this section's words for the code, the shared words, else the server's own sentence. */
+const whyFailed = (f) => tOr(`profile.pnl.rem.why.${f.code}`, tOr(`refusal.${f.code}`, f.message));
+
 /** What stands with the invoice, in one or two sentences. */
 function sentenceOf(line, settings) {
   const inv = line.invoice;
   const parts = [tt(inv.daysLate === 1 ? 's.lateOne' : 's.late', { n: String(inv.daysLate), day: day(inv.dueDate) })];
   const r = line.reminder;
   if (!r) parts.push(settings.propose ? tt('s.notYet', { n: String(settings.after_days) }) : tt('s.off'));
+  else if (r.sending) parts.push(tt('s.sending'));
+  else if (r.failed) parts.push(tt(r.failed.code === 'SEND_UNKNOWN' ? 's.unknown' : 's.failed', { day: day(r.failed.at), reason: whyFailed(r.failed) }));
   else if (r.state === 'proposed') parts.push(writer(r));
   else if (r.state === 'sent') parts.push(tt(r.sentBy === 'auto' ? 's.sentAuto' : 's.sent', { day: day(r.closedAt) }));
   else parts.push(tt('s.dismissed', { day: day(r.closedAt) }));
@@ -80,13 +88,19 @@ function ReminderPanel({ line, onDone, showToast }) {
     try {
       await work();
       if (doneKey) showToast?.(tt(doneKey), 'success');
-    } catch (e) { showToast?.(e?.message || String(e), 'error'); }
+    } catch (e) { showToast?.(e?.code === 'REMINDER_CHANGED' ? tt('changed') : e?.message || String(e), 'error'); }
     await onDone();
     setBusy(false);
   }, [onDone, showToast]);
 
   const changed = !!r && (subject !== r.subject || message !== r.message);
   const save = () => apiPut(at, { subject: subject.trim(), message: message.trim() });
+  // The approval names the text on the screen: the one just saved, or the one that was read. A text the
+  // person's AI wrote since then is not mailed on this press.
+  const approve = async () => {
+    const shown = changed ? (await save())?.data?.reminder : r;
+    await apiPost(`${at}/send`, shown?.textHash ? { text_hash: shown.textHash } : {});
+  };
 
   if (!r) return html`<${Note} kind="quiet">${tt('panel.notYet')}<//>`;
   if (r.state !== 'proposed') {
@@ -101,8 +115,8 @@ function ReminderPanel({ line, onDone, showToast }) {
       <${TextField} label=${tt('subject')} value=${subject} onInput=${setSubject} />
       <${TextArea} label=${tt('message')} rows=${10} value=${message} onInput=${setMessage} />
       <${Actions} under>
-        <${Loud} control disabled=${busy || !line.invoice.buyerHasEmail || message.trim().length < 10}
-          onClick=${() => run(async () => { if (changed) await save(); await apiPost(`${at}/send`, {}); }, 'done.sent')}>${tt('approveSend')}<//>
+        <${Loud} control disabled=${busy || r.sending || !line.invoice.buyerHasEmail || message.trim().length < 10}
+          onClick=${() => run(approve, 'done.sent')}>${tt('approveSend')}<//>
         ${changed && html`<${Action} disabled=${busy || message.trim().length < 10} onClick=${() => run(save, 'done.saved')}>${tt('save')}<//>`}
         <${Action} disabled=${busy} onClick=${() => run(() => apiDelete(at), 'done.dismissed')}>${tt('dismiss')}<//>
       <//>

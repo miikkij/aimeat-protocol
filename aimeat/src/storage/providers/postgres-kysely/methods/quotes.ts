@@ -9,10 +9,14 @@
  * @structure quoteMethods · toQuote
  * @usage Object.assign(PostgresKyselyStorage.prototype, quoteMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-23 — QuoteQuery.books, deleteQuote on a version, highestQuoteNumber (security review
+ *     portion 44).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10).
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
+import { booksWhere, quoteSeller } from './finance-books.js';
+import type { BooksMatch } from '../../../../models/finance-schemas.js';
 import type { QuoteRecord, QuoteQuery } from '../../../../models/quote-schemas.js';
 
 /** Only `db` is used here; importing PostgresKyselyStorage from ../index.js would be an import cycle. */
@@ -39,6 +43,7 @@ export const quoteMethods = {
   async listQuotes(this: Db, query: QuoteQuery): Promise<QuoteRecord[]> {
     let q = this.db.selectFrom('FinanceQuote').select(['record', 'version']).where('ownerGhii', '=', query.ownerGhii);
     if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    if (query.books) q = q.where(booksWhere(query.books, quoteSeller));
     if (query.status) q = q.where('status', '=', query.status);
     q = q.orderBy('createdAt', 'desc');
     if (query.limit !== undefined) q = q.limit(query.limit);
@@ -49,6 +54,7 @@ export const quoteMethods = {
   async countQuotes(this: Db, query: QuoteQuery): Promise<number> {
     let q = this.db.selectFrom('FinanceQuote').select(sql<number>`count(*)`.as('n')).where('ownerGhii', '=', query.ownerGhii);
     if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    if (query.books) q = q.where(booksWhere(query.books, quoteSeller));
     if (query.status) q = q.where('status', '=', query.status);
     return Number((await q.executeTakeFirst())?.n ?? 0);
   },
@@ -65,8 +71,17 @@ export const quoteMethods = {
     return Number(res.numUpdatedRows) === 1;
   },
 
-  async deleteQuote(this: Db, id: string): Promise<boolean> {
-    const res = await this.db.deleteFrom('FinanceQuote').where('id', '=', id).executeTakeFirst();
-    return Number(res.numDeletedRows) > 0;
+  async deleteQuote(this: Db, id: string, expectedVersion?: number): Promise<boolean> {
+    let q = this.db.deleteFrom('FinanceQuote').where('id', '=', id);
+    if (expectedVersion !== undefined) q = q.where('version', '=', expectedVersion);
+    return Number((await q.executeTakeFirst()).numDeletedRows) > 0;
+  },
+
+  async highestQuoteNumber(this: Db, ownerGhii: string, books: BooksMatch): Promise<number> {
+    const r = await this.db.selectFrom('FinanceQuote')
+      .select(sql<string | null>`max(substring(("record"::jsonb)->>'quoteNumber' from '-([0-9]+)$')::bigint)`.as('n'))
+      .where('ownerGhii', '=', ownerGhii).where(booksWhere(books, quoteSeller))
+      .executeTakeFirst();
+    return Number(r?.n ?? 0);
   },
 };

@@ -31,9 +31,14 @@
  *   finvoiceBlocker() · submitInvoice() / refreshDeliveryStatus() glue used by the finance routes
  * @usage const op = getFinvoiceOperator(config); if (op) await submitInvoice(...)
  * @version-history
+ *   2026-12-23 — sellerCompaniesOf: of companies that share a business id or a name, the one the invoice was
+ *     made as, and nobody when nothing tells them apart (security review portion 44).
  *   2026-12-23 — sellerCompanyOf answers the company's VAT status too.
  *   2026-12-22 — The delivery fields are written without the invoice's status, so a payment recorded
  *     while the operator answers stays (security review portion 37, F-cb5c614375).
+ *   v1.4.0 — 2026-12-23 — A submission is claimed before the network call and goes once unless the caller
+ *     says `again`; the delivery writes only its own fields (security review portion 44: F-226c341a0b,
+ *     F-b652131d98).
  *   v1.3.0 — 2026-12-05 — operatorForInvoice(): with Maventa, the seller company's own account when it has
  *     one (services/company/company-einvoice-account.ts), else the server's. finvoiceBlockerFor() asks it.
  *   v1.2.0 — 2026-12-05 — The 'maventa' adapter; finvoiceBlocker(), asked before the draft is sent;
@@ -51,11 +56,13 @@ import type { CompanyRecord } from '../../models/company-schemas.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { redactKeyShaped } from '../../utils/redact-credentials.js';
+import { originalNumberOf } from './credit-notes.js';
 import { FinanceError } from './errors.js';
 import { buildFinvoiceXml } from './finvoice.js';
 import { maventaOperator, MAVENTA_PRODUCTION_URL } from './finvoice-operator-maventa.js';
 import type { FinvoiceOperator } from './finvoice-operator-types.js';
 import { openCompanyEinvoiceAccount, ownAccountPossible } from '../company/company-einvoice-account.js';
+import { CompanyError } from '../company/company-service.js';
 
 export type { FinvoiceOperator } from './finvoice-operator-types.js';
 
@@ -153,7 +160,7 @@ export function getFinvoiceOperator(config: AimeatConfig): FinvoiceOperator | nu
 }
 
 /** The parts of an invoice the e-invoice path reads before sending. A draft has them all. */
-export type FinvoiceCandidate = Pick<InvoiceRecord, 'seller' | 'buyer'>;
+export type FinvoiceCandidate = Pick<InvoiceRecord, 'seller' | 'buyer'> & { organismId?: string | null };
 
 /**
  * Why this invoice cannot go as an e-invoice now, or null when it can. The codes and statuses are
@@ -180,14 +187,49 @@ export function finvoiceBlocker(config: AimeatConfig, invoice: FinvoiceCandidate
 
 const sameText = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** What says which company an invoice or a quote was made as. */
+type MadeAs = Pick<InvoiceRecord, 'seller'> & { organismId?: string | null } & Partial<Numbered>;
+type Numbered = Pick<InvoiceRecord, 'fiscalYearId' | 'creditsInvoiceId'>;
+type SellerCompany = Pick<CompanyRecord, 'id' | 'vatStatus'>;
+
+/** Which of `companies` the document was sent as, by the fiscal year it, or the invoice it credits, was numbered in. */
+export async function companyItWasSentAs<C extends { id: string }>(storage: Storage, doc: Partial<Numbered>, companies: C[]): Promise<C | null> {
+  const numbered = doc.creditsInvoiceId ? await storage.getInvoice(doc.creditsInvoiceId) : doc;
+  const year = numbered?.fiscalYearId ? await storage.getFiscalYear(numbered.fiscalYearId) : undefined;
+  return companies.find((c) => c.id === year?.companyId) ?? null;
+}
+
 /**
- * The owner's company an invoice was made as: matched by the seller's business id, or by its name
- * when the invoice has no business id. Null when the seller is none of the owner's companies.
+ * The owner's companies an invoice may have been made as: matched by the seller's business id, or by its name
+ * when the invoice has no business id. `surely` is the one it was made as. A sent invoice with no organism is of
+ * the company its fiscal year names, whatever name it has now. When the owner has deleted that company, one with
+ * the same business id or name is taken for it: the owner made the company again. Otherwise two companies may
+ * share a business id (two trade names of a legal entity) or a name: the one that keeps the invoice's organism,
+ * or has none when the invoice has none, is taken, as the number series does (company-scope.ts numberSeriesOf),
+ * then the one that both match, as the company's own list does (sellerMatchOf). `surely` is null when several fit
+ * and nothing tells them apart, as after a rename.
  */
-export async function sellerCompanyOf(storage: Storage, ownerGhii: string, invoice: Pick<InvoiceRecord, 'seller'>): Promise<Pick<CompanyRecord, 'id' | 'vatStatus'> | null> {
+export async function sellerCompaniesOf(storage: Storage, ownerGhii: string, invoice: MadeAs): Promise<{ fits: SellerCompany[]; surely: SellerCompany | null }> {
   const companies = await storage.listCompanies({ ownerGhii, limit: 200 });
-  const seller = invoice.seller;
-  return companies.find((c) => (seller.businessId ? sameText(c.businessId, seller.businessId) : sameText(c.name, seller.name))) ?? null;
+  const { seller, organismId } = invoice;
+  const fits = companies.filter((c) => (seller.businessId ? sameText(c.businessId, seller.businessId) : sameText(c.name, seller.name)));
+  const sentAs = organismId ? null : await companyItWasSentAs(storage, invoice, companies);
+  if (sentAs) return { fits, surely: sentAs };
+  // A document with no organism was made as the company that has none; `undefined` says nothing about it.
+  const kept = organismId === undefined ? [] : fits.filter((c) => (c.organismId || null) === (organismId || null));
+  const among = kept.length > 0 ? kept : fits;
+  const exact = among.find((c) => (seller.businessId ? sameText(c.name, seller.name) : !c.businessId));
+  return { fits, surely: exact ?? (among.length === 1 ? among[0] : null) };
+}
+
+/**
+ * The company an invoice goes out as: its mail server and its e-invoice account. When nothing tells two companies
+ * apart, the first of them sends it: they are one legal entity or carry one name. Which books it belongs to is
+ * asked of `surely` instead (company-scope.ts booksOfInvoice). Null when the seller is none of the owner's companies.
+ */
+export async function sellerCompanyOf(storage: Storage, ownerGhii: string, invoice: MadeAs): Promise<SellerCompany | null> {
+  const { fits, surely } = await sellerCompaniesOf(storage, ownerGhii, invoice);
+  return surely ?? fits[0] ?? null;
 }
 
 /**
@@ -210,31 +252,86 @@ export async function operatorForInvoice(
   return getFinvoiceOperator(config);
 }
 
-/** finvoiceBlocker() with the operator this invoice would really go out through. */
+/**
+ * finvoiceBlocker() with the operator this invoice would really go out through. A company account whose
+ * key does not open is a blocker too: the invoice is read, stored and sent by other means all the same.
+ */
 export async function finvoiceBlockerFor(config: AimeatConfig, storage: Storage, ownerGhii: string, invoice: FinvoiceCandidate): Promise<FinanceError | null> {
-  return finvoiceBlocker(config, invoice, !!(await operatorForInvoice(config, storage, ownerGhii, invoice)));
+  try {
+    return finvoiceBlocker(config, invoice, !!(await operatorForInvoice(config, storage, ownerGhii, invoice)));
+  } catch (e) {
+    if (e instanceof CompanyError) return new FinanceError(e.code, e.statusCode, e.message);
+    throw e;
+  }
 }
 
+/** The operator message of a submission whose answer has not come: the claim taken before the network call. */
+const CLAIM = 'submitting:';
+const claimed = (inv: Pick<InvoiceRecord, 'operatorMessageId'>): boolean => !!inv.operatorMessageId?.startsWith(CLAIM);
+
+const AGAIN = 'To send it once more anyway, ask with again: true.';
+
 /**
- * Submits a SENT invoice to the operator and stamps operatorMessageId + deliveryStatus.
- * Retryable: an earlier failed/pending submission is simply replaced.
+ * Why this invoice is not submitted without the caller saying that it goes again: the buyer has it from
+ * the operator already, or it may be there, or it is paid or credited. Null when nothing stands against it.
  */
-export async function submitInvoice(config: AimeatConfig, storage: Storage, invoice: InvoiceRecord): Promise<InvoiceRecord> {
+function submittedBefore(inv: InvoiceRecord): FinanceError | null {
+  if (inv.type === 'invoice' && (inv.status === 'paid' || inv.status === 'credited')) {
+    return new FinanceError('INVOICE_SETTLED', 409,
+      `The invoice ${inv.invoiceNumber} is ${inv.status}, so sending it asks the buyer to pay it again. ${AGAIN}`);
+  }
+  if (!inv.operatorMessageId || inv.deliveryStatus === 'rejected') return null;
+  if (claimed(inv)) {
+    return new FinanceError('DELIVERY_UNKNOWN', 409,
+      `The invoice ${inv.invoiceNumber} was given to the e-invoice operator and no answer came, so the buyer may have it. Ask the operator or the buyer first. ${AGAIN}`);
+  }
+  return new FinanceError('ALREADY_SUBMITTED', 409,
+    `The invoice ${inv.invoiceNumber} already went to the e-invoice operator (${inv.deliveryStatus === 'delivered' ? 'delivered' : 'on its way'}). A second one could be paid twice. ${AGAIN}`);
+}
+
+/** Whether the operator said no: nothing went out, so the invoice can be delivered again without a word. */
+const refusedOutright = (e: unknown): boolean => e instanceof FinanceError && (e.statusCode === 422 || e.code === 'OPERATOR_AUTH_FAILED');
+
+/**
+ * Submits a SENT invoice to the operator and stamps operatorMessageId + deliveryStatus, never the money
+ * state: a payment recorded during the network call stays. ONE SUBMISSION GOES OUT ONCE. The claim is
+ * written before the call, conditional on the message that was read, so of two calls one submits. A
+ * refusal gives the claim back. No answer keeps it: whether the invoice arrived is not known, and only a
+ * caller who asks for it (`again`) sends another.
+ */
+export async function submitInvoice(config: AimeatConfig, storage: Storage, asked: InvoiceRecord, opts: { again?: boolean } = {}): Promise<InvoiceRecord> {
+  const invoice = await storage.getInvoice(asked.id);
+  if (!invoice) throw new FinanceError('NOT_FOUND', 404, 'Invoice not found');
   if (!invoice.invoiceNumber) throw new FinanceError('NOT_SENT', 409, 'Send the invoice first (draft → sent)');
   const operator = await operatorForInvoice(config, storage, invoice.ownerGhii, invoice);
   const blocker = finvoiceBlocker(config, invoice, !!operator);
   if (blocker || !operator) throw blocker ?? new FinanceError('FINVOICE_OPERATOR_NOT_CONFIGURED', 503, 'This server has no e-invoice operator.');
-  let originalNumber: string | null = null;
-  if (invoice.type === 'credit_note' && invoice.creditsInvoiceId) {
-    originalNumber = (await storage.getInvoice(invoice.creditsInvoiceId))?.invoiceNumber ?? null;
+  const before = submittedBefore(invoice);
+  if (before && !opts.again) throw before;
+  const xml = buildFinvoiceXml(invoice, { originalInvoiceNumber: await originalNumberOf(storage, invoice) });
+
+  const claim = `${CLAIM}${randomUUID()}`;
+  const mine = { operatorMessageId: claim };
+  if (!(await storage.patchInvoiceDelivery(invoice.id, { operatorMessageId: claim, deliveryStatus: 'pending', deliveryMethod: 'finvoice' },
+    { operatorMessageId: invoice.operatorMessageId }))) {
+    throw new FinanceError('ALREADY_SUBMITTED', 409, 'The invoice is being given to the e-invoice operator right now. Read it again in a moment.');
   }
-  const xml = buildFinvoiceXml(invoice, { originalInvoiceNumber: originalNumber });
-  const { messageId } = await operator.submit(invoice, xml);
-  await storage.setInvoiceDelivery(invoice.id, {
-    operatorMessageId: messageId,
-    deliveryStatus: 'pending',
-    deliveryMethod: 'finvoice',
-  });
+  let messageId: string;
+  try {
+    ({ messageId } = await operator.submit(invoice, xml));
+  } catch (e) {
+    if (refusedOutright(e)) {
+      await storage.patchInvoiceDelivery(invoice.id, {
+        operatorMessageId: invoice.operatorMessageId, deliveryStatus: invoice.deliveryStatus,
+        ...(invoice.deliveryMethod ? { deliveryMethod: invoice.deliveryMethod } : {}),
+      }, mine);
+      throw e;
+    }
+    logger.warn(`[finvoice] no usable answer to the submission of the invoice ${invoice.id}`, { error: String(e) });
+    throw new FinanceError(e instanceof FinanceError ? e.code : 'OPERATOR_NO_ANSWER', 502,
+      `${e instanceof FinanceError ? e.message : 'The e-invoice operator did not answer.'} It is not known whether the invoice arrived.`);
+  }
+  await storage.patchInvoiceDelivery(invoice.id, { operatorMessageId: messageId, deliveryStatus: 'pending', deliveryMethod: 'finvoice' }, mine);
   const updated = await storage.getInvoice(invoice.id);
   if (!updated) throw new FinanceError('NOT_FOUND', 404, 'Invoice disappeared during submission');
   return updated;
@@ -250,9 +347,16 @@ export async function refreshDeliveryStatus(config: AimeatConfig, storage: Stora
   if (!invoice.operatorMessageId) {
     throw new FinanceError('NOT_SUBMITTED', 409, 'Invoice has not been submitted to the operator');
   }
+  if (claimed(invoice)) {
+    throw new FinanceError('DELIVERY_UNKNOWN', 409,
+      'The e-invoice operator gave no answer when the invoice was sent to it, so there is nothing to follow. Ask the operator or the buyer whether it arrived.');
+  }
+  // Mailed after the operator turned it down (invoice-service.ts invoiceMailed): the operator's answer is old news.
+  if (invoice.deliveryMethod !== 'finvoice') return invoice;
   const status = await operator.status(invoice.operatorMessageId);
   if (status !== invoice.deliveryStatus) {
-    await storage.setInvoiceDelivery(invoice.id, { deliveryStatus: status });
+    // Only the delivery, and only while it is still this submission's: the invoice may be paid or sent again meanwhile.
+    await storage.patchInvoiceDelivery(invoice.id, { deliveryStatus: status }, { operatorMessageId: invoice.operatorMessageId });
   }
   const updated = await storage.getInvoice(invoice.id);
   if (!updated) throw new FinanceError('NOT_FOUND', 404, 'Invoice disappeared during refresh');

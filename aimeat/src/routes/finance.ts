@@ -15,6 +15,9 @@
  * @structure sendErr mapper · financeRouter (invoice endpoints)
  * @usage app.use(financeRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.4.0 — 2026-12-23 — A send takes `content_hash` (the draft the person was shown) and an e-invoice that
+ *     has gone goes again only with `again: true`; a credit note's PDF names the invoice it credits
+ *     (security review portion 44).
  *   v1.3.1 — 2026-12-06 — PUT /v1/finance/settings checks its body with FinanceSettingsBody (validateBody):
  *     a field of the wrong kind or an unknown field is 400 VALIDATION_ERROR with the field named.
  *   v1.3.0 — 2026-12-06 — /v1/finance/settings also reads and sets the payment reminders
@@ -51,9 +54,10 @@ import { FinanceError } from '../services/finance/errors.js';
 import { deleteDraft, createCreditNote, requireOwnInvoice } from '../services/finance/invoice-service.js';
 import {
   draftInvoice, replaceDraft, patchDraft, listInvoicePage, readInvoice, sendInvoice, payInvoice,
-  deliverInvoice, refreshInvoiceDelivery, deliveryOptions,
-  DraftSchema, DraftChangeSchema, SendSchema, MarkPaidSchema,
+  deliverInvoice, refreshInvoiceDelivery, invoiceAnswer,
+  DraftSchema, DraftChangeSchema, SendSchema, DeliverSchema, MarkPaidSchema,
 } from '../services/finance/invoice-requests.js';
+import { originalNumberOf } from '../services/finance/credit-notes.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
 import { mailInvoice } from '../services/finance/invoice-mail.js';
 import { OutboundError } from '../services/outbound/outbound-service.js';
@@ -294,7 +298,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     try {
       const invoice = await createCreditNote(storage, resolve(req), req.params.id as string);
       emitChange('finance', resolve(req));
-      res.status(201).json(success(config.nodeId, { invoice, delivery: await deliveryOptions(deps, resolve(req), invoice) }, [
+      res.status(201).json(success(config.nodeId, await invoiceAnswer(deps, resolve(req), invoice), [
         { description: 'Send the credit note', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/send` },
       ]));
     } catch (e) {
@@ -306,12 +310,7 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/finance/invoices/:id/finvoice.xml', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const inv = await requireOwnInvoice(storage, await resolveFinanceOwner(config, storage, req), req.params.id as string);
-      let originalNumber: string | null = null;
-      if (inv.type === 'credit_note' && inv.creditsInvoiceId) {
-        const original = await storage.getInvoice(inv.creditsInvoiceId);
-        originalNumber = original?.invoiceNumber ?? null;
-      }
-      const xml = buildFinvoiceXml(inv, { originalInvoiceNumber: originalNumber });
+      const xml = buildFinvoiceXml(inv, { originalInvoiceNumber: await originalNumberOf(storage, inv) });
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Content-Disposition', attachmentDisposition(`finvoice-${inv.invoiceNumber}.xml`));
       res.send(xml);
@@ -320,10 +319,16 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     }
   });
 
-  // (Re)submit a sent invoice to the e-invoice operator: the retry after a failed submission.
+  // (Re)submit a sent invoice to the e-invoice operator: the retry after a failed submission. An invoice
+  // the operator already has, or may have, goes again only when the body says `again: true`.
   router.post('/v1/finance/invoices/:id/deliver-finvoice', requireAuth(), requireScope('finance:write'), async (req, res) => {
     try {
-      const { invoice } = await deliverInvoice(deps, resolve(req), req.params.id as string);
+      const parsed = DeliverSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_DELIVERY', 'again is true or false: true sends an invoice to the e-invoice operator again although it has gone there already.'));
+        return;
+      }
+      const { invoice } = await deliverInvoice(deps, resolve(req), req.params.id as string, parsed.data);
       emitChange('finance', resolve(req));
       res.json(success(config.nodeId, { invoice }, [
         { description: 'Poll the delivery status', method: 'POST', url: `/v1/finance/invoices/${invoice.id}/refresh-delivery` },
@@ -344,11 +349,12 @@ export function financeRouter(config: AimeatConfig, storage: Storage): Router {
     }
   });
 
-  // Human-readable A4 PDF, rendered deterministically from the immutable sent invoice.
+  // Human-readable A4 PDF, rendered deterministically from the immutable sent invoice; a draft's is a
+  // preview marked as one, for whoever may read the books.
   router.get('/v1/finance/invoices/:id/pdf', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const inv = await requireOwnInvoice(storage, await resolveFinanceOwner(config, storage, req), req.params.id as string);
-      const pdf = await renderInvoicePdf(inv);
+      const pdf = await renderInvoicePdf(inv, { originalInvoiceNumber: await originalNumberOf(storage, inv), draft: true });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', attachmentDisposition(invoiceSaveName(inv)));
       res.send(pdf);

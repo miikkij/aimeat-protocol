@@ -18,12 +18,17 @@
  * @usage
  *   import { getOwnerMonthlyBilling, billingToCsv } from './billing.js';
  * @version-history
+ *   v1.1.1 -- 2026-12-23 -- The CSV cells go through utils/csv-cell.ts: a model name a spreadsheet would
+ *     run as a formula is text (security review portion 44, F-c4cd985830).
+ *   v1.1.0 -- 2026-12-23 -- The margin is not read from the payer's own settings; without an operator
+ *     setting it is 0 (security review portion 43, F-1dc04616c5).
  *   v1.0.1 -- 2026-12-22 -- The split reads the key as stated (usage/key-scope.ts), so a call an agent
  *     reported stays where it was (security review portion 31).
  *   v1.0.0 -- 2026-07-11 -- Initial creation for LEDGER TARGET-019
  */
 
 import type { Storage, AgentUsageDailyRecord } from '../../storage/interface.js';
+import { csvCell } from '../../utils/csv-cell.js';
 import { statedKeyScope } from '../usage/key-scope.js';
 
 interface Bucket {
@@ -51,12 +56,18 @@ export interface MonthlyBilling {
   /** api_key_scope = 'own' — the owner's own key, NOT billed. */
   self_host: Bucket;
   by_model: ModelLine[];
-  /** Operator's hosted margin ratio, echoed from prefs (0 = pass-through). Pricing is the
-   *  operator's decision — this field just carries it for the invoice basis. */
+  /** The operator's margin on the hosted usage: 0, the cost as it is (HOSTED_MARGIN_RATIO). */
   margin_ratio: number;
   /** Audit note: every summary figure is traceable to its price_ref via the raw events. */
   audit: string;
 }
+
+/**
+ * The margin is the operator's to set, and the node has no operator setting for it yet, so the summary
+ * answers none. It was read from the payer's own `openrouter.settings`, which the payer and every agent
+ * of theirs with memory rights writes: the one who pays chose the margin on their own bill.
+ */
+const HOSTED_MARGIN_RATIO = 0;
 
 function emptyBucket(): Bucket {
   return { cost_usd: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, calls: 0, unpriced_calls: 0 };
@@ -109,11 +120,6 @@ export async function getOwnerMonthlyBilling(
     add(line, r);
   }
 
-  const prefsRecord = await storage.getMemory(ownerGhii, 'openrouter.settings');
-  const prefs = (prefsRecord?.value as Record<string, unknown>) ?? {};
-  const margin = typeof prefs.ledger_hosted_margin === 'number' && prefs.ledger_hosted_margin >= 0
-    ? prefs.ledger_hosted_margin : 0;
-
   const by_model = [...modelMap.values()].sort((a, b) => b.cost_usd - a.cost_usd);
 
   return {
@@ -123,15 +129,9 @@ export async function getOwnerMonthlyBilling(
     billable,
     self_host: selfHost,
     by_model,
-    margin_ratio: margin,
+    margin_ratio: HOSTED_MARGIN_RATIO,
     audit: 'Per-event price_ref retained on raw usage events; drill via /v1/ledger/usage/runs.',
   };
-}
-
-/** Escape a CSV field (RFC 4180): quote when it contains a comma, quote, or newline. */
-function csvField(v: string | number): string {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 /** Render the per-model lines as CSV for an invoice attachment. */
@@ -145,7 +145,7 @@ export function billingToCsv(summary: MonthlyBilling): string {
     lines.push([
       summary.month, summary.owner_ghii, r.api_key_scope, r.provider, r.model,
       r.cost_usd, r.prompt_tokens, r.completion_tokens, r.total_tokens, r.calls, r.unpriced_calls,
-    ].map(csvField).join(','));
+    ].map((c) => csvCell(c)).join(','));
   }
   return lines.join('\n') + '\n';
 }

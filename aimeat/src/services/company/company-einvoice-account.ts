@@ -16,6 +16,8 @@
  *   openCompanyEinvoiceAccount · nodeAccountSet · ownAccountPossible
  * @usage const acct = await openCompanyEinvoiceAccount(config, storage, company.id);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — A stored key that this node's key does not open is a CompanyError that says so
+ *     (security review portion 43).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -23,6 +25,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { CompanyEinvoiceAccountPublic } from '../../models/company-einvoice-account-schemas.js';
 import { encrypt, decrypt, getEncryptionKey } from '../encryption.js';
 import { CompanyError, requireOwnCompany } from './company-service.js';
+import { logger } from '../../utils/logger.js';
 
 /** Whether the server has an e-invoice account of its own that companies without one send through. */
 export function nodeAccountSet(config: AimeatConfig): boolean {
@@ -94,5 +97,11 @@ export async function openCompanyEinvoiceAccount(config: AimeatConfig, storage: 
   if (!row) return null;
   const dataKey = getEncryptionKey(config);
   if (!dataKey) throw new CompanyError('NO_ENCRYPTION_KEY', 503, 'The stored account key cannot be read: AIMEAT_ENCRYPTION_KEY is unset.');
-  return { accountId: row.accountId, key: decrypt(row.keyEnc, dataKey) };
+  try {
+    return { accountId: row.accountId, key: decrypt(row.keyEnc, dataKey) };
+  } catch (e) {
+    logger.warn(`[company-einvoice] the stored account key of company ${companyId} does not open with this node's key: ${(e as Error).message}`);
+    throw new CompanyError('EINVOICE_KEY_UNREADABLE', 409,
+      'The company\'s stored e-invoice account key cannot be opened, because the server\'s encryption key has changed, so no e-invoice goes out from that account. Enter the key again in the company\'s e-invoice settings.');
+  }
 }

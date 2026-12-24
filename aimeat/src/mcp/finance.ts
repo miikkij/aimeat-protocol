@@ -18,6 +18,9 @@
  * @version-history
  *   2026-12-23 — A report of one company reads that company's own books, also with no organism.
  *   v1.2.0 — 2026-12-23 — aimeat_finance_voucher: book, attach and reverse (services/finance/voucher-requests.ts, vouchers.ts).
+ *   v1.2.0 — 2026-12-23 — send takes content_hash (invoices and quotes) and deliver takes again (security
+ *     review portion 44, F-4a7cf9aab4, F-226c341a0b).
+ *   v1.1.3 — 2026-12-23 — send_reminder takes text_hash, and reminders answers `total` (security review portion 43).
  *   v1.1.2 — 2026-12-06 — Comments name the quote routes at their new path (routes/finance/finance-quotes.ts).
  *   v1.1.1 — 2026-12-06 — A deleted draft's waiting send is cleared through the one service of invoices
  *     and quotes (kind "invoice").
@@ -44,13 +47,13 @@ import { CompanyError } from '../services/company/company-service.js';
 import { createCreditNote, deleteDraft } from '../services/finance/invoice-service.js';
 import {
   draftInvoice, patchDraft, listInvoicePage, readInvoice, sendInvoice, payInvoice, deliverInvoice,
-  refreshInvoiceDelivery, deliveryOptions, parseBody, DraftSchema, DraftChangeSchema, SendSchema, MarkPaidSchema,
+  refreshInvoiceDelivery, invoiceAnswer, parseBody, DraftSchema, DraftChangeSchema, SendSchema, DeliverSchema, MarkPaidSchema,
 } from '../services/finance/invoice-requests.js';
 import { findBuyers } from '../services/finance/buyer-lookup.js';
 import { clearSendRequest } from '../services/finance/send-approval.js';
 import { deleteQuoteDraft } from '../services/quotes/quote-service.js';
 import {
-  draftQuote, patchQuote, listQuotePage, readQuote, sendQuote, mailQuote, quoteToInvoice, QuoteDraftSchema, QuoteChangeSchema,
+  draftQuote, patchQuote, listQuotePage, readQuote, sendQuote, mailQuote, quoteToInvoice, QuoteDraftSchema, QuoteChangeSchema, QuoteSendSchema,
 } from '../services/quotes/quote-requests.js';
 import { listReminders, writeReminderText, sendReminder } from '../services/payment-reminders/reminders.js';
 import { financeReadOwner } from '../services/finance/accountant-access.js';
@@ -99,6 +102,9 @@ function sendBody(a: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+/** The draft the person was shown, for a send of an invoice or a quote; a draft that changed since is not sent. */
+const shownDraft = (a: Record<string, unknown>): Record<string, unknown> => (a.content_hash !== undefined ? { content_hash: a.content_hash } : {});
+
 export function registerFinanceTools(mcp: McpServer, storage: Storage, config: AimeatConfig, caller: () => CallerContext): void {
   const deps = { storage, config };
 
@@ -142,8 +148,8 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
     try {
       // ── Payment reminders (routes/finance/finance-quotes.ts, /v1/finance/reminders) ──
       if (action === 'reminders') {
-        const { reminders, settings } = await listReminders(deps, owner);
-        return ok({ reminders, settings: { propose: settings.propose, after_days: settings.afterDays, auto_send: settings.autoSend } });
+        const { reminders, total, settings } = await listReminders(deps, owner);
+        return ok({ reminders, total, settings: { propose: settings.propose, after_days: settings.afterDays, auto_send: settings.autoSend } });
       }
       if (action === 'remind' || action === 'send_reminder' || action === 'to_invoice') {
         if (!id) return toolError('INVALID_INPUT', `action "${action}" names the ${action === 'to_invoice' ? 'accepted quote' : 'overdue invoice'} with id.`);
@@ -153,7 +159,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
           const reminder = await writeReminderText(deps, owner, id, { message, ...(str(a.subject) ? { subject: str(a.subject) } : {}) }, c.inPerson ? 'owner' : c.principal);
           return ok({ reminder, next: 'The reminder waits for the person on the Profit & loss page, Payment reminders (/v1/profile?tab=pnl#pnl-reminders): show them the text. "send_reminder" mails it when they allowed reminders without approval.' });
         }
-        if (action === 'send_reminder') return ok(await sendReminder(deps, owner, id, by));
+        if (action === 'send_reminder') return ok(await sendReminder(deps, owner, id, { ...by, ...(str(a.text_hash) ? { textHash: str(a.text_hash) } : {}) }));
         const made = await quoteToInvoice(deps, owner, id);
         emitChange('finance', owner);
         return ok(made);
@@ -161,7 +167,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
       // ── Quotes (routes/finance/finance-quotes.ts, /v1/finance/quotes) ──
       if (quote) {
         if (action === 'list') {
-          return ok(await listQuotePage(storage, owner, { page: a.page, per_page: a.per_page, status: a.status, company: a.company_id }));
+          return ok(await listQuotePage(deps, owner, { page: a.page, per_page: a.per_page, status: a.status, company: a.company_id }));
         }
         if (action === 'draft') {
           const answer = await draftQuote(deps, owner, parseBody(QuoteDraftSchema, quoteBody(a), 'INVALID_QUOTE'), reach);
@@ -173,7 +179,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         let answer: unknown;
         if (action === 'update') answer = await patchQuote(deps, owner, id, parseBody(QuoteChangeSchema, quoteBody(a), 'INVALID_QUOTE'), reach);
         else if (action === 'delete') { await deleteQuoteDraft(storage, owner, id); answer = { removed: id }; }
-        else if (action === 'send') answer = await sendQuote(deps, owner, id, by);
+        else if (action === 'send') answer = await sendQuote(deps, owner, id, by, parseBody(QuoteSendSchema, shownDraft(a), 'INVALID_SEND'));
         else if (action === 'deliver') answer = await mailQuote(deps, owner, id, c.principal);
         else return toolError('INVALID_INPUT', 'With kind "quote", action is one of list, get, draft, update, delete, send, deliver, to_invoice.');
         emitChange('finance', owner);
@@ -213,7 +219,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
         }
         case 'send': {
           try {
-            const answer = await sendInvoice(deps, owner, id, parseBody(SendSchema, sendBody(a), 'INVALID_SEND'), by);
+            const answer = await sendInvoice(deps, owner, id, parseBody(SendSchema, { ...sendBody(a), ...shownDraft(a) }, 'INVALID_SEND'), by);
             emitChange('finance', owner);
             return ok(answer);
           } catch (err) {
@@ -223,7 +229,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
           }
         }
         case 'deliver': {
-          const answer = await deliverInvoice(deps, owner, id);
+          const answer = await deliverInvoice(deps, owner, id, parseBody(DeliverSchema, a.again !== undefined ? { again: a.again } : {}, 'INVALID_DELIVERY'));
           emitChange('finance', owner);
           return ok(answer);
         }
@@ -241,7 +247,7 @@ export function registerFinanceTools(mcp: McpServer, storage: Storage, config: A
           // credit_note: POST /v1/finance/invoices/:id/credit-note.
           const invoice = await createCreditNote(storage, owner, id);
           emitChange('finance', owner);
-          return ok({ invoice, delivery: await deliveryOptions(deps, owner, invoice) });
+          return ok(await invoiceAnswer(deps, owner, invoice));
         }
       }
     } catch (err) {

@@ -6,6 +6,8 @@
  *   Covers: priced call (table), provider-reported cost, unpriced model (cost stays null,
  *   not 0), per-run drill-down, group_by, owner isolation, and auth gating.
  * @version-history
+ *   v1.2.0 -- 2026-12-23 -- 24c-24d: an agent's report of a call on the node's key stays off the hosted
+ *     bill, and a plain date is the whole day (security review portion 43).
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 -- 2026-11-15 -- Audit M062: the owner's agent is refused the billing export, JSON and CSV.
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016
@@ -415,6 +417,27 @@ await test('24b. The owner\'s own agent cannot read the billing export, as JSON 
         const { status, body } = await json(`/v1/ledger/billing${q}`, { headers: { Authorization: `Bearer ${e.agentToken}` } });
         assert(status === 403 && body?.error?.code === 'ACCESS_DENIED', `agent billing${q}: ${status} ${JSON.stringify(body?.error ?? body).slice(0, 160)}`);
     }
+});
+
+// Security review portion 43, F-9a47317052: an agent put its own numbers on its owner's hosted bill.
+await test('24c. An agent that reports a call on the node\'s key is counted, and the hosted bill does not move', async () => {
+    const billing = async () => (await json('/v1/ledger/billing', { headers: { Authorization: `Bearer ${e.ownerToken}` } })).body.data;
+    const before = await billing();
+    const r = await reportLlmCall(e.agentToken, e.agentName, { model: 'claude-self-told', provider: 'openrouter', cost_usd: 7, api_key_scope: 'node', run_id: 'run-e4' });
+    assert(r.status === 201, `an agent reports its own use: ${r.status} ${JSON.stringify(r.body)}`);
+    const after = await billing();
+    assert(Math.abs(after.billable.cost_usd - before.billable.cost_usd) < 1e-9 && after.billable.calls === before.billable.calls,
+        `billable ${JSON.stringify(before.billable)} -> ${JSON.stringify(after.billable)}`);
+    assert(Math.abs(after.self_host.cost_usd - before.self_host.cost_usd - 7) < 1e-6, `the report is visible under self_host: ${after.self_host.cost_usd}`);
+    assert(after.by_model.find((l: any) => l.model === 'claude-self-told')?.api_key_scope === 'own', JSON.stringify(after.by_model));
+});
+
+await test('24d. Runs up to a plain date hold that whole day', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const r = await json(`/v1/ledger/usage/runs?from=${day}&to=${day}`, { headers: { Authorization: `Bearer ${e.agentToken}` } });
+    assert(r.status === 200 && r.body.data.complete === true, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+    const run = r.body.data.runs.find((x: any) => x.run_id === 'run-e4');
+    assert(run?.calls === 1 && run.cost_usd === 7, `run-e4 of today: ${JSON.stringify(r.body.data)}`);
 });
 
 await test('25. Invalid month -> 400', async () => {

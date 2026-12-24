@@ -23,8 +23,10 @@
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10, wish-tarjouksesta-maksuun-yhten-ketjuna).
  *   v1.1.0 — 2026-12-23 — `lang`: the language a sent quote is written in.
  *   v1.0.1 — 2026-12-06 — `sendRequest` and QuoteSendRequest removed: nothing read or wrote them.
+ *   v1.1.0 — 2026-12-23 — QuoteQuery.books: a company's quotes, by its organism or by the seller (security
+ *     review portion 44).
  */
-import type { InvoiceParty, InvoiceLine, VatBreakdownEntry } from './finance-schemas.js';
+import type { BooksMatch, InvoiceParty, InvoiceLine, VatBreakdownEntry } from './finance-schemas.js';
 
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'expired';
 
@@ -91,6 +93,8 @@ export interface QuoteRecord {
 export interface QuoteQuery {
   ownerGhii: string;
   organismId?: string;
+  /** One company's quotes, those from before its organism included. */
+  books?: BooksMatch;
   status?: QuoteStatus;
   limit?: number;
   offset?: number;

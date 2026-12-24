@@ -12,6 +12,7 @@
  *     erasure. Mirrors the Postgres provider (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
  *     stop, and the daily limit counts by company id (security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
+ *   2026-12-23 — logWhere filters on invoiceId (payment reminders).
  *   v1.2.0 — 2026-08-30 — logWhere filters on organismId (the column has been written since
  *     2026-08-23; this makes it readable per company).
  *   v1.1.0 — 2026-08-17 — TARGET-063: emailHash/links/relation (safeAddColumn in schema.ts) and
@@ -89,6 +90,7 @@ function logWhere(query: OutboundLogQuery): { sql: string; params: unknown[] } {
   if (query.status) { clauses.push('status = ?'); params.push(query.status); }
   if (query.sentBy) { clauses.push('sentBy = ?'); params.push(query.sentBy); }
   if (query.organismId) { clauses.push('organismId = ?'); params.push(query.organismId); }
+  if (query.invoiceId) { clauses.push('invoiceId = ?'); params.push(query.invoiceId); }
   return { sql: clauses.join(' AND '), params };
 }
 

@@ -20,6 +20,8 @@
  * @structure VoucherSchema · vatFromGross · bookVoucherRequest · attachFiles
  * @usage const answer = await bookVoucherRequest(storage, ownerGhii, body, principal);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The named books are checked by voucherBooksForWrite, and a dry run refuses what the
+ *     booking would refuse (security review portion 44: F-8515dc25a2).
  *   v1.0.0 — 2026-12-23 — Initial (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili). VoucherSchema moved
  *     here from routes/finance-ledger.ts, with company_id, vat and dry_run new.
  */
@@ -29,12 +31,12 @@ import { VOUCHER_PAYMENT_METHODS, type Books, type VatBreakdownEntry, type Vouch
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { listOwnCompanies, requireOwnCompany } from '../company/company-service.js';
-import { booksOfCompany, booksOfOrganism } from './company-scope.js';
+import { voucherBooksForWrite } from './company-scope.js';
 import { yearIn } from './fiscal-years.js';
 import { fileRefFor, parseFileRef } from '../file-refs.js';
 import { FinanceError } from './errors.js';
 import { requireVatCode } from './vat-codes.js';
-import { attachEvidence, bookVoucher, reversalOf } from './vouchers.js';
+import { assertVoucherInput, attachEvidence, bookVoucher, reversalOf, type VoucherInput } from './vouchers.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -146,18 +148,15 @@ export interface VoucherBooks {
 
 /** The books the request names, and the companies to choose from when it names none. */
 async function booksFor(storage: Storage, ownerGhii: string, b: VoucherBody): Promise<{ target: Books; books: VoucherBooks; companies_to_choose?: Array<{ id: string; name: string }> }> {
-  if (b.organism_id) {
-    const target = await booksOfOrganism(storage, ownerGhii, b.organism_id);
+  if (b.company_id) await requireOwnCompany(storage, ownerGhii, b.company_id);
+  const target = await voucherBooksForWrite(storage, ownerGhii, { organismId: b.organism_id, companyId: b.company_id });
+  if (b.organism_id || b.company_id) {
     const named = target.companyId ? await storage.getCompany(target.companyId) : undefined;
     return { target, books: { company: named ? { id: named.id, name: named.name } : null } };
   }
-  if (b.company_id) {
-    const c = await requireOwnCompany(storage, ownerGhii, b.company_id);
-    return { target: booksOfCompany(c), books: { company: { id: c.id, name: c.name } } };
-  }
   const { rows } = await listOwnCompanies(storage, ownerGhii, 1, 50);
   return {
-    target: { companyId: null, organismId: null }, books: { company: null },
+    target, books: { company: null },
     ...(rows.length ? { companies_to_choose: rows.map((c) => ({ id: c.id, name: c.name })) } : {}),
   };
 }
@@ -182,7 +181,7 @@ export async function bookVoucherRequest(storage: Storage, ownerGhii: string, b:
   const files = await resolveFiles(storage, ownerGhii, principal, b.attachments ?? []);
   // Read before the write, so that the voucher itself is not among them.
   const duplicates = await lookAlikes(storage, ownerGhii, b);
-  const input = {
+  const input: VoucherInput = {
     ...target, date: b.date, description: b.description, direction: b.direction, source: b.source,
     amountMinor: b.amount_minor, currency: b.currency, vatBreakdown,
     counterparty: b.counterparty ?? null, invoiceId: b.invoice_id ?? null,
@@ -194,6 +193,7 @@ export async function bookVoucherRequest(storage: Storage, ownerGhii: string, b:
     ...(files.missing.length ? { files_not_found: files.missing } : {}),
   };
   if (b.dry_run) {
+    await assertVoucherInput(storage, input);
     // The year is only read: fiscalYearForDate makes one that is missing, and a dry run stores nothing.
     const year = yearIn(await storage.listFiscalYears(ownerGhii), target, b.date);
     if (year?.locked) throw new FinanceError('FISCAL_YEAR_LOCKED', 409, `Fiscal year ${year.label} is locked; new vouchers are rejected`);

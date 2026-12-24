@@ -15,6 +15,8 @@
  * @structure stateOf · sentenceOf · QuoteActions · NewQuote · QuotesSection
  * @usage html`<${QuotesSection} num="05" showToast=${showToast} />`
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A send names the draft the person was shown (content_hash), and a draft that changed
+ *     after an agent asked says which parts changed (security review portion 44: F-4a7cf9aab4).
  *   2026-12-23 — A company outside the VAT register: the form offers no VAT rate, and the totals show no VAT.
  *   v1.0.1 — 2026-12-05 — The PDF is saved under the name the node gives it (the kind, the number,
  *     the title, the seller; a draft's day), read from the answer; it was saved as "tarjous.pdf".
@@ -40,7 +42,7 @@ import { Select } from '/components/Select.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { TextField } from '/components/TextField.js';
 import { Row as Line, Stack, Space } from '/components/Layout.js';
-import { euros, day, moment, closed, words, number, downloadBlob } from './format.js';
+import { euros, day, moment, closed, words, number, downloadBlob, changedPartNames } from './format.js';
 
 const tt = words('profile.pnl.quo.');
 
@@ -84,13 +86,15 @@ async function downloadPdf(q) {
 /** What a person does with one quote: the opened row's panel. */
 function QuoteActions({ q, onDone, showToast }) {
   const [detail, setDetail] = useState(null);
+  // The hash of the draft on the screen: one an agent changed meanwhile is not sent, and the list reads it again.
+  const [shown, setShown] = useState(undefined);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let live = true;
-    apiGet(`/v1/finance/quotes/${q.id}`).then((r) => { if (live) setDetail(r?.data?.quote ?? null); }).catch((err) => swallowed('pnl quotes: one quote', err));
+    apiGet(`/v1/finance/quotes/${q.id}`).then((r) => { if (live) { setDetail(r?.data?.quote ?? null); setShown(r?.data?.content_hash); } }).catch((err) => swallowed('pnl quotes: one quote', err));
     return () => { live = false; };
-  }, [q.id, q.status]);
+  }, [q.id, q.status, q.contentHash]);
 
   const run = useCallback(async (work, doneKey) => {
     setBusy(true);
@@ -101,7 +105,7 @@ function QuoteActions({ q, onDone, showToast }) {
       if (mail && !mail.sent) showToast?.(`${tt('done.mailFailed')} ${mail.message ?? ''}`, 'error');
       else if (doneKey) showToast?.(tt(doneKey), 'success');
       await onDone();
-    } catch (e) { showToast?.(refusalMessage(e), 'error'); await onDone(); }
+    } catch (e) { showToast?.(e?.code === 'QUOTE_CHANGED' ? tt('changedNow') : refusalMessage(e), 'error'); await onDone(); }
     setBusy(false);
   }, [onDone, showToast]);
 
@@ -116,8 +120,9 @@ function QuoteActions({ q, onDone, showToast }) {
     return html`
       ${facts}
       ${asked && html`<${Note} kind="lead">${tt('asks', { who: asked.requestedBy.split('#')[0] })}<//>`}
+      ${asked?.changed?.length > 0 && html`<${Note} kind="message" error>${tt('changed', { parts: changedPartNames(asked.changed) })}<//>`}
       <${Actions} under>
-        <${Loud} control disabled=${busy || !q.buyerHasEmail} onClick=${() => run(() => apiPost(`${at}/send`, {}), 'done.sent')}>${asked ? tt('approveSend') : tt('send')}<//>
+        <${Loud} control disabled=${busy || !q.buyerHasEmail} onClick=${() => run(() => apiPost(`${at}/send`, { content_hash: shown ?? q.contentHash }), 'done.sent')}>${asked ? tt('approveSend') : tt('send')}<//>
         ${asked && html`<${Action} disabled=${busy} onClick=${() => run(() => apiDelete(`${at}/send-request`), 'done.declined')}>${tt('decline')}<//>`}
         <${Action} disabled=${busy} onClick=${() => run(() => downloadPdf(q), null)}>${tt('preview')}<//>
         <${Action} disabled=${busy} onClick=${() => { if (confirm(tt('confirmDelete'))) run(() => apiDelete(at), 'done.deleted'); }}>${tt('deleteDraft')}<//>

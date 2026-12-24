@@ -440,10 +440,9 @@ export function outboundRouter(config: AimeatConfig, storage: Storage): Router {
     const page = Math.max(1, parseInt((req.query.page as string) ?? '1', 10) || 1);
     const perPage = Math.min(200, Math.max(1, parseInt((req.query.per_page as string) ?? '50', 10) || 50));
     // `?company=<id>` narrows the log to one company's sends, resolved to the organism its books
-    // live under — the same scoping (and the same code) GET /v1/finance/invoices uses, so the log
-    // and the invoices agree about what a company is. A company with no organism resolves to the
-    // 'no-books' sentinel and matches nothing, which is the honest answer for a book that has
-    // never been split off.
+    // live under, as the voucher list does (services/finance/company-scope.ts). A send names no
+    // seller, so a company with no organism matches nothing here, while GET /v1/finance/invoices
+    // still finds the invoices that company sent as itself.
     let organismId: string | undefined;
     try {
       organismId = await resolveCompanyScope(storage, owner, req.query.company);

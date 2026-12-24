@@ -13,6 +13,8 @@
  * @structure mailInvoice(deps, ownerGhii, id, principal)
  * @usage const { invoice } = await mailInvoice({ config, storage }, ownerGhii, id, principal);
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A credit note's mail names the invoice it corrects and asks for no payment
+ *     (security review portion 44: C6).
  *   v1.1.1 — 2026-12-24 — The buyer's contact is saved for the account that asked, or not at all (security
  *     review portion 51, change-prover).
  *   v1.1.0 — 2026-12-23 — The words moved to invoice-mail-words.ts, with Spanish.
@@ -22,6 +24,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { InvoiceRecord } from '../../models/finance-schemas.js';
+import { originalNumberOf } from './credit-notes.js';
 import { FinanceError } from './errors.js';
 import { requireOwnInvoice } from './invoice-service.js';
 import { sellerCompanyOf } from './finvoice-operator.js';
@@ -39,7 +42,7 @@ export async function mailInvoice(
   if (!inv.invoiceNumber) throw new FinanceError('NOT_SENT', 409, 'Send the invoice first (draft → sent); the mail carries its number.');
   if (!inv.buyer.email) throw new FinanceError('MISSING_EMAIL', 422, 'The buyer has no email address (buyer.email) on this invoice.');
   const contact = await ensureContact(storage, ownerGhii, { name: inv.buyer.name, email: inv.buyer.email }, account);
-  const { subject, body } = invoiceMailWords(inv);
+  const { subject, body } = invoiceMailWords(inv, undefined, { invoiceNumber: await originalNumberOf(storage, inv) });
   // Sent as the company the invoice was made as, so that company's own mail server and name apply.
   const company = await sellerCompanyOf(storage, ownerGhii, inv);
   await sendOutbound(config, storage, ownerGhii, {

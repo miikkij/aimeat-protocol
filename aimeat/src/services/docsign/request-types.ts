@@ -10,6 +10,8 @@
  *   DocSignature · DocSignRecord · DocsignError
  * @usage import { DocsignError, type DocSignRecord } from './request-types.js';
  * @version-history
+ *   2026-12-23 — SigningLink.earlier: the link a party holds stays valid until a newer one is mailed
+ *     (security review portion 44: F-7417ed2473).
  *   v1.0.0 — 2026-12-23 — Initial: moved from records.ts (max-file-lines; security review portion 51).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -59,8 +61,8 @@ export interface LinkEvidence {
   linkMadeAt: string;
 }
 
-/** One party's one-time link: only the token's hash is kept. */
-export interface SigningLink { hash: string; madeAt: string; expiresAt: string; usedAt: string | null }
+/** One party's one-time link: only the token's hash is kept. `earlier` is the link the party already holds, which opens until the mail with this one has left (email-link.ts confirmSigningLink). */
+export interface SigningLink { hash: string; madeAt: string; expiresAt: string; usedAt: string | null; earlier?: { hash: string; madeAt: string; expiresAt: string } }
 
 export interface DocSignature {
   statement: SealedStatement;

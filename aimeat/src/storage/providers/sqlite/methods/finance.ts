@@ -13,7 +13,10 @@
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
  *   2026-12-23 — companyId on vouchers and fiscal years; the voucher query narrows to one set of books (migration 0176).
- *   2026-12-22 — setInvoiceDelivery and markInvoiceOverdue (security review portion 37, F-cb5c614375).
+ *   2026-12-23 — Conditional invoice writes, lockInvoice, patchInvoiceDelivery, highestInvoiceNumber, the
+ *     books of a query, pages after a row, a counter with a floor (security review portion 44).
+ *   2026-12-23 — listOwnersWithInvoicesPastDue, listInvoicesPastDue per owner in pages, setInvoiceDelivery.
+ *   2026-12-22 — The voucher query narrows by the payment (trackingCode).
  *   2026-12-06 — The invoice query narrows by the seller's business id or name.
  *   2026-12-05 — listInvoicesPastDue (node-wide, for the payment reminder job).
  *   2026-11-19 — finance_vouchers.paymentMethod written and read; listVouchersByPaymentMethod and
@@ -21,8 +24,9 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import type { FinanceRepository, InvoiceDeliveryPatch, InvoiceStatusPatch } from '../../../repositories/finance.repository.js';
+import { booksWhere, invoiceSeller } from './finance-books.js';
 import type {
-  InvoiceRecord, InvoiceQuery, InvoiceStatus, InvoiceType, InvoiceParty, InvoiceLine,
+  BooksMatch, InvoiceRecord, InvoiceQuery, InvoiceStatus, InvoiceType, InvoiceParty, InvoiceLine,
   InvoiceDeliveryMethod, InvoiceDeliveryStatus, VatBreakdownEntry,
   VoucherRecord, VoucherQuery, VoucherSource, VoucherDirection, VoucherPaymentMethod,
   VatCodeRecord, VatCategory, FiscalYearRecord,
@@ -132,16 +136,7 @@ function toFiscalYear(r: Row): FiscalYearRecord {
 function invoiceWhere(query: InvoiceQuery): { sql: string; params: unknown[] } {
   const clauses = ['ownerGhii = ?'];
   const params: unknown[] = [query.ownerGhii];
-  // Whose invoices: the organism's, those a company sent as itself, or both (InvoiceQuery.seller).
-  const s = query.seller;
-  const text = (v: string | null | undefined): string => (v ?? '').trim().toLowerCase();
-  const sent = `(CASE WHEN coalesce(trim(json_extract(seller, '$.businessId')), '') <> ''
-    THEN ? <> '' AND lower(trim(json_extract(seller, '$.businessId'))) = ?
-    ELSE lower(trim(json_extract(seller, '$.name'))) = ? END)`;
-  const sentParams = s ? [text(s.businessId), text(s.businessId), text(s.name)] : [];
-  if (query.organismId && s) { clauses.push(`(organismId = ? OR (organismId IS NULL AND ${sent}))`); params.push(query.organismId, ...sentParams); }
-  else if (query.organismId) { clauses.push('organismId = ?'); params.push(query.organismId); }
-  else if (s) { clauses.push(sent); params.push(...sentParams); }
+  if (query.organismId) { clauses.push('organismId = ?'); params.push(query.organismId); }
   if (query.status) {
     const statuses = Array.isArray(query.status) ? query.status : [query.status];
     if (statuses.length === 0) clauses.push('1 = 0');
@@ -149,8 +144,11 @@ function invoiceWhere(query: InvoiceQuery): { sql: string; params: unknown[] } {
   }
   if (query.type) { clauses.push('type = ?'); params.push(query.type); }
   if (query.buyerContactId) { clauses.push(`json_extract(buyer, '$.contactId') = ?`); params.push(query.buyerContactId); }
+  if (query.books) { const m = booksWhere(query.books, invoiceSeller); clauses.push(m.sql); params.push(...m.params); }
+  if (query.creditsInvoiceId) { clauses.push('creditsInvoiceId = ?'); params.push(query.creditsInvoiceId); }
   if (query.from) { clauses.push('invoiceDate >= ?'); params.push(query.from); }
   if (query.to) { clauses.push('invoiceDate <= ?'); params.push(query.to); }
+  if (query.after) { clauses.push('(createdAt < ? OR (createdAt = ? AND id < ?))'); params.push(query.after.createdAt, query.after.createdAt, query.after.id); }
   return { sql: clauses.join(' AND '), params };
 }
 
@@ -168,8 +166,15 @@ function voucherWhere(query: VoucherQuery): { sql: string; params: unknown[] } {
   if (query.fiscalYearId) { clauses.push('fiscalYearId = ?'); params.push(query.fiscalYearId); }
   if (query.source) { clauses.push('source = ?'); params.push(query.source); }
   if (query.direction) { clauses.push('direction = ?'); params.push(query.direction); }
+  if (query.trackingCode) { clauses.push('trackingCode = ?'); params.push(query.trackingCode); }
+  if (query.reversesVoucherId) { clauses.push('reversesVoucherId = ?'); params.push(query.reversesVoucherId); }
   if (query.from) { clauses.push('date >= ?'); params.push(query.from); }
   if (query.to) { clauses.push('date <= ?'); params.push(query.to); }
+  if (query.after) {
+    const past = query.ascending ? '>' : '<';
+    clauses.push(`(voucherNumber ${past} ? OR (voucherNumber = ? AND id ${past} ?))`);
+    params.push(query.after.voucherNumber, query.after.voucherNumber, query.after.id);
+  }
   return { sql: clauses.join(' AND '), params };
 }
 
@@ -203,7 +208,7 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
 
   async listInvoices(this: SqliteStorage, query: InvoiceQuery): Promise<InvoiceRecord[]> {
     const { sql, params } = invoiceWhere(query);
-    let stmt = `SELECT * FROM finance_invoices WHERE ${sql} ORDER BY createdAt DESC`;
+    let stmt = `SELECT * FROM finance_invoices WHERE ${sql} ORDER BY createdAt DESC, id DESC`;
     if (query.limit !== undefined) { stmt += ' LIMIT ?'; params.push(query.limit); }
     if (query.offset !== undefined) { stmt += ' OFFSET ?'; params.push(query.offset); }
     const rows = this.db.prepare(stmt).all(...params) as Row[];
@@ -216,22 +221,29 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
     return Number(r.n);
   },
 
-  async updateInvoiceDraft(this: SqliteStorage, row: InvoiceRecord): Promise<void> {
-    this.db.prepare(`
+  async lockInvoice(this: SqliteStorage, id: string): Promise<InvoiceRecord | undefined> {
+    // A SQLite transaction is the only writer from its start (BEGIN IMMEDIATE), so a plain read holds.
+    const r = this.db.prepare('SELECT * FROM finance_invoices WHERE id = ?').get(id) as Row | undefined;
+    return r ? toInvoice(r) : undefined;
+  },
+
+  async updateInvoiceDraft(this: SqliteStorage, row: InvoiceRecord): Promise<boolean> {
+    const res = this.db.prepare(`
       UPDATE finance_invoices SET
         organismId = ?, creditsInvoiceId = ?, seller = ?, buyer = ?, lines = ?, currency = ?,
         totalNetMinor = ?, totalVatMinor = ?, totalGrossMinor = ?, vatBreakdown = ?,
         paymentTermsDays = ?, fiscalYearId = ?, notes = ?, updatedAt = ?
-      WHERE id = ?
+      WHERE id = ? AND status = 'draft'
     `).run(
       row.organismId, row.creditsInvoiceId, JSON.stringify(row.seller), JSON.stringify(row.buyer),
       JSON.stringify(row.lines), row.currency, row.totalNetMinor, row.totalVatMinor,
       row.totalGrossMinor, JSON.stringify(row.vatBreakdown), row.paymentTermsDays,
       row.fiscalYearId, row.notes, row.updatedAt, row.id,
     );
+    return res.changes === 1;
   },
 
-  async setInvoiceStatus(this: SqliteStorage, id: string, status: InvoiceStatus, patch?: InvoiceStatusPatch): Promise<void> {
+  async setInvoiceStatus(this: SqliteStorage, id: string, status: InvoiceStatus, patch?: InvoiceStatusPatch, from?: InvoiceStatus[]): Promise<boolean> {
     const sets = ['status = ?', 'updatedAt = ?'];
     const params: unknown[] = [status, new Date().toISOString()];
     const fields: [keyof InvoiceStatusPatch, string][] = [
@@ -246,27 +258,21 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
     for (const [key, col] of fields) {
       if (patch && patch[key] !== undefined) { sets.push(`${col} = ?`); params.push(patch[key]); }
     }
-    params.push(id);
-    this.db.prepare(`UPDATE finance_invoices SET ${sets.join(', ')} WHERE id = ?`).run(...params);
-  },
-
-  async setInvoiceDelivery(this: SqliteStorage, id: string, patch: InvoiceDeliveryPatch): Promise<void> {
-    const sets = ['updatedAt = ?'];
-    const params: unknown[] = [new Date().toISOString()];
-    for (const col of ['deliveryStatus', 'deliveryMethod', 'operatorMessageId'] as const) {
-      if (patch[col] !== undefined) { sets.push(`${col} = ?`); params.push(patch[col]); }
-    }
-    this.db.prepare(`UPDATE finance_invoices SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
-  },
-
-  async markInvoiceOverdue(this: SqliteStorage, id: string): Promise<void> {
-    this.db.prepare(`UPDATE finance_invoices SET status = 'overdue', updatedAt = ? WHERE id = ? AND status = 'sent'`)
-      .run(new Date().toISOString(), id);
+    params.push(id, ...(from ?? []));
+    const held = from ? ` AND status IN (${from.map(() => '?').join(',')})` : '';
+    return this.db.prepare(`UPDATE finance_invoices SET ${sets.join(', ')} WHERE id = ?${held}`).run(...params).changes === 1;
   },
 
   async deleteInvoice(this: SqliteStorage, id: string): Promise<boolean> {
-    const r = this.db.prepare('DELETE FROM finance_invoices WHERE id = ?').run(id);
+    const r = this.db.prepare(`DELETE FROM finance_invoices WHERE id = ? AND status = 'draft'`).run(id);
     return r.changes > 0;
+  },
+
+  async highestInvoiceNumber(this: SqliteStorage, ownerGhii: string, books: BooksMatch): Promise<number> {
+    const m = booksWhere(books, invoiceSeller);
+    const r = this.db.prepare(`SELECT MAX(CAST(substr(invoiceNumber, instr(invoiceNumber, '-') + 1) AS INTEGER)) AS n
+      FROM finance_invoices WHERE ownerGhii = ? AND invoiceNumber IS NOT NULL AND ${m.sql}`).get(ownerGhii, ...m.params) as { n: number | null };
+    return Number(r.n ?? 0);
   },
 
   async findInvoiceByReference(this: SqliteStorage, ownerGhii: string, referenceNumber: string): Promise<InvoiceRecord | undefined> {
@@ -275,11 +281,35 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
     return r ? toInvoice(r) : undefined;
   },
 
-  async listInvoicesPastDue(this: SqliteStorage, before: string, limit: number): Promise<InvoiceRecord[]> {
+  async listOwnersWithInvoicesPastDue(this: SqliteStorage, before: string, opts: { limit: number; after?: string }): Promise<string[]> {
+    const rows = this.db.prepare(`SELECT DISTINCT ownerGhii FROM finance_invoices
+      WHERE status IN ('sent', 'overdue') AND type = 'invoice' AND dueDate IS NOT NULL AND dueDate < ? AND ownerGhii > ?
+      ORDER BY ownerGhii ASC LIMIT ?`).all(before, opts.after ?? '', opts.limit) as Row[];
+    return rows.map(r => r.ownerGhii as string);
+  },
+
+  async listInvoicesPastDue(this: SqliteStorage, ownerGhii: string, before: string, opts: { limit: number; after?: { dueDate: string; id: string } }): Promise<InvoiceRecord[]> {
+    const from = opts.after;
     const rows = this.db.prepare(`SELECT * FROM finance_invoices
-      WHERE status IN ('sent', 'overdue') AND type = 'invoice' AND dueDate IS NOT NULL AND dueDate < ?
-      ORDER BY dueDate ASC LIMIT ?`).all(before, limit) as Row[];
+      WHERE ownerGhii = ? AND status IN ('sent', 'overdue') AND type = 'invoice' AND dueDate IS NOT NULL AND dueDate < ?
+      ${from ? 'AND (dueDate > ? OR (dueDate = ? AND id > ?))' : ''}
+      ORDER BY dueDate ASC, id ASC LIMIT ?`).all(ownerGhii, before, ...(from ? [from.dueDate, from.dueDate, from.id] : []), opts.limit) as Row[];
     return rows.map(toInvoice);
+  },
+
+  async setInvoiceDelivery(this: SqliteStorage, id: string, deliveryStatus: string): Promise<void> {
+    this.db.prepare('UPDATE finance_invoices SET deliveryStatus = ?, updatedAt = ? WHERE id = ?').run(deliveryStatus, new Date().toISOString(), id);
+  },
+
+  async patchInvoiceDelivery(this: SqliteStorage, id: string, patch: InvoiceDeliveryPatch, expected?: { operatorMessageId: string | null }): Promise<boolean> {
+    const sets = ['updatedAt = ?'];
+    const params: unknown[] = [new Date().toISOString()];
+    for (const col of ['deliveryMethod', 'deliveryStatus', 'operatorMessageId'] as const) {
+      if (patch[col] !== undefined) { sets.push(`${col} = ?`); params.push(patch[col]); }
+    }
+    params.push(id);
+    if (expected) params.push(expected.operatorMessageId);
+    return this.db.prepare(`UPDATE finance_invoices SET ${sets.join(', ')} WHERE id = ?${expected ? ' AND operatorMessageId IS ?' : ''}`).run(...params).changes === 1;
   },
 
   // ── Vouchers (append-only) ────────────────────────────────────────────────
@@ -306,7 +336,10 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
 
   async listVouchers(this: SqliteStorage, query: VoucherQuery): Promise<VoucherRecord[]> {
     const { sql, params } = voucherWhere(query);
-    let stmt = `SELECT * FROM finance_vouchers WHERE ${sql} ORDER BY date DESC, createdAt DESC, id DESC`;
+    // Every company and every year numbers from 1, so the number alone orders no list a person reads. A read
+    // of every row (services/finance/book-rows.ts) goes by the number and the id, which no two rows share.
+    const order = query.ascending ? 'voucherNumber ASC, id ASC' : 'date DESC, createdAt DESC, id DESC';
+    let stmt = `SELECT * FROM finance_vouchers WHERE ${sql} ORDER BY ${order}`;
     if (query.limit !== undefined) { stmt += ' LIMIT ?'; params.push(query.limit); }
     if (query.offset !== undefined) { stmt += ' OFFSET ?'; params.push(query.offset); }
     const rows = this.db.prepare(stmt).all(...params) as Row[];
@@ -396,12 +429,12 @@ export const financeMethods: FinanceRepository & ThisType<SqliteStorage> = {
   },
 
   // ── Counters ──────────────────────────────────────────────────────────────
-  async nextFinanceCounter(this: SqliteStorage, ownerGhii: string, kind: string): Promise<number> {
+  async nextFinanceCounter(this: SqliteStorage, ownerGhii: string, kind: string, floor = 0): Promise<number> {
     const r = this.db.prepare(`
-      INSERT INTO finance_counters (ownerGhii, kind, value) VALUES (?, ?, 1)
-      ON CONFLICT(ownerGhii, kind) DO UPDATE SET value = value + 1
+      INSERT INTO finance_counters (ownerGhii, kind, value) VALUES (?, ?, ? + 1)
+      ON CONFLICT(ownerGhii, kind) DO UPDATE SET value = MAX(value, ?) + 1
       RETURNING value
-    `).get(ownerGhii, kind) as { value: number };
+    `).get(ownerGhii, kind, floor, floor) as { value: number };
     return Number(r.value);
   },
 };

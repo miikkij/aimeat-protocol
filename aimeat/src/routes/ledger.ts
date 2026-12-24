@@ -23,6 +23,9 @@
  *   import { ledgerRouter } from './routes/ledger.js';
  *   app.use(ledgerRouter(config, storage));
  * @version-history
+ *   v1.7.0 -- 2026-12-23 -- Runs and capabilities are summed by the database over every call
+ *     (services/ledger/usage-groups.ts); a plain date as `to` is the whole day; `complete` says whether
+ *     every run or capability is in the answer (security review portion 43, F-43e65d13fa).
  *   v1.6.2 -- 2026-12-22 -- group_by=scope groups by the key as stated (usage/key-scope.ts), so a call an
  *     agent reported stays where it was (security review portion 31).
  *   v1.6.1 -- 2026-12-06 -- The CSV download is named through attachmentDisposition.
@@ -42,13 +45,13 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentUsageDailyRecord } from '../storage/interface.js';
-import type { AgentUsageEvent } from '../storage/types/agents-messaging.js';
 import { requireAuth, requireRole, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { runInReadScope } from '../storage/read-scope/read-scope.js';
 import { getOwnerBudgetStatus } from '../services/ledger/budget.js';
 import { getOwnerMonthlyBilling, billingToCsv } from '../services/ledger/billing.js';
+import { usageCapabilities, usageRuns } from '../services/ledger/usage-groups.js';
 import { getAdminLedger } from '../services/ledger/admin.js';
 import { statedKeyScope } from '../services/usage/key-scope.js';
 
@@ -122,45 +125,10 @@ function aggregateUsageGroups(rows: AgentUsageDailyRecord[], groupBy: GroupDim):
   return { groups, totals };
 }
 
-interface RunGroup {
-  run_id: string;
-  prompt_tokens: number;
-  completion_tokens: number;
-  total_tokens: number;
-  cost_usd: number;
-  unpriced_calls: number;
-  calls: number;
-  models: string[];
-  first_ts: string;
-  last_ts: string;
-}
-
-/** Group raw usage events by run_id → per-run token/cost rollups, newest run first. Shared by
- *  GET /v1/ledger/usage/runs and the /usage/overview composite (identical semantics). */
-function aggregateRunGroups(events: AgentUsageEvent[]): RunGroup[] {
-  const runs = new Map<string, RunGroup>();
-  for (const e of events) {
-    const key = e.runId ?? '(no run)';
-    let g = runs.get(key);
-    if (!g) {
-      g = {
-        run_id: key,
-        prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, cost_usd: 0,
-        unpriced_calls: 0, calls: 0, models: [], first_ts: e.ts, last_ts: e.ts,
-      };
-      runs.set(key, g);
-    }
-    g.prompt_tokens += e.promptTokens;
-    g.completion_tokens += e.completionTokens;
-    g.total_tokens += e.promptTokens + e.completionTokens;
-    g.cost_usd += e.costUsd ?? 0;
-    g.unpriced_calls += e.costUsd === null ? 1 : 0;
-    g.calls += 1;
-    if (!g.models.includes(e.model)) g.models.push(e.model);
-    if (e.ts < g.first_ts) g.first_ts = e.ts;
-    if (e.ts > g.last_ts) g.last_ts = e.ts;
-  }
-  return [...runs.values()].sort((a, b) => b.last_ts.localeCompare(a.last_ts));
+/** A `limit` of the query string as a whole number, or the default (the storage holds it to 1–1000). */
+function limitOf(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.trunc(n) : fallback;
 }
 
 export function ledgerRouter(config: AimeatConfig, storage: Storage): Router {
@@ -206,15 +174,11 @@ export function ledgerRouter(config: AimeatConfig, storage: Storage): Router {
       const runId = typeof req.query.run_id === 'string' ? req.query.run_id : undefined;
       const from = typeof req.query.from === 'string' ? req.query.from : undefined;
       const to = typeof req.query.to === 'string' ? req.query.to : undefined;
-      const limit = Number(req.query.limit);
 
-      const events = await storage.listUsageEvents({
-        ownerGhii, agentGaii, runId, from, to,
-        limit: Number.isFinite(limit) ? limit : 200,
-      });
-
-      const groups = aggregateRunGroups(events);
-      res.json(success(config.nodeId, { count: events.length, runs: groups }));
+      // Every call of a run is in its sums; `limit` bounds the runs (services/ledger/usage-groups.ts).
+      res.json(success(config.nodeId, await usageRuns(storage, {
+        ownerGhii, agentGaii, runId, from, to, limit: limitOf(req.query.limit, 200),
+      })));
     });
 
   // ── GET /v1/ledger/usage/overview ── the agent-card Usage subtab mount in ONE call: the model-grouped
@@ -228,22 +192,19 @@ export function ledgerRouter(config: AimeatConfig, storage: Storage): Router {
       const agentGaii = typeof req.query.agent === 'string' ? req.query.agent : undefined;
       const from = typeof req.query.from === 'string' ? req.query.from : dateNDaysAgo(30);
       const to = typeof req.query.to === 'string' ? req.query.to : dateNDaysAgo(0);
-      const runsLimit = Number(req.query.runs_limit);
 
-      // Daily aggregates honor the from/to window (date-keyed rows); the per-run drill reads raw events
-      // WITHOUT from/to — mirroring GET /usage/runs, whose ts-based filter would otherwise drop same-day
-      // events (a bare `to` date sorts before any `to`T..Z timestamp). The tab passes neither, only a limit.
-      const [dailyRows, events] = await runInReadScope(() => Promise.all([
+      // Daily aggregates honor the from/to window; the runs are the newest ones of all time, as
+      // GET /usage/runs answers them without a window. The tab passes neither, only a limit.
+      const [dailyRows, runs] = await runInReadScope(() => Promise.all([
         storage.queryUsageDaily({ ownerGhii, agentGaii, from, to }),
-        storage.listUsageEvents({ ownerGhii, agentGaii, limit: Number.isFinite(runsLimit) ? runsLimit : 50 }),
+        usageRuns(storage, { ownerGhii, agentGaii, limit: limitOf(req.query.runs_limit, 50) }),
       ]));
 
       const { groups, totals } = aggregateUsageGroups(dailyRows, 'model');
-      const runs = aggregateRunGroups(events);
 
       res.json(success(config.nodeId, {
         from, to, agent: agentGaii ?? null,
-        group_by: 'model', groups, totals, runs,
+        group_by: 'model', groups, totals, runs: runs.runs, runs_complete: runs.complete,
       }));
     });
 
@@ -259,45 +220,10 @@ export function ledgerRouter(config: AimeatConfig, storage: Storage): Router {
       const capabilityId = typeof req.query.capability_id === 'string' ? req.query.capability_id : undefined;
       const from = typeof req.query.from === 'string' ? req.query.from : undefined;
       const to = typeof req.query.to === 'string' ? req.query.to : undefined;
-      const limit = Number(req.query.limit);
 
-      const events = await storage.listUsageEvents({
-        ownerGhii, capabilityId, hasCapability: capabilityId ? undefined : true,
-        from, to, limit: Number.isFinite(limit) ? limit : 500,
-      });
-
-      interface CapGroup {
-        capability_id: string;
-        cost_usd: number;
-        total_tokens: number;
-        calls: number;
-        unpriced_calls: number;
-        producers: string[];   // agent GAIIs that ran it
-        consumers: string[];   // GHIIs that invoked it
-        last_ts: string;
-      }
-      const caps = new Map<string, CapGroup>();
-      for (const e of events) {
-        const key = e.capabilityId!;
-        let g = caps.get(key);
-        if (!g) {
-          g = {
-            capability_id: key, cost_usd: 0, total_tokens: 0, calls: 0, unpriced_calls: 0,
-            producers: [], consumers: [], last_ts: e.ts,
-          };
-          caps.set(key, g);
-        }
-        g.cost_usd += e.costUsd ?? 0;
-        g.total_tokens += e.promptTokens + e.completionTokens;
-        g.calls += 1;
-        g.unpriced_calls += e.costUsd === null ? 1 : 0;
-        if (!g.producers.includes(e.agentGaii)) g.producers.push(e.agentGaii);
-        if (e.consumerGhii && !g.consumers.includes(e.consumerGhii)) g.consumers.push(e.consumerGhii);
-        if (e.ts > g.last_ts) g.last_ts = e.ts;
-      }
-
-      const groups = [...caps.values()].sort((a, b) => b.cost_usd - a.cost_usd);
-      res.json(success(config.nodeId, { count: events.length, capabilities: groups }));
+      res.json(success(config.nodeId, await usageCapabilities(storage, {
+        ownerGhii, capabilityId, from, to, limit: limitOf(req.query.limit, 500),
+      })));
     });
 
   // ── GET /v1/ledger/budget ── owner's spend-vs-budget status for a day (TARGET-017).

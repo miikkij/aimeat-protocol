@@ -13,6 +13,8 @@
  * @version-history
  *   v1.23.0 — 2026-12-23 — Whose books: a person with companies chooses one, and the result and the new
  *     Receipts and entries section (pnl/receipts.js) show that company's own books.
+ *   v1.23.0 — 2026-12-23 — A period with bookings in several currencies shows a result for each currency
+ *     and never adds them together (Jouni, 2026-12-23); a sum carries the sign of its own currency.
  *   v1.22.0 — 2026-12-06 — On paper the months the report covers print as a line (PrintOnly): the month
  *     fields are controls and do not print.
  *   v1.21.0 — 2026-12-05 — The Quotes and Payment reminders sections (pnl-quotes/quotes.js,
@@ -88,14 +90,13 @@ import { ReceiptsSection } from './pnl/receipts.js';
 import { InvoicesSection } from './pnl/invoices.js';
 import { QuotesSection } from './pnl-quotes/quotes.js';
 import { RemindersSection } from './pnl-quotes/reminders.js';
+import { amount } from './pnl-quotes/format.js';
 
-function euros(minor) {
-  const sign = minor < 0 ? '\u2212' : '';
-  const abs = Math.abs(minor);
-  // Non-breaking thousands separator + euro sign as escapes (lint: no-irregular-whitespace).
-  const whole = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
-  return `${sign}${whole},${String(abs % 100).padStart(2, '0')}\u00a0\u20ac`;
-}
+/** The figures of each currency the period has bookings in, the main one first. One currency is the report itself. */
+const currenciesOf = (report) => {
+  const all = report.byCurrency?.length ? report.byCurrency : [{ currency: 'EUR', ...report }];
+  return all.length > 1 ? all.filter((c) => c.income.length + c.expenses.length + c.transferCount > 0) : all;
+};
 
 function monthNow() { return new Date().toISOString().slice(0, 7); }
 function monthShift(month, delta) {
@@ -114,22 +115,22 @@ function sourceLabel(source) {
 const pnlHead = () => [t('profile.pnl.colSource'), t('profile.pnl.colCount'), t('profile.pnl.colAmount')];
 
 /** One side of the result (income or expenses): a tile inside section 01, its lines and their total. */
-function LineTable({ titleKey, lines, totalMinor }) {
+function LineTable({ titleKey, lines, totalMinor, currency, several }) {
   return html`
-    <${Card} tone="section" title=${t(titleKey)}>
+    <${Card} tone="section" title=${several ? `${t(titleKey)}, ${currency}` : t(titleKey)}>
       <${List} cols="name-n-n" keepCols head=${lines.length ? pnlHead() : null} empty=${t('profile.pnl.empty')}>
         ${lines.length > 0 && html`
             ${lines.map(line => html`
               <${Row} key=${line.source}>
                 <${Name}>${sourceLabel(line.source)}<//>
                 <${Num} quiet>${line.count} ${t('profile.pnl.count')}<//>
-                <${Num}>${euros(line.amountMinor)}<//>
+                <${Num}>${amount(line.amountMinor, currency)}<//>
               <//>
             `)}
             <${Row} key="total">
               <${Name}>${t('profile.pnl.total')}<//>
               <${Cell} />
-              <${Num} strong>${euros(totalMinor)}<//>
+              <${Num} strong>${amount(totalMinor, currency)}<//>
             <//>
         `}
       <//>
@@ -259,19 +260,26 @@ export function PnlTab({ showToast }) {
   // be the largest thing on a page that has nothing to say yet (the rule hideZeros states, decided
   // here on the lines because the figures are formatted amounts, never a bare 0, and a period with
   // only internal transfers has vouchers but no result).
-  const booked = !!report && (report.income.length + report.expenses.length) > 0;
-  const strip = loading && !report ? html`<${FigureStrip} loading=${4} />` : booked ? html`<${FigureStrip} wrap items=${[
-    { key: 'result', n: euros(report.resultMinor), tone: report.resultMinor >= 0 ? 'fine' : 'danger', label: t('profile.pnl.result') },
-    { key: 'income', n: euros(report.totalIncomeMinor), label: t('profile.pnl.income') },
-    { key: 'expenses', n: euros(report.totalExpenseMinor), label: t('profile.pnl.expenses') },
-    { key: 'vat', n: euros(report.vatPayableMinor), label: t('profile.pnl.vatPayable') },
-  ]} />` : null;
+  // Each currency has figures of its own; a period with one currency reads as one report.
+  const currencies = report ? currenciesOf(report) : [];
+  const results = currencies.filter((c) => c.income.length + c.expenses.length > 0);
+  const booked = results.length > 0;
+  // "−12 770,50 USD" is wider than its column at the figure's own size and was drawn over the next one, so
+  // with several currencies every figure takes the smaller cut and the strips keep one size.
+  const cut = currencies.length > 1 ? 'long' : '';
+  const strip = loading && !report ? html`<${FigureStrip} loading=${4} />` : booked ? results.map((c) => html`<${FigureStrip} key=${c.currency} wrap items=${[
+    { key: 'result', n: amount(c.resultMinor, c.currency), tone: `${c.resultMinor >= 0 ? 'fine' : 'danger'} ${cut}`, label: t('profile.pnl.result') },
+    { key: 'income', n: amount(c.totalIncomeMinor, c.currency), tone: cut, label: t('profile.pnl.income') },
+    { key: 'expenses', n: amount(c.totalExpenseMinor, c.currency), tone: cut, label: t('profile.pnl.expenses') },
+    { key: 'vat', n: amount(c.vatPayableMinor, c.currency), tone: cut, label: t('profile.pnl.vatPayable') },
+  ]} />`) : null;
 
   // What is drawn: income and expenses always (with the period fields, the way to look at other
   // months); the lines outside the result only when there is a transfer or AI spend; accountant
   // access always, as a closed row that says who has access (PageStart's next step names it, and a
   // grant can be given before the first booking). The numbers and the rail follow what is drawn.
-  const outside = !!report && !loading && (report.transferCount > 0 || report.aiCostUsd > 0);
+  const transfers = currencies.filter((c) => c.transferCount > 0);
+  const outside = !!report && !loading && (transfers.length > 0 || report.aiCostUsd > 0);
   const shown = [
     { id: 'pnl-period', label: t('profile.pnl.secPeriod') },
     outside ? { id: 'pnl-outside', label: t('profile.pnl.secOutside') } : null,
@@ -311,23 +319,24 @@ export function PnlTab({ showToast }) {
         ${loading && html`<${LoadingLine} />`}
         ${error && html`<${Note} kind="message" error>${error}<//>`}
 
-        ${report && !loading && (booked ? html`
-          <${CardGrid} cols="two">
-            <${LineTable} titleKey="profile.pnl.income" lines=${report.income} totalMinor=${report.totalIncomeMinor} />
-            <${LineTable} titleKey="profile.pnl.expenses" lines=${report.expenses} totalMinor=${report.totalExpenseMinor} />
-          <//>` : html`<${Note} kind="quiet">${t('profile.pnl.emptyAll')}<//>`)}
+        ${report && !loading && results.length > 1 && html`<${Note} kind="lead">${t('profile.pnl.severalCurrencies')}<//>`}
+        ${report && !loading && (booked ? results.map((c) => html`
+          <${CardGrid} key=${c.currency} cols="two">
+            <${LineTable} titleKey="profile.pnl.income" lines=${c.income} totalMinor=${c.totalIncomeMinor} currency=${c.currency} several=${results.length > 1} />
+            <${LineTable} titleKey="profile.pnl.expenses" lines=${c.expenses} totalMinor=${c.totalExpenseMinor} currency=${c.currency} several=${results.length > 1} />
+          <//>`) : html`<${Note} kind="quiet">${t('profile.pnl.emptyAll')}<//>`)}
       <//>
 
       ${outside && html`
         <${PageSection} id="pnl-outside" num=${numOf['pnl-outside']} title=${t('profile.pnl.secOutside')}>
           <${List} cols="name-n-n" keepCols head=${pnlHead()}>
-              ${report.transferCount > 0 && html`
-                <${Row} key="transfers">
+              ${transfers.map((c) => html`
+                <${Row} key=${`transfers-${c.currency}`}>
                   <${Name}>${t('profile.pnl.transfers')}<//>
-                  <${Num} quiet>${report.transferCount} ${t('profile.pnl.count')}<//>
-                  <${Num}>${euros(report.transferMinor)}<//>
+                  <${Num} quiet>${c.transferCount} ${t('profile.pnl.count')}<//>
+                  <${Num}>${amount(c.transferMinor, c.currency)}<//>
                 <//>
-              `}
+              `)}
               <${Row} key="ai">
                 <${Name}>${t('profile.pnl.aiCost')}<//>
                 <${Num} quiet />

@@ -8,7 +8,7 @@
  *   Rules encoded:
  *   - Only a draft is editable or deletable. The number, the date and the valid-until date are
  *     assigned on the draft→sent transition, from the quote counter of the books the quote is in
- *     (`quote` for the owner's own name, `quote:<organism>` for a company), so a deleted draft
+ *     (`quote:own` for the owner's own name, `quote:company:<id>` for a company), so a deleted draft
  *     consumes no number. The display number is T-0001, T-0002, …: its own series, never the
  *     invoice series.
  *   - VAT rates are snapshotted per line at send time from the code valid that day, as on an
@@ -16,14 +16,19 @@
  *   - A sent quote never changes. `expired` is a lazy transition applied on read when the
  *     valid-until date has passed, the same discipline as an invoice's `overdue`.
  *   - Acceptance moves sent → accepted once: the row is replaced on its version, so a second
- *     acceptance of the same quote finds it already accepted. The invoice draft is made after
+ *     acceptance of the same quote finds it already accepted, and one that meets another write is
+ *     tried again, because the customer's acceptance is sealed by then. The invoice draft is made after
  *     that, with the quote's parties, lines and payment terms; it is an ordinary invoice draft
  *     (services/finance/invoice-service.ts createDraft) and is sent by the invoice rules.
  *   - Absent and not-yours answer identically (404), so quote ids cannot be enumerated.
  * @structure QuoteDraftInput · requireOwnQuote · applyExpiry · createQuoteDraft · updateQuoteDraft ·
- *   deleteQuoteDraft · markQuoteSent · saveQuote · markQuoteAccepted · invoiceDraftFromQuote · quoteNumberOf
+ *   deleteQuoteDraft · markQuoteSent · saveQuote · stampQuote · quoteAcceptable · markQuoteAccepted ·
+ *   invoiceDraftFromQuote · quoteNumberOf
  * @usage const q = await createQuoteDraft(storage, ownerGhii, { title, seller, buyer, lines });
  * @version-history
+ *   v1.2.0 — 2026-12-23 — An acceptance is not lost to another write, a draft is deleted on the version that
+ *     was read, the number series follows the company, and the days are the seller's (security review
+ *     portion 44: F-7ad71dea87, F-f7c595603f, F-d3ad97413a, F-0d5144f239).
  *   2026-12-23 — A quote's lines follow the seller's VAT status, read from its company again at the send.
  *   v1.2.0 — 2026-12-23 — A send fixes the quote's language on the record, and the note on the invoice
  *     draft is in the invoice's language.
@@ -37,10 +42,13 @@ import type { Storage } from '../../storage/interface.js';
 import type { InvoiceParty, InvoiceRecord } from '../../models/finance-schemas.js';
 import type { QuoteRecord, QuoteAcceptance } from '../../models/quote-schemas.js';
 import { FinanceError } from '../finance/errors.js';
+import { businessDay } from '../finance/business-day.js';
+import { numberSeriesOf } from '../finance/company-scope.js';
 import { clearSendRequest } from '../finance/send-approval.js';
 import { sellerLang } from '../finance/seller-language.js';
 import { sellerAtEdit, sellerAtSend } from '../finance/seller-vat-status.js';
 import { QUOTE_WORDS } from './quote-words.js';
+import { ensureVatCodesSeeded } from '../finance/vat-codes.js';
 import {
   assertParty, assertLines, computeLines, createDraft, todayIso, addDays, type LineInput,
 } from '../finance/invoice-service.js';
@@ -94,9 +102,30 @@ export async function saveQuote(storage: Storage, q: QuoteRecord, patch: Partial
   return { ...next, version: q.version + 1 };
 }
 
+/** How often a change of a quote is tried again after another write took the version. */
+const ATTEMPTS = 8;
+
+/**
+ * Write a field of a sent quote beside whatever else changes it: read again and tried again when another
+ * write took the version. `change` sees the row as it is, and answers null when nothing is left to write.
+ */
+export async function stampQuote(storage: Storage, id: string, change: (now: QuoteRecord) => Partial<QuoteRecord> | null): Promise<QuoteRecord> {
+  for (let i = 0; i < ATTEMPTS; i++) {
+    const now = await storage.getQuote(id);
+    if (!now) throw new FinanceError('NOT_FOUND', 404, 'Quote not found');
+    const patch = change(now);
+    if (!patch) return now;
+    const next: QuoteRecord = { ...now, ...patch, updatedAt: new Date().toISOString() };
+    if (await storage.updateQuote(next, now.version)) return { ...next, version: now.version + 1 };
+  }
+  throw new FinanceError('QUOTE_CHANGED', 409, 'The quote changed meanwhile. Read it again.');
+}
+
 /** Lazy sent→expired transition applied on read (persisted, as an invoice's overdue is). */
 export async function applyExpiry(storage: Storage, q: QuoteRecord): Promise<QuoteRecord> {
-  if (q.status !== 'sent' || !q.validUntil || q.validUntil >= todayIso()) return q;
+  // The UTC day is at most a day from the owner's; their own day is read only when it can decide.
+  if (q.status !== 'sent' || !q.validUntil || q.validUntil > todayIso()) return q;
+  if (q.validUntil >= await businessDay(storage, q.ownerGhii)) return q;
   const next: QuoteRecord = { ...q, status: 'expired', updatedAt: new Date().toISOString() };
   // An acceptance that lands at the same moment wins the version; then the stored row is the truth.
   if (await storage.updateQuote(next, q.version)) return { ...next, version: q.version + 1 };
@@ -112,7 +141,7 @@ export async function createQuoteDraft(storage: Storage, ownerGhii: string, inpu
   const validDays = input.validDays ?? DEFAULT_VALID_DAYS;
   const paymentTermsDays = input.paymentTermsDays ?? 14;
   assertTerms(validDays, paymentTermsDays);
-  const computed = await computeLines(storage, input.lines, todayIso(), input.seller);
+  const computed = await computeLines(storage, input.lines, await businessDay(storage, ownerGhii), input.seller);
   const now = new Date().toISOString();
   const record: QuoteRecord = {
     id: randomUUID(), ownerGhii, organismId: input.organismId ?? null, status: 'draft',
@@ -132,7 +161,7 @@ export async function createQuoteDraft(storage: Storage, ownerGhii: string, inpu
 export async function updateQuoteDraft(storage: Storage, ownerGhii: string, id: string, patch: Partial<QuoteDraftInput>): Promise<QuoteRecord> {
   const q = await requireOwnQuote(storage, ownerGhii, id);
   if (q.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, 'Only a draft quote can be edited; a sent quote stays as the customer got it. Make a new quote instead.');
-  const seller = await sellerAtEdit(storage, ownerGhii, q.seller, patch.seller ?? q.seller, !patch.lines);
+  const seller = await sellerAtEdit(storage, ownerGhii, q.seller, patch.seller ?? q.seller, !patch.lines, patch.organismId !== undefined ? patch.organismId : q.organismId);
   const buyer = patch.buyer ?? q.buyer;
   assertParty(seller, 'seller');
   assertParty(buyer, 'buyer');
@@ -141,7 +170,7 @@ export async function updateQuoteDraft(storage: Storage, ownerGhii: string, id: 
   const validDays = patch.validDays ?? q.validDays;
   const paymentTermsDays = patch.paymentTermsDays ?? q.paymentTermsDays;
   assertTerms(validDays, paymentTermsDays);
-  const computed = await computeLines(storage, lines, todayIso(), seller);
+  const computed = await computeLines(storage, lines, await businessDay(storage, ownerGhii), seller);
   return saveQuote(storage, q, {
     ...(patch.organismId !== undefined ? { organismId: patch.organismId } : {}),
     title: patch.title !== undefined ? assertTitle(patch.title) : q.title,
@@ -157,7 +186,10 @@ export async function updateQuoteDraft(storage: Storage, ownerGhii: string, id: 
 export async function deleteQuoteDraft(storage: Storage, ownerGhii: string, id: string): Promise<void> {
   const q = await requireOwnQuote(storage, ownerGhii, id);
   if (q.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, 'Only a draft quote can be deleted');
-  await storage.deleteQuote(id);
+  // On the version that was read: a send or a change in between keeps the quote.
+  if (!(await storage.deleteQuote(id, q.version))) {
+    throw new FinanceError('QUOTE_CHANGED', 409, 'The quote changed meanwhile and was not deleted. Read it again.');
+  }
   // A send that waited for the owner goes with its draft (services/finance/send-approval.ts).
   await clearSendRequest(storage, ownerGhii, 'quote', id);
 }
@@ -167,40 +199,57 @@ export const quoteNumberOf = (seq: number): string => `T-${String(seq).padStart(
 
 /**
  * The draft→sent transition: re-snapshots the VAT rates on today's date, claims the next number of
- * the quote series of these books, and stamps the dates. The caller makes the acceptance link and
- * mails it afterwards (quote-requests.ts sendQuote).
+ * the quote series of these books (company-scope.ts numberSeriesOf, as an invoice's), and stamps the
+ * dates. One transaction on the version that was read, so a quote that changed or was sent meanwhile is
+ * refused and takes no number. The caller makes the acceptance link and mails it afterwards
+ * (quote-requests.ts sendQuote).
  */
 export async function markQuoteSent(storage: Storage, q: QuoteRecord): Promise<QuoteRecord> {
   if (q.status !== 'draft') throw new FinanceError('NOT_DRAFT', 409, `The quote is already ${q.status}`);
-  const quoteDate = todayIso();
-  const seller = await sellerAtSend(storage, q.ownerGhii, q.seller);
-  const computed = await computeLines(storage, quoteLineInputs(q), quoteDate, seller);
-  const numberSeq = await storage.nextFinanceCounter(q.ownerGhii, q.organismId ? `quote:${q.organismId}` : 'quote');
-  const sent = await saveQuote(storage, q, {
-    status: 'sent', numberSeq, quoteNumber: quoteNumberOf(numberSeq), seller,
-    lines: computed.lines, totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
-    totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,
-    quoteDate, validUntil: addDays(quoteDate, q.validDays), sentAt: new Date().toISOString(),
-    lang: sellerLang(seller),
+  const quoteDate = await businessDay(storage, q.ownerGhii);
+  await ensureVatCodesSeeded(storage);
+  const sent = await storage.transaction(async () => {
+    const series = await numberSeriesOf(storage, q.ownerGhii, q);
+    const seller = await sellerAtSend(storage, q.ownerGhii, q.seller, q.organismId);
+    const computed = await computeLines(storage, quoteLineInputs(q), quoteDate, seller);
+    const numberSeq = await storage.nextFinanceCounter(
+      q.ownerGhii, `quote:${series.key}`, await storage.highestQuoteNumber(q.ownerGhii, series.books));
+    return saveQuote(storage, q, {
+      status: 'sent', numberSeq, quoteNumber: quoteNumberOf(numberSeq), seller, organismId: series.organismId,
+      lines: computed.lines, totalNetMinor: computed.totalNetMinor, totalVatMinor: computed.totalVatMinor,
+      totalGrossMinor: computed.totalGrossMinor, vatBreakdown: computed.vatBreakdown,
+      quoteDate, validUntil: addDays(quoteDate, q.validDays), sentAt: new Date().toISOString(),
+      lang: sellerLang(seller),
+    });
   });
   // A send that waited for the owner is done (services/finance/send-approval.ts).
   await clearSendRequest(storage, q.ownerGhii, 'quote', q.id);
   return sent;
 }
 
-/** Whether a quote can be accepted now: sent, and its valid-until date has not passed. */
-export function quoteAcceptable(q: QuoteRecord | undefined): q is QuoteRecord {
-  return !!q && q.status === 'sent' && !!q.validUntil && q.validUntil >= todayIso();
+/** Whether a quote can be accepted now: sent, and its valid-until date has not passed where its seller is. */
+export async function quoteAcceptable(storage: Storage, q: QuoteRecord | undefined): Promise<boolean> {
+  return !!q && q.status === 'sent' && !!q.validUntil && q.validUntil >= await businessDay(storage, q.ownerGhii);
 }
 
 /**
- * sent → accepted, once. The row is replaced on its version, so of two acceptances one is stored and
- * the other is refused; a quote that expired or was accepted meanwhile is refused the same way.
+ * sent → accepted, once: `fresh` says whether this call did it. Whether the quote could be accepted was
+ * asked before the customer's acceptance was sealed (quoteAcceptable), so the acceptance is not given up
+ * here: when another write takes the version (the mail's result), the row is read again, and a quote the
+ * lazy expiry closed in between is accepted. A quote accepted through another request is refused.
  */
-export async function markQuoteAccepted(storage: Storage, id: string, acceptance: QuoteAcceptance): Promise<QuoteRecord> {
-  const q = await storage.getQuote(id);
-  if (!quoteAcceptable(q)) throw new FinanceError('NOT_ACCEPTABLE', 409, 'The quote can no longer be accepted.');
-  return saveQuote(storage, q, { status: 'accepted', acceptance });
+export async function markQuoteAccepted(storage: Storage, id: string, acceptance: QuoteAcceptance): Promise<{ quote: QuoteRecord; fresh: boolean }> {
+  let fresh = false;
+  const quote = await stampQuote(storage, id, (now) => {
+    fresh = false;
+    if (now.status === 'accepted' && now.acceptance?.requestId === acceptance.requestId) return null;
+    if (now.status !== 'sent' && now.status !== 'expired') {
+      throw new FinanceError('NOT_ACCEPTABLE', 409, 'The quote can no longer be accepted.');
+    }
+    fresh = true;
+    return { status: 'accepted', acceptance };
+  });
+  return { quote, fresh };
 }
 
 /**
@@ -219,12 +268,18 @@ export async function invoiceDraftFromQuote(storage: Storage, ownerGhii: string,
     organismId: q.organismId, seller: q.seller, buyer: q.buyer, lines: quoteLineInputs(q),
     paymentTermsDays: q.paymentTermsDays, notes: `${QUOTE_WORDS[sellerLang(q.seller)].quote} ${q.quoteNumber}: ${q.title}`,
   });
+  let quote: QuoteRecord;
   try {
-    const quote = await saveQuote(storage, q, { invoiceId: invoice.id });
-    return { quote, invoice, created: true };
+    // The link the quote had when it was read is the one replaced: another call's draft stays.
+    quote = await stampQuote(storage, q.id, (now) => (now.invoiceId === q.invoiceId ? { invoiceId: invoice.id } : null));
   } catch (e) {
-    // Another call linked its draft first: this one's draft would be a second invoice for the same quote.
     await storage.deleteInvoice(invoice.id);
     throw e;
   }
+  if (quote.invoiceId === invoice.id) return { quote, invoice, created: true };
+  // Another call linked its draft first: this one's draft would be a second invoice for the same quote.
+  await storage.deleteInvoice(invoice.id);
+  const linked = quote.invoiceId ? await storage.getInvoice(quote.invoiceId) : undefined;
+  if (!linked) throw new FinanceError('QUOTE_CHANGED', 409, 'The quote changed meanwhile. Read it again.');
+  return { quote, invoice: linked, created: false };
 }

@@ -12,6 +12,7 @@
  *     erasure. No migration (security review portion 51, change-prover).
  *   2026-12-22 — A contact write names only its columns, a removal keeps the opt-out and the bounce
  *     stop, and the daily limit counts by company id (migration 0174; security review portion 37, F-f3b36c806e, F-9d2e9651e2, F-84e4a6d553).
+ *   2026-12-23 — list/count filter on invoiceId (payment reminders).
  *   v1.2.0 — 2026-08-30 — list/count filter on organismId (the column has been written since
  *     2026-08-23; this makes it readable per company).
  *   v1.1.0 — 2026-08-17 — TARGET-063: emailHash/links/relation (migration 0041) and the
@@ -224,6 +225,7 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     if (query.status) q = q.where('status', '=', query.status);
     if (query.sentBy) q = q.where('sentBy', '=', query.sentBy);
     if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    if (query.invoiceId) q = q.where('invoiceId', '=', query.invoiceId);
     q = q.orderBy('createdAt', 'desc');
     if (query.limit !== undefined) q = q.limit(query.limit);
     if (query.offset !== undefined) q = q.offset(query.offset);
@@ -238,6 +240,7 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     if (query.status) q = q.where('status', '=', query.status);
     if (query.sentBy) q = q.where('sentBy', '=', query.sentBy);
     if (query.organismId) q = q.where('organismId', '=', query.organismId);
+    if (query.invoiceId) q = q.where('invoiceId', '=', query.invoiceId);
     const r = await q.executeTakeFirst();
     return Number(r?.n ?? 0);
   },

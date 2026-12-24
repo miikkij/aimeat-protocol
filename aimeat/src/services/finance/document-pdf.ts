@@ -20,6 +20,7 @@
  *   v1.2.0 — 2026-12-23 — The layout's own words in Spanish too.
  *   v1.1.0 — 2026-12-23 — The layout's own words in English too (`lang`). Without it the page is
  *     Finnish and its bytes are unchanged.
+ *   v1.1.0 — 2026-12-23 — The text box takes a title, for a credit note; without one the bytes are as before.
  *   v1.0.0 — 2026-12-06 — Initial: the layout and the formats moved out of invoice-pdf.ts and
  *     quotes/quote-pdf.ts, unchanged.
  */
@@ -97,8 +98,8 @@ export interface DocumentPdf {
   totalNetMinor: number;
   vatBreakdown: Array<Pick<VatBreakdownEntry, 'vatRateBp' | 'vatMinor'>>;
   totalGrossMinor: number;
-  /** The closing box: an invoice's payment rows, or a quote's terms. */
-  box: { kind: 'payment'; rows: Array<[string, string]>; iban: boolean; bic: boolean } | { kind: 'terms'; text: string };
+  /** The closing box: an invoice's payment rows, or text under a title (a quote's terms, EHDOT; what a credit note returns). */
+  box: { kind: 'payment'; rows: Array<[string, string]>; iban: boolean; bic: boolean } | { kind: 'terms'; text: string; title?: string };
   notes: string | null;
 }
 
@@ -234,7 +235,7 @@ export function renderDocumentPdf(d: DocumentPdf): Promise<Buffer> {
       if (y > 660) { doc.addPage(); y = M; }
       const boxH = doc.heightOfString(d.box.text, { width: W - 20 }) + 30;
       doc.rect(M, y, W, boxH).lineWidth(0.75).strokeColor('#333333').stroke();
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#555555').text(words.terms, M + 10, y + 8);
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#555555').text(d.box.title ?? words.terms, M + 10, y + 8);
       doc.font('Helvetica').fontSize(9).fillColor('#000000').text(d.box.text, M + 10, y + 21, { width: W - 20 });
       y += boxH;
       if (d.notes) {

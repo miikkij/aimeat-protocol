@@ -21,6 +21,10 @@
  *   invoice, pdf) · reminders (GET, PUT settings, PUT :invoiceId, POST :invoiceId/send, DELETE :invoiceId)
  * @usage app.use(financeQuotesRouter(config, storage)) in routes-loader
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A quote's send takes `content_hash`, the draft the person was shown (security
+ *     review portion 44, F-4a7cf9aab4).
+ *   v1.1.2 — 2026-12-23 — A reminder's send takes text_hash, the text the person was shown, and the list
+ *     answers `total` (security review portion 43).
  *   v1.1.1 — 2026-12-06 — Moved from src/routes/finance-quotes.ts into the finance domain folder;
  *     nothing else changed.
  *   v1.1.0 — 2026-12-06 — PUT /v1/finance/reminders/settings is a deprecated alias of the finance
@@ -45,7 +49,7 @@ import { deleteQuoteDraft } from '../../services/quotes/quote-service.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import {
   draftQuote, patchQuote, listQuotePage, readQuote, sendQuote, mailQuote, declineQuoteSend, quoteToInvoice, quotePdf,
-  QuoteDraftSchema, QuoteChangeSchema,
+  QuoteDraftSchema, QuoteChangeSchema, QuoteSendSchema,
 } from '../../services/quotes/quote-requests.js';
 import {
   listReminders, writeReminderSettings, writeReminderText, sendReminder, dismissReminder,
@@ -61,6 +65,9 @@ const ReminderTextSchema = z.object({
   subject: z.string().min(2).max(200).optional(),
   message: z.string().min(10).max(4000),
 }).strict();
+
+/** The send took any body and read none of it before `text_hash`, so another field is not refused. */
+const ReminderSendSchema = z.object({ text_hash: z.string().max(64).regex(/^[0-9a-f]{64}$/).optional() });
 
 export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -102,7 +109,7 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
   // List quotes, one line each (lazy expiry applied per returned row).
   router.get('/v1/finance/quotes', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
-      const { quotes, total, page, per_page } = await listQuotePage(storage, resolve(req), req.query as Record<string, unknown>);
+      const { quotes, total, page, per_page } = await listQuotePage(deps, resolve(req), req.query as Record<string, unknown>);
       res.json(success(config.nodeId, { quotes, total }, undefined, { page, per_page, total }));
     } catch (e) {
       if (!sendErr(res, e)) throw e;
@@ -144,10 +151,16 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
   });
 
   // Draft → sent: the number, the valid-until date, the customer's acceptance link and the mail.
-  // Two words: the quote is written, and a mail leaves in the owner's name.
+  // Two words: the quote is written, and a mail leaves in the owner's name. `content_hash` names the draft
+  // the person was shown: when it changed since, nothing is sent (409 QUOTE_CHANGED).
   router.post('/v1/finance/quotes/:id/send', requireAuth(), requireScope('finance:write'), requireScope('outbound:send'), async (req, res) => {
     try {
-      const answer = await sendQuote(deps, resolve(req), req.params.id as string, sender(req));
+      const parsed = QuoteSendSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_SEND', 'content_hash is the content_hash of the quote as GET /v1/finance/quotes/:id answers it: 64 hexadecimal characters.'));
+        return;
+      }
+      const answer = await sendQuote(deps, resolve(req), req.params.id as string, sender(req), parsed.data);
       emitChange('finance', resolve(req));
       if (answer.waiting_for_owner) {
         res.status(202).json(success(config.nodeId, { ...answer, sent: false }));
@@ -159,7 +172,7 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
     }
   });
 
-  // Mail a sent quote again, with a new link; the earlier link stops working.
+  // Mail a sent quote again, with a new link; the earlier link stops working when the new mail has left.
   router.post('/v1/finance/quotes/:id/mail', requireAuth(), requireScope('finance:write'), requireScope('outbound:send'), async (req, res) => {
     try {
       const answer = await mailQuote(deps, resolve(req), req.params.id as string, sender(req).principal);
@@ -211,9 +224,9 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
   // The overdue invoices with their reminders, and the settings. Reading brings the proposals up to date.
   router.get('/v1/finance/reminders', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
-      const { reminders, settings } = await listReminders(deps, resolve(req));
+      const { reminders, total, settings } = await listReminders(deps, resolve(req));
       res.json(success(config.nodeId, {
-        reminders, settings: { propose: settings.propose, after_days: settings.afterDays, auto_send: settings.autoSend },
+        reminders, total, settings: { propose: settings.propose, after_days: settings.afterDays, auto_send: settings.autoSend },
       }));
     } catch (e) {
       if (!sendErr(res, e)) throw e;
@@ -261,10 +274,17 @@ export function financeQuotesRouter(config: AimeatConfig, storage: Storage): Rou
   });
 
   // Mail the reminder to the invoice's buyer. By anything but the owner in person it waits for the
-  // owner unless the owner allowed reminders to go out without approval (202).
+  // owner unless the owner allowed reminders to go out without approval (202). `text_hash` names the text
+  // the person was shown: when the reminder changed since, nothing is mailed (409 REMINDER_CHANGED).
   router.post('/v1/finance/reminders/:invoiceId/send', requireAuth(), requireScope('finance:write'), requireScope('outbound:send'), async (req, res) => {
     try {
-      const answer = await sendReminder(deps, resolve(req), req.params.invoiceId as string, sender(req));
+      const parsed = ReminderSendSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'text_hash is the textHash of the reminder as GET /v1/finance/reminders answers it: 64 hexadecimal characters.'));
+        return;
+      }
+      const textHash = parsed.data.text_hash;
+      const answer = await sendReminder(deps, resolve(req), req.params.invoiceId as string, { ...sender(req), ...(textHash ? { textHash } : {}) });
       res.status(answer.waiting_for_owner ? 202 : 200).json(success(config.nodeId, answer));
     } catch (e) {
       if (!sendErr(res, e)) throw e;

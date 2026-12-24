@@ -15,6 +15,8 @@
  *     came out empty (wish-kuitin-kirjaus-chatista-ja-maventan-oikea-tili).
  *   2026-12-23 — A voucher is booked and its files attached through services/finance/voucher-requests.ts, which
  *     the MCP tool aimeat_finance_voucher calls too; the body takes company_id, vat and dry_run as well.
+ *   2026-12-23 — The exports are streams of every row; the
+ *     fiscal-year rules and the lock are in services/finance/fiscal-years.ts (security review portion 44).
  *   2026-12-05 — The voucher list, one voucher and the VAT codes read through services/finance/ledger-reads.ts,
  *     which the MCP tool aimeat_finance_report calls too (NextGen 2026-12 #5). No behaviour change.
  *   2026-11-19 — POST /v1/finance/vouchers takes payment_method (cash, card, transfer, other), so a cash
@@ -26,6 +28,7 @@
  *   v1.0.0 — 2026-08-06 — Company-in-a-box phase 1.
  */
 import { Router, type Request, type Response } from 'express';
+import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../models/input-limits.js';
 import type { AimeatConfig } from '../config-types.js';
@@ -41,15 +44,17 @@ import { listVoucherPage, readVoucher, vatCodesFor } from '../services/finance/l
 import { ensureVatCodesSeeded } from '../services/finance/vat-codes.js';
 import { vatPeriodReport } from '../services/finance/vat-report.js';
 import { pnlReport } from '../services/finance/pnl.js';
-import { vouchersCsv, invoicesCsv, buildZip } from '../services/finance/export.js';
-import { buildFinvoiceXml } from '../services/finance/finvoice.js';
+import { eachInvoice, eachVoucher } from '../services/finance/book-rows.js';
+import { vouchersCsv, invoicesCsv, finvoiceEntries, zipStream, MAX_ZIP_ENTRIES } from '../services/finance/export.js';
+import { createFiscalYear, setFiscalYearLock } from '../services/finance/fiscal-years.js';
+import { attachmentDisposition } from '../utils/file-download-headers.js';
+import { logger } from '../utils/logger.js';
 import {
   resolveFinanceOwner, grantAccountant, revokeAccountant, listAccountants, listClients,
 } from '../services/finance/accountant-access.js';
-import { fiscalYearId } from '../services/finance/fiscal-years.js';
-import { booksOfCompany, booksOfOrganism, inBooks, resolveBooks, resolveInvoiceCompanyScope } from '../services/finance/company-scope.js';
-import { requireOwnCompany } from '../services/company/company-service.js';
+import { inBooks, resolveBooks, resolveInvoiceCompanyScope, voucherBooksForWrite } from '../services/finance/company-scope.js';
 import { resolveIdentity } from '../utils/gaii.js';
+import type { InvoiceQuery } from '../models/finance-schemas.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -61,6 +66,25 @@ const FiscalYearSchema = z.object({
   organism_id: z.string().max(80).nullish(),
   company_id: z.string().max(80).nullish(),
 }).strict();
+
+/**
+ * Send a file as its pieces are made. The first piece is made before the headers, so a refusal is still
+ * an answer with its reason. A read that fails later ends the connection, and the client sees a download
+ * that broke off, never a short file that looks whole.
+ */
+async function sendFile(res: Response, type: string, name: string, pieces: AsyncGenerator<string | Buffer>): Promise<void> {
+  const first = await pieces.next();
+  res.setHeader('Content-Type', type);
+  res.setHeader('Content-Disposition', attachmentDisposition(name));
+  try {
+    await pipeline(async function* () {
+      if (!first.done) yield first.value;
+      yield* pieces;
+    }, res);
+  } catch (e) {
+    logger.warn(`[finance] the export ${name} broke off: ${(e as Error).message}`);
+  }
+}
 
 function sendErr(res: Response, config: AimeatConfig, e: unknown): boolean {
   if (e instanceof FinanceError || e instanceof CompanyError) {
@@ -176,32 +200,9 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
         return;
       }
       const b = parsed.data;
-      if (b.start_date >= b.end_date) {
-        res.status(400).json(error(config.nodeId, 'INVALID_FISCAL_YEAR', 'start_date must be before end_date'));
-        return;
-      }
       const owner = resolve(req);
-      const existing = await storage.listFiscalYears(owner);
-      // A fiscal year belongs to one company (company_id or organism_id; neither is the owner's own books), so only
-      // that company's years can overlap it. Comparing against every company of the owner refused a
-      // second company its year for the same dates (feature-list audit #148).
-      const books = b.organism_id ? await booksOfOrganism(storage, owner, b.organism_id)
-        : b.company_id ? booksOfCompany(await requireOwnCompany(storage, owner, b.company_id))
-          : { companyId: null, organismId: null };
-      const overlap = existing.find((y) => inBooks(y, books)
-        && y.startDate <= b.end_date && b.start_date <= y.endDate);
-      const refuseOverlap = (label: string, start: string, end: string): void => {
-        res.status(409).json(error(config.nodeId, 'FISCAL_YEAR_OVERLAP', `These dates overlap ${label}, which already runs from ${start} to ${end}. Choose dates outside it.`));
-      };
-      if (overlap) { refuseOverlap(overlap.label, overlap.startDate, overlap.endDate); return; }
-      const now = new Date().toISOString();
-      const record = {
-        id: fiscalYearId(owner, books, b.start_date, b.end_date), ownerGhii: owner, ...books,
-        label: b.label, startDate: b.start_date, endDate: b.end_date,
-        locked: false, lockedAt: null, createdAt: now, updatedAt: now,
-      };
-      // A booking or a second request made the same year after the read above.
-      if (!await storage.createFiscalYear(record)) { refuseOverlap(record.label, record.startDate, record.endDate); return; }
+      const books = await voucherBooksForWrite(storage, owner, { organismId: b.organism_id, companyId: b.company_id });
+      const record = await createFiscalYear(storage, owner, books, { label: b.label, startDate: b.start_date, endDate: b.end_date });
       emitChange('finance', owner);
       res.status(201).json(success(config.nodeId, { fiscal_year: record }));
     } catch (e) {
@@ -218,14 +219,9 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
         res.status(400).json(error(config.nodeId, 'INVALID_LOCK', 'locked must be a boolean'));
         return;
       }
-      const year = await storage.getFiscalYear(req.params.id as string);
-      if (!year || year.ownerGhii !== resolve(req)) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Fiscal year not found'));
-        return;
-      }
-      await storage.setFiscalYearLocked(year.id, locked, locked ? new Date().toISOString() : null);
+      const year = await setFiscalYearLock(storage, resolve(req), req.params.id as string, locked);
       emitChange('finance', resolve(req));
-      res.json(success(config.nodeId, { fiscal_year: { ...year, locked, lockedAt: locked ? new Date().toISOString() : null } }));
+      res.json(success(config.nodeId, { fiscal_year: year }));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -269,18 +265,16 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
 
   // ── Exports ───────────────────────────────────────────────────────────────
 
+  const period = (req: Request): { from?: string; to?: string } => ({
+    from: typeof req.query.from === 'string' ? req.query.from : undefined,
+    to: typeof req.query.to === 'string' ? req.query.to : undefined,
+  });
+
   router.get('/v1/finance/export/vouchers.csv', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
-      const from = typeof req.query.from === 'string' ? req.query.from : undefined;
-      const to = typeof req.query.to === 'string' ? req.query.to : undefined;
-      const vouchers = await storage.listVouchers({
-        ownerGhii: owner, books: await resolveBooks(storage, owner, req.query.company), from, to, limit: 10000,
-      });
-      vouchers.sort((a, b) => a.voucherNumber - b.voucherNumber);
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="tositteet.csv"');
-      res.send(vouchersCsv(vouchers));
+      const rows = eachVoucher(storage, { ownerGhii: owner, books: await resolveBooks(storage, owner, req.query.company), ...period(req) });
+      await sendFile(res, 'text/csv; charset=utf-8', 'tositteet.csv', vouchersCsv(rows));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -289,44 +283,27 @@ export function financeLedgerRouter(config: AimeatConfig, storage: Storage): Rou
   router.get('/v1/finance/export/invoices.csv', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
-      const from = typeof req.query.from === 'string' ? req.query.from : undefined;
-      const to = typeof req.query.to === 'string' ? req.query.to : undefined;
-      const invoices = await storage.listInvoices({
-        ownerGhii: owner, ...await resolveInvoiceCompanyScope(storage, owner, req.query.company), from, to, limit: 10000,
-      });
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="laskut.csv"');
-      res.send(invoicesCsv(invoices));
+      const rows = eachInvoice(storage, { ownerGhii: owner, ...(await resolveInvoiceCompanyScope(storage, owner, req.query.company)), ...period(req) });
+      await sendFile(res, 'text/csv; charset=utf-8', 'laskut.csv', invoicesCsv(rows));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
   });
 
-  // Every sent/paid/credited invoice in the range as Finvoice XML, bundled in one ZIP.
+  // Every sent/paid/credited invoice in the range as Finvoice XML, bundled in one ZIP. An invoice that
+  // has no Finvoice is named in the ZIP with the reason (services/finance/export.ts).
   router.get('/v1/finance/export/finvoice.zip', requireAuth(), requireScope('finance:read'), async (req, res) => {
     try {
       const owner = await resolveFinanceOwner(config, storage, req);
-      const from = typeof req.query.from === 'string' ? req.query.from : undefined;
-      const to = typeof req.query.to === 'string' ? req.query.to : undefined;
-      const invoices = await storage.listInvoices({
-        ownerGhii: owner, ...await resolveInvoiceCompanyScope(storage, owner, req.query.company),
-        from, to, status: ['sent', 'paid', 'overdue', 'credited'], limit: 10000,
-      });
-      const entries = [];
-      for (const inv of invoices) {
-        let originalNumber: string | null = null;
-        if (inv.type === 'credit_note' && inv.creditsInvoiceId) {
-          originalNumber = (await storage.getInvoice(inv.creditsInvoiceId))?.invoiceNumber ?? null;
-        }
-        entries.push({
-          name: `finvoice-${inv.invoiceNumber}.xml`,
-          data: Buffer.from(buildFinvoiceXml(inv, { originalInvoiceNumber: originalNumber }), 'utf-8'),
-        });
+      const query: InvoiceQuery = {
+        ownerGhii: owner, ...(await resolveInvoiceCompanyScope(storage, owner, req.query.company)), ...period(req),
+        status: ['sent', 'paid', 'overdue', 'credited'],
+      };
+      const count = await storage.countInvoices(query);
+      if (count > MAX_ZIP_ENTRIES) {
+        throw new FinanceError('EXPORT_TOO_LARGE', 422, `The period has ${count} invoices, and one ZIP holds ${MAX_ZIP_ENTRIES}. Export a shorter period with from and to.`);
       }
-      const zip = buildZip(entries);
-      res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', 'attachment; filename="finvoice-laskut.zip"');
-      res.send(zip);
+      await sendFile(res, 'application/zip', 'finvoice-laskut.zip', zipStream(finvoiceEntries(storage, eachInvoice(storage, query))));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }

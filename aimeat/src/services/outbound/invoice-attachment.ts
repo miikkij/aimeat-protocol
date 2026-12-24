@@ -13,6 +13,8 @@
  * @structure INVOICE_ATTACH_WORD · mayAttachInvoice(held) · INVOICE_ATTACH_REFUSAL · attachInvoice
  * @usage if (invoiceId && !mayAttachInvoice(scopes)) refuse(INVOICE_ATTACH_WORD);
  * @version-history
+ *   v1.0.1 — 2026-12-23 — The PDF, the Finvoice file and the words of a credit note name the invoice it
+ *     corrects (security review portion 44: C6).
  *   v1.0.0 — 2026-12-22 — attachInvoice moved out of outbound-service.ts; mayAttachInvoice
  *     is new (security review portion 37, F-b866d463c9).
  */
@@ -20,6 +22,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { EmailAttachment } from '../email.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { renderInvoicePdf, invoiceSaveName } from '../finance/invoice-pdf.js';
+import { originalNumberOf } from '../finance/credit-notes.js';
 import { invoiceMailWords } from '../finance/invoice-mail-words.js';
 import { buildFinvoiceXml } from '../finance/finvoice.js';
 import { requireOwnInvoice } from '../finance/invoice-service.js';
@@ -54,15 +57,17 @@ export async function attachInvoice(storage: Storage, ownerGhii: string, id: str
     throw new OutboundError('NOT_FOUND', 404, 'Invoice not found');
   });
   if (!invoice.invoiceNumber) throw new OutboundError('NOT_SENT', 409, 'Send the invoice first (draft → sent), then deliver it');
-  const pdf = await renderInvoicePdf(invoice);
+  // A credit note's documents name the invoice it corrects.
+  const originalInvoiceNumber = await originalNumberOf(storage, invoice);
+  const pdf = await renderInvoicePdf(invoice, { originalInvoiceNumber });
   return {
     invoiceId: invoice.id,
     attachments: [
       // The PDF travels under the name a download of it gets ("Lasku 2026-3 <buyer>.pdf"), so the buyer
       // saves it under a name that says what it is; the Finvoice file keeps its machine name.
       { filename: invoiceSaveName(invoice), content: pdf, contentType: 'application/pdf' },
-      { filename: `finvoice-${invoice.invoiceNumber}.xml`, content: Buffer.from(buildFinvoiceXml(invoice), 'utf-8'), contentType: 'application/xml' },
+      { filename: `finvoice-${invoice.invoiceNumber}.xml`, content: Buffer.from(buildFinvoiceXml(invoice, { originalInvoiceNumber }), 'utf-8'), contentType: 'application/xml' },
     ],
-    ...invoiceMailWords(invoice, contactName),
+    ...invoiceMailWords(invoice, contactName, { invoiceNumber: originalInvoiceNumber }),
   };
 }

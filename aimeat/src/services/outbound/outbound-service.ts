@@ -24,6 +24,10 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-23 — A mailed credit note names the invoice it corrects and asks for no payment; a mail does not
+ *     overwrite what the e-invoice operator says of the invoice (security review portion 44: C6, F-226c341a0b).
+ *   2026-12-23 — A mail that carried an invoice writes the invoice's delivery status alone, and a refusal of
+ *     the company or of the invoice is an OutboundError with its own code (security review portion 43).
  *   2026-12-24 — A send and a contact ask for the account again after they are stored: a contact, a log
  *     row and the sender's own copies written after an account erasure are taken back, and nothing leaves
  *     for an account that is gone (sender-account.ts; security review portion 51, change-prover).
@@ -108,6 +112,9 @@ import { accountGone, sendAccounts, takeBackSenderRows, type SendAccounts } from
 import { accountMark } from '../account/mark.js';
 import { attachInvoice } from './invoice-attachment.js';
 import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './daily-limit.js';
+import { invoiceMailed } from '../finance/invoice-service.js';
+import { FinanceError } from '../finance/errors.js';
+import { CompanyError } from '../company/company-service.js';
 import { resolveCompanySender, sendAsCompany } from '../company/company-smtp.js';
 import { buildOutboundProviders } from '../connections/providers.js';
 import { requireEncryptionKey } from '../connections/credential.js';
@@ -521,12 +528,16 @@ async function resolveMailbox(
 
 /**
  * The send. Every attempt that reaches a gate with a recipient is logged; only a send that went out
- * is returned. A refusal or a failure throws OutboundError, and one that wrote a row names it.
+ * is returned. A refusal or a failure throws OutboundError, and one that wrote a row names it. The refusal
+ * of the company (its mail settings) or of the invoice (its file cannot be made) is one too, with its own
+ * code: both come before a mail server is asked.
  */
 export async function sendOutbound(config: AimeatConfig, storage: Storage, ownerGhii: string, input: SendInput): Promise<SendResult> {
   const places = dailyPlaces(config, storage);
   try {
     return await sendWithin(places, config, storage, ownerGhii, input);
+  } catch (e) {
+    throw e instanceof CompanyError || e instanceof FinanceError ? new OutboundError(e.code, e.statusCode, e.message) : e;
   } finally {
     // After the log row: from then on the row counts, or nothing went out (daily-limit.ts).
     await places.giveBack();
@@ -808,9 +819,9 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
   const provenanceIds = heldProvenance.map(p => p.id);
   if (status === 'sent') await storeHeldProvenance(storage, heldProvenance);
 
-  // Invoice delivery state follows the actual outcome, and only that field: a payment recorded while
-  // the mail was on its way keeps its status, and an invoice that is gone changes nothing.
-  if (invoiceId && status === 'sent') await storage.setInvoiceDelivery(invoiceId, { deliveryStatus: 'delivered' });
+  // Invoice delivery state follows the actual outcome, and nothing else of the invoice does: it may have
+  // been paid while the mail was on its way.
+  if (invoiceId && status === 'sent') await invoiceMailed(storage, invoiceId);
 
   // THE BOOK, NOT THE CALLER — and this line said `ownerGhii` until 2026-08-26, which meant a
   // SUCCESSFUL send by a colleague of the company's owner was filed under the colleague while every
