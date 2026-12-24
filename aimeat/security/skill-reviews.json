@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:167f48b0c6f5a48b7cecb90d"
+      "digest": "sha256:b72ec08ce8b257637bcba30f"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-24",
@@ -815,7 +815,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:1c594ee9c819aa4c736330f7",
+      "digest": "sha256:51570f8b70beb8a52441f541",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -843,7 +843,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:5b555ddf8cdf8c5701f10f4a",
+      "digest": "sha256:318155f0a8fbd924a67ee1e7",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1253,7 +1253,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "d2c33e0c622b1c4b"
+      "aimeat/test/run-e2e-ci.ts": "2c6cd560baeac32e"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
@@ -1262,7 +1262,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
       "aimeat/scripts/lib/ready-train.ts": "c8aec315fe47b088",
-      "aimeat/test/run-e2e-ci.ts": "d2c33e0c622b1c4b"
+      "aimeat/test/run-e2e-ci.ts": "2c6cd560baeac32e"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

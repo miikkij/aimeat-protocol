@@ -12,6 +12,7 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-24 — The map of an app that is not open to anyone is stored private (mapIsClosed).
  *   2026-12-24 — handsOnKey asked as the owner is noted for the person's feed line (security review, item 49.5).
  *   2026-12-24 — The address `owner/eco:<app>` reads and states the map of an outside app the account
  *     connected (outside-app-map.ts), for that account and the app alone: a hosted app of the account gets
@@ -84,7 +85,7 @@ import { COMPLIANCE_READ_SCOPE } from '../../utils/scope-coverage.js';
 import { isOperatorCaller, type OperatorAuth } from '../operator/override.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import { mayViewApp } from '../app/visibility.js';
-import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
+import { mapIsClosed, readAppDataMap, writeAppDataMap } from './data-map-store.js';
 import { OUTSIDE_APP_MAP_KEY, forgetOutsideAppMap, mayStateOutsideAppMap, outsideAppOf, readOutsideAppMap, writeOutsideAppMap } from './outside-app-map.js';
 import { checkMap, stampFor, type MapCheck } from './data-map-check.js';
 import { aiAnswersOf, heldRows, personalMarkOf } from './map-read.js';
@@ -592,7 +593,8 @@ export async function putProgramMap(
     roles: caller.roles,
     scopes: caller.scopes,
   };
-  const written = await writeAppDataMap({ storage, config }, writeCaller, appId, parsed);
+  const app = await storage.getApp(ownerGhii, filename);
+  const written = await writeAppDataMap({ storage, config }, writeCaller, appId, parsed, { keepPrivate: mapIsClosed(app) });
   if (!written.ok) {
     return {
       refusal: {
@@ -603,7 +605,7 @@ export async function putProgramMap(
   }
 
   // The app's declared scopes decide whether the map must say that the app invites people.
-  const scopes = declaredScopesOf(await storage.getApp(ownerGhii, filename));
+  const scopes = declaredScopesOf(app);
   const stamp = stampFor(parsed, appId, at, scopes);
   await storage.updateAppMeta(ownerGhii, filename, { dataMap: stamp });
   // The app's stamp changed, and with it what the law asks of the app: an open App Catalog reads both again.

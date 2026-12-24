@@ -73,7 +73,7 @@ describe('a closed node serves the app face and tools stored at the signed-in le
     expect(out.record.visibility).toBe('members');
     expect(out.served?.this_write).toBe(true);
     const missing = await owedMissing(s, closed, {
-      ownerName: 'alice', ownerGhii: ALICE, filename: 'club.html', html: '<!doctype html><title>Club</title>', hasDesignSpec: true, roadmapLine: 'x',
+      ownerName: 'alice', ownerGhii: ALICE, filename: 'club.html', html: '<!doctype html><title>Club</title>', hasDataModel: false, hasDesignSpec: true, roadmapLine: 'x',
     });
     expect(missing.map(m => m.item)).not.toContain('agent_face');
     expect(await loadPublicAgentFace(s, NODE, 'alice', 'club.html', closed)).toBe('# Club\n\nLists the members.');
@@ -84,7 +84,7 @@ describe('a closed node serves the app face and tools stored at the signed-in le
     await seedMembers(s, FACE_KEY, '# Club');
     expect(await loadPublicAgentFace(s, NODE, 'alice', 'club.html', open)).toBeNull();
     const missing = await owedMissing(s, open, {
-      ownerName: 'alice', ownerGhii: ALICE, filename: 'club.html', html: '<!doctype html><title>Club</title>', hasDesignSpec: true, roadmapLine: 'x',
+      ownerName: 'alice', ownerGhii: ALICE, filename: 'club.html', html: '<!doctype html><title>Club</title>', hasDataModel: false, hasDesignSpec: true, roadmapLine: 'x',
     });
     expect(missing.map(m => m.item)).toContain('agent_face');
   });

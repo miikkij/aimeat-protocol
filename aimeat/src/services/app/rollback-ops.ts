@@ -129,7 +129,8 @@ export async function rollbackAppFor(
   const owes = html
     ? await owedMissing(storage, config, {
       ownerName: t.ownerName, ownerGhii: t.ownerGhii, filename: ref.filename, html,
-      hasDesignSpec: !!spec, roadmapLine: 'rollback',
+      // The map this publish made from a data model is stored by now, so it is read and not presumed.
+      hasDataModel: false, hasDesignSpec: !!spec, roadmapLine: 'rollback',
     })
     : [];
 

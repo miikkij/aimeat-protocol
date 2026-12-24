@@ -219,7 +219,7 @@ import { recordBookParts } from './book-parts.js';
 import { buildPublishNextSteps } from './publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './version-label.js';
-import { readAppDataMap, writeAppDataMap } from '../data-map/data-map-store.js';
+import { mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
 import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
 import { parseAppScopes } from '../protected-resource.js';
@@ -500,7 +500,7 @@ export async function publishApp(
   let ownerOwes: OwedItem[] = [];
   if (isUpdate && isHtml && input.source !== 'package-install' && input.source !== 'rollback' && config.appOwedOnPublish === 'refuse') {
     const missing = await owedMissing(storage, config, {
-      ownerName, ownerGhii, filename, html, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
+      ownerName, ownerGhii, filename, html, hasDataModel: !!modelDecl && !delegated, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
     });
     const owed = splitOwed(missing, delegated);
     if (owed.refuse.length) return { refusal: owedRefusal(owed.refuse, `${ownerName}/${filename}`) };
@@ -608,18 +608,17 @@ export async function publishApp(
   // one blocking check on this path refuses things that are broken, not things that are unfinished.
   //
   // An app that declares its data model has stated the map already, in the builder's own words, so the
-  // map is made from the model (data-map/data-map-from-model.ts) and stored once the version is.
+  // map is made from the model (data-map/data-map-from-model.ts) and stored once the version is. Not for
+  // a builder of another account: only the owner and the owner's agents write the map (owed-gate.ts
+  // OWNER_ONLY_ITEMS).
   let dataMap: DataMapStamp | null = null;
   let modelMap: DataMap | null = null;
-  /** The stamp without the model's map, for the case that the map could not be stored. */
-  let stampWithoutModel: DataMapStamp | null = null;
   if (isHtml) {
     const at = new Date().toISOString();
     const appId = appDataMapId(filename);
     const existing = await readAppDataMap(storage, ownerGhii, appId);
-    if (modelDecl && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at);
-    stampWithoutModel = stampFor(existing, appId, at, parseAppScopes(html));
-    dataMap = modelMap ? stampFor(modelMap, appId, at, parseAppScopes(html)) : stampWithoutModel;
+    if (modelDecl && !delegated && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at);
+    dataMap = stampFor(modelMap ?? existing, appId, at, parseAppScopes(html));
     manifest.dataMap = dataMap;
   }
 
@@ -723,19 +722,17 @@ export async function publishApp(
   }
 
   if (modelMap) {
-    // The map is a part of the app that was just published, so the permission to publish covers it: an
-    // agent that may publish and not write memory still leaves the map its version declares.
-    const put = await writeAppDataMap({ storage, config }, { principal: callerGaii, targetGaii: ownerGhii, roles: [], scopes: ['app:write'] },
-      appDataMapId(filename), modelMap, { keepPrivate: exposure.parked || !!exposure.accessCode, authorisingScope: 'app:write' })
+    const put = await storeMapFromModel({ storage, config }, { principal: callerGaii, targetGaii: ownerGhii, roles: [], scopes: ['app:write'] },
+      appDataMapId(filename), modelMap, { keepPrivate: mapIsClosed(exposure) })
       // The version is already stored, so a failure here is told and never ends the publish.
-      .catch((err: unknown) => ({ ok: false, code: String(err) }));
-    if (put.ok) forgetOwnerAppKeyPrefixes(ownerGhii);
+      .catch((err: unknown) => ({ stands: null, stored: false, code: String(err) }));
+    if (put.stored) forgetOwnerAppKeyPrefixes(ownerGhii);
     else {
-      // The version is in; its stamp must not name a map that is not there.
-      logger.warn('publishApp: the data map made from the model was not stored', { filename, owner: ownerName, code: put.code });
-      modelMap = null;
-      dataMap = stampWithoutModel;
-      if (dataMap) { manifest.dataMap = dataMap; await storage.updateAppMeta(ownerGhii, filename, { dataMap }); }
+      // The stamp names the map that stands: the owner's own, written while this ran, or none.
+      if (put.code) logger.warn('publishApp: the data map made from the model was not stored', { filename, owner: ownerName, code: put.code });
+      dataMap = stampFor(put.stands, appDataMapId(filename), new Date().toISOString(), parseAppScopes(html));
+      manifest.dataMap = dataMap;
+      await storage.updateAppMeta(ownerGhii, filename, { dataMap });
     }
   }
 

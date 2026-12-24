@@ -26,7 +26,9 @@ in two lines, without anyone opening the source.
 - The rows of `reads` that name a package that is not public go only to the owner, and to their agent or
   app with `storage:read`. Every other reader gets the public ones and `reads_not_public`, the number of
   the others. A writer that was not shown them does not delete them: they stay in the stored map.
-  The stored record of a map with `reads` is private, so read such a map at the address above.
+  The stored record of a map with `reads` is private, so read such a map at the address above. So is the
+  record of an app that is parked, behind an access code or opened to some people only, and closing an
+  open app makes its record private: only those who may open the app read its map.
 - The build specification has the same rules for an AI that builds an app:
   `aimeat_handbook_get { tier: "build-app-atelier/data-map" }` or
   `GET /v1/prompts/build-app-atelier/sections/data-map`.

@@ -70,6 +70,8 @@ describe('a publish of a page with a data model', () => {
     stores.push(storage);
     const real = storage.setMemory.bind(storage);
     storage.setMemory = (async (...a: Parameters<typeof real>) => { if (JSON.stringify(a[0]).includes('.datamap')) throw new Error('no room'); return real(...a); }) as typeof storage.setMemory;
+    const real3 = storage.createMemoryIfAbsent.bind(storage);
+    storage.createMemoryIfAbsent = (async (...a: Parameters<typeof real3>) => { if (JSON.stringify(a[0]).includes('.datamap')) throw new Error('no room'); return real3(...a); }) as typeof storage.createMemoryIfAbsent;
     const real2 = storage.setMemoryIfVersion.bind(storage);
     storage.setMemoryIfVersion = (async (...a: Parameters<typeof real2>) => { if (JSON.stringify(a[0]).includes('.datamap')) throw new Error('no room'); return real2(...a); }) as typeof storage.setMemoryIfVersion;
     const out = await publish(storage, 'claude#alice@node-test');

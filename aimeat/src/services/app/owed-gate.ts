@@ -29,6 +29,8 @@
  * @usage const missing = await owedMissing(storage, config, facts); const owed = splitOwed(missing, delegated);
  *   if (owed.refuse.length && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal(owed.refuse, ...) };
  * @version-history
+ *   v1.5.0 — 2026-12-24 — A version that declares its data model does not owe the data map: the publish
+ *     makes the map from the model, so an app without one may add its model.
  *   v1.4.0 — 2026-12-17 — A builder of another account is not refused for the items only the owner
  *     writes (splitOwed); the owner is told once per such publish (tellOwnerOwed, notice
  *     `app_owes_owner_items`), and the publish answer names them (withOwnerOwes). Decision a of
@@ -66,6 +68,8 @@ export interface OwedFacts {
   ownerGhii: string;
   filename: string;
   html: string;
+  /** This version declares a data model, and the publish makes the data map from it when there is none. */
+  hasDataModel: boolean;
   /** The design spec as it stands before this version, or null. */
   hasDesignSpec: boolean;
   /** The roadmap line this publish carries (the draft's notice counts), or null. */
@@ -83,7 +87,7 @@ export async function owedMissing(storage: Storage, config: AimeatConfig, f: Owe
   }
   const scopes = parseAppScopes(f.html);
   const keepsData = scopes.length === 0 || scopes.some(s => DATA_WRITE_WORDS.includes(s));
-  if (keepsData && !(await readAppDataMap(storage, f.ownerGhii, appDataMapId(f.filename)))) {
+  if (keepsData && !f.hasDataModel && !(await readAppDataMap(storage, f.ownerGhii, appDataMapId(f.filename)))) {
     out.push({ item: 'data_map', how: `aimeat_datamap_set { app: "${app}", data_map } (PUT /v1/datamap/apps/${app}): for each family of keys or files, where it lives, who owns and reads it, and why there` });
   }
   const aiPart = declaredLevel(f.html) !== 'proto' && !declaresNoAiPath(f.html);

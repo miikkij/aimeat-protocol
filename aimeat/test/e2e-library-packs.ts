@@ -10,6 +10,8 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=library-packs).
  * @version-history
+ *   2026-12-24 - aimeat-data holds the data model (50 kB, 90 kB without minifying), and aimeat-print
+ *     1.1.0 makes QR codes.
  *   2026-12-20 - aimeat-datafile: served, found by a need, a CSV written and read back with a problem
  *     in Finnish, and another app's backup refused.
  *   2026-12-19 - A served library answers no-cache with an ETag and a 304 to a browser that holds it,
@@ -240,7 +242,7 @@ await test('a served library is kept by the browser and re-read only when it cha
 // (scripts/build-sdk-libs.ts). A bundle rebuilt without that is almost half again as large, and
 // nothing else would notice. The names are kept, so a console error still names the library function.
 await test('the served bundles ship without spacing, and keep their names', async () => {
-  for (const [lib, ceilingKb] of [['aimeat-atelier', 1150], ['aimeat-auth', 240], ['aimeat-data', 20]] as const) {
+  for (const [lib, ceilingKb] of [['aimeat-atelier', 1150], ['aimeat-auth', 240], ['aimeat-data', 56]] as const) {
     const src = await (await fetch(`${BASE}/v1/libs/${lib}.js`)).text();
     const kb = Math.round(Buffer.byteLength(src, 'utf8') / 1024);
     assert(kb <= ceilingKb, `${lib} is ${kb} kB, over ${ceilingKb} kB: was it built without minifyWhitespace?`);
@@ -595,7 +597,7 @@ await test('calendar and print bundles are served, discoverable and callable wit
     runInNewContext(await res.text(), { window, Intl, Date, console, TextEncoder }, { timeout: 5000 });
     const api = window.AIMEAT?.[name];
     apis[name] = api;
-    assert(api?.version === '1.0.0', `${name} did not attach its API`);
+    assert(api?.version === { calendar: '1.0.0', print: '1.1.0' }[name], `${name} did not attach its API, or another version: ${api?.version}`);
     const { body } = await json(`/v1/library-packs/aimeat-${name}`);
     assert(body.data?.pack?.ai_doc?.includes(`AIMEAT.${name}`), `${name} has no AI usage guide`);
   }
@@ -604,7 +606,7 @@ await test('calendar and print bundles are served, discoverable and callable wit
   let refused = false;
   try { apis.calendar.fromICS('not a calendar'); } catch { refused = true; }
   assert(refused === true, 'invalid ICS was silently accepted');
-  assert(typeof apis.print.preview === 'function' && typeof apis.print.prepare === 'function', 'print methods missing');
+  assert(typeof apis.print.preview === 'function' && typeof apis.print.prepare === 'function' && typeof apis.print.qr === 'function', 'print methods missing');
   assert(apis.print.templates().includes('calendar'), 'calendar print preset missing');
 });
 await test('aimeat-validate is served, discoverable and answers per field in the asked language', async () => {

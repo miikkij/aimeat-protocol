@@ -23,7 +23,7 @@ async function setupOwner(label: string) {
     assert(reg.status === 201, `ghii ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
     const tok = await ownerSignIn(BASE, name, 'DataModel1234');
     assert(tok.status === 200, `login ${tok.status}`);
-    return { name, token: tok.body.data.token as string };
+    return { name, ghii: reg.body.data.ghii.ghii as string, token: tok.body.data.token as string };
 }
 
 async function makeAgent(owner: { token: string; name: string }, scopes: string[]): Promise<string> {
@@ -146,6 +146,31 @@ await test('an app without a model publishes as before and gets no map of its ow
     assert(r.body.data.data_model === undefined, 'nothing is said of a model');
     const m = await mapOf(plain);
     assert(!m.body.data?.data_map, `no map was made, got ${m.status}: ${JSON.stringify(m.body).slice(0, 300)}`);
+});
+
+await test('that app takes a model at its next publish, and the map with it', async () => {
+    const plain = 'plain-things.html';
+    await json(`/v1/apps/${owner.name}/${plain}/design-spec`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ markdown: '# Design spec: Plain things\n\n## Purpose\nOne person sees what they lent.\n' }) });
+    const r = await publish(owner.token, plain, pageOf(plain), { roadmap: 'The app has a data model.' });
+    assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    const m = await mapOf(plain);
+    assert(m.body.data?.data_map?.what === 'What was lent and to whom.', `the map came from the model: ${JSON.stringify(m.body).slice(0, 300)}`);
+});
+
+await test('FAILURE: the map of an app that is closed is not read by someone who may not open it', async () => {
+    const plain = 'plain-things.html';
+    const stored = () => json(`/v1/memory/${encodeURIComponent(owner.ghii)}/${encodeURIComponent('apps.plain-things.datamap')}`);
+    const open = await stored();
+    assert(open.status === 200, `the map of an open app is public, got ${open.status}`);
+    const patched = await json(`/v1/apps/${plain}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ open_to: 'signed-in' }) });
+    assert(patched.status === 200, `settings ${patched.status}: ${JSON.stringify(patched.body?.error)}`);
+    const closed = await stored();
+    expectRefusal(closed, 404, 'NOT_FOUND');
+    assert(!JSON.stringify(closed.body).includes('What was lent'), 'the refusal says nothing of the map');
+    const visitor = await json(`/v1/datamap/apps/${owner.name}/${plain}`);
+    assert(visitor.status === 404, `a visitor may not open the app, got ${visitor.status}`);
+    const member = await mapOf(plain, stranger.token);
+    assert(member.body.data?.data_map?.what === 'What was lent and to whom.', `a signed-in person still reads it, got ${member.status}`);
 });
 
 finish();

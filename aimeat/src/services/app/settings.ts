@@ -21,6 +21,7 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   v1.1.2 — 2026-12-24 — Closing an app that anyone could open makes its public data map private.
  *   v1.1.1 — 2026-12-16 — ownerAppSettings, the MCP answer, leaves out `parked`; `listing` says it.
  *   v1.1.0 — 2026-10-18 — A renamed or re-described app meets the detection rules written for apps
  *     (classifyContainerAfterWrite; plan doc-mvdipuyqraas, L1.6).
@@ -52,6 +53,8 @@ import { emitChange } from '../event-bus.js';
 import { parseAppAccessInput, appAccessOf, type AppAccess } from './access.js';
 import { parseAudience } from '../audience.js';
 import { announceAppBecamePublic } from './announce.js';
+import { closeMapWithApp } from '../data-map/data-map-store.js';
+import { appDataMapId } from './app-ref.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
 import { appTarget } from '../classification/containers.js';
 
@@ -443,7 +446,10 @@ export async function applyOwnerSettingsUpdate(
     // on the public feed and the board, once (services/app/announce.ts). Only the three offering
     // fields can do that, so any other change reads nothing more.
     if (settings.listing !== undefined || settings.access || settings.accessCode) {
-        await announceAppBecamePublic(storage, config, before, await storage.getApp(ownerGaii, filename), callerGaii);
+        const after = await storage.getApp(ownerGaii, filename);
+        // What the app keeps and why is told to those who may open it (data-map-store.ts).
+        if (after) await closeMapWithApp(storage, config, after, appDataMapId(filename));
+        await announceAppBecamePublic(storage, config, before, after, callerGaii);
     }
     return { notes };
 }
