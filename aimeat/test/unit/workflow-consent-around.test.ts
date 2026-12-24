@@ -15,6 +15,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/services/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 import { consentWords, readStepConsents } from '../../src/services/workflow/team-consent.js';
 import { stepDoersOf } from '../../src/services/workflow/team-store.js';
+import { consentDetails, SHOWN_CHARS } from '../../src/services/workflow/team-consent-details.js';
+import { listPublishRequests } from '../../src/services/publish-requests/store.js';
+import { notify } from '../../src/services/notify.js';
+import { notifWords } from '../../src/services/notifications/recipient-words.js';
+import { createT } from '../../src/i18n.js';
 import { decideStepConsent } from '../../src/services/workflow/team-ops.js';
 import { getWorkflow } from '../../src/services/workflow/store.js';
 import type { WorkflowDef, WorkflowStep } from '../../src/models/workflow-schemas.js';
@@ -97,6 +102,51 @@ describe('a consent and what is around the step', () => {
       expect((await publish(round(10)))[0]).toMatchObject({ state: 'waiting' });
       expect(await state()).not.toBe('allowed');
     });
+  });
+});
+
+describe('what the consent request shows of the step', () => {
+  let t: Awaited<ReturnType<typeof workflowTeamUnit>>;
+  const publish = async (step: WorkflowStep) => {
+    const d = await t.draft('alice', 'digest', { steps: [step], maxCostUsd: 1 });
+    expect(d.ok ? '' : JSON.stringify(d)).toBe('');
+    const p = await t.publish('alice', 'digest');
+    return p.ok ? p.data.consents[0]! : p;
+  };
+  const asked = async () => (await listPublishRequests(t.storage, t.ghii('carol'))).find(r => r.state === 'awaiting_owner')?.approval;
+  const action = (prompt: string) => ({ action: { kind: 'ai', prompt, result_to_key: spaceKey('digest-{run}') } });
+
+  beforeEach(async () => { t = await workflowTeamUnit({ alice: 'creator', carol: 'member' }); });
+
+  it('the instruction the first time, and the new one beside the earlier one after a change', async () => {
+    await publish(write(action('Sum up the week.')));
+    expect((await asked())?.why).toContain('The instruction is: "Sum up the week."');
+    await publish(write(action('Send the week to the client.')));
+    const why = (await asked())?.why ?? '';
+    expect(why).toContain('"Send the week to the client."');
+    expect(why).toContain('Before it was: "Sum up the week."');
+  });
+
+  it('the notice says it in the member\'s own language', async () => {
+    const carol = (await t.storage.getGHIIByOwner('carol'))!;
+    await t.storage.updateGHII(carol.ghii, { locale: 'fi' });
+    await publish(write(action('Tiivistä viikko.')));
+    // What notify() was handed, filled as notify() fills it.
+    const [, to, notice] = vi.mocked(notify).mock.calls.filter(c => c[1] === t.ghii('carol')).at(-1)!;
+    expect((await notifWords(t.storage, to, notice.i18n, { title: '', body: '' })).body).toContain('Ohje on: ”Tiivistä viikko.”');
+  });
+
+  it('the number of retries, and a change of the number alone asks nothing', async () => {
+    await publish(write({ ...action('Sum up the week.'), retry: { max: 2, backoff_min: 1 } }));
+    expect((await asked())?.why).toContain('at most 2 times');
+    expect((await decideStepConsent({ storage: t.storage, config: t.config }, t.person('carol'), t.where(), 'digest', 'write', { decision: 'allow' })).ok).toBe(true);
+    expect(await publish(write({ ...action('Sum up the week.'), retry: { max: 5, backoff_min: 1 } }))).toMatchObject({ state: 'allowed' });
+  });
+
+  it('a long instruction is cut, and a step with no retry says nothing of one', () => {
+    const text = consentDetails(createT('en'), write(action('x'.repeat(SHOWN_CHARS * 3))));
+    expect(text.length).toBeLessThan(SHOWN_CHARS + 100);
+    expect(text).not.toContain('tried again');
   });
 });
 

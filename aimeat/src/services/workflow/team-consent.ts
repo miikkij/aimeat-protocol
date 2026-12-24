@@ -17,6 +17,8 @@
  *   forgetAgentStepConsents · listMyStepConsents · setDailyLimit · countStepStarts
  * @usage import { stepConsentOf, requestStepConsent } from './team-consent.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-24 -- A consent request shows the step's instruction, the one it had before when that changed, and
+ *     the number of retries (team-consent-details.ts).
  *   v1.5.0 -- 2026-12-23 -- A consent may carry the member's daily limit and the day's count (team-daily-limit.ts). Both
  *     stay when the step is asked about, allowed or declined again, so a new version does not take the limit off.
  *   v1.4.0 -- 2026-12-23 -- A consent also holds for the loops around the step, its feedback records and the workflow
@@ -38,6 +40,9 @@ import { readPublishRequest, effectiveState, settleRequestsForRemovedAgent, sett
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { consentFingerprint, consentKindOf, consentRounds, type TeamWhere } from './team-rules.js';
+import { consentDetails } from './team-consent-details.js';
+import { recipientLocale } from '../notifications/recipient-words.js';
+import { createT } from '../../i18n.js';
 
 export const WORKFLOW_STEP_KIND = 'workflow-step';
 export const WORKFLOW_CONSENT_PREFIX = 'workflows.consent.';
@@ -196,10 +201,11 @@ export function consentWords(def: WorkflowDef, step: WorkflowStep, kind: 'agent'
 
 /**
  * Ask the member a step names to allow it, unless they already allowed this very step or are
- * already asked about it. Returns the state the step is left in.
+ * already asked about it. Returns the state the step is left in. `before` is the step as the version installed
+ * until now had it, so that the request shows an instruction that changed beside the earlier one.
  */
 export async function requestStepConsent(
-  ctx: Ctx, def: WorkflowDef, step: WorkflowStep, requester: PublishRequester, publisher: string,
+  ctx: Ctx, def: WorkflowDef, step: WorkflowStep, requester: PublishRequester, publisher: string, before?: WorkflowStep,
 ): Promise<{ state: ConsentState; requestId?: string }> {
   const scope = def.scope;
   const owner = step.by?.owner;
@@ -217,6 +223,9 @@ export async function requestStepConsent(
   const who = publisher;
   const agent = typeof step.agent === 'string' ? step.agent : '';
   const { asks, why, i18n } = consentWords(def, step, kind, who);
+  const member = ghiiOf(owner, ctx.config.nodeId);
+  // The English sentences go to the member's AI with `why`; the notice has them in the member's language.
+  const details = consentDetails(createT(await recipientLocale(ctx.storage, member)), step, before);
   const filed = await fileAsk(ctx, owner, requester, {
     kind: WORKFLOW_STEP_KIND,
     target: { organism: scope.organism, ws: scope.ws, workflow: scope.id, step: step.id, fingerprint, kind, ...(agent ? { agent } : {}) },
@@ -224,9 +233,9 @@ export async function requestStepConsent(
     name: stepName,
     change: { field: 'workflow.step.doer', from: null, to: 'allowed' },
     approval: {
-      approver: 'owner', asks, why,
+      approver: 'owner', asks, why: `${why} ${consentDetails(createT('en'), step, before)}`.trim(),
       approve_scope: kind === 'ai' ? 'ai:use' : 'work:request',
-      i18n,
+      i18n: { key: i18n.key, vars: { ...i18n.vars, details } },
     },
   });
   if (!filed.ok) {

@@ -14,6 +14,7 @@
  *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   2026-12-24 -- A publish hands the consent request the step as it was installed until now (team-consent-details.ts).
  *   v1.5.1 -- 2026-12-23 -- A published version whose named owner no longer reads the workspace can be taken over as it is:
  *     the member who publishes it is its owner. It was refused, so the page's "take into use" did nothing.
  *   v1.5.0 -- 2026-12-23 -- The publish asks every check of the save first (C3), publishes only the draft that was checked
@@ -379,7 +380,8 @@ export async function publishTeamWorkflow(
   const scope = scopeAt(version);
 
   // The consents given before this version are held against the version they were given for.
-  await completeOldConsents(deps, where, id, prior ? await getWorkflow(storage, prior.holderGhii, prior.installedId) : null, candidate.input);
+  const priorDef = prior ? await getWorkflow(storage, prior.holderGhii, prior.installedId) : null;
+  await completeOldConsents(deps, where, id, priorDef, candidate.input);
   // The copy under the caller, on the version of the record read: another publish of the same person, or one that
   // took the workflow over and removed this copy, may have written it meanwhile.
   let at: PreparedSave = prepared;
@@ -425,7 +427,7 @@ export async function publishTeamWorkflow(
       await allowStepDirect(deps, owner, saved.def, scope, step);
       consents.push({ step: step.id, owner, state: 'allowed' });
     } else {
-      const asked = await requestStepConsent(deps, saved.def, step, requesterOf(deps, who), who.owner);
+      const asked = await requestStepConsent(deps, saved.def, step, requesterOf(deps, who), who.owner, priorDef?.steps.find(s => s.id === step.id));
       consents.push({ step: step.id, owner, state: asked.state, ...(asked.requestId ? { request_id: asked.requestId } : {}) });
     }
   }
