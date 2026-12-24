@@ -44,6 +44,8 @@
  *   setProvenanceHeaders(res, prov);
  *   res.json(success(config.nodeId, data, hints, envelopeMeta(prov)));
  * @version-history
+ *   v1.12.1 — 2026-12-24 — The label's details link shows the keyboard's focus also in an app that resets
+ *     outlines (WCAG 2.4.7).
  *   v1.12.0 — 2026-12-23 — ServeOptions.fullFor: a record of the reader's own account is served whole and
  *     every other one is cut, for a read whose items may be somebody else's (security review portion 38, C6).
  *   v1.11.3 — 2026-12-20 — The expand toggle carries the name and its <label> none: a label may not
@@ -501,6 +503,9 @@ function visibleLabelMarkup(p: ServedProvenance, config: AimeatConfig, locale: L
     + `#${VISIBLE_LABEL_ID} label{display:block!important;position:absolute!important;inset:0!important;`
     + 'margin:0!important;cursor:pointer!important;border-radius:inherit!important;z-index:2!important}'
     + `#${VISIBLE_LABEL_ID} input:focus-visible~label{outline:2px solid var(--color-primary,#E8564A)!important;outline-offset:2px!important}`
+    // The link's outline is in the panel's own text colour, which reads on the panel in both themes
+    // whatever the app's --color-primary is.
+    + `#${VISIBLE_LABEL_ID} a:focus-visible{outline:2px solid currentColor!important;outline-offset:2px!important}`
     + '@media (prefers-color-scheme:dark){'
     + `#${VISIBLE_LABEL_ID},#${VISIBLE_LABEL_ID}:popover-open{${palette('#14151a', '#fff', '#3a3a44')}}`
     + `#${VISIBLE_LABEL_ID} i{background-image:url("${esc(dark)}")!important}`

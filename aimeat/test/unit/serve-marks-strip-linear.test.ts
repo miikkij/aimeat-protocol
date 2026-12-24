@@ -21,6 +21,9 @@
  *   and a served one as its raw page.
  * @usage cd aimeat && pnpm exec vitest run test/unit/serve-marks-strip-linear.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-24 — 38 golden rows re-captured for the marks' :focus-visible rules: only the served
+ *     document's hash and the marks' sizes changed, and every row's stripped result and mark names were
+ *     checked equal to the old golden before it was written.
  *   v1.0.1 — 2026-12-20 — 38 golden rows re-captured for the marks' new label markup (a mark's <label>
  *     carries no aria-label): only the served document's hash and the marks' sizes changed, and every
  *     row's stripped result and mark names were checked equal to the old golden before it was written.

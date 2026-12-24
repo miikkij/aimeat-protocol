@@ -24,6 +24,8 @@
  * @structure AI_USE_MARK; AI_USE_WIDTH_VAR; appAiUseOn; AppAiUse; AiUseBadgeSpec; aiUseBadgeSnippet(spec)
  * @usage parts.push(aiUseBadgeSnippet({ guideUrl, title, counts, link, open }));  // via applyServeMarks
  * @version-history
+ *   v1.2.3 -- 2026-12-24 -- The panel's link shows the keyboard's focus also in an app that resets
+ *     outlines (WCAG 2.4.7).
  *   v1.2.2 -- 2026-12-20 -- The <label> carries no aria-label (a label may not, aria-prohibited-attr);
  *     the toggle it points at keeps the name.
  *   v1.2.1 -- 2026-11-28 -- The word beside the icon is gone the same day it came: the button is
@@ -125,7 +127,9 @@ export function aiUseBadgeSnippet(spec: AiUseBadgeSpec): string {
     + `#${id} b{font-weight:600!important;color:#fff!important}`
     + `#${id} small{font-size:12px!important;opacity:.75!important;font-weight:500!important}`
     + `#${id} a{color:#FFB52E!important;text-decoration:underline!important;font-weight:600!important;font-size:13px!important}`
-    + `#${id} input:focus-visible~label{outline:2px solid #FFB52E!important;outline-offset:2px!important}`;
+    // The toggle's outline is on its label; the panel's own controls carry it themselves, because an
+    // app's `*{outline:none}` reset takes the browser's away.
+    + `#${id} input:focus-visible~label,#${id} a:focus-visible{outline:2px solid #FFB52E!important;outline-offset:2px!important}`;
 
   // Opening this panel closes the other two on the row, opening one of them closes this one, and a
   // tap outside closes this one. Only checkboxes change, so nothing re-renders.

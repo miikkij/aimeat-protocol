@@ -14,6 +14,8 @@
  *   prompt on click
  * @usage <script src="/js/install-chip.js" defer></script> (injected at serve time)
  * @version-history
+ *   v1.5.3 — 2026-12-24 — Both buttons show the keyboard's focus (WCAG 2.4.7), drawn inside the button:
+ *     the pill's overflow:hidden cut the browser's outline off.
  *   v1.5.2 — 2026-12-23 — Shorter button text in the three languages.
  *   v1.5.1 — 2026-12-12 — The chip sits after the feedback mark too (--aimeat-mark-feedback-w).
  *   v1.5.0 — 2026-12-02 — The words follow the app's own language (<html lang>) before the browser's.
@@ -104,6 +106,11 @@
       } catch (err) { void err; }
       hide();
     });
+    // A style attribute has no :focus-visible, so this one rule is an element of its own.
+    var focus = document.createElement('style');
+    focus.textContent = '#aimeat-install-chip button:focus-visible{outline:2px solid #fff!important;'
+      + 'outline-offset:-3px!important;border-radius:9999px!important}';
+    wrap.appendChild(focus);
     wrap.appendChild(btn);
     wrap.appendChild(close);
     return wrap;

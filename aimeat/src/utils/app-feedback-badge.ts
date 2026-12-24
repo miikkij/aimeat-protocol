@@ -22,6 +22,8 @@
  * @structure FEEDBACK_MARK; FEEDBACK_WIDTH_VAR; FeedbackBadgeSpec; feedbackBadgeSnippet(spec)
  * @usage parts.push(feedbackBadgeSnippet({ url, title, text, link, open }));  // via applyServeMarks
  * @version-history
+ *   v1.0.2 — 2026-12-24 — The panel's link shows the keyboard's focus also in an app that resets
+ *     outlines (WCAG 2.4.7).
  *   v1.0.1 — 2026-12-20 — The <label> carries no aria-label (a label may not, aria-prohibited-attr);
  *     the toggle it points at keeps the name.
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
@@ -98,7 +100,9 @@ export function feedbackBadgeSnippet(spec: FeedbackBadgeSpec): string {
     + `#${id} b{font-weight:600!important;color:#fff!important}`
     + `#${id} small{font-size:12px!important;opacity:.75!important;font-weight:500!important}`
     + `#${id} a{color:#7FD4A8!important;text-decoration:underline!important;font-weight:600!important;font-size:13px!important}`
-    + `#${id} input:focus-visible~label{outline:2px solid #7FD4A8!important;outline-offset:2px!important}`;
+    // The toggle's outline is on its label; the panel's own controls carry it themselves, because an
+    // app's `*{outline:none}` reset takes the browser's away.
+    + `#${id} input:focus-visible~label,#${id} a:focus-visible{outline:2px solid #7FD4A8!important;outline-offset:2px!important}`;
 
   // Opening this panel closes the other marks' panels, opening one of theirs closes this one, a tap
   // outside closes this one, and the link carries the page the person is on. Only checkboxes and

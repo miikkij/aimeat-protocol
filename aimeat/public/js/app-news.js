@@ -29,6 +29,8 @@
  *   ticket, EventSource, reconnect)
  * @usage <script src="/js/app-news.js" defer></script> (inside the app-info mark's block)
  * @version-history
+ *   v1.2.1 — 2026-12-24 — The feedback mark counts as one of the row's marks: a tucked row comes back while
+ *     the keyboard is on it or its panel is open. It was hidden with the row and stayed hidden.
  *   v1.2.0 — 2026-12-15 — For an app a visitor without an account may not follow (`gated` in the mark's
  *     data) the page asks no visitor's stream either, which the ticket route answered 404 about three
  *     times per page load in every family-only app; the sign-in opens the stream (seventh chat walk).
@@ -134,17 +136,17 @@
     }, holdMs || 700);
   }
   function panelOpen() {
-    return ['aimeat-ai-label-open', 'aimeat-app-badge-open', 'aimeat-ai-use-open', 'aimeat-app-info-open']
+    return ['aimeat-ai-label-open', 'aimeat-app-badge-open', 'aimeat-ai-use-open', 'aimeat-app-info-open', 'aimeat-feedback-open']
       .some(function (id) { var c = checkbox(id); return !!(c && c.checked); });
   }
   function markFocused() {
     var a = document.activeElement;
-    return !!(a && a.closest && a.closest('#aimeat-app-badge,#aimeat-ai-use,#aimeat-app-info,#aimeat-install-chip'));
+    return !!(a && a.closest && a.closest('#aimeat-app-badge,#aimeat-ai-use,#aimeat-app-info,#aimeat-feedback,#aimeat-install-chip'));
   }
   /** The corner the row sits in: as wide as the row's right edge plus some room, 96px high. */
   function inCorner(x, y) {
     var right = 0;
-    var marks = document.querySelectorAll('#aimeat-app-badge>label,#aimeat-ai-use>label,#aimeat-app-info>label,#aimeat-install-chip,#aimeat-cookie-mark button,#aimeat-ai-label');
+    var marks = document.querySelectorAll('#aimeat-app-badge>label,#aimeat-ai-use>label,#aimeat-app-info>label,#aimeat-feedback>label,#aimeat-install-chip,#aimeat-cookie-mark button,#aimeat-ai-label');
     for (var i = 0; i < marks.length; i++) {
       var r = marks[i].getBoundingClientRect();
       if (r.width) right = Math.max(right, r.right);
@@ -159,7 +161,7 @@
   document.addEventListener('focusout', function () { peek(false); });
   // One panel on the row at a time, as the "Use with your AI" mark does it: opening this one closes the
   // others, opening another closes this one, and a tap outside the mark closes it.
-  var PANELS = ['aimeat-ai-label-open', 'aimeat-app-badge-open', 'aimeat-ai-use-open', 'aimeat-app-info-open'];
+  var PANELS = ['aimeat-ai-label-open', 'aimeat-app-badge-open', 'aimeat-ai-use-open', 'aimeat-app-info-open', 'aimeat-feedback-open'];
   document.addEventListener('change', function (e) {
     var t = /** @type {HTMLInputElement|null} */ (e.target);
     if (!t || PANELS.indexOf(t.id || '') < 0) return;

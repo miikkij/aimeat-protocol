@@ -28,6 +28,8 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   v1.4.2 — 2026-12-24 — The panel's button and links show the keyboard's focus (WCAG 2.4.7): the
+ *     button's `all:unset` had taken the outline away, and an app's own reset took it from the links.
  *   v1.4.1 — 2026-12-20 — The <label> carries no aria-label (a label may not, aria-prohibited-attr);
  *     the toggle it points at keeps the name.
  *   v1.4.0 — 2026-12-15 — `gated`: for an app a visitor without an account may not follow, the script's
@@ -196,7 +198,10 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
     + `#${id} button{all:unset!important;cursor:pointer!important;color:#fff!important;opacity:.8!important;`
     + 'font-size:12px!important;text-decoration:underline!important}'
     + `#${id} button[hidden]{display:none!important}`
-    + `#${id} input:focus-visible~label{outline:2px solid #8FD3FF!important;outline-offset:2px!important}`
+    // The toggle's outline is on its label; the panel's own controls carry it themselves, because the
+    // button's `all:unset` and an app's `*{outline:none}` reset take the browser's away.
+    + `#${id} input:focus-visible~label,#${id} a:focus-visible,#${id} button:focus-visible`
+    + '{outline:2px solid #8FD3FF!important;outline-offset:2px!important}'
     // The tucked row: transparent and out of the pointer's way, in place, until it peeks.
     + TUCKABLE.map((s) => tucked + s).join(',') + '{opacity:0!important;pointer-events:none!important}'
     + TUCKABLE.map((s) => 'html.aimeat-marks-tucked ' + s).join(',') + '{transition:opacity .18s ease!important}'

@@ -16,6 +16,8 @@
  *   trap all live ONCE in services/app/serve-marks.ts, which is what actually puts it in the page.
  * @usage import { badgeSnippet } from '../utils/app-badge.js';  // via applyServeMarks({ badge: true })
  * @version-history
+ *   v2.4.2 — 2026-12-24 — The pill shows the keyboard's focus also in an app that resets outlines
+ *     (WCAG 2.4.7).
  *   v2.4.1 — 2026-12-20 — The name is on the toggle in every case, and the <label> carries none: a
  *     label may not have aria-label (axe aria-prohibited-attr on every app), and without a site the
  *     toggle had no name of its own.
@@ -188,7 +190,9 @@ export function badgeSnippet(words: BadgeWords = BADGE_WORDS_EN): string {
         // after a tap until the next one (a touch screen has no hover to hold it open).
         + '#aimeat-app-badge:hover a,#aimeat-app-badge:focus-within a,#aimeat-app-badge input:checked~a{display:inline-flex!important}'
         + '#aimeat-app-badge a>span:last-child{opacity:.7!important;font-weight:500!important}'
-        + '#aimeat-app-badge input:focus-visible~label{outline:2px solid var(--color-primary,#E8564A)!important;outline-offset:2px!important}';
+        // The toggle's outline is on its label; the pill carries its own, because an app's
+        // `*{outline:none}` reset takes the browser's away.
+        + '#aimeat-app-badge input:focus-visible~label,#aimeat-app-badge a:focus-visible{outline:2px solid var(--color-primary,#E8564A)!important;outline-offset:2px!important}';
 
     // Every user-visible string goes through entities(): the glyphs here are exactly the ones that
     // were rendering as mojibake in a charset-less document. The bolt no longer needs it — SVG
