@@ -25,6 +25,7 @@
  *   - entryMatches / pageRank / groupOfPath / domainOf / groupRank / partsOf
  * @usage import { DOMAINS, groupOfPath, partsOf } from './config-layout.js';
  * @version-history
+ *   2026-12-24 — The group reuse (the open data catalogues a search asks), under reach.
  *   2026-12-24 — The group home_computers, under Federation.
  *   2026-12-23 -- ai.chat_max_message_kb in the chat part (security review portion 42, F-5572626f9b).
  *   2026-12-23 -- ai.legacy_settings_routes is gone with its setting (security review portion 31, D2).
@@ -49,7 +50,7 @@ export const DOMAINS = [
   { id: 'limits', groups: ['quota', 'rate_limits', 'storage'] },
   { id: 'money', groups: ['morsel_policy', 'commerce', 'work', 'help', 'portfolio'] },
   { id: 'communication', groups: ['email', 'push', 'support', 'realtime', 'boards'] },
-  { id: 'reach', groups: ['site', 'visibility', 'seo', 'app_domains', 'cors_geo', 'themes'] },
+  { id: 'reach', groups: ['site', 'visibility', 'seo', 'app_domains', 'cors_geo', 'themes', 'reuse'] },
   { id: 'apps', groups: ['apps', 'packages', 'extensions', 'connections', 'descriptions'] },
   { id: 'federation', groups: ['federation', 'home_computers', 'personal_nodes', 'monitoring', 'consul'] },
 ];

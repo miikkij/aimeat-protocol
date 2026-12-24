@@ -13,6 +13,7 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-24 — reuseCatalogues: the open data catalogues a material search asks (content reuse).
  *   2026-12-23 — federationCatalogueMaxPerPeer, federationReplicasMaxPerPeer, federationReplicatesPerMinute
  *     and federationBroadcastsPerHour: what one linked node may leave here (security review portion 48).
  *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
@@ -74,6 +75,12 @@ export interface NodeLimitsConfig {
    * comma separated, default empty.
    */
   companySmtpPrivateHosts: string[];
+  /**
+   * The open data catalogues a material search asks beside the AIMEAT nodes (services/reuse/catalogues.ts):
+   * `avoindata` (avoindata.suomi.fi) and `europa` (data.europa.eu). Only the words of the search leave
+   * this node. AIMEAT_REUSE_CATALOGUES, comma separated, default both; set and empty asks none.
+   */
+  reuseCatalogues: string[];
   /**
    * Days a removed app's own address (its per-app label) stays held for its owner before the daily
    * core job held-label-release releases it for anyone (services/held-app-labels.ts).
@@ -284,6 +291,7 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     deviceAuthEmailLimit: env.AIMEAT_DEVICE_AUTHORIZE_EMAIL_LIMIT !== 'false',
     deviceAuthEmailMax: Math.max(1, wholeOr(env.AIMEAT_DEVICE_AUTHORIZE_EMAIL_MAX, 20)),
     companySmtpPrivateHosts: textList(env.AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS),
+    reuseCatalogues: env.AIMEAT_REUSE_CATALOGUES === undefined ? ['avoindata', 'europa'] : textList(env.AIMEAT_REUSE_CATALOGUES),
     appHeldLabelDays: wholeOr(env.AIMEAT_APP_HELD_LABEL_DAYS, 90),
     appHeldLabelsPerOwner: wholeOr(env.AIMEAT_APP_HELD_LABELS_PER_OWNER, 20),
     appVersionKeep: wholeOr(env.AIMEAT_APP_VERSION_KEEP, 50),

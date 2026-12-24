@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-24 -- reuseTools: aimeat_reuse (definitions/reuse.ts).
  *   v1.x -- 2026-12-23 -- learnedRuleTools: aimeat_learned_rule (definitions/learned-rules.ts).
  *   v1.x -- 2026-12-23 -- matterTools: aimeat_matter (definitions/matters.ts).
  *   v1.x -- 2026-12-23 -- federationRequestTools: aimeat_admin_federation_request_decide (definitions/federation-requests.ts).
@@ -202,6 +203,7 @@ import { helpTools } from './definitions/help.js';
 import { matterTools } from './definitions/matters.js';
 import { learnedRuleTools } from './definitions/learned-rules.js';
 import { dataProductTools } from './definitions/dataproduct.js';
+import { reuseTools } from './definitions/reuse.js';
 import { partyTools } from './definitions/party.js';
 import { receiverTools } from './definitions/receivers.js';
 import { mandateTools } from './definitions/mandate.js';
@@ -300,6 +302,7 @@ const CATALOG: CatalogTool[] = [
     ...matterTools,
     ...learnedRuleTools,
     ...dataProductTools,
+    ...reuseTools,
     ...partyTools,
     ...receiverTools,
     ...mandateTools,
@@ -359,7 +362,7 @@ export type CatalogTool =
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number] | (typeof matterTools)[number] | (typeof learnedRuleTools)[number]
-    | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
+    | (typeof dataProductTools)[number] | (typeof reuseTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
     | (typeof keyReencryptTools)[number] | (typeof nodeBackupTools)[number] | (typeof disputeTools)[number] | (typeof workDisputeTools)[number] | (typeof csmTools)[number]
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof usageWatchTools)[number] | (typeof broadcastSummaryTools)[number]

@@ -8,6 +8,7 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-24) ADDITIVE: aimeat_reuse for work made out of other people's material.
  *   (2026-12-23) aimeat_discover finds by what the person wants done, and scope "all" looks everywhere.
  *   (2026-12-23) ADDITIVE: Data products: a collected history for a trend, and the search of a period.
  *   (2026-12-22) ADDITIVE: Data products: a run that would change the readers' columns, and an overview
@@ -153,6 +154,12 @@ deleted from the source. "What was it in November?" is \`aimeat_datapackage_expo
 it, its live shares and its reads this week); "Who reads my data?" is \`aimeat_exposure_report\` (the
 named shares and outside parties, each with its last read) and \`aimeat_party\` action \`reads\`;
 "Withdraw the company changes" is \`aimeat_datapackage_withdraw\`, which ends its shares at once.
+
+**When the person's work needs material from others** (weather, prices, pictures, sounds), use
+\`aimeat_reuse\`: \`find\` with what they need in their words and in English and with the \`uses\` the work
+needs, \`take\` with the purpose and the name of the work, and \`uses\` for the source list. Material that
+costs money needs the monthly limit the person set; without one, \`rule\` asks for it and answers the
+page where they decide.
 
 **When the person wants one app open to everyone on a closed node** (a campaign page, a consent or
 data-request form), call \`aimeat_app_internet_open\` with their reason. The page and the forms it

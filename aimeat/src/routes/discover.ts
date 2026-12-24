@@ -15,6 +15,7 @@
  *   - GET /v1/discover · GET /v1/discover/facets
  * @usage app.use(discoverRouter(config, storage))
  * @version-history
+ *   2026-12-24 — `uses`: only datasets whose licence gives every named use; an unknown word is a 400.
  *   2026-12-13 — GET /v1/discover asks the nodes where the person has a member account too, three
  *     seconds each, and answers what they found under `other_servers` (federation phase 3, V6).
  *   2026-11-13 — The discovery caller is built by services/discovery/caller.ts, as aimeat_discover
@@ -62,6 +63,7 @@ import {
 } from '../services/discovery/index.js';
 import { forwardingDeps } from '../services/federation/member-act/forward.js';
 import { discoverOnMemberNodes, type OtherServers } from '../services/federation/member-act/discover.js';
+import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
 import { heldScopes } from '../auth/effective-scopes.js';
 import type { VerifiedToken } from '../auth/jwt.js';
 
@@ -80,7 +82,7 @@ async function otherServers(config: AimeatConfig, auth: VerifiedToken | undefine
   if (!fd) return null;
   const pick = (k: string) => (typeof query[k] === 'string' ? query[k] : undefined);
   return discoverOnMemberNodes(fd, { principal: who.principal, ownerGhii: who.ownerGhii, scopes: heldScopes(auth) }, {
-    q: pick('q'), type: pick('type'), tags: pick('tags'), segment: pick('segment'), scope: pick('scope'), limit: perPage,
+    q: pick('q'), type: pick('type'), tags: pick('tags'), segment: pick('segment'), scope: pick('scope'), uses: pick('uses'), limit: perPage,
   });
 }
 const VALID_TYPES = new Set<DiscoveryType>(DISCOVERY_TYPES);
@@ -101,6 +103,7 @@ function parseFilters(query: Record<string, unknown>): DiscoveryFilters {
     tags: csv(query.tags).length ? csv(query.tags) : undefined,
     owner: typeof query.owner === 'string' && query.owner.trim() ? query.owner.trim() : undefined,
     organism: typeof query.organism === 'string' && query.organism.trim() ? query.organism.trim() : undefined,
+    uses: readUses(query.uses).uses,
     limit: Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : undefined,
   };
 }
@@ -120,6 +123,9 @@ function buildContext(
   if (scope !== 'own' && scope !== 'public' && scope !== 'shared' && scope !== 'all') {
     return { errCode: 'INVALID_INPUT', errMsg: 'scope must be one of: own, public, shared, all', status: 400 };
   }
+  // A misspelt use is refused: dropped in silence, the answer would hold content that does not allow it.
+  const unknownUses = readUses(req.query.uses).unknown;
+  if (unknownUses.length) return { errCode: 'INVALID_INPUT', errMsg: unknownUsesText(unknownUses), status: 400 };
   if (scope !== 'public' && !req.auth) {
     return { errCode: 'UNAUTHORIZED', errMsg: `scope=${scope} requires authentication`, status: 401 };
   }

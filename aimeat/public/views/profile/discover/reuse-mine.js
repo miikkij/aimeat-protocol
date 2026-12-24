@@ -1,0 +1,140 @@
+/**
+ * @file public/views/profile/discover/reuse-mine.js
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The person's own side of content reuse on the Discover page: what they have taken into
+ *   use, by the work it went into, with that work's source list to copy; who uses the material they
+ *   made; and what their agents may take without asking.
+ * @structure SecUses · SecUsers · SecRule
+ * @usage html`<${SecUses} data=${uses} />`  // discover/reuse.js
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (content reuse).
+ */
+import { h } from 'preact';
+import { useState, useEffect } from 'preact/hooks';
+import htm from 'htm';
+const html = htm.bind(h);
+import { t } from '/js/i18n.js';
+import { fmtMoney, microsFromInput } from '/js/utils.js';
+import * as reuse from '/js/services/reuse.js';
+import { PageSection } from '/components/PageSection.js';
+import { List, Row, Name, Desc, When, Group, More } from '/components/List.js';
+import { Action, Loud } from '/components/Action.js';
+import { Fields, FormActions } from '/components/Field.js';
+import { TextField } from '/components/TextField.js';
+import { Choice } from '/components/Choice.js';
+import { Mark } from '/components/Mark.js';
+import { Note } from '/components/Note.js';
+import { Facts } from '/components/Facts.js';
+import { getNodeId } from '/js/services/auth.js';
+import { rel } from './frame.js';
+
+const m = (key, vars) => t('discover.material.' + key, vars);
+const USES = ['modify', 'publish', 'commercial', 'resell', 'ai_training'];
+const WORKS_SHOWN = 5;
+/** The server a result came from: this one by that name, another by its own. */
+export const placeWords = (where) => (where === getNodeId() ? m('here') : where);
+/** The maker and the place, once when a catalogue names no maker of its own. */
+export const makerWords = (maker, where) => (maker === where ? placeWords(where) : m('from', { maker, where: placeWords(where) }));
+/** The licence's name; one a catalogue gives only as an address; material on sale without one has the seller's own terms. */
+export const licenceWords = (x) => (/https?:/.test(x.terms?.licence || '') ? m('otherLicence') : x.terms?.licence) || (x.price || x.paid ? m('sellerTerms') : m('noLicence'));
+const usesLine = (uses) => (uses || []).map((u) => m('can.' + u)).join(', ');
+const loading = html`<${Note} kind="loading" />`;
+
+/* ── What the person has used ──────────────────────────────────────────────────────────────── */
+export function SecUses({ data }) {
+  const [all, setAll] = useState(false);
+  const works = new Map();
+  for (const u of data?.uses || []) {
+    const key = u.work || '';
+    if (!works.has(key)) works.set(key, []);
+    works.get(key).push(u);
+  }
+  const list = [...works.entries()];
+  const shown = all ? list : list.slice(0, WORKS_SHOWN);
+  return html`<${PageSection} id="dm-uses" num="02" title=${m('secUses')} count=${data ? data.total : ''}>
+    ${!data ? loading : !list.length ? html`<${Note} kind="quiet">${m('noUses')}<//>` : shown.map(([work, uses]) => html`
+      <${Group} key=${'w' + work} title=${work || m('noWork')} count=${uses.length} apart
+        doors=${html`<${Action} small soft copy=${[...new Set(uses.map((u) => u.credit))].join('\n')} copiedLabel=${t('common.copied')}>${m('copySources')}<//>`}>
+        <${List} cols="name-desc-when-doors">
+          ${uses.map((u) => html`
+            <${Row} key=${u.id}>
+              <${Name} href=${/^https?:\/\//.test(u.material.address || '') ? u.material.address : undefined} newTab clip=${2} meta=${`${licenceWords(u)} · ${makerWords(u.material.maker, u.material.where)}`}>${u.material.title}<//>
+              <${Desc} sub=${usesLine(u.uses)}>${u.purpose}<//>
+              <${When}>${rel(u.at)}<//>
+              ${u.now === 'gone' || u.now === 'licence_changed' ? html`<${Mark} kind="status" tone="warn">${m('now.' + u.now)}<//>`
+                : u.paid ? html`<${Mark}>${fmtMoney(u.paid.price.amount, u.paid.price.currency)}<//>` : html`<span></span>`}
+            <//>`)}
+        <//>
+      <//>`)}
+    ${list.length > WORKS_SHOWN ? html`<${More} onMore=${() => setAll((v) => !v)} label=${all ? t('discover.cover.showFewer') : t('discover.cover.showMore', { n: list.length - WORKS_SHOWN })} />` : null}
+  <//>`;
+}
+
+/* ── Who uses what the person made ─────────────────────────────────────────────────────────── */
+export function SecUsers({ data }) {
+  const [open, setOpen] = useState('');
+  const list = data?.materials || [];
+  return html`<${PageSection} id="dm-users" num="03" title=${m('secUsers')} count=${data ? list.length : ''}>
+    ${!data ? loading : html`<${List} cols="name-desc-when-doors" empty=${m('noUsers')}>
+      ${list.map((x) => html`
+        <${Row} key=${x.material} open=${open === x.material} panel=${html`<${List} cols="name-who-when-doors" under>
+            ${x.uses.map((u, i) => html`<${Row} key=${i}>
+              <${Name} meta=${u.work || ''}>${u.purpose}<//>
+              <${Desc}>${u.who ? u.who.split('@')[0] : m('nameHidden')}<//>
+              <${When}>${rel(u.at)}<//>
+              ${u.paid ? html`<${Mark}>${m('paid')}<//>` : html`<span></span>`}
+            <//>`)}
+          <//>`}>
+          <${Name} meta=${x.licence || m('noLicence')}>${x.title}<//>
+          <${Desc}>${m('usedBy', { n: x.total, accounts: x.accounts })}<//>
+          <${When}>${rel(x.last_used)}<//>
+          <${Action} small row expanded=${open === x.material} onClick=${() => setOpen(open === x.material ? '' : x.material)}>${m('whatFor')}<//>
+        <//>`)}
+    <//>`}
+  <//>`;
+}
+
+/* ── What the agents may take ──────────────────────────────────────────────────────────────── */
+export function SecRule({ data, onSaved }) {
+  const rule = data?.rule;
+  const asked = data?.asked;
+  const [form, setForm] = useState({ uses: [], max: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [said, setSaid] = useState('');
+  // The stored permission, or what the agent asked for while nothing is given, fills the form.
+  const from = asked || rule;
+  const stamp = `${asked?.at || ''}|${rule?.set_at || ''}`;
+  useEffect(() => {
+    if (!data) return;
+    setForm({ uses: from?.uses || [], max: from?.max ? String(from.max.amount / 1e6) : '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a live event must not overwrite what the person types; only a new ask or a saved rule does
+  }, [stamp, !data]);
+  const micros = form.max.trim() ? microsFromInput(form.max) : 0;
+  const run = async (call, words) => {
+    setBusy(true); setError(''); setSaid('');
+    try { onSaved(await call()); setSaid(words); } catch (err) { setError(err?.message || m('err.other')); }
+    setBusy(false);
+  };
+  return html`<${PageSection} id="dm-rule" num="04" title=${m('secRule')}>
+    ${!data ? loading : html`
+      <${Note} kind="lead">${m('ruleLead')}<//>
+      ${asked ? html`<${Note} kind="aside">${m('ruleAsked', { agent: asked.by.split('#')[0], why: asked.why })}<//>` : null}
+      ${rule?.max ? html`<${Facts} rows=${[
+        { k: m('spent'), v: fmtMoney(rule.spent_this_month, rule.max.currency) },
+        { k: m('left'), v: fmtMoney(rule.left_this_month, rule.max.currency) },
+      ]} />` : null}
+      <${Fields} cols=${2}>
+        <${TextField} label=${m('ruleMax')} help="reuse.max_month" value=${form.max} inputMode="decimal" size="short" placeholder="5" onInput=${(v) => setForm((f) => ({ ...f, max: v }))}
+          error=${micros === null ? m('ruleMaxBad') : undefined} />
+        <${Choice} multi wide label=${m('ruleUses')} help="reuse.uses" value=${form.uses} onChange=${(v) => setForm((f) => ({ ...f, uses: v }))} options=${USES.map((u) => [u, m('use_' + u)])} />
+      <//>
+      ${error ? html`<${Note} kind="message" error>${error}<//>` : null}
+      ${said ? html`<${Note} kind="message">${said}<//>` : null}
+      <${FormActions}>
+        <${Loud} control disabled=${busy || micros === null} onClick=${() => run(() => reuse.setRule({ uses: form.uses, max_month: micros || null, currency: 'EUR' }), m('ruleSaved'))}>${rule ? m('ruleSave') : m('ruleGive')}<//>
+        ${rule || asked ? html`<${Action} disabled=${busy} onClick=${() => run(reuse.clearRule, m('ruleGone'))}>${rule ? m('ruleTakeBack') : m('ruleDecline')}<//>` : null}
+      <//>`}
+  <//>`;
+}

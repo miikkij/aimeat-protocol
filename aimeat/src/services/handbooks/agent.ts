@@ -8,6 +8,7 @@
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
  *   2026-12-24 — The account of a home computer that acts here: read and ended with aimeat_own_node.
+ *   2026-12-24 — ADDITIVE: aimeat_reuse, material others offer: found by its terms, taken into use with a receipt.
  *   2026-12-24 — Their home computers, listed and removed with aimeat_own_node.
  *   2026-12-22 — Which provider answers: a held key and aimeat_ai_provider_key_allow (security review portion 31).
  *   2026-12-23 — Shared matters: aimeat_matter, what it tells and asks, and the two permissions.
@@ -804,7 +805,13 @@ person ends one share there (End share), \`aimeat_party\` \`stop\` stops a party
 is \`aimeat_datapackage_withdraw\`. To sell a package on EXCHANGE (by the month, or by
 the read), use \`aimeat_datapackage_sell\` with the money price and the usage terms; a buyer with an
 account accepts it with \`aimeat_exchange_accept\`, a buyer with none buys at the listing's \`buy\`
-address and gets a key. When the server offers packages to data spaces (the Eclipse Dataspace
+address and gets a key. When you make something out of other people's material (a newsletter, a game,
+a report), find it with \`aimeat_reuse\` \`find\`: say in \`uses\` what will be done with it (publish,
+commercial, modify, resell, ai_training), and only material whose terms allow that comes back, from
+here, the person's other AIMEATs and the open data catalogues. \`take\` each one with the purpose and
+the name of the work: it answers how to read it and its credit line, and \`uses\` with that work is the
+source list to put at the end. Nothing found: \`want\` asks for it in public under the person's name, so
+tell them first. When the server offers packages to data spaces (the Eclipse Dataspace
 Protocol), a partner's connector asks for a package and the request waits for the person:
 \`aimeat_dataspace\` action \`list\` with \`waiting\` true, then \`approve\` or \`decline\` on the person's word.
 Use \`mode:"map"\` for a cheap counts-by-type/tag probe to see

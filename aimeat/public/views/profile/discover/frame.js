@@ -9,6 +9,7 @@
  * @structure c · kindName · kindSub · HUMAN_TYPES · desk · entryCells · entryRows · crumb · renderPage · openEntry
  * @usage import { renderPage, desk, entryRows, openEntry } from './frame.js';
  * @version-history
+ *   2026-12-24 -- deskScopes: the desk's scopes end with Material (discover/reuse.js).
  *   v1.13.0 -- 2026-11-27 -- isBuiltIn, builtInOf, bookOf, countOf: one count per scope for the head's
  *     tag, the scope picker and the rail (the rail counted every entry, 162, the tag left out the
  *     bookkeeping, 132), and the node's built-in tools left out of the own and shared scopes.
@@ -88,16 +89,24 @@ export function hl(text, words) {
 
 export const placeOf = (e) => (e.place ? `${e.place.organism} › ${e.place.workspace}${e.segment && e.type === 'document' ? ` › ${e.segment}` : ''}` : (e.segment && e.type !== 'memory' ? e.segment : ''));
 
+/** The scopes beside the field, each with its count, and last the material others offer (discover/reuse.js). */
+export function deskScopes(ctx) {
+  const count = (s) => { const f = ctx.facets[s]; if (!f) return ''; return (s === 'public' && f.types.some(x => x.count >= 50)) ? `${num(countOf(f, s))}+` : num(countOf(f, s)); };
+  return [
+    ...SCOPES.map(s => ({ value: s, key: s, label: t('discover.scope.' + s), count: count(s) || (s === ctx.scope ? '…' : '') })),
+    { value: 'material', key: 'material', label: t('discover.scope.material') },
+  ];
+}
+
 /** The search desk: the field, the scope beside it with a count per scope, one hint. */
 export function desk(ctx) {
-  const count = (s) => { const f = ctx.facets[s]; if (!f) return ''; return (s === 'public' && f.types.some(x => x.count >= 50)) ? `${num(countOf(f, s))}+` : num(countOf(f, s)); };
   const hint = !ctx.facets[ctx.scope] ? html`<${Note} kind="loading" inline>${c('loading')}<//>` : ctx.query ? c('hintResults') : c('hint');
   return html`<${QuestionDesk}
     value=${ctx.q}
     placeholder=${ctx.scope === 'public' ? c('askPublic') : c('ask')}
     onInput=${(v) => ctx.setQ(v)}
     onEnter=${() => ctx.submit()}
-    scopes=${SCOPES.map(s => ({ value: s, key: s, label: t('discover.scope.' + s), count: count(s) || (s === ctx.scope ? '…' : '') }))}
+    scopes=${deskScopes(ctx)}
     scope=${ctx.scope}
     onScope=${(s) => ctx.setScope(s)}
     hint=${hint} />`;

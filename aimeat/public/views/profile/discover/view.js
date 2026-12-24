@@ -15,6 +15,7 @@
  * @structure renderDiscoverView · renderCover · secKinds · secRecent · secPlaces · secBookkeeping · renderResults · renderKind · renderPlace
  * @usage import { renderDiscoverView } from './discover/view.js';
  * @version-history
+ *   v1.18.0 -- 2026-12-24 -- The rail's views end with Material, what others offer for use.
  *   v1.17.0 -- 2026-12-23 -- The kinds of a result stand in the order of their best hit. They had a
  *     fixed order that put memory first, so the app a sentence found came after the notes.
  *   v1.16.0 -- 2026-11-27 -- One count per scope (frame.js countOf) in the head's tag, the scope
@@ -131,7 +132,8 @@ function renderCover(ctx) {
       railTitle=${c('railTitle')}
       sections=${shown.length > 1 ? shown : undefined}
       pagesLabel=${c('scopes')}
-      pages=${scopeItems(ctx, (s) => (ctx.facets[s] ? num(countOf(ctx.facets[s], s)) : '→'))}>
+      pages=${[...scopeItems(ctx, (s) => (ctx.facets[s] ? num(countOf(ctx.facets[s], s)) : '→')),
+        { key: 'material', mark: '→', label: t('discover.scope.material'), count: '→', onClick: () => ctx.setScope('material') }]}>
       ${secKinds(ctx, kinds)}
       ${numOf['dv-recent'] ? secRecent(ctx, numOf['dv-recent']) : null}
       ${numOf['dv-places'] ? secPlaces(ctx, places, numOf['dv-places']) : null}

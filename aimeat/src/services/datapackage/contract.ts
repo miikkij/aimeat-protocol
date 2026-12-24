@@ -400,7 +400,7 @@ export interface DatapackageExchangeTerms {
     tollMorsels?: number | null;
     price?: { morsels?: number };
     /** How a buyer may use the data. Required, as for every other kind of offering. */
-    usageTerms: { derivatives?: boolean; resale?: boolean; attribution?: boolean; note?: string };
+    usageTerms: { derivatives?: boolean; resale?: boolean; attribution?: boolean; publish?: boolean; commercial?: boolean; ai_training?: boolean; note?: string };
     /** A `per_month` contract's reads per minute. Default 60. */
     readsPerMinute?: number;
     /** The provider's own statement that the offering delivers data. A package does unless it says otherwise. */

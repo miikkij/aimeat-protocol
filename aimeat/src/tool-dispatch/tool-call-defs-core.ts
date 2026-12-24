@@ -288,6 +288,7 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 tags: optionalString(input, 'tags'),
                 segment: optionalString(input, 'segment'),
                 scope: optionalString(input, 'scope'),
+                uses: optionalString(input, 'uses'),
                 per_page: optionalNumber(input, 'limit'),
             });
             // mode=map → facet counts only; mode=find (default) → ranked entries.

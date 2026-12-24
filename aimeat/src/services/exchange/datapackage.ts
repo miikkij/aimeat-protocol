@@ -40,6 +40,7 @@
  *   const coord = datapackageCoordinate('alice', 'budget');   // { ext: 'datapkg:alice/budget', action: 'read' }
  *   const out = await setPackageExchange(deps, caller, 'alice', 'budget', body);
  * @version-history
+ *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-12-22 — contractVersionHashes reads ./package-versions.ts: it listed every file of the seller and
  *     opened every stored version's descriptor on each read (security review portion 36, F-2ca78e7b0d).
  *   v1.1.1 — 2026-11-28 — The seller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
@@ -63,6 +64,7 @@ import { hashDef, getInterfaceVersion, type InterfaceDef } from '../app/tool-int
 import { resolveActionPricing, type OfferingPlan } from './action-pricing.js';
 import type { EntitlementUnit, PricingSpec, DatapackageSurface } from '../metered/entitlements.js';
 import { packageVersionTable, forgetPackageVersions } from './package-versions.js';
+import { statedUses } from './source-terms.js';
 import { dataListingRefusal } from '../data-intermediation/gate.js';
 import { logger } from '../../utils/logger.js';
 
@@ -177,6 +179,7 @@ export function validateExchangeTerms(body: Record<string, unknown>, by: string)
             ...(typeof usage.derivatives === 'boolean' ? { derivatives: usage.derivatives } : {}),
             ...(typeof usage.resale === 'boolean' ? { resale: usage.resale } : {}),
             ...(typeof usage.attribution === 'boolean' ? { attribution: usage.attribution } : {}),
+            ...statedUses(usage),
             ...(text(usage.note, 500) ? { note: text(usage.note, 500) } : {}),
         },
         ...(typeof rpm === 'number' ? { readsPerMinute: rpm } : {}),

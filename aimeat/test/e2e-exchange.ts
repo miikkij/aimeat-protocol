@@ -451,10 +451,12 @@ await test('Need carries a MIN-SPEC (required fields + format) so a provider can
   assert(stored?.spec?.requiredFields?.includes('vatValid'), `stored need spec on the buyer's read: ${JSON.stringify(stored?.spec)}`);
 });
 
-await test('A need REQUIRES a requesting app → 400 NEED_APP_REQUIRED without app_id', async () => {
+await test('A need of a person names no app, and the public list shows the account that asks', async () => {
   const r = await json('/v1/exchange/needs', { method: 'POST', headers: auth(buyer.token),
     body: JSON.stringify({ description: 'orphan need with no app', budget_unit: 'money', budget_cap: 100000 }) });
-  assert(r.status === 400 && r.body?.error?.code === 'NEED_APP_REQUIRED', `expected NEED_APP_REQUIRED, got ${r.status}/${JSON.stringify(r.body?.error)}`);
+  assert(r.status === 201 && r.body?.data?.need?.appId === null, `expected a need with no app, got ${r.status}/${JSON.stringify(r.body?.error ?? r.body?.data?.need)}`);
+  const row = (await json('/v1/exchange/needs?open=1&limit=200')).body?.data?.needs?.find((n: any) => n.needId === r.body.data.need.needId);
+  assert(row && row.appContext === null && row.requesterOwner === buyer.name, `the public row: ${JSON.stringify(row)}`);
 });
 
 await test('Provider LINEAGE: the offering owner sees who holds contracts; a stranger gets 404', async () => {

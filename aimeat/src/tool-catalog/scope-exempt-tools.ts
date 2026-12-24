@@ -53,6 +53,9 @@ export const SCOPE_EXEMPT_TOOLS = new Set<string>([
     // work:request or work:accept, as its routes do; the handler asks on every call. One word for the
     // tool would take it from an agent that holds only the other one.
     'aimeat_work_dispute',
+    // The same shape: find needs a signed-in account and no word, and every other action asks its own word
+    // (definitions/reuse.ts REUSE_ACTIONS) in services/reuse/service.ts, for REST and MCP alike.
+    'aimeat_reuse',
     // The same shape again: its reports are reads that ask wallet:read (the owner's slice) or the
     // operator account with compliance:read (the whole node) in the handler, and its approvals export
     // asks the operator account with compliance:write to start or cancel, through the one operator

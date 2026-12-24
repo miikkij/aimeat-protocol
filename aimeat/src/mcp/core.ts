@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-24 — aimeat_discover takes `uses`: only datasets whose licence gives them (content reuse).
  *   2026-12-23 — aimeat_memory_read gives the provenance record of the caller's own account whole on a node
  *     that serves a short one to others, as GET /v1/memory/:key does (security review portion 38, C6).
  *   2026-12-23 — aimeat_discover takes scope "all" (own, shared and public in one answer).
@@ -230,6 +231,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse, jsonContent, structuredResult } from '../tool-catalog/shape.js';
 import { walletStanding } from '../services/wallet/wallet-standing.js';
 import { agentProfileNow } from '../services/agent/profile-read.js';
+import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
 import { buildDiscoveryRegistry, runDiscovery, computeFacets, leftOutOf, discoveryCaller, DISCOVERY_TYPES, type DiscoveryRequest, type DiscoveryType } from '../services/discovery/index.js';
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
 import { getOwnerScopeMemory } from '../services/owner/memory.js';
@@ -388,13 +390,15 @@ export function registerCoreTools(
             inputSchema: zodShapeFor('aimeat_discover'),
             annotations: annotationsFor('aimeat_discover'),
         },
-        async ({ mode, q, type, tags, segment, scope, limit, response_format }) => {
+        async ({ mode, q, type, tags, segment, scope, uses, limit, response_format }) => {
             // The shared scope returns organism workspace content, which aimeat_workspace_read and
             // aimeat_organism_search read only with organism:read: the same word here
             // (secaudit2026oct22, discover-shared-scope-skips-organism-read).
             if (scope === 'shared' && !scopeIsCovered(sessionScopes, 'organism:read')) {
                 return { content: [{ type: 'text' as const, text: scopeDeniedText('aimeat_discover', ['organism:read'], { baseUrl: config.baseUrl, agentGaii }) }], isError: true as const };
             }
+            const wantedUses = readUses(uses);
+            if (wantedUses.unknown.length) return toolError('INVALID_INPUT', unknownUsesText(wantedUses.unknown));
             const types = discoverCsv(type).filter((t): t is DiscoveryType => VALID_DISCOVER_TYPES.has(t as DiscoveryType));
             const lim = typeof limit === 'number' && limit > 0 ? Math.min(limit, 100) : 20;
             const ctx = {
@@ -412,6 +416,7 @@ export function registerCoreTools(
                     types: types.length ? types : undefined,
                     tags: discoverCsv(tags).length ? discoverCsv(tags) : undefined,
                     segments: discoverCsv(segment).length ? discoverCsv(segment) : undefined,
+                    uses: wantedUses.uses,
                     limit: lim,
                 },
                 nodeId: config.nodeId,

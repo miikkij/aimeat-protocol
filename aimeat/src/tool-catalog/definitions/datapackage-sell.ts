@@ -9,6 +9,7 @@
  * @structure datapackageSellTools
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-24 — The usage terms also say publish, commercial and ai_training (content reuse).
  *   2026-11-25 — The description ends with DATA_PACKAGE_KIND (./package-kinds.ts).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5.1, D5.2).
  */
@@ -37,7 +38,7 @@ export const datapackageSellTools = [
             model: { type: 'string', enum: ['per_month', 'per_read'], description: 'per_month (default): a month of reads per contract; per_read: each read is charged.' },
             prices_money: { type: 'array', description: 'At most two money prices, one per currency: [{ amount, currency }], amount in micro-units, currency EUR or USD.', zod: z.array(z.object({ amount: z.number().int().positive(), currency: z.enum(['EUR', 'USD']) })).max(2) },
             toll_morsels: { type: 'number', description: 'Pacing per read for a buyer with an account, 0 to 100 morsels. Not a price.', zod: z.number().int().min(0).max(100) },
-            usage_terms: { type: 'object', description: 'How a buyer may use the data: { derivatives, resale, attribution, note? }. Required to list.', zod: z.object({ derivatives: z.boolean().optional(), resale: z.boolean().optional(), attribution: z.boolean().optional(), note: z.string().max(500).optional() }) },
+            usage_terms: { type: 'object', description: 'How a buyer may use the data: { derivatives, resale, attribution, publish?, commercial?, ai_training?, note? }. Required to list. Ask the seller about the last three: a use nobody answered counts as not allowed, so a buyer who needs it does not find the package.', zod: z.object({ derivatives: z.boolean().optional(), resale: z.boolean().optional(), attribution: z.boolean().optional(), publish: z.boolean().optional(), commercial: z.boolean().optional(), ai_training: z.boolean().optional(), note: z.string().max(500).optional() }) },
             reads_per_minute: { type: 'number', description: 'For per_month: how many reads a minute one contract may make (default 60).', zod: z.number().int().min(1).max(6000) },
             delivers_data: { type: 'boolean', description: 'Whether the offering delivers data. A package does, so leave it out unless the person says otherwise.' },
             title: { type: 'string', description: 'The listing title; default the package title.', zod: z.string().max(200) },

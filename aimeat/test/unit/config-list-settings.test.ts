@@ -33,6 +33,8 @@ const LIST_PATHS = [
     'scopes.default_eco_scopes', 'scopes.max_eco_scopes', 'ai.cop_sections', 'features.capability_webhook_domain_allowlist',
     // The private mail hosts companies may send through (config-schema-node-limits.ts, secaudit2026oct22).
     'email.company_smtp_private_hosts',
+    // The open data catalogues a search for material asks (config/node-limits.ts, 2026-12-24).
+    'reuse.catalogues',
     // The private addresses a person's own file storage may be at (config-schema-file-store.ts).
     'file_store.owner_private_origins',
     // Known harmless automation of the usage watch: user-agent words and networks (config/usage-watch.ts).

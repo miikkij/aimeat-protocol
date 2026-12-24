@@ -21,6 +21,7 @@
  *   const out = await listByHand({ storage, config }, { owner, principal }, body);
  *   if (!out.ok) → out.status, out.code, out.message, out.details
  * @version-history
+ *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.0.0 — 2026-12-22 — Moved out of routes/exchange-market.ts, with the four rules above (security review
  *     portion 36: C7, C11, F-be69762e83, F-53a5663534, F-48e59af98a).
  */
@@ -46,7 +47,7 @@ import { MARKET_LIMITS, listingMoney, listingPlans, overLimit } from './market-l
 import { proposeDeliversData } from './datapackage.js';
 import { ODPS_VERSION } from './odps.js';
 import { offeringKey } from './projection.js';
-import { hasSchema, listingTerms } from './source-terms.js';
+import { hasSchema, listingTerms, statedUses } from './source-terms.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 type Body = Record<string, unknown>;
@@ -80,6 +81,7 @@ function usageTermsIn(v: unknown): UsageTerms | null {
     derivatives: o.derivatives !== false,
     resale: o.resale === true,
     attribution: o.attribution !== false,
+    ...statedUses(o),
     note: typeof o.note === 'string' ? o.note : undefined,
   };
 }

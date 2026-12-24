@@ -15,6 +15,7 @@
  * @usage
  *   const word = requiredScopeForAction('aimeat_app_manage', 'settings'); // 'app:write'
  * @version-history
+ *   2026-12-24 — aimeat_reuse: each action's word (definitions/reuse.ts).
  *   2026-12-23 — aimeat_learned_rule: approve, decline, confirm and remove need rules:approve, the rest
  *     rules:write (definitions/learned-rules.ts).
  *   2026-12-23 — aimeat_matter: agree needs matters:agree, the rest matters:write (definitions/matters.ts).
@@ -49,6 +50,7 @@ import { NETWORK_AGREEMENT_SCOPES } from './definitions/network-agreement.js';
 import { PUBLICATION_SCOPES, FOLLOW_SCOPES } from './definitions/publication.js';
 import { MATTER_ACTION_SCOPES } from './definitions/matters.js';
 import { LEARNED_RULE_ACTION_SCOPES } from './definitions/learned-rules.js';
+import { REUSE_ACTIONS } from './definitions/reuse.js';
 import { WORK_DISPUTE_ACTIONS } from './definitions/work-dispute.js';
 
 /** tool → action → permission word (null: the action needs none). Built from each tool's own table. */
@@ -58,6 +60,7 @@ export const TOOL_ACTION_SCOPES: Record<string, Record<string, string | null>> =
     aimeat_receiver: Object.fromEntries(Object.entries(RECEIVER_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_mandate: Object.fromEntries(Object.entries(MANDATE_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_calibrator: Object.fromEntries(Object.entries(CALIBRATOR_ACTIONS).map(([a, spec]) => [a, spec.scope])),
+    aimeat_reuse: Object.fromEntries(Object.entries(REUSE_ACTIONS).map(([a, spec]) => [a, spec.scope])),
     aimeat_kyc_customer: { ...KYC_CUSTOMER_ACTIONS },
     aimeat_kyc_settings: { ...KYC_SETTINGS_ACTIONS },
     aimeat_finance_invoice: { ...FINANCE_INVOICE_ACTIONS },

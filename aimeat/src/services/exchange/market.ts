@@ -21,6 +21,7 @@
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
  *   2026-12-24 — A listing no longer stores `freshness`; the browse and the detail read it (./listing-freshness.ts).
+ *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-12-23 — listOfferingsOf: one account's listings from its own rows, for a data space dataset
  *     (security review portion 48, F-1e5a14980a).
  *   2026-12-22 — Every list reads every page (F-5599e6946b). A contract's seller is the account, also when its
@@ -118,6 +119,10 @@ export interface UsageTerms {
   derivatives: boolean;        // may the consumer build derivative works from the output?
   resale: boolean;             // may the consumer resell / redistribute the raw or derived output?
   attribution: boolean;        // must the consumer attribute the source?
+  // Absent: the provider has not said, which a search answers as 'unstated' (services/datapackage/reuse-terms.ts).
+  publish?: boolean;           // may the consumer show the output to others, e.g. in a newsletter?
+  commercial?: boolean;        // may the consumer use it in business?
+  ai_training?: boolean;       // may the consumer train an AI with it?
   note?: string;               // free-text nuance (e.g. "internal analytics only")
 }
 

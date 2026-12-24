@@ -32,6 +32,7 @@
  *   import { registerCoreDataPackageTools } from './core-datapackage.js';
  *   registerCoreDataPackageTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-24 — Registers aimeat_reuse (mcp/reuse.ts; content reuse).
  *   2026-12-23 — aimeat_datapackage_export searches (from, to, filter, orderby) and its url answer says
  *     what the rows are and which days they cover; aimeat_datapackage_publish takes `content`.
  *   2026-12-22 — aimeat_datapackage_withdraw answers `paid_contracts`: what buyers had paid for and not used.
@@ -112,6 +113,7 @@ import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anony
 import { toolError } from './tool-error.js';
 import { registerDatapackageResource } from './datapackage-resource.js';
 import { registerDataProductTool } from './dataproduct.js';
+import { registerReuseTool } from './reuse.js';
 import { registerPartyTool } from './party.js';
 import { registerReceiverTools } from './receivers.js';
 import { registerMandateTool } from './mandate.js';
@@ -163,6 +165,8 @@ export function registerCoreDataPackageTools(
     registerDatapackageResource(mcp, storage, config, caller);
     // aimeat_dataproduct: a definition that builds a package version from material (mcp/dataproduct.ts).
     registerDataProductTool(mcp, config, storage, caller);
+    // aimeat_reuse: find material others offer and take it into use with a receipt (mcp/reuse.ts).
+    registerReuseTool(mcp, config, storage, caller);
     // aimeat_party: outside parties and the named shares of packages to them (mcp/party.ts).
     registerPartyTool(mcp, config, storage, caller);
     // aimeat_receiver and aimeat_admin_receivers: the address and key an outside program writes into one

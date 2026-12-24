@@ -32,6 +32,7 @@
  *   and a pointer with the withdrawal mark cleared brings no package back. The withdrawal is recorded
  *   on the record and on the pointer. A purge deletes the package's sale terms record too.
  * @version-history
+ *   2026-12-24 — The hooks run for every withdrawal, not one on sale alone (content reuse).
  *   2026-12-23 — runLatestHooks comes from ./latest-hooks.ts.
  *   2026-12-23 — Two withdrawals at the same moment go on with one date, so a paid part left is owed and told
  *     once (security review portion 44).
@@ -203,8 +204,9 @@ export async function withdrawPackage(
         void noticeWithdrawn(deps, ownerGhii, name, ended)
             .catch(err => logger.warn('datapackage: the withdrawal notices failed', { package: packageId, error: String(err) }));
     }
-    // A package on EXCHANGE leaves the market with it; its contracts stay as they are (plan D5.1).
-    if (sold) await runLatestHooks(storage, ownerGhii, name, { ...pointer, exchange: sold, status: 'withdrawn', withdrawnAt });
+    // A package on EXCHANGE leaves the market with it; its contracts stay as they are (plan D5.1). Whoever
+    // took it into use is told (services/reuse/notices.ts), on sale or not.
+    await runLatestHooks(storage, ownerGhii, name, { ...pointer, ...(sold ? { exchange: sold } : {}), status: 'withdrawn', withdrawnAt });
     // They stay for a new publish, and until then they give nothing: what a buyer had paid for is owed.
     const { ext, action } = datapackageCoordinate(localAccountName(ownerGhii), name);
     const paidContracts = await tellPaidProductEnded(storage, {

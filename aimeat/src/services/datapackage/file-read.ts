@@ -14,7 +14,8 @@
  *   `datapkg/` before its tier rule.
  *
  *   ONLY THE PACKAGE'S OWN FILES. The answer is 'open' or 'closed' for the pointer (`latest.json`), a
- *   version's descriptor and the CSV of a resource that descriptor names; anything else under
+ *   version's descriptor, the CSV of a resource that descriptor names and a work of a shared collection
+ *   that it names; anything else under
  *   `datapkg/` (a key the owner uploaded by hand, a file with no pointer or no descriptor beside it) is
  *   'not-package' and keeps the ordinary file rules, so the package's audience opens nothing it did
  *   not publish. A 'closed' file stored below public keeps the ordinary rules, so a consent grant that
@@ -27,6 +28,7 @@
  *   const verdict = await packageFileVerdict(storage, gaii, key, req.auth);
  *   if (verdict.kind === 'open' && file.visibility !== 'public') { ...serve... }
  * @version-history
+ *   v1.4.0 — 2026-12-24 — The files of a shared collection's works (services/reuse/share.ts).
  *   2026-12-14 — PACKAGE_FILE_RE is exported, so the contract read of a package file at GET /v1/pub
  *     (./contract-read.ts contractReadOfFile) names the same files as this verdict (decision 2 of
  *     2026-12-14). The verdict is unchanged.
@@ -60,6 +62,12 @@ export type PackageFileVerdict =
 /** `datapkg/{name}/latest.json` or `datapkg/{name}/{hash}/{rest}`; ./contract-read.ts reads the same keys. */
 export const PACKAGE_FILE_RE = /^datapkg\/([a-z0-9][a-z0-9-]{0,62}[a-z0-9])\/(?:latest\.json|([a-f0-9]{64})\/(.+))$/;
 
+/** A picture, text or sound of a shared collection (services/reuse/share.ts): `files/<sha256>.<ext>`, which the version's descriptor names. */
+const isWorkFile = (d: Descriptor, rest: string): boolean => {
+    const named = d.aimeat?.parameters?.files;
+    return /^files\/[a-f0-9]{64}\.[a-z0-9]{1,5}$/.test(rest) && Array.isArray(named) && named.includes(rest);
+};
+
 function parseJson<T>(data: Buffer, what: string): T | null {
     try {
         return JSON.parse(data.toString('utf8')) as T;
@@ -92,7 +100,8 @@ export async function packageFileVerdict(
         const descriptor = dFile ? parseJson<Descriptor>(dFile.data, descriptorKey(name, hash)) : null;
         if (!dFile || !descriptor) return { kind: 'not-package' };
         const ownFile = rest === 'datapackage.json'
-            || (descriptor.resources ?? []).some(r => resourceKey(name, hash, r.name) === key);
+            || (descriptor.resources ?? []).some(r => resourceKey(name, hash, r.name) === key)
+            || isWorkFile(descriptor, rest!);
         if (!ownFile) return { kind: 'not-package' };
         versionFile = dFile;
     }

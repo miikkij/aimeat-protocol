@@ -10,6 +10,7 @@
  * @structure DiscoverTab() — scope, query, view and the loads → the ctx bag → renderDiscoverView
  * @usage registered in profile.js TABS as id 'discover'
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The scope Material: what others offer for use (discover/reuse.js). ?reuse= opens it.
  *   v1.1.0 — 2026-11-27 — What changed last and a kind's rows leave out the node's built-in tools in
  *     the own and shared scopes: "access list" and "admin config set" stood there dated 1.1.1970.
  *   v1.0.1 — 2026-08-30 — The page says it is counting while the map loads, and loads less: the own
@@ -29,6 +30,7 @@ import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { HUMAN_TYPES, isBuiltIn } from './discover/frame.js';
 import { renderDiscoverView } from './discover/view.js';
+import { ReuseView } from './discover/reuse.js';
 
 const SCOPES = ['own', 'public', 'shared'];
 const PAGE = 50;
@@ -36,8 +38,21 @@ const PAGE = 50;
 const mine = (scope, entries) => (scope === 'public' ? (entries || []) : (entries || []).filter(e => !isBuiltIn(e)));
 
 export default function DiscoverTab() {
-  const [scope, setScope] = useState('own');
-  const [q, setQ] = useState('');
+  // The scope the counts and the lists are for; `material` is a page of its own with the same field.
+  const [scope, setOwnScope] = useState('own');
+  const [material, setMaterial] = useState(() => new URLSearchParams(window.location.search).has('reuse'));
+  const setScope = useCallback((s) => { setMaterial(s === 'material'); if (s !== 'material') setOwnScope(s); }, []);
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
+  // A notification's link pressed while this page is open names a search the same way.
+  useEffect(() => {
+    const arrive = (e) => {
+      const p = new URLSearchParams(window.location.search);
+      if (e.detail?.tabId !== 'discover' || !p.has('reuse')) return;
+      setQ(p.get('q') || ''); setMaterial(p.toString());
+    };
+    window.addEventListener('aimeat-open-tab', arrive);
+    return () => window.removeEventListener('aimeat-open-tab', arrive);
+  }, []);
   const [query, setQuery] = useState('');          // the submitted query
   const [view, setView] = useState({ kind: 'cover' });
   const [facets, setFacets] = useState({});        // scope → { total, types, segments, places }
@@ -150,5 +165,5 @@ export default function DiscoverTab() {
     scope, setScope, q, setQ, query, submit, clear, view, pickView, facets, recent, results, otherCounts, browse, browseMore,
     segment, setSegment, recentType, setRecentType, recentOpen, setRecentOpen, bookOpen, setBookOpen, moreOpen, toggleMore, openTab,
   };
-  return html`${renderDiscoverView(ctx)}`;
+  return material ? html`<${ReuseView} key=${String(material)} ctx=${ctx} />` : html`${renderDiscoverView(ctx)}`;
 }

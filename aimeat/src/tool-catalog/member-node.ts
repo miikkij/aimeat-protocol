@@ -26,6 +26,8 @@
  * @usage const def = withMemberNodeField(definition);
  * @version-history
  *   2026-12-24 — HOME_ACCOUNT_TOOLS: a person's notes and messages at the AIMEAT their home computer joined.
+ *   v1.6.0 — 2026-12-24 — aimeat_reuse is forwarded and takes no `node`: the call is answered at home, which
+ *     asks the other nodes itself and keeps the receipt (ASKED_FROM_HOME).
  *   v1.5.0 — 2026-12-16 — aimeat_own_node is forwarded: a person asks the hub for an own node's code as their member account (federation phase C.1).
  *   v1.4.0 — 2026-12-16 — The message and group tools are forwarded: the member account writes in its groups there (federation phase B.3).
  *   v1.3.0 — 2026-12-16 — The board tools are forwarded: the member account reads, posts and subscribes (federation phase B.1).
@@ -60,6 +62,8 @@ export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
   'aimeat_exchange_contracts', 'aimeat_exchange_contract_off',
   // A data package shared with the person: its rows, read as the member account (phase A.5).
   'aimeat_datapackage_export',
+  // Material: what that node holds, and one item taken into use there (services/reuse/).
+  'aimeat_reuse',
   // Boards: read, post, reply, react and subscribe as the member account (federation phase B.1).
   'aimeat_board_list', 'aimeat_board_read', 'aimeat_board_members', 'aimeat_board_post', 'aimeat_board_reply',
   'aimeat_board_react', 'aimeat_board_subscribe',
@@ -80,6 +84,9 @@ export const HOME_ACCOUNT_TOOLS: ReadonlySet<string> = new Set([
   'aimeat_memory_read', 'aimeat_memory_list',
   'aimeat_dm_inbox_as_owner', 'aimeat_dm_thread_as_owner', 'aimeat_dm_send_as_owner',
 ]);
+
+/** Forwarded tools the home node calls itself: an item's own id names its node, so they take no `node`. */
+const ASKED_FROM_HOME: ReadonlySet<string> = new Set(['aimeat_reuse']);
 
 /** A node id as nodes name themselves: lowercase letters, digits and hyphens. */
 export const NODE_ID_SCHEMA = z.string().min(3).max(128).regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
@@ -108,8 +115,10 @@ export function isMemberNodeTool(name: string): boolean {
   return MEMBER_NODE_TOOLS.has(name);
 }
 
-/** The definition with `node` among its inputs when it is a forwarded tool; otherwise unchanged. */
+/** The definition with `node` among its inputs when a caller names the node; otherwise unchanged. */
 export function withMemberNodeField(def: AimeatToolDefinition): AimeatToolDefinition {
   if (!isForwardedTool(def.name) || def.input.node) return def;
   return { ...def, input: { ...def.input, node: HOME_ACCOUNT_TOOLS.has(def.name) ? HOME_NODE_FIELD : NODE_FIELD } };
+  if (!MEMBER_NODE_TOOLS.has(def.name) || ASKED_FROM_HOME.has(def.name) || def.input.node) return def;
+  return { ...def, input: { ...def.input, node: NODE_FIELD } };
 }

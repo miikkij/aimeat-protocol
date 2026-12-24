@@ -167,8 +167,9 @@ export function syncTabHistory(tabId, replace) {
       // workflow and run: a notice's link to one workspace workflow or one run of it
       // (?tab=workflows&org=…&ws=…&workflow=…&run=…), which the Workflows page reads after it loads.
       // conversation and message: a link to one conversation or one message on the Messages page
-      // (inbox-tab/address.js), which the tab reads at its first draw.
-      for (const k of ['open', 'test', 'section', 'product', 'party', 'agent', 'org', 'ws', 'joined', 'package', 'token', 'finish', 'word', 'workflow', 'run', 'conversation', 'message']) if (here.get(k)) q.set(k, here.get(k));
+      // (inbox-tab/address.js), which the tab reads at its first draw. reuse and q: the Discover page's
+      // data and content search and its words (?tab=discover&reuse=find&q=…), read the same way.
+      for (const k of ['open', 'test', 'section', 'product', 'party', 'agent', 'org', 'ws', 'joined', 'package', 'token', 'finish', 'word', 'workflow', 'run', 'conversation', 'message', 'reuse', 'q']) if (here.get(k)) q.set(k, here.get(k));
     }
     if (arrived) replace = true;
     const qs = q.toString();

@@ -537,7 +537,7 @@ export interface ExtensionRecord {
       /** The provider's statement that the listing delivers data (plan D5.5); absent, the node proposes it. */
       deliversData?: boolean;
       /** Usage licence surfaced on the projected offering (required to list — the legibility gate). */
-      usageTerms?: { derivatives?: boolean; resale?: boolean; attribution?: boolean; note?: string };
+      usageTerms?: { derivatives?: boolean; resale?: boolean; attribution?: boolean; publish?: boolean; commercial?: boolean; ai_training?: boolean; note?: string };
       /** Provenance attestation carried onto the projected offering + its ODPS v4.0 document. */
       provenance?: Provenance;
       /** ODPS fields the node cannot derive (value proposition, SLA/quality commitments, data holder…). */

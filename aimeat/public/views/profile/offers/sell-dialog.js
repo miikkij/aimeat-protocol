@@ -11,6 +11,7 @@
  * @structure SellDialog · SellFields · termsBody
  * @usage html`<${SellDialog} open=${o} onClose=${close} owner=${owner} name=${name} current=${pkg.latest.exchange} mode=${mode} />`
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The terms also say publishing, business use and AI training (content reuse).
  *   v1.1.0 — 2026-11-01 — A refusal in the page's language (data-model.js errText; WP9c).
  *   v1.0.0 — 2026-11-01 — Initial (WP9a, plan doc-mvwxcas3dom3 D5, D7.1).
  */
@@ -38,7 +39,7 @@ export function termsBody(f) {
     exchange: true, model: f.model,
     ...(euros > 0 ? { prices_money: [{ amount: Math.round(euros * MICRO), currency: 'EUR' }] } : { prices_money: [] }),
     ...(pace > 0 ? { toll_morsels: Math.round(pace) } : { toll_morsels: null }),
-    usage_terms: { derivatives: !!f.derivatives, resale: !!f.resale, attribution: !!f.attribution, ...(f.note?.trim() ? { note: f.note.trim() } : {}) },
+    usage_terms: { derivatives: !!f.derivatives, resale: !!f.resale, attribution: !!f.attribution, publish: !!f.publish, commercial: !!f.commercial, ai_training: !!f.ai_training, ...(f.note?.trim() ? { note: f.note.trim() } : {}) },
   };
 }
 
@@ -55,6 +56,9 @@ export function SellFields({ form, set, mode }) {
       <${Field} label=${d('sell.terms')} wide group>
         <${Check} checked=${form.attribution} onChange=${(v) => set({ attribution: v })}>${d('sell.attribution')}<//>
         <${Check} checked=${form.derivatives} onChange=${(v) => set({ derivatives: v })}>${d('sell.derivatives')}<//>
+        <${Check} checked=${form.publish} onChange=${(v) => set({ publish: v })}>${d('sell.publish')}<//>
+        <${Check} checked=${form.commercial} onChange=${(v) => set({ commercial: v })}>${d('sell.commercial')}<//>
+        <${Check} checked=${form.ai_training} onChange=${(v) => set({ ai_training: v })}>${d('sell.aiTraining')}<//>
         <${Check} checked=${form.resale} onChange=${(v) => set({ resale: v })}>${d('sell.resale')}<//>
       <//>
       <${TextField} label=${d('sell.note')} wide value=${form.note} onInput=${(v) => set({ note: v })} placeholder=${d('sell.notePlaceholder')} />
@@ -62,7 +66,7 @@ export function SellFields({ form, set, mode }) {
     <${Note} kind="aside" size="small">${d('sell.mode.' + (mode || 'report'))}<//>`;
 }
 
-export const EMPTY_SALE = { model: 'per_month', price: '', pacing: '', attribution: true, derivatives: false, resale: false, note: '' };
+export const EMPTY_SALE = { model: 'per_month', price: '', pacing: '', attribution: true, derivatives: false, resale: false, publish: false, commercial: false, ai_training: false, note: '' };
 
 /** The terms on the package now, back into the form. */
 function formOf(current) {
@@ -70,7 +74,8 @@ function formOf(current) {
   const money = (current.pricesMoney || [])[0];
   return {
     model: current.model || 'per_month', price: money ? String(money.amount / MICRO) : '', pacing: current.tollMorsels ? String(current.tollMorsels) : '',
-    attribution: !!current.usageTerms?.attribution, derivatives: !!current.usageTerms?.derivatives, resale: !!current.usageTerms?.resale, note: current.usageTerms?.note || '',
+    attribution: !!current.usageTerms?.attribution, derivatives: !!current.usageTerms?.derivatives, resale: !!current.usageTerms?.resale,
+    publish: !!current.usageTerms?.publish, commercial: !!current.usageTerms?.commercial, ai_training: !!current.usageTerms?.ai_training, note: current.usageTerms?.note || '',
   };
 }
 

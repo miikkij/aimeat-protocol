@@ -13,6 +13,7 @@
  *   Money is 6-decimal micro-units; morsels are whole units of pacing, never a price. The two never mix.
  * @usage import { exchangeTools } from './definitions/exchange.js';
  * @version-history
+ *   2026-12-24 — aimeat_exchange_need_post: app_id is optional (content reuse).
  *   2026-12-22 — aimeat_exchange_contract_end (the seller ends a contract in which nothing paid is left);
  *     aimeat_exchange_accept takes the price the buyer read; the two browses take limit and offset, and the
  *     offerings `mine` (security review portion 36).
@@ -204,8 +205,7 @@ export const exchangeTools = [
             usage_intent: { type: 'string', required: false, description: 'What you will do with the data, so a provider can judge whether its terms allow it.', zod: z.string().max(2000) },
             budget_unit: { type: 'string', required: false, description: 'Budget unit for `budget_cap`.', enum: ['morsels', 'money'] },
             budget_cap: { type: 'number', required: false, description: 'Budget ceiling (integer; money micro-units, or whole morsels of pacing).', zod: z.number().int().nonnegative() },
-            // The node's MCP has always required it, and the need is filed under it.
-            app_id: { type: 'string', required: true, description: 'The app this need belongs to ("owner/filename").', zod: z.string().min(1).max(300) },
+            app_id: { type: 'string', required: false, description: 'The app of yours this need belongs to ("owner/filename"). Leave it out when you or the person ask; the public list then shows the account.', zod: z.string().min(1).max(300) },
             autonomy: { type: 'string', required: false, description: 'supervised (default) or auto.', enum: ['supervised', 'auto'] },
         },
     },

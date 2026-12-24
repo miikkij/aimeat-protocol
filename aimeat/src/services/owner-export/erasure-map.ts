@@ -71,7 +71,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   signing_requests: { sections: ['signing_requests'] },
   classification_exceptions: { sections: ['classification_exceptions'] },
   classification_queue: { out: 'The node\'s list of content that waits for the classifier: it holds the keys of records the export carries in full.' },
-  shared_records: { out: 'An app\'s roles, the node\'s lists of workflows and other people\'s grants are not the person\'s own records.' },
+  shared_records: { out: 'An app\'s roles, the node\'s lists of workflows, other people\'s grants and the use counts of material are not the person\'s own records; the person\'s own receipts of use are in their service records.' },
   node_agent_records: { out: 'The node\'s own work lists of agents by address: which had a default once, which a stop left running, which a removal has still to clear. The agents themselves are in the export.' },
   content_risk: { out: 'The marks are the risk register of the place the person wrote into, kept by that place; the person\'s own writing is in their memory records.' },
   content_names: { out: 'The fingerprint of a workspace document and the content settings of a workspace or an organism are that place\'s records; they only name who made them.' },

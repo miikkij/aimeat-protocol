@@ -9,6 +9,7 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-24 — reuse.catalogues (content reuse).
  *   2026-12-23 — federation.catalogue_max_per_peer, federation.replicas_max_per_peer,
  *     federation.replicates_per_minute and federation.broadcasts_per_hour (security review portion 48).
  *   2026-12-23 — schedules.max_input_kb (security review portion 40, F-5ec6a6c37e).
@@ -42,6 +43,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22): mcp.unused_client_days.
  */
 import type { NodeLimitsConfig } from '../../config/node-limits.js';
+import { CATALOGUES } from '../reuse/contract.js';
 import type { ConfigFieldShape } from './field-def.js';
 
 /** A whole number of 0 or more, where 0 turns the limit off. */
@@ -59,6 +61,9 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
   { key: 'companySmtpPrivateHosts', dotPath: 'email.company_smtp_private_hosts', envVar: 'AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS', type: 'object', list: true,
     validate: v => Array.isArray(v) && v.every(s => typeof s === 'string' && s.trim() !== '' && !s.includes(',') && s.length <= 253), immutable: false,
     description: 'Mail servers on a private network that a company may send through: host names, addresses or networks (10.0.5.0/24), one per line (comma separated in the environment). Any other private address is refused. Empty: public mail servers only, and loopback on a local node' },
+  { key: 'reuseCatalogues', dotPath: 'reuse.catalogues', envVar: 'AIMEAT_REUSE_CATALOGUES', type: 'object', list: true,
+    validate: v => Array.isArray(v) && v.every(s => (CATALOGUES as readonly unknown[]).includes(s)), immutable: false,
+    description: 'Open data catalogues a search for material also asks: avoindata (avoindata.suomi.fi) and europa (data.europa.eu), one per line (comma separated in the environment). Only the words of the search are sent there, no account and no name of this node. Empty: no catalogue is asked' },
   { key: 'appHeldLabelDays', dotPath: 'apps.held_label_days', envVar: 'AIMEAT_APP_HELD_LABEL_DAYS', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'Days a removed app\'s own address stays held for its owner, so no other owner\'s app is served where its visitors\' browser data is. Then the daily job releases it. 0 holds it until you release it on the Subdomains page',
     range: '0-3650' },

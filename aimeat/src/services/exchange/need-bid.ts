@@ -11,8 +11,9 @@
  *   The two surfaces built both records in two copies before 2026-12-16 (portion 17 coherence remarks
  *   14 and 15). The rules were the same that day; one function keeps them the same.
  *
- *   A need is posted for the requester's OWN app: the public list shows the app's name beside the request, so
- *   a seller is not told that another person's app asks (F-beb62bfa4e). A bid keeps the price it was placed at,
+ *   A need that names an app names the requester's OWN app: the public list shows the app's name beside the
+ *   request, so a seller is not told that another person's app asks (F-beb62bfa4e). A need of a person, or of
+ *   their AI, names no app (Jouni, 2026-12-24); the list then shows the account that asks. A bid keeps the price it was placed at,
  *   and the requester accepts that price or is refused (./accept-bid.ts). Sizes and counts are in
  *   ./market-limits.ts.
  * @structure postNeed · NeedInput · NeedOutcome · closeNeed · placeBid · BidInput · BidOutcome
@@ -20,6 +21,8 @@
  *   const out = await postNeed({ storage, config }, { requesterGaii, requesterOwner, description, appId, ... });
  *   const bid = await placeBid({ storage }, { needId, bidderGhii, bidderOwner, ext, action, ... });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A need may name no app: a search for material that found nothing becomes one
+ *     (services/reuse/, content reuse).
  *   v1.1.0 — 2026-12-22 — The app of a need is the requester's, a bid keeps its price, a need is closed on its
  *     stored version, and texts and counts have limits (security review portion 36: F-beb62bfa4e,
  *     F-1a61486a1b, F-473031f060, F-53a5663534).
@@ -45,8 +48,8 @@ export interface NeedInput {
   requesterGaii: string;
   requesterOwner: string;
   description: string;
-  /** The app the need is posted for, `owner/filename`. */
-  appId: string;
+  /** The app the need is posted for, `owner/filename`. Null when a person or their AI asks. */
+  appId?: string | null;
   ext?: string | null;
   action?: string | null;
   spec?: unknown;
@@ -61,16 +64,10 @@ export type NeedOutcome = { ok: true; need: Need; matches: Array<Record<string, 
 /** A whole non-negative number, floored; anything else is no cap. */
 const capOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
 
-/** Post an open need for the caller's app, and the offerings that already satisfy it. */
+/** Post an open need of the caller, or of an app of theirs, and answer the offerings that already satisfy it. */
 export async function postNeed(deps: { storage: Storage; config: AimeatConfig }, i: NeedInput): Promise<NeedOutcome> {
   const { storage, config } = deps;
   if (!i.description) return { ok: false, status: 400, code: 'BAD_REQUEST', message: 'description is required' };
-  // A need is ALWAYS posted on behalf of a specific app: the app that needs data or a method it cannot
-  // produce itself. This binds the demand to a requester a provider can judge.
-  if (!i.appId) {
-    return { ok: false, status: 400, code: 'NEED_APP_REQUIRED',
-      message: 'app_id is required — a need is posted on behalf of the specific app that needs the data (owner/filename)' };
-  }
   // A morsel budget caps the pacing a morsel-rail contract may take. It is a 3.x unit name, accepted
   // until MORSEL_PRICE_FIELDS_REMOVED_IN (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
   if (i.budgetUnit === 'morsels' && !legacyMorselFieldsLive()) {
@@ -95,7 +92,7 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
   if (over) return { ok: false, status: 400, code: 'TOO_LARGE', message: over };
   // The app is the requester's own. A label for an app that is not published yet is fine; one that names
   // another account of this node is not, whether or not that account has such an app.
-  const holder = i.appId.includes('/') ? i.appId.split('/')[0]! : i.requesterOwner;
+  const holder = i.appId?.includes('/') ? i.appId.split('/')[0]! : i.requesterOwner;
   if (holder !== i.requesterOwner && await storage.getOwner(holder)) {
     return { ok: false, status: 403, code: 'NOT_YOUR_APP',
       message: `"${i.appId}" names an app of the account ${holder}. Post the need for an app of your own: sellers read there who asks for the data.` };
@@ -109,7 +106,7 @@ export async function postNeed(deps: { storage: Storage; config: AimeatConfig },
     needId: newNeedId(),
     requesterGaii: i.requesterGaii,
     requesterOwner: i.requesterOwner,
-    appId: i.appId,
+    appId: i.appId || null,
     ext: i.ext || null, action: i.action || null,
     description: i.description,
     spec,

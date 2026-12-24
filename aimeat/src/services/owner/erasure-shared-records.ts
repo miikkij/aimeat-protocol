@@ -20,6 +20,8 @@
  * @structure forgetAccountInSharedRecords(deps, name) → what named the person
  * @usage const n = await forgetAccountInSharedRecords({ storage, config }, name);   // services/owner/erasure.ts
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The person's uses in the records of other makers' material, and the records of
+ *     their own (services/reuse/receipts.ts).
  *   v1.2.0 — 2026-12-23 — Every workflow list of the node, not the refused triggers alone (security
  *     review portion 39, F-3af283db3b).
  *   v1.1.0 — 2026-12-22 — The answers on living documents and the MCP grants in other people's accounts
@@ -32,6 +34,7 @@ import { forgetAccountMscRoles } from '../app/msc-roles/records.js';
 import { moveLockKey } from '../app/move-ops.js';
 import { forgetLivingSpenders } from '../living/pulse-spend.js';
 import { removeMcpGrantsForAccount } from '../mcp-client/grants.js';
+import { forgetReuseOf } from '../reuse/receipts.js';
 import { forgetWorkflowHolder } from '../workflow/erased-holder.js';
 
 /** Answers how many of these records named the person. Throws when one could not be cleared. */
@@ -45,6 +48,7 @@ export async function forgetAccountInSharedRecords(
   n += await forgetLivingSpenders(deps, who => who === ghii || who.endsWith(`#${ghii}`));
   n += await removeMcpGrantsForAccount(storage, ghii);
   n += await forgetWorkflowHolder(storage, nodeId, ghii);
+  n += await forgetReuseOf(storage, nodeId, ghii);
   if (await storage.deleteMemory(`system@${nodeId}`, moveLockKey(name))) n++;
   return n;
 }

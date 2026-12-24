@@ -36048,7 +36048,8 @@ paths:
           odps: { type: object, description: "ODPS v4.2 fields the node cannot derive, validated (400 INVALID_ODPS): productType, valueProposition, categories, standards, useCases, contentSample, logoURL, sla[{dimension,objective,unit}], dataQuality[{dimension,objective,unit}], dataHolder{legalName,…}, license{geographicalArea,applicableLaws,exclusive,…}. Surfaced at GET /v1/exchange/offerings/{id}/odps.yaml." },
           tags: { type: array, items: { type: string } },
           usage_terms: { type: object, properties: {
-            derivatives: { type: boolean }, resale: { type: boolean }, attribution: { type: boolean }, note: { type: string } } } } } } }
+            derivatives: { type: boolean }, resale: { type: boolean }, attribution: { type: boolean },
+            publish: { type: boolean }, commercial: { type: boolean }, ai_training: { type: boolean, description: 'As publish and commercial: left out, nobody has said, which a buyer reads as not allowed.' }, note: { type: string } } } } } } }
       responses:
         '201': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/AimeatError' }
@@ -36356,8 +36357,8 @@ paths:
       operationId: exchangePostNeed
       summary: Post an open NEED (demand) providers can bid on (EXCHANGE marketplace / TARGET-045)
       description: >
-        Publish a demand on behalf of a specific app. `app_id` is REQUIRED (a need is always app-bound). Body:
-        `{ description, app_id, ext?, action?, spec?, usage_intent?, budget_unit?, budget_cap?, autonomy? }`.
+        Publish a demand, for yourself or for an app of yours (`app_id`). The list of needs is public. Body:
+        `{ description, app_id?, ext?, action?, spec?, usage_intent?, budget_unit?, budget_cap?, autonomy? }`.
         `spec` = `{ requiredFields?, format?, sample?, notes? }` — the minimum shape a fulfilment must return,
         so a provider (or an AI assessing candidates) can judge fit. The app belongs to the caller's own
         account (else 403 NOT_YOUR_APP), a text over its size answers 400 TOO_LARGE, and an account has at
@@ -36367,9 +36368,9 @@ paths:
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [description, app_id], properties: {
+        content: { application/json: { schema: { type: object, required: [description], properties: {
           description: { type: string },
-          app_id: { type: string, description: "REQUIRED — the requesting app (owner/filename). A need is always posted on behalf of the app that needs the data." },
+          app_id: { type: string, description: "The requesting app (owner/filename), one of the caller's own. Without it the need is the account's, and the public list shows the account." },
           ext: { type: string }, action: { type: string },
           spec: { type: object, description: "The interface the app is waiting to call.", properties: {
             requiredFields: { type: array, items: { type: string } }, format: { type: string },
@@ -36693,6 +36694,8 @@ paths:
             `owner/appId#tool` and its href is that app's WebMCP listing. A `dataset` entry is one data
             package: its id is `pkg:{owner}/{name}`, its segment the audience level (public, members,
             organism, private), and its `dataset` block has the audience, the row count, the
+            `terms` (the licence, its address, and `uses`: modify, publish, commercial, resell and
+            ai_training, each `yes`, `no` or `unstated`, where unstated is not a permission), the
             resources, `lastPublishedAt`, the last failed run (`lastError`) and `links` (api, descriptor,
             odata, odps, schemaOrg, and `landing` for a public one). `own` lists the caller's account's
             packages it may read, `shared` other accounts' members and organism packages it may read,
@@ -36732,6 +36735,13 @@ paths:
             entry once. `own`, `shared` and `all` require auth; `shared` also requires `organism:read`
             of every caller but the owner in person. `all` without that permission answers own and
             public and names the missing part in `left_out` (`[{ scope: shared, needs: organism:read }]`).
+        - name: uses
+          in: query
+          schema: { type: string }
+          description: >
+            CSV of `modify`, `publish`, `commercial`, `resell`, `ai_training`: only datasets whose licence
+            gives every named use. A dataset with no licence gives none of them, and another kind of entry
+            states no terms, so both are left out. A word that is not a use is a 400.
         - name: page
           in: query
           schema: { type: integer, minimum: 1, default: 1 }
@@ -36787,6 +36797,10 @@ paths:
           schema:
             type: string
             enum: [own, public, shared, all]
+        - name: uses
+          in: query
+          schema: { type: string }
+          description: As on `/v1/discover`.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -38489,7 +38503,7 @@ paths:
                 toll_morsels: { type: [integer, 'null'], minimum: 0, maximum: 100, description: 'Null or absent: no pacing, the money price alone.' }
                 usage_terms:
                   type: object
-                  properties: { derivatives: { type: boolean }, resale: { type: boolean }, attribution: { type: boolean }, note: { type: string } }
+                  properties: { derivatives: { type: boolean }, resale: { type: boolean }, attribution: { type: boolean }, publish: { type: boolean }, commercial: { type: boolean }, ai_training: { type: boolean }, note: { type: string } }
                 reads_per_minute: { type: integer, minimum: 1, maximum: 6000 }
                 delivers_data: { type: boolean, description: 'Default true: a package delivers data.' }
                 title: { type: string }
@@ -38655,6 +38669,233 @@ paths:
         '410':
           description: GONE. The owner withdrew the package
 
+  # ── Content reuse ──────────────────────────────────────────
+  # Find material others offer, take it into use with a receipt, see who used what
+  # (services/reuse/). MCP: aimeat_reuse.
+  /v1/reuse/find:
+    get:
+      operationId: reuseFind
+      summary: Find material in every place at once
+      description: |
+        Searches data packages, collections of works and paid data offers of this node, the other nodes
+        where the person has a member account (each answers for itself), and the open data catalogues the
+        operator allows (`AIMEAT_REUSE_CATALOGUES`: avoindata.suomi.fi, data.europa.eu). Only the search
+        words go to a catalogue. Any signed-in account; the shared anonymous principal is refused.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 500 }, description: 'What the material is about. The words of the person and the same in English find the most.' }
+        - { name: uses, in: query, schema: { type: string }, description: 'CSV of modify, publish, commercial, resell, ai_training: only material whose terms give every named use.' }
+        - { name: free, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Only what costs nothing. }
+        - { name: where, in: query, schema: { type: string }, description: 'CSV of here, nodes, catalogues. All when left out.' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: '`{ items: [{ id, title, description, kind: data | content | service, where, maker, terms: { licence, address, uses: { <use>: yes | no | unstated } }, price: { amount, currency, per } | null, updated, address?, formats?, own? }], total, asked, unreached, next? }`. `price.amount` is in micro-units. `asked` names the places that answered and `unreached` the ones that did not.'
+        '400':
+          description: INVALID_INPUT. A use or a place that does not exist
+        '401':
+          description: AUTH_REQUIRED
+  /v1/reuse/uses:
+    get:
+      operationId: reuseMyUses
+      summary: What the account has taken into use
+      description: |
+        The receipts of the caller's account, newest first, and `credits`: the lines that credit the
+        makers, each once, which is the source list of a finished work when `work` names it. `now` says
+        what became of a material of this node since: available, gone, licence_changed, or null when it is
+        on another node, in a catalogue, or bought. Needs `memory:read`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: work, in: query, schema: { type: string }, description: Only the receipts of this work. }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 50 } }
+      responses:
+        '200':
+          description: '`{ uses: [{ id, at, material: { id, title, maker, where, version, address? }, purpose, work, uses, terms, credit, by, name_visible, paid?, maker_told, now }], total, credits }`'
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED
+    post:
+      operationId: reuseTake
+      summary: Take one item into use
+      description: |
+        Reads the item's terms from its source, refuses a use they do not give, writes the receipt and
+        counts the use for the maker, who sees the purpose, the work and the uses. The name of the user is
+        shown to the maker only with `name_visible: true`, or when it was bought. The same use twice
+        answers the same receipt (200). Something with a price is bought once: a person states the price
+        they read (`accept_price`, `accept_currency`), and an agent buys within the permission at
+        /v1/reuse/rule. Needs `memory:write`, and `exchange:write` for a purchase.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [id, purpose], properties: {
+          id: { type: string, maxLength: 600, description: "The item's id from /v1/reuse/find." },
+          purpose: { type: string, maxLength: 500, description: What it is used for. The maker sees it. },
+          work: { type: string, nullable: true, maxLength: 300, description: The finished thing it goes into. },
+          uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
+          name_visible: { type: boolean, default: false },
+          accept_price: { type: integer, minimum: 0, description: The price the person read in micro-units. },
+          accept_currency: { type: string, pattern: '^[A-Z]{3}$' } } } } }
+      responses:
+        '200':
+          description: The same use had this receipt already. Same body as 201
+        '201':
+          description: '`{ receipt, first, credit, terms, read }`. `read` is how the material is read: a tool call (`tool`, `input`), the works of a collection (`works: [{ title, media_type, url, credit, description }]`), or the files of a catalogue dataset (`files`).'
+        '400':
+          description: INVALID_INPUT, or PURPOSE_REQUIRED
+        '403':
+          description: 'LICENCE_FORBIDS (the terms say no to a use), TERMS_UNSTATED (nobody has said), PERMISSION_NEEDED (an agent buys past what the person allows; `details.page` is where they decide), CATALOGUE_OFF, or SCOPE_DENIED. Nothing was taken.'
+        '404':
+          description: NOT_FOUND. No such material, or none the caller may open
+        '409':
+          description: PRICE_NOT_STATED, CONTRACT_PAUSED, CONTRACT_BUDGET_USED, or ACCEPT_THERE_FIRST for something on sale on another node
+        '501':
+          description: NODE_TOO_OLD. The node that holds the material does not record uses
+        '502':
+          description: CATALOGUE_UNREACHABLE
+  /v1/reuse/users:
+    get:
+      operationId: reuseMyUsers
+      summary: Who uses the account's own material
+      description: |
+        For each material of the caller's account that somebody took into use: how many uses and accounts,
+        and the newest uses with their purpose. `who` is null unless that user lets the maker see their
+        name or bought it. Needs `storage:read`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: material, in: query, schema: { type: string }, description: 'One material, e.g. pkg:alice/prices.' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 20 }, description: Uses per material. }
+      responses:
+        '200':
+          description: '`{ materials: [{ material, title, licence, total, accounts, last_used, uses: [{ at, purpose, work, uses, version, who, paid }] }] }`'
+        '401':
+          description: AUTH_REQUIRED
+        '403':
+          description: SCOPE_DENIED
+  /v1/reuse/wants:
+    post:
+      operationId: reuseWant
+      summary: Ask for material nobody offers
+      description: |
+        Posts an open need (as POST /v1/exchange/needs) from a search that found nothing. It is public
+        under the account's name, and the account is told when a public data package that answers it is
+        published on this node. Needs `exchange:write`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [q], properties: {
+          q: { type: string, maxLength: 500 }, purpose: { type: string, maxLength: 500 },
+          uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
+          max_month: { type: integer, minimum: 0, description: The most the person would pay in micro-units. } } } } }
+      responses:
+        '201':
+          description: '`{ need, matches, note }`'
+        '400':
+          description: INVALID_INPUT, or TOO_LARGE
+        '403':
+          description: SCOPE_DENIED
+  /v1/reuse/share:
+    post:
+      operationId: reuseShare
+      summary: Offer works as a collection
+      description: |
+        Publishes pictures, texts, sounds, videos or PDF files of the caller's account as one collection
+        under a licence, or changes one: new works are added, a work with a title the collection has
+        replaces it, and `remove` takes works out. At most 100 works. A collection is a data package, so
+        its audience, versions and withdrawal are those of /v1/datapackages. A public one from an app or
+        an agent may wait for the owner's approval (202). Needs `storage:write` and `memory:write`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [name], properties: {
+          name: { type: string, minLength: 2, maxLength: 64 }, title: { type: string, maxLength: 200 },
+          description: { type: string, maxLength: 4000 },
+          license: { type: string, maxLength: 200, description: 'Needed for a new collection, e.g. CC-BY-4.0.' },
+          attribution: { type: string, maxLength: 300 }, keywords: { type: array, maxItems: 20, items: { type: string } },
+          visibility: { type: string, description: 'public, members, organism:<id> or private.' },
+          works: { type: array, maxItems: 100, items: { type: object, required: [title], properties: {
+            title: { type: string, maxLength: 300 }, file: { type: string, description: The key of a stored file. },
+            text: { type: string, maxLength: 200000 }, description: { type: string }, credit: { type: string } } } },
+          remove: { type: array, maxItems: 100, items: { type: string }, description: Titles of works to take out. } } } } }
+      responses:
+        '200':
+          description: Nothing changed
+        '201':
+          description: '`{ id, version, unchanged, works, terms, address }`'
+        '202':
+          description: Published for the account; the owner has to approve making it public (`publish_request`)
+        '400':
+          description: INVALID_INPUT, LICENCE_REQUIRED, KIND_NOT_SHARED, NO_WORKS or TOO_MANY_WORKS
+        '403':
+          description: SCOPE_DENIED, or a refusal of the audience
+        '404':
+          description: FILE_NOT_FOUND
+        '409':
+          description: NAME_TAKEN by a data package with tables, or NOT_READABLE
+  /v1/reuse/rule:
+    get:
+      operationId: reuseRule
+      summary: What the person lets their agents take without asking
+      description: The permission, what this month has cost, and what an agent has asked for. Needs `memory:read`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: '`{ rule: { uses, max: { amount, currency } | null, set_at, spent_this_month, left_this_month } | null, asked, page }`'
+        '403':
+          description: SCOPE_DENIED
+    put:
+      operationId: reuseRuleSet
+      summary: Give or change the permission
+      description: The person, signed in. An agent, an app or a personal access token is refused; an agent asks with POST /v1/reuse/rule/ask.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [uses], properties: {
+          uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] }, description: The uses the material has to allow. },
+          max_month: { type: integer, nullable: true, minimum: 0, description: The most money in a calendar month in micro-units. Null or 0 allows free material only. },
+          currency: { type: string, pattern: '^[A-Z]{3}$', default: EUR } } } } }
+      responses:
+        '200':
+          description: As the GET
+        '403':
+          description: Not the person signed in
+    delete:
+      operationId: reuseRuleClear
+      summary: Take the permission back
+      description: The person, signed in. Agents buy nothing after it; free material needs no permission.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: As the GET, with `rule` null
+        '403':
+          description: Not the person signed in
+  /v1/reuse/rule/ask:
+    post:
+      operationId: reuseRuleAsk
+      summary: Ask the person for the permission
+      description: Allows nothing by itself. The person gets a notification and decides on their page. Needs `memory:read` and `memory:write`.
+      tags: [Data Packages]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [uses, why], properties: {
+          uses: { type: array, items: { type: string, enum: [modify, publish, commercial, resell, ai_training] } },
+          max_month: { type: integer, nullable: true, minimum: 0 }, currency: { type: string, pattern: '^[A-Z]{3}$', default: EUR },
+          why: { type: string, maxLength: 500, description: What it is for. The person reads it. } } } } }
+      responses:
+        '202':
+          description: As the GET, with `asked` and `next`
+        '403':
+          description: SCOPE_DENIED
   # ── Data products ──────────────────────────────────────────
   # A definition that builds a data package version from material the owner holds (plan
   # doc-mvwxcas3dom3, D9; services/dataproduct/). MCP: aimeat_dataproduct.

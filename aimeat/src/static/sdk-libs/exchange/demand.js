@@ -41,10 +41,10 @@ export function needs(opts) {
 }
 
 /**
- * Post an open need. `appId` is REQUIRED (`NEED_APP_REQUIRED` without it) — a need belongs to the
- * app that will call the answer. The response carries `matches`: offerings that already satisfy it,
+ * Post an open need. `appId` names the app of the signed-in person that will call the answer; without
+ * it the public list shows the account that asks. The response carries `matches`: offerings that already satisfy it,
  * so the requester can accept one directly instead of waiting for a bid.
- * @param {{ appId: string, description: string, ext?: string, action?: string,
+ * @param {{ appId?: string, description: string, ext?: string, action?: string,
  *           spec?: { requiredFields?: string[], format?: string, sample?: string, notes?: string,
  *                    inputSchema?: object, outputSchema?: object },
  *           usageIntent?: string, budgetUnit?: 'money'|'morsels', budgetCap?: number,

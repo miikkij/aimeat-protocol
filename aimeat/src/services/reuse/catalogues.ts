@@ -1,0 +1,179 @@
+/**
+ * @file src/services/reuse/catalogues.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The open data catalogues a reuse search asks beside the AIMEAT nodes: avoindata.suomi.fi
+ *   (the Finnish one, a CKAN) and data.europa.eu (the European one, which harvests the national ones).
+ *
+ *   WHAT LEAVES THIS NODE. The telling words of the query and nothing else: no account, no agent, no
+ *   node name. The operator chooses the catalogues (`reuse.catalogues`; empty asks none), and a caller
+ *   leaves them out of one search with `where`.
+ *
+ *   BOTH ARE ASKED FOR ANY OF THE WORDS. A query is a sentence in the person's language and in English,
+ *   so a catalogue that wants every word finds nothing. What comes back is ranked here with the rest
+ *   (services/discovery/purpose-match.ts), because data.europa.eu answers hundreds of thousands of loose
+ *   matches for two common words.
+ *
+ *   A CATALOGUE'S ANSWER IS SOMEBODY ELSE'S TEXT. Each field is read by type, cut to length, and an
+ *   address is kept only when it is http or https. The licence is read by reuse-terms.ts, and a dataset
+ *   whose files name several licences gets the strictest answer of them.
+ *
+ *   Answers are kept ten minutes in memory; one that takes over three seconds is named as not reached.
+ * @structure CATALOGUE_LABELS · cataloguesOf(config) · searchCatalogue(name, words) · readCatalogueItem(name, id)
+ * @usage const items = await searchCatalogue('avoindata', ['weather', 'forecast']);
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (content reuse; the external catalogues in the search).
+ */
+import type { AimeatConfig } from '../../config.js';
+import { logger } from '../../utils/logger.js';
+import { safeFetch } from '../../utils/url-validator.js';
+import { REUSE_USES, termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
+import { CATALOGUES, cut, REUSE_LIMITS, type CatalogueName, type ReuseItem } from './contract.js';
+
+export const CATALOGUE_LABELS: Record<CatalogueName, string> = { avoindata: 'avoindata.suomi.fi', europa: 'data.europa.eu' };
+
+const SEARCH_MS = 3_000;
+const READ_MS = 10_000;
+const ROWS = 25;
+const KEEP_MS = 10 * 60_000;
+const KEEP_MOST = 500;
+/** The most bytes read of one answer: 25 datasets are a few hundred kilobytes. */
+const MAX_BYTES = 6 * 1024 * 1024;
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? v as Json : {});
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const web = (v: unknown): string => (/^https?:\/\/\S+$/.test(str(v)) && str(v).length <= 2000 ? str(v) : '');
+
+/** The catalogues the operator lets this node ask. */
+export function cataloguesOf(config: Pick<AimeatConfig, 'reuseCatalogues'>): CatalogueName[] {
+    return CATALOGUES.filter(c => (config.reuseCatalogues ?? []).includes(c));
+}
+
+const kept = new Map<string, { at: number; value: unknown }>();
+
+/** Drop what is kept, for a test. */
+export function forgetCatalogueAnswers(): void { kept.clear(); }
+
+async function getJson(url: string, host: string, timeoutMs: number): Promise<Json | null> {
+    const hit = kept.get(url);
+    if (hit && Date.now() - hit.at < KEEP_MS) return hit.value as Json | null;
+    const res = await safeFetch(url, {
+        allowHosts: [host], maxRedirects: 2, signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/json' },
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`${host} answered ${res.status}`);
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    if (res.body) for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        size += chunk.byteLength;
+        if (size > MAX_BYTES) throw new Error(`${host} answered with more than ${MAX_BYTES} bytes`);
+        parts.push(chunk);
+    }
+    const value = obj(JSON.parse(Buffer.concat(parts).toString('utf8')));
+    if (kept.size >= KEEP_MOST) kept.delete(kept.keys().next().value!);
+    kept.set(url, { at: Date.now(), value });
+    return value;
+}
+
+/** One text of a value written per language: Finnish and English side by side, else the first there is. */
+function words(v: unknown): string {
+    // avoindata.suomi.fi answers an organisation's translated name as JSON text inside the JSON.
+    if (typeof v === 'string' && v.trim().startsWith('{')) {
+        try {
+            return words(obj(JSON.parse(v)));
+        } catch (err) {
+            logger.debug('reuse: a catalogue name begins like JSON and is none, kept as it is', { error: String(err) });
+            return v.trim();
+        }
+    }
+    if (typeof v === 'string') return v.trim();
+    const o = obj(v);
+    const both = [str(o.fi), str(o.en)].filter(Boolean);
+    if (both.length) return [...new Set(both)].join(' / ');
+    return Object.values(o).map(str).find(Boolean) ?? '';
+}
+
+/** Several files, several licences: a use is given only when every one of them gives it. */
+function strictest(all: ReuseTerms[]): ReuseTerms {
+    const first = all[0] ?? termsOfLicence(null);
+    if (all.every(t => t.licence === first.licence)) return first;
+    const uses = { ...first.uses };
+    for (const use of REUSE_USES) {
+        const said = all.map(t => t.uses[use]);
+        uses[use] = said.includes('no') ? 'no' : said.includes('unstated') ? 'unstated' : 'yes';
+    }
+    const names = [...new Set(all.map(t => t.licence ?? 'none'))];
+    return {
+        licence: cut(names.join(' + '), 200), uses,
+        attribution: all.some(t => t.attribution) ? true : all.some(t => t.attribution === null) ? null : false,
+        ...(all.some(t => t.share_alike) ? { share_alike: true as const } : {}),
+        note: 'Its files have different licences. Read the licence of the file you use.',
+    };
+}
+
+const day = (v: unknown): string | null => (/^\d{4}-\d{2}-\d{2}/.test(str(v)) ? str(v) : null);
+const plainText = (s: string): string => cut(s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), REUSE_LIMITS.description);
+
+const CKAN = 'https://avoindata.suomi.fi/data/api/3/action/';
+function fromCkan(raw: unknown): ReuseItem | null {
+    const d = obj(raw);
+    const name = str(d.name);
+    if (!/^[A-Za-z0-9._~-]{1,200}$/.test(name)) return null;
+    const files = list(d.resources).map(obj);
+    return {
+        id: `avoindata:${name}`, title: cut(words(d.title_translated) || str(d.title) || name, 300),
+        description: plainText(words(d.notes_translated) || str(d.notes)), kind: 'data', where: CATALOGUE_LABELS.avoindata,
+        maker: cut(words(obj(d.organization).title_translated) || str(obj(d.organization).title) || CATALOGUE_LABELS.avoindata, 200),
+        terms: termsOfLicence(cut(str(d.license_id), 200), web(d.license_url)), price: null, updated: day(d.metadata_modified),
+        address: `https://avoindata.suomi.fi/data/fi/dataset/${encodeURIComponent(name)}`,
+        formats: [...new Set(files.map(f => cut(str(f.format).toUpperCase(), 20)).filter(Boolean))].slice(0, 8),
+    };
+}
+
+const EUROPA = 'https://data.europa.eu/api/hub/search/';
+function fromEuropa(raw: unknown): ReuseItem | null {
+    const d = obj(raw);
+    const id = str(d.id);
+    if (!/^[A-Za-z0-9._~%-]{1,400}$/.test(id)) return null;
+    const files = list(d.distributions).map(obj);
+    const terms = files.map(f => { const l = obj(f.license); return termsOfLicence(cut(str(l.id) || str(l.label), 200), web(l.resource) || web(l.la_url)); });
+    const maker = str(obj(d.publisher).name) || words(obj(d.catalog).title) || CATALOGUE_LABELS.europa;
+    return {
+        id: `europa:${id}`, title: cut(words(d.title) || id, 300), description: plainText(words(d.description)), kind: 'data',
+        where: CATALOGUE_LABELS.europa, maker: cut(maker, 200), terms: strictest(terms), price: null, updated: day(d.modified),
+        address: `https://data.europa.eu/data/datasets/${encodeURIComponent(id)}`,
+        formats: [...new Set(files.map(f => cut((str(obj(f.format).label) || str(obj(f.format).id)).toUpperCase(), 20)).filter(Boolean))].slice(0, 8),
+    };
+}
+
+/** The datasets one catalogue finds for any of the words. Throws when it does not answer in time. */
+export async function searchCatalogue(name: CatalogueName, query: readonly string[]): Promise<ReuseItem[]> {
+    const q = encodeURIComponent(query.join(' '));
+    if (name === 'avoindata') {
+        const out = await getJson(`${CKAN}package_search?q=${q}&mm=1&rows=${ROWS}`, 'avoindata.suomi.fi', SEARCH_MS);
+        return list(obj(out?.result).results).map(fromCkan).filter((x): x is ReuseItem => !!x);
+    }
+    const out = await getJson(`${EUROPA}search?q=${q}&filter=dataset&limit=${ROWS}&includes=id,title,description,distributions.license,distributions.format,publisher,modified,catalog.title`, 'data.europa.eu', SEARCH_MS);
+    return list(obj(out?.result).results).map(fromEuropa).filter((x): x is ReuseItem => !!x);
+}
+
+/**
+ * One dataset read from its catalogue, with the addresses of its files. The terms a receipt keeps come
+ * from here, never from what the caller says the search answered.
+ */
+export async function readCatalogueItem(name: CatalogueName, id: string): Promise<{ item: ReuseItem; files: Array<{ title: string; format: string; url: string; licence: string | null }> } | null> {
+    const raw = name === 'avoindata'
+        ? obj((await getJson(`${CKAN}package_show?id=${encodeURIComponent(id)}`, 'avoindata.suomi.fi', READ_MS))?.result)
+        : obj((await getJson(`${EUROPA}datasets/${encodeURIComponent(id)}`, 'data.europa.eu', READ_MS))?.result);
+    const item = name === 'avoindata' ? fromCkan(raw) : fromEuropa(raw);
+    if (!item) return null;
+    const files = list(name === 'avoindata' ? raw.resources : raw.distributions).map(obj).map(f => ({
+        title: cut(words(f.name_translated) || str(f.name) || words(f.title), 200),
+        format: cut((str(f.format) || str(obj(f.format).label) || str(obj(f.format).id)).toUpperCase(), 20),
+        url: web(f.url) || list(f.download_url).map(web).find(Boolean) || list(f.access_url).map(web).find(Boolean) || '',
+        licence: name === 'europa' ? termsOfLicence(str(obj(f.license).id), web(obj(f.license).resource)).licence : item.terms.licence,
+    })).filter(f => f.url).slice(0, 30);
+    return { item, files };
+}

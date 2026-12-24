@@ -14,6 +14,7 @@
  *   const sold = listingTerms(tool.tollMorsels, tool.price?.morsels ?? 0, moneyPricesOf(tool.priceMoney, tool.pricesMoney));
  *   if (sold) for (const p of sold.rows) { ... }
  * @version-history
+ *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse). statedUses keeps them.
  *   v1.1.0 — 2026-10-11 — A morsel is pacing, never a price (decision-morseli-on-tahdistus-ei-hinta-
  *     tarjouksen-kaksi-arvoa). prices + pacingTollOf become listingTerms: a source with only a pacing
  *     amount lists (a free offer with pacing used to be skipped as NOT_PRICED once its old price had
@@ -29,12 +30,18 @@ import { ODPS_VERSION } from './odps.js';
 
 export const hasSchema = (v: unknown): boolean => !!v && typeof v === 'object' && Object.keys(v as Record<string, unknown>).length > 0;
 
+/** The uses a provider may state or leave unsaid; only what was said is kept, because silence is no permission. */
+export function statedUses(src: Record<string, unknown> | null | undefined): Pick<UsageTerms, 'publish' | 'commercial' | 'ai_training'> {
+  return Object.fromEntries((['publish', 'commercial', 'ai_training'] as const).filter(k => typeof src?.[k] === 'boolean').map(k => [k, src![k]]));
+}
+
 /** Same permissive-but-attributed defaults the manual listing route applies when a field is omitted. */
-export function usageTermsOf(src: { derivatives?: boolean; resale?: boolean; attribution?: boolean; note?: string } | undefined): UsageTerms {
+export function usageTermsOf(src: Partial<UsageTerms> | undefined): UsageTerms {
   return {
     derivatives: src?.derivatives !== false,
     resale: src?.resale === true,
     attribution: src?.attribution !== false,
+    ...statedUses(src as Record<string, unknown> | undefined),
     ...(src?.note ? { note: src.note } : {}),
   };
 }

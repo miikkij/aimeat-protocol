@@ -8,6 +8,7 @@
  *   stood, so what matches first is unchanged.
  * @structure mountDataRouters(app, config, storage)
  * @version-history
+ *   2026-12-24 — reuseRouter: material others offer, found by its terms and taken into use (content reuse).
  *   v1.5.0 — 2026-12-23 — backupComputersRouter: a computer that backs up its person's account.
  *   v1.4.0 — 2026-11-07 — receiveRouter and receiversRouter: receivers (services/receivers/).
  *   v1.3.0 — 2026-11-01 — dspRouter and dataspaceRouter: the Dataspace Protocol provider (plan D8).
@@ -21,6 +22,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { dataPackagesRouter } from '../routes/datapackages.js';
 import { dataProductsRouter } from '../routes/dataproducts.js';
+import { reuseRouter } from '../routes/reuse.js';
 import { odataRouter } from '../routes/odata.js';
 import { partiesRouter } from '../routes/parties.js';
 import { backupComputersRouter } from '../routes/owners/backup-computers.js';
@@ -38,6 +40,7 @@ export function mountDataRouters(app: express.Express, config: AimeatConfig, sto
   // Data products: the definitions that build a package version from records, app data, memory,
   // an extension, a file or another package (services/dataproduct/).
   app.use(dataProductsRouter(config, storage));
+  app.use(reuseRouter(config, storage));
   // The OData v4 feed for a package. A core route because an extension cannot serve one: the
   // extension surface is POST-only behind auth, the sandbox never sees the query string, and the
   // answer is envelope-wrapped — OData needs GET, query options, XML metadata and a bare body.

@@ -31,6 +31,7 @@
  *   const c = await contractReadOf(deps, req.auth, { owner, name, version });
  *   if (c?.ok) { ...read the rows as c.reader...; const paid = await c.charge(); if (!paid.ok) refuse(paid); }
  * @version-history
+ *   2026-12-24 — A work's file of a shared collection is a data read, charged as the CSV is (content reuse).
  *   2026-12-14 — contractReadOf, contractReadOfRef and contractReadOfFile: the contract decision and the
  *     meter of one data read in one place, which REST, OData, the MCP tool, the MCP resource and GET
  *     /v1/pub all ask; the session facts and the charge moved here from routes/package-reader.ts.
@@ -154,7 +155,8 @@ export async function contractReadOfRef(
 
 /**
  * contractReadOf for a stored file of a package at GET /v1/pub: the pointer, a version's descriptor or
- * a resource CSV (`key` under `datapkg/`). Only a resource CSV is a data read and charged; the pointer
+ * a resource CSV (`key` under `datapkg/`). A resource CSV, or a work's file of a shared collection, is a
+ * data read and charged; the pointer
  * and the descriptor are not, as for an outside party (routes/pub-party-read.ts). Null for a key that
  * names no package file.
  */
@@ -164,7 +166,8 @@ export async function contractReadOfFile(
     const m = PACKAGE_FILE_RE.exec(key);
     if (!m) return null;
     const c = await contractReadOfRef(deps, auth, { ownerGhii, name: m[1]!, ...(m[2] ? { contentHash: `sha256:${m[2]}` } : {}) });
-    if (!c?.ok || key.endsWith('.csv')) return c;
+    // The table, or a work of a shared collection (services/reuse/share.ts): both are what the buyer pays for.
+    if (!c?.ok || key.endsWith('.csv') || m[3]?.startsWith('files/')) return c;
     return { ...c, charge: async () => ({ ok: true }) };
 }
 

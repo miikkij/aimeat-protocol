@@ -1,0 +1,242 @@
+/**
+ * @file src/services/reuse/take.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Take one piece of material into use: check that its terms give the uses that are asked,
+ *   buy it when it is on sale (./buy.ts), write the receipt for the user and count the use for the maker,
+ *   and answer how the material is read and the line that credits its maker.
+ *
+ *   THE TERMS ARE READ FROM THE SOURCE HERE, at the moment of taking: the package's descriptor, the
+ *   offering, the catalogue or the node that holds it. What a caller says a search answered is not used.
+ *
+ *   A USE THE TERMS DO NOT GIVE IS REFUSED before anything is written: LICENCE_FORBIDS when they say no,
+ *   TERMS_UNSTATED when nobody has said. No uses named is the person's own reading, which any material
+ *   they can open allows.
+ *
+ *   THE MAKER SEES the purpose, the work and the uses. The name of the user goes with them only when the
+ *   user allows it or pays (Jouni, 2026-12-24).
+ *
+ *   MATERIAL ON ANOTHER NODE is taken there by the person's member account, so its maker's node counts the
+ *   use, and the receipt is written here as well. Something on sale there is accepted there first
+ *   (aimeat_exchange_accept with `node`): this node's permission for money covers this node.
+ * @structure TakeInput · Taken · takeMaterial(deps, caller, input)
+ * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
+ * @version-history
+ *   v1.0.0 — 2026-12-24 — Initial (content reuse).
+ */
+import { randomUUID } from 'node:crypto';
+import { heldScopes } from '../../auth/effective-scopes.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
+import type { CallerContext } from '../caller-context.js';
+import { allDatasetFacts, datasetLinks } from '../datapackage/catalogue-facts.js';
+import { creditLine, termsOfLicence, usesNotGiven, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
+import { openPackage } from '../datapackage/store.js';
+import { licenseOf } from '../datapackage/version-audience.js';
+import { getOffering, type Offering } from '../exchange/market.js';
+import { forwardingDeps, forwardToolCall } from '../federation/member-act/forward.js';
+import { contractForOffer, type StatedPrice } from './buy.js';
+import { CATALOGUE_LABELS, cataloguesOf, readCatalogueItem } from './catalogues.js';
+import { cut, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
+import { cleanTerms, WORKS_RESOURCE } from './find.js';
+import { howToRead, offerItem, offersForData } from './offers.js';
+import { addReceipt, recordUse } from './receipts.js';
+import { worksOf, WORKS_MAX } from './share.js';
+
+export interface TakeInput {
+    id: string;
+    purpose: string;
+    work?: string | null;
+    uses?: ReuseUse[];
+    name_visible?: boolean;
+    stated?: StatedPrice;
+}
+
+export interface Taken {
+    receipt: Receipt;
+    /** False when the same use already had this receipt. */
+    first: boolean;
+    credit: string;
+    terms: ReuseTerms;
+    /** How the material is read: a tool call, or the files to download. */
+    read: Record<string, unknown>;
+}
+
+/** The material as its own source states it now. */
+interface Source {
+    id: string; title: string; maker: string; where: string; version: string | null; address?: string;
+    terms: ReuseTerms; words?: string; read: Record<string, unknown>;
+    /** The maker's account on this node; null when the maker is elsewhere. */
+    owner: string | null;
+    offer?: Offering;
+}
+
+const notFound = (id: string) => refuse(404, 'NOT_FOUND', `There is no material "${id}" that you can open. Search again: it may be withdrawn, or no longer shared with you.`);
+
+/** The uses that are asked and not given, as one refusal. */
+function termsRefusal(terms: ReuseTerms, uses: readonly ReuseUse[]): ReuseResult<never> | null {
+    const missing = usesNotGiven(terms, uses);
+    if (!missing.length) return null;
+    const no = missing.filter(m => m.answer === 'no').map(m => m.use);
+    const licence = terms.licence ? `The licence is ${terms.licence}` : 'It has no licence';
+    return no.length
+        ? refuse(403, 'LICENCE_FORBIDS', `The terms do not allow: ${no.join(', ')}. ${licence}. Nothing was taken.`, { missing, terms })
+        : refuse(403, 'TERMS_UNSTATED', `Nobody has said whether you may use it for: ${missing.map(m => m.use).join(', ')}. ${licence}. Ask the maker, or search with those uses. Nothing was taken.`, { missing, terms });
+}
+
+async function localPackage(deps: ReuseDeps, caller: CallerContext, id: ItemId & { kind: 'pkg' }): Promise<Source | null> {
+    const ref = `pkg:${id.owner}/${id.name}`;
+    const opened = await openPackage(deps, localItemId(id), deps.config.nodeId, caller.auth);
+    if (opened) {
+        const d = opened.descriptor;
+        const version = d.aimeat.contentHash;
+        const facts = (await allDatasetFacts(deps.storage)).find(f => f.owner === id.owner && f.name === id.name);
+        const pinned = `${ref}@${version}`;
+        const works = d.resources[0]?.name === WORKS_RESOURCE ? await worksOf(deps, pinned, opened.descriptorUrl, caller.auth) : null;
+        return {
+            id: ref, title: cut(d.title ?? d.name, 300), maker: id.owner, where: deps.config.nodeId, version, owner: id.owner,
+            address: (facts && datasetLinks(deps.config.baseUrl, facts).landing) ?? opened.descriptorUrl,
+            terms: termsOfLicence(licenseOf(d), d.licenses?.[0]?.path), ...(d.aimeat.attribution ? { words: d.aimeat.attribution } : {}),
+            read: works ? { works } : { tool: 'aimeat_datapackage_export', input: { ref: pinned, resource: d.resources[0]?.name, format: 'json' }, resources: d.resources.map(r => r.name), descriptor: opened.descriptorUrl },
+        };
+    }
+    // Not theirs to read, but it may be on sale: the same material by its other address.
+    const offer = (await offersForData(deps.storage)).find(o => {
+        const s = o.surface as { ownerName?: string; packageName?: string } | null;
+        return o.kind === 'datapackage' && s?.ownerName === id.owner && s.packageName === id.name;
+    });
+    return offer ? localOffer(deps, offer) : null;
+}
+
+async function localOffer(deps: ReuseDeps, offer: Offering): Promise<Source> {
+    const s = offer.surface as { ownerName?: string; packageName?: string } | null;
+    const facts = offer.kind === 'datapackage'
+        ? (await allDatasetFacts(deps.storage)).find(f => f.owner === s?.ownerName && f.name === s.packageName) : undefined;
+    const item = offerItem(deps.config, offer, facts?.license);
+    return {
+        // A package keeps one id, bought or read for free, so its uses, a withdrawal and a changed licence meet in one record.
+        id: s?.packageName && offer.kind === 'datapackage' ? `pkg:${s.ownerName}/${s.packageName}` : item.id, title: item.title, maker: item.maker, where: deps.config.nodeId, version: facts?.contentHash ?? offer.updatedAt,
+        address: item.address, terms: item.terms, owner: item.maker, offer,
+        read: { ...howToRead(offer, facts?.resources[0]?.name), ...(facts?.resources[0]?.name === WORKS_RESOURCE ? { files_base: facts.descriptorUrl.replace(/datapackage\.json$/, '') } : {}) },
+    };
+}
+
+async function fromCatalogue(deps: ReuseDeps, id: ItemId & { kind: 'catalogue' }): Promise<ReuseResult<Source>> {
+    const label = CATALOGUE_LABELS[id.catalogue];
+    if (!cataloguesOf(deps.config).includes(id.catalogue)) return refuse(403, 'CATALOGUE_OFF', `The operator of this server does not let it ask ${label}.`);
+    let read: Awaited<ReturnType<typeof readCatalogueItem>>;
+    try {
+        read = await readCatalogueItem(id.catalogue, id.id);
+    } catch (err) {
+        logger.warn('reuse: a catalogue item could not be read', { catalogue: id.catalogue, error: String(err) });
+        return refuse(502, 'CATALOGUE_UNREACHABLE', `${label} did not answer. Try again in a moment.`);
+    }
+    if (!read) return notFound(`${id.catalogue}:${id.id}`);
+    const { item, files } = read;
+    return { ok: true, data: {
+        id: item.id, title: item.title, maker: item.maker, where: item.where, version: item.updated, terms: item.terms, owner: null,
+        ...(item.address ? { address: item.address } : {}), read: { files },
+    } };
+}
+
+const text = (v: unknown, max: number): string => (typeof v === 'string' ? cut(v, max) : '');
+const part = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+
+/** Take it on the node that holds it, as the person's member account there. */
+async function onOtherNode(
+    deps: ReuseDeps, caller: CallerContext, node: string, id: Exclude<ItemId, { kind: 'catalogue' }>, input: TakeInput & { purpose: string },
+): Promise<ReuseResult<{ source: Source; credit: string }>> {
+    const fd = forwardingDeps(deps.config.nodeId);
+    if (!fd || (caller.kind !== 'owner' && caller.kind !== 'agent')) return refuse(403, 'NOT_FORWARDED', 'Only the person and their own agents take material from another server.');
+    const out = await forwardToolCall(fd, { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(caller.auth) }, {
+        node, tool: 'aimeat_reuse',
+        input: {
+            action: 'take', id: localItemId(id), purpose: input.purpose, ...(input.work ? { work: input.work } : {}),
+            ...(input.uses?.length ? { uses: input.uses } : {}), ...(input.name_visible ? { name_visible: true } : {}),
+        },
+    });
+    if (!out.ok) {
+        if (out.code === 'NOT_FORWARDED') return refuse(501, 'NODE_TOO_OLD', `${node} does not record uses yet, so the use cannot be recorded there. Its operator has to update it. Read the licence there and credit the maker yourself.`);
+        if (out.code === 'PERMISSION_NEEDED' && id.kind === 'offer') {
+            return refuse(409, 'ACCEPT_THERE_FIRST', `This is on sale on ${node}, and your permission for money covers this server only. Accept it there first (aimeat_exchange_accept with offering_id "${id.offeringId}" and node "${node}"), and take it after that.`);
+        }
+        return refuse(out.status, cut(out.code, 80), cut(out.message, 1000), out.code === 'CONSENT_REQUIRED' ? part(out.details) : undefined);
+    }
+    const receipt = part(part(out.result).receipt);
+    const m = part(receipt.material);
+    const terms = cleanTerms(receipt.terms);
+    // The other node decided on the terms it states; they are asked again here before a receipt says so.
+    const refused = termsRefusal(terms, input.uses ?? []);
+    if (refused) return refused as ReuseResult<never>;
+    const address = text(m.address, 1000);
+    const theirs = part(part(part(out.result).read));
+    const args = Object.fromEntries(Object.entries(part(theirs.input)).filter(([, v]) => typeof v === 'string').slice(0, 8).map(([k, v]) => [cut(k, 40), text(v, 300)]));
+    const web = (v: unknown): string => (/^https?:\/\/\S+$/.test(text(v, 2000)) ? text(v, 2000) : '');
+    const works = (Array.isArray(theirs.works) ? theirs.works : []).slice(0, WORKS_MAX).map(part).filter(w => web(w.url))
+        .map(w => ({ title: text(w.title, 300), media_type: text(w.media_type, 100), url: web(w.url), credit: text(w.credit, 300) || null, description: text(w.description, 1000) || null }));
+    const source: Source = {
+        id: id.kind === 'pkg' ? `pkg:${id.owner}@${node}/${id.name}` : `offer:${id.offeringId}@${node}`,
+        title: text(m.title, 300) || localItemId(id), maker: localAccountName(text(m.maker, 200)) || (id.kind === 'pkg' ? id.owner : node), where: node,
+        version: text(m.version, 200) || null, terms, owner: null, ...(/^https?:\/\/\S+$/.test(address) ? { address } : {}),
+        read: works.length ? { works } : /^aimeat_[a-z_]{3,60}$/.test(text(theirs.tool, 80)) ? { tool: text(theirs.tool, 80), input: { ...args, node } } : { page: address || null },
+    };
+    return { ok: true, data: { source, credit: text(receipt.credit, 1000) || creditLine(source) } };
+}
+
+/** Take one item into use. The answer is the receipt, the credit line and how the material is read. */
+export async function takeMaterial(deps: ReuseDeps, caller: CallerContext, input: TakeInput): Promise<ReuseResult<Taken>> {
+    const purpose = cut((input.purpose ?? '').trim(), REUSE_LIMITS.purpose);
+    if (!purpose) return refuse(400, 'PURPOSE_REQUIRED', 'Say in purpose what the material is used for. The maker sees it.');
+    if (!caller.has('memory:write')) return refuse(403, 'SCOPE_DENIED', 'Taking material into use writes a receipt and needs "memory:write".');
+    const id = parseItemId(input.id, deps.config.nodeId);
+    if (!id) return refuse(400, 'INVALID_INPUT', 'id is the id of an item a search found, e.g. "pkg:alice/prices".');
+    const uses = [...new Set(input.uses ?? [])];
+    const work = input.work?.trim() ? cut(input.work.trim(), REUSE_LIMITS.work) : null;
+
+    let source: Source;
+    let credit: string | null = null;
+    let told = false;
+    let paid: { contract: string; price: ReusePrice } | undefined;
+    if (id.kind !== 'catalogue' && id.node) {
+        const there = await onOtherNode(deps, caller, id.node, id, { ...input, purpose, work, uses });
+        if (!there.ok) return there;
+        ({ source, credit } = there.data);
+        told = true;
+    } else {
+        if (id.kind === 'catalogue') {
+            const found = await fromCatalogue(deps, id);
+            if (!found.ok) return found;
+            source = found.data;
+        } else {
+            const offer = id.kind === 'offer' ? await getOffering(deps.storage, id.offeringId) : null;
+            const found = id.kind === 'pkg' ? await localPackage(deps, caller, id) : offer?.state === 'listed' ? await localOffer(deps, offer) : null;
+            if (!found) return notFound(input.id);
+            source = found;
+        }
+        const refused = termsRefusal(source.terms, uses);
+        if (refused) return refused;
+        if (source.offer && source.owner !== caller.owner) {
+            const deal = await contractForOffer(deps, caller, source.offer, source.terms, input.stated ?? {});
+            if (!deal.ok) return deal;
+            if (deal.data.bought) paid = { contract: deal.data.contract, price: deal.data.bought };
+        }
+    }
+
+    // Own material is nobody's use to count, and a catalogue has no way to be told.
+    const counts = source.owner !== null && source.owner !== caller.owner;
+    const draft: Receipt = {
+        id: `use-${randomUUID()}`, at: new Date().toISOString(),
+        material: { id: source.id, title: source.title, maker: source.maker, where: source.where, version: source.version, ...(source.address ? { address: source.address } : {}) },
+        purpose, work, uses, terms: source.terms,
+        credit: credit ?? creditLine({ title: source.title, maker: source.maker, terms: source.terms, address: source.address, words: source.words }),
+        by: caller.principal, name_visible: input.name_visible === true, maker_told: told || counts, ...(paid ? { paid } : {}),
+    };
+    const { receipt, first } = await addReceipt(deps.storage, caller.ownerGhii, draft);
+    if (counts) {
+        // By the receipt's id, so a retry after a failure here counts the use once.
+        await recordUse(deps, { owner: source.owner!, material: source.id, title: source.title, licence: source.terms.licence, version: source.version }, {
+            id: receipt.id, who: caller.ownerGhii, at: receipt.at, version: source.version, purpose, work, uses, name_visible: receipt.name_visible, ...(receipt.paid ? { paid: true as const } : {}),
+        });
+    }
+    return { ok: true, data: { receipt, first, credit: receipt.credit, terms: receipt.terms, read: source.read } };
+}

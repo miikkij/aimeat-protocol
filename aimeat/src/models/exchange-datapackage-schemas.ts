@@ -9,6 +9,7 @@
  * @structure DatapackageExchangeSchema · PartyBuySchema · PartyPurchaseCompleteSchema
  * @usage router.put('/v1/datapackages/:owner/:name/exchange', ..., validateBody(DatapackageExchangeSchema, config.nodeId), handler)
  * @version-history
+ *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5.1, D5.4).
  */
 import { z } from 'zod';
@@ -16,6 +17,7 @@ import { INPUT_LIMITS } from './input-limits.js';
 
 const usageTerms = z.object({
     derivatives: z.boolean().optional(), resale: z.boolean().optional(), attribution: z.boolean().optional(),
+    publish: z.boolean().optional(), commercial: z.boolean().optional(), ai_training: z.boolean().optional(),
     note: z.string().max(500).optional(),
 });
 

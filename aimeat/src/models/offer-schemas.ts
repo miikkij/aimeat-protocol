@@ -14,6 +14,7 @@
  * @usage import { OffersDocSchema } from '../models/offer-schemas.js';
  *   const parsed = OffersDocSchema.safeParse(req.body);
  * @version-history
+ *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   2026-11-01 — An offer takes `deliversData`, the provider's statement for its EXCHANGE listing (plan D5.5).
  *   Pacing — 2026-10-11 — A morsel is pacing, never a price: `price.morsels` is deprecated (accepted
  *     and mirrored until 4.0.0, config-pacing.ts) and is read as part of `tollMorsels`
@@ -213,6 +214,9 @@ export const OfferSchema = z.object({
     derivatives: z.boolean().optional(),
     resale: z.boolean().optional(),
     attribution: z.boolean().optional(),
+    publish: z.boolean().optional(),
+    commercial: z.boolean().optional(),
+    ai_training: z.boolean().optional(),
     note: z.string().max(10_000).optional(),
   }).optional(),
   /** Provenance attestation carried onto the projected offering + its ODPS document. */

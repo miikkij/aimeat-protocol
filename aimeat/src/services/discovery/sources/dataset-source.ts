@@ -27,6 +27,8 @@
  * @structure createDatasetSource(storage, config) → DiscoverySource · DATASET_SOURCE_ID
  * @usage registry.register(createDatasetSource(storage, config));
  * @version-history
+ *   2026-12-24 — An entry states its licence and what it allows (`terms`); `uses` keeps the packages
+ *     whose licence gives every named use, before the limit.
  *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.2.0 — 2026-11-02 — The candidates are services/datapackage/visible.ts visiblePackages, the one
  *     function every listing of data packages calls: the audience is the service's record, not the
@@ -44,6 +46,7 @@ import { readPointer } from '../../datapackage/version-audience.js';
 import type { LatestPointer } from '../../datapackage/contract.js';
 import { packageFreshness } from '../../datapackage/freshness-read.js';
 import { freshnessBrief, type Freshness } from '../../datapackage/freshness.js';
+import { termsOfLicence, usesNotGiven } from '../../datapackage/reuse-terms.js';
 import { pickByPurpose, type PurposeText } from '../purpose-match.js';
 
 export const DATASET_SOURCE_ID = 'datasets';
@@ -87,7 +90,11 @@ export function createDatasetSource(storage: Storage, config: AimeatConfig): Dis
       // with the caller's roles and scopes, and the classification reader.
       const viewer = viewerOf(config, reader ?? null);
       const visible = await visiblePackages(deps, viewer, ctx.scope === 'own' ? 'own' : ctx.scope === 'shared' ? 'shared' : 'public');
-      const shown = visible.map(v => ({ ...v.facts, audience: v.audience }));
+      // The uses filter runs before the limit: after it, the best `limit` matches could all be refused
+      // while a permitted one stood behind them.
+      const uses = ctx.filters.uses ?? [];
+      const shown = visible.map(v => ({ ...v.facts, audience: v.audience }))
+        .filter(f => !uses.length || !usesNotGiven(termsOfLicence(f.license), uses).length);
       const page = pickByPurpose(shown, ctx.filters.q, textOf, limit).map(p => p.item);
       const hits = await Promise.all(page.map(async (facts): Promise<DatasetHit> => {
         const pointer = await readPointer(deps, facts.ownerGhii, facts.name);
@@ -133,6 +140,7 @@ export function createDatasetSource(storage: Storage, config: AimeatConfig): Dis
           ...(pointer?.lastError ? { lastError: pointer.lastError } : {}),
           ...(freshness ? { freshness: freshnessBrief(freshness) } : {}),
           links: datasetLinks(config.baseUrl, f),
+          terms: termsOfLicence(f.license),
         },
       };
     },

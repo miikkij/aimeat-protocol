@@ -15,6 +15,7 @@
  * @usage
  *   import type { DiscoverySource, DiscoveryEntry } from '../discovery/types.js';
  * @version-history
+ *   2026-12-24 — DiscoveryDataset.terms and the `uses` filter (content reuse).
  *   2026-12-23 — DiscoveryEntry.held (security review portion 41).
  *   v0.9.0 — 2026-12-23 — +'agent' (sources/agents-source.ts); DiscoverySource.textOf, what a row is
  *     matched on; `score` is the answer to the query on one scale for every source (run.ts).
@@ -45,6 +46,7 @@
 import type { ContentReader } from '../classification/reader.js';
 import type { OrganismListCaller } from '../organism/namespace-access.js';
 import type { PurposeText } from './purpose-match.js';
+import type { ReuseTerms, ReuseUse } from '../datapackage/reuse-terms.js';
 
 /** The taxonomy an LLM filters on. Extend here + add an llms.txt word when a new kind ships (§7.3). */
 export type DiscoveryType =
@@ -89,6 +91,8 @@ export interface DiscoveryDataset {
   /** Fresh, late, stale or unscheduled against the producer's promise (services/datapackage/freshness.ts). */
   freshness?: { state: string; reason: string; reason_code: string; due_at: string | null; last_success_at: string | null; limited_by?: string };
   links: { api: string; descriptor: string; odata: string; odps: string; schemaOrg: string; landing?: string };
+  /** The licence and what it allows, in five plain uses (services/datapackage/reuse-terms.ts). */
+  terms: ReuseTerms;
 }
 
 /** Canonical visibility ladder; every domain's native enum collapses into this (design §5). */
@@ -148,6 +152,8 @@ export interface DiscoveryFilters {
   /** ALL-match: an entry must carry every listed tag. */
   tags?: string[];
   owner?: string;
+  /** ALL-match: only datasets whose terms answer 'yes' to every named use. */
+  uses?: ReuseUse[];
   limit?: number;
 }
 

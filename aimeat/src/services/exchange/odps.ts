@@ -32,6 +32,7 @@
  *   res.type('text/yaml').send(odpsToYaml(doc));
  *   const tooLong = odpsLengthOverruns(doc);   // listing warnings; the write refusal is exchange-odps-write.ts
  * @version-history
+ *   2026-12-24 — The licence restrictions say when publication, commercial use or AI training is refused (content reuse).
  *   v1.6.1 — 2026-12-22 — OfferingStats is read from ./offering-stats.ts, where it moved. No change of the document.
  *   v1.6.0 — 2026-11-18 — ODPS v4.2 (released 2026-10-26). The SLA and data-quality `declarative` blocks
  *     are named mappings with a `default` entry, the quality block's title is `displaytitle` (v4.2 refuses
@@ -265,6 +266,9 @@ function usageRestrictionSentences(t: Offering['usageTerms'] | undefined): strin
   if (t && !t.derivatives) out.push('No derivative works.');
   if (t && !t.resale) out.push('No resale or redistribution of the raw or derived output.');
   if (t?.attribution) out.push('Attribution to the provider is required.');
+  if (t?.publish === false) out.push('No publication.');
+  if (t?.commercial === false) out.push('No commercial use.');
+  if (t?.ai_training === false) out.push('No AI training.');
   return out;
 }
 

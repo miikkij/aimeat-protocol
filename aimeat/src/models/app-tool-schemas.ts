@@ -17,6 +17,7 @@
  *   const doc = AppToolsDocSchema.parse(rec.value);
  *   const pacing = toolTollMorsels(tool);   // tollMorsels + a deprecated price.morsels
  * @version-history
+ *   2026-12-24 — Usage terms may also say publish, commercial and ai_training (content reuse).
  *   v1.8.0 — 2026-11-01 — A tool takes `deliversData`, the provider's statement for its EXCHANGE listing (plan D5.5).
  *   v1.7.0 — 2026-10-11 — A morsel is pacing, never a price. isToolPriced is money only; a tool's
  *     `price.morsels` is deprecated and read as pacing (toolTollMorsels, isToolOffered,
@@ -156,6 +157,9 @@ export const AppToolSchema = z.object({
     derivatives: z.boolean().optional(),
     resale: z.boolean().optional(),
     attribution: z.boolean().optional(),
+    publish: z.boolean().optional(),
+    commercial: z.boolean().optional(),
+    ai_training: z.boolean().optional(),
     note: z.string().max(10_000).optional(),
   }).optional(),
   /** Provenance attestation carried onto the projected offering + its ODPS document. */

@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
  *   2026-12-24 -- Add e2e-compliance-integrity.ts: the compliance records keep what somebody stored, on REST, MCP and the CLI (security review portion 52).
  *   2026-12-23 -- Add e2e-docsign-requests.ts (signing requests of several accounts, their limit and account deletion) and e2e-classified-copies.ts (a copy keeps its label; the hash lookup), on REST and MCP (security review portion 51).
  *   2026-12-23 -- Add e2e-docsign-trust-path.ts: what a signature must rest on before it is called valid, on REST and MCP (security review portion 51).
@@ -2311,6 +2312,7 @@ const ALL_SUITES = [
     'test/e2e-datapackage-audience-fixes.ts',
     // Data packages are findable: discover type dataset, DCAT feed, sitemap, schema.org, MCP resource, personal-data guard (plan doc-mvwxcas3dom3, D1).
     'test/e2e-datapackage-discovery.ts',
+    'test/e2e-reuse.ts',
     // Data products: a definition builds a package version from six kinds of material (plan doc-mvwxcas3dom3, D9).
     'test/e2e-dataproduct.ts',
     // The canvas capabilities WP9a lacked: a run when a source changes, the AI description draft, the column descriptions from the source (WP9c).

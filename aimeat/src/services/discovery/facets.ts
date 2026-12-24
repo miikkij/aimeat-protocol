@@ -13,10 +13,12 @@
  *   const visible = applyFilters(entries, ctx.filters);
  *   const facets = computeFacets(visible);
  * @version-history
+ *   v0.3.0 — 2026-12-24 — +`uses`: only entries whose terms give every named use.
  *   v0.2.0 — 2026-08-30 — +`organism` filter and the `places` facet (workspace records per organism and
  *     workspace, by name), for the Discover page's places and its place browse.
  *   v0.1.0 — 2026-06-23 — Phase 0: pure filter + facet roll-up (design doc 2026-06-23).
  */
+import { usesNotGiven } from '../datapackage/reuse-terms.js';
 import type { DiscoveryEntry, DiscoveryFacets, DiscoveryFilters, DiscoveryPlace, DiscoveryType, FacetCount } from './types.js';
 
 /** Narrow entries by the query filters. `q` is handled upstream by FTS, not here. */
@@ -32,6 +34,8 @@ export function applyFilters(entries: DiscoveryEntry[], filters: DiscoveryFilter
     if (organism && e.place?.organismId !== organism) return false;
     if (segments && (e.segment === null || !segments.has(e.segment))) return false;
     if (owner && e.owner !== owner) return false;
+    // Terms are known of datasets only: another kind of entry gives no stated permission.
+    if (filters.uses?.length && usesNotGiven(e.dataset?.terms, filters.uses).length) return false;
     if (wantTags) {
       const have = new Set(e.tags.map(t => t.toLowerCase()));
       for (const t of wantTags) if (!have.has(t)) return false; // ALL-match
