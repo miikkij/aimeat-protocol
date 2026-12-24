@@ -31,6 +31,8 @@
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
  *   2026-12-24 — The step chat_tool_copy: goose's copy goes when its process ends (goose/process-store.ts); no change here.
+ *   2026-12-24 — Step service_records also takes the records of an account on a node whose id is a single
+ *     word (`svc:alice@localhost`), where the time of a first password is kept (erasure-confirmation.ts).
  *   2026-12-24 — The account's home computers go with it: their peers and the record of who allowed each.
  *   2026-12-24 — Step compliance_docs also takes the person out of the use-case register and the reminder
  *     dates (compliance/account-erasure.ts; security review portion 52, F-52535c6294).
@@ -350,7 +352,7 @@ import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { appendRequest } from '../compliance/docs.js';
 import { eraseAccountFromCompliance } from '../compliance/account-erasure.js';
 import { eraseNameBoundGrants } from '../name-bound-grants-erasure.js';
-import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
 import { isValidGHII } from '../../utils/gaii.js';
@@ -508,8 +510,10 @@ export async function eraseOwner(
     await step('service_records', async () => {
       // When the shared matters failed, the records that lead to them stay for the run after the commit,
       // which then removes this namespace (erasure-sweeps.ts).
-      if (!isValidGHII(ghii) || failed.includes('matters')) return null;
-      const removed = await storage.deleteAllMemory(serviceNamespaceOf(ghii));
+      if (failed.includes('matters')) return null;
+      // By the prefix: serviceNamespaceOf refuses an account on a node whose id is a single word, and
+      // such an account has records there too (service-records.ts recordNamespaceOf).
+      const removed = await storage.deleteAllMemory(`${SERVICE_NAMESPACE_PREFIX}${ghii}`);
       return removed ? `service_records:${removed}` : null;
     }, deletionLog, storage, failed);
     // The person's mandate book, under the reserved namespace `sys:mandate` that the per-identity

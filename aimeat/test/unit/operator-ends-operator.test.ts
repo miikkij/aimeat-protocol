@@ -8,6 +8,7 @@
  *   account.
  * @usage cd aimeat && pnpm exec vitest run test/unit/operator-ends-operator.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The operator who erases their own account gives their password.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, change-prover round 1b).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -23,6 +24,7 @@ import { adminRouter } from '../../src/routes/admin.js';
 import { ownersRouter } from '../../src/routes/owners.js';
 import { adminMonitoringRouter } from '../../src/routes/admin/monitoring.js';
 import { activeOperators } from '../../src/services/operators.js';
+import { hashPassword } from '../../src/services/password.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
@@ -85,7 +87,9 @@ describe('two operators end each other at once', () => {
       expect((await send(`${p.url}/v1/admin/owners/${bob}/disable`, 'POST', alice, {})).status, p.name).toBe(200);
       expect((await send(`${p.url}/v1/admin/owners/${bob}`, 'DELETE', alice)).status, p.name).toBe(200);
       expect(activeOperators(await p.s.listOwners()).map(o => o.name)).toEqual([alice]);
-      expect((await send(`${p.url}/v1/owners/${alice}`, 'DELETE', alice)).status, p.name).toBe(200);
+      // One's own account asks for the password (services/owner/erasure-confirmation.ts).
+      await p.s.updateGHII(`${alice}@${N}`, { passwordHash: await hashPassword('Alice-password-1') });
+      expect((await send(`${p.url}/v1/owners/${alice}`, 'DELETE', alice, { password: 'Alice-password-1' })).status, p.name).toBe(200);
       expect(await p.s.getOwner(alice)).toBeNull();
     }
   }, 60_000);

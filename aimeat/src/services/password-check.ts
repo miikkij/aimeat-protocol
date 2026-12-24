@@ -27,6 +27,7 @@
  *   const pw = await checkPassword(storage, config, ghiiRecord, password);
  *   if (!pw.ok) { res.status(pw.status).json(error(config.nodeId, pw.code, pw.message)); return; }
  * @version-history
+ *   2026-12-24 — A refusal by the account's lock carries `lockedUntil`, for a Retry-After header.
  *   2026-12-15 — checkSecondFactor asks "TOTP armed" with twoStepArmed (services/passkeys.ts), the one
  *     test, not written inline (coherence R13).
  *   2026-11-02 — The lockout is off unless auth.sign_in_lockout is on (Jouni, 08.02): off, no attempt is
@@ -60,7 +61,8 @@ import { updateRecord, UNCHANGED } from './record-cas.js';
 import { twoStepArmed } from './passkeys.js';
 import { logger } from '../utils/logger.js';
 
-export type CheckRefusal = { ok: false; status: number; code: string; message: string };
+/** `lockedUntil` is set when the account's own lock refuses: when a caller may try again. */
+export type CheckRefusal = { ok: false; status: number; code: string; message: string; lockedUntil?: string };
 export type CheckResult = { ok: true } | CheckRefusal;
 
 type PasswordConfig = Pick<AimeatConfig, 'passwordLockoutAttempts' | 'passwordLockoutMinutes' | 'signInLockout'>;
@@ -159,7 +161,7 @@ async function resetAttempts(storage: Storage, ghii: string): Promise<void> {
   await clearAttempts(storage, ATTEMPTS_NS, ghii);
 }
 
-const passwordLocked = (until: string): CheckRefusal => ({ ok: false, status: 429, code: 'PASSWORD_LOCKED',
+const passwordLocked = (until: string): CheckRefusal => ({ ok: false, status: 429, code: 'PASSWORD_LOCKED', lockedUntil: until,
   message: `Account temporarily locked due to too many failed login attempts. Try again after ${until}` });
 
 /**
@@ -275,7 +277,7 @@ export async function checkSecondFactor(
   return totpWrongCode(storage, rec, slot, 'Invalid TOTP code or backup code.');
 }
 
-const totpLocked = (until: string): CheckRefusal => ({ ok: false, status: 429, code: 'TOTP_LOCKED',
+const totpLocked = (until: string): CheckRefusal => ({ ok: false, status: 429, code: 'TOTP_LOCKED', lockedUntil: until,
   message: `Account temporarily locked due to too many failed TOTP attempts. Try again after ${until}` });
 
 /** The refusal while the account's TOTP lock holds, or null; a lock that has run out is cleared. */
@@ -318,7 +320,7 @@ async function totpWrongCode(
   const lockUntil = slot.lockedUntil ?? undefined;
   await storage.updateGHII(rec.ghii, { totpFailedAttempts: slot.reserved, totpLockedUntil: lockUntil });
   if (lockUntil) {
-    return { ok: false, status: 429, code: 'TOTP_LOCKED',
+    return { ok: false, status: 429, code: 'TOTP_LOCKED', lockedUntil: lockUntil,
       message: `Too many wrong codes, so this account is paused until ${lockUntil}. Wait until then and try again.` };
   }
   return { ok: false, status: 401, code: 'INVALID_TOTP', message };

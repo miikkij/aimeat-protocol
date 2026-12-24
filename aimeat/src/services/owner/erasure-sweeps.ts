@@ -12,6 +12,7 @@
  * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-24 — The service namespace of an account on a node whose id is a single word is swept too.
  *   2026-12-24 — The contacts, the send log and the AI provenance written beside the cascade (security
  *     review portion 51, change-prover).
  *   2026-12-23 — The signing requests and the wallet's PDFs written beside the cascade, and the person's open
@@ -38,7 +39,7 @@ import type { Storage } from '../../storage/interface.js';
 import { sweepSigningAfterErasure } from '../docsign/erasure.js';
 import { logger } from '../../utils/logger.js';
 import { isValidGHII } from '../../utils/gaii.js';
-import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { keepErasureNotices, releaseErasureNotices } from '../federation/publications/erased.js';
 import { erasePublicationsOf } from '../federation/publications/store.js';
@@ -130,7 +131,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    receives (F-1d2631d8c2). After the commit the account no longer authenticates, so the
   //    account's, its service namespace's and its agents' memory are deleted once more here, up to the
   //    line of each sweep: the next holder's own records are never touched.
-  const namespaces = [ghii, ...(isValidGHII(ghii) && !mattersLeft ? [serviceNamespaceOf(ghii)] : []), ...agents.map(a => a.gaii)];
+  const namespaces = [ghii, ...(mattersLeft ? [] : [`${SERVICE_NAMESPACE_PREFIX}${ghii}`]), ...agents.map(a => a.gaii)];
   for (const ns of namespaces) {
     const line = await sweepLine();
     if (!line) { failed.push('memory_after_commit'); continue; }

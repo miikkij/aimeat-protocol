@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.9.0 (commit e3eb751fb) on 2026-12-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit e153b56b6) on 2026-12-24. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -132,7 +132,7 @@ The steps:
 
 - The JSON account export lists stored files but does not include their bytes; the bytes come out through the ZIP export (`POST /v1/owners/:name/exports`), the bundle (`POST /v1/memory/bundle`) or one file at a time (`aimeat_storage_download`).
 - The ZIP export is written to the disk of the process that ran it (`AIMEAT_EXPORT_DIR`); with several node processes the folder must be shared between them ([16 Known limitations](16-known-limitations.md)).
-- Account erasure has no MCP tool and no page; a person calls the route from their own session or asks the operator ([Data ownership](../data-ownership.md#6-a-person-can-leave)). `aimeat_owner_erasure_plan` only shows what would happen to the person's apps.
+- No AI erases an account: `aimeat_account_delete` says what would happen and gives the page, and the person confirms it on the Data Wallet page or asks the operator ([Data ownership](../data-ownership.md#6-a-person-can-leave)). `aimeat_owner_erasure_plan` shows what would happen to the person's apps.
 - The JSON account export and the memory export have no MCP tool; the ZIP account export (`aimeat_account_export`), organism exports and data package exports do.
 - Moving to another AIMEAT node is an export there and an import here, by hand; an organism import does not restore membership or the board.
 - The node's own backup restores into AIMEAT; the format another system reads is the database itself.

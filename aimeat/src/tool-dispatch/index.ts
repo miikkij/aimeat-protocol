@@ -26,6 +26,7 @@
  *   2026-12-16 -- publicationCliTools: aimeat_publication and aimeat_publication_follow (federation phase E).
  *   2026-12-16 -- ownNodeCliTools: aimeat_own_node (federation phase C.1).
  *   2026-12-14 -- networkAgreementCliTools: aimeat_network_agreement (federation phase 4, 4.4).
+ *   2026-12-24 -- accountDeleteCliTools: aimeat_account_delete.
  *   2026-12-14 -- accountMoveCliTools: aimeat_account_move (federation phase 4).
  *   v1.34.0 -- 2026-11-26 -- ownerExportCliTools: aimeat_account_export.
  *   v1.33.0 -- 2026-11-26 -- evalCliTools: aimeat_eval_set, _get and _run.
@@ -125,6 +126,7 @@ import { evalCliTools } from './tool-call-defs-evals.js';
 import { cultivarCliTools } from './tool-call-defs-cultivar.js';
 import { ownerExportCliTools } from './tool-call-defs-owner-export.js';
 import { accountMoveCliTools } from './tool-call-defs-account-move.js';
+import { accountDeleteCliTools } from './tool-call-defs-account-delete.js';
 import { networkAgreementCliTools } from './tool-call-defs-network-agreement.js';
 import { ownNodeCliTools } from './tool-call-defs-own-node.js';
 import { publicationCliTools } from './tool-call-defs-publication.js';
@@ -223,6 +225,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...cultivarCliTools,
     ...ownerExportCliTools,
     ...accountMoveCliTools,
+    ...accountDeleteCliTools,
     ...networkAgreementCliTools,
     ...ownNodeCliTools,
     ...publicationCliTools,

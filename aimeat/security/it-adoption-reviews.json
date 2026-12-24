@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:b4fef2f6532c143b0368ff0a"
+      "digest": "sha256:f152a7c858afb239402a6170"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-24",
@@ -303,7 +303,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:b0872fc6f4d96ab1c00f02a9"
+      "digest": "sha256:7373cda4c0963fa07f4ce387"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-24",
@@ -518,7 +518,7 @@
       "aimeat/src/services/content/risk-store.ts": "c7ef24f52e9422f6",
       "aimeat/src/services/content/risk-keys.ts": "75558b02a0600126",
       "aimeat/src/services/content/risk-erasure.ts": "136f06b89b752c35",
-      "aimeat/src/services/workspace/place-held.ts": "e14ffab99e43cd8d",
+      "aimeat/src/services/workspace/place-held.ts": "690590c756ec7cb4",
       "aimeat/src/storage/erased-account-records.ts": "61eee38588ea623e",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "2813c185ed70fcc4",
@@ -656,7 +656,7 @@
       "aimeat/src/services/job-seeding.ts": "90c917f059782070"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "023126cd5b908329",
+      "docs/data-ownership.md": "49ad9d5d627ff11b",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "b1ceeaa6849fb41e",

@@ -6,6 +6,8 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A first password set from a session is noted with its time, so it does not confirm the
+ *     erasure of the account in that same session (services/owner/erasure-confirmation.ts).
  *   2026-12-23 — A password reset and a password change also end every computer approved to back up the
  *     account (services/backup-computers/).
  *   2026-12-23 — The username reminder is written in Spanish for an account in Spanish.
@@ -109,6 +111,7 @@ import { endPersonSessionsAfterPasswordChange } from '../../services/owner/sessi
 import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, resetAccountName, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { emailHashOf } from '../../services/owner/provisioning.js';
 import { tellOwnerTokensKept } from '../../services/owner/tokens-kept-notice.js';
+import { noteFirstPassword } from '../../services/owner/erasure-confirmation.js';
 import { forgetAllComputers } from '../../services/backup-computers/ops.js';
 import { passwordSignInRefusal, newPasswordRefusal, hasIdentityProviderLink } from '../../services/sign-in-policy.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
@@ -653,6 +656,9 @@ export function registerRecoveryRoutes(
         }
 
         const newHash = await hashPassword(new_password);
+        // A first password was asked nothing, so it proves nothing in this session: the erasure of the
+        // account reads this note (services/owner/erasure-confirmation.ts).
+        if (!ghiiRecord.passwordHash) await noteFirstPassword(storage, ghii);
         await storage.updateGHII(ghii, { passwordHash: newHash });
         // Same as the reset above: a changed password retires the signing key that also signs in.
         await replaceOwnerSigningKey(storage, ownerName);

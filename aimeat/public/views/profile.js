@@ -10,6 +10,8 @@
  *   updateStats, navigate, renderTab) rendering LandingPage + a toast pill.
  * @usage Lazy-loaded route component for /v1/profile.
  * @version-history
+ *   2026-12-24 — A person who deleted their account sees that it is gone (AccountDeleted, views/profile/door.js)
+ *     instead of the sign-in page: tabs get onAccountDeleted, which the Data Wallet calls.
  *   2026-12-23 — The "Past conversations" tab (views/profile/past-chats-tab.js, id 'past-chats').
  *   2026-12-23 — The "Rules for your AI" tab (views/profile/learned-rules-tab.js, id 'learned-rules').
  *   2026-12-23 — The "Shared matters" tab (views/profile/matters-tab.js, id 'matters').
@@ -97,7 +99,7 @@ import { LoadingLine } from './profile/shared.js';
 // === Landing page (adaptive dashboard) ===
 import LandingPage, { computeTier } from './profile/landing-page.js';
 // === The door a signed-out visitor sees ===
-import SignedOutDoor from './profile/door.js';
+import SignedOutDoor, { AccountDeleted } from './profile/door.js';
 
 // === Tab modules: each is imported when its tab first opens (LazyTab below), not with this file ===
 const byDefault = (m) => m.default;
@@ -261,6 +263,8 @@ export default function Profile({ navigate, locale }) {
   // Agents cards render — thread them so those cards skip their own duplicate /v1/owner/usage + /v1/agents
   // mount fetch (they still re-fetch on live-update for freshness).
   const [homeExtras, setHomeExtras] = useState(null);
+  // The name of the account the person deleted on this page, until they leave it or sign in again.
+  const [deletedAccount, setDeletedAccount] = useState('');
 
   const updateStats = useCallback((partial) => {
     setStats(prev => ({ ...prev, ...partial }));
@@ -360,7 +364,7 @@ export default function Profile({ navigate, locale }) {
   // Common props passed to all tabs. Memoised so renderTab's identity is stable
   // across renders that don't change these inputs (avoids remounting the shown tab).
   const tabProps = useMemo(
-    () => ({ session, showToast, onStats: updateStats, navigate, locale }),
+    () => ({ session, showToast, onStats: updateStats, navigate, locale, onAccountDeleted: setDeletedAccount }),
     [session, showToast, updateStats, navigate, locale],
   );
 
@@ -380,6 +384,7 @@ export default function Profile({ navigate, locale }) {
 
   // Not logged in — guard placed AFTER the hooks above (Rules of Hooks). The door says where the
   // address leads: the tab the URL names, when this registry knows it; otherwise the profile alone.
+  if (deletedAccount && (!session || session.owner === deletedAccount)) return html`<${AccountDeleted} navigate=${navigate} name=${deletedAccount} />`;
   if (!session) {
     const asked = canonicalTab(new URLSearchParams(window.location.search).get('tab'));
     const askedTab = TABS.find(x => x.id === asked);

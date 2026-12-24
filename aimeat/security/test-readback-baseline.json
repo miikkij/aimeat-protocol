@@ -3016,11 +3016,8 @@
       "rows": {
         "refusal-no-read :: DELETE /v1/admin/owners/{name}/totp": 3,
         "refusal-no-read :: POST /v1/ghii/login": 6,
-        "refusal-no-read :: POST /v1/ghii/totp/backup-codes": 2,
-        "write-no-readback :: DELETE /v1/ghii/totp": 1,
-        "write-no-readback :: DELETE /v1/owners/{name}": 5,
-        "write-no-readback :: POST /v1/ghii/login": 2,
-        "write-no-readback :: POST /v1/ghii/totp/backup-codes": 1
+        "write-no-readback :: DELETE /v1/owners/{name}": 4,
+        "write-no-readback :: POST /v1/ghii/login": 2
       }
     },
     "e2e-tracked-response": {

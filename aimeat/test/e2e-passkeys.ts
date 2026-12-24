@@ -26,6 +26,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=passkeys
  * @version-history
+ *   v1.3.2 — 2026-12-24 — The account with two-step sign-in is erased with a backup code, which the erasure asks for now.
  *   v1.3.1 — 2026-10-16 — Passkeys off and two-step sign-in off are failures, not early returns that
  *     passed 25 tests with no ceremony run; the runner pins both switches on (QA audit F7b-02).
  *   v1.3.0 — 2026-10-09 — An erased account's devices do not sign in the next holder of the released
@@ -476,6 +477,7 @@ async function main() {
 
     let carolToken = '';
     let carolArmed = false;
+    let carolBackup = '';
     let noPinKeyId = '';
     const noPinKey = new SoftAuthenticator(ORIGIN, RP_ID);
     const pinKey = new SoftAuthenticator(ORIGIN, RP_ID);
@@ -511,6 +513,7 @@ async function main() {
         });
         assert(verify.status === 200, `totp verify: ${verify.status} ${JSON.stringify(verify.body.error)}`);
         carolArmed = true;
+        carolBackup = setup.body.data.backup_codes[0];
 
         const usedBefore = await lastUsed(carolToken, noPinKeyId);
         for (const username of [carol, undefined]) {
@@ -586,7 +589,8 @@ async function main() {
         assert(a.status === 200, `cleanup alice: ${a.status}`);
         const b = await json(`/v1/owners/${bob}`, { method: 'DELETE', headers: auth(bobToken) });
         assert(b.status === 200, `cleanup bob: ${b.status}`);
-        const c = await json(`/v1/owners/${carol}`, { method: 'DELETE', headers: auth(carolToken) });
+        // Two-step sign-in is on for her, so a code confirms the deletion.
+        const c = await json(`/v1/owners/${carol}`, { method: 'DELETE', headers: auth(carolToken), body: JSON.stringify({ backup_code: carolBackup }) });
         assert(c.status === 200, `cleanup carol: ${c.status}`);
     });
 

@@ -16,6 +16,8 @@
  * @structure DataWalletTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'dataWallet'
  * @version-history
+ *   v2.13.0 — 2026-12-24 — Delete my account: its state is useDeleteAccount (data-wallet/delete-account.js),
+ *     ctx.del, read when its row opens; an address naming dw-delete opens it.
  *   v2.12.0 — 2026-12-24 — The person's home computers: their state is useHomeComputers
  *     (data-wallet/home-computers.js), ctx.homes.
  *   v2.11.0 — 2026-12-23 — The computers allowed to back up the account: their state is
@@ -84,6 +86,7 @@ import { useParties } from './data-wallet/parties.js';
 import { useEmbedApps } from './data-wallet/embed-apps.js';
 import { useBackupComputers } from './data-wallet/backup-computers.js';
 import { useHomeComputers } from './data-wallet/home-computers.js';
+import { useDeleteAccount } from './data-wallet/delete-account.js';
 import { usePrivacyFacts } from './data-wallet/where.js';
 import { usePrivacyProof } from './data-wallet/proof.js';
 import { useApprovalsExport } from './data-wallet/approvals-export.js';
@@ -107,9 +110,9 @@ const flashFor = (setter) => (text, error = false) => { setter({ text, error });
 const errText = (e, fallback) => refusalMessage(e, fallback || t('profile.error'));
 /** The parts of the page an address can name, each with the closed row that holds it. */
 // dw-embed is an open part of 01 (the App Catalog's Microservices Central section links to it); its entry only scrolls.
-const PART_ROW = { 'dw-approvals': 'dw-trail', 'dw-trail': 'dw-trail', 'dw-class': 'dw-class', 'dw-content': 'dw-content', 'dw-risk': 'dw-risk', 'dw-export': 'dw-export', 'dw-embed': 'dw-embed', 'dw-computers': 'dw-computers', 'dw-homes': 'dw-homes' };
+const PART_ROW = { 'dw-approvals': 'dw-trail', 'dw-trail': 'dw-trail', 'dw-class': 'dw-class', 'dw-content': 'dw-content', 'dw-risk': 'dw-risk', 'dw-export': 'dw-export', 'dw-embed': 'dw-embed', 'dw-computers': 'dw-computers', 'dw-homes': 'dw-homes', 'dw-delete': 'dw-delete' };
 
-export default function DataWalletTab({ session, showToast }) {
+export default function DataWalletTab({ session, showToast, onAccountDeleted }) {
   const { confirm, ConfirmUI } = useConfirm();
   const [ov, setOv] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -147,6 +150,7 @@ export default function DataWalletTab({ session, showToast }) {
   const embedApps = useEmbedApps({ federated, confirm, toast });
   const computers = useBackupComputers({ federated, confirm, toast });
   const homes = useHomeComputers({ federated, confirm, toast });
+  const del = useDeleteAccount({ session, federated, open: !!folds['dw-delete'], confirm, toast, onAccountDeleted });
   const where = usePrivacyFacts({ federated });
   const proof = usePrivacyProof({ federated, toast });
   const apx = useApprovalsExport({
@@ -435,7 +439,7 @@ export default function DataWalletTab({ session, showToast }) {
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
     session, federated, ov, failed, names, consents, active, revokedList, targets, people, folded, kinds, events, trail, shownTrail,
     days, reloading, deniedCount, deniedGroups, manifestDenied, manifestShare: deniedCount ? manifestDenied / deniedCount : 0,
-    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, embedApps, computers, homes, where, proof, apx,
+    swapped, expiring, quota, filter, trailFilter, personFocus, openTarget, openGroup, groupRows, openBucket, bucketGroups, form, orgs, formMsg, exportMsg, exportPlan, exportJob, exportParts, busy, ConfirmUI, cls, content, risk, parties, embedApps, computers, homes, where, proof, apx, del,
     setDays, setFilter, setTrailFilter, toggleTarget, toggleGroup, toggleBucket, loadBucketGroups, showMoreTrail, showPerson, loadGroupRows, setForm, toggleForm, prefillGrant, submitGrant, revoke,
     toggleExportPart, startExport, cancelExport, goToExport, goToPart,
     openOrganisms: () => openTab('organisms'),

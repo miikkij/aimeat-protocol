@@ -33,6 +33,7 @@
  *   behind the server's back (helpers/seed-password.ts seedSignInLink).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-code-key-first-sign-in
  * @version-history
+ *   v1.4.1 — 2026-12-24 — The account is erased with its new password, which the erasure asks for now.
  *   v1.4.0 — 2026-12-21 — A code under 20 characters does not sign in alone and still signs in with the
  *     username; the mint answers key_alone. The key-alone codes are 20 characters or more.
  *   v1.3.0 — 2026-12-21 — The key alone (POST /v1/ghii/login with `key`) signs the key's account in, answers
@@ -210,7 +211,8 @@ await test('a key whose account was erased leaves the next account of the name a
     const oldKey = await mintKey(alice.token, aliceOrg, name, 'ReuseKeyCode-111');
     const first = await login(name, 'ReuseKeyCode-111');
     assert(first.status === 200, `first sign-in ${first.status}`);
-    const del = await json(`/v1/owners/${name}`, { method: 'DELETE', headers: auth(first.body.data.token) });
+    // The first sign-in replaced the code with a password of the account's own, which confirms the deletion.
+    const del = await json(`/v1/owners/${name}`, { method: 'DELETE', headers: auth(first.body.data.token), body: JSON.stringify({ password: first.body.data.key_credentials.password }) });
     assert(del.status === 200, `self delete ${del.status}: ${JSON.stringify(del.body?.error)}`);
     await mintKey(bob.token, bobOrg, name, 'ReuseKeyCode-222');
     await json(`/v1/organisms/${aliceOrg}/invitations/code/${oldKey}/cancel`, { method: 'POST', headers: auth(alice.token), body: '{}' });

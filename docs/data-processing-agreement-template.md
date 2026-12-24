@@ -289,9 +289,10 @@ written in the background and kept on the node for `AIMEAT_EXPORT_KEEP_DAYS` day
 with the download links given to the person or an operator in person, never to an agent, and to a
 computer the person approved for it (AIMEAT Desktop) for the export it asked for; or as one
 JSON document (`GET /v1/owners/{name}/export`) that lists files without their contents. A person
-erases their own account through the API (`DELETE /v1/owners/{name}`), signed in as themselves,
-not through an agent or an application; there is no erasure button on a screen and no AI tool that
-erases, and an AI can show beforehand what the erasure will do (`aimeat_owner_erasure_plan`). The
+erases their own account on the Data Wallet page (`DELETE /v1/owners/{name}`), signed in as themselves,
+and confirms it with their password, and with a two-step sign-in code when that is on; an account with
+no password signs in again first. No AI tool erases, and an AI can show beforehand what the erasure will do
+(`aimeat_account_delete`, and `aimeat_owner_erasure_plan` for the applications). The
 operator can export and erase on request through the same routes. The erasure is immediate and has
 no undo. It hands on the person's applications: for each one the person chooses deletion, keeping by
 an operator account, or an offer to a named account; without a choice, an application others use

@@ -144,6 +144,18 @@ and withdraws the workspace roles given to them; the person's records in the gro
 transaction: the person's and every agent's records and files, consents, memberships, sessions, keys,
 schedules, connections, attached servers, apps and extensions. It is immediate; there is no window.
 
+The person does it on the Data Wallet page, section "Delete my account". The page first says what goes,
+what happens to each app, which organisms get a new owner and what stays, and it offers the data export
+(`GET /v1/owners/{name}/erasure`, `aimeat/src/services/owner/erasure-preview.ts`). The person then
+confirms with the password, and also with a two-step code or a backup code when two-step sign-in is on.
+An account that has no password signs in again, at most 10 minutes before the deletion. The server
+asks for the confirmation on the route itself, and a session cannot make its own: turning on two-step
+sign-in never replaces the password, and a first password counts only after a new sign-in
+(`aimeat/src/services/owner/erasure-confirmation.ts`). In chat, the MCP tool `aimeat_account_delete`
+answers the same facts and the page's address; it deletes nothing, because no AI confirms this for the
+person. The operator can erase an account on the person's behalf, and that writes the operator-access
+trail (`aimeat/src/services/operator/access-audit.ts`).
+
 Apps are the exception to "erased with the account" when other people use them. Before anything is
 deleted, each app is handed on or deleted by the person's choice per app, or by the default: an app
 that someone else opened signed in within 90 days, or that holds a grant, a roster membership or a
@@ -174,12 +186,6 @@ erasure removes it from the bin.
 
 The MCP tool `aimeat_organism_leave` does the same as the route (`leaveOrganism()` in
 `aimeat/src/services/organism/lifecycle.ts`).
-
-**Limits today.** Erasure has no MCP tool and no page (the MCP tool `aimeat_owner_erasure_plan`
-only shows what would happen to the apps); a
-person calls the route from their own signed-in session, or asks the operator, who can erase on their
-behalf (an operator acting on another person's account writes the operator-access trail,
-`aimeat/src/services/operator/access-audit.ts`).
 
 ## 7. Secrets stay secret
 

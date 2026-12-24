@@ -8,6 +8,7 @@
  *   passwords. Routes and storage are real; the storage is SQLite in memory.
  * @usage cd aimeat && pnpm exec vitest run test/unit/operator-surface-bounds.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The person who erases their own account gives their password.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45: F-9e3ba591e4, F-721dffe9dc, F-56b90a7b7a,
  *     F-20e8882737, F-0d0348377e, F-f51b8df1aa, coherence C1 and C2).
  */
@@ -29,6 +30,7 @@ import { clearCache } from '../../src/services/cache.js';
 import { aiRegionNotice } from '../../src/services/privacy-ai-region.js';
 import { checkAdminPasswordOnNode, resetAdminPasswordMisses } from '../../src/services/node-admin/password.js';
 import * as operatorHome from '../../src/services/operators.js';
+import { hashPassword } from '../../src/services/password.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys, issueJWT } from '../../src/auth/jwt.js';
 
@@ -85,7 +87,14 @@ describe('DELETE /v1/owners/:name by an operator (coherence C1)', () => {
 
   it('use: the person gives it and is erased; an operator erases an active account in one call where none is asked for', async () => {
     const strict = await node({ appLegalRecords: 'export-and-consent' } as never);
-    expect((await send(`${strict.url}/v1/owners/alice`, 'DELETE', await tokenOf('alice', ['owner']), consent)).status).toBe(200);
+    // The person also confirms the deletion with their password (services/owner/erasure-confirmation.ts).
+    await strict.s.updateGHII(`alice@${N}`, { passwordHash: await hashPassword('Alice-password-1') });
+    // The missing consent is answered before the confirmation is checked, so it spends no attempt and no code.
+    for (let i = 0; i < 6; i++) {
+      const r = await send(`${strict.url}/v1/owners/alice`, 'DELETE', await tokenOf('alice', ['owner']), { password: 'Wrong-password-1' });
+      expect([r.status, r.body.error?.code, r.body.error?.details?.apps]).toEqual([409, 'LEGAL_RECORDS_CONSENT_REQUIRED', ['shop.html']]);
+    }
+    expect((await send(`${strict.url}/v1/owners/alice`, 'DELETE', await tokenOf('alice', ['owner']), { ...consent, password: 'Alice-password-1' })).status).toBe(200);
     expect(await strict.s.getOwner('alice')).toBeNull();
     const plain = await node({ appLegalRecords: 'keep' } as never);
     const r = await send(`${plain.url}/v1/owners/alice`, 'DELETE', await tokenOf('opal'));

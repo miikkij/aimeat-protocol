@@ -46,6 +46,7 @@
  *   2026-12-16 — registerPublicationTools: aimeat_publication and aimeat_publication_follow (mcp/publication.ts, federation phase E).
  *   2026-12-16 — registerOwnNodeTools: aimeat_own_node (mcp/own-node.ts, federation phase C.1).
  *   2026-12-14 — registerNetworkAgreementTools: aimeat_network_agreement (mcp/network-agreement.ts, federation phase 4, 4.4).
+ *   2026-12-24 — registerAccountDeleteTools: aimeat_account_delete (mcp/account-delete.ts).
  *   2026-12-14 — registerAccountMoveTools: aimeat_account_move (mcp/account-move.ts, federation phase 4).
  *   2026-11-26 — registerOwnerExportTools: aimeat_account_export (mcp/owner-export.ts).
  *   2026-11-26 — registerEvalTools: aimeat_eval_set, _get and _run (mcp/evals.ts).
@@ -253,6 +254,7 @@ import { registerEvalTools } from './evals.js';
 import { registerCultivarTools } from './cultivar.js';
 import { registerOwnerExportTools } from './owner-export.js';
 import { registerAccountMoveTools } from './account-move.js';
+import { registerAccountDeleteTools } from './account-delete.js';
 import { registerNetworkAgreementTools } from './network-agreement.js';
 import { registerOwnNodeTools } from './own-node.js';
 import { registerPublicationTools } from './publication.js';
@@ -339,6 +341,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerCultivarTools(mcp, storage, config, caller);
     registerOwnerExportTools(mcp, storage, config, caller);
     registerAccountMoveTools(mcp, storage, config, peers, caller);
+    registerAccountDeleteTools(mcp, storage, config, caller);
     registerNetworkAgreementTools(mcp, storage, config, peers, caller);
     registerOwnNodeTools(mcp, storage, config, peers, caller);
     registerPublicationTools(mcp, storage, config, caller);

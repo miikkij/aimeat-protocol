@@ -32,6 +32,7 @@
   "tools": {
     "aimeat_access_list": ["account:security"],
     "aimeat_access_request": ["social:write"],
+    "aimeat_account_delete": ["memory:read"],
     "aimeat_account_export": ["memory:read"],
     "aimeat_account_move": ["memory:read"],
     "aimeat_action_execute": ["work:request"],
@@ -2684,6 +2685,7 @@
     "src/routes/owners/backup-computers.ts:POST:/v1/backup-computers": [],
     "src/routes/owners/backup-computers.ts:POST:/v1/backup-computers/:owner/:id/export": [],
     "src/routes/owners/backup-computers.ts:POST:/v1/backup-computers/:owner/:id/key": [],
+    "src/routes/owners/erasure.ts:GET:/v1/owners/:name/erasure": ["memory:read"],
     "src/routes/owners/export.ts:GET:/v1/owners/:name/export": [],
     "src/routes/owners/exports.ts:DELETE:/v1/owners/:name/exports/current": ["memory:write"],
     "src/routes/owners/exports.ts:GET:/v1/exports/download/:token": [],

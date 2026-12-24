@@ -15361,8 +15361,15 @@ paths:
       operationId: deleteOwner
       summary: Data protection delete
       description: >
-        Delete owner and cascade to all agents, memory, and data (GDPR Art. 17, CCPA). Requires
-        x-signature header. The cortexes the account installed go with it: each record, what its
+        Delete owner and cascade to all agents, memory, and data (GDPR Art. 17, CCPA). The person
+        deletes their own account from their own session on this node and confirms it in the body:
+        `password`, and with two-step sign-in on also `totp_code` or `backup_code`. An account with no
+        password, or whose first password was set after the caller signed in, needs a sign-in at most
+        10 minutes old in place of the password. Without it the answer is 403
+        CONFIRMATION_REQUIRED or SIGN_IN_AGAIN, `details.confirm_with` (password or
+        recent_sign_in) and `details.two_step` name what is asked, and nothing is deleted. At most 5 tries in 10 minutes for one account. GET
+        /v1/owners/{name}/erasure says beforehand what goes, what stays and what the confirmation
+        is. An operator erasing another person's account gives none of these. The cortexes the account installed go with it: each record, what its
         activation made (its actions, schema locks, boards, and prompt, ontology and seed records),
         and its lib files, kept versions and dependency edges, so the account name and the cortex
         name are both free again. So do the ecosystem apps the account connected: each app's record
@@ -15409,6 +15416,9 @@ paths:
             schema:
               type: object
               properties:
+                password: { type: string, description: 'The password of the account, when it has one.' }
+                totp_code: { type: string, description: 'The code from the authenticator app, besides the password, when two-step sign-in is on.' }
+                backup_code: { type: string, description: 'One unused backup code, in place of totp_code.' }
                 apps: { type: object, additionalProperties: true }
                 legal_records_consent:
                   type: object
@@ -15418,10 +15428,46 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          description: INVALID_INPUT, or APP_RECEIVER_NOT_FOUND when an app is given to a name that is no other account here (`details.accounts`)
         '409':
-          description: LEGAL_RECORDS_CONSENT_REQUIRED
+          description: LEGAL_RECORDS_CONSENT_REQUIRED, asked before the confirmation, so no code is spent
+        '403':
+          description: >-
+            CONFIRMATION_REQUIRED, WRONG_PASSWORD, INVALID_TOTP, TOTP_REPLAY, SIGN_IN_AGAIN or
+            OWNER_IN_PERSON (the confirmation is missing or wrong), or ACCESS_DENIED (another
+            person's account). Nothing was deleted
+        '429':
+          description: RATE_LIMITED, PASSWORD_LOCKED or TOTP_LOCKED, with `Retry-After`. Nothing was deleted
+
+  /v1/owners/{name}/erasure:
+    get:
+      operationId: ownerErasurePreview
+      summary: What deleting your account would do, and how you confirm it
+      description: >-
+        Deletes nothing. `goes` counts the records, files, agents and organism memberships that go
+        (`files` also counts the ones that records in shared places use, which stay);
+        `apps` has a row per app, as GET /v1/me/erasure-plan; `organisms_handed_on` names each
+        organism only this person owns with `next_owner` (null when nobody can take it); `stays` has
+        what the person wrote into shared places (`places`) and the other records that remain
+        (`other`); `export` is their data export or null; `only_operator` is true when nobody would be
+        left to run this node; `legal_records` is the node's setting for the records a law asks to
+        keep; `confirm.with` is password or recent_sign_in, and for the latter `within_minutes` and
+        `recent`; `confirm.two_step` is true when a two-step code is asked as well; `page` is the address where the person deletes the account.
+        Read by the person and by their own agents with memory:read. The MCP tool
+        aimeat_account_delete answers the same.
+      tags: [Identity]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Owner not found
 
   # ── Device Authorization Flow (RFC 8628) ──────────────────
   /v1/capabilities/node:

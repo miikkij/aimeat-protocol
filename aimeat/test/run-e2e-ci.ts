@@ -324,6 +324,7 @@
  *   2026-12-24 -- Add e2e-home-account.ts and e2e-home-account-third-server.ts: a home account connected to the
  *     person's account on the internet.
  *   2026-12-24 -- Add e2e-home-computer.ts: a home computer joins an AIMEAT on the internet.
+ *   2026-12-24 -- Add e2e-account-delete.ts: a person deletes their own account.
  *   2026-12-23 -- Add e2e-backup-computers.ts: a computer the person approved to back up their account.
  *   2026-11-26 -- Add e2e-owner-export-job.ts: the data export as a background job of chosen parts.
  *   2026-11-26 -- Add e2e-operator-service-phase2.ts: operator services' audience, required, private read and per-account switch.
@@ -1101,6 +1102,8 @@ const ALL_SUITES = [
     // The data export as a background job: chosen parts, ZIP files, links for the person only (2026-11-26).
     'test/e2e-owner-export-job.ts',
     'test/e2e-backup-computers.ts',
+    // A person deletes their own account: what the preview says, the confirmation, no membership left (2026-12-24).
+    'test/e2e-account-delete.ts',
     // A person's own computer joins through a connection it opens itself: two real nodes (2026-12-24).
     'test/e2e-home-computer.ts',
     // The account on that computer connected to the person's account on the internet (2026-12-24).

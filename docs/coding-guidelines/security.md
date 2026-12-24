@@ -245,7 +245,7 @@ The rules for secrets (never returned, never logged, destination allowlisted) ar
 
 ### Cascade Delete
 
-`DELETE /v1/owners/:name` (`src/routes/owners.ts`) deletes the account and everything it owns. The account holder in person may call it (`requireAuth`, `requireLocalSession`, `requireOwnerPrincipal`), and so may an operator, whose action is written to the operator trail.
+`DELETE /v1/owners/:name` (`src/routes/owners.ts`) deletes the account and everything it owns. The account holder in person may call it (`requireAuth`, `requireLocalSession`, `requireOwnerPrincipal`), and so may an operator, whose action is written to the operator trail. The account holder confirms it in the same request: `password`, and `totp_code` or `backup_code` as well when two-step sign-in is on; an account with no password needs a sign-in at most 10 minutes old in its place (`src/services/owner/erasure-confirmation.ts`). A proof the session made itself does not count, because a session arms two-step sign-in and sets a first password with nothing else asked: a code never replaces the password, and a first password (`noteFirstPassword`) counts only in a session signed in after it was set. A session alone is refused with 403 before anything is written, and wrong tries are limited. Refusals are 403 or 429, never 401, because the web client answers a 401 with a token refresh and one retry. `GET /v1/owners/:name/erasure` says beforehand what goes and what stays (`src/services/owner/erasure-preview.ts`).
 
 ### Consent Layer
 

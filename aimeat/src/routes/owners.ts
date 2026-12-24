@@ -11,6 +11,10 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-24 — DELETE /v1/owners/:name of one's own account asks for a confirmation: the password, or a
+ *     recent sign-in when the account has none, and a code too with two-step sign-in on
+ *     (services/owner/erasure-confirmation.ts). A session alone erased the account. GET /v1/owners/:name/erasure (owners/erasure.ts) says before it
+ *     what goes and what stays (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
  *   2026-12-23 — DELETE /v1/owners/:name says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-23 — The operator half of DELETE /v1/owners/:name calls eraseOwnerByOperator, the erase of
  *     the admin route and the MCP tool: the operator's request no longer counts as the person's
@@ -72,7 +76,7 @@
  */
 import { Router } from 'express';
 import { readErasureChoices } from '../services/app/transfer/erasure-plan.js';
-import { LegalRecordsConsentRequired } from '../services/app/transfer/erasure-apps.js';
+import { appsMissingLegalConsent, LegalRecordsConsentRequired } from '../services/app/transfer/erasure-apps.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { generateKeyPair } from '../auth/keypair.js';
@@ -88,11 +92,14 @@ import { registrationLimit } from './owners/registration-limit.js';
 import { emitChange } from '../services/event-bus.js';
 import { eraseOwner } from '../services/owner/erasure.js';
 import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
+import { confirmErasure, unknownReceivers, type ConfirmationInput } from '../services/owner/erasure-confirmation.js';
+import { callerOf } from '../middleware/caller.js';
 import { erasedChatNote } from '../services/chat/threads.js';
 import { logger } from '../utils/logger.js';
 import { registerOwnerExportRoute } from './owners/export.js';
 import { registerOwnerExportJobRoutes } from './owners/exports.js';
 import { registerApprovalsExportRoutes } from './owners/approvals-export.js';
+import { registerOwnerErasureRoutes } from './owners/erasure.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 
@@ -340,6 +347,8 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   registerOwnerExportJobRoutes(router, config, storage);
   // The approvals export uses the same export queue and download link (routes/owners/approvals-export.ts).
   registerApprovalsExportRoutes(router, config, storage);
+  // What the delete below would do, read before it (routes/owners/erasure.ts).
+  registerOwnerErasureRoutes(router, config, storage);
 
   // DELETE /v1/owners/:name — GDPR delete (cascade) (account holder or operator)
   // The check below says which ACCOUNT may be erased; requireOwnerPrincipal says which of that
@@ -395,14 +404,39 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
+    // Before the confirmation, so a mistyped name does not spend a code.
+    const unknown = await unknownReceivers(storage, choices, name);
+    if (unknown.length) {
+      res.status(400).json(error(config.nodeId, 'APP_RECEIVER_NOT_FOUND', `An app cannot be given to ${unknown.join(', ')}: no other account here has that name. Nothing was deleted.`, 400, { accounts: unknown }));
+      return;
+    }
+
     const c = body.legal_records_consent as { exported?: unknown; accepts_duty?: unknown } | undefined;
     const legalConsent = c && typeof c === 'object' ? { exported: c.exported === true, accepts_duty: c.accepts_duty === true } : null;
+    const consentRequired = (e: LegalRecordsConsentRequired): void => {
+      res.status(e.status).json(error(config.nodeId, e.code, e.message, e.status, { apps: e.apps }));
+    };
+    const missing = await appsMissingLegalConsent({ storage, config }, { name, ghii: `${name}@${config.nodeId}`, choices, consent: legalConsent });
+    if (missing.length) {
+      consentRequired(new LegalRecordsConsentRequired(missing));
+      return;
+    }
+
+    // One's own account: a session alone is not enough for an act nobody can take back, whoever holds it
+    // (services/owner/erasure-confirmation.ts). Refused before anything is written.
+    const confirmed = await confirmErasure({ storage, config }, callerOf(req, config.nodeId, storage), req.auth!.sessionId, name, body as ConfirmationInput);
+    if (!confirmed.ok) {
+      if (confirmed.details.retry_after_seconds) res.set('Retry-After', String(confirmed.details.retry_after_seconds));
+      res.status(confirmed.status).json(error(config.nodeId, confirmed.code, confirmed.message, confirmed.status, confirmed.details));
+      return;
+    }
+
     let erased: Awaited<ReturnType<typeof eraseOwner>>;
     try {
       erased = await eraseOwner(storage, config.nodeId, name, config, { apps: choices, legalConsent });
     } catch (err) {
       if (err instanceof LegalRecordsConsentRequired) {
-        res.status(err.status).json(error(config.nodeId, err.code, err.message, err.status, { apps: err.apps }));
+        consentRequired(err);
         return;
       }
       throw err;

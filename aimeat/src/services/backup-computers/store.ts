@@ -11,6 +11,8 @@
  * @structure BackupComputer · backupComputers · isLive · CODE_SECONDS · MAX_COMPUTERS
  * @usage const computer = await backupComputers(storage).get(ghii, id);
  * @version-history
+ *   2026-12-24 — Also for an account on a node whose id is a single word (`localhost`): a password change
+ *     and a password reset there saved the password and then answered 500.
  *   v1.0.0 — 2026-12-23 — Initial (backup of an online account in AIMEAT Desktop).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -47,9 +49,9 @@ const parse = (v: unknown): BackupComputer | null =>
   (v && typeof v === 'object' && typeof (v as BackupComputer).id === 'string' && typeof (v as BackupComputer).name === 'string'
     ? v as BackupComputer : null);
 
-/** The records of approved computers. */
+/** The records of approved computers. In the `svc:` namespace on every node (null), also one whose id is a single word. */
 export function backupComputers(storage: Storage): ServiceRecords<BackupComputer> {
-  return serviceRecords<BackupComputer>(storage, 'backup.computer.', { parse });
+  return serviceRecords<BackupComputer>(storage, 'backup.computer.', { parse, ownNamespaceWithoutServiceOne: null });
 }
 
 /** A computer that holds a key, or whose one-time code still works at `now`. */

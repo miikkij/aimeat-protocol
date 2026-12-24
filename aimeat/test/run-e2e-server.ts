@@ -9,6 +9,7 @@
  * @version-history
  *   2026-12-23 -- The emptying statement moved to scripts/lib/e2e-databases.ts emptyDatabase.
  *   2026-12-24 -- e2e-realtime-participants joins ANONYMOUS_OFF_SUITES (security review, item 32.3).
+ *   2026-12-24 -- e2e-account-delete joins ANONYMOUS_OFF_SUITES (a refused credential after an erasure).
  *   2026-12-24 -- e2e-operator-service-reads joins ANONYMOUS_OFF_SUITES (security review, item 49.5).
  *   2026-12-22 -- e2e-party-access-ends joins ANONYMOUS_OFF_SUITES (security review portion 30).
  *   2026-12-22 -- e2e-realtime-room-rules joins ANONYMOUS_OFF_SUITES (security review portion 32).
@@ -243,6 +244,7 @@ export async function ensureDatabase(base: RunnerTarget, lane: RunnerTarget): Pr
 export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     'e2e-security',
     'e2e-account-doors',
+    'e2e-account-delete',
     'e2e-owner-deactivation',
     'e2e-app-grants',
     'e2e-mcp',

@@ -20,6 +20,8 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.39.0 — 2026-12-24 — 07 Delete my account (delete-account.js), a closed row. What stays after an
+ *     erasure moved there from the end of 04.
  *   v1.38.0 — 2026-12-24 — 01.4 the person's home computers (home-computers.js), an open part of 01.
  *   v1.37.0 — 2026-12-23 — 04.1 the computers allowed to back up the account (backup-computers.js), an
  *     open part of 04 with its count in the rail.
@@ -143,7 +145,7 @@ import { secHomeComputers, homeComputersCount } from './home-computers.js';
 import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
 import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
-import { staysAfterErasure } from './stays.js';
+import { secDeleteAccount } from './delete-account.js';
 import { secBackupComputers, backupComputersCount } from './backup-computers.js';
 
 const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text}<//>` : null);
@@ -168,7 +170,8 @@ export function renderPage(ctx) {
     { id: 'dw-computers', num: '04.1', label: x('computers.title'), count: backupComputersCount(ctx.computers) },
     { id: 'dw-where', num: '05', label: x('where.title'), count: whereCount(ctx.where) },
     { id: 'dw-proof', num: '06', label: x('proof.title'), count: proofCount(ctx.proof) },
-  ].map((s) => (['dw-trail', 'dw-class', 'dw-content', 'dw-risk', 'dw-export', 'dw-where', 'dw-proof'].includes(s.id) ? { ...s, open: () => ctx.openFold(s.id) } : s));
+    { id: 'dw-delete', num: '07', label: x('del.title'), count: '' },
+  ].map((s) => (['dw-trail', 'dw-class', 'dw-content', 'dw-risk', 'dw-export', 'dw-where', 'dw-proof', 'dw-delete'].includes(s.id) ? { ...s, open: () => ctx.openFold(s.id) } : s));
   // The start: the page's own list answers the same question, so there is no button and no done.
   const start = html`<${PageStart} id="dataWallet" />`;
   return html`
@@ -188,7 +191,8 @@ export function renderPage(ctx) {
         ${secExport(ctx)}
         ${secBackupComputers(ctx, '04.1')}
         ${secWhere(ctx, '05')}
-        ${secProof(ctx, '06')}`}
+        ${secProof(ctx, '06')}
+        ${secDeleteAccount(ctx, '07')}`}
     <//>`;
 }
 
@@ -451,7 +455,7 @@ function secExport(ctx) {
           <${Loud} control disabled=${live || ctx.busy === 'export'} onClick=${() => ctx.startExport()}>${ctx.busy === 'export' ? x('exportJob.starting') : x('exportJob.start')}<//>
           ${msg(ctx.exportMsg)}
         <//>
-        ${staysAfterErasure(plan)}`}
+        `}
     <//>`;
 }
 

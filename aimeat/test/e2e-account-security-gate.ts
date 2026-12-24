@@ -19,6 +19,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-account-security-gate
  * @version-history
+ *   2026-12-24 — An account without a password is erased by the person's own recent sign-in, never by an
+ *     agent alone (services/owner/erasure-confirmation.ts).
  *   2026-12-23 — POST /v1/ghii/verify/finish joins the doors; its own answer to an unknown code is a 404.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the owner's own identity-record delete reads back as 404 from GET /v1/ghii/me.
@@ -607,10 +609,14 @@ async function main() {
         expectAnswer(await req(ownerAToken, 'GET', '/v1/ghii/me'), 404, 'read the deleted record back', 'NOT_FOUND');
     });
 
-    await test('the owner\'s agent holding account:security erases the account (cleanup)', async () => {
-        const r = await req(grantedAgentToken, 'DELETE', `/v1/owners/${ownerA}`);
+    // With its identity record gone the account has no password to confirm with, so the erasure takes the
+    // person's own recent sign-in and never an agent's token (services/owner/erasure-confirmation.ts,
+    // 2026-12-24). An agent holding the word and giving the password is in e2e-account-delete.ts.
+    await test('the owner\'s agent holding account:security cannot erase the account alone; the owner does (cleanup)', async () => {
+        expectAnswer(await req(grantedAgentToken, 'DELETE', `/v1/owners/${ownerA}`), 403, 'the agent alone', 'OWNER_IN_PERSON');
+        const r = await req(ownerAToken, 'DELETE', `/v1/owners/${ownerA}`);
         expectAnswer(r, 200, 'erase the account');
-        // plainbot, securitybot and revokebot go with it, the agent that asked included.
+        // plainbot, securitybot and revokebot go with it.
         assert(r.body.data.deleted === true && r.body.data.owner === ownerA && r.body.data.agents_deleted >= 3, `the answer: ${JSON.stringify(r.body.data)}`);
     });
 

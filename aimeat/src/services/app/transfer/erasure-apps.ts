@@ -21,9 +21,11 @@
  *   and the hold names its holder (the node, or the operator). With `export-and-consent` nothing is
  *   held: the erasure refuses unless the person confirmed that they exported the records and take the
  *   duty on, and that confirmation is kept instead.
- * @structure LegalConsent · LegalRecordsConsentRequired · handAppsOnBeforeErasure
+ * @structure LegalConsent · LegalRecordsConsentRequired · appsMissingLegalConsent · handAppsOnBeforeErasure
  * @usage const log = await handAppsOnBeforeErasure(deps, { name, ghii, pseudonym, choices, consent });
  * @version-history
+ *   2026-12-24 — appsMissingLegalConsent: the route asks for the missing confirmation before it checks
+ *     a password or spends a one-time code.
  *   2026-12-24 — The compliance documents held for an app are its own, not another app's with the same slug
  *     (compliance/docs.ts appDocRecords; security review portion 52, F-2a071410e1). The key kept beside a held record names
  *     the pseudonym too (heldKey).
@@ -148,6 +150,38 @@ async function handOnPossible(
   return !!holder && !(await deps.storage.getAppIdentityByApp(`${holder.name}@${deps.config.nodeId}`, app.filename));
 }
 
+/**
+ * The apps the erasure deletes: those planned for it, and those planned for a holder who cannot take
+ * them (no custody account, or the holder already has an app of that name), which stay with the person
+ * and are deleted with the rest. Their records were not held before 2026-12-17 (u007 note).
+ */
+async function deletedWithAccount(
+  deps: { storage: Storage; config: AimeatConfig }, plan: Awaited<ReturnType<typeof erasurePlanOf>>, name: string,
+): Promise<Array<{ filename: string }>> {
+  const deleting: Array<{ filename: string }> = plan.filter(p => p.will === 'delete');
+  for (const p of plan.filter(x => x.will !== 'delete')) {
+    if (!(await handOnPossible(deps, p, name))) deleting.push(p);
+  }
+  return deleting;
+}
+
+/**
+ * The apps whose records need the person's confirmation that has not come, under
+ * `apps.legal_records` = export-and-consent. Asked before a one-time code is spent on an erasure that
+ * handAppsOnBeforeErasure would refuse.
+ */
+export async function appsMissingLegalConsent(
+  deps: { storage: Storage; config: AimeatConfig },
+  input: { name: string; ghii: string; choices?: Record<string, ErasureChoice>; consent?: LegalConsent | null },
+): Promise<string[]> {
+  if (deps.config.appLegalRecords !== 'export-and-consent' || (input.consent?.exported && input.consent.accepts_duty)) return [];
+  const out: string[] = [];
+  for (const p of await deletedWithAccount(deps, await erasurePlanOf(deps, input.ghii, input.choices ?? {}), input.name)) {
+    if ((await legalRecordsOf(deps.storage, deps.config.nodeId, input.name, input.ghii, p.filename)).length) out.push(p.filename);
+  }
+  return out;
+}
+
 export async function handAppsOnBeforeErasure(
   deps: { storage: Storage; config: AimeatConfig },
   input: { name: string; ghii: string; pseudonym: string; choices?: Record<string, ErasureChoice>; consent?: LegalConsent | null; by: string },
@@ -155,13 +189,7 @@ export async function handAppsOnBeforeErasure(
   const { storage, config } = deps;
   const log: string[] = [];
   const plan = await erasurePlanOf(deps, input.ghii, input.choices ?? {});
-  // The apps the erasure deletes: those planned for it, and those planned for a holder who cannot take
-  // them (no custody account, or the holder already has an app of that name), which stay with the person
-  // and are deleted with the rest. Their records were not held before 2026-12-17 (u007 note).
-  const deleting: Array<{ filename: string }> = plan.filter(p => p.will === 'delete');
-  for (const p of plan.filter(x => x.will !== 'delete')) {
-    if (!(await handOnPossible(deps, p, input.name))) deleting.push(p);
-  }
+  const deleting = await deletedWithAccount(deps, plan, input.name);
 
   // Records a law asks to keep, of the apps the erasure deletes.
   const held: Array<{ filename: string; records: MemoryRecord[] }> = [];

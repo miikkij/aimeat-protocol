@@ -2,16 +2,17 @@
  * @file data-wallet/stays.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The Data Wallet's block "What stays if you erase your account", inside section 04
- *   (the data export), where a person takes their data out before they go. What an account wrote
- *   into the workspaces of shared places belongs to those places and stays after an erasure, with
- *   "former member" in place of the name. The block lists each place with how many workspaces,
- *   documents, records and comments of this account stay there, links to the place so the person
- *   can delete what should go, and says so. The numbers are `stays_after_erasure` of the export
- *   plan (GET /v1/owners/:name/exports/plan), which the page reads at mount.
- * @structure staysAfterErasure(plan)
- * @usage ${staysAfterErasure(ctx.exportPlan)} in data-wallet/page.js secExport
+ * @description The Data Wallet's block of what stays when a person deletes their account, inside section
+ *   07 (delete-account.js). What an account wrote into the workspaces of shared places belongs to those
+ *   places and stays after an erasure, with "former member" in place of the name. The block lists each
+ *   place with how many workspaces, documents, records and comments of this account stay there, links to
+ *   the place so the person can delete what should go, and says so. Under them the other things that
+ *   stay, each with its reason. Both come from GET /v1/owners/:name/erasure (`stays`).
+ * @structure staysAfterErasure(places, other)
+ * @usage ${staysAfterErasure(plan.stays.places, [{ id, name, text }])} in data-wallet/delete-account.js
  * @version-history
+ *   v1.1.0 — 2026-12-24 — Moved from section 04 to 07, and lists the other things that stay too: it said
+ *     that everything else goes with the account, which sales records and signed documents do not.
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
@@ -22,6 +23,7 @@ import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { Action } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Field } from '/components/Field.js';
+import { Facts } from '/components/Facts.js';
 import { x, n } from './frame.js';
 
 /** One place's line: only the kinds it has, as "2 workspaces, 14 documents". */
@@ -34,13 +36,12 @@ function countsLine(p) {
   ].filter(Boolean).join(', ');
 }
 
-/** What an erasure of the account would leave in shared places. */
-export function staysAfterErasure(plan) {
-  const places = plan?.stays_after_erasure?.places || [];
+/** What an erasure of the account leaves: in shared places, and the other things with their reasons. */
+export function staysAfterErasure(places, other) {
   return html`
     <${Field} label=${x('stays.title')} group>
-      <${Note} kind="lead">${x('stays.lead')}<//>
       ${places.length === 0 ? html`<${Note} kind="hint">${x('stays.none')}<//>` : html`
+        <${Note} kind="lead">${x('stays.lead')}<//>
         <${List} cols="name-desc-doors" keepCols head=${[x('stays.colPlace'), x('stays.colStays'), '']}>
           ${places.map((p) => html`
             <${Row} key=${p.organism_id}>
@@ -50,5 +51,6 @@ export function staysAfterErasure(plan) {
             <//>`)}
         <//>
         <${Note} kind="hint">${x('stays.how')}<//>`}
+      <${Facts} rows=${other.map((o) => ({ key: o.id, k: o.name, v: o.text }))} />
     <//>`;
 }

@@ -17,6 +17,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=totp-lifecycle
  * @version-history
+ *   2026-12-24 — A locked account is not deleted with a correct code either; the operator erases the two
+ *     locked accounts at the end (deleting one's own account asks for the code).
  *   2026-10-31 — Thirty wrong codes sent at the same moment: at most the limit is compared, and a
  *     person who mistypes and then types the right code gets in (secaudit2026oct31w2 round 10, W2-10).
  *   2026-10-25 — Wrong codes on DELETE /v1/ghii/totp and POST /v1/ghii/totp/backup-codes count toward
@@ -413,15 +415,21 @@ async function main() {
         assert(del.status === 200, `cleanup typo: ${del.status}`);
     });
 
-    await test('the burst account is erased (cleanup)', async () => {
+    // A person deletes their own account with a code, and these two accounts' codes are locked, so the
+    // operator erases them.
+    await test('the burst account cannot be deleted with a correct code while its codes are locked; the operator erases it', async () => {
         if (!bursterToken) return;
-        const b = await json(`/v1/owners/${burster}`, { method: 'DELETE', headers: auth(bursterToken) });
+        const own = await json(`/v1/owners/${burster}`, { method: 'DELETE', headers: auth(bursterToken), body: JSON.stringify({ totp_code: codeNow(burstSecret) }) });
+        assert(own.status === 429 && own.body.error?.code === 'TOTP_LOCKED', `a correct code during the lock: ${own.status} ${JSON.stringify(own.body.error)}`);
+        const still = await json('/v1/ghii/me', { headers: auth(bursterToken) });
+        assert(still.status === 200, `the account is there after the refusal: ${still.status}`);
+        const b = await json(`/v1/owners/${burster}`, { method: 'DELETE', headers: auth(operatorToken) });
         assert(b.status === 200, `cleanup burster: ${b.status} ${JSON.stringify(b.body)}`);
     });
 
     await test('the accounts are erased (cleanup)', async () => {
         if (lockerToken) {
-            const l = await json(`/v1/owners/${locker}`, { method: 'DELETE', headers: auth(lockerToken) });
+            const l = await json(`/v1/owners/${locker}`, { method: 'DELETE', headers: auth(operatorToken) });
             assert(l.status === 200, `cleanup locker: ${l.status} ${JSON.stringify(l.body)}`);
         }
         const r = await json(`/v1/owners/${owner}`, { method: 'DELETE', headers: auth(ownerToken) });

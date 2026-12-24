@@ -13,8 +13,9 @@
  *   a record's life and points back to it.
  *
  *   WHAT IS TRUE TODAY, AND SAID SO. Most of these acts have a REST route and a page and no MCP tool
- *   (memory export and import, the bundle, the deleted list, the full account export, erasure, agent
- *   export). The skill tells an AI over MCP to send the person to the page rather than pretend, and
+ *   (memory export and import, the bundle, the deleted list, the full account export, agent export), and
+ *   erasure has a tool that only tells what would happen. The skill tells an AI over MCP to send the
+ *   person to the page rather than pretend, and
  *   wish-data-ownership-code-defects-leave-over-mcp-keeps-access-app- asks for the tools.
  *
  *   WHAT IT MUST AGREE WITH. routes/memory/bulk.ts (export, import, bulk, bulk-delete, bundle, copy),
@@ -29,6 +30,8 @@
  * @version-history
  *   2026-12-24 — Section 6: the server deletes the chat program's own copy of the conversations when that
  *     program stops (services/goose/process-store.ts).
+ *   2026-12-24 — Section 6: the person deletes the account on the Data Wallet page and confirms it there;
+ *     aimeat_account_delete tells what would happen (services/owner/erasure-preview.ts).
  *   2026-12-24 — Section 6: a home account's permission ends with the erasure too.
  *   2026-12-24 — Section 6: erasure ends the join of the person's home computers (services/home-link/ops.ts).
  *   2026-12-24 — A suspicion is kept at least as long as the customer card it names (Jouni, 2026-12-24).
@@ -609,11 +612,18 @@ let knowledge age, and you should offer them, not wait to be asked:
   state with \`aimeat_account_move\` action \`status\` and gives them the page for the rest; it
   starts, confirms and refuses nothing itself.
 - **The node.** First the account export (section 1), the apps backup, and an export of each organism
-  they want to keep. Then erasure: \`DELETE /v1/owners/{name}\` from their own signed-in session,
-  which no MCP tool and no page offers today. Before it, read \`aimeat_owner_erasure_plan\` (GET
-  /v1/me/erasure-plan): per app it says whether the erasure deletes it or leaves it to the operator, and
-  why. The person chooses per app in the body's \`apps\`: "delete", "operator" or { "give": "<account>" };
-  an app others use and nobody chose for goes to an operator account in custody, and the rest is
+  they want to keep. Then erasure, which the person does themselves on the Data Wallet page, section
+  "Delete my account". Call \`aimeat_account_delete\` first: it deletes nothing and answers what goes,
+  what happens to each app, which groups get a new owner, what stays, whether they have an export, and
+  the page's address. Tell them all of it before you give the address. On the page they confirm with
+  their password, and also with a two-step code or a backup code when two-step sign-in is on; an account
+  with no password signs in again first, and so does one whose first password was set after the sign-in.
+  Never ask for a password or a code in the chat. The route is \`DELETE /v1/owners/{name}\` with
+  \`password\`, and \`totp_code\` or \`backup_code\`, in the body.
+  \`aimeat_owner_erasure_plan\` (GET /v1/me/erasure-plan) says per app whether the erasure deletes it or
+  leaves it to the operator, and why, and tries another choice. The person chooses per app on the page
+  (in the body \`apps\`): "delete", "operator" or { "give": "<account>" }, where the account must exist
+  here; an app others use and nobody chose for goes to an operator account in custody, and the rest is
   deleted. A plan row's \`outside\` lists the data the app's data map keeps on an outside service (a
   Microservices Central) or another node, and the data the map says has already left (\`where\`
   "elsewhere": an application published on a Central, an account in another system, with who decides

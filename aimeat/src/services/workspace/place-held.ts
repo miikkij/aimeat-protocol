@@ -35,12 +35,15 @@
  *   rights through a workspace the organism now holds.
  * @structure Departing · departingIdentities · placeKeyOf · scrubIdentities · movePlaceContent ·
  *   reassignToOrganism · organismMetaCounts · placeKeepsDemotedMeta · placeKeepsDepartedContent ·
- *   placeKeepsRemovedAgentContent · scrubPlaceWriter · countPlaceContent · managesPlaceHeld
+ *   placeKeepsRemovedAgentContent · scrubPlaceWriter · countPlaceContent · countRowsThatStay ·
+ *   managesPlaceHeld
  * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
  *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-24 — countRowsThatStay: how many of an account's rows an erasure leaves with the places,
+ *     decided by the rule of the move itself (rowsThatMove), for the preview of an erasure.
  *   2026-12-23 — A name that takes the pseudonym does not end a release of the record's content risk marks
  *     (place-files.ts keepDecisions; security review portion 41).
  *   2026-12-23 — A moved record takes its content risk entry along, which is kept per holder
@@ -238,6 +241,30 @@ export async function movePlaceContent(
   return total;
 }
 
+/**
+ * The rows of one organism that become the organism's: every one but a meta copy that does not count
+ * (see the header). The registry record is not among them: its entries move one by one.
+ */
+async function rowsThatMove(deps: Deps, orgId: string, rows: HeldRow[]): Promise<HeldRow[]> {
+  const { storage, config } = deps;
+  const reader = workspaceMetaReader(storage, orgId, config.nodeId);
+  const counts = async (row: HeldRow): Promise<boolean> => {
+    if (!isCompetingMeta(row.place)) return true;
+    if (row.place.ws !== null) {
+      const { items } = await storage.listAllMemory({ prefix: row.meta.key, limit: 100, archived: 'include' });
+      const copies = items.filter(c => c.key === row.meta.key);
+      return (await reader.pick(row.place.ws, row.place.rel, copies))?.ownerGaii === row.identity;
+    }
+    return organismMetaCounts(storage, orgId, row.place.rel, row.identity);
+  };
+  const moving: HeldRow[] = [];
+  for (const row of rows) {
+    if (row.meta.key === registryKeyOf(orgId)) continue;
+    if (await counts(row)) moving.push(row);
+  }
+  return moving;
+}
+
 async function moveInOrganism(
   deps: Deps, who: Departing, orgId: string, rows: HeldRow[], pseudonym: string | undefined,
 ): Promise<{ workspaces: number; rows: number; grants: number; files: number }> {
@@ -251,21 +278,7 @@ async function moveInOrganism(
 
   // 1. Which copies count, read before anything changes.
   const regs = await workspaceRegistrations(storage, orgId, { nodeId: config.nodeId });
-  const reader = workspaceMetaReader(storage, orgId, config.nodeId);
-  const counts = async (row: HeldRow): Promise<boolean> => {
-    if (!isCompetingMeta(row.place)) return true;
-    if (row.place.ws !== null) {
-      const { items } = await storage.listAllMemory({ prefix: row.meta.key, limit: 100, archived: 'include' });
-      const copies = items.filter(c => c.key === row.meta.key);
-      return (await reader.pick(row.place.ws, row.place.rel, copies))?.ownerGaii === row.identity;
-    }
-    return organismMetaCounts(storage, orgId, row.place.rel, row.identity);
-  };
-  const moving: HeldRow[] = [];
-  for (const row of rows) {
-    if (row.meta.key === regKey) continue;
-    if (await counts(row)) moving.push(row);
-  }
+  const moving = await rowsThatMove(deps, orgId, rows);
 
   // 2. The registry. A workspace whose counting registration this account holds, or that names this
   //    account as its creator, is registered under the organism from here on.
@@ -559,6 +572,24 @@ export async function countPlaceContent(deps: Deps, who: Departing): Promise<Pla
     }
   }
   return out.sort((a, b) => a.organism_name.localeCompare(b.organism_name));
+}
+
+/**
+ * How many of this account's memory rows stay at an erasure, as the move decides it: the rows each
+ * organism takes, and a registry record whose entries the organism takes. The rest go.
+ */
+export async function countRowsThatStay(deps: Deps, who: Departing): Promise<number> {
+  const { storage, config } = deps;
+  let n = 0;
+  for (const [orgId, rows] of await heldRows(storage, who, null)) {
+    if (!(await storage.getOrganism(orgId))) continue;
+    n += (await rowsThatMove(deps, orgId, rows)).length;
+    const registries = rows.filter(r => r.meta.key === registryKeyOf(orgId));
+    if (!registries.length) continue;
+    const holders = new Set([...(await workspaceRegistrations(storage, orgId, { nodeId: config.nodeId })).values()].map(r => r.record.ownerGaii));
+    n += registries.filter(r => holders.has(r.identity)).length;
+  }
+  return n;
 }
 
 /**

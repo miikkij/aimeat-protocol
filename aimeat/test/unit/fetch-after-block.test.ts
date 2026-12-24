@@ -9,6 +9,7 @@
  *   A connection the server resets with no block before it still fails, with the preload too.
  * @usage cd aimeat && pnpm exec vitest run test/unit/fetch-after-block.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-24 — The lane loads helpers/confirm-own-erasure.ts as well.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -70,6 +71,6 @@ describe('a request right after the process stood still', () => {
 
     it('is what the runner starts every suite with', () => {
         const lane = readFileSync(resolve(ROOT, 'test/run-e2e-lane.ts'), 'utf8');
-        expect(lane).toMatch(/spawn\('node', \['--import', 'tsx', '--import', '\.\/test\/helpers\/fetch-after-block\.ts', suitePath\]/);
+        expect(lane).toMatch(/spawn\('node', \['--import', 'tsx', '--import', '\.\/test\/helpers\/fetch-after-block\.ts', '--import', '\.\/test\/helpers\/confirm-own-erasure\.ts', suitePath\]/);
     });
 });
