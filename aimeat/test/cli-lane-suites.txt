@@ -220,6 +220,7 @@ e2e-workflow-subflows
 e2e-workflows-team-mcp
 e2e-workspace-kpi
 e2e-workspace-publish-guard
+e2e-workspace-published-over-bare
 e2e-workspace-reserved-parts
 e2e-workspace-row-revisions
 e2e-workspace-rows
