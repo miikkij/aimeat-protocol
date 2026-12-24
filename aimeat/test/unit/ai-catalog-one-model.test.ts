@@ -13,6 +13,7 @@
  *   type, id and price.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-catalog-one-model.test.ts
  * @version-history
+ *   2026-12-24 — A call that names a `:free` model is not answered by another provider's paid one.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 38, F-53615d6e54, F-13df928844, coherence C4 and C5).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -63,6 +64,28 @@ describe('F-53615d6e54: the same model under another provider\'s name', () => {
   it('DENIAL: a `:free` variant does not answer for a model that was named without it', async () => {
     await withModels(variantOf('openai', 'gpt-4o', 'openai/gpt-4o:free'));
     expect(equivalentModels('openai', 'gpt-4o').map(m => m.id)).not.toContain('openai/gpt-4o:free');
+  });
+
+  it('DENIAL: a paid model does not answer for the `:free` one a call named, and the call says why it failed', async () => {
+    await withModels(variantOf('openai', 'gpt-4o', 'openai/gpt-4o:free'));
+    expect(equivalentModels('openrouter', 'openai/gpt-4o:free')).toEqual([]);
+    await putOwnerAiProvider(node.storage, node.config, node.owner, 'mine', {
+      title: 'mine', type: 'openai', auth: { type: 'key' }, capabilities: { text: { enabled: true, pool: true, model: 'gpt-4o' } },
+    } as never);
+    await setOwnerProviderKey(node.storage, node.config, node.owner, 'mine', 'sk-mine');
+    await node.record('ai.routing.owner', { version: 1, defaults: {}, rules: { onlyTested: false } });
+    providerNet.answer = (call) => (new URL(call.url).hostname === 'openrouter.ai'
+      ? jsonAnswer({ error: { message: 'the free model is busy' } }, 503)
+      : chatAnswer('Hei', { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 }, String(call.body.model)));
+    await expect(completeForOwner(node.storage, node.config, node.owner, { prompt: 'Hei', caller: 'owner', model: 'openrouter:openai/gpt-4o:free' } as never))
+      .rejects.toThrow(/free model is busy/);
+    expect(providerNet.sent.map(c => c.body.model)).toEqual(expect.arrayContaining(['openai/gpt-4o:free']));
+    expect(providerNet.sent.map(c => c.body.model)).not.toContain('gpt-4o');
+  });
+
+  it('KEPT: a `:free` model answers for the same `:free` model of another provider', async () => {
+    await withModels(variantOf('openai', 'gpt-4o', 'openai/gpt-4o:free'));
+    expect(equivalentModels('requesty', 'openai/gpt-4o:free').map(m => m.id)).toEqual(['openai/gpt-4o:free']);
   });
 
   it('DENIAL: a call that names a dated model goes to that date at the next provider', async () => {

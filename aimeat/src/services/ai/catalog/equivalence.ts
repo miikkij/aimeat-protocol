@@ -10,6 +10,8 @@
  *   id may answer for another also asks the date and `:free` (answersAsSameModel).
  * @structure canonicalModelKey · answersAsSameModel · equivalentModels
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A call that named a `:free` variant is answered by a `:free` variant only: another
+ *     provider's paid model of the same name would bill a call that asked for the free one.
  *   v1.1.0 — 2026-12-23 — A call that named one dated version is not answered by another date, nor by
  *     a `:free` variant it did not name; the closest version is tried first (security review portion
  *     38, F-53615d6e54).
@@ -35,25 +37,25 @@ function versionDate(id: string): string {
 /**
  * Whether a call that named `named` may be answered by `candidate` as the same model. One key, and:
  * two different dates are two versions of the model, with their own price and answers; a `:free`
- * variant is another offer, with other terms for the data, so it answers only a call that named one.
+ * variant is another offer, with other terms for the data and no price, so it answers only a call that
+ * named one, and such a call is answered by nothing else.
  */
 export function answersAsSameModel(named: string, candidate: string): boolean {
   if (canonicalModelKey(named) !== canonicalModelKey(candidate)) return false;
   const [a, b] = [versionDate(named), versionDate(candidate)];
   if (a && b && a !== b) return false;
-  return !isFree(candidate) || isFree(named);
+  return isFree(candidate) === isFree(named);
 }
 
 /**
  * The catalogued models on OTHER types that are the same model as `type:id`, not retired, the closest
- * first: the same date, then an id without a date, then the newest date; and of two of these the one
- * whose `:free` is as the named id's.
+ * first: the same date, then an id without a date, then the newest date.
  */
 export function equivalentModels(type: string, id: string): CatalogModel[] {
   const date = versionDate(id);
   const rank = (m: CatalogModel): number => {
     const d = versionDate(m.id);
-    return (d === date ? 0 : !d ? 1 : 2) * 2 + (isFree(m.id) === isFree(id) ? 0 : 1);
+    return d === date ? 0 : !d ? 1 : 2;
   };
   return catalogModels()
     .filter(m => m.type !== type && m.status !== 'retired' && answersAsSameModel(id, m.id))
