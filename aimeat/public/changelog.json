@@ -3,6 +3,32 @@
   "entries": [
     {
       "date": "2026-12-24",
+      "kind": "fix",
+      "id": "2026-12-24-clearer-words-in-the-finnish-interface",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Clearer words in the Finnish interface",
+        "fi": "Selkeämmät sanat suomenkielisillä sivuilla"
+      },
+      "body": {
+        "en": "The Finnish pages now use the words other software uses for use limits, the log of a workflow run, decision rules and groups of agents. Morsels keep their Finnish name, muruset, and they are still not money.",
+        "fi": "Tahdistus on nyt kulutus tai käytön rajoitus, ajokirja on suoritusloki, tahdistuspaketti on murusten lisäpaketti ja crew on agenttiryhmä. Päätössäännöissä kynnys on kynnysarvo, kaista on varmuusraja ja portti on varmistus. Muruset ovat edelleen muruset, eivätkä ne ole rahaa."
+      },
+      "summary": {
+        "en": "The Finnish pages use the words other software uses.",
+        "fi": "Suomenkieliset sivut käyttävät samoja sanoja kuin muutkin ohjelmat."
+      },
+      "impact": {
+        "en": "Only the words change. You do not need to do anything.",
+        "fi": "Vain sanat muuttuvat. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "kind": "feature",
       "id": "2026-12-24-join-your-home-computer",
       "highlight": false,
