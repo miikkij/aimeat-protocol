@@ -11,6 +11,7 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-24 — The users of an extension count also when they name it by its full address (usersOf).
  *   2026-12-17 — aimeat_extension_list and the extension resource list read the active extensions lean,
  *     without their action scripts, which neither answers (security review portion 27, C5).
  *     aimeat_extension_invoke's ctx.email sends through the node's mail service (invoke.ts, C1).
@@ -137,7 +138,7 @@ import { nodeContext } from '../services/node/context.js';
 import { logger } from '../utils/logger.js';
 import { generateUploadToken, buildUploadMeta } from '../services/upload/token.js';
 import { annotationsFor } from './annotations.js';
-import { dependencyIndex, dependentsOf, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
+import { dependencyIndex, usersOf, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { defineAppIam } from '../services/iam/define-app-iam.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -176,7 +177,7 @@ export function registerExtensionsTools(
     /** The dependants of one extension, with the names of apps this caller may see. */
     const usedByFor = async (name: string) => {
         const { visible } = await visibleAppRefs(storage, viewerGhii());
-        return usedBySummary(await dependentsOf(storage, 'extension', name), visible);
+        return usedBySummary(await usersOf(storage, 'extension', name), visible);
     };
 
     /**

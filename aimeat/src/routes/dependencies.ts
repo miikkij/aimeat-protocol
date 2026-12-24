@@ -11,6 +11,8 @@
  * @structure dependenciesRouter(config, storage) → Router
  * @usage app.use(dependenciesRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-24 — An app that names an extension or a cortex by its full address counts for the record it
+ *     reaches (usersOf).
  *   2026-12-07 — ?app= takes the app's name without `.html` (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-10-15 — ?app= answers 404 for an app the caller may not see, as the dependants lists name a
  *     parked or hidden app only to its owner (feature-list audit 113).
@@ -22,7 +24,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireAnyScope } from '../auth/middleware.js';
-import { dependentsOf, requirementsOf, dependencyIndex, visibleAppRefs, usedBySummary, appRef } from '../services/dependency-map.js';
+import { usersOf, requirementsOf, dependencyIndex, visibleAppRefs, usedBySummary, appRef } from '../services/dependency-map.js';
 import { resolveOwnerAppRef } from '../services/app/app-ref.js';
 
 export function dependenciesRouter(config: AimeatConfig, storage: Storage): Router {
@@ -42,7 +44,7 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
     const name = (a: { owner: string; filename: string }) => visible.has(appRef(a.owner, a.filename));
 
     if (extension || cortex || pack) {
-      const d = await dependentsOf(storage, extension ? 'extension' : cortex ? 'cortex' : 'pack', (extension ?? cortex ?? pack)!);
+      const d = await usersOf(storage, extension ? 'extension' : cortex ? 'cortex' : 'pack', (extension ?? cortex ?? pack)!);
       res.json(success(config.nodeId, {
         ...(extension ? { extension } : cortex ? { cortex } : { pack }),
         used_by: {
@@ -71,7 +73,7 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
 
     // The whole map: what exists and who uses it, for whoever is about to build something.
     const idx = await dependencyIndex(storage);
-    const rows = (m: Map<string, Awaited<ReturnType<typeof dependentsOf>>>) =>
+    const rows = (m: Map<string, Awaited<ReturnType<typeof usersOf>>>) =>
       [...m].map(([n, d]) => ({ name: n, ...usedBySummary(d, visible) })).sort((a, b) => b.apps - a.apps || a.name.localeCompare(b.name));
     res.json(success(config.nodeId, {
       extensions: rows(idx.byExtension),

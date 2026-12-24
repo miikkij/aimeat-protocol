@@ -15,11 +15,17 @@
  *   `requires`, GET /v1/dependencies, the MCP tools) reads the same rows through the same two
  *   functions, so they cannot disagree.
  * @structure extractDependencies · refreshAppDependencies · refreshCortexDependencies ·
- *   forgetDependencies · backfillDependencyMap · dependentsOf · requirementsOf · dependencyIndex
+ *   forgetDependencies · backfillDependencyMap · dependentsOf (by the address as written) ·
+ *   requirementsOf · dependencyIndex and usersOf (by the record the address reaches)
  * @usage
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.9.0 — 2026-12-24 — A use counts under the record the address reaches. An app that loads a cortex
+ *     or calls an extension as `<owner>/<name>` was filed under that text, while every list looks its
+ *     rows up by the stored name, so the use was in no list. The edges keep the address as written
+ *     (services/cortex/holder-change.ts and lifecycle.ts ask for it); the lists resolve it when they
+ *     read, so the edges already stored count right too. usersOf() is the same answer for one name.
  *   v1.8.0 — 2026-12-20 — The publish check knows seven more things done by hand
  *     (services/app/hand-rolled-more.ts), three of them beside a library the page loads. Scan
  *     generation 7, so a running node reads every app once more and counts them without a republish.
@@ -67,7 +73,7 @@ import type { DependencyEdge, DependencyFromKind, DependencyToKind } from '../st
 import { logger } from '../utils/logger.js';
 import { getLibraryPacks } from '../data/library-packs.js';
 import { handRolledLibraries } from './app/hand-rolled.js';
-import { findExtension, splitComponentAddress } from './component/address.js';
+import { AmbiguousComponentName, findCortex, findExtension, heldBy, namespacedName, splitComponentAddress } from './component/address.js';
 import { blocksIn } from './cultivar/marks.js';
 
 export interface Dep { name: string; version: string | null; via: 'source' | 'manifest' }
@@ -296,7 +302,10 @@ function splitAppRef(ref: string): { owner: string; filename: string } {
   return { owner: ref.slice(0, i), filename: ref.slice(i + 1) };
 }
 
-/** Who uses one cortex, extension or library pack. */
+/**
+ * The sources that write exactly this name. For "who uses this record", whatever address they wrote,
+ * ask usersOf().
+ */
 export async function dependentsOf(storage: Storage, toKind: 'cortex' | 'extension' | 'pack', toName: string): Promise<Dependants> {
   const edges = await storage.listDependencyEdges({ toKind, toName });
   return groupDependants(edges);
@@ -329,9 +338,67 @@ export async function requirementsOf(storage: Storage, fromKind: DependencyFromK
   };
 }
 
+/** The account whose code an edge comes from, which decides what a bare name in it reaches. */
+function edgeOwner(e: Pick<DependencyEdge, 'fromKind' | 'fromRef'>): string | null {
+  return e.fromKind === 'app' ? splitAppRef(e.fromRef).owner : splitComponentAddress(e.fromRef)?.owner ?? null;
+}
+
+type RecordOf = (address: string, callerOwner: string | null) => string;
+
 /**
- * The whole map in one read, for a list that wants "used by" on every row: dependants by cortex
- * name and by extension name, and requirements by app ref. One query, then maps.
+ * The stored name of the record an address reaches, by the rule of services/component/address.ts, for
+ * many addresses from one lean listing. A bare name only one account keeps under its own is the one
+ * case the listing cannot decide (the name may be retired or a shipped one), so that file is asked. An
+ * address that reaches nothing stays as written.
+ */
+async function recordResolver(storage: Storage, kind: 'cortex' | 'extension', addresses: Iterable<string>): Promise<RecordOf> {
+  const list: Array<{ name: string; installedBy: string }> = kind === 'cortex'
+    ? (typeof storage.listCortexExtensions === 'function' ? await storage.listCortexExtensions({ lean: true }) : [])
+    : (typeof storage.listExtensions === 'function' ? await storage.listExtensions({ lean: true }) : []);
+  const holder = new Map(list.map(r => [r.name, r.installedBy]));
+  const kept = new Set(list.map(r => splitComponentAddress(r.name)?.name).filter((n): n is string => !!n));
+  const elsewhere = new Map<string, string>();
+  for (const address of new Set(addresses)) {
+    if (holder.has(address) || !kept.has(address)) continue;
+    try {
+      const found = await (kind === 'cortex' ? findCortex : findExtension)(storage, address);
+      if (found) elsewhere.set(address, found.name);
+    } catch (err) {
+      // Two accounts keep the name and the address reaches neither of them.
+      if (!(err instanceof AmbiguousComponentName)) throw err;
+    }
+  }
+  return (address, callerOwner) => {
+    if (holder.has(address)) return address;
+    const parts = splitComponentAddress(address);
+    if (parts) return heldBy(holder.get(parts.name), parts.owner) ? parts.name : address;
+    const own = callerOwner ? namespacedName(callerOwner, address) : null;
+    return own && holder.has(own) ? own : elsewhere.get(address) ?? address;
+  };
+}
+
+/** One row per source: an app that writes a record's short and full name uses it once. A pinned mention wins. */
+function oncePerSource(edges: DependencyEdge[]): DependencyEdge[] {
+  const bySource = new Map<string, DependencyEdge>();
+  for (const e of edges) {
+    const key = `${e.fromKind}:${e.fromRef}`;
+    const prev = bySource.get(key);
+    if (!prev || (prev.toVersion === null && e.toVersion !== null)) bySource.set(key, e);
+  }
+  return [...bySource.values()];
+}
+
+/** Who uses one cortex, extension or library pack, by any address that reaches it: one row of dependencyIndex(). */
+export async function usersOf(storage: Storage, toKind: 'cortex' | 'extension' | 'pack', address: string): Promise<Dependants> {
+  const none: Dependants = { apps: [], cortexes: [] };
+  if (toKind === 'pack') return dependentsOf(storage, 'pack', address);
+  const [idx, recordOf] = await Promise.all([dependencyIndex(storage), recordResolver(storage, toKind, [address])]);
+  return (toKind === 'cortex' ? idx.byCortex : idx.byExtension).get(recordOf(address, null)) ?? none;
+}
+
+/**
+ * The whole map, for a list that wants "used by" on every row: dependants by the stored cortex name and
+ * extension name, and requirements by app ref (each name as the app wrote it).
  */
 export async function dependencyIndex(storage: Storage): Promise<{
   byCortex: Map<string, Dependants>; byExtension: Map<string, Dependants>; byPack: Map<string, Dependants>; byApp: Map<string, Requirements>;
@@ -344,9 +411,14 @@ export async function dependencyIndex(storage: Storage): Promise<{
   const byPack = new Map<string, DependencyEdge[]>();
   const byHand = new Map<string, DependencyEdge[]>();
   const byApp = new Map<string, Requirements>();
+  const named = (kind: DependencyToKind) => edges.filter(e => e.toKind === kind).map(e => e.toName);
+  const [cortexOf, extensionOf] = await Promise.all([
+    recordResolver(storage, 'cortex', named('cortex')), recordResolver(storage, 'extension', named('extension')),
+  ]);
+  const file = (m: Map<string, DependencyEdge[]>, name: string, e: DependencyEdge) => { (m.get(name) ?? m.set(name, []).get(name)!).push(e); };
   for (const e of edges) {
-    if (e.toKind === 'cortex') (byCortex.get(e.toName) ?? byCortex.set(e.toName, []).get(e.toName)!).push(e);
-    else if (e.toKind === 'extension') (byExtension.get(e.toName) ?? byExtension.set(e.toName, []).get(e.toName)!).push(e);
+    if (e.toKind === 'cortex') file(byCortex, cortexOf(e.toName, edgeOwner(e)), e);
+    else if (e.toKind === 'extension') file(byExtension, extensionOf(e.toName, edgeOwner(e)), e);
     else if (e.toKind === 'pack') (byPack.get(e.toName) ?? byPack.set(e.toName, []).get(e.toName)!).push(e);
     else if (e.toKind === 'hand') (byHand.get(e.toName) ?? byHand.set(e.toName, []).get(e.toName)!).push(e);
     if (e.fromKind === 'app') {
@@ -357,7 +429,7 @@ export async function dependencyIndex(storage: Storage): Promise<{
       byApp.set(e.fromRef, r);
     }
   }
-  const group = (m: Map<string, DependencyEdge[]>) => new Map([...m].map(([k, v]) => [k, groupDependants(v)]));
+  const group = (m: Map<string, DependencyEdge[]>) => new Map([...m].map(([k, v]) => [k, groupDependants(oncePerSource(v))]));
   return { byCortex: group(byCortex), byExtension: group(byExtension), byPack: group(byPack), byApp, byHand: group(byHand) };
 }
 

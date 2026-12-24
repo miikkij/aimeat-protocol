@@ -31,6 +31,7 @@
  *   AmbiguousComponentName · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-24 — heldBy() is exported: the dependency map asks which bare record an `<owner>/<name>` names.
  *   2026-12-21 — The accounts that keep a short name under their own are read by the stored name's
  *     suffix (`nameEndsWith: '/<short>'`), not by listing every extension or cortex on the node, which
  *     a bare name no record held cost on every request (security review portion 29, F-d5728f246f).
@@ -81,6 +82,11 @@ export const namespacedName = (owner: string, name: string): string => `${owner}
 export const shortNameOf = (name: string): string => splitComponentAddress(name)?.name ?? name;
 
 /** Does `installedBy` hold names in the namespace `owner`? `system` is the node itself. */
+/** Is a record installed by `installedBy` the one the account `owner` holds (`system` for a shipped one)? */
+export function heldBy(installedBy: string | undefined, owner: string): boolean {
+  return holds(installedBy, owner);
+}
+
 function holds(installedBy: string | undefined, owner: string): boolean {
   if (!installedBy) return false;
   if (owner === SYSTEM_NAMESPACE) return installedBy === SYSTEM_NAMESPACE || installedBy.startsWith(`${SYSTEM_NAMESPACE}@`);

@@ -14,6 +14,7 @@
  *   v1.1.0 — 2026-09-03 — A library pack an app includes is an edge: ?pack=, requires.packs, the pack index used_by, and the edge goes with the app.
  *   v1.2.0 — 2026-12-19 — aimeat-rows is a pack, and a pack loaded from an inline script or a built directory path is an edge; a page that names them in its text only gets none.
  *   v1.3.0 — 2026-12-19 — An app that does a library's job by hand is counted under the library as by_hand and never as a user, until it loads the library; the count goes with the app.
+ *   v1.4.0 — 2026-12-24 — An app that loads a cortex by its full address counts for that cortex in every answer.
  */
 
 import { registerOwner } from './helpers/owner-login.js';
@@ -258,6 +259,29 @@ await test('an app that prints by hand is counted under aimeat-print as by hand,
 await test('?app= without a slash → 400', async () => {
     const { status, body } = await json('/v1/dependencies?app=nope', auth(tokenA));
     assert(status === 400 && body.error?.code === 'INVALID_INPUT', `expected 400 INVALID_INPUT, got ${status}`);
+});
+
+await test('an app that loads a cortex by its full address counts for that cortex, on its row, on the map and in the question by either name', async () => {
+    const FULL_APP = 'dep-full.html';
+    const page = `<!DOCTYPE html><html><head><script src="/v1/cortex/${ownerA}/${CORTEX}/libs/dep.js"></script></head><body></body></html>`;
+    const usersNow = async () => {
+        const { body: cx } = await json('/v1/cortex', auth(tokenA));
+        const { body: map } = await json('/v1/dependencies', auth(tokenA));
+        const asked = async (n: string) => (await json(`/v1/dependencies?cortex=${encodeURIComponent(n)}`, auth(tokenA))).body.data.used_by.apps_total;
+        return [
+            cx.data.extensions.find((e: any) => e.name === CORTEX)?.used_by.apps ?? 0,
+            map.data.cortexes.find((c: any) => c.name === CORTEX)?.apps ?? 0,
+            await asked(CORTEX), await asked(`${ownerA}/${CORTEX}`),
+        ];
+    };
+    const before = await usersNow();
+    const pub = await json('/v1/apps', auth(tokenA, { method: 'POST', body: JSON.stringify({ filename: FULL_APP, content: b64(page), name: 'Dep full', description: 'full address', category: 'utility' }) }));
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body).slice(0, 200)}`);
+    const during = await usersNow();
+    assert(new Set(before).size === 1 && during.every((n, i) => n === before[i] + 1), `one more user in each answer: ${JSON.stringify({ before, during })}`);
+    const del = await json(`/v1/apps/${FULL_APP}`, auth(tokenA, { method: 'DELETE' }));
+    assert(del.status === 200, `delete ${del.status}`);
+    assert(JSON.stringify(await usersNow()) === JSON.stringify(before), 'the count goes with the app');
 });
 
 await test('deleting the app and the cortex removes their edges', async () => {
