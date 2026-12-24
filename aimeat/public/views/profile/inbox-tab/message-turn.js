@@ -11,6 +11,7 @@
  * @structure MessageBubble({ msg, mine, who, … })
  * @usage import { MessageBubble } from './message-turn.js'; (components.js re-exports it)
  * @version-history
+ *   2026-12-23 — A message another server brought in the sender's name carries the mark "Through …" (inbox.throughServer).
  *   2026-12-12 — A line about app feedback carries the mark "Feedback handled" (inbox.feedbackStatusMark).
  *   2026-11-27 — The ⋯ menu's Mark important draws the star Glyph (filled while the message is
  *     starred) instead of ⭐ ☆; Track a response and Reply with AI drop their emoji; a tracked
@@ -77,7 +78,12 @@ export function MessageBubble({ msg, mine, who, urlMap, starred, onStar, onTrack
   // An agent sent this in its owner's name (services/message-send-as-owner.ts). The owner reads "your
   // agent X, for you"; the recipient reads "their agent X". The name is the one the owner gave the agent.
   const agentName = msg.sentByAgent ? (msg.sentByAgentName || String(msg.sentByAgent).split('#')[0]) : '';
+  // A copy of a message to the reader's member account, brought by the server that holds the account: the
+  // sender's name is that server's word (src/utils/messaging.ts throughServer).
+  const senderNode = String(msg.senderGhii || '').split('@').pop();
+  const through = !mine && msg.origin === 'federation' && msg.originNodeId && msg.originNodeId !== senderNode ? msg.originNodeId : '';
   const marks = [
+    through ? { text: t('inbox.throughServer', { node: through }), title: t('inbox.throughServerTitle', { node: through }) } : null,
     agentName ? (mine
       ? { text: t('inbox.sentForYouBy', { agent: agentName }), title: t('inbox.sentForYouByTitle'), tone: 'ai' }
       : { text: t('inbox.sentByTheirAgent', { agent: agentName }), title: t('inbox.sentByTheirAgentTitle'), tone: 'ai' }) : null,

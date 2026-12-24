@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Time, tab-navigation, and number/byte format helpers. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   v1.8.1 — 2026-12-23 — The address keeps `finish`: the code of an identity check that was finished in
+ *     another browser (?tab=identify&finish=…), which the identify page saves.
  *   v1.8.0 — 2026-12-12 — The address keeps `conversation` and `message` when a link arrives, so a link
  *     to one conversation on the Messages page reaches the tab (TARGET-098).
  *   v1.7.1 — 2026-12-07 — A link to one section of a page (`?tab=help#hp-handover`) scrolls to that
@@ -166,7 +168,7 @@ export function syncTabHistory(tabId, replace) {
       // (?tab=workflows&org=…&ws=…&workflow=…&run=…), which the Workflows page reads after it loads.
       // conversation and message: a link to one conversation or one message on the Messages page
       // (inbox-tab/address.js), which the tab reads at its first draw.
-      for (const k of ['open', 'test', 'section', 'product', 'party', 'agent', 'org', 'ws', 'joined', 'package', 'token', 'word', 'workflow', 'run', 'conversation', 'message']) if (here.get(k)) q.set(k, here.get(k));
+      for (const k of ['open', 'test', 'section', 'product', 'party', 'agent', 'org', 'ws', 'joined', 'package', 'token', 'finish', 'word', 'workflow', 'run', 'conversation', 'message']) if (here.get(k)) q.set(k, here.get(k));
     }
     if (arrived) replace = true;
     const qs = q.toString();

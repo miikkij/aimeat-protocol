@@ -21,6 +21,7 @@
  * @structure meta · rolesOf · priceText · MembersSection({ d })
  * @usage const mod = await import('./sections/members.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.0.2 — 2026-12-22 — The names of what a role gives are read from the owner's own listings (?mine=1).
  *   v1.0.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v1.0.0 — 2026-11-27 — Initial.
  */
@@ -82,7 +83,8 @@ export default function MembersSection({ d }) {
     Promise.all([
       apiGet(`${b.path}/members?limit=200`),
       apiGet(`${b.path}/members/plan`).catch((err) => { swallowed('appcat: members plan', err); return null; }),
-      apiGet('/v1/exchange/offerings').catch((err) => { swallowed('appcat: members offerings', err); return null; }),
+      // The owner's own listings only: a role can give no other, and the whole market comes in pages.
+      apiGet('/v1/exchange/offerings?mine=1').catch((err) => { swallowed('appcat: members offerings', err); return null; }),
     ])
       .then(([roster, plan, offerings]) => {
         if (!active) return;

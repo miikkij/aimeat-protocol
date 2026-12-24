@@ -11,6 +11,8 @@
  *   while one is open; it is read when the tab opens, after each mark and on 'aimeat-live-update'.
  * @structure PossiblePayoutsSection
  * @version-history
+ *   v1.1.0 -- 2026-12-23 -- A row says when the recorded address is not the one the beneficiary has set
+ *     (security review portion 43, F-3193f2048f).
  *   v1.0.1 -- 2026-10-30 -- Re-reads on 'aimeat-live-update' like the other server-data sections; the
  *     reference field's line goes in `hint`, which TextField shows (`note` is the search line's count).
  *   v1.0.0 -- 2026-10-29 -- Initial (secaudit2026oct26 round 8c, commerce/beneficiary-payout:settle-error-unrecorded-possible-payment).
@@ -47,6 +49,9 @@ function PayoutRow({ p, onArrived }) {
   }
   return html`
     <${Row} rail="warn" below=${html`
+      ${p.address_matches === false && html`<${Note} kind="message" error>${p.beneficiary_address
+    ? P('addressDiffers', { beneficiary: p.beneficiary, address: p.beneficiary_address })
+    : P('addressMissing', { beneficiary: p.beneficiary })}<//>`}
       <${Fields} cols=${1}>
         <${TextField} label=${P('reference')} hint=${P('referenceNote')} value=${reference} onInput=${setReference} onEnter=${mark} code />
       <//>

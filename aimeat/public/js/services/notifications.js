@@ -10,10 +10,13 @@
  *   the page may run with the owner's session (isRunnableActionEndpoint).
  * @usage import * as notif from '/js/services/notifications.js';
  * @version-history
+ *   2026-12-23 — The question about a handover of a network whose size is not known shares the explanation of the one
+ *     whose size is (HELP_ALIAS; security review portion 47).
+ *   2026-12-22 — A day and a sum in a notice's words are written as the reader writes them, and a sanctions
+ *     list has its name in the reader's language (readerVars).
  *   2026-12-23 — The question about which mail a mail refinery reads (approval_refinery_definition_selection and
  *     _all, each with its _text form) shares the explanation of the refinery's question (HELP_ALIAS).
  *   2026-12-23 — The consent request of a step in a loop (approval_workflow_step_*_rounds) shares the same explanation (HELP_ALIAS).
- *   2026-12-22 — A day in a notice's words is written as the reader writes a date (readerVars).
  *   2026-12-15 — The notice of what keeps working after a password reset, in its two longer forms
  *     (owner_tokens_kept_more, owner_tokens_kept_others), shares the explanation of owner_tokens_kept (HELP_ALIAS).
  *   2026-12-08 — A fan-out step's consent request (approval_workflow_step_*_each) shares the explanation of the
@@ -42,7 +45,7 @@
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { t } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
-import { date as fmtDate, time as fmtTime } from '/js/format.js';
+import { date as fmtDate, time as fmtTime, money as fmtMoney } from '/js/format.js';
 
 /** The inbox: { notifications, unread, total }. opts: { limit (≤200), unread }. */
 export async function list(opts = {}) {
@@ -211,6 +214,15 @@ function readerVars(key, vars) {
   const out = { ...vars };
   // A day the sender named as YYYY-MM-DD, as the reader writes a date (the day itself, in no time zone).
   for (const [name, v] of Object.entries(out)) if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) out[name] = fmtDate(v, { timeZone: 'UTC' });
+  // A sum the sender wrote as "500.00 EUR", as the reader writes money.
+  for (const [name, v] of Object.entries(out)) {
+    const sum = /^(-?\d+\.\d{2,6}) ([A-Z]{3})$/.exec(String(v));
+    if (sum) out[name] = fmtMoney(Number(sum[1]), sum[2]);
+  }
+  // `list_ids` (sanctions lists, comma-joined) become `lists`, each by its name in the reader's language.
+  if (typeof vars.list_ids === 'string' && vars.list_ids) {
+    out.lists = vars.list_ids.split(',').map((id) => said(`admin.aml.source.${id}`, {}) || id).join(', ');
+  }
   // A service notice stored before it carried `contact` still names whom to ask: it is always the operators.
   if (String(key).startsWith('operator_service') && !out.contact) out.contact = 'support@operators';
   if (typeof vars.scope_words === 'string' && vars.scope_words) {
@@ -253,7 +265,7 @@ function readerVars(key, vars) {
 export function actionTextOf(a) { return (a?.i18n?.key && said(`notiftext.${a.i18n.key}`, a.i18n.vars || {})) || null; }
 
 /** Notices that share one explanation with another key. */
-const HELP_ALIAS = { agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_refinery_definition_selection: 'approval_refinery_definition', approval_refinery_definition_selection_text: 'approval_refinery_definition', approval_refinery_definition_all: 'approval_refinery_definition', approval_refinery_definition_all_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai', approval_workflow_step_agent_rounds: 'approval_workflow_step_agent', approval_workflow_step_ai_rounds: 'approval_workflow_step_ai', owner_tokens_kept_more: 'owner_tokens_kept', owner_tokens_kept_others: 'owner_tokens_kept' };
+const HELP_ALIAS = { agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_refinery_definition_selection: 'approval_refinery_definition', approval_refinery_definition_selection_text: 'approval_refinery_definition', approval_refinery_definition_all: 'approval_refinery_definition', approval_refinery_definition_all_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai', approval_workflow_step_agent_rounds: 'approval_workflow_step_agent', approval_workflow_step_ai_rounds: 'approval_workflow_step_ai', owner_tokens_kept_more: 'owner_tokens_kept', owner_tokens_kept_others: 'owner_tokens_kept', network_handover_ask_open: 'network_handover_ask' };
 /**
  * The explanation term of a notice (`explain.notice.<key>.*`, components/ExplainDialog.js), or null
  * when its kind has none. The bell and the Notifications page draw a question mark for it.

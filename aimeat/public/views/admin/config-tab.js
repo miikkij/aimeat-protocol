@@ -34,6 +34,7 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-23 -- A refusal the node begins with "Not saved:" says so once.
  *   2026-12-21 -- A secret's field stands in a form of its own (TextField ownForm): Chrome logged
  *     "[DOM] Password field is not contained in a form" once for each secret on the page.
  *   2026-12-19 -- The index in the order an operator needs it: eleven headings in place of eight, the
@@ -290,7 +291,8 @@ function refusalWords(p, e, value, reason) {
   if (min !== null && e.rangeKind === 'limit') {
     return tr('dashboard.cfgRefusedRange', 'Not saved: {value} is not accepted. The allowed range is {range}.').replace('{value}', v).replace('{range}', e.range);
   }
-  const own = reason && !/^Invalid value for /.test(reason) ? ' ' + reason : '';
+  // The page has said "not saved" already.
+  const own = reason && !/^Invalid value for /.test(reason) ? ' ' + reason.replace(/^Not saved: (.)/, (_, c) => c.toUpperCase()) : '';
   return tr('dashboard.cfgRefusedOther', 'Not saved: {value} is not accepted.').replace('{value}', v) + own;
 }
 

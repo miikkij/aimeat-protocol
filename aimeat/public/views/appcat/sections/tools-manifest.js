@@ -18,6 +18,7 @@
  *   blockedReason(tool) · priceLabel(tool) · ownerGhiiOf(m) · MONEY_UNIT · CURRENCIES
  * @usage const m = useToolsManifest(d); m.state === 'ready' && m.doc.tools.map(…)
  * @version-history
+ *   v1.1.3 — 2026-12-22 — The app's listings are read by their coordinate (?ext=), not by a text search.
  *   v1.1.2 — 2026-10-16 — A manifest read that failed (not a 404) is marked readFailed, and writeManifest
  *     refuses to save on top of it: the save replaces the whole public record (QA audit F6-04).
  *   v1.1.1 — 2026-10-12 — A money price shows two decimals ("0.50 EUR").
@@ -65,9 +66,10 @@ function keyOf(filename) { return `apps.${filename}.tools`; }
 async function loadOfferings(ref, owner, filename) {
   // Best effort: the market is public, and a missing listing only means no odps.yaml link.
   try {
-    const res = await apiGet('/v1/exchange/offerings?stats=1&q=' + encodeURIComponent(filename));
-    if (cur.ref !== ref) return;
     const ext = `apptool:${owner}/${filename}`;
+    // The app's own coordinate, never a text search: the market is answered in pages.
+    const res = await apiGet('/v1/exchange/offerings?stats=1&ext=' + encodeURIComponent(ext));
+    if (cur.ref !== ref) return;
     const offerings = {};
     const timing = {};
     for (const o of (res?.data?.offerings) || []) {

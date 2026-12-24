@@ -15,6 +15,7 @@
  * @structure Support (default export) · mailHref(subject, body)
  * @usage '/v1/support': () => import('/views/support.js') in spa.html ROUTES
  * @version-history
+ *   v1.1.0 — 2026-12-23 — A message whose support server does not answer now says that it waits, and until when.
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
  */
 import { h } from 'preact';
@@ -22,6 +23,7 @@ import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
+import { dateTime } from '/js/format.js';
 import { swallowed } from '/js/swallowed.js';
 import { siteContacts } from '/js/site.js';
 import { showLoginModal } from '/js/services/auth.js';
@@ -53,6 +55,7 @@ export default function Support() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [waitsUntil, setWaitsUntil] = useState('');
 
   useEffect(() => {
     let off = false;
@@ -76,9 +79,9 @@ export default function Support() {
     <//>`;
   }
   if (sent) {
-    return html`<${AskPage} tag=${tag} title=${t('support.sentTitle')}
+    return html`<${AskPage} tag=${tag} title=${waitsUntil ? t('support.waitsTitle') : t('support.sentTitle')}
       doors=${html`<${Loud} control href="/v1/profile?tab=messages">${t('support.openMessages')}<//>`}>
-      <${Note} kind="lead">${t('support.sentLead')}<//>
+      <${Note} kind="lead">${waitsUntil ? t('support.waitsLead', { until: dateTime(waitsUntil, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('support.sentLead')}<//>
     <//>`;
   }
 
@@ -88,6 +91,8 @@ export default function Support() {
     try {
       const r = await apiPost('/v1/messages', { to: 'support@operators', subject: subject.trim(), body: body.trim() });
       if (r && r.ok === false) throw new Error(r.error?.message || t('support.failed'));
+      // The support server is away: the message waits, and the answer names the last moment it is sent.
+      setWaitsUntil(r?.data?.waits_until || '');
       setSent(true);
     } catch (e) {
       swallowed('support: send', e);

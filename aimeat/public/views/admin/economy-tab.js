@@ -9,6 +9,8 @@
  *   the daily cap is. Every policy row carries a sentence about what it does.
  * @structure EconomyTab — strip · morsels · trade · money · grant form
  * @version-history
+ *   v3.3.0 — 2026-12-23 — Real money: refunds are a row of their own, and test payments are out of the
+ *     sales sum and shown in their own row when there are any (security review portion 43, F-52cac75f0b).
  *   v3.2.1 — 2026-11-21 — The inflation figure is written by percent() (/js/format.js) in the
  *     reader's own format, not with a decimal comma picked by the page's language (§81).
  *   v3.2.0 — 2026-10-29 — Under the money section, the beneficiary payouts whose settlement did not
@@ -144,8 +146,14 @@ export default function EconomyTab({ data, reload }) {
       <${Section} title=${t('dashboard.ecoMoneyTitle')} count=${t('dashboard.ecoMoneySub')}>
         <${Note} kind="lead">${t('dashboard.ecoMoneyIntro')}<//>
         <${Columns}>
-          <div><${Readings} rows=${[row('volume', t('dashboard.commerceMoneyVolume'), null, fmtMoneyMap(c.money_volume) || '—')]} /></div>
-          <div><${Readings} rows=${[row('moneyfees', t('dashboard.commerceMoneyFees'), null, fmtMoneyMap(c.operator_money_fees) || '—')]} /></div>
+          <div><${Readings} rows=${[
+            row('volume', t('dashboard.commerceMoneyVolume'), t('dashboard.commerceMoneyVolumeWhy'), fmtMoneyMap(c.money_volume) || '—'),
+            row('refunds', t('dashboard.commerceMoneyRefunds'), t('dashboard.commerceMoneyRefundsWhy'), fmtMoneyMap(c.money_refunds) || '—'),
+          ]} /></div>
+          <div><${Readings} rows=${[
+            row('moneyfees', t('dashboard.commerceMoneyFees'), t('dashboard.commerceMoneyFeesWhy'), fmtMoneyMap(c.operator_money_fees) || '—'),
+            ...(fmtMoneyMap(c.money_test_volume) ? [row('tests', t('dashboard.commerceMoneyTests'), t('dashboard.commerceMoneyTestsWhy'), fmtMoneyMap(c.money_test_volume))] : []),
+          ]} /></div>
         <//>
       <//>
       <${PossiblePayoutsSection} />`}

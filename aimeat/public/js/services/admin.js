@@ -13,6 +13,12 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-23 — approvePeeringRequest takes the key of the peer it replaces (security review portion 47).
+ *   2026-12-23 — removePeer and removePeerEmergency take `closeAccounts` (security review portion 46).
+ *   2026-12-23 — getAdminDisputes takes a cursor and reads 200 disputes a page (security review portion 43).
+ *   2026-12-23 — Networks: previewNetworkRules, publishNetworkRules with the preview's digest, withdrawNetworkMember with the
+ *     way back, an invite that names a server, removePeer and removePeerEmergency with the networks to withdraw from;
+ *     agreements: setHandoverChoice, acceptHandover, refuseHandover, approve with ask_handover (security review portion 47).
  *   2026-12-22 — disableOwner takes `stopPaidContracts` (Jouni, 2026-12-22).
  *   2026-12-13 — eraseOwner (DELETE /v1/admin/owners/:name): erase an account already deactivated.
  *   2026-12-15 — Anchors: getAnchors, trustAnchor, untrustAnchor, syncAnchors, revokeAnchorVouch (federation phase 5.5).
@@ -106,7 +112,8 @@ export const getAdminOrganisms   = (archived) => apiGet(`/v1/admin/organisms${ar
 export const getAdminTeams       = () => apiGet('/v1/admin/teams');
 
 // ── Disputes that wait for the operator's ruling ──
-export const getAdminDisputes = (status = 'escalated') => apiGet(`/v1/admin/disputes?status=${encodeURIComponent(status)}`);
+/** One page, the oldest dispute first; `next_cursor` of the answer is the `cursor` of the next page. */
+export const getAdminDisputes = (status = 'escalated', cursor = '') => apiGet(`/v1/admin/disputes?status=${encodeURIComponent(status)}&limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
 export const getAdminDispute  = (id) => apiGet(`/v1/admin/disputes/${encodeURIComponent(id)}`);
 export const ruleDispute      = (id, body) => apiPost(`/v1/admin/disputes/${encodeURIComponent(id)}/rule`, body);
 export const getOrganismOwnership = (id) => apiGet(`/v1/admin/organisms/${encodeURIComponent(id)}/ownership`);
@@ -153,13 +160,20 @@ export const doRestore       = (data)   => apiPost('/v1/admin/restore', data);
 export const getFederation   = ()       => apiGet('/v1/admin/federation');
 export const getFederationPeers = ()    => apiGet('/v1/federation/peers');
 export const getFederationDirectory = () => apiGet('/v1/federation/directory');
-export const approvePeeringRequest = (id) => apiPut(`/v1/admin/peering/requests/${encodeURIComponent(id)}`, { decision: 'approve' });
+/** `replaceKey`: the key of the peer held under the request's id, when the approval is to replace that peer. */
+export const approvePeeringRequest = (id, replaceKey) => apiPut(`/v1/admin/peering/requests/${encodeURIComponent(id)}`, { decision: 'approve', ...(replaceKey ? { replace_key: replaceKey } : {}) });
 export const rejectPeeringRequest = (id) => apiPut(`/v1/admin/peering/requests/${encodeURIComponent(id)}`, { decision: 'reject' });
 export const deletePeeringRequest = (id) => apiDelete(`/v1/admin/peering/requests/${encodeURIComponent(id)}`);
 export const activatePeer = (nodeId) => apiPost('/v1/federation/peer/activate', { peer_node_id: nodeId });
 export const addPeerDirect = (nodeId, url, publicKey) => apiPost('/v1/federation/peers', { node_id: nodeId, url, public_key: publicKey || undefined });
-export const removePeer = (nodeId) => apiDelete(`/v1/federation/peers/${encodeURIComponent(nodeId)}`);
-export const removePeerEmergency = (nodeId) => apiDelete(`/v1/federation/peers/${encodeURIComponent(nodeId)}?emergency=true`);
+/**
+ * What else goes in the same step. `networks`: ids of networks this server runs to withdraw the peer from.
+ * `closeAccounts`: deactivate the member accounts of the peer's people here. Neither by default.
+ */
+const removalBody = (networks, closeAccounts) => (networks?.length || closeAccounts
+  ? { ...(networks?.length ? { withdraw_networks: networks } : {}), ...(closeAccounts ? { close_member_accounts: true } : {}) } : undefined);
+export const removePeer = (nodeId, networks, closeAccounts) => apiDelete(`/v1/federation/peers/${encodeURIComponent(nodeId)}`, removalBody(networks, closeAccounts));
+export const removePeerEmergency = (nodeId, networks, closeAccounts) => apiDelete(`/v1/federation/peers/${encodeURIComponent(nodeId)}?emergency=true`, removalBody(networks, closeAccounts));
 export const testFederationNode = (targetUrl) => apiPost('/v1/federation/test', { target_url: targetUrl });
 export const updatePeerPolicy = (nodeId, policy) => apiPut(`/v1/federation/peers/${encodeURIComponent(nodeId)}`, policy);
 export const promotePeer = (nodeId, opts = {}) => apiPost(`/v1/federation/peers/${encodeURIComponent(nodeId)}/promote`, opts);
@@ -170,12 +184,20 @@ export const rebuildFederationBook = () => apiPost('/v1/federation/book/rebuild'
 export const pullFederationBook = () => apiPost('/v1/federation/book/pull', {});
 /** Networks this node runs and belongs to (routes/federation-peer/network.ts). */
 export const getNetworks = () => apiGet('/v1/federation/networks');
-export const inviteToNetwork = (network, role, label) => apiPost(`/v1/federation/networks/${encodeURIComponent(network)}/invites`, { role, ...(label ? { label } : {}) });
-export const withdrawNetworkMember = (network, nodeId) => apiDelete(`/v1/federation/networks/${encodeURIComponent(network)}/members/${encodeURIComponent(nodeId)}`);
-export const publishNetworkRules = (network) => apiPost(`/v1/federation/networks/${encodeURIComponent(network)}/publish`, {});
+/** `nodeId`: the one server the code admits; it may then come back after a withdrawal that asked for a new code. */
+export const inviteToNetwork = (network, role, label, nodeId) => apiPost(`/v1/federation/networks/${encodeURIComponent(network)}/invites`, { role, ...(label ? { label } : {}), ...(nodeId ? { node_id: nodeId } : {}) });
+/** `rejoin`: 'any' (it may come back without a code) or 'new_code' (only a code made for it lets it back). */
+export const withdrawNetworkMember = (network, nodeId, rejoin = 'any') => apiDelete(`/v1/federation/networks/${encodeURIComponent(network)}/members/${encodeURIComponent(nodeId)}?rejoin=${encodeURIComponent(rejoin)}`);
+/** What a publish would change, and the digest that names exactly it. */
+export const previewNetworkRules = (network) => apiGet(`/v1/federation/networks/${encodeURIComponent(network)}/publish/preview`);
+export const publishNetworkRules = (network, digest) => apiPost(`/v1/federation/networks/${encodeURIComponent(network)}/publish`, { digest });
 // Network agreements (federation phase 4, 4.4).
 export const getNetworkAgreements = (network) => apiGet(`/v1/federation/networks/${encodeURIComponent(network)}/agreements`);
-export const approveNetworkAgreement = (id, map) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/approve`, { map });
+export const approveNetworkAgreement = (id, map, askHandover) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/approve`, { map, ...(askHandover ? { ask_handover: true } : {}) });
+/** Whether a handover of the other network waits for this network's decider. */
+export const setHandoverChoice = (id, ask) => apiPut(`/v1/federation/agreements/${encodeURIComponent(id)}/handover-choice`, { ask_handover: ask });
+export const acceptHandover = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/handover-accept`, {});
+export const refuseHandover = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/handover-refuse`, {});
 export const refuseNetworkAgreement = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/refuse`, {});
 export const endNetworkAgreement = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/end`, {});
 export const handOverNetwork = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/hand-over`, {});

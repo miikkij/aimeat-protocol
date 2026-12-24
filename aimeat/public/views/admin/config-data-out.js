@@ -13,6 +13,8 @@
  * @structure DataOutStatus · reg
  * @usage html`<${DataOutStatus} />` (config-tab.js SECTION_ACTIONS.data_out)
  * @version-history
+ *   v1.2.0 — 2026-12-23 — A row for trusted issuers the server could not read, and what that means (security
+ *     review portion 48, F-b0452358b0).
  *   v1.1.0 — 2026-11-01 — The installation's id, read-only with a copy action, as the board's
  *     "Installation id" (WP10e B16).
  *   v1.0.0 — 2026-11-01 — Initial (WP9b).
@@ -96,6 +98,7 @@ export function DataOutStatus() {
         { k: w('dspVersionEndpoint'), v: dsp.protocol?.version_endpoint, mono: true },
         { k: w('dspDid'), v: dsp.did_document, mono: true },
         { k: w('dspAuth'), v: (dsp.auth || []).join(', ') || '—', mono: true },
+        dsp.trusted_issuers_problem && { k: w('dspIssuers'), v: dsp.trusted_issuers_problem, sub: w((dsp.trusted_issuers || []).length ? 'dspIssuersIgnored' : 'dspIssuersClosed'), warn: true },
         (dsp.static_participants || []).length > 0 && { k: w('dspStatic'), v: dsp.static_participants.join(', '), mono: true },
         dsp.tck_mode?.set && { k: w('dspTck'), v: dsp.tck_mode.in_force ? w('on') : w('off'), sub: dsp.tck_mode.refused || '', warn: !dsp.tck_mode.in_force },
       ]} />` : html`<${Note} kind="quiet">${w('readFailed')}<//>`}

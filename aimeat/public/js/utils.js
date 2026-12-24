@@ -22,6 +22,7 @@ import { relative } from '/js/format.js';
  *
  * @version-history
  *   v1.5.0 — 2026-12-24 — addressLang(): a `?lang=` in the address follows the person's pick.
+ *   v1.4.1 — 2026-12-23 — toCsvBlob(): a text a spreadsheet program would run as a formula is written as text.
  *   v1.4.0 — 2026-12-05 — downloadNameOf(): a file fetched with the session's token is saved under the
  *     name the node gave it, so a quote or an invoice PDF is not saved as "tarjous.pdf".
  *   v1.3.0 — 2026-11-02 — detectLocale: a browser that lists Finnish anywhere gets Finnish, and a stored
@@ -311,9 +312,14 @@ export function downloadNameOf(response, fallback) {
  * newline. CRLF line endings and a UTF-8 BOM because that is what Excel reads correctly — without
  * the BOM it renders every non-ASCII name as mojibake, which in a compliance export is a document
  * somebody cannot use.
+ *
+ * A quoted cell is still read as a formula when it starts with = + - @ a tab or a carriage return, so
+ * such a text gets an apostrophe before it. A plain number keeps its sign. The node's own exports have
+ * the same rule (src/utils/csv-cell.ts), and test/unit/csv-cell.test.ts holds the two together.
  */
 export function toCsvBlob(headers, rows) {
-  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const safe = (s) => (/^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(?:[.,]\d+)?$/.test(s) ? `'${s}` : s);
+  const cell = (v) => `"${safe(String(v ?? '')).replace(/"/g, '""')}"`;
   const body = [headers, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
   // The BOM is written as an escape, never as a literal character: a bare one in source is
   // invisible, and the next person to touch this line would delete it without seeing it.

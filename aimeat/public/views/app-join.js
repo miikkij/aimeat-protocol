@@ -17,6 +17,8 @@
  * @structure appOf() · money() · AppJoin()
  * @usage '/v1/app-join': () => import('/views/app-join.js')   // spa.html ROUTES
  * @version-history
+ *   v1.0.1 — 2026-12-22 — After a purchase without an account, the page says that a person with an account
+ *     finds a notification: a bought role can wait for their yes (security review portion 34).
  *   v1.0.0 — 2026-11-27 — Initial.
  */
 import { h } from 'preact';
@@ -140,7 +142,7 @@ export default function AppJoin() {
   if (guestDone && !me?.member) {
     return html`<${AskPage} title=${tr('appJoin.guestDoneTitle', 'The membership is paid')}
       doors=${html`<${Action} onClick=${() => { if (!showLoginModal({ redirect: window.location.href })) window.location.href = '/v1/profile'; }}>${tr('appJoin.signIn', 'Sign in')}<//>`}>
-      <${Note} kind="lead">${tr('appJoin.guestDone', 'Open the message sent to your email address. Its link makes your account, and you are a member of {app} at once. If you already have an account with that address, sign in: you are a member.', { app: name })}<//><//>`;
+      <${Note} kind="lead">${tr('appJoin.guestDone', 'Open the message sent to your email address. Its link makes your account, and you are a member of {app} at once. If you already have an account with that address, sign in: a notification there tells you about the membership.', { app: name })}<//><//>`;
   }
   if (me?.is_owner) {
     return html`<${AskPage} title=${tr('appJoin.ownerTitle', 'You own {app}', { app: name })} doors=${html`<${Loud} onClick=${openApp}>${tr('appJoin.open', 'Open the app')}<//>`}>
