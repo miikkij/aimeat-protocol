@@ -31,6 +31,7 @@
  * @usage
  *   if (isShippedDefaultText(record.id, record)) { ...the stored text is a shipped default... }
  * @version-history
+ *   2026-12-24 — bootstrap-auth's new text (a stored file may be 50 MB) joins its list.
  *   2026-11-25 — knowledge-packager-mcp's new text (the example manifest names sharing.toll_morsels) joins its list.
  *   2026-11-23 — home-ideas' new text (apps named by kind, none ready) joins its list.
  *   2026-11-22 — sixteen default prompt texts lose their picture words (carries, hands, lives in, node in a person's text) and join their lists.
@@ -47,7 +48,7 @@ export const SHIPPED_PROMPT_HASHES: Readonly<Record<string, readonly string[]>> 
   'anonymous-share': ['560132d021d5cdccb6e20028deb5bead', 'b86e040ee505a471bddda34b7b535adb', 'c33b89a5ab4f4bc0a0c8c23b08060460'],
   'bootstrap-auth': [
     'f753abcf7fc1522d36499cf2e247593e', '1c15475fbbb35d999b17f3d420eb3c13', 'fe517cf86e55ec49a9546284b8efa5a0',
-    '05f0357872c5b676a10ee69063379186', '9aec8cd47d4636262e1242d1d2e3fcf7',
+    '05f0357872c5b676a10ee69063379186', '9aec8cd47d4636262e1242d1d2e3fcf7', '9aa5deb3baaeb7b3102b648443372b6e',
   ],
   'chat-session-human': ['d8bd52a8075e386206425fd08164172e', '62c7bbf14ec6f91cca7da3c4ff08b0b2', '7db6701543086e0bdd4b43f2176e55d2', 'fa6e10f223609e1858407fc65e0491b4'],
   'chat-session-quick': ['6fc4a98f0ded81ae040f7fb975d407ce'],

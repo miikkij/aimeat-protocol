@@ -10,6 +10,7 @@
  *   another app taken in, and an import written over the data before anyone looked at it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-datafile.test.ts
  * @version-history
+ *   2026-12-24 — The default limit is 50 MB.
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-tietojen-vientiin-ja-tuontiin-json-csv).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -212,8 +213,8 @@ describe('the encoding of a file is found, not assumed', () => {
     const big = await R.read(new File(['a\n' + 'x'.repeat(2048)], 'big.csv'), { maxBytes: 1024, lang: 'fi' });
     expect(big.errors[0]).toMatchObject({ code: 'tooBig' });
     expect(big.errors[0].message).toBe('Tiedosto on 3 kt, ja raja on 1 kt.');
-    const huge = await R.read({ size: 12.5 * 1024 * 1024, name: 'huge.csv', arrayBuffer: async () => new ArrayBuffer(0) }, { lang: 'fi' });
-    expect(huge.errors[0].message).toBe('Tiedosto on 12,5 Mt, ja raja on 10 Mt.');
+    const huge = await R.read({ size: 62.5 * 1024 * 1024, name: 'huge.csv', arrayBuffer: async () => new ArrayBuffer(0) }, { lang: 'fi' });
+    expect(huge.errors[0].message).toBe('Tiedosto on 62,5 Mt, ja raja on 50 Mt.');
     await expect(R.read(null, {})).rejects.toThrow(/needs a File/);
   });
 });

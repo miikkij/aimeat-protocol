@@ -25,6 +25,7 @@
  * @structure MEMBER_NODE_TOOLS · HOME_ACCOUNT_TOOLS · NODE_FIELD · HOME_NODE_FIELD · isMemberNodeTool() · isForwardedTool() · withMemberNodeField()
  * @usage const def = withMemberNodeField(definition);
  * @version-history
+ *   v1.6.1 — 2026-12-24 — aimeat_reuse takes no `node`, as v1.6.0 says: a merge had left its condition after a return.
  *   2026-12-24 — HOME_ACCOUNT_TOOLS: a person's notes and messages at the AIMEAT their home computer joined.
  *   v1.6.0 — 2026-12-24 — aimeat_reuse is forwarded and takes no `node`: the call is answered at home, which
  *     asks the other nodes itself and keeps the receipt (ASKED_FROM_HOME).
@@ -117,8 +118,6 @@ export function isMemberNodeTool(name: string): boolean {
 
 /** The definition with `node` among its inputs when a caller names the node; otherwise unchanged. */
 export function withMemberNodeField(def: AimeatToolDefinition): AimeatToolDefinition {
-  if (!isForwardedTool(def.name) || def.input.node) return def;
+  if (!isForwardedTool(def.name) || ASKED_FROM_HOME.has(def.name) || def.input.node) return def;
   return { ...def, input: { ...def.input, node: HOME_ACCOUNT_TOOLS.has(def.name) ? HOME_NODE_FIELD : NODE_FIELD } };
-  if (!MEMBER_NODE_TOOLS.has(def.name) || ASKED_FROM_HOME.has(def.name) || def.input.node) return def;
-  return { ...def, input: { ...def.input, node: NODE_FIELD } };
 }

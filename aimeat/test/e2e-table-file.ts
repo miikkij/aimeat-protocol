@@ -91,4 +91,4 @@ await test('a file that is no workbook is refused as one, and another owner reac
     assert((await lastRow(B.token, A.name, P, 1)).status === 404, 'B reads no rows');
 });
 
-finish('Table files');
+finish();
