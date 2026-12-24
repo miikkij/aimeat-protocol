@@ -103,8 +103,10 @@ SMTP server rows, `eudiw.ftn_client_secret` seals `eudiw.ftn_provider_url`, and
 `auth.casdoor_client_secret` seals `auth.casdoor_endpoint`. A file store key seals the
 address and the bucket or container it signs for, and `support.upstream_invite` seals
 `support.upstream_url` (`SECRET_DESTINATIONS` in `services/config/sealing.ts`). Sealing
-`ai.chat_agent_key` does not seal the program that receives it: seal `ai.chat_agent_bin`,
-`ai.chat_agent_path_root` and `ai.chat_agent_provider` beside it. A new secret setting gets
-an entry there, or a stated reason in `aimeat/test/unit/config-secret-rows.test.ts`.
+`ai.chat_agent_key` seals the program that receives it, its folder and its provider
+(`ai.chat_agent_bin`, `ai.chat_agent_path_root`, `ai.chat_agent_provider`), so the host sets
+those three too: a value the operator saved for one of them is ignored at start. A refusal
+names the sealed secret a setting follows. A new secret setting gets an entry there, or a
+stated reason in `aimeat/test/unit/config-secret-rows.test.ts`.
 
 See [configuration precedence](../b-config.md).

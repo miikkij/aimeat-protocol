@@ -13,6 +13,8 @@
  * @structure ConsulImportResult · importConsulValues(deps, caller, loaded)
  * @usage const r = await importConsulValues({ config, storage, provenance }, req.auth!, await consulService.loadAll());
  * @version-history
+ *   2026-12-24 — An operator's agent imports what the operator imports (security review, item 50.5a;
+ *     Jouni, 2026-12-24).
  *   2026-12-23 — A refusal the save itself gives, because another request changed a setting meanwhile, leaves
  *     out the setting it is about and imports the rest (security review portion 50, C4).
  *   2026-12-23 — recordSettingsChange comes from settings-trail.ts (security review portion 50, C2).
@@ -20,7 +22,7 @@
  *     value above a stated limit, skipped the sign-in cross-checks and left no trail (security review
  *     portion 45, F-a1e47c1155 and coherence C4).
  */
-import { applyConsulValues, consulValuesForCaller } from '../consul-config.js';
+import { applyConsulValues } from '../consul-config.js';
 import { credentialSettingRefusal } from '../operator-services/config-write.js';
 import { standingAfterSettings } from '../ai-standing/node-switch.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
@@ -65,12 +67,10 @@ export async function importConsulValues(
     const { config, storage, provenance } = deps;
     const notAccepted: LeftOut[] = [];
     const sealed: string[] = [];
-    // An AI credential does not put back a value that makes a tighten-only setting looser than the node
-    // runs; the operator in person does (secaudit2026nov08 round 14).
-    const { values, heldBack } = consulValuesForCaller(caller, config, loaded);
+    const heldBack: LeftOut[] = [];
 
     let changes: Array<{ path: string; value: unknown }> = [];
-    for (const [path, raw] of Object.entries(values)) {
+    for (const [path, raw] of Object.entries(loaded)) {
         if (isSealed(config, path)) { sealed.push(path); continue; }
         const field = MUTABLE_CONFIG_MAP[path];
         if (!field) { notAccepted.push({ path, reason: 'This node has no setting of this name that can be changed.' }); continue; }
@@ -84,7 +84,7 @@ export async function importConsulValues(
     let imported = 0;
     let atRestart: string[] = [];
     if (!storage.supportsConfigPersistence()) {
-        const kept = Object.fromEntries(changes.map(c => [c.path, values[c.path]]));
+        const kept = Object.fromEntries(changes.map(c => [c.path, loaded[c.path]]));
         const r = applyConsulValues(config, kept, { running: true });
         provenance?.markConsulAtRestart(r.atRestart);
         await placeDefaultAfterSettings(storage, config, r.applied);

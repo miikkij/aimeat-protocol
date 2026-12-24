@@ -6,20 +6,24 @@
  *   services/agent/stop-all.ts, the `reach` of aimeat_agent_stop):
  *   - own: the dry run lists what would stop and stops nothing; alice stops all her agents and the
  *     picture says so; another account's agent keeps running; an agent of alice holding agent:write
- *     cannot start one of them again (403 PERSON_REQUIRED on REST and MCP) nor start the reach; alice
- *     in person starts them again; a stop asked by an agent leaves the asking agent running;
- *   - the drill: an agent cannot start a real drill (PERSON_REQUIRED, it may run the dry run); a drill
+ *     starts one of them again on REST and MCP; alice in person starts them again; a stop asked by an
+ *     agent leaves the asking agent running;
+ *   - the drill: an agent runs a one-minute drill and starts the agents before its end; a drill
  *     of 0 minutes, a drill with a dry run, and a reach that is none of the three are refused; alice
  *     runs a one-minute drill and starts her agents before its end;
  *   - place: the lead of a shared place runs the dry run of the place; a plain member is refused;
  *     the reach without organism_id is refused;
  *   - node: an owner who does not run the node is refused; the operator is refused while
- *     agents.operator_stop_all is off; the operator's AI cannot switch it on (PERSON_REQUIRED); the
- *     operator in person switches it on, runs the dry run, stops the node, reads the operator's
+ *     agents.operator_stop_all is off; the operator's agent switches it on and off; the operator in
+ *     person switches it on, runs the dry run, stops the node, reads the operator's
  *     picture, sees the stop on every person's picture, and starts the node again;
  *   - an agent without agent:write is refused a stop; no credential is refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-stop-all
  * @version-history
+ *   v1.1.0 — 2026-12-24 — An agent that is not stopped itself starts what a stop of all holds and runs a
+ *     drill, and the operator's agent switches the node stop's setting (security review, items 50.5c and
+ *     50.5a; Jouni, 2026-12-24): tests 4, 6 and 10 asserted the refusals. The stopped agent's own
+ *     refusal is e2e-agent-acts-alone.ts.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12, feature 20).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -93,15 +97,20 @@ try {
     assert(now[bobAgent.name] === false, `bob's agent: ${short(now)}`);
   });
 
-  await test('4. alice\'s agent cannot start one of them again, nor start the reach: a person\'s own press', async () => {
-    expectRefusal(await call(`/v1/agents/${worker.name}/start`, manager.token, { body: {} }), 403, 'PERSON_REQUIRED');
+  await test('4. alice\'s agent that is not stopped starts one of them on REST and one over MCP, then stops them all again', async () => {
+    const one = await call(`/v1/agents/${worker.name}/start`, manager.token, { body: {} });
+    assert(one.status === 200, `REST: ${one.status} ${short(one.body)}`);
+    let now = await stoppedByName(alice);
+    assert(!now[worker.name] && now[reader.name], `only the one it named runs: ${short(now)}`);
     const s = await openSession(BASE, manager.token, 'e2e-stop-all-start');
-    const viaMcp = await callTool(s, 'aimeat_agent_start', { target_agent_name: worker.name });
-    assert(viaMcp.isError && /PERSON_REQUIRED/.test(viaMcp.text), `over MCP: ${viaMcp.text.slice(0, 200)}`);
-    const reach = await call('/v1/agent-stop/start', manager.token, { body: { reach: 'own' } });
-    assert(reach.status === 403, `the reach's start: ${reach.status} ${short(reach.body)}`);
-    const now = await stoppedByName(alice);
-    assert(now[worker.name] && now[reader.name], 'still stopped');
+    const viaMcp = await callTool(s, 'aimeat_agent_start', { target_agent_name: reader.name });
+    assert(!viaMcp.isError, `over MCP: ${viaMcp.text.slice(0, 200)}`);
+    now = await stoppedByName(alice);
+    assert(!now[worker.name] && !now[reader.name], `both run: ${short(now)}`);
+    const again = await call('/v1/agent-stop', manager.token, { body: { reach: 'own' } });
+    assert(again.status === 200 && again.body.data.changed === true, `stop again: ${again.status} ${short(again.body)}`);
+    now = await stoppedByName(alice);
+    assert(now[worker.name] && now[reader.name], `stopped again: ${short(now)}`);
   });
 
   await test('5. alice in person starts them again', async () => {
@@ -112,8 +121,12 @@ try {
   });
 
   console.log('\nThe drill');
-  await test('6. An agent cannot start a real drill; wrong drill input is refused', async () => {
-    expectRefusal(await call('/v1/agent-stop', manager.token, { body: { reach: 'own', drill_minutes: 5 } }), 403, 'PERSON_REQUIRED');
+  await test('6. An agent runs a one-minute drill and ends it with a start; wrong drill input is refused', async () => {
+    const drill = await call('/v1/agent-stop', manager.token, { body: { reach: 'own', drill_minutes: 1 } });
+    assert(drill.status === 200 && drill.body.data.report.kind === 'drill' && drill.body.data.report.by === manager.gaii, `drill: ${drill.status} ${short(drill.body)}`);
+    assert((await stoppedByName(alice))[worker.name], 'the drill stopped the others');
+    const ended = await call('/v1/agent-stop/start', manager.token, { body: { reach: 'own' } });
+    assert(ended.status === 200 && ended.body.data.changed === true, `ended: ${ended.status} ${short(ended.body)}`);
     // A length or a reach outside the contract is refused by the body check (openapi.yaml); the pair
     // dry_run and drill_minutes only the route knows to refuse.
     expectRefusal(await call('/v1/agent-stop', alice.token, { body: { reach: 'own', drill_minutes: 0 } }), 400, 'VALIDATION_ERROR');
@@ -150,9 +163,14 @@ try {
     assert(pic.status === 403, `alice's operator picture: ${pic.status}`);
   });
 
-  await test('10. The operator\'s AI cannot switch the setting on; the operator in person does', async () => {
+  await test('10. The operator\'s agent switches the setting on and off; the operator in person switches it on', async () => {
     opAgent = await makeAgent(BASE, operator, ['operator:admin', 'agent:read', 'agent:write'], `saopa${stamp}`);
-    expectRefusal(await setConfig(opAgent.token, 'agents.operator_stop_all', true), 403, 'PERSON_REQUIRED');
+    for (const value of [true, false]) {
+      const r = await setConfig(opAgent.token, 'agents.operator_stop_all', value);
+      assert(r.status === 200, `the agent sets ${value}: ${r.status} ${short(r.body)}`);
+      const pic = await call('/v1/admin/agent-stop', operator.token);
+      assert(pic.status === 200 && pic.body.data.operator_stop_all === value, `the picture says ${value}: ${short(pic.body.data)}`);
+    }
     const on = await setConfig(operator.token, 'agents.operator_stop_all', true);
     assert(on.status === 200, `on: ${on.status} ${short(on.body)}`);
   });

@@ -10,6 +10,8 @@
  * @structure setCarryPlan · setMember · removeRosterMember
  * @usage const out = await setMember(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-24 — An invitation by email is refused while the usage watch blocks the account's mail sending,
+ *     for a person in their own session too (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-23 — A removal leaves an invitation that somebody pays for at that moment (security review portion 43).
  *   2026-12-17 — A removal ends the membership through member-end.ts endMembership, the one end the
  *     sweep and the refund call too, and cancels the app's open invitation to the removed account's
@@ -53,7 +55,7 @@ import { rosterContext, rosterBucketOf, rosterAudit, type MembersCtx, type Roste
 import { MANAGER_ROLE_MSG, type AppRef } from './roster-ops.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';
 import { setPartyMember } from '../app-parties/owner.js';
-import { takeInviteEmailOnNode } from '../account/limits.js';
+import { mailHeld, mailRefusalStatus, takeInviteEmailOnNode } from '../account/limits.js';
 import { nodeContext } from '../node/context.js';
 import type { AccountTurnTaken } from '../mail-gate.js';
 
@@ -203,9 +205,11 @@ async function invite(
   // The mail is counted as every other emailed invitation is (services/invitations.ts): per account,
   // the owner and every agent and app acting for them together. No mail, nothing to count.
   let turn: AccountTurnTaken | undefined;
+  const held = nodeContext().email?.enabled ? mailHeld(c.callerGaii) : null;
+  if (held) return refuse(mailRefusalStatus(held), held.code, held.message);
   if (!args.inPerson && nodeContext().email?.enabled) {
     const taken = await takeInviteEmailOnNode(c.callerGaii);
-    if (!taken.ok) return refuse(429, taken.code, taken.message, { retry_after_sec: taken.retryAfterSec });
+    if (!taken.ok) return refuse(mailRefusalStatus(taken), taken.code, taken.message, taken.retryAfterSec === undefined ? undefined : { retry_after_sec: taken.retryAfterSec });
     turn = taken;
   }
   const urls = await resolveAppUrls(config, storage, [{ owner: c.owner, filename: c.filename }]);

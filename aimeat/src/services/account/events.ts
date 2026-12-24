@@ -30,6 +30,7 @@
  * @usage
  *   void recordAccountEvent(storage, { ownerGhii, kind: 'app_published', data: { name } });
  * @version-history
+ *   2026-12-24 — service_read_entries holds at most a fifth of the window, as one app does (security review, item 49.5).
  *   2026-12-15 — One app holds at most a fifth of the window (appShare): its own oldest rows go to the
  *     archive first, so a burst of an app's events no longer pushes the node's sign-in and approval
  *     rows out of the window. Every write is still recorded (F-6b7b3042ff).
@@ -83,6 +84,9 @@ export function appKindPrefix(kind: string): string | null {
   return end > 'app:'.length ? kind.slice(0, end + 1) : null;
 }
 
+/** The node's own kinds that can come often, held to appShare as one app's rows are (security review, item 49.5). */
+const SHARED_KINDS: ReadonlySet<string> = new Set<AccountEventRecord['kind']>(['service_read_entries']);
+
 /**
  * Record one event and keep the window at KEEP_HOT. Never throws: the caller's own work has already
  * succeeded by the time this runs, and a feed row is not worth failing it for.
@@ -118,7 +122,8 @@ export async function recordAccountEvent(
   try {
     // An app's own row (`app:<appId>:<kind>`, POST /v1/account/events): the app's oldest rows past its
     // share go to the archive first, so a burst of one app cannot push the node's own rows out.
-    const prefix = appKindPrefix(event.kind);
+    // The same holds for a kind of the node's own that can come often (SHARED_KINDS).
+    const prefix = appKindPrefix(event.kind) ?? (SHARED_KINDS.has(event.kind) ? event.kind : null);
     if (prefix) await storage.trimAccountEvents(event.ownerGhii, appShare(config), prefix);
     await storage.trimAccountEvents(event.ownerGhii, windowSize(config));
   } catch (err) {

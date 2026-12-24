@@ -58,7 +58,7 @@ describe('the start', () => {
       await raw.setConfigValue('realtime.turn_secret', 'old-secret');
       await applyConfigOverrides(config, raw, new ConfigProvenance());
       expect((config as never as Record<string, string>).turnSecret).toBe('old-secret');
-      const r = await applyConfigChanges({ config: there, storage: raw, caller: person }, [{ path: 'realtime.turn_secret', value: 'new-secret' }]);
+      const r = await applyConfigChanges({ config: there, storage: raw }, [{ path: 'realtime.turn_secret', value: 'new-secret' }]);
       expect(r.applied).toHaveLength(1);
       await sealPlaintextConfigSecrets(raw, config as never);
       await createStoredConfigReload(config, raw).reload();

@@ -11,10 +11,12 @@
  *   (the developer's decision of that day: the CLI works like MCP).
  *
  *   Moved unchanged out of the MCP tool in src/mcp/operator-config.ts; the rules it holds (scope
- *   changes only narrow unless the caller holds agent:permissions-add, clearance lowered only, the
+ *   changes only narrow and clearance is only lowered unless the caller holds agent:permissions-add, the
  *   profile vocabulary of services/agent/profile-write.ts) are explained where they are applied.
  * @structure operatorAgentConfigure(deps, who, input) · OperatorConfigureResult
  * @version-history
+ *   2026-12-24 — The comments name the rules for passing on agent:permissions-add and for raising a
+ *     clearance (security review, item 50.5e; Jouni, 2026-12-24).
  *   2026-12-22 — An empty name or description and none are one value in the diff, the token and the write.
  *   2026-12-22 — Every field of a confirmed proposal is compared in the write itself, in one write
  *     (setAgentProfile against): two proposals confirmed side by side both applied, because only the
@@ -158,8 +160,8 @@ export async function operatorAgentConfigure(
     // holding '*' (an agent could otherwise propose ['*','memory:write-reserved'] for itself and
     // confirm it in the next call, because the confirm token binds to the caller); coverage is
     // utils/scope-coverage.ts. An addition passes only on the rule PATCH /v1/agents/:name/scopes asks
-    // (services/agent/scope-add.ts): the caller holds agent:permissions-add, which only the owner in
-    // person gives, and adds words it holds itself, never that word, never to itself.
+    // (services/agent/scope-add.ts): the caller holds agent:permissions-add and adds words it holds
+    // itself, that one included, never to itself.
     let scopesAdded: string[] = [];
     let adder: Parameters<typeof checkScopeAddition>[0] | null = null;
     if (proposed.scopes) {
@@ -189,7 +191,7 @@ export async function operatorAgentConfigure(
     }
 
     // The clearance has its own writer and its own rules (services/agent/clearance.ts): an agent
-    // lowers another agent's only, never its own, and a raise or a removal is the owner's in person.
+    // sets another agent's, never its own, and raises or removes it only with agent:permissions-add.
     // Asked at propose time too, as a dry run, so a refused change is never shown as approvable.
     if (proposed.clearance !== undefined) {
         const check = await setAgentClearance({ storage, config }, caller(), agent_name, proposed.clearance, { dryRun: true });

@@ -18,6 +18,12 @@
  *   - mutation routes: validate + persist mutable config, emit change events
  *
  * @version-history
+ *   2026-12-24 -- A reset that takes the address of a monitoring receiver away is signalled to the usage
+ *     watch as the export switched off (security review, item 49.3).
+ *   2026-12-24 -- A reset of a rate limit that defaults to the global one takes effect at once, and a seal's
+ *     refusal names the sealed secret the setting follows (security review, items 50.2 and 50.1).
+ *   2026-12-24 -- An operator's agent resets and imports every setting the operator does (security review,
+ *     item 50.5a; Jouni, 2026-12-24).
  *   2026-12-23 -- A reset asks about an operator service's own agent in the turn that removes the row
  *     (security review portion 50, C4).
  *   2026-12-23 -- The Consul import brings the agents in line with the "Allow always" settings, as PUT does.
@@ -91,9 +97,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { MUTABLE_CONFIG_MAP, DOT_PATH_TO_ENV } from '../../services/config/schema.js';
+import { MUTABLE_CONFIG_MAP, DOT_PATH_TO_ENV, readConfigField } from '../../services/config/schema.js';
 import { planConsulExport } from '../../services/consul-export.js';
 import { resetConfigValue } from '../../services/config/apply.js';
+import { FOLLOWS_GLOBAL, syncRateLimitTiers } from '../../services/config/rate-limit-sync.js';
 import { buildConfigView, changeNodeSettings } from '../../services/config/admin-view.js';
 import { isSealed, sealRefusal } from '../../services/config/sealing.js';
 import type { ConfigProvenance } from '../../services/config/provenance.js';
@@ -105,7 +112,7 @@ import { recordOperatorNodeAct, operatorActor } from '../../services/operator/ac
 import { credentialSettingRefusal } from '../../services/operator-services/config-write.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
-import { watchConfigChanges } from '../../services/usage-watch/config-signal.js';
+import { watchConfigReset } from '../../services/usage-watch/config-signal.js';
 
 export function adminConfigRouter(
     config: AimeatConfig,
@@ -128,8 +135,8 @@ export function adminConfigRouter(
     // Mutable field lookup comes from the shared config-schema module (single source of truth)
     router.put('/v1/admin/config', requireAuth(), requireOperator(storage), async (req, res) => {
         // The checks and the apply loop are in services/config/admin-view.ts, which
-        // aimeat_admin_config_set calls too: sealed paths and the classification switch are refused
-        // before anything in the request is applied.
+        // aimeat_admin_config_set calls too: a sealed path is refused before anything in the request is
+        // applied.
         const r = await changeNodeSettings({ config, storage, provenance, closeMcpSessions: closeMcpSessionsForGaii }, req.auth!, req.body?.changes);
         if (!r.ok) {
             res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details,
@@ -151,7 +158,7 @@ export function adminConfigRouter(
         // Removing a DB override moves the value back to whatever env/file says, so it is a write,
         // and it is refused before storage is touched.
         if (isSealed(config, path)) {
-            const refusal = sealRefusal(path);
+            const refusal = sealRefusal(path, config);
             res.status(403).json(error(config.nodeId, refusal.code, refusal.message, undefined, undefined,
                 [{ description: 'Ask whoever runs this node to change it.', method: 'GET', url: '/v1/admin/config' }]));
             return;
@@ -162,12 +169,9 @@ export function adminConfigRouter(
                 `Unknown or immutable config path: ${path}`));
             return;
         }
-        // A setting an AI may only make stricter is not reset by an AI either: the value it falls back to
-        // can be less strict. resetConfigValue asks the setting's row before storage is touched
-        // (services/config/apply.ts, config-strictness.ts).
-        // An operator service's own agent does not reset the operator services either (S6), judged on the
+        // An operator service's own agent does not reset the operator services (S6), judged on the
         // entries in use when the row is removed.
-        const reset = await resetConfigValue({ config, storage, caller: req.auth!, check: () => credentialSettingRefusal(config, req.auth!, { path }) }, path);
+        const reset = await resetConfigValue({ config, storage, check: () => credentialSettingRefusal(config, req.auth!, { path }) }, path);
         if (!reset.ok) {
             res.status(reset.status).json(error(config.nodeId, reset.code, reset.message, undefined, reset.details));
             return;
@@ -175,21 +179,27 @@ export function adminConfigRouter(
 
         const actorGaii = resolveIdentity(req.auth!, config.nodeId);
         recordOperatorNodeAct({ operatorGhii: ownerGhiiOf(actorGaii), actorGaii, area: 'config', action: 'reset', meta: { paths: path, count: 1 } });
-        // A reset of one of the watch's own settings is a change the usage watch judges (kind 12).
-        watchConfigChanges(actorGaii, [{ path, old_value: undefined, new_value: undefined }]);
 
         // Recalculate provenance for this field
         if (provenance) {
             const envVarName = DOT_PATH_TO_ENV[path];
             const envExists = envVarName ? process.env[envVarName] !== undefined : false;
-            // File/consul checks are simplified — full detection added with file/consul wiring
-            provenance.revertSource(path, envExists, false, false);
+            provenance.revertToBelow(path, envExists);
         }
+        // A reset of one of the watch's own settings, or one that takes a monitoring receiver away, is a
+        // change the usage watch judges (kind 12).
+        watchConfigReset(actorGaii, path, readConfigField(config, field), (provenance?.getSource(path) ?? 'default') === 'default');
+        // A rate limit that defaults to the global one, with nothing set under the removed value, follows
+        // it again now (services/config/rate-limit-sync.ts); every other setting waits for the restart.
+        syncRateLimitTiers(config);
+        const follows = provenance?.getSource(path) === 'default' && FOLLOWS_GLOBAL.some(f => f.dotPath === path);
 
         res.json(success(config.nodeId, {
             deleted: path,
             newSource: provenance?.getSource(path) ?? 'default',
-            note: 'DB override removed. Value reverts to file/env/default on next restart.',
+            note: follows
+                ? 'DB override removed. The limit follows rate_limits.global again from now on.'
+                : 'DB override removed. Value reverts to file/env/default on next restart.',
         }));
         emitChange('config');
     });

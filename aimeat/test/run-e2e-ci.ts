@@ -12,6 +12,10 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-24 -- Add e2e-agent-acts-alone.ts: an agent that holds the permission for an act does it alone (security review, items 50.5 and 32.6).
+ *   2026-12-24 -- Add e2e-operator-service-reads.ts: what an operator service's agent read is in the person's own feed (security review, item 49.5).
+ *   2026-12-24 -- Add e2e-mail-sending-block.ts: a block of mail sending covers every way an account sends mail out (security review, item 49.4).
+ *   2026-12-24 -- Add e2e-config-ranges-and-limits.ts: settings outside their range on the Security overview, and the limits that follow the global one (security review, items 45.3 and 50.2).
  *   2026-12-24 -- e2e-purpose-reuse.ts joins the list (not the guard tier) and PURPOSE_SUITES: an agent finds material others offer and uses it on its own.
  *   2026-12-24 -- Add e2e-reuse-nodes.ts: content reuse between two real nodes, from the person's leave to the maker's count.
  *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
@@ -1958,6 +1962,9 @@ const ALL_SUITES = [
     // agent:permissions-add: an agent adds the permissions it holds to another of the owner's agents,
     // and the owner reads each addition on the feed and in the bell (services/agent/scope-add.ts).
     'test/e2e-agent-scope-add.ts',
+    // An agent that holds the permission for an act does it alone: node settings, the node's MCP
+    // servers, the start after a stop, classification, permissions, help questions and boards.
+    'test/e2e-agent-acts-alone.ts',
     // "Allow always": the owner gives a permission to every one of their AIs, the agents' lists follow,
     // and each act without asking is a line on the owner's feed (services/ai-standing/).
     'test/e2e-ai-standing.ts',
@@ -2074,6 +2081,9 @@ const ALL_SUITES = [
     // Owns its node on 28484 and boots it three times on one database: a setting the node does not
     // accept runs its default and opens a Security page incident, which the corrected start closes.
     'test/e2e-config-setting-fallback.ts',
+    // Owns its node on 28547 and starts it twice on one database: a stored value outside its range is
+    // used and shown on the Security overview, and the "default: global" limits follow the global one.
+    'test/e2e-config-ranges-and-limits.ts',
     // Four nodes of its own on 28533, 28535 and 28536 (public base URL) and 28534 (loopback): every path
     // that makes an operator asks for the one-time code the start log prints only on a public base
     // URL (Jouni, 2026-10-16).
@@ -2158,6 +2168,7 @@ const ALL_SUITES = [
     'test/e2e-colleagues.ts',              // a company server: everyone on it sees each other (members see each other)
     'test/e2e-operator-service-agents.ts',  // an operator service gets every person's agent without a press, and each person turns it off
     'test/e2e-operator-service-phase2.ts',  // its audience, a required agent only the operator removes, the private read, the per-account switch
+    'test/e2e-operator-service-reads.ts',   // what a service's agent read of a person's entries is in the person's own feed
     'test/e2e-cross-owner-dm.ts',           // a co-member of a closed organism is past the first-contact gate
     // Too long, a control character, NUL and a broken character are refused with the field named, on REST and MCP.
     'test/e2e-input-validation.ts',
@@ -3120,6 +3131,9 @@ const ALL_SUITES = [
     // What a person keeps while a step holds: reading on REST and MCP alike, the export, the erasure of
     // the account, and the sign-in from a blocked network.
     'test/e2e-usage-watch-limited.ts',
+    // A block of mail sending holds every way an account sends mail out, and nothing the node sends a
+    // person about their own account.
+    'test/e2e-mail-sending-block.ts',
     // A leaving person's handover: topics, the decision in person, the team's documents, the
     // operator's counts and the topics it cannot open (NextGen 2026-12 #18).
     'test/e2e-handover.ts',

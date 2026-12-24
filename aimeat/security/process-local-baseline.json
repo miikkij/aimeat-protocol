@@ -219,10 +219,6 @@
       "count": 1,
       "reason": "A copy of public/not-found.html, a file shipped with the code; every process reads the same file once."
     },
-    "src/services/config/strictness.ts :: let :: ranks": {
-      "count": 1,
-      "reason": "Derived from the config schema in the code; every process builds the same table."
-    },
     "src/services/mail-gate.ts :: map :: sentBySender": {
       "count": 1,
       "reason": "Each process counts a sender's mails on its own (moved from notification-create.ts emailsSent), so N active processes allow N times the daily limit; one active process plus a standby keeps it."
@@ -1726,6 +1722,42 @@
     "src/services/scope/narrowing.ts :: map :: queue": {
       "count": 1,
       "reason": "DEBT"
+    },
+    "src/services/operator-services/read-log.ts :: interval :: initServiceReadLog": {
+      "count": 1,
+      "reason": "Each process looks for the ended windows of the reads its own requests made; the lines are in storage."
+    },
+    "src/services/operator-services/read-log.ts :: let :: configRef": {
+      "count": 1,
+      "reason": "The config this process reads service names and page links from, bound at start; every process binds its own."
+    },
+    "src/services/operator-services/read-log.ts :: let :: inFlight": {
+      "count": 1,
+      "reason": "This process's write in progress, so an erasure in this process waits for it; another process's erasure hold covers its own buffer."
+    },
+    "src/services/operator-services/read-log.ts :: let :: soon": {
+      "count": 1,
+      "reason": "The write of this process's first waiting call; a second process schedules its own."
+    },
+    "src/services/operator-services/read-log.ts :: let :: storageRef": {
+      "count": 1,
+      "reason": "The storage this process writes the feed lines with, bound at start; every process binds its own."
+    },
+    "src/services/operator-services/read-log.ts :: let :: timer": {
+      "count": 1,
+      "reason": "This process's timer that looks for ended windows; a second process has its own."
+    },
+    "src/services/operator-services/read-log.ts :: let :: unnamed": {
+      "count": 1,
+      "reason": "Tells apart the reads this process made outside a request, inside its own buffer only."
+    },
+    "src/services/operator-services/read-log.ts :: let :: waiting": {
+      "count": 1,
+      "reason": "The reads this process served since its last write; a crash before the write loses at most five seconds of them, and a second process keeps its own."
+    },
+    "src/services/operator-services/read-log.ts :: map :: windows": {
+      "count": 1,
+      "reason": "The ten-minute window this process counts one agent's lines in; with two processes an agent has two windows, so at most twice the lines, and no read is left out of the counts."
     },
     "src/services/ai-standing/use.ts :: interval :: initStandingUse": {
       "count": 1,

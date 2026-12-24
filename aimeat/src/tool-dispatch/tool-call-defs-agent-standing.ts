@@ -12,6 +12,8 @@
  * @structure agentStandingCliTools[] — the handler table, spread by tool-call-defs-agent.ts
  * @usage import { agentStandingCliTools } from './tool-call-defs-agent-standing.js';
  * @version-history
+ *   2026-12-24 — aimeat_agent_start sends reach to POST /v1/agent-stop/start, and aimeat_agent_stop sends
+ *     drill_minutes (security review, item 50.5c; Jouni, 2026-12-24).
  *   2026-12-14 — aimeat_agent_stop refuses target_agent_name and reach together, as the node MCP tool
  *     does; given both, it stopped every agent the reach names (CLI ↔ MCP parity run).
  *   v1.1.0 — 2026-11-12 — aimeat_agent_delete → DELETE /v1/agents/:name and aimeat_task_delete →
@@ -20,17 +22,18 @@
  *     aimeat_agent_workplace_set → PUT or DELETE /v1/agents/:name/workplace.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalBoolean, optionalNumber } from './tool-call-helpers.js';
 
 export const agentStandingCliTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_agent_stop',
-        description: "Stop one of the owner's agents (target_agent_name), or with reach more than one: \"own\" every agent of the account except you, \"place\" the agents' work in one shared place (organism_id; leads only), \"node\" every agent on this server (operators only, while agents.operator_stop_all is on). A stopped agent starts no new work, the work it is doing finishes, scheduled runs are skipped, and what it is given waits. dry_run true lists what would stop and stops nothing. After a stop with reach only the person starts the agents again, signed in themselves. Never for yourself.",
+        description: "Stop one of the owner's agents (target_agent_name), or with reach more than one: \"own\" every agent of the account except you, \"place\" the agents' work in one shared place (organism_id; leads only), \"node\" every agent on this server (operators only, while agents.operator_stop_all is on). A stopped agent starts no new work, the work it is doing finishes, scheduled runs are skipped, and what it is given waits. dry_run true lists what would stop and stops nothing. drill_minutes is a test stop for that many minutes, after which the server starts the agents again. aimeat_agent_start with the same reach starts them again. Never for yourself.",
         input: {
             target_agent_name: { type: 'string', description: 'The one agent to stop. Leave it out when you give reach.' },
             reach: { type: 'string', description: 'Stop more than one agent: "own", "place" (with organism_id) or "node".' },
             organism_id: { type: 'string', description: 'With reach "place": the shared place.' },
             dry_run: { type: 'boolean', description: 'With reach: true lists what would stop and stops nothing.' },
+            drill_minutes: { type: 'number', description: 'With reach: a test stop for 1 to 120 minutes. Not with dry_run.' },
             include_required: { type: 'boolean', description: 'With reach "node": true also holds the agents the operator requires.' },
         },
         // Each address is written out in its own call, so the field-reach check can read which
@@ -45,7 +48,7 @@ export const agentStandingCliTools: ConnectCliToolDefinition[] = [
             if (reach) {
                 return client.post('/v1/agent-stop', {
                     reach, organism_id: optionalString(input, 'organism_id'),
-                    dry_run: optionalBoolean(input, 'dry_run'), include_required: optionalBoolean(input, 'include_required'),
+                    dry_run: optionalBoolean(input, 'dry_run'), drill_minutes: optionalNumber(input, 'drill_minutes'), include_required: optionalBoolean(input, 'include_required'),
                 });
             }
             return client.post(`/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/stop`, {});
@@ -53,9 +56,20 @@ export const agentStandingCliTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_agent_start',
-        description: "Start one of the owner's agents that was stopped. Waiting tasks go through the usual start decision and waiting messages reach it; skipped scheduled runs stay skipped. Never for yourself.",
-        input: { target_agent_name: { type: 'string', required: true, description: 'The agent to start.' } },
-        handler: ({ client }, input) => client.post(`/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/start`, {}),
+        description: "Start one of the owner's agents that was stopped (target_agent_name), or with reach everything a stop of that reach holds: \"own\", \"place\" (organism_id; leads only) or \"node\" (operators only). Waiting tasks go through the usual start decision and waiting messages reach it; skipped scheduled runs stay skipped. Never for yourself, and not while you are stopped yourself.",
+        input: {
+            target_agent_name: { type: 'string', description: 'The one agent to start. Leave it out when you give reach.' },
+            reach: { type: 'string', description: 'Start again what a stop holds: "own", "place" (with organism_id) or "node".' },
+            organism_id: { type: 'string', description: 'With reach "place": the shared place.' },
+        },
+        handler: ({ client }, input) => {
+            const reach = optionalString(input, 'reach');
+            if (reach && optionalString(input, 'target_agent_name')) {
+                return Promise.resolve({ ok: false as const, error: { code: 'INVALID_INPUT', message: 'Give target_agent_name for one agent, or reach for more than one, not both.' } });
+            }
+            if (reach) return client.post('/v1/agent-stop/start', { reach, organism_id: optionalString(input, 'organism_id') });
+            return client.post(`/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/start`, {});
+        },
     },
     {
         name: 'aimeat_agent_workplace_set',

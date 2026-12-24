@@ -11,17 +11,20 @@
  *   setting calls it now, and middleware/rate-limit.ts reads the tier on each request.
  *
  *   The config is read by its shape, because config.ts reaches config-schema.ts and importing the
- *   config type here would close an import cycle (config-schema-morsels.ts says the same). The one
- *   import, config/usage-limits.ts, imports nothing.
- * @structure RATE_LIMIT_KEYS · syncRateLimitTiers(config)
- * @usage syncRateLimitTiers(config);   // after any write of a config field
+ *   config type here would close an import cycle (config-schema-morsels.ts says the same). The two
+ *   imports, config/usage-limits.ts and provenance.ts, import nothing.
+ * @structure RATE_LIMIT_KEYS · FOLLOWS_GLOBAL · syncRateLimitTiers(config)
+ * @usage syncRateLimitTiers(config);   // after any write of a config field, its source marked first
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The eight limits that default to the global one follow it while the node runs,
+ *     unless somebody set them (security review, item 50.2; Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-10 — The thirteen usage limit settings (config/usage-limits.ts USAGE_LIMIT_SETTINGS).
  *   v1.1.0 — 2026-10-25 — rlRegistrationInvites and rlOpenrouter, which got Config-tab rows.
  *   v1.0.0 — 2026-10-11 — Moved from config-overrides.ts (the list and the loop) so the live write
  *     paths can call it.
  */
 import { USAGE_LIMIT_SETTINGS } from '../../config/usage-limits.js';
+import { provenanceOf } from './provenance.js';
 
 /** Each rate-limit setting (its config key) and the limiter tier of `config.rateLimits` it sets. */
 export const RATE_LIMIT_KEYS: ReadonlyArray<{ key: string; tier: string }> = [
@@ -45,11 +48,46 @@ export const RATE_LIMIT_KEYS: ReadonlyArray<{ key: string; tier: string }> = [
 ];
 
 /**
- * Copy every rate-limit setting into its tier. The tier objects stay the same, so a limiter built
- * from one sees the new number. A config with no tiers (a test fixture) has nothing to copy into.
+ * The limits whose default is the global one (their rows in schema-rate-limits.ts say so). config.ts
+ * gives them the global number at start; while the node runs, followGlobal keeps them on it.
+ */
+export const FOLLOWS_GLOBAL: ReadonlyArray<{ key: string; dotPath: string }> = [
+  { key: 'rlOwners', dotPath: 'rate_limits.owners' },
+  { key: 'rlGhii', dotPath: 'rate_limits.ghii' },
+  { key: 'rlFlags', dotPath: 'rate_limits.flags' },
+  { key: 'rlAppeals', dotPath: 'rate_limits.appeals' },
+  { key: 'rlAdminSetup', dotPath: 'rate_limits.admin_setup' },
+  { key: 'rlFederation', dotPath: 'rate_limits.federation' },
+  { key: 'rlCatalogue', dotPath: 'rate_limits.catalogue' },
+  { key: 'rlAuthChallenge', dotPath: 'rate_limits.auth_challenge' },
+];
+
+/**
+ * Give each of those limits the global number while nobody set it: its source is the default, not the
+ * environment, a file, Consul or a stored value. One the node's host sealed holds what the start
+ * decided, so a change of the global limit does not move it. Without the registry of sources (a test
+ * fixture) nothing says that a limit is unset, and it keeps its number.
+ */
+function followGlobal(config: object, fields: Record<string, unknown>): void {
+  const provenance = provenanceOf(config);
+  if (!provenance || typeof fields.rlGlobal !== 'number') return;
+  const sealed = Array.isArray(fields.sealedConfigKeys) ? fields.sealedConfigKeys as unknown[] : [];
+  for (const { key, dotPath } of FOLLOWS_GLOBAL) {
+    if (provenance.getSource(dotPath) !== 'default' || sealed.includes(dotPath)) continue;
+    fields[key] = fields.rlGlobal;
+    provenance.markInUse(dotPath);
+  }
+}
+
+/**
+ * Copy every rate-limit setting into its tier, after the limits nobody set took the global number. A
+ * writer marks the source of what it wrote before it calls this. The tier objects stay the same, so a
+ * limiter built from one sees the new number. A config with no tiers (a test fixture) has nothing to
+ * copy into.
  */
 export function syncRateLimitTiers(config: object): void {
   const fields = config as Record<string, unknown>;
+  followGlobal(config, fields);
   const tiers = fields.rateLimits as Record<string, { max?: number } | undefined> | undefined;
   if (!tiers) return;
   for (const { key, tier } of RATE_LIMIT_KEYS) {

@@ -6,10 +6,12 @@
  *   (plan doc-mvdipuyqraas, L2). Body `{ clearance: "<label id>" | null }`; null removes the limit.
  *   The rules are services/agent/clearance.ts, which the MCP tool aimeat_operator_agent_configure
  *   calls as well: the owner, or the owner's agent holding `agent:permissions`; never the agent
- *   itself; raising or removing it needs the owner in person (403 PERSON_REQUIRED).
+ *   itself; an agent raises or removes it holding `agent:permissions-add` (403 SCOPE_DENIED without it),
+ *   up to its own (403 CLEARANCE_NOT_HELD).
  * @structure registerClearanceRoutes(router, config, storage)
  * @usage registerClearanceRoutes(router, config, storage);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A refusal carries `details`; who raises a clearance (security review, item 50.5e).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L2.3).
  */
 import type { Router } from 'express';
@@ -31,7 +33,7 @@ export function registerClearanceRoutes(router: Router, config: AimeatConfig, st
     const caller = callerOf(req, config.nodeId, storage);
     const out = await setAgentClearance({ storage, config }, caller, req.params.name as string, body.clearance);
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, undefined, out.details));
       return;
     }
     const policy = await policyFor(storage, config, caller.ownerGhii);

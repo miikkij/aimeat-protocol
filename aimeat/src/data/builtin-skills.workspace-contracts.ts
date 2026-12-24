@@ -30,6 +30,7 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.10 — 2026-12-24 — A lead's agent starts the agents' work in a place again (security review, item 50.5c).
  *   v1.2.9 — 2026-12-24 — Structure changes are free unless a person turned that rule on.
  *   v1.2.8 — 2026-12-21 — The wake report counts `v2` and `reaction` too; those wait on /local/notices/next.
  *   v1.2.7 — 2026-12-21 — Section 10: an agent reads its own by-agent engagements, with no scope.
@@ -238,7 +239,7 @@ wait one at a time on \`GET /local/notices/next\`.
   agent, and a write there from anything that is not a person signed in (your write, an incoming
   webhook's) is refused with 409 \`PLACE_AGENTS_STOPPED\`, whose details give
   \`stopped_at\` and, for a test stop, \`until\`. A visitor's company booking still lands. Stop the work for that workspace and tell your owner;
-  your work in other places goes on. A lead starts it again, signed in, or a test stop ends by itself.
+  your work in other places goes on. A lead starts it again, or a lead's agent that is not stopped, or a test stop ends by itself.
 
 A timer belongs in two places only: one read of the spaces when the agent starts, to catch up on
 what happened while it was away, and one slow reconciliation pass. For "what changed",

@@ -12,9 +12,8 @@
  *        program is refused at the registration and at the sign-in with a message that says who to
  *        ask, and the inventory reads it `refused`; an approved program registers and signs in. A
  *        connected program that is not on the list is refused its renewal before the renewal is
- *        spent, and renews again once the operator approves it. The operator's agent may switch the
- *        list on and take a program off; switching it off or adding a program is refused to it
- *        (403 PERSON_REQUIRED) and done by the operator in person;
+ *        spent, and renews again once the operator approves it. The operator's agent
+ *        adds and removes a program and switches the list on and off;
  *     3. the operator's own list as CSV joins the inventory at the size of a network log; a
  *        malformed list and an oversized one are refused whole;
  *     4. the team onboarding's answers show as sums by tool name and name nobody: a count from five
@@ -26,6 +25,8 @@
  *   The operator puts both settings back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-tools-inventory
  * @version-history
+ *   2026-12-24 — Security review, item 50.5a: 2b asserted 403 PERSON_REQUIRED when the operator's agent
+ *     added a program or switched the list off; an agent that holds operator:admin now does both.
  *   2026-12-15 — Rule 2b: 5b reads the notification of the person the operator's AI invited over MCP.
  *   v1.0.1 — 2026-12-06 — 4c and 4d read the tools a lead sees from `ai_onboarding.tools`, the list the
  *     pages commit gave them beside `who`; the suite still read them inside `who`.
@@ -182,17 +183,20 @@ try {
         assert((await rowOf(OTHER.id))?.state === 'unfinished', 'the other one is unfinished');
     });
 
-    await test('2b. The operator\'s agent may switch the list on and take a program off, and is refused adding one or switching it off', async () => {
-        const add = await setConfig(opAgent.token, 'agents.approved_client_list', [UNFINISHED.id]);
-        expectRefusal(add, 403, 'PERSON_REQUIRED');
-        const byPerson = await setConfig(op.token, 'agents.approved_client_list', [UNFINISHED.id, OTHER.id]);
-        assert(byPerson.status === 200, `the operator in person sets the list: ${byPerson.status} ${short(byPerson.body)}`);
+    await test('2b. The operator\'s agent adds a program and takes one off, and switches the list on, off and on again', async () => {
+        const add = await setConfig(opAgent.token, 'agents.approved_client_list', [UNFINISHED.id, OTHER.id]);
+        assert(add.status === 200, `the agent sets the list: ${add.status} ${short(add.body)}`);
+        const added = await inventory(UNFINISHED.id);
+        assert([...added.approved_clients.list].sort().join() === [UNFINISHED.id, OTHER.id].sort().join(), `both are on it: ${short(added.approved_clients)}`);
         const drop = await setConfig(opAgent.token, 'agents.approved_client_list', [UNFINISHED.id]);
         assert(drop.status === 200, `the agent takes a program off: ${drop.status} ${short(drop.body)}`);
         const on = await setConfig(opAgent.token, 'agents.approved_clients', true);
         assert(on.status === 200, `the agent switches the list on: ${on.status} ${short(on.body)}`);
         const off = await setConfig(opAgent.token, 'agents.approved_clients', false);
-        expectRefusal(off, 403, 'PERSON_REQUIRED');
+        assert(off.status === 200, `the agent switches it off: ${off.status} ${short(off.body)}`);
+        assert((await inventory(UNFINISHED.id)).approved_clients.on === false, 'it is off');
+        const again = await setConfig(opAgent.token, 'agents.approved_clients', true);
+        assert(again.status === 200, `and on again: ${again.status} ${short(again.body)}`);
         const bad = await setConfig(op.token, 'agents.approved_client_list', ['Not An Id']);
         assert(bad.status === 400, `an entry that is not a program id is refused: ${bad.status} ${short(bad.body)}`);
         const inv = await inventory(UNFINISHED.id);

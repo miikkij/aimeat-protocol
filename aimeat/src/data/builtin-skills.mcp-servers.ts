@@ -23,6 +23,8 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2026-12-24 — Section 4: the operator's agent adds a server to the node's own list also while the node
+ *     takes only that list (security review, item 50.5b).
  *   2026-12-22 — Section 3: removing an agent removes the grants written for it.
  *   2026-12-16 — Section 3: a grant is for the one server it is written on, its call cap counts the calls on
  *     that server, and removing a server removes its grants (security review portion 21, coherence C3 and
@@ -182,8 +184,8 @@ The person in their own session, on their own server, needs no grant.
   shows them. Both need the operator's permission (\`operator:admin\`). The operator's agent adds a
   server to that list with \`aimeat_mcp_attach\` \`node: true\` (not together with \`organism_id\`), and
   nobody may use it until \`aimeat_mcp_registry_set\` gives it an availability. While the node takes
-  only the servers on its own list, adding one widens what every AI here may call, so an AI is refused
-  (\`PERSON_REQUIRED\`) and the operator adds it signed in themselves. \`aimeat_mcp_registry_list\` with
+  only the servers on its own list, adding one widens what every AI here may call, so say that to the
+  operator when you add it. \`aimeat_mcp_registry_list\` with
   \`calls: true\` (and \`days\`, 1 to 90, default 7, and \`limit\`) adds what the node passed on and what
   it stopped, for every account: counts, the reasons, and the newest calls, never their content. That
   read is recorded. A person can use such a server but never change it. A per-call price can be recorded, but this node cannot take payment for a

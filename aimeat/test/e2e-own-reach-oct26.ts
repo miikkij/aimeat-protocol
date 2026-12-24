@@ -27,6 +27,8 @@
  *       thread, and an agent with messages:read-as-owner reads the owner's thread.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-own-reach-oct26
  * @version-history
+ *   2026-12-24 — Security review, item 50.5d: the refused review of a raise answers SCOPE_DENIED for an
+ *     agent without classification:decide; it was PERSON_REQUIRED.
  *   2026-12-15 — Rule 2b: the workspace roster is read after the refused and the accepted access
  *     decision, bob reads carol's subject thread, and the import's stored and refused keys are read.
  *   v1.4.0 — 2026-12-12 — ENCODED KEYS: an organism key encoded twice meets the organism rule on GET
@@ -425,9 +427,9 @@ await test('ATTACK: the plain agent\'s label write neither changes nor describes
     assert(still.body.data.label === 'luottamuksellinen', `alice's label changed: ${JSON.stringify(still.body.data.label)}`);
     assert(still.body.data.suggestion?.label === 'erittain-luottamuksellinen' && still.body.data.suggestion?.why === 'PERSON_REVIEWS',
         `no suggestion waits for alice: ${JSON.stringify(still.body.data.suggestion)}`);
-    // Rejecting a raise through an AI is the person's to do in person, as before; the refusal names no label.
+    // Rejecting a raise needs classification:decide, which this agent does not hold; the refusal names no label.
     const rev = await call('POST', '/v1/classification/label/review', plainBot.token, { ...MEM('probe.private'), decision: 'reject', humanSaid: 'no' });
-    assert(rev.status === 403 && rev.body?.error?.code === 'PERSON_REQUIRED' && !JSON.stringify(rev.body).includes('luottamuksellinen'),
+    assert(rev.status === 403 && rev.body?.error?.code === 'SCOPE_DENIED' && !JSON.stringify(rev.body).includes('luottamuksellinen'),
         `review of a raise: ${rev.status} ${JSON.stringify(rev.body?.error)}`);
 });
 

@@ -20,12 +20,12 @@
  *   request is asked again when it is applied (publish-requests/cap-recheck.ts), so a request never
  *   carries content past a cap.
  *
- *   THE OVERRIDE (L3.3). The owner, signed in themselves, makes an exception with action 'audience'
+ *   THE OVERRIDE (L3.3). The owner makes an exception with action 'audience'
  *   and a written reason for one item (exception-admin.ts makeException). While it is in force and the
  *   item's label is no higher than the one it was made for and its cap no narrower than that label's
  *   (audienceExceptionCovers), the cap does not refuse that item, and the
- *   use is written to the audit log. An agent, an app grant or an ecosystem app cannot make one
- *   (PERSON_REQUIRED), and nothing else passes the cap: not a publish request, not an agent holding
+ *   use is written to the audit log. The owner's agent holding classification:decide makes one too; an
+ *   app grant does not, and nothing else passes the cap: not a publish request, not an agent holding
  *   publish:public.
  *
  *   ON A CLOSED NODE public and link compare as signed-in (audience-levels.ts storedLevel).
@@ -35,6 +35,7 @@
  *   const cap = await audienceCapOf({ storage, config }, memoryTarget(owner, key), 'public', { from: 'private' });
  *   if (cap.kind === 'refused') return { ok: false, status: cap.status, code: cap.code, message: cap.message };
  * @version-history
+ *   2026-12-24 — The header says who makes an audience exception now (security review, item 50.5d).
  *   v1.2.0 — 2026-12-14 — An audience exception also lapses when the item's new label has a narrower
  *     cap than the label the exception was made for, as the reader's stillCovers already decides. A
  *     lower-ranked label with a narrower cap no longer let the item be shown wider than its cap
@@ -92,7 +93,7 @@ export function capMessage(label: ClassificationLabel, from: string, cap: Audien
   const via = from === 'own' ? '' : ` (it is in a ${from} classified so)`;
   return `This is classified "${label.name.en}"${via}, which may be shown to at most ${AUDIENCE_LEVEL_WORDS[cap]} ("${cap}"). `
     + `This change would show it to ${AUDIENCE_LEVEL_WORDS[level]} ("${level}"), so nothing was changed. `
-    + `Choose "${cap}" or a narrower level. The owner may allow a wider level for this one item, signed in themselves, `
+    + `Choose "${cap}" or a narrower level. The owner, or their agent allowed to decide on classifications, may allow a wider level for this one item `
     + 'with a written reason: an exception with action "audience" (POST /v1/classification/exceptions, or Make an exception in the Data Wallet).';
 }
 

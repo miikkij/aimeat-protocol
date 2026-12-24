@@ -32,6 +32,8 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-24 — A run served with its observed values to an operator service's agent is one line on the
+ *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — Security review portion 40: a request without a workspace on an installed copy asks that its holder
  *     still reads the workspace (team.personal; F-37fd79ebfb); pending-inputs gives the record a question is about to
  *     a caller who may read it (about-read.ts; F-2c7b8f8bad). What follows a save, a delete and a start moved to
@@ -122,6 +124,8 @@ import { runRefusedAsOwner } from '../services/workflow/trigger-authority.js';
 import { resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
 import { callerOf as callerContextOf } from '../middleware/caller.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
+import { noteServiceRead } from '../services/operator-services/read-log.js';
+import { runKey } from '../services/workflow/run-store.js';
 import { readerFor } from '../services/classification/reader.js';
 import { emitChange } from '../services/event-bus.js';
 import {
@@ -184,6 +188,10 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
    *  a run's observed values are the owner's record content, so everyone else is served without them.
    *  A workspace workflow's observed values are workspace records, which its readers read anyway. */
   const readsOwnerRecords = (req: Request): boolean => !!teamTargetOf(req) || readsAsOwner(callerContextOf(req, config.nodeId, storage));
+  /** The runs of the person's own workflow served with those values, for their feed line on an operator service's reads. */
+  const noteRunsRead = (req: Request, id: string, runIds: readonly string[]): void => {
+    if (!teamTargetOf(req) && readsOwnerRecords(req)) noteServiceRead(callerContextOf(req, config.nodeId, storage).principal, runIds.map(runId => ({ key: runKey(id, runId) })));
+  };
 
   // GET /v1/workflows — list the owner's workflows. ?include=health attaches each workflow's run-health
   // inline (replaces the list view's per-workflow GET /:id/health fan-out).
@@ -671,6 +679,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     // cover that wants each workflow's LAST run should not be handed a hundred of them.
     const limit = Math.min(Math.max(0, parseInt(String(req.query.limit ?? '0'), 10) || 0), 200);
     const runs = limit ? all.slice(0, limit) : all;
+    noteRunsRead(req, id, runs.map(r => r.runId));
     res.json(success(config.nodeId, { runs, count: all.length, checks }));
   });
 
@@ -744,6 +753,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const run = await getRun(storage, ownerGhiiOf(req), id, runId,
       readerFor({ storage, config }, req.auth), { asOwner: readsOwnerRecords(req) });
     if (!run) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Run "${runId}" not found`)); return; }
+    noteRunsRead(req, id, [runId]);
     res.json(success(config.nodeId, run));
   });
 
@@ -758,6 +768,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     const num = (v: unknown): number | undefined => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : undefined);
     const log = await readRunLog(storage, ownerGhiiOf(req), id, runId, { limit: num(req.query.limit), offset: num(req.query.offset), asOwner: readsOwnerRecords(req), reader: readerFor({ storage, config }, req.auth) });
     if (!log) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Run "${runId}" not found`)); return; }
+    noteRunsRead(req, id, [runId]);
     res.json(success(config.nodeId, log, [
       { description: 'The run', method: 'GET', url: at(req, `/runs/${runId}`) },
       ...(log.page.next_offset !== null ? [{ description: 'The next page of events', method: 'GET', url: `${at(req, `/runs/${runId}/log`)}${teamTargetOf(req) ? '&' : '?'}offset=${log.page.next_offset}&limit=${log.page.limit}` }] : []),

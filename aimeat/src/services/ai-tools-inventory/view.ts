@@ -27,6 +27,8 @@
  *   InventoryRowView · InventoryView · rowView · readFoldedInventory · readInventoryView
  * @usage const view = await readInventoryView({ storage, config }, { state: 'unfinished', limit: 100 });
  * @version-history
+ *   v1.0.1 — 2026-12-24 — who_decides: the operator's agent changes both settings either way (security
+ *     review, item 50.5a).
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -223,7 +225,7 @@ export async function readInventoryView(
         approved_clients: {
             on: deps.config.approvedClients === true,
             list: [...approved].sort(),
-            who_decides: 'The settings agents.approved_clients (the switch) and agents.approved_client_list (the programs). An AI may switch the list on and take a program off; switching it off or adding a program is the operator\'s, signed in.',
+            who_decides: 'The settings agents.approved_clients (the switch) and agents.approved_client_list (the programs). The operator changes them, and so does an agent of theirs holding operator:admin.',
             refused_is_told: refusalText(deps.config, { name: 'Example Tool' }),
         },
         outside: {

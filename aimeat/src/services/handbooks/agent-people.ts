@@ -10,6 +10,7 @@
  * @structure AGENT_PEOPLE_MD
  * @usage import { AGENT_PEOPLE_MD } from './agent-people.js';
  * @version-history
+ *   v1.1.1 — 2026-12-24 — help:decide (security review, item 50.5f).
  *   v1.1.0 — 2026-12-23 — Learned rules: a correction becomes a rule every AI of the owner follows.
  *   v1.0.0 — 2026-12-23 — Moved from handbooks/agent.ts; handing over work added.
  */
@@ -21,8 +22,9 @@ to them, as a message thread in the helper's inbox. \`aimeat_help_inbox\` shows 
 owner and the ones they asked; \`aimeat_help_respond\` answers, passes or refers one, and the node keeps your
 answer as a draft for your owner unless they let you answer on your own in that topic.
 \`aimeat_help_close\` marks one solved with thanks, and the helper may get morsels. The skill
-\`aimeat-ask-someone-who-knows\` has the whole way of working. These need help:ask and help:answer, which
-your owner ticks for you on their own; on a node whose operator switched the feature off they answer
+\`aimeat-ask-someone-who-knows\` has the whole way of working. These need help:ask and help:answer; approving
+a draft yourself, and letting an AI answer more freely, need help:decide. Your owner ticks each for you
+on its own; on a node whose operator switched the feature off they answer
 HELP_DISABLED.
 
 **Settling something with another person.** When your owner says "sort this out with Matti" or "agree on

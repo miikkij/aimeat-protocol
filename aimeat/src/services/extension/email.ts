@@ -9,6 +9,8 @@
  * @structure buildExtensionEmail() · MULTI_RECIPIENT_REFUSAL · isSingleRecipient() · unavailableEmail()
  * @usage email: buildExtensionEmail({ storage, config, extName, extConfig, ownerName, emailService })
  * @version-history
+ *   2026-12-24 — A mail to somebody else is refused while the usage watch blocks the account's mail sending;
+ *     a mail to the owner's own address still goes (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-17 — isSingleRecipient blanks the quoted names with utils/quoted-runs.ts in one pass; the
  *     pattern it replaces cost the square of a `to` of unclosed escaped quotes, which a script passes
  *     at up to its memory limit (128 kB: 2.5 s on the event loop; secaudit 2026-12, portion 24). Same answers.
@@ -38,6 +40,7 @@ import addressparser from 'nodemailer/lib/addressparser';
 import { logger } from '../../utils/logger.js';
 import { extensionConsentHolds } from './consent.js';
 import { provenOwnerAddress } from '../owner/mail-address.js';
+import { mailHeld } from '../account/limits.js';
 import { sendMail, type MailIntent } from '../mail-gate.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { EXT_EMAIL_PER_HOUR_DEFAULT } from '../../config/extension-load.js';
@@ -66,10 +69,12 @@ export function buildExtensionEmail(deps: {
     const ownerGhii = ownerName.includes('@') ? ownerName : `${ownerName}@${config.nodeId}`;
     // A send the tier rule allowed: the account's allowance first, then the mail gate (mail-gate.ts).
     const send = async (intent: MailIntent, subject: string, body: string): Promise<boolean> => {
+        const held = intent.kind === 'third-party' ? mailHeld(ownerGhii) : null;
+        if (held) throw new Error(`${held.code}: ${held.message}`);
         takeExtensionEmail(config, ownerGhii);
         return await sendMail(emailService, intent, { form: 'notification', subject, body }) === 'sent';
     };
-    const stranger = (to: string): MailIntent => ({ kind: 'third-party', to, count: { uncounted: STRANGER_BOUND } });
+    const stranger = (to: string): MailIntent => ({ kind: 'third-party', to, count: { uncounted: STRANGER_BOUND, account: ownerGhii } });
     return async (to, subject, body) => {
         // One message names one recipient, so each recipient passes its own tier check below
         // (secaudit2026oct22, lead 325). Refused before anything else, with what to do instead.

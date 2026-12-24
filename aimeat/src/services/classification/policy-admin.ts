@@ -12,9 +12,12 @@
  *
  *   WHAT WAITS (decided 2026-09-29): a person's change applies at once. An AI's change applies at
  *   once when it only tightens. When it gives anything away (levels.ts loosenings), it is kept as a
- *   proposal, and a person accepts or rejects it in their own session; an AI cannot accept it, even
- *   with the person's words, which are kept on the proposal as its reason. Every change is kept in
- *   the level's history (the last 50). A person's own change supersedes a waiting proposal.
+ *   proposal for a person to accept or reject; the person's words the AI relayed are kept on it as its
+ *   reason. An agent holding classification:decide changes and reviews as the person does
+ *   (label-core.ts decidesAlone); at the node's level it needs operator:admin as well (mayWrite). Every
+ *   change is kept in the level's history (the last 50), with the agent's name when it is the agent's.
+ *   Such a change, or a person's, supersedes a waiting proposal. An agent whose owner limited what it
+ *   reads loosens no policy (decides-on.ts limitedByClearance): the limit is read from the policy.
  *
  *   AN APP (decided 2026-09-30). An app credential reads as the person's screen, so its change and its
  *   accept apply as a person's. When either gives something away, it is recorded in the exceptions
@@ -24,6 +27,9 @@
  * @usage
  *   const out = await writePolicy(deps, actor, 'owner', null, { enabled: true });
  * @version-history
+ *   v1.10.0 — 2026-12-24 — An agent holding classification:decide loosens a policy and accepts or rejects a
+ *     proposal alone; one without it is answered with the permission ask, SCOPE_DENIED (security review,
+ *     item 50.5d; Jouni, 2026-12-24).
  *   v1.9.1 — 2026-12-23 — The node level's view carries `labelDescriptions`, the Finnish and Spanish
  *     descriptions of the shipped labels, which the Security page shows (label-descriptions.ts).
  *   v1.9.0 — 2026-12-14 — A stored rule says which agent or app added it (addedBy, set here and never
@@ -64,6 +70,8 @@ import { isOrgManager } from '../workspace/access.js';
 import { askOperator } from '../operator/principal.js';
 import type { ClassificationPolicy } from './defaults.js';
 import { appNameOf, ClassificationError, isAppActor, type ClassificationDeps, type LabelActor } from './labels.js';
+import { decidesAlone, decideRefusal, noteDecision } from './label-core.js';
+import { clearanceRefusal, limitedByClearance } from './decides-on.js';
 import { shippedDescriptions, type LabelDescriptions } from './label-descriptions.js';
 import { ownerScopeLabelView, READ_AS_OWNER_NOTE } from './owner-scope-labels.js';
 import { levelScope, recordAutoException } from './exceptions.js';
@@ -235,6 +243,7 @@ export async function writePolicy(
   const humanSaid = trimmedSaid(opts.humanSaid);
   const home = policyHome(deps.config.nodeId, level, subject);
   const source: PolicyChange['source'] = actor.kind === 'human' ? 'human' : humanSaid ? 'human-via-ai' : 'ai';
+  const decides = decidesAlone(actor) && !(await limitedByClearance(deps, actor));
   // Decided and written on one version of the level: a write landing in between makes it decide
   // again on what is stored now, so neither a person's change nor an AI's proposal is lost.
   const done = await onVersion(deps.storage, home.owner, home.key, async (base): Promise<{ proposed: boolean; loosens: string[] } | null> => {
@@ -243,22 +252,23 @@ export async function writePolicy(
     // Each rule says whether an agent or app added it, set here and never taken from the input.
     const next = withRuleAuthors(level, rec.policy, prepared.next, ruleAuthorOf(actor));
     const at = (deps.now ?? (() => new Date().toISOString()))();
-    if (actor.kind === 'ai' && loosens.length) {
+    if (!decides && loosens.length) {
       const history = [...rec.history, { at, by: actor.principal, source, action: 'propose' as const, humanSaid, loosens }].slice(-HISTORY);
       const ok = await store(deps.storage, level, home.owner, home.key, { policy: rec.policy, history, proposal: { policy: next, by: actor.principal, at, humanSaid, loosens } }, at, base);
       return ok ? { proposed: true, loosens } : null;
     }
-    // A person changing the level supersedes an AI's waiting proposal: it was a whole level written
-    // against what stood before, and accepting it later would overwrite the person's newer change
+    // Whoever may decide supersedes a waiting proposal by changing the level: it was a whole level
+    // written against what stood before, and accepting it later would overwrite the newer change
     // (TARGET-082 review finding 5). The history says it went, and why.
-    const superseded = actor.kind === 'human' && rec.proposal
-      ? [{ at, by: actor.principal, source: 'human' as const, action: 'supersede' as const, loosens: rec.proposal.loosens }] : [];
+    const superseded = decides && rec.proposal
+      ? [{ at, by: actor.principal, source, action: 'supersede' as const, loosens: rec.proposal.loosens }] : [];
     const history = [...rec.history, ...superseded, { at, by: actor.principal, source, action: 'set' as const, humanSaid, loosens: loosens.length ? loosens : undefined }].slice(-HISTORY);
     const ok = await store(deps.storage, level, home.owner, home.key, { policy: next, history, proposal: superseded.length ? null : rec.proposal }, at, base);
     return ok ? { proposed: false, loosens } : null;
   });
   const { loosens } = done;
   if (done.proposed) return { applied: false, pending: 'PERSON_APPROVES', loosens, view: await view(deps, level, subject) };
+  if (loosens.length) noteDecision(actor);
   // An app's change that gives something away applies (an app does what it is built for) and is
   // recorded as an exception (decided 2026-09-30).
   if (isAppActor(actor) && loosens.length) {
@@ -330,16 +340,16 @@ export async function readAuditLog(
   return { level, subject, rows, ...(rows.length < merged.length ? { note: READ_AS_OWNER_NOTE } : {}) };
 }
 
-/** A person accepts or rejects the AI's waiting proposal, in their own session. */
+/** A person, or an agent that may decide (decidesAlone), accepts or rejects the waiting proposal. */
 export async function reviewPolicy(
   deps: ClassificationDeps, actor: LabelActor, level: PolicyLevel, organismId: string | null | undefined,
   decision: 'accept' | 'reject',
 ): Promise<PolicyWriteResult> {
-  if (actor.kind !== 'human') {
-    throw new ClassificationError('PERSON_REQUIRED', 403, 'A person accepts or rejects a proposal to loosen the policy, signed in themselves. Ask them to open it in their Data Wallet, or on the Security page for the node\'s policy.');
-  }
   const subject = subjectOf(level, actor, organismId, deps.config.nodeId);
   await mayWrite(deps, actor, level, subject);
+  if (!decidesAlone(actor)) throw decideRefusal(actor, 'Accepting or rejecting a proposal to loosen the policy');
+  if (await limitedByClearance(deps, actor)) throw clearanceRefusal('Your owner limited what you may read, and the limit follows this policy, so you do not accept or reject a proposal to loosen it.');
+  const source: PolicyChange['source'] = actor.kind === 'human' ? 'human' : 'ai';
   const home = policyHome(deps.config.nodeId, level, subject);
   // Decided and written on one version of the level (store(), F-1bcbdaf136).
   const done = await onVersion(deps.storage, home.owner, home.key, async (base): Promise<{ loosens: string[]; by: string } | null> => {
@@ -347,7 +357,7 @@ export async function reviewPolicy(
     if (!rec.proposal) throw new ClassificationError('NO_PROPOSAL', 404, 'Nothing is waiting for a review on this policy.');
     const at = (deps.now ?? (() => new Date().toISOString()))();
     if (decision === 'reject') {
-      const history = [...rec.history, { at, by: actor.principal, source: 'human' as const, action: 'reject' as const, loosens: rec.proposal.loosens }].slice(-HISTORY);
+      const history = [...rec.history, { at, by: actor.principal, source, action: 'reject' as const, loosens: rec.proposal.loosens }].slice(-HISTORY);
       return await store(deps.storage, level, home.owner, home.key, { policy: rec.policy, history, proposal: null }, at, base)
         ? { loosens: [], by: rec.proposal.by } : null;
     }
@@ -357,12 +367,13 @@ export async function reviewPolicy(
     const prepared = await prepare(deps, level, subject, rec.proposal.policy);
     const { loosens } = prepared;
     // A rule the proposal adds or rewrites is the person's once they accept it in their own session;
-    // an app's accept marks it as the app's (rule-authors.ts).
+    // an app's or an agent's accept marks it as theirs (rule-authors.ts).
     const next = withRuleAuthors(level, rec.policy, prepared.next, ruleAuthorOf(actor));
-    const history = [...rec.history, { at, by: actor.principal, source: 'human' as const, action: 'accept' as const, humanSaid: rec.proposal.humanSaid, loosens }].slice(-HISTORY);
+    const history = [...rec.history, { at, by: actor.principal, source, action: 'accept' as const, humanSaid: rec.proposal.humanSaid, loosens }].slice(-HISTORY);
     return await store(deps.storage, level, home.owner, home.key, { policy: next, history, proposal: null }, at, base)
       ? { loosens, by: rec.proposal.by } : null;
   });
+  noteDecision(actor);
   if (decision === 'reject') return { applied: false, loosens: [], view: await view(deps, level, subject) };
   const { loosens } = done;
   // An app credential reads as the person's screen (reader-kind.ts), so it passes the check above;

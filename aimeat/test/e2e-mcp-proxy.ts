@@ -34,6 +34,8 @@
  *     test/run-e2e-ci.ts --test=mcp-proxy
  *
  * @version-history
+ *   2026-12-24 — Security review, item 50.5a: an agent holding operator:admin sets every value of
+ *     mcp.capability_use_approval and removes a saved value; both were asserted PERSON_REQUIRED.
  *   2026-12-15 — Rule 2b: the refused personal PATCH of the house server is read back on the operator's
  *     node list (title unchanged); the refused direct call without mcp:use reached no far side.
  *   2026-12-14 — The node MCP session is opened with helpers/mcp-session.ts (mcpRpc, openSession) in
@@ -123,6 +125,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { BROWSER_START, roundCookie, readRoundRow, readRawRow } from './helpers/oauth-round.js';
 import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { mcpRpc, openSession, type McpSession } from './helpers/mcp-session.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -2322,13 +2325,12 @@ await test('under ask, the operator\'s own capability asks too, and the refusal 
   assert(String(r.body.error?.message).includes('Admin, Config'), `the message names where it is set: ${r.body.error?.message}`);
 });
 
-await test('DENIAL: an agent of the operator holding operator:admin cannot ask fewer people (PERSON_REQUIRED), alone or behind a stricter change', async () => {
+await test('an agent of the operator holding operator:admin sets every value; DENIAL: one without it moves nothing', async () => {
   const agent = await agentWithScopes({ name: ownerName, token: ownerToken }, `cfgapproval${Date.now().toString(36)}`, ['operator:admin']);
-  for (const value of ['operators', 'off']) {
-    const r = await setApproval(agent.token, value);
-    assert(r.status === 403 && r.body?.error?.code === 'PERSON_REQUIRED', `ask to ${value}: ${r.status} ${JSON.stringify(r.body?.error)}`);
-    assert(r.body.error?.details?.setting === APPROVAL_PATH, `details: ${JSON.stringify(r.body.error?.details)}`);
-  }
+  for (const value of ['operators', 'off', 'ask'])
+    assert((await setApproval(agent.token, value)).status === 200 && await approvalSetting() === value, `the agent sets ${value}`);
+  const without = await agentWithScopes({ name: ownerName, token: ownerToken }, `cfgplain${Date.now().toString(36)}`, ['memory:read']);
+  expectRefusal(await setApproval(without.token, 'off'), 403, 'SCOPE_DENIED');
   assert(await approvalSetting() === 'ask', 'a refused change moved the value');
 });
 
@@ -2369,19 +2371,19 @@ await test('an agent of the operator may make it stricter (off to operators to a
   const strictest = await setApproval(agent.token, 'ask');
   assert(strictest.status === 200 && await approvalSetting() === 'ask', `operators to ask: ${strictest.status} ${JSON.stringify(strictest.body?.error)}`);
   const batch = await setApproval(agent.token, 'ask', 'off');
-  assert(batch.status === 403 && batch.body?.error?.code === 'PERSON_REQUIRED' && await approvalSetting() === 'ask',
-    `a loosening behind a stricter change in one request: ${batch.status} ${JSON.stringify(batch.body?.error)}`);
+  assert(batch.status === 200 && await approvalSetting() === 'off', `two values in one request end at the last one: ${batch.status}`);
   const back = await setApproval(ownerToken, 'operators');
   assert(back.status === 200 && await approvalSetting() === 'operators', `back to the default: ${back.status} ${JSON.stringify(back.body?.error)}`);
 });
 
-await test('DENIAL: an agent of the operator cannot remove the saved value of a setting it may only make stricter (PERSON_REQUIRED); the operator in person can', async () => {
-  const agent = await agentWithScopes({ name: ownerName, token: ownerToken }, `cfgreset${Date.now().toString(36)}`, ['operator:admin']);
-  for (const path of [APPROVAL_PATH, 'auth.two_step_required', 'auth.password_sign_in']) {
-    const r = await json(`/v1/admin/config/${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${agent.token}` } });
-    assert(r.status === 403 && r.body?.error?.code === 'PERSON_REQUIRED' && r.body.error?.details?.setting === path,
-      `the agent's reset of ${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
-  }
+await test('an agent of the operator removes the saved value of a setting, and so does the operator in person; DENIAL: an agent without operator:admin does not', async () => {
+  const holding = async (name: string, word: string) => (await agentWithScopes({ name: ownerName, token: ownerToken }, `${name}${Date.now().toString(36)}`, [word])).token;
+  const reset = (path: string, token: string) => json(`/v1/admin/config/${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+  expectRefusal(await reset(APPROVAL_PATH, await holding('cfgnoreset', 'memory:read')), 403, 'SCOPE_DENIED');
+  const agentToken = await holding('cfgreset', 'operator:admin');
+  for (const path of [APPROVAL_PATH, 'auth.two_step_required', 'auth.password_sign_in'])
+    assert((await reset(path, agentToken)).body?.data?.deleted === path, `the agent's reset of ${path}`);
+  assert((await setApproval(ownerToken, 'operators')).status === 200 && await approvalSetting() === 'operators', 'a saved value again');
   const mine = await json(`/v1/admin/config/${APPROVAL_PATH}`, { method: 'DELETE', headers: ownerAuth() });
   assert(mine.status === 200 && mine.body?.data?.deleted === APPROVAL_PATH, `the operator's own reset: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
   assert(await approvalSetting() === 'operators', 'the reset moved the value before a restart');

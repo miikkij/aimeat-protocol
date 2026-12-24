@@ -14,6 +14,8 @@
  * @structure CalibratorDetailService.overview(reader, projectId, ownerGaii?) → { project, dimensions, versions, currentVersion, batches } | null
  * @usage const detail = await createCalibratorDetailService(storage).overview(readerFor({ storage, config }, req.auth), id, ownerGhii);
  * @version-history
+ *   v1.2.1 — 2026-12-24 — The records given to an operator service's agent are noted for the person's feed
+ *     line (services/operator-services/read-log.ts; security review, item 49.5).
  *   v1.2.0 — 2026-11-19 — overview takes the owner whose records it scans (default: the reader's
  *     identity, as before), so the owner's agent reads the owner's calibration
  *     (services/calibrator/projects.ts projectDetail).
@@ -26,6 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 
 interface BatchModel {
   modelId?: string;
@@ -54,6 +57,8 @@ export class CalibratorDetailService {
     return runInReadScope(async () => {
       const prefix = `calibrator.${projectId}.`;
       const all = await presentMemories(reader, await this.storage.listMemory(ownerGaii, { prefix }));
+      // An operator service's agent reading here writes the person's feed line (read-log.ts).
+      noteServiceRead(reader.principal, all);
 
       const projectRec = all.find(m => m.key === `${prefix}project`);
       if (!projectRec) return null;

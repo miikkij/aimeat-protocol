@@ -12,7 +12,9 @@
  *     notification-create.ts mailOwnerFrom carry.
  *   - `third-party`: an address a principal named. The caller shows the account's turn it took
  *     before writing anything (account-limits.ts takeMailSend or takeInviteEmail), or writes the
- *     sentence that says what bounds this mail instead.
+ *     sentence that says what bounds this mail instead. While the usage watch blocks the account's
+ *     mail sending (usage-watch/steps-enforce.ts mailHold) nothing is sent and the answer is `blocked`.
+ *     The other kinds never ask it: a sign-in code or a security notice reaches its person.
  *   - `sign-in`: the node's own text that proves an address or lets a person in (a code, a link, a
  *     reset, the first credentials), to the address the person gave or the proven recovery address.
  *     The caller names why that address is the right one.
@@ -34,6 +36,8 @@
  *   const r = await sendMail(email, { kind: 'owner', account: ghiiRecord }, { form: 'html', subject, html, text });
  *   if (r === 'sent') ...
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A third-party mail of an account whose mail sending is blocked is not sent
+ *     (security review, item 49.4; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item B3).
  *   v1.0.1 — 2026-11-08 — The per-sender slot is taken before the delivery is awaited and given back
  *     when it fails, so overlapping sends of one sender cannot all pass the limit (secaudit2026nov08
@@ -44,6 +48,7 @@ import type { GHIIRecord } from '../storage/interface.js';
 import type { AccountTurn } from './account/limits.js';
 import type { InviteEmailArgs, KeyInviteEmailArgs, KeyCredentialsEmailArgs } from './email/templates.js';
 import { provenOwnerAddress } from './owner/mail-address.js';
+import { mailHold } from './usage-watch/steps-enforce.js';
 
 /** What goes out: one form per EmailService send method, with that method's arguments. */
 export type MailMessage =
@@ -62,8 +67,12 @@ export type MailMessage =
 /** A turn the account allowance gave (account-limits.ts), taken before anything was written. */
 export type AccountTurnTaken = Extract<AccountTurn, { ok: true }>;
 
-/** How a third-party mail is bounded: the account's turn, or the sentence that says what bounds it. */
-export type ThirdPartyCount = { turn: AccountTurnTaken } | { uncounted: string };
+/**
+ * How a third-party mail is bounded: the account's turn, or the sentence that says what bounds it. With
+ * the sentence, `account` names whose mail it is (a GHII or a GAII), for the block of mail sending; it is
+ * left out only when no account sends the mail.
+ */
+export type ThirdPartyCount = { turn: AccountTurnTaken } | { uncounted: string; account?: string };
 
 /** The per-sender daily limit on an owner mail: `key` is `<ghii> <sender>`, `perDay` 0 is no limit. */
 export interface SenderLimit { key: string; perDay: number }
@@ -76,9 +85,9 @@ export type MailIntent =
 
 /**
  * What became of the mail: sent; the transport answered false; the node sends no mail; the owner's
- * address is not proven; the sender used today's limit.
+ * address is not proven; the sender used today's limit; the usage watch blocks the account's mail sending.
  */
-export type MailOutcome = 'sent' | 'failed' | 'mail_off' | 'no_address' | 'limit';
+export type MailOutcome = 'sent' | 'failed' | 'mail_off' | 'no_address' | 'limit' | 'blocked';
 
 /**
  * Owner mails one sender caused in the last 24 hours, by `<ghii> <sender>`. Held in this process: a
@@ -128,6 +137,9 @@ function addressOf(intent: MailIntent): string | null {
   return intent.to;
 }
 
+/** Whose mail a third-party mail is, or '' when no account sends it. */
+const senderOf = (count: ThirdPartyCount): string => ('turn' in count ? count.turn.account : count.account ?? '');
+
 /** The one EmailService call for `message`, with the caller's arguments as they were. */
 function deliver(email: EmailService, to: string, m: MailMessage): Promise<boolean> {
   switch (m.form) {
@@ -154,14 +166,20 @@ function deliver(email: EmailService, to: string, m: MailMessage): Promise<boole
 
 /**
  * Send `message` as `intent` allows. The checks run in this order: the mail service is on, the
- * address is allowed, the sender takes one of its daily slots; then one send. An owner mail under a
- * limit holds its slot while the delivery is in flight and gives it back when the delivery answers
- * false or throws, so only sent mails stay counted.
+ * address is allowed, the account's mail sending is not blocked (a third-party mail only), the sender
+ * takes one of its daily slots; then one send. An owner mail under a limit holds its slot while the
+ * delivery is in flight and gives it back when the delivery answers false or throws, so only sent
+ * mails stay counted.
  */
+export function sendMail(
+  email: EmailService | null | undefined, intent: Exclude<MailIntent, { kind: 'third-party' }>, message: MailMessage,
+): Promise<Exclude<MailOutcome, 'blocked'>>;
+export function sendMail(email: EmailService | null | undefined, intent: MailIntent, message: MailMessage): Promise<MailOutcome>;
 export async function sendMail(email: EmailService | null | undefined, intent: MailIntent, message: MailMessage): Promise<MailOutcome> {
   if (!email?.enabled) return 'mail_off';
   const to = addressOf(intent);
   if (!to) return 'no_address';
+  if (intent.kind === 'third-party' && mailHold(senderOf(intent.count))) return 'blocked';
   const limit = intent.kind === 'owner' ? intent.limit : undefined;
   const now = Date.now();
   if (limit && !reserveSlot(limit, now)) return 'limit';

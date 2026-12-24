@@ -19,6 +19,7 @@
  * @usage
  *   const out = await readMemoryHistory({ storage, config }, caller, reader, { key, ownerScope: true });
  * @version-history
+ *   v1.0.2 — 2026-12-24 — A read of the person's record is noted for their feed line (security review, item 49.5).
  *   v1.0.1 — 2026-11-28 — The caller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-09 — Initial (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
  */
@@ -29,6 +30,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
 import { ownerScopeView, readsAsOwner, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
 import { organismReadableRecords } from '../organism/namespace-access.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import { diffJson, type JsonChange } from './diff.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
 
@@ -83,7 +85,7 @@ export async function readMemoryHistory(
     const asOwner = record.ownerGaii === caller.ownerGhii && (caller.inPerson || caller.has(READ_AS_OWNER_SCOPE));
     if (!own && !asOwner) {
         // Seen at all? Then say what is missing; otherwise the key answers as absent.
-        const visible = ownerScopeView([record], caller.principal, readsAsOwner(caller)).length > 0;
+        const visible = ownerScopeView([record], caller.principal, readsAsOwner(caller), 'caller').length > 0;
         return visible
             ? { ok: false, status: 403, code: 'SCOPE_DENIED', message: `Reading the earlier versions of the person's record needs the ${READ_AS_OWNER_SCOPE} permission.` }
             : notFound(key);
@@ -97,6 +99,8 @@ export async function readMemoryHistory(
     ];
     const shown = await presentMemories(reader, rows);
     if (!shown.length || !shown[0]!.current) return notFound(key);
+    // The person's record, read as the owner: an operator service's agent writes the person's feed line.
+    if (!own) noteServiceRead(caller.principal, [record]);
 
     if (input.version !== undefined) {
         const one = shown.find(r => r.version === input.version);

@@ -24,6 +24,8 @@
  * @structure registerAiJobTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerAiJobTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-24 — A job read as the owner is noted for the person's feed line (ai-jobs/reach.ts noteJobReads;
+ *     security review, item 49.5).
  *   2026-12-12 — aimeat_ai_job_start takes `function`: the job runs an AI function (AI functions phase 1).
  *   2026-11-04 — The running AI job service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveAiJobService (codebase analysis 2026-11-03, item D-i).
@@ -56,6 +58,7 @@ import { AiJobError } from '../services/ai-jobs/index.js';
 import { nodeContext } from '../services/node/context.js';
 import type { AiJobState, AiJobViewer } from '../services/ai-jobs/types.js';
 import { startedByOf } from '../services/ai-jobs/starter.js';
+import { noteJobReads } from '../services/ai-jobs/reach.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
 import type { CallerContext } from '../services/caller-context.js';
@@ -147,6 +150,7 @@ export function registerAiJobTools(
                     ...(a.limit !== undefined ? { limit: a.limit } : {}),
                     viewer,
                 });
+                noteJobReads(viewer, jobs);
                 return text({ jobs, count: jobs.length });
             } catch (e) {
                 return failed(e);
@@ -169,6 +173,7 @@ export function registerAiJobTools(
                 // stranger's business, and a different message would answer that question. A
                 // sibling agent's job and the owner's own job read the same way.
                 if (!job) return err('No such job.');
+                noteJobReads(viewer, [job]);
                 return text(job);
             } catch (e) {
                 return failed(e);

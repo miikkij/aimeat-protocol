@@ -12,6 +12,7 @@
  *   - runConfigImport(config, options): orchestrates source load → classify → confirm → storage.setConfigValue
  *
  * @version-history
+ *   2026-12-24 — A comment about the removed strictness check corrected (security review, item 50.5a).
  *   2026-12-23 — A list written with commas is taken for every list setting and stored as the Config page
  *     stores it (security review portion 50, C1).
  *   v1.3.0 — 2026-12-23 — A value above a stated limit is left out, as the Config page refuses it
@@ -170,8 +171,8 @@ export async function runConfigImport(
   for (const dotPath of stats.mutable) {
     try {
       // A secret row is stored encrypted, as the Config page stores it (services/config/at-rest.ts), through
-      // the one writer of a setting row. The person at the server's shell runs this, so the tighten-only
-      // rule an AI credential meets on the Config API is not asked here.
+      // the one writer of a setting row. The person at the server's shell runs this, so the operator
+      // permission the Config API asks is not asked here.
       const field = MUTABLE_CONFIG_MAP[dotPath];
       // A list from the file may be comma-separated; the row keeps the form the Config page stores.
       const text = field.type === 'object' ? serializeFieldValue(field, parseConfigValue(field, values[dotPath])) : values[dotPath];

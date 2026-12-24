@@ -9,6 +9,7 @@
  * @structure holdWriteBuffersForErasure
  * @usage const releases: Array<() => void> = []; try { await holdWriteBuffersForErasure(account, storage, releases); … } finally { for (const r of releases) r(); }
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The operator services' read lines (operator-services/read-log.ts; security review, item 49.5).
  *   v1.1.0 — 2026-12-22 — The tool limit notices (services/crews/tool-limit-notice.ts).
  *   v1.0.0 — 2026-12-16 — Moved out of services/owner/erasure.ts by pure extraction, when that file
  *     passed the 800-line limit; the order of the holds is unchanged.
@@ -22,6 +23,7 @@ import { holdValueSignalsForErasure } from '../value/signal-buffer.js';
 import { holdDataCountsForErasure } from '../value/data-buffer.js';
 import { holdScopeUseForErasure } from '../scope/use.js';
 import { holdStandingUseForErasure } from '../ai-standing/use.js';
+import { holdServiceReadsForErasure } from '../operator-services/read-log.js';
 import { holdAgentRefusalsForErasure } from '../agent/refusals.js';
 import { holdCallTimingsForErasure } from '../call-timing.js';
 import { holdPartyActivityForErasure } from '../parties/activity.js';
@@ -47,6 +49,7 @@ export async function holdWriteBuffersForErasure(
   releases.push(await holdDataCountsForErasure(account));
   releases.push(await holdScopeUseForErasure(account));
   releases.push(await holdStandingUseForErasure(account));
+  releases.push(await holdServiceReadsForErasure(account));
   releases.push(await holdAgentRefusalsForErasure(account));
   releases.push(await holdCallTimingsForErasure(account));
   releases.push(await holdPartyActivityForErasure(account));

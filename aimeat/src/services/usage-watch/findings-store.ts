@@ -27,6 +27,8 @@
  *   updateFinding · changeEveryFinding · recordCorrection · readCorrections · startFindingsFlush ·
  *   stopFindingsFlush · storeStatus · resetFindingsStoreForTest
  * @version-history
+ *   v1.1.2 — 2026-12-24 — A finding about an act of the node itself keeps its actor; it was written as an
+ *     erased person's (security review, item 49.3).
  *   v1.1.1 — 2026-12-23 — A full day keeps a finding whose confirmation is under way (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — Security review portion 49: a full day keeps the severe findings (F-7950345ec3),
  *     a person's findings are chosen before the limit (F-2a3dbdb983), and an erased person leaves every
@@ -196,6 +198,7 @@ async function flushOnce(): Promise<void> {
  * leaves the finding.
  */
 async function forgetIfGone(storage: Storage, nodeId: string, day: string, f: WatchFinding): Promise<void> {
+  if (f.actor_kind === 'node') return;
   const ghii = f.owner || (f.actor ? ownerGhiiOf(f.actor) : '');
   const name = ghii ? localAccountOf(ghii) : null;
   if (!name || await storage.getOwner(name)) return;

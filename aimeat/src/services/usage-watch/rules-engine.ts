@@ -20,14 +20,17 @@
  *   process, as the rate limits do.
  *
  *   A KNOWN SOURCE NEVER HIDES A FINDING. A user agent is a string the caller writes, so a match with
- *   usage_watch.known_sources caps the finding's severity at low and says so; a scanner that calls
- *   itself Googlebot still leaves its line (B6, H3).
+ *   usage_watch.known_sources lowers only a finding about volume or unusual use (class suspicious) to
+ *   low. A finding of class attack or malicious keeps its severity, and either way the finding names the
+ *   known source it matched (B6, H3).
  *
  *   THE USUAL LEVEL (C3). A rule with `baseline_factor` remembers the highest count any group reached
  *   in each of its last 24 windows, and once six are known its threshold is at least that factor
  *   times their median: a node whose ordinary peak is high is judged against itself.
  * @structure effectiveRules · validateRule · matches · RuleCounter · Trigger · describeWindow
  * @version-history
+ *   v1.2.0 — 2026-12-24 — A known source no longer lowers a finding of class attack or malicious
+ *     (security review, item 49.2; Jouni, 2026-12-24).
  *   v1.1.1 — 2026-12-23 — An erased person leaves the evidence of every group, a path that names them included
  *     (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — Security review portion 49: a group goes when its window has passed, and IPv6 is
@@ -426,6 +429,8 @@ export function judged(t: Trigger): { class: WatchClass; severity: WatchSeverity
   let cls = t.rule.class;
   let severity = t.rule.severity;
   if (t.ownAutomation && t.rule.own_automation) { cls = t.rule.own_automation.class; severity = t.rule.own_automation.severity; }
-  if (t.known && SEVERITY_RANK[severity] > SEVERITY_RANK.low) severity = 'low';
+  // The caller writes the user agent that makes it known, so an attack keeps its severity (security review, item 49.2).
+  const attack = cls === 'attack' || cls === 'malicious';
+  if (t.known && !attack && SEVERITY_RANK[severity] > SEVERITY_RANK.low) severity = 'low';
   return { class: cls, severity };
 }

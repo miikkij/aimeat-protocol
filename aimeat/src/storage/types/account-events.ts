@@ -15,6 +15,8 @@
  * @usage
  *   import type { AccountEventInput } from '../storage/interface.js';
  * @version-history
+ *   v1.15.0 — 2026-12-24 — service_read_entries: an operator service's agent read the person's entries
+ *     (security review, item 49.5).
  *   v1.14.0 — 2026-12-23 — account_backed_up: a backup made for an approved computer.
  *   v1.13.0 — 2026-11-20 — ai_acted_without_asking and ai_standing_changed (services/ai-standing/).
  *   v1.12.0 — 2026-10-29 —agent_permissions_added: one of your agents added permissions to another
@@ -167,6 +169,11 @@ export type AccountEventKind =
   // `data.action` says which of the four, so one kind carries them; the per-call record of the same
   // act is the operator's own UsageCall row, which names you as the account inspected.
   | 'memory_accessed_by_operator'
+  // The agent of a service the operator set up read your entries with memory:read-as-owner
+  // (services/operator-services/read-log.ts). `data.service_name` the service (`data.service` its id),
+  // `data.name` the agent, `data.key` the one entry or `data.keys` the first few, `data.count` how many
+  // entries, `data.times` how many calls the line stands for, `data.call` the route or tool.
+  | 'service_read_entries'
   // The operator did something else in your account (services/operator/access-audit.ts
   // recordOperatorAction): `data.area` and `data.action` say what, `data.set` names an install set.
   | 'operator_acted'

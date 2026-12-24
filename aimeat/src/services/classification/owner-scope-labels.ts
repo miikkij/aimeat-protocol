@@ -31,6 +31,8 @@
  *   const view = ownerScopeLabelView(deps.storage, actor);
  *   const shown = []; for (const row of rows) if (!(await view.hidden(row))) shown.push(row);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — reads(): the item exists and this caller may read it, asked before an agent
+ *     decides on it (decides-on.ts; security review, item 50.5d).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v76 and v77).
  */
 import type { Storage, ContentLabelKind } from '../../storage/interface.js';
@@ -71,30 +73,36 @@ export interface OwnerScopeLabelView {
    * owner, it exists, and its visibility does not admit a same-owner reader.
    */
   hidden(item: LabelledItem): Promise<boolean>;
+  /** False when `hidden` is true, and for a record or file of another identity that does not exist. */
+  reads(item: LabelledItem): Promise<boolean>;
 }
 
 /** The view for one call. Each record is read at most once per call. */
 export function ownerScopeLabelView(storage: Pick<Storage, 'getMemory' | 'getStorageFile'>, actor: LabelActor): OwnerScopeLabelView {
   const readsAll = labelActorReadsAll(actor);
-  const seen = new Map<string, Promise<boolean>>();
+  type State = 'reads' | 'hidden' | 'absent';
+  const seen = new Map<string, Promise<State>>();
+  function stateOf(item: LabelledItem): Promise<State> {
+    if (readsAll || (item.kind !== 'memory' && item.kind !== 'file')) return Promise.resolve('reads');
+    const holder = scopeOwner(item.scope);
+    if (!holder || holder === actor.principal) return Promise.resolve('reads');
+    const id = `${item.kind}\u0000${holder}\u0000${item.key}`;
+    let answer = seen.get(id);
+    if (!answer) {
+      answer = (async (): Promise<State> => {
+        const rec = item.kind === 'memory'
+          ? await storage.getMemory(holder, item.key)
+          : await storage.getStorageFile(holder, item.key);
+        if (!rec) return 'absent';
+        return visibleToSameOwnerReader({ ownerGaii: holder, visibility: String(rec.visibility) }, actor.principal) ? 'reads' : 'hidden';
+      })();
+      seen.set(id, answer);
+    }
+    return answer;
+  }
   return {
     readsAll,
-    hidden(item) {
-      if (readsAll || (item.kind !== 'memory' && item.kind !== 'file')) return Promise.resolve(false);
-      const holder = scopeOwner(item.scope);
-      if (!holder || holder === actor.principal) return Promise.resolve(false);
-      const id = `${item.kind}\u0000${holder}\u0000${item.key}`;
-      let answer = seen.get(id);
-      if (!answer) {
-        answer = (async () => {
-          const rec = item.kind === 'memory'
-            ? await storage.getMemory(holder, item.key)
-            : await storage.getStorageFile(holder, item.key);
-          return !!rec && !visibleToSameOwnerReader({ ownerGaii: holder, visibility: String(rec.visibility) }, actor.principal);
-        })();
-        seen.set(id, answer);
-      }
-      return answer;
-    },
+    hidden: async item => (await stateOf(item)) === 'hidden',
+    reads: async item => (await stateOf(item)) === 'reads',
   };
 }

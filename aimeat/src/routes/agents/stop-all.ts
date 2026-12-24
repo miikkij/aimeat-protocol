@@ -13,14 +13,15 @@
  *   POST /v1/agent-stop/start    { reach, organism_id? }: start the reach again.
  *   GET  /v1/admin/agent-stop    the operator's picture of the node's reach.
  *
- *   WHO. A stop takes `agent:write`, the word that stops one agent: the person, or their agent
- *   holding it. The reach then decides: `place` only for a lead of the place, `node` only for an
- *   operator and only while agents.operator_stop_all is on. A start and a real drill take the
- *   account holder signed in themselves (requireOwnerPrincipal, and the service asks again): an
- *   agent starts nothing, and a drill's restore is approved by a person in advance.
+ *   WHO. A stop, a drill and a start take `agent:write`, the word that stops one agent: the person, or
+ *   their agent holding it. The reach then decides: `place` only for a lead of the place, `node` only
+ *   for an operator, and a stop of it only while agents.operator_stop_all is on. An agent that is
+ *   stopped itself starts no reach and no drill (409 AGENT_STOPPED).
  * @structure registerStopAllRoutes(router, config, storage)
  * @usage registerStopAllRoutes(router, config, storage);
  * @version-history
+ *   2026-12-24 — POST /v1/agent-stop/start and a drill take agent:write, as the stop does; an agent that is
+ *     not stopped may do both (security review, item 50.5c; Jouni, 2026-12-24).
  *   v1.0.1 — 2026-12-06 — Both POST routes check their body with a schema (StopBody, StartBody), as
  *     openapi.yaml states it: an unknown reach or a drill outside 1 to 120 minutes is 400 VALIDATION_ERROR.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
@@ -29,7 +30,7 @@ import type { Router, Request } from 'express';
 import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { requireAuth, requireScope, requireOwnerPrincipal, requireOperator } from '../../auth/middleware.js';
+import { requireAuth, requireScope, requireOperator } from '../../auth/middleware.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -86,7 +87,7 @@ export function registerStopAllRoutes(router: Router, config: AimeatConfig, stor
     res.json(success(config.nodeId, { changed: out.changed, incident_id: out.incident_id, report: out.report }));
   });
 
-  router.post('/v1/agent-stop/start', requireAuth(), requireOwnerPrincipal('Starting agents again after a stop or a test stop is the account holder\'s own press, signed in themselves. An AI cannot start them.'), validateBody(StartBody, config.nodeId), async (req, res) => {
+  router.post('/v1/agent-stop/start', requireAuth(), requireScope('agent:write'), validateBody(StartBody, config.nodeId), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const reach = typeof body.reach === 'string' ? body.reach as StopReach : 'own';
     if (!REACHES.includes(reach)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'reach is "own", "place" or "node".')); return; }

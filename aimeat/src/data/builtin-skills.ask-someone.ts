@@ -17,6 +17,8 @@
  * @structure ASK_SOMEONE_SKILL_ENTRY
  * @usage import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
  * @version-history
+ *   v1.0.2 — 2026-12-24 — help:decide: an AI holding it approves, passes, refers and raises the owner's
+ *     choices itself (security review, item 50.5f).
  *   v1.0.1 — 2026-12-12 — ASK_LIMIT among the refusals, and a message in the question's thread follows
  *     the AI level (unit review 2026-12-10, F-9b33ff16f1 and F-ca19a903fa).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -102,6 +104,9 @@ When your owner looks at their questions, or you see questions waiting (\`aimeat
      with \`draft\` it becomes a draft. Use \`aimeat_help_respond\`, which says what happened.
    - \`auto\`: in \`me.autoTopics\` your answer is sent on its own and marked as written by you; in every
      other topic it is a draft. Tell your owner afterwards what you answered on their behalf.
+   - When your owner has also given you \`help:decide\`, you approve a draft (\`action: "approve"\`) and
+     pass or refer a question at every level, on their word. At \`off\` no answer is sent, an approval
+     included. Without it the refusal says where they allow it.
 4. **Passing is always fine.** \`action: "pass"\` sends the question to the next helper, and nobody is
    told who passed. Never pressure your owner to help. Their weekly limit and status exist for that.
 5. **Refer** when someone else knows better: \`action: "refer", to\`.
@@ -114,7 +119,8 @@ When your owner looks at their questions, or you see questions waiting (\`aimeat
 \`aimeat_help_profile_set\` changes them; the answer is the whole set. Suggest topics from their
 business card (its knowsAbout and skills), never from their private interview answers, and set them
 only on their yes. You may lower what you are allowed; a higher AI level, more auto topics, or letting
-an AI send questions is the person's own change on the page Ask someone who knows (/v1/profile?tab=help).
+an AI send questions needs \`help:decide\`, or the person changes it on the page Ask someone who knows
+(/v1/profile?tab=help).
 
 ## The operator's report
 

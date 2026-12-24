@@ -17,6 +17,8 @@
  * @structure classificationCall
  * @usage return envelopeResult(await classificationCall(client, args));
  * @version-history
+ *   v1.5.0 — 2026-12-24 — policy_review → POST /v1/classification/policy/review, exception_remove →
+ *     DELETE /v1/classification/exceptions/:id (security review, item 50.5d).
  *   v1.4.1 — 2026-11-15 — exception_set passes board_id and app too: an audience exception may name
  *     a board or an app, as the route and the service take it.
  *   v1.4.0 — 2026-10-23 — pack_list → GET /v1/classification/packs, pack_set → PUT
@@ -63,7 +65,7 @@ function humanSaid(input: Input): Input {
  * @param {Record<string, unknown>} input the tool's arguments, as the catalog publishes them
  * @returns {Promise<ApiResponse>} the node's envelope, or an INVALID_INPUT refusal made before any call
  */
-export async function classificationCall(client: Pick<AimeatClient, 'get' | 'post' | 'put'>, input: Input): Promise<ApiResponse> {
+export async function classificationCall(client: Pick<AimeatClient, 'get' | 'post' | 'put' | 'delete'>, input: Input): Promise<ApiResponse> {
     const checked = checkClassificationInput(input);
     if (!checked.ok) return { ok: false, error: { code: 'INVALID_INPUT', message: checked.message } };
 
@@ -93,6 +95,8 @@ export async function classificationCall(client: Pick<AimeatClient, 'get' | 'pos
                 ? { ...resp, data: { ...data, next: POLICY_PENDING_NEXT } }
                 : resp;
         }
+        case 'policy_review':
+            return client.post('/v1/classification/policy/review', pick(input, ['level', 'organism_id', 'decision']));
         case 'audit':
             return client.get(`/v1/classification/audit${query({
                 level: q(input.level), organism_id: q(input.organism_id), since: q(input.since),
@@ -122,11 +126,16 @@ export async function classificationCall(client: Pick<AimeatClient, 'get' | 'pos
                 action: q(input.exception_action), limit: q(input.limit),
             })}`);
         case 'exception_set':
-            // The node refuses an AI credential with PERSON_REQUIRED; the same answer as the node MCP.
+            // The node asks classification:decide from an agent; the same answer as the node MCP.
             return client.post('/v1/classification/exceptions', {
                 ...pick(input, [...TARGET, 'reason', 'until']),
                 ...(input.exception_action !== undefined && input.exception_action !== null ? { action: input.exception_action } : {}),
             });
+        case 'exception_remove':
+            if (typeof input.exception_id !== 'string' || !input.exception_id) {
+                return { ok: false, error: { code: 'INVALID_INPUT', message: 'exception_id is required: the `id` of a row from exception_list.' } };
+            }
+            return client.delete(`/v1/classification/exceptions/${encodeURIComponent(input.exception_id)}`);
         case 'pack_list':
             return client.get('/v1/classification/packs');
         case 'pack_set':

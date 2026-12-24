@@ -12,10 +12,9 @@
  *   identity provider's console asks for, and the line on what the employee sees.
  *
  *   THE SWITCH IS THE NODE'S, NOT THE CONNECTION'S. `mcp.enterprise_managed_auth` decides for every
- *   connection at once, and only a person signed in themselves switches it on; the server refuses an
- *   AI (services/config/schema-enterprise-managed-auth.ts). It is drawn here because this is where
- *   the operator reads what it does. While it is on, the server also refuses an AI's change to the
- *   fields below, so the page writes with the operator's own session and says so.
+ *   connection at once; the operator, or an operator's agent holding operator:admin, switches it on
+ *   and off (services/config/schema-enterprise-managed-auth.ts). It is drawn here because this is
+ *   where the operator reads what it does.
  *
  *   ONE READ, TWO WRITES. The connection and the node block come from the page's own reads
  *   (GET /v1/admin/sso/connections): `conn.mcp_access` and `node.mcp_access`. The fields are saved
@@ -25,6 +24,8 @@
  * @structure McpAccess({ conn, node, frozen, onChanged, showErr, confirm })
  * @usage Imported by views/admin/sso-tab.detail.js.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The line that said only a person changes the fields is gone: the server
+ *     refuses no agent that holds operator:admin (security review, item 50.5a).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import { h } from 'preact';
@@ -123,7 +124,6 @@ export function McpAccess({ conn, node, frozen, onChanged, showErr, confirm }) {
               <${Action} small tone="danger" disabled=${frozen || busy}
                 onClick=${() => confirm(S('removeConfirm', { name: conn.name }), () => act(() => updateSsoConnection(conn.id, { mcp_issuer: '' })))}>${S('remove')}<//>` : null}
           <//>
-          ${setting.on ? html`<${Note} kind="hint">${S('personOnly')}<//>` : null}
         <//>
 
         <${Stack} gap="small">

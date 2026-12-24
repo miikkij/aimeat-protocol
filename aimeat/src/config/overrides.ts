@@ -14,6 +14,8 @@
  * @usage
  *   import { applyConfigOverrides } from '../config.js';   // re-exported
  * @version-history
+ *   2026-12-24 — The sources are marked before the rate limits are copied, so a limit nobody set takes a
+ *     stored global limit at start (security review, item 50.2).
  *   2026-12-23 — The rows read here count as seen (services/config/stored-rows.ts), so a row another
  *     process saves later in this start is applied (security review portion 50, C4).
  *   2026-10-25 — The running log level follows node.log_level after the stored values are applied.
@@ -95,12 +97,13 @@ export async function applyConfigOverrides(
     }
   }
 
+  // Marked first: a rate limit with a stored value does not follow the global one.
+  if (applied.length > 0) provenance.markDatabase(applied);
   // Copy the rl* settings into the limiter tiers (services/config/rate-limit-sync.ts, shared with
   // the live write paths).
   syncRateLimitTiers(config);
   // The running log level follows node.log_level, which a stored value may have just set.
   setLogLevel(config.logLevel);
 
-  if (applied.length > 0) provenance.markDatabase(applied);
   return { applied, skipped, sealed };
 }

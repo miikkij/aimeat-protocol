@@ -15,6 +15,8 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-24 — An empty variable that the start drops no longer counts as set, so a limit it names follows
+ *     rate_limits.global (security review, item 50.2; Jouni, 2026-12-24).
  *   2026-12-24 — homeComputersAccountAccess (AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS, default on).
  *   2026-12-24 — homeComputersEnabled (AIMEAT_HOME_COMPUTERS_ENABLED, default on) and homeComputersMaxPerAccount (AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT, default 0, no limit).
  *   2026-12-24 — ftnProviderLevels (AIMEAT_FTN_PROVIDER_LEVELS, empty) and ftnTestProvider (AIMEAT_FTN_TEST_PROVIDER, off).
@@ -912,7 +914,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
   followMailServer(config);
   const settingFallbacks = startSettingFallbacks(setAside, config);
   // A set-aside value runs the default, so its source is not the environment, the file or the flag.
-  const kept = (dotPath: string) => !settingFallbacks.some(f => f.dotPath === dotPath);
+  // Nor is that of an empty value the check above dropped: nobody set it (a rate limit then follows the global one).
+  const kept = (dotPath: string) => !settingFallbacks.some(f => f.dotPath === dotPath) && process.env[DOT_PATH_TO_ENV[dotPath]] !== undefined;
   return {
     config, envKeys: envKeys.filter(kept), fileKeys: fileKeys.filter(kept), cliKeys: cliKeys.filter(kept),
     fileName: fileSource?.name ?? null, unreadFiles, settingFallbacks,

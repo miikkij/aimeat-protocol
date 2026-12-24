@@ -39,13 +39,16 @@
  *   - SealedConfig: the one field, mixed into AimeatConfig
  *   - sealedKeysFromEnv(raw): parse + validate the boot variable, throwing on an unknown path
  *   - isSealed(config, dotPath): the predicate every door asks
- *   - sealRefusal(dotPath): the single refusal sentence, so no door writes its own
+ *   - sealRefusal(dotPath, config?): the single refusal sentence, so no caller writes its own
+ *   - sealFollowedBy(config, dotPath): the sealed secrets a setting is sealed together with
  *   - isSecretField(field): true for a field no door may show the value of
  *   - sealedView(config): the sealed paths with their values (a secret: only `configured`)
  * @usage
  *   import { isSealed, sealRefusal } from './sealing.js';
  *   if (isSealed(config, path)) { const r = sealRefusal(path); ... }
  * @version-history
+ *   2026-12-24 — security review, item 50.1: ai.chat_agent_key seals the chat agent's program, its
+ *     folder and its provider, and a refusal names the sealed secret the setting follows (Jouni, 2026-12-24).
  *   2026-12-23 — security review portion 50: the file store keys and the support invite
  *     seal their destinations (F-73f2226d91), and the unit test config-secret-rows asks every
  *     secret row for an entry or a stated reason. sealedView reads a nested setting through
@@ -119,7 +122,16 @@ export const SECRET_DESTINATIONS: Readonly<Record<string, readonly string[]>> = 
     'file_store.s3_access_key_id': ['file_store.s3_endpoint', 'file_store.s3_region', 'file_store.s3_bucket', 'file_store.s3_addressing'],
     'file_store.s3_secret_access_key': ['file_store.s3_endpoint', 'file_store.s3_region', 'file_store.s3_bucket', 'file_store.s3_addressing'],
     'support.upstream_invite': ['support.upstream_url'],
+    // The chat agent's key: the program is started with it, the folder holds that program's own
+    // configuration, and the provider names the service it calls (services/goose/env.ts). The model is
+    // spent on the same provider and stays the operator's (Jouni, 2026-12-24).
+    'ai.chat_agent_key': ['ai.chat_agent_bin', 'ai.chat_agent_path_root', 'ai.chat_agent_provider'],
 };
+
+/** The sealed secrets this setting is sealed together with, because it decides where they are sent. */
+export function sealFollowedBy(config: SealedConfig, dotPath: string): string[] {
+    return config.sealedConfigKeys.filter(secret => SECRET_DESTINATIONS[secret]?.includes(dotPath));
+}
 
 /** Is this setting one the node's host nominated as read-only? */
 export function isSealed(config: SealedConfig, dotPath: string): boolean {
@@ -135,13 +147,16 @@ export function hasSealedKeys(config: SealedConfig): boolean {
  * The refusal, written once.
  *
  * The person reading it is a customer looking at their own admin screen, so it says who set the
- * value and that they can still see it. "403" on its own reads as a bug in our software.
+ * value and that they can still see it. "403" on its own reads as a bug in our software. With the
+ * running config it also names the sealed secret this setting follows, when it follows one.
  */
-export function sealRefusal(dotPath: string): { code: string; message: string } {
+export function sealRefusal(dotPath: string, config?: SealedConfig): { code: string; message: string } {
+    const secrets = config ? sealFollowedBy(config, dotPath) : [];
     return {
         code: 'SEALED_CONFIG',
         message: `${dotPath} is set by whoever runs this node and cannot be changed here. `
-            + 'The value is shown so you can see what it is.',
+            + 'The value is shown so you can see what it is.'
+            + (secrets.length > 0 ? ` It is locked together with ${secrets.join(' and ')}, because it decides where that secret is sent.` : ''),
     };
 }
 

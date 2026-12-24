@@ -3522,6 +3522,7 @@
         "lineOpenMany": "{n} incidents are open and wait for you in section 03.",
         "lineTestMoneyPublic": "AIMEAT_TEST_MONEY_HANDLER is on, and this is a public server. While it is on, any buyer can complete a euro or dollar checkout without paying. To turn it off, remove the variable from the server's environment and restart the server.",
         "lineToolPermissionsOff": "Agents' permissions are not checked when they use tools (AIMEAT_MCP_ENFORCE_SCOPES=false), so an agent also gets tools its owner did not allow. This is a public server, and the setting is meant for a short measurement. To turn the check on, remove the setting from the server's environment and restart the server.",
+        "lineOutOfRange": "Settings in use with a value outside the allowed range: {n}. They are listed first under Security settings on this page.",
         "lineX402TestNetwork":"x402 payments are on, and they run on the test network {network}. This is a public server, so buyers pay real prices with test tokens that have no value. For real payments, set AIMEAT_X402_NETWORK=base in the server's environment and restart the server. If nothing should be sold this way, turn x402 payments off in Config.",
         "lineTestSwitchesPublic":"Test-only settings are on, and this is a public server: {names}. Each one changes how the server treats real people, and the start log says what each one does. To turn one off, remove it from the server's environment and restart the server.",
         "lineWalledOne": "One IP address, {source}, was blocked at a sign-in endpoint {n} times in the last 24 hours.",
@@ -3885,6 +3886,13 @@
         "logNotWritten": "Refusal log: on, not written",
         "logWhy": "{path}, {bytes} of {max}; rotates past that and keeps one older file.",
         "logOffWhy": "Nothing is written when a request is refused. Set a file path to log refusals.",
+        "outOfRange": {
+          "title": "{setting}: {value}",
+          "limit": "The allowed range is {range}. The server uses this value as it is. To change it, set a value inside the range on the Config page.",
+          "recommended": "The recommended range is {range}. The server uses this value as it is, and nothing has to change if you chose it on purpose.",
+          "consul": "The value comes from Consul.",
+          "database": "The value is saved in this server's database."
+        },
         "apps": {
           "appOrigin": "App addresses: one for each app",
           "appOriginWhy": "Apps run under {host}. There an app cannot reach the sign-in of the person who opens it.",
@@ -3923,9 +3931,9 @@
           "off": "AI classification: off",
           "offWhy": "No AI gives content a classification. The rules listed below still run.",
           "suggest": "AI classification: a person confirms",
-          "suggestWhy": "A classification an AI gives waits until a person accepts it.",
+          "suggestWhy": "A classification an AI gives waits until a person accepts it, unless the owner lets that AI decide on classifications.",
           "auto": "AI classification: automatic when the AI is confident",
-          "autoWhy": "An AI's raise applies at once when it is at least {pct} % confident. Anything else, a lowering included, waits for a person."
+          "autoWhy": "An AI's raise applies at once when it is at least {pct} % confident. Anything else, a lowering included, waits for a person, unless the owner lets that AI decide on classifications."
         },
         "classifierJev": "Content Classifier: the decision model",
         "classifierLlm": "Content Classifier: a text model",
@@ -3967,7 +3975,7 @@
           "saved": "Content Classifier settings saved."
         },
         "proposalTitle": "An AI proposes to loosen this server's classification policy.",
-        "proposalBody": "{by} proposed it on {date}. It waits for an operator signed in themselves: an AI cannot accept it.",
+        "proposalBody": "{by} proposed it on {date}. It waits for an operator, or for an operator's AI that may decide on classifications.",
         "proposalSaid": "As the reason, it quotes a person: “{said}”.",
         "proposalGives": "Proposed changes",
         "dropped": "These stored changes no longer apply, because the server's policy now covers them:",
@@ -15402,9 +15410,9 @@
   "notiftext.security_incident_opened.title": "A security incident was opened: {type}",
   "notiftext.security_incident_opened.body": "Code {code}. Nothing was deleted. Read it and decide on the Security page.",
   "notiftext.agents_stopped_node.title": "Every agent on this server was stopped",
-  "notiftext.agents_stopped_node.body": "{by} stopped them. They start no new work until a person starts them again. The Security page has the report.",
+  "notiftext.agents_stopped_node.body": "{by} stopped them. They start no new work until someone who may stop them starts them again. The Security page has the report.",
   "notiftext.agents_stopped_place.title": "The agents' work in a shared place was stopped",
-  "notiftext.agents_stopped_place.body": "{by} stopped it. The agents start no new work there until a person starts them again. The Security page has the report.",
+  "notiftext.agents_stopped_place.body": "{by} stopped it. The agents start no new work there until someone who may stop them starts them again. The Security page has the report.",
   "notiftext.export_failed.title": "The event target {name} stopped taking events",
   "notiftext.export_failed.body": "{error}. This server keeps up to {max} events for it and tries again by itself. What arrives past that is dropped.",
   "notiftext.finance_reminder_failed.title": "The payment reminder was not sent: invoice {invoices}",
@@ -15880,7 +15888,7 @@
   "dashboard.cfgDesc_usage_watch_mode": "Off (the default): nothing is read or kept. Shadow: the server judges what its callers do and records what looks like attacking or harmful use, and takes no action. Live: the same, and the actions you allow follow. Before you switch it on, record why the server watches, on what legal basis and with which balancing test, and tell your users.",
   "dashboard.cfgDesc_usage_watch_parts": "The parts that run, comma-separated: track (read the acts), assess (judge them and record findings), act (take the actions you allow), export (send findings to the security export). Empty: all four.",
   "dashboard.cfgDesc_usage_watch_retention_days": "Days a finding is kept; then it goes by itself. A finding you confirmed as an incident stays with the incident until you delete it. Default 14, from 1 to 365.",
-  "dashboard.cfgDesc_usage_watch_known_sources": "One per line: a word of the user agent (fixtermonitoring, glama, googlebot) or an address or network (198.51.100.0/24). What comes from one is never judged more than low severity, and the finding names the entry. It is still recorded, because the caller chooses its user agent.",
+  "dashboard.cfgDesc_usage_watch_known_sources": "One per line: a word of the user agent (fixtermonitoring, glama, googlebot) or an address or network (198.51.100.0/24). A finding about volume or unusual use from one is never more than low severity. A finding of an attack or of harmful use keeps its severity, because the caller chooses its user agent. The finding names the entry.",
   "dashboard.cfgDesc_usage_watch_rule_settings": "A JSON list of {rule, enabled, mode, gte, timespan, severity, class}. rule is the id of a built-in rule, gte how many acts make a finding, timespan the window in seconds, mode shadow records without acting. Empty: every rule as it ships.",
   "dashboard.cfgDesc_usage_watch_custom_rules": "A JSON list of rules in the shape of the built-in ones (a subset of a Sigma rule and its correlation): {id, title, kind, class, severity, reason, tags, detection, correlation, mode}. A new kind of use needs no new release.",
   "dashboard.cfgDesc_security_ip_precision_v4": "Sets how many leading bits of an IPv4 address the server keeps wherever it writes one: the refusal log, the security export and the usage watch. 32 keeps the whole address (the default); 24 keeps the network and drops the last part.",
@@ -17393,8 +17401,8 @@
   "admin.sso.mcp.markOff": "not in use",
   "admin.sso.mcp.lead": "An employee's AI program (Claude, for example) gets a short signed statement from the company's identity provider and exchanges it here for access. The employee sees no approval page. The standard is MCP Enterprise-Managed Authorization.",
   "admin.sso.mcp.switchLabel": "Accept access the identity provider gives",
-  "admin.sso.mcp.switchOff": "Off. When you switch it on, an AI program that shows this server a statement from a company's identity provider gets in as that employee, and the employee is not asked. It applies to every company on this page that names an identity provider. Only you, signed in yourself, can switch it on. An AI cannot.",
-  "admin.sso.mcp.switchOn": "On, for every company on this page that names an identity provider. Switching it off stops this access at once, also for the AI programs that are connected now. An AI can switch it off, and only you can switch it on.",
+  "admin.sso.mcp.switchOff": "Off. When you switch it on, an AI program that shows this server a statement from a company's identity provider gets in as that employee, and the employee is not asked. It applies to every company on this page that names an identity provider. You can switch it on, and so can an AI you gave the operator permission.",
+  "admin.sso.mcp.switchOn": "On, for every company on this page that names an identity provider. Switching it off stops this access at once, also for the AI programs that are connected now.",
   "admin.sso.mcp.switchConfirm": "Switch this on? From then on, an AI program that shows a statement from the identity provider of {name}, or of any other company on this page that names one, gets in as that employee, and the employee does not approve it. The employee sees the agent, can take permissions away from it and can delete it.",
   "admin.sso.mcp.stateNone": "No identity provider is named for this company yet, so nothing is accepted for it.",
   "admin.sso.mcp.stateLive": "Statements from this company's identity provider are accepted now.",
@@ -17409,7 +17417,6 @@
   "admin.sso.mcp.save": "Save",
   "admin.sso.mcp.remove": "Remove the identity provider",
   "admin.sso.mcp.removeConfirm": "Remove the identity provider from {name}? The AI programs it connected stop working at once. Their agents stay on their owners' pages and can do nothing.",
-  "admin.sso.mcp.personOnly": "The setting is on, so only you, signed in yourself, can change these fields. An AI can still remove them.",
   "admin.sso.mcp.groupsLead": "Each group at the identity provider gives one ready-made permission set. An employee in several listed groups gets their sets together.",
   "admin.sso.mcp.groupRow": "Group {group}",
   "admin.sso.mcp.groupRemove": "Remove",
@@ -20406,7 +20413,7 @@
     "cfgDesc_metrics_access": "Metrics endpoint visibility: public, authenticated, or operator",
     "cfgDesc_mcp_session_idle_minutes": "Close an MCP session after this many minutes without a request (fractions allowed; a closed client re-initializes)",
     "cfgDesc_mcp_task_after_ms": "When an AI client that supports MCP tasks calls a tool that is still running after this many milliseconds, AIMEAT answers at once with an MCP task, and the client asks for the result later. 0 answers every such call with a task.",
-    "cfgDesc_mcp_capability_use_approval": "On some MCP servers each person signs in with their own account. There, a capability that another account published acts as the person who uses it. Always ask: the first use of each other account's capability asks that person once, with one press; each new capability costs a press, the operator's own too. Ask, except for operators' tools (default): an operator's capability runs without asking, and every other account's asks once; the operator already holds every right here, so this gives no protection away. Off: nothing asks, and the person loses the say over which tool acts as them. A change takes effect at once. An AI can make it stricter, never looser.",
+    "cfgDesc_mcp_capability_use_approval": "On some MCP servers each person signs in with their own account. There, a capability that another account published acts as the person who uses it. Always ask: the first use of each other account's capability asks that person once, with one press; each new capability costs a press, the operator's own too. Ask, except for operators' tools (default): an operator's capability runs without asking, and every other account's asks once; the operator already holds every right here, so this gives no protection away. Off: nothing asks, and the person loses the say over which tool acts as them. A change takes effect at once.",
     "cfgDesc_mcp_unused_client_days": "An MCP client registration that no sign-in used is deleted after this many days. A client someone signed in with stays. 0 keeps every registration.",
     "cfgDesc_mcp_legacy_sessions_per_principal": "Sets how many open sessions of the older MCP protocol one AI or person keeps. A new session past it closes their least recently used one, and that app connects again by itself. 0 means no limit.",
     "cfgDesc_mcp_legacy_sessions_per_owner": "Sets how many open sessions of the older MCP protocol one person and all of their AIs keep together. A new session past it closes their least recently used one, and that app connects again by itself. 0 means no limit.",
@@ -22132,12 +22139,12 @@
     "cfgDesc_quota_memory_delete_grace_days": "Days a deleted memory entry can still be restored before it is removed for good",
     "cfgDesc_mcp_stdio_enabled": "Allow MCP servers that run as local processes on this server's machine. Off by default, because it runs code that somebody else wrote",
     "cfgDesc_mcp_stdio_allowed_commands": "The exact commands a local MCP server may be started with, compared whole. Empty means nothing runs",
-    "cfgDesc_mcp_remote_classification_check": "Before this server passes an AI's call on to an attached MCP server, it reads the text of the call with the rules of the classification policy. When a rule matches, the classification decides as it does elsewhere: content the AI may not read or send is not sent, the AI is told why, and the stopped call is recorded. The server sees only the text of the call. Content no rule matches goes through, and so does a call a person makes signed in themselves. The setting does nothing while classification is off. An AI can switch it on but not off",
-    "cfgDesc_mcp_remote_digests": "Each call this server passes on to an attached MCP server is recorded with a digest of what was sent and a digest of the answer, so two records can be compared without keeping the content. The digests are made with a secret key that stays on this server, so nobody can find a short value by trying. An AI can switch this on but not off",
-    "cfgDesc_mcp_remote_registry_only": "Only the MCP servers the operator added to this server's own list can be attached and called. A person or a group cannot attach a server of their own. A server attached before stays in their list but is not called, and the call says why. Off by default. An AI can switch this on but not off",
-    "cfgDesc_mcp_enterprise_managed_auth": "An organisation's identity provider decides who may connect an AI to this server over MCP. The AI program shows a signed statement from the identity provider of an organisation sign-in connection, and this server lets it in as that person without the person approving it. The person's group at the identity provider chooses a ready-made permission set. The person sees the agent and can narrow or delete it, and nobody can give it more than the group's set. Works only while organisation sign-in is on and a connection names the identity provider. Off by default. An AI can switch this off but not on",
-    "cfgDesc_agents_approved_clients": "Only the AI programs on the list of approved programs sign in to this server over MCP. Another program is refused when it registers, signs in or renews its connection, and the message says who to ask. The server decides by the name the program states, so this keeps ordinary use to the approved programs and does not stop a program that states a false name. An agent that asks its owner to approve it (device authorization) states no program and is not refused. Off by default. An AI can switch this on but not off",
-    "cfgDesc_agents_approved_client_list": "The programs that may connect while the list of approved programs is switched on. Write each program's id as the inventory of AI tools shows it, for example claude, claude-code, chatgpt or cursor. While the list is switched on and empty, no program signs in over MCP. An AI can take a program off the list but not add one",
+    "cfgDesc_mcp_remote_classification_check": "Before this server passes an AI's call on to an attached MCP server, it reads the text of the call with the rules of the classification policy. When a rule matches, the classification decides as it does elsewhere: content the AI may not read or send is not sent, the AI is told why, and the stopped call is recorded. The server sees only the text of the call. Content no rule matches goes through, and so does a call a person makes signed in themselves. The setting does nothing while classification is off",
+    "cfgDesc_mcp_remote_digests": "Each call this server passes on to an attached MCP server is recorded with a digest of what was sent and a digest of the answer, so two records can be compared without keeping the content. The digests are made with a secret key that stays on this server, so nobody can find a short value by trying",
+    "cfgDesc_mcp_remote_registry_only": "Only the MCP servers the operator added to this server's own list can be attached and called. A person or a group cannot attach a server of their own. A server attached before stays in their list but is not called, and the call says why. Off by default",
+    "cfgDesc_mcp_enterprise_managed_auth": "An organisation's identity provider decides who may connect an AI to this server over MCP. The AI program shows a signed statement from the identity provider of an organisation sign-in connection, and this server lets it in as that person without the person approving it. The person's group at the identity provider chooses a ready-made permission set. The person sees the agent and can narrow or delete it, and nobody can give it more than the group's set. Works only while organisation sign-in is on and a connection names the identity provider. Off by default",
+    "cfgDesc_agents_approved_clients": "Only the AI programs on the list of approved programs sign in to this server over MCP. Another program is refused when it registers, signs in or renews its connection, and the message says who to ask. The server decides by the name the program states, so this keeps ordinary use to the approved programs and does not stop a program that states a false name. An agent that asks its owner to approve it (device authorization) states no program and is not refused. Off by default",
+    "cfgDesc_agents_approved_client_list": "The programs that may connect while the list of approved programs is switched on. Write each program's id as the inventory of AI tools shows it, for example claude, claude-code, chatgpt or cursor. While the list is switched on and empty, no program signs in over MCP",
     "cfgDesc_agents_migrate_max_per_press": "The most agents one request may move onto their own key pair. The button splits a longer list into batches of this size",
     "cfgDesc_connect_tunnel_max_inflight_per_identity": "Calls one agent may have in progress at once on a connector connection that several agents share. Past it, that agent's next call is refused, and the others are not slowed down",
     "cfgDesc_connect_tunnel_max_response_bytes": "Largest single response, in bytes, one agent may send over a connector connection that several agents share. A larger one is refused so it cannot hold up the others",
@@ -22250,8 +22257,8 @@
     "cfg_features_company_booking": "Booking without an account",
     "cfg_features_company_booking_hold_minutes": "Booking request hold (minutes)",
     "cfg_features_company_booking_contact_days": "Booker details retention (days)",
-    "cfgDesc_features_company_public": "A company's public facts (opening hours, services, prices) are given to anyone, also to an AI with no account here. The answer comes from the record the company's owner wrote. No AI model is called and nothing is changed. Off by default. An AI may switch it off but not on.",
-    "cfgDesc_features_company_booking": "A person with no account can book a time with a company that switched booking on. The booking is stored only after the person opens the link sent to their email. It needs the public company facts setting and outgoing email. Off by default. An AI may switch it off but not on.",
+    "cfgDesc_features_company_public": "A company's public facts (opening hours, services, prices) are given to anyone, also to an AI with no account here. The answer comes from the record the company's owner wrote. No AI model is called and nothing is changed. Off by default.",
+    "cfgDesc_features_company_booking": "A person with no account can book a time with a company that switched booking on. The booking is stored only after the person opens the link sent to their email. It needs the public company facts setting and outgoing email. Off by default.",
     "cfgDesc_features_company_booking_hold_minutes": "Minutes a booking request waits for the person to open the link in their email. After that the request is gone, and nothing was stored.",
     "cfgDesc_features_company_booking_contact_days": "Days after the booked time that the booker's name and email address are kept. After that they are removed, and the booking stays without them.",
     "cfg_mcp_enterprise_managed_auth": "MCP access through the organisation's identity provider",
@@ -24363,6 +24370,10 @@
       "operatorDeletedEntry": "An operator deleted your entry {key}.",
       "operatorRestoredEntry": "An operator restored your entry {key}.",
       "operatorExportedEntries": "An operator took a backup of this installation. It holds {count} of your entries.",
+      "serviceReadEntry": "The service {service} read your entry {key}. It did so with its agent {name}.",
+      "serviceReadEntryTimes": "The service {service} read your entry {key} {times} times. It did so with its agent {name}.",
+      "serviceReadEntries": "The service {service} read {count} of your entries at once, for example {keys}. It did so with its agent {name}.",
+      "serviceReadEntriesTimes": "The service {service} read {count} of your entries in {times} requests, for example {keys}. It did so with its agent {name}.",
       "operatorInstalledSet": "An operator installed the install package {set} in your account: {packages} packages, and {apps} apps got permissions. You can see and change the permissions of your apps in your settings.",
       "operatorActed": "An operator made a change in your account ({area}: {action}).",
       "operatorLevelChanged": "The operator of this server changed the verification level of your account. Before: {from}. Now: {to}.",
@@ -28611,6 +28622,8 @@
         "domainExt": "Extensions (server-side extension activation)",
         "domainSecrets": "Secrets (the keys your extensions use)",
         "domainHelp": "Ask someone who knows",
+        "domainClassification": "Classification of your content",
+        "permDecide": "Decide",
         "domainMatters": "Shared matters",
         "domainRules": "Rules for your AI",
         "permAsk": "Ask",
@@ -28745,7 +28758,7 @@
             "read": "See the list of your agents: their names, settings and permissions, and whether each one can sign in.",
             "write": "Change the settings of your OTHER agents: what mode they run in and how they are tagged.",
             "permissions": "Take permissions away from your OTHER agents. Separate from their settings, because this is the permission list itself.",
-            "permissions-add": "Give your OTHER agents permissions that this agent has itself. It never gives itself more, and you are told of each one. Only you can give this.",
+            "permissions-add": "Give your OTHER agents permissions that this agent has itself. It can also pass this permission on and let another agent read more of your content, never more than it reads itself. It never gives itself more, and you are told of each permission it adds. Not part of full access.",
             "delete": "Delete agents it created itself, and only those. For a runtime that builds agents for you and has to clear them away again."
           },
           "app": {
@@ -28767,7 +28780,11 @@
           },
           "help": {
             "ask": "Ask the people here who know, in your name: find a kept answer, send a question after showing it to you, and close it with your thanks. Your own choices on the page Ask someone who knows still decide whether it may send. Not part of full access.",
-            "answer": "Answer the questions others send you, in your name: write a draft for you, answer on its own only in the topics you chose, pass or refer a question, and lower your own choices. Not part of full access."
+            "answer": "Answer the questions others send you, in your name: write a draft for you, answer on its own only in the topics you chose, pass or refer a question, and lower your own choices. Not part of full access.",
+            "decide": "Decide about your answers without asking you first: approve a draft, pass or refer a question in any topic, and let your AI answer more freely. If you have switched AI answers off, it sends none. Not part of full access."
+          },
+          "classification": {
+            "decide": "Decide on the classification of your content without asking you first: set and lower a classification, accept or reject a suggestion, make an exception and loosen your own classification rules. It decides only on content it may read itself. You see each decision in the history. For the rules of this server it also needs the operator permission. Not part of full access."
           },
           "matters": {
             "write": "Work on your shared matters with other people, in your name: start one, tell and ask what you allow, answer, make a proposal and mark your tasks done. The other person reads what it writes. It cannot approve an agreement with this. Not part of full access.",
@@ -30106,7 +30123,7 @@
         "saved": "This agent may now read at most: {label}.",
         "cleared": "This agent may now read everything its permissions allow.",
         "failed": "The change was not saved.",
-        "hint": "Content classified higher is hidden from this agent. Your other agents can lower this, and only you can raise it."
+        "hint": "Content classified higher is hidden from this agent. You change it here. Another agent of yours changes it only with your permission, and never above what it reads itself."
       }
     },
     "scopes": {
@@ -38203,7 +38220,7 @@
         "high": "The agent reads everything its permissions allow, as before.",
         "ex1": "Internal: a customer service agent reads your product notes, but not the confidential contracts.",
         "ex2": "Confidential: a research agent reads your confidential plans, but not the highly confidential ones.",
-        "tip": "Another of your agents can lower this if you gave it the permission to change agents' permissions. Only you, signed in yourself, can raise it or remove the limit, and an agent can never change its own."
+        "tip": "Another of your agents can lower this if you gave it the permission to change agents' permissions. It can raise this, up to its own level, if you gave it the permission to add permissions to your other agents. You can remove the limit, and an agent can never change its own."
       },
       "mandate": {
         "title": "Mandates",
@@ -39508,7 +39525,7 @@
           "range": "One of three: Off (the default), Operators, or Everyone.",
           "ex1": "Operators: the accounts that run this server are protected first, and other people sign in as before.",
           "ex2": "Everyone: a company server where every person must sign in with two steps.",
-          "tip": "Tell people before you choose Everyone: the sign-in asks them to install an authenticator app. An AI can make this stricter but cannot loosen it; you loosen it here, signed in yourself. When someone loses their phone, an operator resets that person's two-step sign-in (aimeat_admin_totp_reset), and the person sets it up again at the next sign-in."
+          "tip": "Tell people before you choose Everyone: the sign-in asks them to install an authenticator app. When someone loses their phone, an operator resets that person's two-step sign-in (aimeat_admin_totp_reset), and the person sets it up again at the next sign-in."
         },
         "password_sign_in": {
           "title": "Password sign-in",
@@ -39517,7 +39534,7 @@
           "range": "One of three: On (the default), Operators only, or Off.",
           "ex1": "Operators only: a company server where people sign in through the organisation, and the operators keep a password for when that service is down.",
           "ex2": "Off: a server where every operator has a passkey.",
-          "tip": "You cannot save Off until an operator account has a passkey or an identity provider link, so that somebody can still sign in to run this server. The sign-in link needs email sending. An AI can make this stricter but cannot open it wider."
+          "tip": "You cannot save Off until an operator account has a passkey or an identity provider link, so that somebody can still sign in to run this server. The sign-in link needs email sending."
         },
         "refresh_cookie_legacy_until": {
           "title": "Old sign-in cookie deadline",
@@ -39662,7 +39679,7 @@
           "ex1": "health=local: a clinic's server with a model of its own, where patient data may not leave the machine.",
           "ex2": "employment=protect: an HR workspace where an outside model may help with the text but must not see who the people are.",
           "ex3": "export-controlled=block: a defence supplier keeps controlled technical data away from every model.",
-          "tip": "Section 14 of the compliance report suggests local for health, biometric and genetic data, defence information and export-controlled data while their mode is more open. Protect and drop do not find a name inside free text, and a stored file sent to an AI under protect or drop is refused. An AI may make this setting only stricter; a person makes it more open. This is a help for compliance, not legal advice."
+          "tip": "Section 14 of the compliance report suggests local for health, biometric and genetic data, defence information and export-controlled data while their mode is more open. Protect and drop do not find a name inside free text, and a stored file sent to an AI under protect or drop is refused. This is a help for compliance, not legal advice."
         }
       },
       "app_domains": {
@@ -41814,8 +41831,8 @@
   "explain.concept.agent_identity.tipLabel": "Good to know",
   "explain.concept.agent_identity.tip": "The identity stays the same when the agent moves to another computer.",
   "explain.concept.agent_stop.title": "Stop all agents",
-  "explain.concept.agent_stop.short": "One press that stops all your agents. Work in progress is finished, nothing new starts, and you start the agents again yourself.",
-  "explain.concept.agent_stop.what": "When something goes wrong, you stop all your agents at once. Keys and permissions stay, and the tasks given to the agents wait. Starting the agents again is always your own press on this page; an AI cannot do it. A preview shows what would stop and stops nothing. A test stop stops the agents for an agreed time, 1 to 120 minutes, and they then start again by themselves. So you can check in advance that the stop works.",
+  "explain.concept.agent_stop.short": "One press that stops all your agents. Work in progress is finished, nothing new starts, and the agents wait until they are started again.",
+  "explain.concept.agent_stop.what": "When something goes wrong, you stop all your agents at once. Keys and permissions stay, and the tasks given to the agents wait. You start the agents again on this page, or an AI of yours that may stop them and is not stopped itself starts them for you. A stopped agent never starts itself. A preview shows what would stop and stops nothing. A test stop stops the agents for an agreed time, 1 to 120 minutes, and they then start again by themselves. So you can check in advance that the stop works.",
   "explain.concept.agent_stop.ex1": "An agent sends wrong messages to customers. You stop all agents and find the cause in peace.",
   "explain.concept.agent_stop.ex2": "Before you rely on your agents, you run a preview and see which agents and timetables would stop.",
   "explain.concept.agent_stop.ex3": "You run a 10-minute test stop and check that the agents go on working afterwards.",
@@ -42543,7 +42560,7 @@
   "dashboard.cfgDesc_site_ai_credit_eur_per_usd": "On a server bought from the store: euros of AI allowance per US dollar of this server's AI key limit, so that the owner sees their AI allowance in euros. The store's server management service writes it when it makes the key and again on every top-up: the AI allowance in euros after the store's fee, divided by the key's dollar limit (at the day's EUR-per-USD rate it converted at). Empty: a dollar is shown as a euro.",
   "dashboard.cfgDesc_agents_mandates": "A person may have this server sign a statement of what their agent may do, in whose name, within which limit and until when, which a counterparty can check at a public address. Off: no mandate is made or shown, and the ones already made can still be checked and withdrawn.",
   "dashboard.cfgDesc_agents_mandate_max_days": "The longest time an agent mandate may be valid, in days (default 365). Every mandate has an end date.",
-  "dashboard.cfgDesc_agents_operator_stop_all": "The operator may stop every agent on this server at once, and run a drill of it: no agent starts new work until the operator, signed in personally, starts them again. Each stop and each drill is written to the operator's action log, to the Security page as an incident, and to the SIEM export. Every owner sees on their Agent status page whether this is on. Off by default: an owner stops their own agents, the lead of a shared place stops the agents' work in that place, and the operator stops another person's agents only by closing the account. Switch it on for an organisation's own server; leave it off on a server that many unrelated people share. An AI cannot switch it on.",
+  "dashboard.cfgDesc_agents_operator_stop_all": "The operator may stop every agent on this server at once, and run a drill of it: no agent starts new work until the operator, or an operator's agent that is not stopped, starts them again. Each stop and each drill is written to the operator's action log, to the Security page as an incident, and to the SIEM export. Every owner sees on their Agent status page whether this is on. Off by default: an owner stops their own agents, the lead of a shared place stops the agents' work in that place, and the operator stops another person's agents only by closing the account. Switch it on for an organisation's own server; leave it off on a server that many unrelated people share.",
   "dashboard.cfgDesc_packages_repository_url": "The package repository whose catalogue the Apps view lists and whose free packages anyone on this server can install (default https://repository.aimeat.io; http only on this machine, for a local repository). Empty: no repository.",
   "dashboard.cfgDesc_packages_repository_node_id": "The server id of that repository. This server checks it against the card the repository publishes about itself.",
   "dashboard.cfgDesc_packages_repository_public_key": "The Ed25519 key of that repository (base64). Every package installed from it must be signed with this key.",
@@ -46077,7 +46094,7 @@
   "agentStop.own.nodeDrill": "Whoever runs this AIMEAT is running a test stop: every agent here is stopped since {when}, and they start again by themselves at {until}.",
   "agentStop.own.lastTitle": "The latest preview or stop",
   "agentStop.own.noReport": "No preview yet. Run one to see what would stop.",
-  "agentStop.own.chat": "Prompt for your AI: \"Stop all my agents\" or \"Show what would stop if I stopped my agents.\" Your AI can stop the agents and run the preview. Only you can start them again, on this page.",
+  "agentStop.own.chat": "Prompt for your AI: \"Stop all my agents\" or \"Show what would stop if I stopped my agents.\" Your AI can stop the agents and run the preview. It can also start them again, unless it is one of the stopped agents: then you start them on this page.",
   "agentStop.place.title": "Stop the agents' work in this place",
   "agentStop.place.lead": "A lead of the place stops agents from writing in this place. The agents go on elsewhere, and the members' own agents are not switched off.",
   "agentStop.place.stop": "Stop the agents' work here",
@@ -46132,7 +46149,7 @@
   "admin.agentStop.inForceDrill": "A test stop holds every agent on this server since {when}. They start again by themselves at {until}.",
   "admin.agentStop.offHint": "The stop, the preview and the test stop work when the setting is on.",
   "admin.agentStop.reportTitle": "The latest report",
-  "admin.agentStop.chat": "Prompt for your AI: \"Stop all agents now\" or \"Show what would stop if I stopped all agents.\" Your AI asks you to confirm and stops them. Only you can start them again, on this page.",
+  "admin.agentStop.chat": "Prompt for your AI: \"Stop all agents now\" or \"Show what would stop if I stopped all agents.\" Your AI asks you to confirm and stops them. The AI that stopped them stays running and starts them again when you ask. You can also start them on this page.",
   "admin.usageWatch.title": "Usage watch",
   "admin.usageWatch.lead": "The usage watch reads what callers do on this server (calls, refused requests, missing paths, requests over a limit) and marks what looks like an attack or harmful use: guessing passwords, scanning, probing other people's data, spam, steering someone else's AI. It records findings for you to read. When its mode is Live, the server also takes the actions you allow.",
   "admin.usageWatch.unknown": "unknown",
@@ -46274,6 +46291,7 @@
   "admin.usageWatch.f.mode": "Mode",
   "admin.usageWatch.f.known": "Known source",
   "admin.usageWatch.f.knownWhy": "Matched your list of known harmless automation, so the severity is at most low. A user agent is text the caller chooses.",
+  "admin.usageWatch.f.knownWhyAttack": "Matched your list of known harmless automation. The finding is about an attack or harmful use, so it keeps its severity: a user agent is text the caller chooses.",
   "admin.usageWatch.f.own": "Own automation",
   "admin.usageWatch.f.ownWhy": "Every act came from an agent or app of a person on this server: its setup most likely needs fixing.",
   "admin.usageWatch.f.related": "Linked",

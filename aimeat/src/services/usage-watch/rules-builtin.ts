@@ -22,6 +22,7 @@
  *   excessive agency) and OWASP AppSensor detection points.
  * @structure BUILTIN_RULES · EXPLOIT_PATH_PATTERN
  * @version-history
+ *   v1.0.1 — 2026-12-24 — uw-watch-settings-changed names the steps and the model's second view (security review, item 49.3).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import type { WatchRule } from './types.js';
@@ -244,7 +245,7 @@ export const BUILTIN_RULES: readonly WatchRule[] = [
   },
   {
     id: 'uw-watch-settings-changed', title: 'The watch\'s rules or address precision changed', kind: 12, class: 'suspicious', severity: 'low',
-    reason: 'A rule, a known source list or the address precision of the watch was changed.',
+    reason: 'A rule, the steps, the model\'s second view, a known source list or the address precision of the watch was changed.',
     tags: { attack: ['T1562'] },
     detection: { selection: { stream: 'signal', act: 'watch_config', code: 'changed' } },
     correlation: { type: 'event_count', group_by: ['actor'], timespan: 60, gte: 1 },

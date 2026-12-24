@@ -11,14 +11,16 @@
  *     - with the word it adds memory:write and memory:read-as-owner (an own-tick word it holds), the
  *       target holds them, and the owner's account feed has agent_permissions_added and the bell a
  *       notice naming both agents;
- *     - the refusals: a word it does not hold (403 SCOPE_NOT_HELD), the word itself (403
- *       PERSON_REQUIRED), its own list (403), another owner's agent (404);
+ *     - the refusals: a word it does not hold (403 SCOPE_NOT_HELD), its own list (403), another
+ *       owner's agent (404); handing the word itself on is e2e-agent-acts-alone.ts;
  *     - through the MCP tool: propose, then confirm, adds, and the feed has a second line;
  *     - the owner takes the word away and the next addition is refused, though the agent's token
  *       still names the word;
  *     - the owner in person still sets any list, and that leaves no agent line on the feed.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-scope-add
  * @version-history
+ *   2026-12-24 — The word itself is no longer refused to the agent that holds it (security review, item
+ *     50.5e; Jouni, 2026-12-24), so that refusal is gone from the denials.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-10-29 — Initial (wish-omistajan-ai-voi-lis-t-agenttien-oikeuksia-kun-omistaja-niin).
  */
@@ -106,13 +108,11 @@ await test('The agent holding agent:permissions-add adds memory:write and memory
     assert(notice && String(notice.title).includes(adder.name) && String(notice.title).includes(target.name), `bell notice: ${JSON.stringify(notice)}`);
 });
 
-await test('DENIAL: a word the adder does not hold (403 SCOPE_NOT_HELD), the word itself (403 PERSON_REQUIRED), its own list (403), another owner\'s agent (404)', async () => {
+await test('DENIAL: a word the adder does not hold (403 SCOPE_NOT_HELD), its own list (403), another owner\'s agent (404)', async () => {
     const before = await scopesOf(target.name);
     const notHeld = await setScopes(adder.token, target.name, [...before, 'secrets:manage']);
     assert(notHeld.status === 403 && notHeld.body.error?.code === 'SCOPE_NOT_HELD', `not held: ${notHeld.status} ${JSON.stringify(notHeld.body?.error)}`);
     assert((notHeld.body.error?.details?.not_held ?? []).includes('secrets:manage'), `names the word: ${JSON.stringify(notHeld.body.error)}`);
-    const word = await setScopes(adder.token, target.name, [...before, 'agent:permissions-add']);
-    assert(word.status === 403 && word.body.error?.code === 'PERSON_REQUIRED', `the word itself: ${word.status} ${JSON.stringify(word.body?.error)}`);
     const self = await setScopes(adder.token, adder.name, ['*', 'agent:permissions', 'agent:permissions-add', 'memory:read-as-owner', 'memory:write-reserved']);
     assert(self.status === 403, `its own list: ${self.status} ${JSON.stringify(self.body?.error)}`);
     const other = await setScopes(adder.token, bobAgent.name, ['memory:read', 'memory:write']);

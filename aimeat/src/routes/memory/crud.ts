@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A list or a search an operator service's agent makes as the owner is one line on the
+ *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — GET /v1/memory with values gives each item's content_risk to an AI reader, as the search
  *     does (security review portion 41, C2).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
@@ -121,6 +123,7 @@ import { warningField } from '../../services/classification-exits.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { provenanceWriteEcho } from '../../services/ai/provenance-echo.js';
 import { readsAsOwner, ownerScopeView, ownerScopeViewAdmitting, readAsOwnerOmitted, hiddenAsOwnerRows, hiddenUpToCursor } from '../../services/owner/scope-read.js';
+import { noteServiceRead, type ReadRow } from '../../services/operator-services/read-log.js';
 import { organismReadableRecords } from '../../services/organism/namespace-access.js';
 import { callerOf } from '../../middleware/caller.js';
 import { listMemoryMetaFor, listMemoryMetaPage, searchMemoryRecords } from '../../services/memory/query.js';
@@ -381,10 +384,12 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // hide them from a caller holding memory:read-as-owner too, and on a cursor page up to its end.
     const hiddenRows: { key: string; ownerGaii: string; visibility: string }[] = [];
     const admitAsOwner = async <T extends { key: string; ownerGaii: string; visibility: string }>(rows: T[]): Promise<T[]> => {
-      const kept = await ownerScopeViewAdmitting(storage, rows, self, !restricted, isForeignPrincipal(req.auth));
+      const kept = await ownerScopeViewAdmitting(storage, rows, self, !restricted, isForeignPrincipal(req.auth), 'caller');
       hiddenRows.push(...hiddenAsOwnerRows(rows, kept));
       return kept;
     };
+    // What this listing answers with, for the person's feed line on an operator service's reads.
+    const noteListed = (rows: readonly ReadRow[]) => { if ((ownerScope || agentParam) && !restricted) noteServiceRead(self, rows); };
 
     const prefix = req.query.prefix as string | undefined;
     const visibility = req.query.visibility as string | undefined;
@@ -485,6 +490,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
           prefix, visibility, tags, maxFlags, archived, cursor: req.query.cursor, limit,
           keep: async rows => organismView(await admitAsOwner(await reader.show(rows, r => memoryTarget(r.ownerGaii, r.key)))),
         });
+        noteListed(page.rows);
         res.json(success(config.nodeId, { items: page.rows.map(listedMetaItem), next_cursor: page.nextCursor, limit, ...(await omittedAsOwner(page.nextCursor)) }));
         return;
       }
@@ -511,6 +517,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // Memory tab's "used" figure shrink whenever somebody passed a limit.
       let totalBytes = 0;
       for (const r of allMeta) totalBytes += r.byteSize;
+      noteListed(metaRows);
       res.json(success(config.nodeId, {
         items: metaRows.map(listedMetaItem),
         total: allMeta.length,
@@ -589,6 +596,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       }
     }
 
+    noteListed(records);
     // Each item says whether its record carries risk marks, for an AI reader, as the search below does.
     const asked = await recordsForReader({ storage, config }, callerOf(req, config.nodeId, storage), records);
     res.json(success(config.nodeId, {
@@ -697,8 +705,8 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const includeVersions = req.query.include_versions !== 'false';
     // ?agent= naming a sibling: without memory:read-as-owner only what visibility admits (audit #42).
     const searchCaller = callerOf(req, config.nodeId, storage);
-    const visible: MemoryRecord[] = ownerScopeView(found, resolveIdentity(req.auth!, config.nodeId),
-      !agentParam || readsAsOwner(searchCaller));
+    const searchesAsOwner = !agentParam || readsAsOwner(searchCaller);
+    const visible: MemoryRecord[] = ownerScopeView(found, resolveIdentity(req.auth!, config.nodeId), searchesAsOwner, 'caller');
     // A sibling's organism records pass the organism read rule too, as on the listing (v57).
     const all = agentParam ? await organismReadableRecords({ storage, config }, searchCaller, visible) : visible;
     const kept = includeVersions ? all : all.filter(r => !isVersionKey(r.key));
@@ -706,6 +714,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // mask (TARGET-082). A hit this reader may not see is not in the answer or the total.
     const results = await presentHits(readerFor({ storage, config }, req.auth),
       wantedTypes.length ? kept.filter(r => matchesType(r.value, wantedTypes)) : kept);
+    if (agentParam && searchesAsOwner) noteServiceRead(resolveIdentity(req.auth!, config.nodeId), results);
 
     // `include=meta` answers with a SNIPPET and the byte size instead of the whole value, which is
     // the shape the node MCP tool has always returned. Without it, "which keys mention this" pulled

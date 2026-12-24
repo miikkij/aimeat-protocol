@@ -29,6 +29,8 @@
  * @structure getNodeUpdateStatus(config, opts) · detectInstall() · whatsNew() · NodeUpdateStatus
  * @usage const status = await getNodeUpdateStatus(config, { refresh: false });
  * @version-history
+ *   v1.1.1 — 2026-12-24 — The release date is taken only when it is a date (asReleaseDate); otherwise the
+ *     status and the prompt have none (security review, item 49.6).
  *   v1.1.0 — 2026-10-05 — The registry's latest version must be a semantic version (SEMVER_RE); it
  *     goes into the shell commands of the update prompt (secaudit 2026-10, PKG-11).
  *   v1.0.0 — 2026-09-30 — Initial.
@@ -43,7 +45,7 @@ import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { compareVersions } from '../federation/overview.js';
 import { readChangelog, type ChangelogEntry } from '../page/body-live.js';
-import { buildNodeUpdatePrompt, type InstallMethod } from './update-prompt.js';
+import { asReleaseDate, buildNodeUpdatePrompt, type InstallMethod } from './update-prompt.js';
 
 const PACKAGE = 'aimeat';
 const DEFAULT_REGISTRY = 'https://registry.npmjs.org';
@@ -134,12 +136,13 @@ async function releaseDate(registry: string, version: string): Promise<string | 
     const found = await getJson<{ objects?: Array<{ package?: { name?: string; version?: string; date?: string } }> }>(
       `${registry}/-/v1/search?text=${PACKAGE}&size=5`, 256 * 1024);
     const hit = found?.objects?.find(o => o.package?.name === PACKAGE && o.package?.version === version);
-    if (hit?.package?.date) return hit.package.date;
+    const date = asReleaseDate(hit?.package?.date);
+    if (date) return date;
   } catch (err) {
     logger.debug('node-update-check: the search endpoint did not answer; reading the package document', { error: String(err) });
   }
   const doc = await getJson<{ time?: Record<string, string> }>(`${registry}/${PACKAGE}`, 16 * 1024 * 1024);
-  return doc?.time?.[version] ?? null;
+  return asReleaseDate(doc?.time?.[version]);
 }
 
 async function check(source: string): Promise<Checked> {

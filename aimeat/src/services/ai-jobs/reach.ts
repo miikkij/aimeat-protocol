@@ -20,9 +20,10 @@
  *
  *   Every other caller (an app grant, an ecosystem app, a visitor, the anonymous principal) reads its
  *   own namespace with no fence, as these routes always did.
- * @structure AiJobReach · aiJobReachOf(storage, caller) · listJobsInReach · getJobInReach · cancelJobInReach
+ * @structure AiJobReach · aiJobReachOf(storage, caller) · listJobsInReach · noteJobReads · getJobInReach · cancelJobInReach
  * @usage const reach = await aiJobReachOf(storage, callerOf(req, nodeId, storage)); await getJobInReach(service, reach, id);
  * @version-history
+ *   v1.0.2 — 2026-12-24 — A job read as the owner is noted for the person's feed line (security review, item 49.5).
  *   v1.0.1 — 2026-12-15 — The owner's agents are read through loadOwnerAgents (check:owner-agent-reads).
  *   v1.0.0 — 2026-12-15 — Initial: the REST reads reach the account's GHII as the node MCP does, and an
  *     owner-reader reaches its agents' namespaces (wish-cli-surface-lane-the-mcp-suites-run-through-the-cli-handlers).
@@ -33,6 +34,8 @@ import { readsAsOwner } from '../owner/scope-read.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { AiJobError, type AiJobService } from './index.js';
 import type { AiJobLogEntry, AiJobRecord, AiJobState, AiJobViewer } from './types.js';
+import { liveKey } from './store.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 
 type AnyJob = AiJobRecord | AiJobLogEntry;
 
@@ -74,7 +77,17 @@ export async function listJobsInReach(
         seen.add(job.id);
         out.push(job);
     }
-    return out.sort((a, b) => (b.queued_at ?? '').localeCompare(a.queued_at ?? '')).slice(0, limit);
+    const shown = out.sort((a, b) => (b.queued_at ?? '').localeCompare(a.queued_at ?? '')).slice(0, limit);
+    noteJobReads(reach.viewer, shown);
+    return shown;
+}
+
+/**
+ * The jobs this viewer reads as the owner, for the person's feed line on an operator service's reads:
+ * the ones another principal started. A job is named by its record's key.
+ */
+export function noteJobReads(viewer: AiJobViewer | undefined, jobs: readonly Pick<AnyJob, 'id' | 'created_by'>[]): void {
+    if (viewer?.all) noteServiceRead(viewer.principal, jobs.filter(j => j.created_by !== viewer.principal).map(j => ({ key: liveKey(j.id) })));
 }
 
 /** The namespace that holds this job for this caller, and the viewer to read it with; null when none does. */
@@ -90,7 +103,9 @@ async function holderOf(service: AiJobService, reach: AiJobReach, jobId: string)
 
 /** One job, or null: a job outside the reach reads as missing, as getJob answers a stranger. */
 export async function getJobInReach(service: AiJobService, reach: AiJobReach, jobId: string): Promise<AnyJob | null> {
-    return (await holderOf(service, reach, jobId))?.job ?? null;
+    const job = (await holderOf(service, reach, jobId))?.job ?? null;
+    if (job) noteJobReads(reach.viewer, [job]);
+    return job;
 }
 
 /** Stop one job in the reach; a job outside it is the same 404 a read answers, and keeps running. */

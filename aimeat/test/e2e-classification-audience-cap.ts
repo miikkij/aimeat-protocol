@@ -13,7 +13,8 @@
  *       a board made public, an app listed, an organism made public; each stores nothing;
  *     - the override: the owner in person makes an 'audience' exception with a reason, it is on the
  *       exceptions list and in the audit log, and the record may then be public; without a reason it
- *       is refused (400 JUSTIFICATION_REQUIRED), and the owner's agent is refused (403 PERSON_REQUIRED);
+ *       is refused (400 JUSTIFICATION_REQUIRED), and the owner's agent without classification:decide is
+ *       refused (403 SCOPE_DENIED);
  *     - a publish request filed before the label rose is not applied on approval: 409
  *       LABEL_CAPS_AUDIENCE, and the record stays private;
  *     - a label that rises over a public record lowers it at once and the owner gets a notification;
@@ -22,6 +23,8 @@
  *   on for every owner, and turns it off and restores the policy at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=classification-audience-cap
  * @version-history
+ *   2026-12-24 — Security review, item 50.5d: an agent without classification:decide is answered
+ *     SCOPE_DENIED with that word, where the suite asserted PERSON_REQUIRED.
  *   2026-12-22 — A page of a space with a slash in its name is held to its own label when it is shared,
  *     and so is each page of a target that fits two spaces. Red on the code before the change: the
  *     share was stored with 200.
@@ -340,13 +343,13 @@ await test('ORGANISM: a Confidential organism cannot be made public (409); it st
 // ─── 3. The owner's override ───
 console.log('\nThe override: the owner in person, with a reason');
 
-await test('OVERRIDE: without a reason the owner is refused (400 JUSTIFICATION_REQUIRED); the owner\'s agent is refused (403 PERSON_REQUIRED)', async () => {
+await test('OVERRIDE: without a reason the owner is refused (400 JUSTIFICATION_REQUIRED); the owner\'s agent without classification:decide is refused (403 SCOPE_DENIED)', async () => {
     const none = await call('POST', '/v1/classification/exceptions', alice.token, { kind: 'memory', key: k1, action: 'audience' });
     assert(none.status === 400 && none.body?.error?.code === 'JUSTIFICATION_REQUIRED', `no reason: ${none.status} ${JSON.stringify(none.body?.error)}`);
     const agent = await call('POST', '/v1/classification/exceptions', bot.token, { kind: 'memory', key: agentKey, action: 'audience', reason: 'the agent wants it out' });
-    assert(agent.status === 403 && agent.body?.error?.code === 'PERSON_REQUIRED', `agent: ${agent.status} ${JSON.stringify(agent.body?.error)}`);
+    assert(agent.status === 403 && agent.body?.error?.code === 'SCOPE_DENIED' && agent.body.error.message.includes('classification:decide'), `agent: ${agent.status} ${JSON.stringify(agent.body?.error)}`);
     const viaMcp = await callTool(botMcp, 'aimeat_classification', { action: 'exception_set', key: agentKey, exception_action: 'audience', reason: 'the agent wants it out' });
-    assert(viaMcp.isError && viaMcp.text.includes('PERSON_REQUIRED'), `agent over MCP: ${viaMcp.text.slice(0, 300)}`);
+    assert(viaMcp.isError && viaMcp.text.includes('SCOPE_DENIED') && viaMcp.text.includes('classification:decide'), `agent over MCP: ${viaMcp.text.slice(0, 300)}`);
     capped(await write(bot.token, agentKey, 'public'), 'the agent still cannot make its record public');
 });
 

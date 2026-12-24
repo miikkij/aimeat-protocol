@@ -9,14 +9,15 @@
  *   "who chooses", PUT /v1/themes/policy and aimeat_theme_policy_set) goes through the same code.
  *   The sealed-path refusal stays with the caller: it answers before anything is applied.
  *
- *   THE RULE ON THE ROW. A setting whose row says an AI may only make it stricter (`aiMayOnlyTighten`,
- *   config-strictness.ts) is judged here for the credential in `deps.caller`, before anything in the
- *   request is written, and resetConfigValue judges the removal of its saved value. Every setting row
- *   is written through storeConfigValue (check:single-entry rule config-write).
+ *   WHO MAY CHANGE A SETTING is the caller's question, asked before these functions: every setting has the
+ *   same permission, for a person and for an agent that holds it. Every setting row is written through
+ *   storeConfigValue (check:single-entry rule config-write).
  * @structure ConfigChange · ConfigApplyResult · ConfigWriteDeps · storeConfigValue · valueRefusal · settingChange ·
  *   normalizedChanges(changes) · applyConfigChanges(deps, changes) · ConfigResetResult · resetConfigValue(deps, path)
- * @usage const r = await applyConfigChanges({ config, storage, provenance, caller: req.auth }, [{ path, value }]);
+ * @usage const r = await applyConfigChanges({ config, storage, provenance }, [{ path, value }]);
  * @version-history
+ *   2026-12-24 — The check that let an AI only make a setting stricter is removed with `deps.caller` and the
+ *     `refused` answer (security review, item 50.5a; Jouni, 2026-12-24).
  *   2026-12-23 — A change that would leave two-step sign-in required without TOTP, because the other change
  *     of the request could not be saved, is not written (security review portion 50, C4).
  *   2026-12-23 — applyConfigChanges also takes a function that works the changes out inside the turn, so a
@@ -66,9 +67,7 @@ import { syncRateLimitTiers } from './rate-limit-sync.js';
 import { placeDefaultAfterSettings } from '../place-agent-scopes.js';
 import { operatorServicesAfterSettings } from '../operator-services/sweep.js';
 import { standingAfterSettings } from '../ai-standing/node-switch.js';
-import { requestLooseningRefusal, resetRefusal, type TightenRefusal } from './strictness.js';
 import { twoStepWriteOrder, twoStepWriteRefusal } from '../sign-in-policy.js';
-import type { ReaderCredential } from '../classification/reader-kind.js';
 import { inRowTurn, noteStoredRow } from './stored-rows.js';
 import { logger, setLogLevel } from '../../utils/logger.js';
 
@@ -77,16 +76,10 @@ export interface ConfigApplyResult {
     /** `applies: 'restart'`: stored, and the running value stays the old one until the next start. */
     applied: { path: string; old_value: unknown; new_value: unknown; secret?: true; applies?: 'restart' }[];
     errors: { path: string; reason: string }[];
-    /**
-     * A change an AI may not make (config-strictness.ts): nothing in the request was written, and
-     * `errors` names the setting too, so a caller that reads only `errors` sees that nothing applied.
-     */
-    refused?: TightenRefusal;
 }
 
-/** Who asks for the write: the request's or the tool session's credential (classification/reader-kind.ts reads it). */
 export interface ConfigWriteDeps {
-    config: AimeatConfig; storage: Storage; provenance?: ConfigProvenance; caller?: ReaderCredential | null;
+    config: AimeatConfig; storage: Storage; provenance?: ConfigProvenance;
     /**
      * Closes an agent's open MCP sessions (mcp/session-registry.ts), handed in by a route or a tool
      * because a service does not import the MCP layer: the operator-services sweep ends the agents an
@@ -161,14 +154,10 @@ export async function applyConfigChanges(
     const errors: ConfigApplyResult['errors'] = [];
     let validPathsNamed = false;
 
-    // The check of what an AI may change and every write of the request are one turn (stored-rows.ts): a
-    // stricter value saved while this request waited is the one it is judged from.
-    const refused = await inRowTurn(config, async (): Promise<TightenRefusal | null> => {
+    // The caller's checks and every write of the request are one turn (stored-rows.ts): a value saved while
+    // this request waited is the one it is judged from.
+    await inRowTurn(config, async (): Promise<void> => {
         const changes = normalizedChanges(typeof sentChanges === 'function' ? await sentChanges() : sentChanges);
-        // A setting an AI may only make stricter (its row's `aiMayOnlyTighten`) is refused a looser value
-        // before anything in the request is written. A write that names no caller is judged as an AI's.
-        const loosens = requestLooseningRefusal(deps.caller, config, changes);
-        if (loosens) return loosens;
 
         for (const change of twoStepWriteOrder(changes)) {
             const { path, value } = change ?? {};
@@ -225,9 +214,7 @@ export async function applyConfigChanges(
             }
             applied.push(settingChange(mapping, oldValue, value));
         }
-        return null;
     });
-    if (refused) return { applied, errors: [{ path: refused.path, reason: refused.message }], refused };
     // A saved rate limit reaches the running limiters now, not at the next restart; so does the log level.
     if (applied.length > 0) { syncRateLimitTiers(config); setLogLevel(config.logLevel); }
     // A purchase plan set now makes this a store place: every agent that has not had the place's default
@@ -247,17 +234,14 @@ export type ConfigResetResult = { ok: true } | { ok: false; status: number; code
 
 /**
  * Remove a setting's saved value, so it falls back to the server's files, the environment or the
- * default at the next start (DELETE /v1/admin/config/:path). An AI credential is refused it for a
- * setting it may only make stricter (config-strictness.ts resetRefusal), before storage is touched. The
- * sealed and unknown paths are the caller's to answer first; the running value is not changed here.
+ * default at the next start (DELETE /v1/admin/config/:path). The sealed and unknown paths are the
+ * caller's to answer first; the running value is not changed here.
  * `deps.check` is a caller's own check on the settings in use: it is asked in the turn that removes the row.
  */
 export async function resetConfigValue(
-    deps: Pick<ConfigWriteDeps, 'storage' | 'caller'> & Partial<Pick<ConfigWriteDeps, 'config'>> & { check?: () => { status: number; code: string; message: string } | null },
+    deps: Pick<ConfigWriteDeps, 'storage'> & Partial<Pick<ConfigWriteDeps, 'config'>> & { check?: () => { status: number; code: string; message: string } | null },
     path: string,
 ): Promise<ConfigResetResult> {
-    const refusal = resetRefusal(deps.caller, path);
-    if (refusal) return { ok: false, ...refusal };
     const { config, storage } = deps;
     // Without the running config (a caller that has none) there is no turn to take and nothing to note.
     const remove = async (): Promise<ConfigResetResult> => {

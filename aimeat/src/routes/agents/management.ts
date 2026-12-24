@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A comment only: agent:permissions-add may be handed on (security review, item 50.5e).
  *   2026-12-23 — A change of one agent's scopes is noted in the owner's "Allow always" record
  *     (services/ai-standing/settings.ts changeAgentScopesByHand; security review portion 38).
  *   2026-12-22 — POST /v1/agents/import waits until a removed agent of the name is cleared
@@ -526,7 +527,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
   // WHO. The owner in person sets any list the node's ceiling allows. Their agent holding the words
   // aimeat_operator_agent_configure declares (agent:permissions, outside every wildcard, and
   // agent:write) NARROWS a sibling's list. It ADDS only when it also holds agent:permissions-add,
-  // and then only words it holds itself, never that word, never to itself; each addition goes to
+  // and then only words it holds itself (that word included), never to itself; each addition goes to
   // the owner's account feed and bell (services/agent/scope-add.ts). The connector's copy of the
   // tool calls this route, so an owner-only gate refused there what the node MCP allowed.
   // requireRole('agent') keeps an app grant and an ecosystem app out (QA audit D2-02).

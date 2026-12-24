@@ -12,6 +12,8 @@
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2026-12-24 -- PATCH visibility runs setBoardVisibilityAs: any agent of the board's owner holding
+ *     social:write changes it (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 — Security review portion 32. One post and the replies are read through posts-page.ts with
  *     the content risk marks; the replies come in pages. A closed board asks an app or agent social:read.
  *     Deleting a post, visibility and subscribers admit the person whose agent keeps the board, and a
@@ -125,7 +127,7 @@ import { boardSubscriptionsOf, callbackStopped, subscribeToBoard } from '../serv
 import {
   createBoard, reactToBoardPost, unreactToBoardPost, deleteBoardById, boardRulesBlock,
 } from '../services/boards/write.js';
-import { setBoardVisibility } from '../services/boards/visibility.js';
+import { setBoardVisibilityAs } from '../services/boards/visibility.js';
 import { denyScope403 } from '../auth/deny.js';
 import { callerOf } from '../middleware/caller.js';
 import { rolesWithOperator } from '../services/operator/override.js';
@@ -271,20 +273,11 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
   // ten private boards flipped to public got past a maximum of ten.
   router.patch('/v1/boards/:boardId/visibility', requireAuth(), requireRole('agent'), requireScope('social:write'), async (req, res) => {
     const boardId = req.params.boardId as string;
-    const gaii = resolve(req);
-    const board = await storage.getBoard(boardId);
-    if (!board) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Board not found: ${boardId}`));
-      return;
-    }
-    if (!keepsBoard(board, gaii)) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the board owner can change visibility'));
-      return;
-    }
-    // The level, the organisation and federation rules, the public-board ceiling and the publish
-    // gate live in services/boards/visibility.ts, which an approved publish request runs too.
+    // The board read, who may change it, the level, the organisation and federation rules, the
+    // public-board ceiling and the publish gate live in services/boards/visibility.ts, which
+    // aimeat_board_rules_set and an approved publish request run too.
     const { visibility: requested, federate } = req.body ?? {};
-    const out = await setBoardVisibility({ storage, config }, { gaii, roles: await rolesWithOperator(storage, req.auth), auth: req.auth }, board, {
+    const out = await setBoardVisibilityAs({ storage, config }, { gaii: resolve(req), roles: await rolesWithOperator(storage, req.auth), auth: req.auth }, boardId, {
       visibility: requested, federate,
       publishGate: { caller: callerOf(req, config.nodeId, storage), ...(req.auth?.app ? { app: req.auth.app } : {}) },
     });

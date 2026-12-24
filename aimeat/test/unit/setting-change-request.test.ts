@@ -6,10 +6,12 @@
  *   /v1/admin/config and aimeat_admin_config_set both call): the value a rule judges is the value that
  *   is stored, whether a list setting arrives as a list or as text, and a request has a bound on its
  *   number of changes and names the valid settings once in its answer. The usage cases: a person in
- *   their own session adds a program either way, an AI takes one off either way, and a request that
- *   changes every setting of the node at once is inside the bound.
+ *   their own session and the operator's agent each add a program and take one off either way, and a
+ *   request that changes every setting of the node at once is inside the bound.
  * @usage cd aimeat && pnpm exec vitest run test/unit/setting-change-request.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The operator's agent adds a program too (security review, item 50.5a; Jouni,
+ *     2026-12-24): the refusal became the value that is stored.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, F-f4388b578e and F-2eea4c88fd).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -43,25 +45,24 @@ beforeEach(async () => {
 });
 afterAll(() => { storage.close(); rmSync(dir, { recursive: true, force: true }); });
 
-describe('a list setting that an AI may only make stricter', () => {
+describe('a list setting', () => {
   const added: Array<[string, unknown]> = [
     ['a list', ['claude', 'other-program']],
     ['comma-separated text', 'claude,other-program'],
     ['the text of a JSON list', '["claude","other-program"]'],
   ];
 
-  it.each(added)('refuses an AI an added program sent as %s, and stores nothing', async (_form, value) => {
+  it.each(added)('takes a program the operator\'s agent adds, sent as %s, and stores the list', async (_form, value) => {
     const r = await changeNodeSettings({ config, storage }, agent, [{ path: LIST, value }]);
-    expect(r).toMatchObject({ ok: false, status: 403, code: 'PERSON_REQUIRED', details: { setting: LIST } });
-    expect(config.approvedClientList).toEqual(['claude']);
-    expect(await stored(LIST)).toBeUndefined();
+    expect(r).toMatchObject({ ok: true, applied: [{ path: LIST, old_value: ['claude'], new_value: ['claude', 'other-program'] }] });
+    expect(config.approvedClientList).toEqual(['claude', 'other-program']);
+    expect(await stored(LIST)).toBe('claude,other-program');
   });
 
-  it.each(added)('refuses it in the function every write calls, sent as %s', async (_form, value) => {
-    const r = await applyConfigChanges({ config, storage, caller: agent }, [{ path: LIST, value }]);
-    expect(r.refused?.code).toBe('PERSON_REQUIRED');
-    expect(r.applied).toEqual([]);
-    expect(await stored(LIST)).toBeUndefined();
+  it.each(added)('stores the same list from the function every write calls, sent as %s', async (_form, value) => {
+    const r = await applyConfigChanges({ config, storage }, [{ path: LIST, value }]);
+    expect(r).toEqual({ applied: [{ path: LIST, old_value: ['claude'], new_value: ['claude', 'other-program'] }], errors: [] });
+    expect(await stored(LIST)).toBe('claude,other-program');
   });
 
   it.each(added)('takes it from the operator in person, sent as %s', async (_form, value) => {

@@ -7,6 +7,9 @@
  *   it, the merge takes the stricter value even from a stale layer, and an AI's loosening waits for
  *   a person while its tightening applies at once.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — An agent holding classification:decide loosens the owner's policy and answers a
+ *     proposal; without it the answer is SCOPE_DENIED in place of PERSON_REQUIRED; the node's level asks
+ *     for operator:admin as well (security review, item 50.5d; Jouni, 2026-12-24).
  *   v1.2.0 — 2026-09-30 — The node's highest default label is a warning to an AI (option B), so the
  *     loosening refusal names "warning" and the inheriting label inherits a warning.
  *   v1.1.0 — 2026-09-29 — null as no classifier cap: taken at the node level, refused at the owner's.
@@ -88,9 +91,24 @@ describe('who changes a level, and what waits for a person', () => {
     const off = await writePolicy(d, ai, 'owner', null, { enabled: false }, { humanSaid: 'turn it off' });
     expect(off).toMatchObject({ applied: false, pending: 'PERSON_APPROVES', loosens: ['Classification is turned off.'] });
     expect((await readPolicy(d, person, 'owner')).active).toBe(true);
-    await expect(reviewPolicy(d, ai, 'owner', null, 'accept')).rejects.toMatchObject({ code: 'PERSON_REQUIRED' });
+    await expect(reviewPolicy(d, ai, 'owner', null, 'accept')).rejects.toMatchObject({ code: 'SCOPE_DENIED' });
     const accepted = await reviewPolicy(d, person, 'owner', null, 'accept');
     expect(accepted.view).toMatchObject({ active: false, proposal: null });
+    d.storage.close();
+  });
+
+  it('an agent holding classification:decide loosens the owner policy, answers a proposal, and not the node level', async () => {
+    const d = deps();
+    const decider: LabelActor = { ...ai, principal: 'lead#alice@n', scopes: ['classification:decide'] };
+    await writePolicy(d, person, 'owner', null, { enabled: true });
+    expect(await writePolicy(d, decider, 'owner', null, { enabled: false })).toMatchObject({ applied: true });
+    expect((await readPolicy(d, person, 'owner')).active).toBe(false);
+    await writePolicy(d, person, 'owner', null, { enabled: true });
+    expect(await writePolicy(d, ai, 'owner', null, { enabled: false })).toMatchObject({ applied: false, pending: 'PERSON_APPROVES' });
+    expect((await reviewPolicy(d, decider, 'owner', null, 'accept')).view).toMatchObject({ active: false, proposal: null });
+    // The word alone does not reach the node's policy, in either direction.
+    await expect(writePolicy(d, decider, 'node', null, node)).rejects.toMatchObject({ code: 'OPERATOR_REQUIRED' });
+    await expect(reviewPolicy(d, decider, 'node', null, 'accept')).rejects.toMatchObject({ code: 'OPERATOR_REQUIRED' });
     d.storage.close();
   });
 

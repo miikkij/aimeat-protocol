@@ -7,6 +7,9 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-24 — The classification paragraph moved unchanged to agent-classification.ts (the 800-line limit).
+ *   2026-12-24 — An agent that holds the permission decides itself: starting agents after a stop, another
+ *     agent's clearance, classifications and their exceptions (security review, items 50.5c, 50.5d, 50.5e).
  *   2026-12-24 — The paragraph about goals moved to agent-goals.ts, words unchanged (the file had reached the line limit).
  *   2026-12-24 — The account of a home computer that acts here: read and ended with aimeat_own_node.
  *   2026-12-24 — ADDITIVE: aimeat_reuse, material others offer: found by its terms, taken into use with a receipt.
@@ -254,6 +257,7 @@ import { MESSAGING_MD } from './messaging.js';
 import { AGENT_AI_FUNCTIONS_MD } from './agent-ai-functions.js';
 import { AGENT_SELF_MD } from './agent-self.js';
 import { AGENT_PEOPLE_MD } from './agent-people.js';
+import { AGENT_CLASSIFICATION_MD } from './agent-classification.js';
 import { AGENT_GOALS_MD } from './agent-goals.js';
 
 export const AGENT_HANDBOOK = `# AIMEAT — Agent Surface Handbook
@@ -401,8 +405,11 @@ answer, where they can allow it for all of their AIs. Only your owner, signed in
 account except you. \`reach: "place"\` with \`organism_id\` stops the agents' work in one shared place
 (leads only), and \`reach: "node"\` every agent on this server (operators only, while the operator has
 switched it on). \`dry_run: true\` first lists what would stop and stops nothing. A stopped agent starts
-no new work, finishes what it is doing, and what it is given waits. After a stop with \`reach\`, only
-the person, signed in themselves, starts the agents again. Never stop yourself.
+no new work, finishes what it is doing, and what it is given waits. \`drill_minutes\` stops
+for that time and then starts the agents by itself. After a stop with \`reach\`, \`aimeat_agent_start\`
+with the same \`reach\` starts them again, unless the stop holds you: a stopped agent starts nothing
+(\`AGENT_STOPPED\`), and then the person does it on their Agent status page. Start again only when the
+person says so. Never stop yourself.
 
 **Adult content, subscriptions and exported files.** \`aimeat_adult_status\` says whether your owner
 is a verified adult (yes or no, the method, the time; never a birth date): ask it before you buy or
@@ -430,14 +437,15 @@ for it another way. Your owner may also set how high a classification you yourse
 clearance, \`clearance\` on your entry in GET /v1/agents): anything classified higher is hidden from
 you in the same way, and stays behind when you send content out. You cannot change your own; with
 \`agent:permissions\` you may lower another agent's (\`aimeat_operator_agent_configure\`, \`clearance\`),
-and only your owner raises one. The same scope lets you take permissions away from another of your
+and with \`agent:permissions-add\` beside it raise one, never above your own. The same scope lets you take permissions away from another of your
 owner's agents (\`scopes\`). When your owner has also given you \`agent:permissions-add\` on your page,
 you may add to another agent the permissions you hold yourself, never to yourself; your owner is
 told of each addition. When you send content out (an export, a share link, another node, an outside
 service), what a classification hides from AI stays behind, and so does an organism's content that
-may not leave it; the answer names each item. Only your owner can make an exception, signed in
-themselves in their Data Wallet with a written reason, so tell them what you wanted to send and why;
-\`exception_set\` answers \`PERSON_REQUIRED\` for you, and \`exception_list\` shows the exceptions and
+may not leave it; the answer names each item. An exception, always with a written reason, is your
+owner's: they make it in their Data Wallet, or you do (\`exception_set\`, \`exception_remove\`) when they
+gave you \`classification:decide\`. Without it the answer says where they allow it, so tell them what
+you wanted to send and why. \`exception_list\` shows the exceptions and
 their reasons. Some classifications (every TL, EU and NATO class, and what a register with health,
 biometric, defence or export-controlled data raises) refuse an outside model: such content is absent
 for you unless your runtime report says your model runs on your own machine
@@ -491,24 +499,7 @@ named in \`booking.workspace\`; the refusal \`BOOKING_NEEDS_WORKSPACE\` carries 
 one with \`aimeat_workspace_create\`. \`public_for\` also lists the bookings with each booker's name and
 email, which are for your owner only, and \`booking_decision\` accepts, declines or cancels one, which
 mails the booker. Both parts work once the operator has switched them on; the answer's \`node\` says
-whether they are. \`aimeat_classification\` reads and changes classifications,
-with the actions \`get\`, \`set\`, \`review\`, \`policy_get\`, \`policy_set\`, \`audit\`, \`scan\`,
-\`explorer\` (a page of your owner's classified items, or with \`pending: true\` the suggestions that
-wait for them) and \`exception_list\`. Records your owner or their other agents keep private show in
-\`explorer\`, \`audit\`, \`exception_list\`, \`get\` and \`scan\` only when your owner has granted you
-\`memory:read-as-owner\`; an answer that left one out says so in \`note\`. Your
-own judgement never lowers a classification and never changes one a person set: it becomes a
-suggestion your owner accepts or rejects. When your owner tells you what to set, pass their own
-words, verbatim, in \`human_said\`. A classification at least as strict then applies at once as
-theirs, also over one a person set. One that lowers it waits as a suggestion (\`PERSON_APPROVES\`)
-with their words on it: your owner accepts it signed in themselves, and you cannot accept it for them
-(\`PERSON_REQUIRED\`). A policy change that gives anything away waits until your owner accepts it,
-signed in themselves. A classification may also limit how widely its content is shown (its
-\`maxAudience\`): making a record, a file, a workspace share, a board, an app or an organism readable
-wider than that is refused with \`LABEL_CAPS_AUDIENCE\` (409), also when a publish request is approved.
-Choose a narrower level, or tell your owner: only they can allow it for one item, signed in
-themselves, with a written reason. When a classification rises over something already shown wider,
-the node narrows it at once and tells your owner.
+whether they are. ${AGENT_CLASSIFICATION_MD}
 
 **Tasks — structured work for the owner.** \`aimeat_task_create\` · \`aimeat_task_list\` ·
 \`aimeat_task_get\` · \`aimeat_task_propose_todos\` · \`aimeat_task_event\` · \`aimeat_task_todo\` ·

@@ -17,13 +17,15 @@
  *       exceptional; alice still reads it on her own screen;
  *     - a register can tighten (block over the operator's notify) and never loosen;
  *     - an owner who does not run the node cannot set the modes, and another owner cannot change a register;
- *     - an agent cannot loosen the operator's setting (PERSON_REQUIRED), a person can;
+ *     - an agent holding operator:admin changes the operator's setting both ways, one without it does not;
  *     - the Plain workspace is never touched; the compliance report lists the marks;
  *     - the mode holds with classification off too;
  *     - an app's data map read names, per domain its rows name, the mode an outside model gets and
  *       whether a register puts it in force; a map with no domain carries none.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-regulated-ai-modes
  * @version-history
+ *   2026-12-24 — Security review, item 50.5a: the operator's agent loosens the setting; the suite
+ *     asserted PERSON_REQUIRED.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-21 — The data map read's regulated_ai, REST and MCP.
@@ -164,14 +166,16 @@ await test('WHO: alice, who does not run the node, cannot set the modes (403); b
     assert(kept.status === 200 && kept.body.data.items.length === 1, `POSITIVE CONTROL, alice's register stays: ${JSON.stringify(kept.body?.data?.items?.length ?? kept.body?.error)}`);
 });
 
-await test('SETTING: an unknown domain or mode is refused (400); an agent cannot loosen it (403 PERSON_REQUIRED), a person can', async () => {
+await test('SETTING: an unknown domain or mode is refused (400); an agent holding operator:admin tightens and loosens it, one without it is refused', async () => {
     expectRefusal(await setModes(['health=nothing']), 400);
     expectRefusal(await setModes(['nowhere=block']), 400);
     const opAgent = await makeAgent(BASE, op, ['*', 'operator:admin'], `regopa${stamp % 100000}`);
     const tighter = await setConfig(opAgent.token, 'compliance.regulated_ai_modes', ['health=local']);
     assert(tighter.status === 200, `an agent tightens: ${tighter.status} ${JSON.stringify(tighter.body?.error)}`);
     const looser = await setConfig(opAgent.token, 'compliance.regulated_ai_modes', ['health=protect']);
-    expectRefusal(looser, 403, 'PERSON_REQUIRED');
+    assert(looser.status === 200, `an agent loosens: ${looser.status} ${JSON.stringify(looser.body?.error)}`);
+    const without = await makeAgent(BASE, op, ['*'], `regopb${stamp % 100000}`);
+    expectRefusal(await setConfig(without.token, 'compliance.regulated_ai_modes', ['health=notify']), 403);
     const person = await setModes(['health=protect']);
     assert(person.status === 200, `the operator in person loosens: ${person.status} ${JSON.stringify(person.body?.error)}`);
 });

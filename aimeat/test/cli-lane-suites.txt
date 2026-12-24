@@ -5,6 +5,7 @@
 e2e-access-token-presets
 e2e-admin-acts-recorded
 e2e-app-domains-holder
+e2e-agent-acts-alone
 e2e-agent-capabilities
 e2e-agent-checkout-feeds
 e2e-agent-dm-new-agent
@@ -90,6 +91,7 @@ e2e-compliance-lia
 e2e-compliance-records
 e2e-compliance-report-mail
 e2e-compliance-usecase-patch
+e2e-config-ranges-and-limits
 e2e-content-access
 e2e-content-defaults
 e2e-content-risk
@@ -167,6 +169,7 @@ e2e-knowledge-create-mcp
 e2e-knowledge-link-owner
 e2e-kyc
 e2e-living-author-mcp
+e2e-mail-sending-block
 e2e-matters-work
 e2e-mcp-appdev-limits
 e2e-mcp-appdev-pitfalls
@@ -182,6 +185,7 @@ e2e-node-backup-doors
 e2e-notice-permissions
 e2e-operator-app-delete-mcp
 e2e-operator-service-phase2
+e2e-operator-service-reads
 e2e-organism-app-wall
 e2e-organism-approvals-mcp
 e2e-organism-directory-groups

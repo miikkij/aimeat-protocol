@@ -33,6 +33,8 @@
  * @structure INVITE_TTL_DAYS · inviteLinkOf · shareLinkMail · sendShareLink · shareAndSend · previewInvite · redeemInvite
  * @usage const out = await sendShareLink(ctx, 'matti', { share, email, locale });
  * @version-history
+ *   2026-12-24 — A link is not mailed while the usage watch blocks the account's mail sending: 403
+ *     ACTION_BLOCKED (security review, item 49.4; Jouni, 2026-12-24).
  *   v1.3.3 — 2026-12-23 — The mail writes its days in its own language (22.12.2026, 22/12/2026, 22 December
  *     2026), not as ISO text (shareLinkMail).
  *   v1.3.2 — 2026-12-10 — The refusal's details name the mail send limit the node runs (rate_limits.mail_send).
@@ -57,7 +59,7 @@ import type { CallerContext } from '../caller-context.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
-import { takeMailSendOnNode, mailSendLimit } from '../account/limits.js';
+import { mailRefusalStatus, takeMailSendOnNode, mailSendLimit } from '../account/limits.js';
 import { sendMail, type AccountTurnTaken } from '../mail-gate.js';
 import { logger } from '../../utils/logger.js';
 import { calendarDayText } from '../../utils/calendar-day.js';
@@ -174,9 +176,9 @@ export async function sendShareLink(
         if (turn.ok) counted = turn;
         else {
             return {
-                ok: false, status: 429, code: turn.code,
+                ok: false, status: mailRefusalStatus(turn), code: turn.code,
                 message: `${turn.message} No new link was made and nothing was sent; a link sent earlier for this share keeps working.`,
-                details: { retry_after_sec: turn.retryAfterSec, limit: mailSendLimit().max, window_sec: mailSendLimit().windowMs / 1000 },
+                ...(turn.retryAfterSec === undefined ? {} : { details: { retry_after_sec: turn.retryAfterSec, limit: mailSendLimit().max, window_sec: mailSendLimit().windowMs / 1000 } }),
             };
         }
     }

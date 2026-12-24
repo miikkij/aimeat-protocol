@@ -36,6 +36,7 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-24 — AgentWriteRefusal carries AGENT_STOPPED (security review, item 50.5c).
  *   2026-12-23 — A new scope list is noted in the owner's "Allow always" record as this agent's own
  *     (services/ai-standing/settings.ts; security review portion 38).
  *   2026-12-22 — setAgentProfile takes `against`: a confirmed proposal is one write, on the values the
@@ -132,6 +133,8 @@ export interface AgentWriteRefusal {
     code: 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'INVALID_INPUT' | 'UPDATE_FAILED' | 'PERSON_REQUIRED' | typeof OPERATOR_SERVICE_REQUIRED_CODE
         // A caller's scope rule (setAgentProfile scopeRule), from services/agent/scope-add.ts.
         | 'SCOPE_ADDITION_REFUSED' | 'SCOPE_NOT_HELD'
+        // The caller is an agent that is stopped, and asks to start one a stop-all holds (./stop.ts).
+        | 'AGENT_STOPPED'
         // An agent an organisation's identity provider connected (services/sso/ema/scopes.ts).
         | 'ORGANISATION_MANAGED'
         // A connector's anchor: its permission list stays, and its tag is the anchor route's (./anchor.ts).

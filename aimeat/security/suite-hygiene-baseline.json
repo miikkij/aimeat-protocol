@@ -777,7 +777,7 @@
   },
   "test/e2e-classification.ts": {
    "ownHarness": 1,
-   "lines": 1053
+   "lines": 1051
   },
   "test/e2e-closed-node-levels.ts": {
    "ownHarness": 1
@@ -1552,7 +1552,6 @@
    "ownHarness": 1
   },
   "test/e2e-mcp-proxy.ts": {
-   "ownHarness": 1,
    "looseRefusal": 1,
    "lines": 2441
   },

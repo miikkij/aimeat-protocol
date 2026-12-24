@@ -15,6 +15,8 @@
  *   sends an answer when its owner chose drafts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=help
  * @version-history
+ *   2026-12-24 — Security review, item 50.5f: 2, an agent without help:decide is answered SCOPE_DENIED
+ *     with that word when it raises the AI level; it was PERSON_REQUIRED.
  *   2026-12-15 — 12 compares the tool's figures with REST's as values: JSONB's key order made equal
  *     figures differ as text on PostgreSQL (nightly 2026-12-15).
  *   2026-12-14 — 12: aimeat_help_report_data answers the figures REST made; aimeat_help_report_write read back on the
@@ -74,7 +76,8 @@ await h.test('2. bob chooses to help with Entra and PostgreSQL; carol only for m
     const c = await put(carol.token, '/v1/help/me', { helper: true, topics: ['PostgreSQL', 'Entra'], audience: 'organisms' });
     assert(c.status === 200, `carol ${err(c)}`);
     const raise = await put(bobAgent.token, '/v1/help/me', { ai_mode: 'auto', auto_topics: ['PostgreSQL'] });
-    assert(raise.status === 403 && raise.body.error.code === 'PERSON_REQUIRED', `an AI cannot raise its own level ${err(raise)}`);
+    assert(raise.status === 403 && raise.body.error.code === 'SCOPE_DENIED' && raise.body.error.message.includes('help:decide'), `an AI without help:decide cannot raise the level ${err(raise)}`);
+    assert((await get(bob.token, '/v1/help/me')).body.data.participant.aiMode === 'draft', 'the level stays');
 });
 
 await h.test('3. find: bob matches Entra; carol does not, because alice shares no place with her', async () => {

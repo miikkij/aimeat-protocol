@@ -19,6 +19,8 @@
  *   EvidenceLine · WatchFinding · SEVERITY_RANK · CLASSES · SEVERITIES · StepKind · STEP_KINDS ·
  *   NEVER_AUTOMATIC · StepPolicyItem · WatchStep
  * @version-history
+ *   2026-12-24 — A policy row's `act` says that a mail act covers every way of sending (security review,
+ *     item 49.4).
  *   v1.2.0 — 2026-12-23 — A step says why it did not come to hold (`problem`), and a finding why a step was
  *     not taken (`refused`); a finding says that an erased person was taken out (`forgotten`) and that a
  *     confirmation is under way (`confirming`) (security review portion 49).
@@ -224,7 +226,10 @@ export interface StepPolicyItem {
   hours: number;
   /** For slow: how long each request waits, in milliseconds. */
   delay_ms?: number;
-  /** For block_action: the acts refused, comma-separated: an MCP tool name, or `METHOD /path-prefix`. */
+  /**
+   * For block_action: the acts refused, comma-separated: an MCP tool name, or `METHOD /path-prefix`. One
+   * of the mail acts (steps-enforce.ts MAIL_SEND_ACTS) covers every way the account sends mail out.
+   */
   act?: string;
 }
 

@@ -26,16 +26,14 @@
  *   The first operator of a node always gets a password (setup routes, and a registration that makes
  *   the first operator).
  *
- *   WHO CHANGES IT. A change that weakens either setting (two_step_required to a lower value,
- *   password_sign_in to a more open one) gives protection away, so an AI credential is refused it with
- *   PERSON_REQUIRED, the way the classification switch is (classification/switch.ts). A change that
- *   tightens applies from an AI too. Saving password_sign_in=off is refused while no operator account
+ *   WHO CHANGES IT. The operator, or an operator's agent with the operator permission, either way
+ *   (Jouni, 2026-12-24). Two checks hold for both. Saving password_sign_in=off is refused while no operator account
  *   has a passkey or an identity provider link, because nobody could then sign in to run the node.
  *   Two-step sign-in required and totp.enabled false are refused together (TWO_STEP_NEEDS_TOTP),
  *   whichever of the two a save moves: the enrolment needs TOTP on. Set so from the environment, both
  *   guards are start-up warnings instead, and the node starts.
  * @structure TWO_STEP_REQUIRED_PATH · PASSWORD_SIGN_IN_PATH · PASSWORD_SIGN_IN_OFF · TWO_STEP_SETUP_REQUIRED ·
- *   signInPolicyLoosens() · signInPolicyChangeRefusal() · twoStepCovers() · hasIdentityProviderLink() ·
+ *   twoStepCovers() · hasIdentityProviderLink() ·
  *   hasStrongWayIn() · passwordSignInRefusal() · passwordWayInRefusal() · newPasswordRefusal() ·
  *   operatorsWithAnotherWayIn() · passwordOffLockoutRefusal() · passwordOffLockoutWarning() ·
  *   TOTP_ENABLED_PATH · twoStepWithoutTotpRefusal() · twoStepWriteRefusal() · twoStepWriteOrder() ·
@@ -44,6 +42,8 @@
  *   const off = passwordSignInRefusal(config);           // before the password is read
  *   if (off) { res.status(off.status).json(error(config.nodeId, off.code, off.message)); return; }
  * @version-history
+ *   v1.6.0 — 2026-12-24 — An operator's agent also makes the policy less strict; signInPolicyLoosens and
+ *     signInPolicyChangeRefusal are removed (security review, item 50.5a; Jouni, 2026-12-24).
  *   v1.5.0 — 2026-12-23 — twoStepWriteOrder and twoStepWriteRefusal: a request that is saved only in part
  *     leaves no two-step sign-in required without TOTP (security review portion 50, C4).
  *   v1.4.0 — 2026-11-04 — The three settings' order and the refusal's words moved onto their rows
@@ -59,12 +59,10 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage, GHIIRecord, OwnerRecord } from '../storage/interface.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
-import { settingLoosens, looseningRefusal } from './config/strictness.js';
 import { twoStepArmed } from './passkeys.js';
 
 export const TWO_STEP_REQUIRED_PATH = 'auth.two_step_required';
 export const PASSWORD_SIGN_IN_PATH = 'auth.password_sign_in';
-export const SIGN_IN_LOCKOUT_PATH = 'auth.sign_in_lockout';
 
 /** The error code a refused password sign-in or a refused new password carries. */
 export const PASSWORD_SIGN_IN_OFF = 'PASSWORD_SIGN_IN_OFF';
@@ -77,28 +75,6 @@ type PolicyConfig = Pick<AimeatConfig, 'twoStepRequired' | 'passwordSignIn'>;
 
 /** The other ways in, named in every refusal of a password. */
 const OTHER_WAYS = 'Sign in with a passkey, with your organisation\'s sign-in, or with a sign-in link sent to your email.';
-
-/** The three settings of the policy; each row carries its open-to-strict order (config-schema-access.ts). */
-const POLICY_PATHS: readonly string[] = [TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, SIGN_IN_LOCKOUT_PATH];
-
-/** Whether moving one of these settings from `from` to `to` gives protection away. False for any other setting. */
-export function signInPolicyLoosens(path: string, from: unknown, to: unknown): boolean {
-  return POLICY_PATHS.includes(path) && settingLoosens(path, from, to);
-}
-
-/** The credential asking for the change, as the config route and the MCP tool carry it. */
-export interface PolicyCaller { roles?: string[]; via?: string; anonymous?: boolean }
-
-/**
- * The refusal an AI credential gets for a weakening change of either setting, or null. A person's own
- * session is never refused here; a value the setting does not take is left to the validator.
- */
-export function signInPolicyChangeRefusal(caller: PolicyCaller, path: string, from: unknown, to: unknown): PolicyRefusal | null {
-  if (!POLICY_PATHS.includes(path)) return null;
-  // Worded by the row and judged by config-strictness.ts, as every config write path does.
-  const r = looseningRefusal(caller, path, from, to);
-  return r ? { status: r.status, code: r.code, message: r.message } : null;
-}
 
 /** Whether the two-step policy covers this account. `owner` is the stored account record. */
 export function twoStepCovers(config: PolicyConfig, owner: Pick<OwnerRecord, 'roles'> | null | undefined): boolean {

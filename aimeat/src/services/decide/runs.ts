@@ -46,6 +46,7 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   v1.9.1 — 2026-12-24 — The records a run reads as the owner are noted for the person's feed line (security review, item 49.5).
  *   v1.9.1 — 2026-12-24 — A run over stored records asks memory:read of an app beside ai:use, at the start and
  *     at a resume (requireRecordWord; security review portion 33, F-a2e515a103).
  *   v1.9.0 — 2026-12-24 — A record held for its content risk marks is not sent: its item says CONTENT_HELD (ai/inputs.ts).
@@ -106,6 +107,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { ClassificationError } from '../classification/labels.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { ownerScopeView, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import { assertRunFits, decideRunKey, pruneRuns, RUN_PREFIX, saveEvery, saveRun, type DecideRun, type RunItem } from './run-store.js';
 import { runCallerNow } from './run-starter.js';
 import { readsEverything, runViewerOf, viewerSees, type RunViewer } from './viewer.js';
@@ -406,6 +408,8 @@ export async function startDecideRun(
     items = listed.filter(m => !isReservedServerKey(m.key)).map(m => ({ subject: m.key }));
     source = 'prefix';
   }
+  // The run reads these records for its starter: an operator service's agent writes the person's feed line.
+  if (source !== 'items' && readsEverything(caller)) noteServiceRead(caller.principal, items.map(i => ({ key: i.subject })));
   if (items.length === 0) {
     // Said to every caller that does not read as the owner, whether or not anything was left out.
     throw new DecideError('INVALID_BODY', 400,

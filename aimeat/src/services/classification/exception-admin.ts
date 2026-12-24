@@ -8,22 +8,25 @@
  *
  *   MAKE: a person in their own session, or an app, lets one item leave ('leave', any destination) or
  *   lets an AI send it out ('ai-send') despite its classification, with a written reason and an
- *   optional expiry. Not an AI: "jos ... tekoäly tekee päätöksen lähettää tietoa jonnekin ulospäin
- *   ... siitä pitäisi antaa kuitenkin käyttäjälle mahdollisuus tehdä poikkeus", so the exception is
- *   the person's to make, and an agent, an ecosystem app or a personal access token is refused with
- *   PERSON_REQUIRED. Whoever makes one must be allowed to change the item's label and be inside the
- *   audience of the label it carries (labels.ts labelForException).
+ *   optional expiry. An agent holding classification:decide makes one too, in its own name; any other
+ *   AI credential is answered with the permission ask (label-core.ts decideRefusal). Whoever makes one
+ *   must be allowed to change the item's label and be inside the audience of the label it carries (labels.ts
+ *   labelForException), and an agent makes one only for content it may read (decides-on.ts).
  *   READ: the same authorization as the audit log (policy-admin.ts auditSubjectFor): level owner is
  *   the caller's owner's content, organism is its creator's or an admin's, node is the operator's
  *   and lists the whole node. At level owner, a caller that does not read every record of its owner
  *   (memory:read-as-owner, owner-scope-labels.ts) does not see an exception on a record of the owner
  *   or a sibling it may not read with owner_scope; the answer then carries READ_AS_OWNER_NOTE.
  *   WITHDRAW: the principal who made it, or the level's person (the owner for their own content, an
- *   organism's creator or admin, the node's operator). A withdrawn exception stays on the list.
- * @structure PERSON_MAKES_EXCEPTION · ExceptionRequest · makeException() · readExceptions() ·
+ *   organism's creator or admin, the node's operator). A withdrawn exception stays on the list. One the
+ *   list does not show an agent is not found for it, unless the agent made it.
+ * @structure OWNER_ALLOWS_AUDIENCE · ExceptionRequest · makeException() · readExceptions() ·
  *   removeException()
  * @usage const e = await makeException(deps, actor, { key, action: 'leave', reason });
  * @version-history
+ *   v1.3.0 — 2026-12-24 — An agent holding classification:decide makes and withdraws an exception, an
+ *     audience one too; without it the answer is the permission ask, SCOPE_DENIED (security review, item
+ *     50.5d; Jouni, 2026-12-24).
  *   v1.2.1 — 2026-11-20 — An exception names its target through namedTargetOf (an app without `.html`).
  *   v1.2.0 — 2026-10-22 — readExceptions at level owner follows memory:read-as-owner, with `note`
  *     (secaudit 2026-10, v77).
@@ -32,10 +35,12 @@
  *     a container, and it records the item's effective label.
  *   v1.0.0 — 2026-09-30 — Initial (Jouni's decisions of 2026-09-30).
  */
+import { isGEAI } from '../../utils/gaii.js';
 import {
-  ClassificationError, isAppActor, isOwnerPerson, labelForException, namedTargetOf,
+  ClassificationError, isAppActor, labelForException, namedTargetOf,
   type ClassificationDeps, type LabelActor, type TargetInput,
 } from './labels.js';
+import { decidesAlone, decideRefusal, noteDecision, rolesOf } from './label-core.js';
 import { auditSubjectFor } from './policy-admin.js';
 import { ownerScopeLabelView, READ_AS_OWNER_NOTE } from './owner-scope-labels.js';
 import type { PolicyLevel } from './policy.js';
@@ -45,8 +50,8 @@ import {
   type ClassificationException,
 } from './exceptions.js';
 
-/** What an AI is told when it tries to make an exception. */
-export const PERSON_MAKES_EXCEPTION = 'An exception is the person\'s decision: they make it signed in themselves, in their Data Wallet, with a written reason. An AI cannot make one. Tell the person what you wanted to send and why.';
+/** What an app is told when it tries to let an item be shown wider than its classification allows. */
+export const OWNER_ALLOWS_AUDIENCE = 'Showing an item wider than its classification allows is the owner\'s decision: they make it signed in themselves, in their Data Wallet, with a written reason, or an agent they allowed to decide on classifications makes it. An app does not.';
 
 export interface ExceptionRequest extends TargetInput {
   action?: unknown;
@@ -64,17 +69,24 @@ async function mapped<T>(run: () => Promise<T>): Promise<T> {
 
 const nowOf = (deps: ClassificationDeps) => (deps.now ?? (() => new Date().toISOString()))();
 
-/** A person or an app makes an exception for one item. */
+/** A detection rule makes and withdraws no exception; an AI does only with the right to decide. */
+function assertDecides(actor: LabelActor, act: string): void {
+  if (actor.kind === 'rule') throw new ClassificationError('PERSON_REQUIRED', 403, 'A detection rule makes no exception.');
+  if (!decidesAlone(actor)) throw decideRefusal(actor, act);
+}
+
+/** A person, an app, or an agent that may decide, makes an exception for one item. */
 export async function makeException(deps: ClassificationDeps, actor: LabelActor, input: ExceptionRequest): Promise<ClassificationException> {
   const app = isAppActor(actor);
-  if (!app && !isOwnerPerson(actor)) throw new ClassificationError('PERSON_REQUIRED', 403, PERSON_MAKES_EXCEPTION);
+  assertDecides(actor, 'Making an exception to a classification');
   const action = input.action as ClassificationException['action'];
   if (!PERSON_EXCEPTION_ACTIONS.includes(action)) {
     throw new ClassificationError('INVALID_INPUT', 400, 'action is leave (the item may leave despite its classification), ai-send (an AI may send it out) or audience (it may be shown wider than its classification allows).');
   }
-  // Showing content wider than its classification allows is the owner's own decision, signed in
-  // themselves (plan doc-mvdipuyqraas, L3.3): an app's screen does not make it.
-  if (action === 'audience' && !isOwnerPerson(actor)) throw new ClassificationError('PERSON_REQUIRED', 403, PERSON_MAKES_EXCEPTION);
+  // Showing content wider than its classification allows is the owner's own decision (plan
+  // doc-mvdipuyqraas, L3.3), or their agent's that may decide: no app makes it, an ecosystem app included.
+  const anyApp = app || rolesOf(actor).includes('ecosystem') || isGEAI(actor.principal);
+  if (action === 'audience' && anyApp) throw new ClassificationError('PERSON_REQUIRED', 403, OWNER_ALLOWS_AUDIENCE);
   const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
   if (!reason) {
     // An audience exception is the override of a cap, and says so as a lowering does (labels.ts setLabel).
@@ -91,10 +103,12 @@ export async function makeException(deps: ClassificationDeps, actor: LabelActor,
   }
   // Refuse before writing: the target is named and checked first.
   const { target, label } = await labelForException(deps, actor, await namedTargetOf(deps, actor, input), { audience: action === 'audience' });
-  return mapped(() => addException(deps, {
-    by: actor.principal, byKind: app ? 'app' : 'human', app: actor.app ?? null, scope: target.scope,
+  const made = await mapped(() => addException(deps, {
+    by: actor.principal, byKind: app ? 'app' : actor.kind === 'ai' ? 'ai' : 'human', app: actor.app ?? null, scope: target.scope,
     target: { kind: target.kind, key: target.key }, label, action, reason, auto: false, until,
   }));
+  noteDecision(actor);
+  return made;
 }
 
 /** The exceptions list of a level, newest first. Level node is the whole node. */
@@ -137,10 +151,13 @@ async function allowed(check: () => Promise<unknown>): Promise<boolean> {
 /** Withdraw an exception. Anyone else is told it does not exist. */
 export async function removeException(deps: ClassificationDeps, actor: LabelActor, id: string): Promise<ClassificationException> {
   const app = isAppActor(actor);
-  if (!app && !isOwnerPerson(actor)) throw new ClassificationError('PERSON_REQUIRED', 403, 'A person withdraws an exception, signed in themselves, in their Data Wallet.');
+  assertDecides(actor, 'Withdrawing an exception to a classification');
   const e = await findException(deps, id, { level: 'owner', subject: actor.ownerGhii });
   const notFound = new ClassificationError('NOT_FOUND', 404, 'No such exception, or it is not yours to withdraw.');
   if (!e) throw notFound;
+  // An exception the list leaves out for this caller (readExceptions) is not found here either.
+  if (e.target && e.by !== actor.principal
+    && await ownerScopeLabelView(deps.storage, actor).hidden({ kind: e.target.kind, scope: e.scope, key: e.target.key })) throw notFound;
   const { level, subject } = levelOfScope(e.scope);
   const person = !app;
   const mayWithdraw = e.by === actor.principal
@@ -148,5 +165,7 @@ export async function removeException(deps: ClassificationDeps, actor: LabelActo
     || (person && level === 'organism' && await allowed(() => auditSubjectFor(deps, actor, 'organism', subject)))
     || (person && await allowed(() => auditSubjectFor(deps, actor, 'node', null)));
   if (!mayWithdraw) throw notFound;
-  return mapped(() => withdrawException(deps, level, subject, id, actor.principal));
+  const withdrawn = await mapped(() => withdrawException(deps, level, subject, id, actor.principal));
+  noteDecision(actor);
+  return withdrawn;
 }

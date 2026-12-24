@@ -10,13 +10,15 @@
  *
  *   Tool: aimeat_operator_agent_configure — update a SAME-OWNER agent's display_name /
  *   description / mode / tags / scopes / clearance. Scope changes NARROW the granted set; they add
- *   only for a caller holding agent:permissions-add, which the owner gives in person, and then only
- *   words the caller holds itself and never to itself (services/agent/scope-add.ts), so an agent
- *   can never talk itself into more privilege through this tool.
+ *   only for a caller holding agent:permissions-add, and then only words the caller holds itself
+ *   (that word included) and never to itself (services/agent/scope-add.ts), so an agent can never
+ *   talk itself into more privilege through this tool.
  * @structure registerOperatorConfigTools() — registers the tools on an McpServer
  * @usage
  *   import { registerOperatorConfigTools } from './operator-config.js';
  * @version-history
+ *   2026-12-24 — A caller holding agent:permissions-add hands that word on and raises another agent's
+ *     clearance up to its own (services/agent/scope-add.ts, clearance.ts; security review, item 50.5e).
  *   2026-12-23 — aimeat_operator_ai_config passes app_allowlist (security review portion 31, decision D3).
  *   2026-12-15 — aimeat_operator_agent_configure calls services/agent/operator-configure.ts, its handler
  *     body moved out unchanged, which POST /v1/agents/:name/configure runs for the CLI and connector tool.

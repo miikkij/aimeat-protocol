@@ -12,6 +12,7 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-24 — handsOnKey asked as the owner is noted for the person's feed line (security review, item 49.5).
  *   2026-12-24 — The address `owner/eco:<app>` reads and states the map of an outside app the account
  *     connected (outside-app-map.ts), for that account and the app alone: a hosted app of the account gets
  *     the 404 of a missing one, and a map stored while the app is being removed goes with it.
@@ -96,6 +97,7 @@ import { builtInQuestionIds } from '../../data/compliance-questionnaire.js';
 import { parseAppScopes } from '../protected-resource.js';
 import type { CallerContext } from '../caller-context.js';
 import { readsAsOwner, visibleToSameOwnerReader, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import { organismReadableRecords } from '../organism/namespace-access.js';
 import { ecoMayReadKey } from '../ecosystem/access.js';
 import { readDoc } from '../compliance/docs.js';
@@ -692,6 +694,8 @@ export async function handsOnKey(
   // Each namespace query is ordered on its own; the merged list is newest first, as the contract
   // states (feature-list audit #50).
   rows.sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+  // An operator service's agent that learns who wrote the person's record writes their feed line.
+  if (all) noteServiceRead(caller.principal, rows.filter(r => r.ownerGaii !== caller.principal).slice(0, 1).map(() => ({ key })));
 
   return {
     key,

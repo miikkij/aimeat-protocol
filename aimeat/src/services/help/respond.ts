@@ -11,12 +11,16 @@
  *   as a draft the helper approves; with `auto` it is sent when the question's topics fall in the
  *   helper's own auto topics (and the operator allows it), and drafted otherwise. An answer an AI sent
  *   is marked as written by that agent in both mailboxes (Jouni, 2026-11-14: in the first version).
+ *   An agent holding help:decide also approves a draft, passes and refers at every level but `off`,
+ *   where it still answers nothing (decide.ts; Jouni, 2026-12-24).
  *
  *   A REPLY IN THE THREAD COUNTS. A helper who simply answers in the message thread has answered:
  *   thread-reply.ts noteThreadReply is called by the message path after it delivers a message in a
  *   thread that belongs to a question (services/message/send.ts).
  * @structure routeOnward · respondToQuestion
  * @version-history
+ *   v1.2.0 — 2026-12-24 — An agent holding help:decide approves a draft, passes and refers; one without it is
+ *     answered with the permission ask (security review, item 50.5f; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-12 — agentMaySend moved to rules.ts and the draft write to thread-reply.ts
  *     holdAsDraft, so a reply in the thread follows the same AI level (unit review 2026-12-10, F-ca19a903fa).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -28,6 +32,7 @@ import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
 import { effectiveParticipant, participationRefusal } from './participants.js';
 import { findCandidates } from './routing.js';
 import { sendAnswer, sendQuestion } from './delivery.js';
+import { decidesForHelper, decideRefusal } from './decide.js';
 import { emitHelpChange } from './events.js';
 import { updateQuestion, recordAnswer, holdAsDraft } from './thread-reply.js';
 import { agentMaySend, refuse, text, MAX_ANSWER, type HelpDeps, type HelpResult } from './rules.js';
@@ -81,7 +86,7 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
 
   if (action === 'pass' || action === 'refer') {
     if (route.outcome !== 'pending') return refuse(409, 'ALREADY_DONE', 'You have already answered, passed or referred this question.');
-    if (agent && p.aiMode !== 'auto') return refuse(403, 'PERSON_REQUIRED', 'Only the helper decides to pass or refer, unless they let their AI answer on its own.');
+    if (agent && p.aiMode !== 'auto' && !decidesForHelper(caller)) return decideRefusal(deps, caller, 'Passing or referring a question while the helper has not let their AI answer on its own');
     const now = new Date().toISOString();
     if (action === 'pass') {
       await deps.storage.updateHelpRoute({ ...route, outcome: 'passed', outcomeAt: now, draft: null });
@@ -105,7 +110,7 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
   const keepAllowed = body.keep_allowed === true;
   let answer = text(body.answer, MAX_ANSWER);
   if (action === 'approve') {
-    if (agent) return refuse(403, 'PERSON_REQUIRED', 'Only the helper approves a draft.');
+    if (!decidesForHelper(caller)) return decideRefusal(deps, caller, 'Approving a draft');
     if (!route.draft) return refuse(409, 'NO_DRAFT', 'There is no draft to approve.');
     answer = answer || route.draft.answer;
   }
@@ -113,7 +118,8 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
 
   if (agent) {
     if (p.aiMode === 'off') return refuse(403, 'AI_OFF', 'This helper answers every question themselves. Tell them about the question instead of answering it.');
-    if (!agentMaySend(deps, q, p.aiMode, p.autoTopics)) {
+    // An approval was decided above; any other answer goes by the AI level and its topics.
+    if (action !== 'approve' && !agentMaySend(deps, q, p.aiMode, p.autoTopics)) {
       await holdAsDraft(deps, q, route, answer, caller.principal);
       return { ok: true, data: { outcome: 'drafted', question_id: q.id, conversation_id } };
     }

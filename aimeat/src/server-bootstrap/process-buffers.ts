@@ -18,6 +18,8 @@
  *   const { webhookDispatcher, stats } = await initProcessBuffers(config, storage);
  *   await flushProcessBuffers(); // at shutdown
  * @version-history
+ *   2026-12-24 — initServiceReadLog and its shutdown flush: the person's feed line when an operator
+ *     service's agent reads their entries (security review, item 49.5).
  *   2026-12-19 — startEventTargetsSync, and one last send of the event targets' queues at shutdown
  *     (services/node-admin/event-targets/).
  *   2026-12-17 — configureUsageWatch, and the findings queue written at shutdown (services/usage-watch/).
@@ -86,6 +88,7 @@ import { initAgentRefusals } from '../services/agent/refusals.js';
 import { sendPermissionAsk } from '../services/permission-ask-notice.js';
 import { initScopeUse } from '../services/scope/use.js';
 import { initStandingUse } from '../services/ai-standing/use.js';
+import { initServiceReadLog } from '../services/operator-services/read-log.js';
 import { startBuildWithYou } from '../services/builder/with-you.js';
 import { startNodeTotalsLive } from '../services/live/node-totals.js';
 import { logger } from '../utils/logger.js';
@@ -147,6 +150,9 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // The feed line when an agent acts without asking on a permission the person gives by name
   // (services/ai-standing/use.ts).
   initStandingUse(storage, config);
+  // The feed line when an operator service's agent reads a person's entries as the owner
+  // (services/operator-services/read-log.ts).
+  initServiceReadLog(storage, config);
   // "Build it with you": the usage listener that opens the place's one build offer on an outside AI's
   // first MCP call, and the sweep that asks the build queue where the request stands.
   startBuildWithYou(storage, config);
@@ -220,6 +226,8 @@ export async function flushProcessBuffers(): Promise<void> {
   await shutdownScopeUse();
   const { shutdownStandingUse } = await import('../services/ai-standing/use.js');
   await shutdownStandingUse();
+  const { shutdownServiceReadLog } = await import('../services/operator-services/read-log.js');
+  await shutdownServiceReadLog();
   const { shutdownWriteTallyBuffer } = await import('../services/data-map/write-tally-buffer.js');
   await shutdownWriteTallyBuffer();
   const { shutdownValueSignals } = await import('../services/value/signal-buffer.js');

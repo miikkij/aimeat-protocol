@@ -11,6 +11,7 @@
  * @structure EnterpriseSsoConfig.
  * @usage export interface AimeatConfig extends …, EnterpriseSsoConfig { … }
  * @version-history
+ *   v1.1.2 — 2026-12-24 — A comment only: who switches the MCP grant on (security review, item 50.5a).
  *   v1.1.1 — 2026-12-06 — The agent list's route file is named at its new path (routes/scim/scim-agents.ts).
  *   v1.1.0 — 2026-12-05 — mcpEnterpriseManagedAuth: the organisation's identity provider may decide MCP access.
  *   v1.1.0 — 2026-12-05 — ssoScimAgentList: the read-only agent list on the SCIM endpoint, off by default.
@@ -36,7 +37,7 @@ export interface EnterpriseSsoConfig {
    * MCP Enterprise-Managed Authorization: the MCP token endpoint exchanges an identity assertion
    * (ID-JAG) from an SSO connection's trusted issuer for an access token, and makes the agent
    * without the owner's approval step (services/sso/ema/). Works only while ssoEnabled is on too.
-   * Default false. Only a person signed in themselves switches it on (services/config/strictness.ts).
+   * Default false. The operator, or an operator's agent holding operator:admin, switches it on and off.
    * Env AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH, dot-path mcp.enterprise_managed_auth.
    */
   mcpEnterpriseManagedAuth: boolean;

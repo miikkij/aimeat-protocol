@@ -11,7 +11,8 @@
  *     - what was kept from the agent is counted in the owner's classification log as refused, with
  *       the purpose `clearance`, not listed;
  *     - the refusals: an agent cannot change its own clearance (403, REST and MCP), an agent with
- *       agent:permissions cannot raise another agent's or remove it (403 PERSON_REQUIRED), another
+ *       agent:permissions and not agent:permissions-add cannot raise another agent's or remove it (403
+ *       SCOPE_DENIED; e2e-agent-acts-alone has the agent that holds it), another
  *       owner cannot set it (403), an agent without agent:permissions cannot set it (403);
  *     - an agent with agent:permissions lowers another agent's clearance, over REST and through
  *       aimeat_operator_agent_configure (propose, then confirm); the owner in person raises it;
@@ -20,6 +21,8 @@
  *   start value back and the switch off at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=classification-clearance
  * @version-history
+ *   2026-12-24 -- Security review, item 50.5e: a raise by an agent without agent:permissions-add is
+ *     answered SCOPE_DENIED with that word, where the suite asserted PERSON_REQUIRED.
  *   2026-12-15 -- Rule 2b: a refused start value leaves 'sisainen' on GET /v1/admin/config.
  *   v1.1.0 -- 2026-10-25 -- An ai schedule the agent made is refused at the fire for an input above its
  *     clearance, with a reason that names the clearance and the agent's page; the owner's own schedule
@@ -254,11 +257,11 @@ await test('DENIAL: the agent cannot raise or remove its own clearance, over RES
     assert(await clearanceOf(bot.name) === 'sisainen', 'unchanged');
 });
 
-await test('DENIAL: an agent with agent:permissions cannot raise another agent\'s clearance or remove it (403 PERSON_REQUIRED); one without it cannot set it (403)', async () => {
+await test('DENIAL: an agent with agent:permissions and not agent:permissions-add cannot raise another agent\'s clearance or remove it (403 SCOPE_DENIED); one without it cannot set it (403)', async () => {
     const raise = await call('PATCH', `/v1/agents/${bot.name}/clearance`, helper.token, { clearance: 'luottamuksellinen' });
-    assert(raise.status === 403 && raise.body?.error?.code === 'PERSON_REQUIRED', `raise: ${raise.status} ${JSON.stringify(raise.body?.error)}`);
+    assert(raise.status === 403 && raise.body?.error?.code === 'SCOPE_DENIED' && raise.body.error.details?.needed?.[0] === 'agent:permissions-add', `raise: ${raise.status} ${JSON.stringify(raise.body?.error)}`);
     const remove = await call('PATCH', `/v1/agents/${bot.name}/clearance`, helper.token, { clearance: null });
-    assert(remove.status === 403 && remove.body?.error?.code === 'PERSON_REQUIRED', `remove: ${remove.status} ${JSON.stringify(remove.body?.error)}`);
+    assert(remove.status === 403 && remove.body?.error?.code === 'SCOPE_DENIED' && remove.body.error.details?.needed?.[0] === 'agent:permissions-add', `remove: ${remove.status} ${JSON.stringify(remove.body?.error)}`);
     const noWord = await call('PATCH', `/v1/agents/${bot.name}/clearance`, plain.token, { clearance: 'julkinen' });
     assert(noWord.status === 403, `without agent:permissions: ${noWord.status} ${JSON.stringify(noWord.body?.error)}`);
     assert(await clearanceOf(bot.name) === 'sisainen', 'unchanged');
@@ -281,7 +284,8 @@ await test('An agent with agent:permissions lowers another agent\'s clearance ov
     assert(!applied.isError && applied.data?.mode === 'applied' && applied.data?.current?.clearance === 'julkinen', `confirm: ${applied.text.slice(0, 300)}`);
     assert(await clearanceOf(bot.name) === 'julkinen', 'lowered');
     const raiseMcp = await callTool(helperMcp, 'aimeat_operator_agent_configure', { agent_name: bot.name, clearance: 'sisainen' });
-    assert(raiseMcp.isError && raiseMcp.text.includes('PERSON_REQUIRED'), `node MCP raise: ${raiseMcp.text.slice(0, 300)}`);
+    assert(raiseMcp.isError && raiseMcp.text.includes('SCOPE_DENIED') && raiseMcp.text.includes('agent:permissions-add'), `node MCP raise: ${raiseMcp.text.slice(0, 300)}`);
+    assert(await clearanceOf(bot.name) === 'julkinen', 'the refused raise changed nothing');
 });
 
 await test('The owner in person raises it again and removes it; the agent reads the Confidential record once more', async () => {

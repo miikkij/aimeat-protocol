@@ -14,6 +14,8 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-24 -- The status sentence counts the settings in use outside their allowed range
+ *     (now.settings_out_of_range; security review, item 45.3; Jouni, 2026-12-24).
  *   2026-12-23 -- The status sentence says when agents' tool permissions are not enforced
  *     (now.tool_permissions; security review portion 50, F-68dce62546).
  *   2026-12-23 -- The status sentence and the log line say when no refusal is written, because the log's
@@ -117,6 +119,9 @@ export function alertLine(ov) {
   if (net?.active) parts.push(S('now.lineX402TestNetwork', { network: net.network }));
   // A public node that logs agents' tool permissions and does not enforce them.
   if (ov.now.tool_permissions?.zone === 'watch') parts.push(S('now.lineToolPermissionsOff'));
+  // A value from Consul or an earlier stored row that the Config page would refuse; the server runs on it.
+  const range = ov.now.settings_out_of_range;
+  if (range?.zone === 'watch') parts.push(S('now.lineOutOfRange', { n: num(range.items.filter(i => i.range_kind === 'limit').length) }));
   // The log is on and nothing is written: its path names a file that is not a refusal log.
   const log = ov.now.log;
   if (log?.not_written) parts.push(S('now.logFault.' + log.not_written, { path: log.path }));

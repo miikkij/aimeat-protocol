@@ -13,8 +13,15 @@
  *   its method and whole path: reading, the person's own export and erasure, signing in and out, their
  *   notifications, an appeal and the request to look at a step again; and for a blocked network the
  *   sign-in.
- * @structure configureEnforce · sourceBlock · slowFor · accountHold · actionHold · isReadingRequest
+ *
+ *   A BLOCK OF MAIL SENDING covers every way an account sends mail out: a block that names either of
+ *   the two mail acts (MAIL_SEND_ACTS) is asked with mailHold by the functions every such mail passes,
+ *   services/account/limits.ts (the turn a send takes) and services/mail-gate.ts (a mail to an address
+ *   the account named), so a route or a tool of its own is not a way around it.
+ * @structure configureEnforce · sourceBlock · slowFor · accountHold · actionHold · MAIL_SEND_ACTS · mailHold · isReadingRequest
  * @version-history
+ *   v1.2.0 — 2026-12-24 — mailHold: a block of mail sending holds every way an account sends mail out
+ *     (security review, item 49.4; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The open routes moved to open-routes.ts as exact routes, and a POST is no longer
  *     read by the ending of its address (security review portion 49, F-08ef677591).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
@@ -23,6 +30,7 @@
 import type { AimeatConfig } from '../../config-types.js';
 import { usageWatchPartsOn } from '../../config/usage-watch.js';
 import { routePathKey } from '../../middleware/route-path-key.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { truncateIp } from '../../utils/ip-precision.js';
 import { keptByLimitedAccount, readsOnly } from './open-routes.js';
 import { holdingSteps } from './steps-store.js';
@@ -91,6 +99,20 @@ export function actionHold(account: string, principal: string, act: string): Wat
   if (!acting() || (!account && !principal)) return null;
   return holdingSteps().find(s => s.kind === 'block_action' && ((!!account && s.target.account === account) || (!!principal && s.target.actor === principal))
     && !!s.target.act && actMatches(s.target.act, act)) ?? null;
+}
+
+/** The two names a block of mail sending carries; one of them is enough. */
+export const MAIL_SEND_ACTS = ['aimeat_mail_send', 'POST /v1/outbound/send'] as const;
+
+/** The block that keeps this principal, or the account it acts for, from sending mail out in any way. */
+export function mailHold(principal: string): WatchStep | null {
+  if (!acting() || !principal) return null;
+  const account = ownerGhiiOf(principal);
+  for (const act of MAIL_SEND_ACTS) {
+    const hold = actionHold(account, principal, act);
+    if (hold) return hold;
+  }
+  return null;
 }
 
 /** Whether a request only reads, or is one of the acts a limited account keeps (E5; the lists: open-routes.ts). */

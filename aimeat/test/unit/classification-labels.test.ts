@@ -8,6 +8,9 @@
  *   one; humanSaid makes an AI's call the person's; the AI mode (suggest, auto, off); a review; who
  *   may label what; who is an AI, decided from the credential.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — An agent holding classification:decide lowers, accepts and rejects alone; one
+ *     without it is answered SCOPE_DENIED in place of PERSON_REQUIRED, and a rule and the node's own
+ *     classifier decide nothing (security review, item 50.5d; Jouni, 2026-12-24).
  *   v1.2.0 — 2026-09-30 — An AI does not reject a suggestion that would protect the content more
  *     (TARGET-082 second review, S6).
  *   v1.1.0 — 2026-09-30 — humanSaid from an AI: a raise applies (AI mode off too); a lowering or a
@@ -140,7 +143,7 @@ describe('classification labels', () => {
     it('an AI cannot accept it even with the person\'s words; the person accepts it in their own session', async () => {
       await setLabel(deps(), rule, T, { label: 'luottamuksellinen' });
       await setLabel(deps(), agent, T, { label: 'julkinen', humanSaid: SAID_LOWER, justification: 'Published on the web site.' });
-      expect(await code(reviewLabel(deps(), agent, T, { decision: 'accept', humanSaid: 'Hyväksyn.' }))).toBe('PERSON_REQUIRED');
+      expect(await code(reviewLabel(deps(), agent, T, { decision: 'accept', humanSaid: 'Hyväksyn.' }))).toBe('SCOPE_DENIED');
       expect((await storage.getContentLabel(T))?.label).toBe('luottamuksellinen');
       // The justification relayed with the words is used when the person accepts without one.
       const acc = await reviewLabel(deps(), person, T, { decision: 'accept' });
@@ -152,7 +155,7 @@ describe('classification labels', () => {
       await setLabel(deps(), person, T, { label: 'julkinen' });
       // An AI's raise over a person's label waits for the person.
       expect((await setLabel(deps(), agent, T, { label: 'luottamuksellinen', confidence: 0.9 })).applied).toBe(false);
-      expect(await code(reviewLabel(deps(), agent, T, { decision: 'reject', humanSaid: 'Ei tarvitse.' }))).toBe('PERSON_REQUIRED');
+      expect(await code(reviewLabel(deps(), agent, T, { decision: 'reject', humanSaid: 'Ei tarvitse.' }))).toBe('SCOPE_DENIED');
       expect((await storage.getContentLabel(T))?.suggestion?.label).toBe('luottamuksellinen');
       expect((await reviewLabel(deps(), person, T, { decision: 'reject' })).label).toBe('julkinen');
     });
@@ -166,10 +169,52 @@ describe('classification labels', () => {
     });
   });
 
+  describe('an agent holding classification:decide', () => {
+    const decider: LabelActor = { ...agent, scopes: ['classification:decide'] };
+    // It decides on content it may read (decides-on.ts), so the contract is one it reads.
+    beforeEach(async () => {
+      await storage.setMemory({ key: 'notes.contract', ownerGaii: ALICE, value: 'x', visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: '2026-09-29T12:00:00.000Z', updatedAt: '2026-09-29T12:00:00.000Z' });
+    });
+
+    it('lowers a label on its own judgement, with the reason a person gives too, and the label locks', async () => {
+      await setLabel(deps(), rule, T, { label: 'luottamuksellinen' });
+      expect(await code(setLabel(deps(), decider, T, { label: 'julkinen' }))).toBe('JUSTIFICATION_REQUIRED');
+      expect(await setLabel(deps(), decider, T, { label: 'julkinen', justification: 'The contract was published.' }))
+        .toMatchObject({ applied: true, label: 'julkinen', source: 'ai', locked: true });
+      expect(await storage.getContentLabel(T)).toMatchObject({ label: 'julkinen', setBy: decider.principal, suggestion: null });
+    });
+
+    it('accepts and rejects what waits, and its name is on the record', async () => {
+      await setLabel(deps(), rule, T, { label: 'luottamuksellinen' });
+      await setLabel(deps(), agent, T, { label: 'julkinen', humanSaid: 'Tämä voi olla julkinen.', justification: 'Published.' });
+      expect(await reviewLabel(deps(), decider, T, { decision: 'accept' })).toMatchObject({ applied: true, label: 'julkinen' });
+      await setLabel(deps(), agent, T, { label: 'luottamuksellinen', confidence: 0.9 });
+      expect(await reviewLabel(deps(), decider, T, { decision: 'reject' })).toMatchObject({ applied: false, label: 'julkinen' });
+      const row = await storage.getContentLabel(T);
+      expect(row?.suggestion).toBeNull();
+      expect(row?.history.at(-1)).toMatchObject({ action: 'reject', by: decider.principal, source: 'ai' });
+    });
+
+    it('labels nothing on its own while the policy lets no AI label', async () => {
+      vi.spyOn(policyModule, 'policyFor').mockResolvedValue({ ...defaultPolicy(), aiMode: 'off' });
+      expect(await code(setLabel(deps(), decider, T, { label: 'luottamuksellinen' }))).toBe('AI_LABELLING_OFF');
+      expect((await storage.getContentLabel(T)) ?? null).toBeNull();
+    });
+
+    it('"Full access" does not carry the word, and a rule and the node\'s own classifier never decide', async () => {
+      await setLabel(deps(), person, T, { label: 'sisainen' });
+      await setLabel(deps(), agent, T, { label: 'luottamuksellinen', confidence: 0.9 });
+      expect(await code(reviewLabel(deps(), { ...agent, scopes: ['*'] }, T, { decision: 'accept' }))).toBe('SCOPE_DENIED');
+      expect(await code(reviewLabel(deps(), { ...decider, nodeOwn: true }, T, { decision: 'accept' }))).toBe('SCOPE_DENIED');
+      expect(await code(reviewLabel(deps(), { ...rule, scopes: ['classification:decide'] }, T, { decision: 'accept' }))).toBe('PERSON_REQUIRED');
+      expect(await storage.getContentLabel(T)).toMatchObject({ label: 'sisainen', suggestion: { label: 'luottamuksellinen' } });
+    });
+  });
+
   it('a person accepts or rejects a suggestion; an AI without the words cannot', async () => {
     await setLabel(deps(), person, T, { label: 'sisainen' });
     await setLabel(deps(), agent, T, { label: 'luottamuksellinen', confidence: 0.9 });
-    expect(await code(reviewLabel(deps(), agent, T, { decision: 'accept' }))).toBe('PERSON_REQUIRED');
+    expect(await code(reviewLabel(deps(), agent, T, { decision: 'accept' }))).toBe('SCOPE_DENIED');
     const acc = await reviewLabel(deps(), person, T, { decision: 'accept' });
     expect(acc).toMatchObject({ applied: true, label: 'luottamuksellinen', source: 'human', locked: true });
     expect((await storage.getContentLabel(T))?.suggestion).toBeNull();

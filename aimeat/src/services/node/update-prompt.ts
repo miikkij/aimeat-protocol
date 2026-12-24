@@ -16,9 +16,11 @@
  *   AI has one; the update itself needs a shell on the machine and nothing more.
  *
  *   Written to docs/coding-guidelines/prompt-writing.md: every instruction says what to do.
- * @structure InstallMethod · UpdatePromptInput · buildNodeUpdatePrompt()
+ * @structure InstallMethod · UpdatePromptInput · asReleaseDate() · buildNodeUpdatePrompt()
  * @usage const prompt = buildNodeUpdatePrompt({ current, latest, releasedAt, baseUrl, install, storage });
  * @version-history
+ *   v1.1.2 — 2026-12-24 — asReleaseDate(): the release date is written only when it is a real date, else
+ *     the sentence has none (security review, item 49.6).
  *   v1.1.1 -- 2026-11-01 -- The PostgreSQL backup step names DATABASE_URL, the variable config.ts reads;
  *     it named AIMEAT_DATABASE_URL, which no node reads, so an AI following it found nothing to dump.
  *   v1.1.0 — 2026-10-10 — The backup step names the node key file and the keys set outside `.env`:
@@ -67,9 +69,26 @@ function backupStep(input: UpdatePromptInput): string {
   return `Make a backup first: copy the \`.env\` file to a safe place and tell me where it is. This node keeps its data in memory, so a restart starts it empty.${KEYS_TOO}`;
 }
 
+/** An ISO 8601 date, with or without its time, and nothing around it: what a package registry publishes. */
+const ISO_DATE_RE = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/**
+ * The registry's release date when it is one, otherwise null. The text comes from another server and goes
+ * into a prompt an AI follows, so it is taken only as a date that exists, as the version is taken only as
+ * a semantic version (security review, item 49.6).
+ */
+export function asReleaseDate(value: unknown): string | null {
+  const day = typeof value === 'string' ? ISO_DATE_RE.exec(value)?.[1] : undefined;
+  if (!day || Number.isNaN(Date.parse(value as string))) return null;
+  // Date.parse moves a day the month does not have to the next month, so the day is compared back.
+  const at = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === day ? value as string : null;
+}
+
 export function buildNodeUpdatePrompt(input: UpdatePromptInput): string {
   const { current, latest, baseUrl, install } = input;
-  const released = input.releasedAt ? ` (released ${input.releasedAt.slice(0, 10)})` : '';
+  const releasedAt = asReleaseDate(input.releasedAt);
+  const released = releasedAt ? ` (released ${releasedAt.slice(0, 10)})` : '';
   const base = baseUrl.replace(/\/+$/, '');
   return [
     `Update my AIMEAT node from version ${current} to ${latest}, the newest version on npm${released}.`,

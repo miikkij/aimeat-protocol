@@ -20,6 +20,8 @@
  *   a helper.
  * @usage app.use(helpRouter(config, storage));
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A refusal passes its details, so an agent without help:decide gets the address
+ *     where its owner allows it (security review, item 50.5f).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { Router, type Request, type Response } from 'express';
@@ -42,7 +44,7 @@ export function helpRouter(config: AimeatConfig, storage: Storage): Router {
   const deps = { storage, config };
   const v = config.nodeId;
   const send = <T>(res: Response, r: HelpResult<T>, status = 200): void => {
-    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
+    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details)); return; }
     res.status(status).json(success(config.nodeId, r.data));
   };
   const id = (req: Request): string => String(req.params.id ?? '');

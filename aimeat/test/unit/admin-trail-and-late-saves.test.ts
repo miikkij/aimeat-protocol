@@ -64,7 +64,7 @@ describe('a setting saved while the watch reads the saved settings', () => {
     const late = { supportsConfigPersistence: () => true, getAllConfigValues: async () => { const rows = await node.storage.getAllConfigValues(); await answer; return rows; } };
     const watch = applyWatchedConsulValues({ config: node.config, storage: late as never, provenance }, { 'registration.mode': 'open' });
     await new Promise(r => setTimeout(r, 5));
-    const out = await applyConfigChanges({ config: node.config, storage: node.storage, provenance, caller: { roles: ['owner', 'operator'] } as never }, [{ path: 'registration.mode', value: 'invite' }]);
+    const out = await applyConfigChanges({ config: node.config, storage: node.storage, provenance }, [{ path: 'registration.mode', value: 'invite' }]);
     expect(out.errors).toEqual([]);
     saved();
     await watch;

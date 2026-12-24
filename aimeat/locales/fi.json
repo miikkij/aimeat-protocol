@@ -3567,6 +3567,7 @@
         "lineOpenMany": "{n} poikkeamaa on auki ja odottaa sinua osiossa 03.",
         "lineTestMoneyPublic": "AIMEAT_TEST_MONEY_HANDLER on päällä, ja tämä on julkinen palvelin. Niin kauan kuin se on päällä, kuka tahansa ostaja voi viedä euro- tai dollarioston loppuun maksamatta. Kytke se pois: poista muuttuja palvelimen ympäristöstä ja käynnistä palvelin uudelleen.",
         "lineToolPermissionsOff": "Palvelin ei tarkista agenttien oikeuksia, kun ne käyttävät työkaluja (AIMEAT_MCP_ENFORCE_SCOPES=false). Agentti saa siis nekin työkalut, joita sen omistaja ei ole sallinut. Tämä on julkinen palvelin, ja asetus on tarkoitettu lyhyeen mittaukseen. Ota tarkistus käyttöön: poista asetus palvelimen ympäristöstä ja käynnistä palvelin uudelleen.",
+        "lineOutOfRange": "Käytössä olevia asetuksia, joiden arvo ei ole sallitulla välillä: {n}. Näet ne tämän sivun kohdassa Turvallisuusasetukset ensimmäisinä.",
         "lineX402TestNetwork":"x402-maksut ovat päällä, ja ne kulkevat testiverkossa {network}. Tämä on julkinen palvelin, joten ostajat maksavat oikeat hinnat testirahalla, jolla ei ole arvoa. Jos haluat oikeita maksuja, aseta palvelimen ympäristöön AIMEAT_X402_NETWORK=base ja käynnistä palvelin uudelleen. Jos tällä tavalla ei ole tarkoitus myydä, kytke x402-maksut pois asetuksista.",
         "lineTestSwitchesPublic":"Testikäyttöön tarkoitettuja asetuksia on päällä, ja tämä on julkinen palvelin: {names}. Jokainen niistä muuttaa sitä, miten palvelin kohtelee oikeita ihmisiä. Käynnistysloki kertoo, mitä kukin tekee. Kytke asetus pois: poista se palvelimen ympäristöstä ja käynnistä palvelin uudelleen.",
         "lineWalledOne": "Yksi IP-osoite, {source}, estettiin kirjautumisen päätepisteessä {n} kertaa viimeisen vuorokauden aikana.",
@@ -3930,6 +3931,13 @@
         "logNotWritten": "Hylkäysloki: päällä, mutta siihen ei kirjoiteta",
         "logWhy": "{path}, {bytes} / {max}; vaihtuu sen ylittyessä ja säilyttää yhden vanhemman lokitiedoston.",
         "logOffWhy": "Hylätyistä pyynnöistä ei kirjoiteta mitään. Aseta tiedostopolku, niin hylkäykset kirjataan lokiin.",
+        "outOfRange": {
+          "title": "{setting}: {value}",
+          "limit": "Sallittu väli on {range}. Palvelin käyttää tätä arvoa sellaisenaan. Jos haluat muuttaa sen, anna Asetukset-sivulla arvo, joka on sallitulla välillä.",
+          "recommended": "Suositeltu väli on {range}. Palvelin käyttää tätä arvoa sellaisenaan. Jos valitsit arvon tarkoituksella, sinun ei tarvitse muuttaa mitään.",
+          "consul": "Arvo tulee Consulista.",
+          "database": "Arvo on tallennettu tämän palvelimen tietokantaan."
+        },
         "apps": {
           "appOrigin": "Sovellusten osoite: jokaisella oma",
           "appOriginWhy": "Sovellukset toimivat osoitteen {host} alla. Sovellus ei pääse siellä avaajansa kirjautumiseen.",
@@ -3968,9 +3976,9 @@
           "off": "Tekoälyn luokittelu: pois päältä",
           "offWhy": "Mikään tekoäly ei anna sisällölle luokitusta. Alla luetellut säännöt toimivat silti.",
           "suggest": "Tekoälyn luokittelu: ihminen vahvistaa",
-          "suggestWhy": "Tekoälyn antama luokitus odottaa, kunnes ihminen hyväksyy sen.",
+          "suggestWhy": "Tekoälyn antama luokitus odottaa, kunnes ihminen hyväksyy sen, ellei omistaja ole antanut tekoälylle lupaa päättää luokituksista.",
           "auto": "Tekoälyn luokittelu: automaattinen, kun tekoäly on varma",
-          "autoWhy": "Tekoälyn nostama luokitus tulee voimaan heti, jos tekoäly on vähintään {pct} % varma. Kaikki muu odottaa ihmistä, myös luokituksen laskeminen."
+          "autoWhy": "Tekoälyn nostama luokitus tulee voimaan heti, jos tekoäly on vähintään {pct} % varma. Kaikki muu odottaa ihmistä, myös luokituksen laskeminen, ellei omistaja ole antanut tekoälylle lupaa päättää luokituksista."
         },
         "classifierJev": "Sisällön luokittelija: päätösmalli",
         "classifierLlm": "Sisällön luokittelija: tekstimalli",
@@ -4012,7 +4020,7 @@
           "saved": "Sisällön luokittelijan asetukset tallennettu."
         },
         "proposalTitle": "Tekoäly ehdottaa, että palvelimen luokittelukäytäntöä löysennetään.",
-        "proposalBody": "Ehdotuksen teki {by} {date}. Se odottaa, että hyväksyt sen itse kirjautuneena. Tekoäly ei voi hyväksyä sitä.",
+        "proposalBody": "Ehdotuksen teki {by} {date}. Se odottaa, että sinä hyväksyt sen, tai ylläpitäjän tekoäly, jolla on lupa päättää luokituksista.",
         "proposalSaid": "Perusteluksi se lainaa ihmistä: ”{said}”.",
         "proposalGives": "Ehdotetut muutokset",
         "dropped": "Nämä tallennetut muutokset eivät enää ole voimassa, koska palvelimen käytäntö kattaa ne:",
@@ -16663,7 +16671,7 @@
   "dashboard.cfgDesc_usage_watch_mode": "Ei käytössä (oletus): mitään ei lueta eikä säilytetä. Kokeilutila: palvelin arvioi, mitä sen käyttäjät tekevät, ja kirjaa hyökkäykseltä tai haitalliselta käytöltä näyttävän toiminnan, mutta ei tee mitään. Käytössä: sama, ja sallimasi toimenpiteet tehdään. Kirjaa ennen käyttöönottoa, miksi palvelin valvoo, millä oikeusperusteella ja millä tasapainotestillä, ja kerro siitä käyttäjille.",
   "dashboard.cfgDesc_usage_watch_parts": "Käytössä olevat osat pilkulla erotettuina: track (lukee teot), assess (arvioi ne ja kirjaa havainnot), act (tekee sallimasi toimenpiteet), export (lähettää havainnot tietoturvavientiin). Tyhjä: kaikki neljä.",
   "dashboard.cfgDesc_usage_watch_retention_days": "Määrittää, montako päivää havainto säilyy. Sen jälkeen se poistuu itsestään. Jos vahvistit havainnon poikkeamaksi, se säilyy poikkeaman mukana, kunnes poistat poikkeaman. Oletus 14, väliltä 1–365.",
-  "dashboard.cfgDesc_usage_watch_known_sources": "Yksi riville: sana käyttäjäagentista (fixtermonitoring, glama, googlebot) tai osoite tai verkko (198.51.100.0/24). Sieltä tulevaa käyttöä ei koskaan arvioida vakavammaksi kuin vähäiseksi, ja havainto kertoo, mikä rivi täsmäsi. Havainto kirjataan silti, koska kutsuja valitsee käyttäjäagenttinsa itse.",
+  "dashboard.cfgDesc_usage_watch_known_sources": "Yksi riville: sana käyttäjäagentista (fixtermonitoring, glama, googlebot) tai osoite tai verkko (198.51.100.0/24). Jos havainto koskee sieltä tulevan käytön määrää tai poikkeavaa käyttöä, sen vakavuus on enintään vähäinen. Jos havainto koskee hyökkäystä tai haitallista käyttöä, sen vakavuus ei laske, koska kutsuja valitsee käyttäjäagenttinsa itse. Havainto kertoo, mikä rivi täsmäsi.",
   "dashboard.cfgDesc_usage_watch_rule_settings": "JSON-lista muotoa {rule, enabled, mode, gte, timespan, severity, class}. rule on valmiin säännön tunnus, gte tekojen määrä, josta syntyy havainto, timespan aikaikkuna sekunteina, ja mode shadow kirjaa tekemättä mitään. Tyhjä: kaikki säännöt sellaisinaan.",
   "dashboard.cfgDesc_usage_watch_custom_rules": "JSON-lista sääntöjä samassa muodossa kuin valmiit säännöt (osa Sigma-säännöstä ja sen korrelaatiosta): {id, title, kind, class, severity, reason, tags, detection, correlation, mode}. Uusi käytön laji ei tarvitse uutta versiota.",
   "dashboard.cfgDesc_security_ip_precision_v4": "Määrittää, montako alkubittiä IPv4-osoitteesta palvelin säilyttää kaikkialla, minne se osoitteen kirjoittaa: hylkäyslokiin, tietoturvavientiin ja käytön valvontaan. 32 säilyttää koko osoitteen (oletus). 24 säilyttää verkon ja jättää viimeisen osan pois.",
@@ -18176,8 +18184,8 @@
   "admin.sso.mcp.markOff": "ei käytössä",
   "admin.sso.mcp.lead": "Työntekijän tekoälyohjelma (esimerkiksi Claude) hakee yrityksen tunnistuspalvelusta lyhyen allekirjoitetun todisteen ja vaihtaa sen täällä pääsyksi. Työntekijä ei näe erillistä hyväksyntäsivua. Standardi on MCP Enterprise-Managed Authorization.",
   "admin.sso.mcp.switchLabel": "Hyväksy tunnistuspalvelun myöntämä pääsy",
-  "admin.sso.mcp.switchOff": "Pois päältä. Kun kytket tämän päälle, tekoälyohjelma pääsee sisään työntekijänä, kun se esittää yrityksen tunnistuspalvelun todisteen. Työntekijältä ei kysytä. Asetus koskee jokaista tämän sivun yritystä, jolle on nimetty tunnistuspalvelu. Päälle sen voit kytkeä vain sinä itse kirjautuneena. Tekoäly ei voi.",
-  "admin.sso.mcp.switchOn": "Päällä jokaiselle tämän sivun yritykselle, jolle on nimetty tunnistuspalvelu. Kun kytket tämän pois, pääsy loppuu heti myös niiltä tekoälyohjelmilta, jotka on jo yhdistetty. Tekoäly voi kytkeä tämän pois, mutta päälle sen voit kytkeä vain sinä.",
+  "admin.sso.mcp.switchOff": "Pois päältä. Kun kytket tämän päälle, tekoälyohjelma pääsee sisään työntekijänä, kun se esittää yrityksen tunnistuspalvelun todisteen. Työntekijältä ei kysytä. Asetus koskee jokaista tämän sivun yritystä, jolle on nimetty tunnistuspalvelu. Voit kytkeä sen päälle itse, ja niin voi myös tekoäly, jolle annoit ylläpitäjän oikeuden.",
+  "admin.sso.mcp.switchOn": "Päällä jokaiselle tämän sivun yritykselle, jolle on nimetty tunnistuspalvelu. Kun kytket tämän pois, pääsy loppuu heti myös niiltä tekoälyohjelmilta, jotka on jo yhdistetty.",
   "admin.sso.mcp.switchConfirm": "Kytketäänkö tämä päälle? Sen jälkeen tekoälyohjelma pääsee sisään työntekijänä, kun se esittää yrityksen {name} tunnistuspalvelun todisteen. Sama koskee jokaista muuta tämän sivun yritystä, jolle on nimetty tunnistuspalvelu. Työntekijä ei hyväksy pääsyä itse. Hän näkee agentin, voi poistaa siltä oikeuksia ja voi poistaa sen.",
   "admin.sso.mcp.stateNone": "Tälle yritykselle ei ole vielä nimetty tunnistuspalvelua, joten sen todisteita ei hyväksytä.",
   "admin.sso.mcp.stateLive": "Tämän yrityksen tunnistuspalvelun todisteet hyväksytään nyt.",
@@ -18192,7 +18200,6 @@
   "admin.sso.mcp.save": "Tallenna",
   "admin.sso.mcp.remove": "Poista tunnistuspalvelu",
   "admin.sso.mcp.removeConfirm": "Poistetaanko tunnistuspalvelu yritykseltä {name}? Sen yhdistämät tekoälyohjelmat lakkaavat toimimasta heti. Niiden agentit jäävät omistajiensa sivuille, mutta ne eivät voi tehdä mitään.",
-  "admin.sso.mcp.personOnly": "Asetus on päällä, joten näitä kenttiä voit muuttaa vain sinä itse kirjautuneena. Tekoäly voi silti poistaa ne.",
   "admin.sso.mcp.groupsLead": "Jokainen tunnistuspalvelun ryhmä antaa yhden valmiin oikeusjoukon. Jos työntekijä kuuluu useaan lueteltuun ryhmään, hän saa niiden joukot yhdessä.",
   "admin.sso.mcp.groupRow": "Ryhmä {group}",
   "admin.sso.mcp.groupRemove": "Poista",
@@ -21189,7 +21196,7 @@
     "cfgDesc_metrics_access": "Mittareiden päätepisteen näkyvyys: public, authenticated tai operator.",
     "cfgDesc_mcp_session_idle_minutes": "Sulje MCP-istunto, kun pyyntöjä ei ole tullut näin moneen minuuttiin (murto-osat sallittu; suljettu asiakas alustaa itsensä uudelleen).",
     "cfgDesc_mcp_task_after_ms": "Kun tekoälyasiakas tukee MCP-tehtäviä ja sen työkalukutsu on yhä kesken näin monen millisekunnin jälkeen, AIMEAT vastaa heti MCP-tehtävällä. Asiakas hakee tuloksen myöhemmin. Arvolla 0 jokaisesta tällaisesta kutsusta tulee tehtävä.",
-    "cfgDesc_mcp_capability_use_approval": "Joillekin MCP-palvelimille jokainen kirjautuu omalla tilillään. Siellä toisen tilin julkaisema kyvykkyys toimii sen henkilön nimissä, joka käyttää sitä. Kysy aina: kun henkilö käyttää toisen tilin kyvykkyyttä ensimmäisen kerran, häneltä kysytään kerran yhdellä painalluksella. Jokainen uusi kyvykkyys vaatii painalluksen, myös operaattorin omat. Kysy, paitsi operaattorien työkaluista (oletus): operaattorin kyvykkyys toimii kysymättä, ja muiden tilien kyvykkyydet kysyvät kerran. Operaattorilla on jo kaikki oikeudet tällä palvelimella, joten suojaa ei menetetä. Pois: mitään ei kysytä, eikä henkilö voi enää päättää, mikä työkalu toimii hänen nimissään. Muutos tulee voimaan heti. Tekoäly voi tiukentaa asetusta mutta ei löysentää sitä.",
+    "cfgDesc_mcp_capability_use_approval": "Joillekin MCP-palvelimille jokainen kirjautuu omalla tilillään. Siellä toisen tilin julkaisema kyvykkyys toimii sen henkilön nimissä, joka käyttää sitä. Kysy aina: kun henkilö käyttää toisen tilin kyvykkyyttä ensimmäisen kerran, häneltä kysytään kerran yhdellä painalluksella. Jokainen uusi kyvykkyys vaatii painalluksen, myös operaattorin omat. Kysy, paitsi operaattorien työkaluista (oletus): operaattorin kyvykkyys toimii kysymättä, ja muiden tilien kyvykkyydet kysyvät kerran. Operaattorilla on jo kaikki oikeudet tällä palvelimella, joten suojaa ei menetetä. Pois: mitään ei kysytä, eikä henkilö voi enää päättää, mikä työkalu toimii hänen nimissään. Muutos tulee voimaan heti.",
     "cfgDesc_mcp_unused_client_days": "Jos MCP-asiakkaan rekisteröinnillä ei ole kirjauduttu sisään, se poistetaan näin monen päivän jälkeen. Rekisteröinti, jolla joku on kirjautunut, säilyy. 0 säilyttää kaikki rekisteröinnit.",
     "cfgDesc_mcp_legacy_sessions_per_principal": "Määrittää, montako vanhan MCP-protokollan istuntoa yhdellä tekoälyllä tai ihmisellä voi olla auki. Kun raja ylittyy, uusi istunto sulkee heidän pisimpään käyttämättä olleen istuntonsa, ja se sovellus yhdistää itse uudelleen. 0 tarkoittaa, että rajaa ei ole.",
     "cfgDesc_mcp_legacy_sessions_per_owner": "Määrittää, montako vanhan MCP-protokollan istuntoa yhdellä ihmisellä ja kaikilla hänen tekoälyillään voi olla yhteensä auki. Kun raja ylittyy, uusi istunto sulkee heidän pisimpään käyttämättä olleen istuntonsa, ja se sovellus yhdistää itse uudelleen. 0 tarkoittaa, että rajaa ei ole.",
@@ -22915,12 +22922,12 @@
     "cfgDesc_quota_memory_delete_grace_days": "Määrittää, montako päivää poistettu muistin merkintä on vielä palautettavissa ennen pysyvää poistoa.",
     "cfgDesc_mcp_stdio_enabled": "Sallii MCP-palvelimet, jotka ajetaan paikallisina prosesseina tämän palvelimen koneella. Oletuksena pois päältä, koska se ajaa jonkun muun kirjoittamaa koodia.",
     "cfgDesc_mcp_stdio_allowed_commands": "Täsmälliset komennot, joilla paikallisen MCP-palvelimen saa käynnistää. Komentoa verrataan kokonaisena; tyhjä lista ei salli mitään.",
-    "cfgDesc_mcp_remote_classification_check": "Ennen kuin palvelin välittää tekoälyn kutsun yhdistetylle MCP-palvelimelle, se lukee kutsun tekstin luokittelukäytännön säännöillä. Jos jokin sääntö osuu, luokitus ratkaisee kuten muuallakin: sisältöä, jota tekoäly ei saa lukea tai lähettää, ei lähetetä, tekoäly saa tietää syyn, ja pysäytetty kutsu kirjataan. Palvelin näkee vain kutsun tekstin. Sisältö, johon mikään sääntö ei osu, menee läpi, samoin kutsu, jonka henkilö tekee itse kirjautuneena. Asetus ei tee mitään, kun luokittelu on pois käytöstä. Tekoäly voi kytkeä asetuksen päälle mutta ei pois.",
-    "cfgDesc_mcp_remote_digests": "Jokaisesta kutsusta, jonka palvelin välittää yhdistetylle MCP-palvelimelle, kirjataan tiiviste lähetetystä sisällöstä ja tiiviste vastauksesta. Kahta kirjausta voi verrata, vaikka sisältöä ei säilytetä. Tiivisteet lasketaan salaisella avaimella, joka pysyy tällä palvelimella, joten lyhyttä arvoa ei voi selvittää kokeilemalla. Tekoäly voi kytkeä asetuksen päälle mutta ei pois.",
-    "cfgDesc_mcp_remote_registry_only": "Yhdistää ja kutsua voi vain niitä MCP-palvelimia, jotka operaattori on lisännyt tämän palvelimen omaan luetteloon. Henkilö tai ryhmä ei voi yhdistää omaa palvelintaan. Aiemmin yhdistetty palvelin pysyy heidän listassaan, mutta sitä ei kutsuta, ja kutsu kertoo syyn. Oletuksena pois päältä. Tekoäly voi kytkeä asetuksen päälle mutta ei pois.",
-    "cfgDesc_mcp_enterprise_managed_auth": "Organisaation tunnistuspalvelu päättää, kuka saa yhdistää tekoälyn tähän palvelimeen MCP:llä. Tekoälyohjelma esittää todisteen, jonka organisaatiokirjautumisen yhteydelle nimetty tunnistuspalvelu on allekirjoittanut, ja palvelin päästää ohjelman sisään kyseisenä henkilönä ilman, että henkilö hyväksyy sitä. Henkilön ryhmä tunnistuspalvelussa valitsee valmiin oikeusjoukon. Henkilö näkee agentin ja voi rajata sen oikeuksia tai poistaa sen, eikä kukaan voi antaa sille enempää kuin ryhmän joukko sallii. Toimii vain, kun organisaatiokirjautuminen on päällä ja yhteydelle on nimetty tunnistuspalvelu. Oletuksena pois päältä. Tekoäly voi kytkeä asetuksen pois päältä mutta ei päälle.",
-    "cfgDesc_agents_approved_clients": "Tälle palvelimelle voi kirjautua MCP:n kautta vain ohjelmalla, joka on hyväksyttyjen ohjelmien listalla. Muu ohjelma hylätään, kun se rekisteröityy, kirjautuu tai uusii yhteytensä, ja viesti kertoo, keneltä lupaa pyydetään. Palvelin päättää ohjelman itse ilmoittaman nimen perusteella. Asetus pitää tavallisen käytön hyväksytyissä ohjelmissa, mutta se ei pysäytä ohjelmaa, joka ilmoittaa väärän nimen. Agentti, joka pyytää liittymistä omistajansa hyväksyttäväksi (device authorization), ei ilmoita ohjelmaa, eikä sitä hylätä. Oletuksena pois päältä. Tekoäly voi kytkeä asetuksen päälle mutta ei pois.",
-    "cfgDesc_agents_approved_client_list": "Ohjelmat, jotka saavat liittyä, kun hyväksyttyjen ohjelmien lista on kytketty päälle. Kirjoita ohjelman tunnus sellaisena kuin tekoälytyökalujen luettelo sen näyttää, esimerkiksi claude, claude-code, chatgpt tai cursor. Jos lista on päällä ja tyhjä, millään ohjelmalla ei voi kirjautua MCP:n kautta. Tekoäly voi poistaa ohjelman listalta mutta ei lisätä.",
+    "cfgDesc_mcp_remote_classification_check": "Ennen kuin palvelin välittää tekoälyn kutsun yhdistetylle MCP-palvelimelle, se lukee kutsun tekstin luokittelukäytännön säännöillä. Jos jokin sääntö osuu, luokitus ratkaisee kuten muuallakin: sisältöä, jota tekoäly ei saa lukea tai lähettää, ei lähetetä, tekoäly saa tietää syyn, ja pysäytetty kutsu kirjataan. Palvelin näkee vain kutsun tekstin. Sisältö, johon mikään sääntö ei osu, menee läpi, samoin kutsu, jonka henkilö tekee itse kirjautuneena. Asetus ei tee mitään, kun luokittelu on pois käytöstä.",
+    "cfgDesc_mcp_remote_digests": "Jokaisesta kutsusta, jonka palvelin välittää yhdistetylle MCP-palvelimelle, kirjataan tiiviste lähetetystä sisällöstä ja tiiviste vastauksesta. Kahta kirjausta voi verrata, vaikka sisältöä ei säilytetä. Tiivisteet lasketaan salaisella avaimella, joka pysyy tällä palvelimella, joten lyhyttä arvoa ei voi selvittää kokeilemalla.",
+    "cfgDesc_mcp_remote_registry_only": "Yhdistää ja kutsua voi vain niitä MCP-palvelimia, jotka operaattori on lisännyt tämän palvelimen omaan luetteloon. Henkilö tai ryhmä ei voi yhdistää omaa palvelintaan. Aiemmin yhdistetty palvelin pysyy heidän listassaan, mutta sitä ei kutsuta, ja kutsu kertoo syyn. Oletuksena pois päältä.",
+    "cfgDesc_mcp_enterprise_managed_auth": "Organisaation tunnistuspalvelu päättää, kuka saa yhdistää tekoälyn tähän palvelimeen MCP:llä. Tekoälyohjelma esittää todisteen, jonka organisaatiokirjautumisen yhteydelle nimetty tunnistuspalvelu on allekirjoittanut, ja palvelin päästää ohjelman sisään kyseisenä henkilönä ilman, että henkilö hyväksyy sitä. Henkilön ryhmä tunnistuspalvelussa valitsee valmiin oikeusjoukon. Henkilö näkee agentin ja voi rajata sen oikeuksia tai poistaa sen, eikä kukaan voi antaa sille enempää kuin ryhmän joukko sallii. Toimii vain, kun organisaatiokirjautuminen on päällä ja yhteydelle on nimetty tunnistuspalvelu. Oletuksena pois päältä.",
+    "cfgDesc_agents_approved_clients": "Tälle palvelimelle voi kirjautua MCP:n kautta vain ohjelmalla, joka on hyväksyttyjen ohjelmien listalla. Muu ohjelma hylätään, kun se rekisteröityy, kirjautuu tai uusii yhteytensä, ja viesti kertoo, keneltä lupaa pyydetään. Palvelin päättää ohjelman itse ilmoittaman nimen perusteella. Asetus pitää tavallisen käytön hyväksytyissä ohjelmissa, mutta se ei pysäytä ohjelmaa, joka ilmoittaa väärän nimen. Agentti, joka pyytää liittymistä omistajansa hyväksyttäväksi (device authorization), ei ilmoita ohjelmaa, eikä sitä hylätä. Oletuksena pois päältä.",
+    "cfgDesc_agents_approved_client_list": "Ohjelmat, jotka saavat liittyä, kun hyväksyttyjen ohjelmien lista on kytketty päälle. Kirjoita ohjelman tunnus sellaisena kuin tekoälytyökalujen luettelo sen näyttää, esimerkiksi claude, claude-code, chatgpt tai cursor. Jos lista on päällä ja tyhjä, millään ohjelmalla ei voi kirjautua MCP:n kautta.",
     "cfgDesc_agents_migrate_max_per_press": "Enimmäismäärä agentteja, jotka yksi pyyntö saa siirtää omaan avainpariin. Painike jakaa pidemmän listan tämän kokoisiin eriin.",
     "cfgDesc_connect_tunnel_max_inflight_per_identity": "Määrittää, montako kutsua yhdellä agentilla saa olla kesken yhtä aikaa yhdistimen yhteydessä, jota useampi agentti jakaa. Rajan ylittyessä juuri sen agentin seuraava kutsu hylätään, eivätkä muut hidastu.",
     "cfgDesc_connect_tunnel_max_response_bytes": "Suurin yksittäinen vastaus tavuina, jonka yksi agentti saa lähettää yhdistimen yhteydessä, jota useampi agentti jakaa. Suurempi vastaus hylätään, jotta se ei pidättele muita.",
@@ -23033,8 +23040,8 @@
     "cfg_features_company_booking": "Ajanvaraus ilman tiliä",
     "cfg_features_company_booking_hold_minutes": "Varauspyynnön odotusaika (minuuttia)",
     "cfg_features_company_booking_contact_days": "Varaajan tietojen säilytys (päivää)",
-    "cfgDesc_features_company_public": "Yrityksen julkiset tiedot (aukioloajat, palvelut, hinnat) annetaan kenelle tahansa, myös tekoälylle, jolla ei ole tiliä täällä. Vastaus tulee tietueesta, jonka yrityksen omistaja kirjoitti. Tekoälymallia ei kutsuta, eikä mitään muuteta. Oletuksena pois päältä. Tekoäly voi kytkeä asetuksen pois mutta ei päälle.",
-    "cfgDesc_features_company_booking": "Ihminen, jolla ei ole tiliä, voi varata ajan yritykseltä, joka on ottanut ajanvarauksen käyttöön. Varaus tallennetaan vasta, kun hän avaa sähköpostiinsa lähetetyn linkin. Asetus vaatii yritysten julkiset tiedot ja lähtevän sähköpostin. Oletuksena pois päältä. Tekoäly voi kytkeä asetuksen pois mutta ei päälle.",
+    "cfgDesc_features_company_public": "Yrityksen julkiset tiedot (aukioloajat, palvelut, hinnat) annetaan kenelle tahansa, myös tekoälylle, jolla ei ole tiliä täällä. Vastaus tulee tietueesta, jonka yrityksen omistaja kirjoitti. Tekoälymallia ei kutsuta, eikä mitään muuteta. Oletuksena pois päältä.",
+    "cfgDesc_features_company_booking": "Ihminen, jolla ei ole tiliä, voi varata ajan yritykseltä, joka on ottanut ajanvarauksen käyttöön. Varaus tallennetaan vasta, kun hän avaa sähköpostiinsa lähetetyn linkin. Asetus vaatii yritysten julkiset tiedot ja lähtevän sähköpostin. Oletuksena pois päältä.",
     "cfgDesc_features_company_booking_hold_minutes": "Määrittää, kuinka monta minuuttia varauspyyntö odottaa, että ihminen avaa sähköpostiinsa tulleen linkin. Sen jälkeen pyyntö poistuu, eikä mitään tallennettu.",
     "cfgDesc_features_company_booking_contact_days": "Määrittää, kuinka monta päivää varatun ajan jälkeen varaajan nimi ja sähköpostiosoite säilytetään. Sen jälkeen ne poistetaan, ja varaus jää ilman niitä.",
     "cfg_mcp_enterprise_managed_auth": "MCP-pääsy organisaation tunnistuspalvelun kautta",
@@ -25296,6 +25303,10 @@
       "operatorDeletedEntry": "Palvelun ylläpitäjä poisti merkintäsi {key}.",
       "operatorRestoredEntry": "Palvelun ylläpitäjä palautti merkintäsi {key}.",
       "operatorExportedEntries": "Palvelun ylläpitäjä otti tästä asennuksesta varmuuskopion. Siinä on {count} merkintääsi.",
+      "serviceReadEntry": "Palvelu {service} luki merkintäsi {key}. Lukija oli palvelun agentti {name}.",
+      "serviceReadEntryTimes": "Palvelu {service} luki merkintäsi {key} {times} kertaa. Lukija oli palvelun agentti {name}.",
+      "serviceReadEntries": "Palvelu {service} luki kerralla {count} merkintääsi, esimerkiksi {keys}. Lukija oli palvelun agentti {name}.",
+      "serviceReadEntriesTimes": "Palvelu {service} luki {count} merkintääsi {times} pyynnöllä, esimerkiksi {keys}. Lukija oli palvelun agentti {name}.",
       "operatorInstalledSet": "Palvelun ylläpitäjä asensi tiliisi asennuspaketin {set}: {packages} pakettia, ja {apps} sovellusta sai oikeuksia. Näet ja muutat sovellustesi oikeudet asetuksistasi.",
       "operatorActed": "Palvelun ylläpitäjä teki muutoksen tiliisi ({area}: {action}).",
       "operatorLevelChanged": "Palvelun ylläpitäjä muutti tilisi vahvistustasoa. Ennen: {from}. Nyt: {to}.",
@@ -29548,6 +29559,8 @@
         "domainExt": "Laajennukset (palvelinpuolen laajennusten käyttöönotto)",
         "domainSecrets": "Salaisuudet (laajennusten käyttämät avaimet)",
         "domainHelp": "Kysy osaajalta",
+        "domainClassification": "Sisältösi luokitukset",
+        "permDecide": "Päättäminen",
         "domainMatters": "Yhteiset asiat",
         "domainRules": "Säännöt tekoälyillesi",
         "permAsk": "Kysyminen",
@@ -29682,7 +29695,7 @@
             "read": "Katso agenttiesi lista: niiden nimet, asetukset ja oikeudet sekä se, pääseekö kukin kirjautumaan.",
             "write": "Muuta muiden agenttiesi asetuksia: missä tilassa ne toimivat ja millä tageilla ne on merkitty.",
             "permissions": "Poista oikeuksia muilta agenteiltasi. Tämä koskee oikeusluetteloa, ei agenttien asetuksia.",
-            "permissions-add": "Anna muille agenteillesi oikeuksia, jotka tällä agentilla itsellään on. Itselleen se ei anna mitään, ja saat tiedon jokaisesta lisäyksestä. Vain sinä voit antaa tämän.",
+            "permissions-add": "Anna muille agenteillesi oikeuksia, jotka tällä agentilla itsellään on. Se voi antaa eteenpäin myös tämän oikeuden ja sallia toisen agentin lukea sisältöäsi laajemmin, mutta ei laajemmin kuin se itse lukee. Itselleen se ei anna mitään, ja saat tiedon jokaisesta oikeudesta, jonka se lisää. Ei sisälly täyteen pääsyyn.",
             "delete": "Poista agentteja, jotka tämä agentti on itse luonut, ei muita. Tarkoitettu ajoympäristölle, joka luo sinulle agentteja ja poistaa ne käytön jälkeen."
           },
           "app": {
@@ -29704,7 +29717,11 @@
           },
           "help": {
             "ask": "Kysy tämän AIMEATin osaajilta sinun nimissäsi: etsi säilytetty vastaus, lähetä kysymys, kun se on ensin näytetty sinulle, ja sulje se kiitoksellasi. Kysy osaajalta -sivun valintasi ratkaisevat yhä, saako agentti lähettää. Ei sisälly täyteen pääsyyn.",
-            "answer": "Vastaa sinulle lähetettyihin kysymyksiin sinun nimissäsi: kirjoita sinulle luonnos, vastaa itse vain valitsemissasi aiheissa, ohita tai ohjaa kysymys toiselle ja kavenna omia valintojasi. Ei sisälly täyteen pääsyyn."
+            "answer": "Vastaa sinulle lähetettyihin kysymyksiin sinun nimissäsi: kirjoita sinulle luonnos, vastaa itse vain valitsemissasi aiheissa, ohita tai ohjaa kysymys toiselle ja kavenna omia valintojasi. Ei sisälly täyteen pääsyyn.",
+            "decide": "Päätä vastauksistasi kysymättä sinulta ensin: hyväksy luonnos, ohita tai ohjaa kysymys toiselle missä tahansa aiheessa ja anna tekoälyllesi enemmän vapautta vastata. Jos olet kytkenyt tekoälyn vastaukset pois, agentti ei lähetä yhtään vastausta. Ei sisälly täyteen pääsyyn."
+          },
+          "classification": {
+            "decide": "Päätä sisältösi luokituksesta kysymättä sinulta ensin: aseta ja laske luokitus, hyväksy tai hylkää ehdotus, tee poikkeus ja löysennä omia luokittelusääntöjäsi. Agentti päättää vain sisällöstä, jota se saa itse lukea. Näet jokaisen päätöksen historiassa. Tämän palvelimen luokittelusääntöihin agentti tarvitsee lisäksi ylläpitäjän oikeuden. Ei sisälly täyteen pääsyyn."
           },
           "matters": {
             "write": "Hoida yhteisiä asioitasi muiden kanssa sinun nimissäsi: aloita asia, kerro ja kysy se, minkä sallit, vastaa, tee ehdotus ja merkitse omat tehtäväsi tehdyiksi. Toinen osapuoli lukee sen, mitä agentti kirjoittaa. Tällä luvalla agentti ei voi hyväksyä sopimusta. Ei sisälly täyteen pääsyyn.",
@@ -31039,7 +31056,7 @@
         "saved": "Agentti saa nyt lukea enintään: {label}.",
         "cleared": "Agentti saa nyt lukea kaiken, minkä sen oikeudet sallivat.",
         "failed": "Muutosta ei tallennettu.",
-        "hint": "Agentti ei näe sisältöä, jonka luokitus on tätä korkeampi. Muut agenttisi voivat laskea rajaa, ja vain sinä voit nostaa sitä."
+        "hint": "Agentti ei näe sisältöä, jonka luokitus on tätä korkeampi. Muutat rajaa tässä. Toinen agenttisi muuttaa sitä vain, jos annoit siihen luvan, eikä koskaan yli sen, mitä se itse saa lukea."
       }
     },
     "scopes": {
@@ -39142,7 +39159,7 @@
         "high": "Agentti lukee kaiken, minkä sen oikeudet sallivat, kuten ennenkin.",
         "ex1": "Sisäinen: asiakaspalvelun agentti lukee tuotemuistiinpanosi mutta ei luottamuksellisia sopimuksia.",
         "ex2": "Luottamuksellinen: tutkimusagentti lukee luottamukselliset suunnitelmasi mutta ei erittäin luottamuksellisia.",
-        "tip": "Toinen agenttisi voi laskea rajaa, jos annoit sille oikeuden muuttaa agenttien oikeuksia. Vain sinä voit nostaa rajaa tai poistaa sen, ja sinun pitää olla itse kirjautuneena. Agentti ei koskaan voi muuttaa omaa rajaansa."
+        "tip": "Toinen agenttisi voi laskea rajaa, jos annoit sille oikeuden muuttaa agenttien oikeuksia. Se voi myös nostaa rajaa omalle tasolleen asti, jos annoit sille oikeuden lisätä oikeuksia muille agenteillesi. Sinä voit poistaa rajan. Agentti ei koskaan voi muuttaa omaa rajaansa."
       },
       "mandate": {
         "title": "Valtakirjat",
@@ -40447,7 +40464,7 @@
           "range": "Yksi kolmesta: Pois (oletus), Operaattorit tai Kaikki.",
           "ex1": "Operaattorit: palvelinta hoitavat tilit suojataan ensin, ja muut kirjautuvat kuten ennenkin.",
           "ex2": "Kaikki: yrityksen palvelin, jossa jokaisen pitää kirjautua kahdessa vaiheessa.",
-          "tip": "Kerro käyttäjille, ennen kuin valitset Kaikki: kirjautuminen pyytää heitä asentamaan todennussovelluksen. Tekoäly voi tiukentaa asetusta, mutta se ei voi löysätä sitä. Sinä löysäät sen tällä sivulla itse kirjautuneena. Jos joku kadottaa puhelimensa, operaattori nollaa hänen kaksivaiheisen kirjautumisensa (aimeat_admin_totp_reset), ja hän ottaa sen uudelleen käyttöön seuraavalla kirjautumisella."
+          "tip": "Kerro käyttäjille, ennen kuin valitset Kaikki: kirjautuminen pyytää heitä asentamaan todennussovelluksen. Jos joku kadottaa puhelimensa, operaattori nollaa hänen kaksivaiheisen kirjautumisensa (aimeat_admin_totp_reset), ja hän ottaa sen uudelleen käyttöön seuraavalla kirjautumisella."
         },
         "password_sign_in": {
           "title": "Kirjautuminen salasanalla",
@@ -40456,7 +40473,7 @@
           "range": "Yksi kolmesta: Päällä (oletus), Vain operaattorit tai Pois.",
           "ex1": "Vain operaattorit: yrityksen palvelin, jossa käyttäjät kirjautuvat organisaation kautta, ja operaattorit pitävät salasanan siltä varalta, että organisaation palvelu ei toimi.",
           "ex2": "Pois: palvelin, jossa jokaisella operaattorilla on pääsyavain.",
-          "tip": "Et voi valita vaihtoehtoa Pois, ennen kuin jollakin operaattorin tilillä on pääsyavain tai siihen on yhdistetty tunnistuspalvelu. Näin joku pääsee yhä kirjautumaan ja hoitamaan palvelinta. Kirjautumislinkki vaatii, että palvelin lähettää sähköpostia. Tekoäly voi tiukentaa asetusta, mutta se ei voi avata sitä laajemmaksi."
+          "tip": "Et voi valita vaihtoehtoa Pois, ennen kuin jollakin operaattorin tilillä on pääsyavain tai siihen on yhdistetty tunnistuspalvelu. Näin joku pääsee yhä kirjautumaan ja hoitamaan palvelinta. Kirjautumislinkki vaatii, että palvelin lähettää sähköpostia."
         },
         "refresh_cookie_legacy_until": {
           "title": "Vanhan kirjautumisevästeen viimeinen käyttöpäivä",
@@ -40601,7 +40618,7 @@
           "ex1": "health=local: klinikan palvelin, jolla on oma malli ja josta potilastiedot eivät saa lähteä.",
           "ex2": "employment=protect: henkilöstöhallinnon työtila, jossa ulkopuolinen malli saa auttaa tekstissä mutta ei saa nähdä, keistä on kyse.",
           "ex3": "export-controlled=block: puolustusalan toimittaja pitää vientivalvonnan alaiset tekniset tiedot poissa kaikilta malleilta.",
-          "tip": "Vaatimustenmukaisuusraportin kohta 14 ehdottaa local-tilaa terveystiedoille, biometrisille ja geneettisille tiedoille, puolustuksen tiedoille ja vientivalvonnan alaisille tiedoille, kun niiden tila on avoimempi. Tilat protect ja drop eivät löydä nimeä vapaasta tekstistä, ja tallennetun tiedoston lähetys tekoälylle hylätään kummassakin. Tekoäly saa tehdä asetuksesta vain tiukemman, ja avoimemmaksi sen muuttaa ihminen. Asetus on apu vaatimustenmukaisuuteen, ei oikeudellista neuvontaa."
+          "tip": "Vaatimustenmukaisuusraportin kohta 14 ehdottaa local-tilaa terveystiedoille, biometrisille ja geneettisille tiedoille, puolustuksen tiedoille ja vientivalvonnan alaisille tiedoille, kun niiden tila on avoimempi. Tilat protect ja drop eivät löydä nimeä vapaasta tekstistä, ja tallennetun tiedoston lähetys tekoälylle hylätään kummassakin. Asetus on apu vaatimustenmukaisuuteen, ei oikeudellista neuvontaa."
         }
       },
       "app_domains": {
@@ -42754,8 +42771,8 @@
   "explain.concept.agent_identity.tipLabel": "Hyvä tietää",
   "explain.concept.agent_identity.tip": "Tunnus ei muutu, vaikka agentti siirtyy toiselle tietokoneelle.",
   "explain.concept.agent_stop.title": "Pysäytä kaikki agentit",
-  "explain.concept.agent_stop.short": "Yksi painallus, joka pysäyttää kaikki agenttisi. Kesken oleva työ tehdään loppuun, uutta ei aloiteta, ja käynnistät agentit itse uudelleen.",
-  "explain.concept.agent_stop.what": "Kun jokin menee vikaan, pysäytät kaikki agenttisi kerralla. Avaimet ja oikeudet säilyvät, ja agentille annetut tehtävät odottavat. Uudelleen agentit käynnistät aina sinä itse tällä sivulla. Tekoäly ei voi käynnistää niitä. Esikatselu näyttää, mikä pysähtyisi, eikä se pysäytä mitään. Testipysäytys pysäyttää agentit sovituksi ajaksi, 1–120 minuutiksi, ja ne käynnistyvät sen jälkeen itsestään. Näin voit kokeilla etukäteen, että pysäytys toimii.",
+  "explain.concept.agent_stop.short": "Yksi painallus, joka pysäyttää kaikki agenttisi. Kesken oleva työ tehdään loppuun, uutta ei aloiteta, ja agentit odottavat, kunnes ne käynnistetään uudelleen.",
+  "explain.concept.agent_stop.what": "Kun jokin menee vikaan, pysäytät kaikki agenttisi kerralla. Avaimet ja oikeudet säilyvät, ja agentille annetut tehtävät odottavat. Käynnistät agentit uudelleen tällä sivulla, tai ne käynnistää puolestasi tekoäly, joka saa pysäyttää ne eikä ole itse pysäytetty. Pysäytetty agentti ei koskaan käynnistä itseään. Esikatselu näyttää, mikä pysähtyisi, eikä se pysäytä mitään. Testipysäytys pysäyttää agentit sovituksi ajaksi, 1–120 minuutiksi, ja ne käynnistyvät sen jälkeen itsestään. Näin voit kokeilla etukäteen, että pysäytys toimii.",
   "explain.concept.agent_stop.ex1": "Agentti lähettää vääriä viestejä asiakkaille. Pysäytät kaikki agentit ja selvität syyn rauhassa.",
   "explain.concept.agent_stop.ex2": "Ennen käyttöönottoa teet esikatselun ja näet, mitkä agentit ja ajastukset pysähtyisivät.",
   "explain.concept.agent_stop.ex3": "Teet 10 minuutin testipysäytyksen ja tarkistat, että agentit jatkavat sen jälkeen työtään.",
@@ -43483,7 +43500,7 @@
   "dashboard.cfgDesc_site_ai_credit_eur_per_usd": "Kaupasta ostetulla palvelimella: montako euroa tekoälysaldoa vastaa yhtä Yhdysvaltain dollaria tämän palvelimen tekoälyavaimen rajasta, jotta omistaja näkee saldonsa euroina. Kaupan palvelinten hallintapalvelu kirjoittaa arvon, kun se luo avaimen, ja uudelleen jokaisen lisäoston yhteydessä: tekoälysaldo euroina kaupan palkkion jälkeen jaettuna avaimen dollarirajalla (sen päivän EUR/USD-kurssilla, jolla se muunsi summan). Tyhjä: dollari näytetään eurona.",
   "dashboard.cfgDesc_agents_mandates": "Käyttäjä voi pyytää tätä palvelinta allekirjoittamaan valtakirjan: mitä hänen agenttinsa saa tehdä, kenen nimissä, minkä rajan sisällä ja mihin asti. Vastapuoli voi tarkistaa valtakirjan julkisesta osoitteesta. Pois: valtakirjoja ei tehdä eikä näytetä, mutta jo tehdyt voi yhä tarkistaa ja perua.",
   "dashboard.cfgDesc_agents_mandate_max_days": "Pisin aika, jonka agentin valtakirja voi olla voimassa, päivinä (oletus 365). Jokaisella valtakirjalla on päättymispäivä.",
-  "dashboard.cfgDesc_agents_operator_stop_all": "Operaattori voi pysäyttää kaikki tämän palvelimen agentit kerralla ja harjoitella pysäytystä. Mikään agentti ei aloita uutta työtä, ennen kuin operaattori käynnistää ne uudelleen itse kirjautuneena. Jokainen pysäytys ja harjoitus kirjataan operaattorin toimintolokiin, Tietoturva-sivun Poikkeamat-osioon ja SIEM-vientiin. Jokainen omistaja näkee Agenttien tilanne -sivulla, onko asetus päällä. Oletuksena pois päältä: omistaja pysäyttää omat agenttinsa, yhteisen paikan vetäjä pysäyttää agenttien työn siinä paikassa, ja operaattori pysäyttää toisen ihmisen agentit vain sulkemalla tämän tilin. Kytke asetus päälle organisaation omalla palvelimella. Jätä se pois päältä palvelimella, jota jakavat monet toisilleen vieraat ihmiset. Tekoäly ei voi kytkeä asetusta päälle.",
+  "dashboard.cfgDesc_agents_operator_stop_all": "Operaattori voi pysäyttää kaikki tämän palvelimen agentit kerralla ja harjoitella pysäytystä. Mikään agentti ei aloita uutta työtä, ennen kuin operaattori tai operaattorin agentti, jota ei ole pysäytetty, käynnistää ne uudelleen. Jokainen pysäytys ja harjoitus kirjataan operaattorin toimintolokiin, Tietoturva-sivun Poikkeamat-osioon ja SIEM-vientiin. Jokainen omistaja näkee Agenttien tilanne -sivulla, onko asetus päällä. Oletuksena pois päältä: omistaja pysäyttää omat agenttinsa, yhteisen paikan vetäjä pysäyttää agenttien työn siinä paikassa, ja operaattori pysäyttää toisen ihmisen agentit vain sulkemalla tämän tilin. Kytke asetus päälle organisaation omalla palvelimella. Jätä se pois päältä palvelimella, jota jakavat monet toisilleen vieraat ihmiset.",
   "dashboard.cfgDesc_packages_repository_url": "Pakettivarasto, jonka luettelon Sovellukset-näkymä näyttää ja jonka ilmaisia paketteja kuka tahansa tämän palvelimen käyttäjä voi asentaa (oletus https://repository.aimeat.io; http vain tällä koneella paikallista varastoa varten). Tyhjä: ei varastoa.",
   "dashboard.cfgDesc_packages_repository_node_id": "Pakettivaraston palvelintunniste. Tämä palvelin vertaa sitä varaston omaan korttiin.",
   "dashboard.cfgDesc_packages_repository_public_key": "Pakettivaraston Ed25519-avain (base64). Jokaisen siitä asennetun paketin pitää olla allekirjoitettu tällä avaimella.",
@@ -47017,7 +47034,7 @@
   "agentStop.own.nodeDrill": "Palvelun ylläpitäjä tekee testipysäytystä: kaikki agentit täällä on pysäytetty {when} alkaen, ja ne käynnistyvät itsestään kello {until}.",
   "agentStop.own.lastTitle": "Viimeisin esikatselu tai pysäytys",
   "agentStop.own.noReport": "Esikatselua ei ole vielä tehty. Tee esikatselu, niin näet, mikä pysähtyisi.",
-  "agentStop.own.chat": "Kehote tekoälylle: ”Pysäytä kaikki agenttini” tai ”Näytä, mikä pysähtyisi, jos pysäyttäisin agenttini.” Tekoälysi voi pysäyttää agentit ja tehdä esikatselun. Vain sinä voit käynnistää agentit uudelleen, tällä sivulla.",
+  "agentStop.own.chat": "Kehote tekoälylle: ”Pysäytä kaikki agenttini” tai ”Näytä, mikä pysähtyisi, jos pysäyttäisin agenttini.” Tekoälysi voi pysäyttää agentit ja tehdä esikatselun. Se voi myös käynnistää ne uudelleen, jos se ei ole itse pysäytettyjen joukossa. Muuten käynnistät ne tällä sivulla.",
   "agentStop.place.title": "Pysäytä agenttien työ tässä paikassa",
   "agentStop.place.lead": "Paikan vetäjä pysäyttää agenttien kirjoitukset tähän paikkaan. Agentit jatkavat muualla, eikä jäsenten omia agentteja sammuteta.",
   "agentStop.place.stop": "Pysäytä agenttien työ täällä",
@@ -47072,7 +47089,7 @@
   "admin.agentStop.inForceDrill": "Testipysäytys on pysäyttänyt kaikki tämän palvelimen agentit {when} alkaen. Ne käynnistyvät itsestään kello {until}.",
   "admin.agentStop.offHint": "Pysäytys, esikatselu ja testipysäytys toimivat, kun asetus on päällä.",
   "admin.agentStop.reportTitle": "Viimeisin raportti",
-  "admin.agentStop.chat": "Kehote tekoälylle: ”Pysäytä kaikki agentit nyt” tai ”Näytä, mikä pysähtyisi, jos pysäyttäisin kaikki agentit.” Tekoälysi pyytää sinulta vahvistuksen ja pysäyttää agentit. Vain sinä voit käynnistää agentit uudelleen, tällä sivulla.",
+  "admin.agentStop.chat": "Kehote tekoälylle: ”Pysäytä kaikki agentit nyt” tai ”Näytä, mikä pysähtyisi, jos pysäyttäisin kaikki agentit.” Tekoälysi pyytää sinulta vahvistuksen ja pysäyttää agentit. Pysäytyksen tehnyt tekoäly jatkaa itse ja käynnistää agentit uudelleen, kun pyydät. Voit käynnistää ne myös tällä sivulla.",
   "admin.usageWatch.title": "Käytön valvonta",
   "admin.usageWatch.lead": "Käytön valvonta lukee, mitä kutsujat tällä palvelimella tekevät (kutsut, hylätyt pyynnöt, olemattomat polut, rajan ylittävät pyynnöt), ja merkitsee sen, mikä näyttää hyökkäykseltä tai haitalliselta käytöltä: salasanojen arvailun, skannauksen, toisten datan koettelun, roskapostin ja toisen tekoälyn ohjailun. Se kirjaa havainnot sinun luettaviksesi. Kun valvonnan tila on Käytössä, palvelin tekee myös sallimasi toimenpiteet.",
   "admin.usageWatch.unknown": "tuntematon",
@@ -47214,6 +47231,7 @@
   "admin.usageWatch.f.mode": "Tila",
   "admin.usageWatch.f.known": "Tunnettu lähde",
   "admin.usageWatch.f.knownWhy": "Vastasi tunnettujen harmittomien automaatioiden luetteloasi, joten vakavuus on enintään matala. Käyttäjäagentti on kutsujan itse valitsemaa tekstiä.",
+  "admin.usageWatch.f.knownWhyAttack": "Vastasi tunnettujen harmittomien automaatioiden luetteloasi. Havainto koskee hyökkäystä tai haitallista käyttöä, joten sen vakavuus ei laske: kutsuja valitsee käyttäjäagenttinsa itse.",
   "admin.usageWatch.f.own": "Oma automaatio",
   "admin.usageWatch.f.ownWhy": "Jokainen teko tuli tämän palvelimen käyttäjän agentilta tai sovellukselta: sen asetukset kaipaavat todennäköisesti korjausta.",
   "admin.usageWatch.f.related": "Yhdistetty",

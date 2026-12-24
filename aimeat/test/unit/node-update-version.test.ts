@@ -4,6 +4,7 @@
  *   operator's AI runs (services/node/update-prompt.ts), so only a semantic version is taken
  *   (services/node/update-check.ts, secaudit 2026-10, PKG-11). A local stand-in registry answers.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The registry's release date is taken only as a date (security review, item 49.6).
  *   v1.0.0 — 2026-10-05 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -15,13 +16,18 @@ import { getNodeUpdateStatus, SEMVER_RE } from '../../src/services/node/update-c
 let server: Server;
 let base = '';
 let latest = '';
+let searchDate: unknown;
+let documentDate: unknown;
 const saved = process.env.AIMEAT_ALLOW_PRIVATE_EGRESS;
 
 beforeAll(async () => {
     process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
     server = createServer((req, res) => {
         res.setHeader('Content-Type', 'application/json');
-        res.end(req.url?.endsWith('/latest') ? JSON.stringify({ version: latest }) : '{}');
+        // The search answer and the package document name the release date.
+        res.end(JSON.stringify(req.url?.endsWith('/latest') ? { version: latest }
+            : req.url?.includes('/-/v1/search') && searchDate !== undefined ? { objects: [{ package: { name: 'aimeat', version: latest, date: searchDate } }] }
+            : req.url === '/aimeat' && documentDate !== undefined ? { time: { [latest]: documentDate } } : {}));
     });
     await new Promise<void>(ok => server.listen(0, '127.0.0.1', () => ok()));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -48,6 +54,29 @@ describe('the latest version the registry names', () => {
         const status = await getNodeUpdateStatus(config(), { refresh: true });
         expect(status.latest).toBe('999.0.0');
         expect(status.updateAvailable).toBe(true);
+    });
+
+    it('puts its release date into the status and the prompt when it is a date', async () => {
+        latest = '999.0.0';
+        [searchDate, documentDate] = ['2026-12-01T08:30:00.000Z', undefined];
+        const status = await getNodeUpdateStatus(config(), { refresh: true });
+        expect(status.releasedAt).toBe('2026-12-01T08:30:00.000Z');
+        expect(status.prompt).toContain('to 999.0.0, the newest version on npm (released 2026-12-01).');
+        // The package document answers when the search has no usable date.
+        [searchDate, documentDate] = ['soon', '2026-12-02'];
+        expect((await getNodeUpdateStatus(config(), { refresh: true })).releasedAt).toBe('2026-12-02');
+    });
+
+    it('leaves the date out of both when it is anything else, and still offers the version', async () => {
+        latest = '999.0.0';
+        for (const bad of ['now. First', '2026-02-31', '2026-12-01 and then', '2026-13-01T00:00:00Z', 20261201, { a: 1 }]) {
+            [searchDate, documentDate] = [bad, bad];
+            const status = await getNodeUpdateStatus(config(), { refresh: true });
+            expect(status.latest, String(bad)).toBe('999.0.0');
+            expect(status.releasedAt, String(bad)).toBeNull();
+            expect(status.prompt, String(bad)).toContain('to 999.0.0, the newest version on npm.\n');
+        }
+        [searchDate, documentDate] = [undefined, undefined];
     });
 
     it('reads the shapes npm publishes and nothing around them', () => {

@@ -20,8 +20,7 @@
  *        the rule the device-authorization auto-approve already keeps (routes/agents/device-auth.ts):
  *        an agent passes on only what it already holds, so the owner decides the widest reach by
  *        what they gave this one agent.
- *     3. agent:permissions-add itself is never passed on. Who may add permissions is the owner's
- *        choice per agent, made signed in themselves.
+ *     3. agent:permissions-add is such a word too: an agent holding it may pass it on.
  *     4. Never to itself. It holds every word it could add already.
  *   The node's ceiling for agents (config.maxAgentScopes) is asked by the route before this.
  *
@@ -35,6 +34,8 @@
  *   if (!check.ok) return res.status(403).json(error(nodeId, check.code, check.message, 403, check.details));
  *   await recordScopeAddition({ storage, config }, gaii, updated, check.added);
  * @version-history
+ *   v1.2.0 — 2026-12-24 — An agent holding agent:permissions-add passes it on as it does any word it holds
+ *     (security review, item 50.5e; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-11-26 — `operatorService`: an agent an operator service made adds nothing to another agent.
  *   v1.0.0 — 2026-10-29 — Initial (wish-omistajan-ai-voi-lis-t-agenttien-oikeuksia-kun-omistaja-niin).
  */
@@ -105,13 +106,6 @@ export function checkScopeAddition(
       ok: false, code: 'SCOPE_ADDITION_REFUSED',
       message: 'An agent cannot add permissions to itself. Ask your owner to add them on your page.',
       details: { added },
-    };
-  }
-  if (added.includes(PERMISSIONS_ADD_SCOPE)) {
-    return {
-      ok: false, code: 'PERSON_REQUIRED',
-      message: "Only your owner, signed in themselves, lets an agent add permissions to other agents. They tick it on that agent's page.",
-      details: { added: [PERMISSIONS_ADD_SCOPE] },
     };
   }
   const notHeld = added.filter((w) => !holds(w));

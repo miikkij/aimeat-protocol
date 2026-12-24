@@ -20,6 +20,8 @@
  * @structure createStoredConfigReload(config, storage) → { prime, reload }
  * @usage const cfg = createStoredConfigReload(config, storage); … await cfg.reload();
  * @version-history
+ *   v1.3.0 — 2026-12-24 — A rate limit another process reset follows the global one here too (security
+ *     review, item 50.2).
  *   v1.2.0 — 2026-12-23 — A hook binding cleared on one process is cleared on the others: they went on
  *     calling the action, and refusing by its answer, until a restart (security review portion 50, C4).
  *     A reload and a save of this process wait for each other, and a row saved here counts as seen
@@ -29,11 +31,11 @@
  */
 import type { AimeatConfig, HookName } from '../../config-types.js';
 import type { Storage } from '../../storage/interface.js';
-import { MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue, writeConfigField } from './schema.js';
+import { DOT_PATH_TO_ENV, MUTABLE_CONFIG_MAP, isImmutable, parseConfigValue, writeConfigField } from './schema.js';
 import { isSealed } from './sealing.js';
 import { openStoredSetting } from './at-rest.js';
 import { provenanceOf } from './provenance.js';
-import { syncRateLimitTiers } from './rate-limit-sync.js';
+import { FOLLOWS_GLOBAL, syncRateLimitTiers } from './rate-limit-sync.js';
 import { inRowTurn, seenRows } from './stored-rows.js';
 import { logger, setLogLevel } from '../../utils/logger.js';
 import { applyStoredWhenMissing } from '../hooks/when-missing.js';
@@ -105,18 +107,28 @@ export function createStoredConfigReload(config: AimeatConfig, storage: ConfigSt
         seen.set(path, raw);
         if (apply(path, raw)) applied.push(path);
       }
-      for (const path of [...seen.keys()]) if (!(path in rows)) seen.delete(path);
+      let returned = false;
+      for (const path of [...seen.keys()]) {
+        if (path in rows) continue;
+        seen.delete(path);
+        // A rate limit whose own value was removed follows the global one again, here as on the process
+        // that removed it (rate-limit-sync.ts); every other setting keeps its value until a restart.
+        if (!FOLLOWS_GLOBAL.some(f => f.dotPath === path)) continue;
+        provenanceOf(config)?.revertToBelow(path, process.env[DOT_PATH_TO_ENV[path]] !== undefined);
+        returned = true;
+      }
       for (const name of storage.supportsConfigPersistence() ? Object.keys(config.extensionHooks) as HookName[] : []) {
         const path = `${HOOK_PREFIX}${name}`;
         if (path in rows || config.extensionHooks[name].length === 0) continue;
         config.extensionHooks[name] = [];
         applied.push(path);
       }
+      if (returned) syncRateLimitTiers(config);
       if (applied.length > 0) {
-        // As the saving process did after its write (config-apply.ts).
+        // As the saving process did after its write (config-apply.ts), the sources marked first.
+        provenanceOf(config)?.markDatabase(applied.filter(p => !p.startsWith(HOOK_PREFIX)));
         syncRateLimitTiers(config);
         setLogLevel(config.logLevel);
-        provenanceOf(config)?.markDatabase(applied.filter(p => !p.startsWith(HOOK_PREFIX)));
         logger.info('config: applied settings another process of this node saved', { paths: applied.join(', ') });
       }
       return applied;

@@ -7,7 +7,7 @@
  *   incident tools and the SIEM export read it where they read every other incident.
  *
  *   TWO INCIDENT TYPES. `agent_misuse`: agents were stopped for real, on any reach (code STOP_ALL).
- *   It stays open until a person starts them again, and then closes with what the start released.
+ *   It stays open until they are started again, and then closes with what the start released.
  *   `agent_drill`: a dry run (code DRY_RUN, recorded resolved: it stopped nothing) or a real drill
  *   (code DRILL, open until its agreed time ends and the node restores).
  *
@@ -27,6 +27,8 @@
  *   listStopReports · siemState
  * @usage const id = await writeStopReport({ storage, config }, report);
  * @version-history
+ *   2026-12-24 — `ended.how` is `agent` when an agent started the reach again (security review, item 50.5c;
+ *     Jouni, 2026-12-24).
  *   2026-12-23 — A report is closed on the incident as it is stored then, so one deleted meanwhile does not
  *     come back (security review portion 45, F-e19c5d2fbd).
  *   2026-12-16 — endStopReport keeps the newest CLOSED_OWN_STOPS_KEPT (20) closed own-account stop reports
@@ -80,8 +82,8 @@ export interface StopReport {
   timing: { survey_ms: number; stop_ms: number | null; total_ms: number };
   /** What the log holds. */
   log: { incident: string | null; operator_log: boolean; owners_told: number; siem: 'sent' | 'not_configured' | 'kind_off' };
-  /** How it ended: a person's start, the drill's agreed end, or a later stop that replaced it. */
-  ended?: { at: string; by: string; how: 'person' | 'drill_end' | 'replaced'; released_tasks: number; started_agents: number; ms: number };
+  /** How it ended: a person's or an agent's start, the drill's agreed end, or a later stop that replaced it. */
+  ended?: { at: string; by: string; how: 'person' | 'agent' | 'drill_end' | 'replaced'; released_tasks: number; started_agents: number; ms: number };
 }
 
 export interface ReportDeps { storage: Storage; config: AimeatConfig }
@@ -108,7 +110,7 @@ function sentence(r: StopReport): string {
   const n = r.agents.would_stop;
   if (r.kind === 'dry_run') return `Dry run: a stop of ${where} would hold ${n} agent${n === 1 ? '' : 's'}. Nothing was stopped.`;
   if (r.kind === 'drill') return `Drill: ${where} stopped for ${r.minutes} min (${n} agent${n === 1 ? '' : 's'}), and the node starts them again at ${r.until}.`;
-  return `${r.by} stopped ${where} (${n} agent${n === 1 ? '' : 's'}). They start no new work until a person starts them again.`;
+  return `${r.by} stopped ${where} (${n} agent${n === 1 ? '' : 's'}). They start no new work until they are started again.`;
 }
 
 /** Build the report's lists from a survey. */

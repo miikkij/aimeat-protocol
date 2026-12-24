@@ -14,7 +14,7 @@
  *     label, with a written reason and an optional expiry. While it is active, reader.leave() keeps
  *     that item and records the use; an 'ai-send' exception also lets reader.show() show the item to
  *     an AI reader, which cannot send what it cannot see. An app may make one the same way. The
- *     owner in person (never an app) may also let one item or container be shown wider than its
+ *     owner, or their agent holding classification:decide (never an app), may also let one item or container be shown wider than its
  *     label's audience cap (action 'audience'), which audience-cap.ts reads at every level change.
  *   - An app's automatic exception (auto true): an app does what it was built for ("applikaation
  *     täytyy pystyä tekemään sitä mihinkä se on tehty ja jos se tekee jotain classificationin
@@ -51,6 +51,8 @@
  *   await recordAutoException(deps, { by, byKind: 'app', app, scope, target, label, action: 'lower', reason });
  *   const active = await activeExceptionsFor(deps, scope, targets);
  * @version-history
+ *   2026-12-24 — Comments: an agent holding classification:decide makes an exception (security review,
+ *     item 50.5d).
  *   2026-12-22 — moveRowExceptions: the exceptions made for rows follow the row's label address
  *     (row-address-move.ts).
  *   2026-12-14 — In an organism's or the node's record, one maker holds at most MAX_PER_MAKER (400) of
@@ -86,7 +88,7 @@ import { readSystem, UNCHANGED, updateSystem } from './system-record.js';
  */
 export type ExceptionAction = 'leave' | 'ai-send' | 'audience' | 'lower' | 'policy' | 'review';
 export const EXCEPTION_ACTIONS: readonly ExceptionAction[] = ['leave', 'ai-send', 'audience', 'lower', 'policy', 'review'];
-/** The three a person makes themselves. 'audience' only the owner in person, never an app (audience-cap.ts). */
+/** The three a person makes, or an agent holding classification:decide. 'audience' never an app (audience-cap.ts). */
 export const PERSON_EXCEPTION_ACTIONS: readonly ExceptionAction[] = ['leave', 'ai-send', 'audience'];
 
 export type ExceptionLevel = 'owner' | 'organism' | 'node';

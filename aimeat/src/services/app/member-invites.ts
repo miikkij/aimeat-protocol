@@ -28,6 +28,7 @@
  *   applyAppInvitesForVerifiedEmail
  * @usage await applyAppInvitesForVerifiedEmail(storage, config.nodeId, emailHash, ghii);
  * @version-history
+ *   2026-12-24 — The mail names the inviter's account, for the block of mail sending (security review, item 49.4; Jouni, 2026-12-24).
  *   v1.7.0 — 2026-12-22 — The sender's account is asked too, by the one rule of invitation/standing.ts
  *     (appInviterStanding): gone, or the name registered again since, deletes the invitation; deactivated,
  *     it waits (security review portion 37, coherence C1).
@@ -357,7 +358,7 @@ export async function mailAppInvite(
         // lookup (takeEmailLookup) instead.
         count: input.turn
           ? { turn: input.turn }
-          : { uncounted: 'A person in their own session: counted as an address lookup (takeEmailLookup) by app-roster-write.ts, and at most MAX_OPEN_INVITES_PER_APP open per app.' },
+          : { uncounted: 'A person in their own session: counted as an address lookup (takeEmailLookup) by app-roster-write.ts, and at most MAX_OPEN_INVITES_PER_APP open per app.', account: invite.invitedBy },
       }, { form: 'html', subject, html, text }) === 'sent';
     } catch (err) {
       logger.warn('app-member-invites: the invitation email failed, the invitation stands', { error: String(err) });

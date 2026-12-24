@@ -11,6 +11,8 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-24 — aimeat_memory_read and aimeat_memory_list with owner_scope by an operator service's agent
+ *     are one line on the person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-24 — aimeat_discover takes `uses`: only datasets whose licence gives them (content reuse).
  *   2026-12-23 — aimeat_memory_read gives the provenance record of the caller's own account whole on a node
  *     that serves a short one to others, as GET /v1/memory/:key does (security review portion 38, C6).
@@ -213,6 +215,7 @@
  */
 
 import { recordValueRead } from '../services/value/signal-buffer.js';
+import { noteServiceRead } from '../services/operator-services/read-log.js';
 import { McpServer } from '@modelcontextprotocol/server';
 import { registerMemoryBinTools } from './core-memory-bin.js';
 import { registerMemoryHistoryTool } from './core-memory-history.js';
@@ -496,11 +499,13 @@ export function registerCoreTools(
             const parsedRead = parseGAII(agentGaii);
             const reader = readerForAgent({ storage, config }, agentGaii, caller().scopes);
             let stored = await storage.getMemory(agentGaii, key);
+            let asOwner = false;
             if (!stored && owner_scope && parsedRead) {
                 stored = await getOwnerScopeMemory(storage, config.nodeId, localAccountName(agentGaii), key);
                 // Without memory:read-as-owner only what visibility admits a same-owner reader (audit #42).
                 // A record kept at organism:<id> passes when that organism admits this agent.
-                if (stored && !(await ownerScopeViewAdmitting(storage, [stored], agentGaii, readsAsOwner(caller()), caller().visitor)).length) stored = null;
+                asOwner = !!stored && readsAsOwner(caller());
+                if (stored && !(await ownerScopeViewAdmitting(storage, [stored], agentGaii, asOwner, caller().visitor, 'caller')).length) stored = null;
             }
             // The organism rule GET /v1/memory/:key applies, on both branches (secaudit 2026-10, v57).
             if (stored && !(await organismReadableRecords({ storage, config }, caller(), [stored])).length) stored = null;
@@ -523,7 +528,7 @@ export function registerCoreTools(
                 const shownFound = found && (await organismReadableRecords({ storage, config }, caller(), [found])).length
                     ? await presentMemory(reader, found) : null;
                 if (shownFound && found) {
-                    if ((await ownerScopeViewAdmitting(storage, [found], agentGaii, readsAsOwner(caller()), caller().visitor)).length) {
+                    if ((await ownerScopeViewAdmitting(storage, [found], agentGaii, readsAsOwner(caller()), caller().visitor, 'caller')).length) {
                         return {
                             content: [{
                                 type: 'text' as const,
@@ -539,6 +544,8 @@ export function registerCoreTools(
                 }
                 return { content: [{ type: 'text' as const, text: 'Memory not found' }], isError: true };
             }
+            // An operator service's agent that reads as the owner writes the person's feed line, as the REST read does.
+            if (asOwner) noteServiceRead(agentGaii, [record]);
             // A reader other than the maker opened an AI-made record: a use (services/value/signal-buffer.ts).
             recordValueRead({ ownerGaii: record.ownerGaii, key: record.key, readerPrincipal: agentGaii });
             // The content risk marks travel with the value; a held value is not in this answer
@@ -709,11 +716,15 @@ export function registerCoreTools(
             // them from a caller holding memory:read-as-owner too, and on a cursor page up to its end.
             type MetaRow = Awaited<ReturnType<Storage['listMemoryMeta']>>[number];
             const hiddenRows: MetaRow[] = [];
+            let asOwner = false;
             const admitAsOwner = async (rows: MetaRow[]): Promise<MetaRow[]> => {
-                const kept = await ownerScopeViewAdmitting(storage, rows, agentGaii, readsAsOwner(caller()), caller().visitor);
+                asOwner = readsAsOwner(caller());
+                const kept = await ownerScopeViewAdmitting(storage, rows, agentGaii, asOwner, caller().visitor, 'caller');
                 hiddenRows.push(...hiddenAsOwnerRows(rows, kept));
                 return kept;
             };
+            // The person's feed line on an operator service's reads names what the answer lists.
+            const noteListed = (rows: readonly MetaRow[]) => { if (asOwner) noteServiceRead(agentGaii, rows); };
             const ownerScopeNote = async (nextCursor: string | null) => {
                 const counted = await readerForAgent({ storage, config }, agentGaii).show(
                     await organismReadableRecords({ storage, config }, caller(), hiddenUpToCursor(hiddenRows, nextCursor)), e => memoryTarget(e.ownerGaii, e.key));
@@ -735,6 +746,7 @@ export function registerCoreTools(
                         return readerForAgent({ storage, config }, agentGaii).show(scoped, e => memoryTarget(e.ownerGaii, e.key));
                     },
                 });
+                noteListed(page.rows);
                 const pageItems = page.rows.map(e => ({
                     key: e.key, owner_gaii: e.ownerGaii, visibility: e.visibility, tags: e.tags, version: e.version,
                     updated_at: e.updatedAt, ai_provenance_id: e.aiProvenanceId ?? null,
@@ -756,6 +768,7 @@ export function registerCoreTools(
             // The classification reader (TARGET-082): a key this agent may not see is not listed.
             entries = await readerForAgent({ storage, config }, agentGaii).show(entries, e => memoryTarget(e.ownerGaii, e.key));
             if (entries.length > cap) { entries = entries.slice(0, cap); truncated = true; }
+            noteListed(entries);
             const items = entries.map(e => ({
                 key: e.key,
                 owner_gaii: e.ownerGaii,

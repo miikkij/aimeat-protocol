@@ -16,19 +16,22 @@
  *     3. with mcp.remote_registry_only on an owner cannot attach a server (403 REGISTRY_ONLY, REST
  *        and MCP), a group cannot either, a server attached before is listed and not called (403
  *        REGISTRY_ONLY, the far side never asked), and a server of the operator's registry answers;
- *        an agent of the operator switches the setting on and is refused switching it off or
- *        removing its saved value (403 PERSON_REQUIRED), and the operator in person switches it off;
+ *        an agent of the operator holding operator:admin switches the setting on and off and removes
+ *        its saved value;
  *     4. another owner's server answers like an absent one with the setting on and off;
  *     5. what the pages read: the account's own calls (GET /v1/mcp-servers/calls, aimeat_mcp_list
  *        { calls }) with how each ended, the reason and the digests and no content, fenced to the
  *        account; the node's calls (GET /v1/admin/usage/calls?surface=mcp-remote `gateway`, one read
  *        beside its raw rows; aimeat_mcp_registry_list
- *        { calls }) for the operator only; and, while registry-only is on, the operator's AI refused
- *        adding a server to the node's own list (3f).
+ *        { calls }) for the operator only; and, while registry-only is on, the operator's AI adding a
+ *        server to the node's own list (3f).
  *   The operator (the suite's first account) turns classification on for every owner and puts every
  *   setting back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-gateway-egress
  * @version-history
+ *   2026-12-24 — Security review, items 50.5a and 50.5b: 3a and 3f, the operator's agent holding
+ *     operator:admin sets the three settings both ways and adds a server to the node's list while
+ *     registry-only is on; both asserted PERSON_REQUIRED.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 5f: aimeat_mcp_registry_set narrows a registry server to one owner; the registry list reads
@@ -264,19 +267,22 @@ try {
   });
 
   console.log('\n3. Registry only');
-  await test('3a. An agent of the operator switches registry-only on, and is refused switching it off or removing its saved value', async () => {
+  await test('3a. An agent of the operator switches registry-only on and off, removes its saved value, and does the same with the two checks', async () => {
     opAgent = await agentOf(op, `gwopagent${stamp}`.slice(0, 30), ['operator:admin']);
     const on = await setConfig(opAgent.token, 'mcp.remote_registry_only', true);
     assert(on.status === 200 && await configValue('mcp.remote_registry_only') === true, `an AI makes it stricter: ${on.status} ${JSON.stringify(on.body?.error)}`);
     const off = await setConfig(opAgent.token, 'mcp.remote_registry_only', false);
-    expectRefusal(off, 403, 'PERSON_REQUIRED');
-    assert(await configValue('mcp.remote_registry_only') === true, 'the refused change applied nothing');
+    assert(off.status === 200 && await configValue('mcp.remote_registry_only') === false, `off: ${off.status} ${JSON.stringify(off.body?.error)}`);
     const reset = await json('/v1/admin/config/mcp.remote_registry_only', { method: 'DELETE', headers: auth(opAgent.token) });
-    expectRefusal(reset, 403, 'PERSON_REQUIRED');
+    assert(reset.status === 200 && reset.body.data.deleted === 'mcp.remote_registry_only', `reset: ${reset.status} ${JSON.stringify(reset.body?.error)}`);
     for (const path of ['mcp.remote_classification_check', 'mcp.remote_digests']) {
-      expectRefusal(await setConfig(opAgent.token, path, false), 403, 'PERSON_REQUIRED');
-      assert(await configValue(path) === true, `${path} stays on`);
+      for (const value of [false, true]) {
+        const r = await setConfig(opAgent.token, path, value);
+        assert(r.status === 200 && await configValue(path) === value, `${path} to ${value}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+      }
     }
+    const again = await setConfig(opAgent.token, 'mcp.remote_registry_only', true);
+    assert(again.status === 200 && await configValue('mcp.remote_registry_only') === true, `on for the tests below: ${again.status}`);
   });
 
   await test('3b. An owner cannot attach a server of their own: 403 REGISTRY_ONLY on REST and the same over MCP, and nothing is stored', async () => {
@@ -332,16 +338,25 @@ try {
     assert(gone.status === 200, `remove it again: ${gone.status}`);
   });
 
-  await test('3f. While registry-only is on, the operator\'s AI cannot add a server to the node\'s list: 403 PERSON_REQUIRED on REST and MCP', async () => {
-    const r = await json('/v1/mcp-servers/node', { method: 'POST', headers: auth(opAgent.token), body: JSON.stringify({ name: `${HOUSE}ai`.slice(0, 30), url: UPSTREAM_URL, availability: 'all-owners' }) });
-    expectRefusal(r, 403, 'PERSON_REQUIRED');
+  await test('3f. While registry-only is on, the operator\'s AI adds a server to the node\'s list on REST and MCP and removes it; another owner\'s agent is refused', async () => {
+    const aiName = `${HOUSE}ai`.slice(0, 30), mcpName = `${HOUSE}mcp`.slice(0, 30);
+    const nodeServers = async () => (await json('/v1/mcp-servers/node', { headers: auth(op.token) })).body.data.servers as Array<{ id: string; slug: string }>;
+    const refused = await json('/v1/mcp-servers/node', { method: 'POST', headers: auth(manager.token), body: JSON.stringify({ name: aiName, url: UPSTREAM_URL, availability: 'all-owners' }) });
+    assert(refused.status === 403, `another owner's agent: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    assert(!(await nodeServers()).some((x) => x.slug === aiName), 'the refused call added nothing');
+    const r = await json('/v1/mcp-servers/node', { method: 'POST', headers: auth(opAgent.token), body: JSON.stringify({ name: aiName, url: UPSTREAM_URL, availability: 'all-owners' }) });
+    assert(r.status === 201, `REST: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const opMgr = await agentOf(op, `gwopmgr${stamp}`.slice(0, 30), ['operator:admin', 'mcp:read', 'mcp:use', 'mcp:manage']);
     const s = await openSession(BASE, opMgr.token, 'gateway-egress-node-attach');
-    const viaMcp = await callTool(s, 'aimeat_mcp_attach', { name: `${HOUSE}mcp`.slice(0, 30), url: UPSTREAM_URL, node: true });
-    assert(viaMcp.isError && /PERSON_REQUIRED/.test(viaMcp.text), `over MCP: ${viaMcp.text.slice(0, 300)}`);
-    const house = await json('/v1/mcp-servers/node', { headers: auth(op.token) });
-    const slugs = (house.body.data.servers as Array<{ slug: string }>).map((x) => x.slug);
-    assert(!slugs.some((x) => x.endsWith('ai') || x.endsWith('mcp')), `nothing was added: ${JSON.stringify(slugs)}`);
+    const viaMcp = await callTool(s, 'aimeat_mcp_attach', { name: mcpName, url: UPSTREAM_URL, node: true });
+    assert(!viaMcp.isError, `over MCP: ${viaMcp.text.slice(0, 300)}`);
+    const added = (await nodeServers()).filter((x) => x.slug === aiName || x.slug === mcpName);
+    assert(added.length === 2, `both are on the node's list: ${JSON.stringify(added)}`);
+    for (const s2 of added) {
+      const gone = await json(`/v1/mcp-servers/node/${s2.id}`, { method: 'DELETE', headers: auth(opAgent.token) });
+      assert(gone.status === 200, `remove ${s2.slug}: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+    }
+    assert(!(await nodeServers()).some((x) => x.slug === aiName || x.slug === mcpName), 'both are gone');
   });
 
   console.log('\n4. Another owner\'s server');

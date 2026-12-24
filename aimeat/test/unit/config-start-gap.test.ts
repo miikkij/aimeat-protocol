@@ -60,7 +60,7 @@ describe.each(backends)('a node of several processes on %s', provider => {
     const here = node();
     const there = node();
     const save = async () => {
-      const r = await applyConfigChanges({ config: there, storage, caller: { roles: ['owner', 'operator'] } as never }, [{ path: 'registration.mode', value: 'invite' }]);
+      const r = await applyConfigChanges({ config: there, storage }, [{ path: 'registration.mode', value: 'invite' }]);
       expect(r.applied).toHaveLength(1);
       await setHookWhenMissing(there, storage, HOOK, 'refuse');
     };

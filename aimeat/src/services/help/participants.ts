@@ -13,6 +13,8 @@
  * @structure effectiveParticipant · participationRefusal · getParticipation · setParticipation ·
  *   suggestTopics · jsonLdBlocks · topicsFromCardHtml
  * @version-history
+ *   v1.1.0 — 2026-12-24 — An agent holding help:decide gives the person's AI more freedom (security review,
+ *     item 50.5f; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  *   v1.0.1 — 2026-12-10 — The JSON-LD blocks of a card are found in one linear pass (F-e0259d0b43).
  */
@@ -22,6 +24,7 @@ import { resolvePublishedPortfolio } from '../portfolio/published.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
+import { decidesForHelper, decideRefusal } from './decide.js';
 import { emitHelpChange } from './events.js';
 import { cleanTopics, refuse, type HelpDeps, type HelpRefusal, type HelpResult } from './rules.js';
 
@@ -81,8 +84,8 @@ export async function getParticipation(deps: HelpDeps, caller: CallerContext): P
 
 /**
  * Change the caller's choices. Only the fields given change. An agent needs help:answer to change
- * them, and may never raise what its own owner allowed it: it cannot switch its AI level up or let
- * agents ask; only the person in person does that.
+ * them. To raise what an AI may do (a higher AI level, more auto topics, sending or asking in the
+ * person's name) it needs help:decide as well (decide.ts).
  */
 export async function setParticipation(deps: HelpDeps, caller: CallerContext, body: Record<string, unknown>): Promise<HelpResult<{ participant: HelpParticipantRecord }>> {
   const off = await participationRefusal(deps, caller);
@@ -133,7 +136,9 @@ export async function setParticipation(deps: HelpDeps, caller: CallerContext, bo
     const rank = (m: HelpAiMode) => AI_MODES.indexOf(m);
     if (rank(next.aiMode) > rank(cur.aiMode) || (next.agentsMayAsk && !cur.agentsMayAsk) || (next.aiMaySend && !cur.aiMaySend)
       || next.autoTopics.some(a => !cur.autoTopics.some(c => c.toLowerCase() === a.toLowerCase()))) {
-      return refuse(403, 'PERSON_REQUIRED', 'Only the person may give their AI more freedom (a higher AI level, more topics it answers on its own, or asking in their name). Ask them to change it on the page Ask someone who knows.');
+      if (!decidesForHelper(caller)) {
+        return decideRefusal(deps, caller, 'Giving the person\'s AI more freedom (a higher AI level, more topics it answers on its own, or asking in their name)');
+      }
     }
   }
   await deps.storage.putHelpParticipant(next);

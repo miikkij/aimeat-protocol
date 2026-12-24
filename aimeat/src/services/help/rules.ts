@@ -12,6 +12,7 @@
  * @structure HelpDeps · HelpResult · refuse · limits · newQuestionId · newRouteId · normalizeTopic ·
  *   cleanTopics · topicsMatch · agentMaySend · matchCount · topicsInText · addDays · addHours · monthStart
  * @version-history
+ *   2026-12-24 — A refusal may carry `details` (security review, item 50.5f).
  *   v1.1.0 — 2026-12-12 — agentMaySend, moved from respond.ts, so a reply in a question's thread asks
  *     the same AI level as the answer route (F-ca19a903fa).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -23,10 +24,10 @@ import type { Storage } from '../../storage/interface.js';
 /** What every help function takes. */
 export interface HelpDeps { storage: Storage; config: AimeatConfig }
 /** A refusal with its HTTP status, code and the words a person reads. */
-export interface HelpRefusal { ok: false; status: number; code: string; message: string }
+export interface HelpRefusal { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> }
 export type HelpResult<T> = { ok: true; data: T } | HelpRefusal;
-export const refuse = (status: number, code: string, message: string): HelpRefusal => ({ ok: false, status, code, message });
-
+export const refuse = (status: number, code: string, message: string, details?: Record<string, unknown>): HelpRefusal =>
+  ({ ok: false, status, code, message, ...(details ? { details } : {}) });
 export const MAX_TOPICS = 40;
 export const MAX_TOPIC_LENGTH = 60;
 export const MAX_SUBJECT = 200;

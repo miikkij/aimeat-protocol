@@ -84,8 +84,8 @@ describe('the agent events of the SIEM export', () => {
     watchAgentLifecycle(storage);
     const gaii = await agent('helper', 'alice');
     events.length = 0;
-    await setAgentStopped({ storage, config }, 'alice', `alice@${NODE}`, 'helper', true, { inPerson: true });
-    await setAgentStopped({ storage, config }, 'alice', `alice@${NODE}`, 'helper', false, { inPerson: true });
+    await setAgentStopped({ storage, config }, 'alice', `alice@${NODE}`, 'helper', true);
+    await setAgentStopped({ storage, config }, 'alice', `alice@${NODE}`, 'helper', false);
     expect(events.map(e => e.event)).toEqual(['stopped', 'started']);
     events.length = 0;
     const s = await takeStep({ kind: 'stop_agent', target: { actor: gaii }, reason: 'r', hours: 24, by: OP, via: 'operator', hold: true });

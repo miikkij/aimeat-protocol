@@ -16,6 +16,7 @@
  *   `watch_config` with the code `export_failed`, which the rule uw-export-broken turns into a finding.
  * @structure findingFields · exportFinding · watchExportFailures
  * @version-history
+ *   2026-12-24 — export_failed is signalled as an act of the node itself (security review, item 49.3).
  *   2026-12-23 — A finding stored without tags goes out without them (security review portion 49, F-542494f5c9).
  *   2026-12-23 — export_failed names the target with its scheme, host and port, and leaves out the path
  *     and query of its address (security review portion 45).
@@ -55,6 +56,6 @@ export function exportFinding(config: Pick<AimeatConfig, 'usageWatchMode' | 'usa
  * Turn a failed export into a signal for the watch. `signal` is watchSignal, handed in so this module
  * does not import watch.ts. Answers the detach.
  */
-export function watchExportFailures(signal: (s: { name: string; actor?: string; target?: string; code?: string; entry?: string }) => void): () => void {
-  return onSiemFailure(f => signal({ name: 'watch_config', actor: 'node', target: `${f.transport}:${f.endpoint} (${f.name})`, code: 'export_failed', entry: 'siem' }));
+export function watchExportFailures(signal: (s: { name: string; actor?: string; actorKind?: string; target?: string; code?: string; entry?: string }) => void): () => void {
+  return onSiemFailure(f => signal({ name: 'watch_config', actor: 'node', actorKind: 'node', target: `${f.transport}:${f.endpoint} (${f.name})`, code: 'export_failed', entry: 'siem' }));
 }

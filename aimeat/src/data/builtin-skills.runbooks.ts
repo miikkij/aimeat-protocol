@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-24 -- manage-my-agents: what a service read of the owner's entries is in aimeat_home_feed
+ *     (security review, item 49.5).
  *   2026-12-22 -- node-operations: aimeat_admin_stats names the accounts over a quota (Jouni, 2026-12-22).
  *   2026-12-20 -- manage-my-agents: a connected crew runtime counts what a proposal's tools need (scope_check).
  *   2026-12-20 -- manage-my-agents: a computer for agents with a crew definition gets crewaimeat by
@@ -19,6 +21,9 @@
  *   2026-12-20 -- manage-my-agents names `npx aimeat connect serve --http` for a worker's computer;
  *     without --http the computer never connects. A proposed agent is ordered to a computer that runs
  *     crewaimeat (`crew_def` in its features, `crew_runtime.present` on the agent).
+ *   2026-12-24 -- node-operations: an operator's agent changes the sign-in settings either way;
+ *     manage-my-agents: aimeat_agent_start with a reach, and drill_minutes (security review, items 50.5a
+ *     and 50.5c).
  *   2026-12-17 -- manage-my-agents: agents that report one program hash share one decision, so
  *     the person is told every agent and command under it (decision 2026-12-17, F-9a22ea9dc4).
  *   2026-12-16 -- node-operations: aimeat_admin_agents answers the permissions each agent's owner approved,
@@ -214,9 +219,8 @@ in order. Read each one first, show the operator what you found, and change a se
    everyone; operators is the usual choice for an organisation) and whether people may still sign in
    with a password (\`auth.password_sign_in\`: on, operators or off), and whether wrong passwords and
    codes lock an account (\`auth.sign_in_lockout\`: off by default, on only when the organisation's
-   policy asks for it, because anyone who knows a username can then keep its owner out). You may
-   tighten any of them on the operator's word; loosening one is refused from an AI and is the
-   operator's to do in person.
+   policy asks for it, because anyone who knows a username can then keep its owner out). Change
+   one only on the operator's word, and say what a looser value lets happen before you set it.
 5. **AI.** \`aimeat_ai_providers\` and \`aimeat_ai_provider_test\`: which model sources the node has and
    whether each answers. Ask where the organisation's data may be processed before you suggest a
    provider or a region.
@@ -393,9 +397,10 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
   \`reach: "own"\` and no agent name stops every agent of the account except you, so they still have
   an AI to talk to. \`reach: "place"\` with \`organism_id\` stops the agents' work in one shared place
   only, and only a lead of that place may. With \`dry_run: true\` nothing stops and the answer lists what
-  would; read that list to them first when there is time. After a stop with \`reach\` you cannot start
-  anything: the owner starts their agents again, signed in, on the Agent status page
-  (\`/v1/profile?tab=fleet\`). Say that before you stop.
+  would; read that list to them first when there is time. \`drill_minutes\` stops them for that
+  time only. When the owner says so, start them again with \`aimeat_agent_start\` and the same
+  \`reach\`; an agent that is stopped itself starts nothing, and the owner can also press it on the
+  Agent status page (\`/v1/profile?tab=fleet\`).
 - **See and clear what an agent has waiting:** \`aimeat_task_list\` with \`target_agent_name\` lists
   another agent's tasks, and \`aimeat_task_delete\` removes one that is not running, when the owner
   says so (both need \`agent:write\` beside the task permission).
@@ -426,7 +431,9 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
   to be rid of it. When \`required\` is true, only the operator turns it off: do not try to remove, stop
   or narrow it (each answers 403 OPERATOR_SERVICE_REQUIRED), tell the owner why and that they can ask
   at \`support@operators\`. When \`private_read\` is true it reads their private records, and
-  \`private_read_reason\` is the operator's reason: say both.
+  \`private_read_reason\` is the operator's reason: say both. What it read is on their home page: each
+  read is a \`service_read_entries\` row in \`aimeat_home_feed\`, with the service, its agent and the key
+  or the count. Answer from those rows when they ask what a service has read.
 - **An agent the owner's organisation manages.** \`managed_by\` on an agent's row (\`{ connection, name,
   groups, scopes_at_most, active }\`) means the identity provider of the organisation \`name\` let an AI
   program connect as this agent, with no approval of the owner. The organisation decides the most it

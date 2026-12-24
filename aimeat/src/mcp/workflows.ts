@@ -11,6 +11,8 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-24 — A run served with its observed values to an operator service's agent is one line on the
+ *     person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — Security review portion 40: a call without a workspace on an installed copy asks that its holder still
  *     reads the workspace (F-37fd79ebfb). Coherence remarks 2 and 3: aimeat_workflow_get without an id leaves the
  *     installed copies out, as GET /v1/workflows does, and aimeat_workflow_pending_inputs answers `cost`. What follows a
@@ -110,6 +112,8 @@ import { workflowTeamTools } from './workflows-team.js';
 import type { TeamTarget } from '../services/workflow/team-ops.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { readsAsOwner } from '../services/owner/scope-read.js';
+import { noteServiceRead } from '../services/operator-services/read-log.js';
+import { runKey } from '../services/workflow/run-store.js';
 import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../services/operator/confirm.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
@@ -289,6 +293,11 @@ export function registerWorkflowTools(
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   const noEngine = () => toolError('UNAVAILABLE', 'Workflow engine not started');
 
+  /** A run of the person's own workflow served with its observed values, for their feed line on an operator service's reads. */
+  const noteRunRead = (s: { id: string; team?: unknown }, runId: string): void => {
+    if (!s.team && readsAsOwner(caller())) noteServiceRead(caller().principal, [{ key: runKey(s.id, runId) }]);
+  };
+
   // Each tool below calls what its REST route calls, so a check is written once.
 
   // ── aimeat_workflow_run_get — GET /v1/workflows/:id/runs/:runId ──
@@ -302,6 +311,7 @@ export function registerWorkflowTools(
     const run = await getRun(storage, s.ghii, s.id, str(a.run_id),
       readerForAgent({ storage, config }, agentGaii, [...session.scopes]), { asOwner: s.team ? true : readsAsOwner(session) });
     if (!run) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found. A run older than the ones the workflow keeps is one line in aimeat_workflow_history.`);
+    noteRunRead(s, str(a.run_id));
     return text(run);
   });
 
@@ -315,6 +325,7 @@ export function registerWorkflowTools(
       asOwner: s.team ? true : readsAsOwner(caller()), reader: readerForAgent({ storage, config }, agentGaii, [...caller().scopes]),
     });
     if (!log) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found, or its log is no longer kept.`);
+    noteRunRead(s, str(a.run_id));
     return text(log);
   });
 

@@ -54,7 +54,7 @@ This page says who does what when an organisation runs AIMEAT as its own system.
 
 - Approve each agent and each AI chat connection, choose its scopes, narrow or remove it later (04, 13).
 - Choose who may open and see their apps, records, files and shares, within the limits the operator and the classification set.
-- Make the decisions the node keeps for a person in person: raising an agent's clearance, a classification exception, account security changes (04).
+- Make the decisions the node keeps for a person, or decide which agent makes them: raising an agent's clearance (`agent:permissions-add`), a classification exception (`classification:decide`), account security changes (`account:security`) (04).
 
 ## Limits
 

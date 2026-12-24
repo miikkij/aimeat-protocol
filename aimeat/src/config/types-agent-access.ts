@@ -9,6 +9,7 @@
  *   mcpCapabilityUseApprovalFrom · AgentAccessConfig
  * @usage import type { AgentAccessConfig } from './types-agent-access.js';
  * @version-history
+ *   2026-12-24 — A comment no longer says an AI may only tighten a setting (security review, item 50.5a).
  *   2026-12-05 — approvedClients, approvedClientList: the operator's list of approved AI programs
  *     (services/ai-tools-inventory/approved-clients.ts).
  *   2026-12-03 — agentPolicyLevel, agentPolicyAlwaysAsk: the node's floor for the agent policy of
@@ -34,8 +35,7 @@ export type McpCapabilityUseApproval = typeof MCP_CAPABILITY_USE_APPROVAL_VALUES
 
 /**
  * The setting's name as the Config tab shows it in English (dashboard.cfg_mcp_capability_use_approval).
- * Here so the setting's row (services/config/schema-access.ts) words its refusal with it without an
- * import cycle; services/mcp-client/capability-use-setting.ts exports it under the same name.
+ * services/mcp-client/capability-use-setting.ts exports it under the same name.
  */
 export const CAPABILITY_USE_APPROVAL_LABEL = 'Approval for other accounts\' tools';
 

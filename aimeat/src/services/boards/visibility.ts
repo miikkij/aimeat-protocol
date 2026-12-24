@@ -6,15 +6,20 @@
  *   /v1/boards/:boardId/visibility, moved here so an approved publish request makes a board public
  *   through the same code the keeper's own change runs (plan doc-mvcn6c7e4e5q, V4).
  *
- *   The caller has already established that it keeps the board (the route compares the board's owner
- *   with the session; the applier with the account that approved). This checks the level, the
- *   organisation rule, the federation rule and the public-board ceiling, asks the publish gate when
- *   the change makes the board public, and writes.
- * @structure setBoardVisibility(deps, caller, board, input) · BoardVisibilityResult
+ *   setBoardVisibilityAs is what the route and the MCP tool aimeat_board_rules_set call: the board read
+ *   and who may change it (keeper.ts managesBoard). setBoardVisibility is the change itself, which the
+ *   applier runs for the account that approved. It checks the level, the organisation rule, the
+ *   federation rule and the public-board ceiling, asks the publish gate when the change makes the
+ *   board public, and writes.
+ * @structure setBoardVisibilityAs(deps, caller, boardId, input) · setBoardVisibility(deps, caller, board, input) ·
+ *   BoardVisibilityResult
  * @usage
  *   const out = await setBoardVisibility({ storage, config }, { gaii, roles }, board, { visibility, federate, publishGate });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   v1.2.0 — 2026-12-24 — setBoardVisibilityAs: the route's board read and keeper check, moved here for the
+ *     MCP tool; any agent of the board's owner holding social:write passes it (security review, item
+ *     32.6; Jouni, 2026-12-24).
  *   2026-12-22 — The level is written only when it was asked for, and the public ceiling is counted again
  *     after the write (security review portion 32, F-1236f8fbfc).
  *   2026-10-31 — The federation flag is written false for an organisation's board by the level that
@@ -26,6 +31,7 @@
  */
 import type { BoardRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
+import { managesBoard } from './keeper.js';
 import { boardOrganismAudience } from './read-access.js';
 import {
     boardVisibilityRefusal, publicBoardCeiling, fileBoardAsk,
@@ -40,6 +46,19 @@ import { boardTarget } from '../classification/containers.js';
 export type BoardVisibilityResult = ({ ok: true; board: BoardRecord } & DoorAsk) | BoardWriteRefusal;
 
 const bad = (message: string): BoardWriteRefusal => ({ ok: false, status: 400, code: 'INVALID_INPUT', message });
+
+/** Change the visibility of board `boardId` when this caller manages it, or say why not. */
+export async function setBoardVisibilityAs(
+    deps: BoardWriteDeps,
+    caller: Pick<BoardWriteCaller, 'gaii' | 'roles' | 'auth'>,
+    boardId: string,
+    input: { visibility?: unknown; federate?: unknown; publishGate: PublishGateInput },
+): Promise<BoardVisibilityResult> {
+    const board = await deps.storage.getBoard(boardId);
+    if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
+    if (!managesBoard(board, caller)) return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the board owner can change visibility' };
+    return setBoardVisibility(deps, caller, board, input);
+}
 
 /** Change a board's visibility, its federation flag, or both. */
 export async function setBoardVisibility(

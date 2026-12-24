@@ -6,6 +6,9 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-24 -- An operator's agent sets the classification switch, the regulated modes and the
+ *     enterprise grant either way, and decides on the node policy with classification:decide (security
+ *     review, items 50.5a and 50.5d).
  *   2026-12-24 — Federation: tier home_account, the account here connected to the account at the joined AIMEAT.
  *   2026-12-24 -- Federation: tier home, this AIMEAT as a person's home computer.
  *   2026-12-24 -- Federation: aimeat_admin_federation_support_set, and what waits for an earlier support server (Jouni, 2026-12-24).
@@ -317,26 +320,27 @@ confidential, highly confidential, or a level an owner or an organism adds), whi
 people and which AI may read it. The node's switch, \`classification.mode\`, is off (nothing is
 classified or checked), owner (each owner turns it on for their own content, and an organism's
 creator or admin for the organism's) or all. \`aimeat_admin_config\` shows it as
-\`classification.mode\`, and \`aimeat_classification\` with \`action: "switch_set"\` and \`mode\` sets it:
-you may turn it on, or from owner to all, but turning it off, or from all to owner, gives protection
-away, so you are refused (PERSON_REQUIRED) and the operator does it on the admin Config page. Every
-change of the switch is a row in the audit log. The node policy is \`policy_get\` and \`policy_set\`
+\`classification.mode\`, and \`aimeat_classification\` with \`action: "switch_set"\` and \`mode\` sets it.
+Turning it off, or from all to owner, gives protection away: say that to the operator before you do
+it. Every change of the switch is a row in the audit log. The node policy is \`policy_get\` and \`policy_set\`
 at \`level: "node"\`: the labels, the detection rules, the default label, whether an AI may label,
 how many days the log keeps its rows, and the Content Classifier's daily caps per owner and for the
 whole node (past a cap, content keeps its label and waits in a queue; null is no cap). Read it,
 change \`stored\`, and send the whole level back. A change that only tightens applies at once; one
-that gives anything away waits until the operator accepts it on the admin Security page. \`audit\` at
+that gives anything away waits until the operator accepts it on the admin Security page, unless you
+hold \`classification:decide\` beside the operator permission: then it applies at once, and
+\`policy_review\` accepts or rejects a change that waits. \`audit\` at
 \`level: "node"\` reads the whole node's log: what was shown to or used by an AI, what was refused,
 and which classifications and switch settings changed. By default an AI sees everything: no default
 label hides content from AI (highly confidential is a warning), and hiding is a choice an owner, an
 organism or the operator makes for a label. \`exception_list\` at \`level: "node"\` is the whole node's
 exceptions list: each act against a classification with its reason, a person's own exception (an
 item that may leave, or that an AI may send out) and an app's act the node recorded instead of
-refusing it. A person makes an exception in their own session, or an app does; never an AI, so you
-are refused (PERSON_REQUIRED). A label may have \`maxAudience\` (public, link, signed-in, organism or
+refusing it. A person makes an exception, an app does, or an agent holding \`classification:decide\`;
+without that permission the answer says where to allow it. A label may have \`maxAudience\` (public, link, signed-in, organism or
 private): content and containers under it are refused a wider level (LABEL_CAPS_AUDIENCE), and a
-label that rises lowers what is already wider and tells its owner; only the owner in person
-overrides it for one item, with an \`audience\` exception and a reason. A new node's default labels
+label that rises lowers what is already wider and tells its owner; only the owner, or their agent
+holding \`classification:decide\`, overrides it for one item, with an \`audience\` exception and a reason. A new node's default labels
 have such limits from its first start (internal: signed-in; confidential and highly confidential:
 organism). A node that ran before keeps its labels as they were; once classification is switched on
 (at once if it already is, never while it is off), it gets one Security page incident, type
@@ -493,8 +497,8 @@ The setting \`compliance.regulated_ai_modes\` (AIMEAT_COMPLIANCE_REGULATED_AI_MO
 AI model outside this server gets of regulated data, one \`domain=mode\` entry per domain: \`notify\`
 (the default) sends it and marks each send, \`protect\` replaces identifying details with stand-ins
 first, \`drop\` removes them first, \`local\` lets only a model on this server read it, \`block\` lets no model read it. A
-register's \`aiMode\` can only tighten it, and an exception never opens \`block\`. You may only make
-the setting stricter; a person makes it more open. The report's \`regulated_ai\` section shows the
+register's \`aiMode\` can only tighten it, and an exception never opens \`block\`. Making it more open
+lets regulated data out to an outside model, so ask the operator before you do. The report's \`regulated_ai\` section shows the
 modes, the domains where \`local\` is suggested, and the marks of the period.
 
 **Data intermediation (operator).** The setting AIMEAT_DATA_INTERMEDIATION (Config, consent) says
@@ -637,11 +641,11 @@ prepare it with \`aimeat_admin_sso_update\`: \`mcp_issuer\` (the identity provid
 which ready-made permission set each of its groups gives; preset is read-only, assistant, test-app
 or publish) and, when needed, \`mcp_groups_claim\` and \`mcp_tenant\`. The answer's \`mcp_access\`
 names the \`audience\` and \`resource\` the operator enters in the identity provider's console, and
-the AI program must be a client registered here with a secret. **You cannot switch it on:** the
-setting mcp.enterprise_managed_auth is switched on only by the operator signed in themselves
-(PERSON_REQUIRED for you), on the Config page, and it needs sso.enabled too. While it is on you
-still set, change and remove the mcp_ fields (\`mcp_issuer: ""\` removes them), and a change applies
-at once, so say what it gives before you make it; you may also switch the setting off. Tell the operator what switching on means in plain words: people in a listed group get
+the AI program must be a client registered here with a secret. The setting
+mcp.enterprise_managed_auth switches it on and off (\`aimeat_admin_config_set\`), and it needs
+sso.enabled too. While it is on you still set, change and remove the mcp_ fields
+(\`mcp_issuer: ""\` removes them), and a change applies at once, so say what it gives before you make
+it. Before you switch it on, tell the operator what that means in plain words: people in a listed group get
 an agent they did not approve, they see it marked as managed by their organisation, they can narrow
 or delete it, and nobody can give it more than the group's set. \`mcp_access.live\` says whether a
 statement is accepted now.

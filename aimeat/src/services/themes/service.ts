@@ -29,6 +29,8 @@
  * @structure ThemeError · Theme · ThemeInput · ThemeService · themeSnapshot · INNER_PATHS
  * @usage const svc = new ThemeService(config, storage); await svc.offered();
  * @version-history
+ *   v2.10.3 — 2026-12-24 — setPolicy names no caller to the settings write, which asks for none now (security
+ *     review, item 50.5a).
  *   v2.10.2 — 2026-12-23 — setPolicy works out what it writes in the turn that saves it, so a change of the
  *     default does not undo the list another request is saving, and what was saved is told to the node's
  *     other processes also when a later part could not be (security review portion 50, C4).
@@ -562,7 +564,7 @@ export class ThemeService {
      * on the operator trail in its name.
      */
     async setPolicy(input: { personalChoice?: boolean; offered?: string[]; default?: string }, caller: SettingsActor): Promise<ThemeSnapshot> {
-        const { applied, errors } = await applyConfigChanges({ config: this.config, storage: this.storage, caller }, () => this.policyChanges(input));
+        const { applied, errors } = await applyConfigChanges({ config: this.config, storage: this.storage }, () => this.policyChanges(input));
         // Before the errors are answered: a part that was saved is on the trail, and reaches the node's
         // other processes, when another was not.
         recordSettingsChange(this.config, caller, applied);

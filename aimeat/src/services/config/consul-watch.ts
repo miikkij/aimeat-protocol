@@ -8,10 +8,12 @@
  *   the ones a saved value kept and the ones the node does not take, never a value.
  *
  *   No operator trail: nobody is signed in when Consul changes, so there is no operator whose act it is.
- *   The log line is the record on this side; who changed the key is Consul's own audit log.
+ *   The log line is the record on this side; who changed the key is Consul's own audit log. The usage watch
+ *   is told of a change to itself, the refusal log or the security export, with the actor `consul`.
  * @structure savedPathsInUse(config, storage) · applyWatchedConsulValues(deps, values)
  * @usage consulService.startWatching((values) => applyWatchedConsulValues({ config, storage, provenance }, values), atStart);
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A change from Consul reaches the usage watch's signal too (security review, item 49.3).
  *   v1.0.1 — 2026-12-23 — A setting saved while the watch reads the saved rows keeps its value too
  *     (change-prover, security review portion 45).
  *   v1.0.0 — 2026-12-23 — Initial: the watch wrote Consul's value over a saved one (security review
@@ -24,6 +26,7 @@ import { MUTABLE_CONFIG_MAP, parseConfigValue } from './schema.js';
 import { openStoredSetting } from './at-rest.js';
 import type { ConfigProvenance } from './provenance.js';
 import { logger } from '../../utils/logger.js';
+import { watchConfigChanges } from '../usage-watch/config-signal.js';
 
 type SettingsStore = Pick<Storage, 'getAllConfigValues' | 'supportsConfigPersistence'>;
 
@@ -64,6 +67,7 @@ export async function applyWatchedConsulValues(
     provenance.markConsulAtRestart(atRestart);
 
     const moved = changes.filter(c => c.secret || JSON.stringify(c.old_value) !== JSON.stringify(c.new_value));
+    watchConfigChanges('consul', moved, 'node');
     logger.info('[consul] Configuration change applied', {
         changed: moved.map(c => c.path).join(', ') || 'none',
         ...(kept.length > 0 ? { kept_saved_here: kept.join(', ') } : {}),

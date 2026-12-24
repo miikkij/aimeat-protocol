@@ -14,8 +14,11 @@
  *   - An AI relaying a person's own words passes them in `humanSaid`, verbatim. A raise (a label at
  *     least as strict on every field) then counts as the person's (source human-via-ai, locked) and
  *     the words stay on the record, whatever the AI mode, also over a label a person set. A lowering
- *     waits as a suggestion with why PERSON_APPROVES and the words on it, and only the person in
- *     their own session accepts it (decided 2026-09-30).
+ *     waits as a suggestion with why PERSON_APPROVES and the words on it (decided 2026-09-30).
+ *   - An agent holding classification:decide decides as the person does (label-core.ts decidesAlone):
+ *     its set applies also when it lowers or changes a locked label, and it accepts and rejects a
+ *     suggestion alone. The label then carries source `ai` and the agent's name. It decides only on
+ *     content it may read (decides-on.ts); on anything else it labels as an agent without the right.
  *   - Who is an AI is decided from the credential (reader-kind.ts), never from what the caller says.
  *   - The policy's AI mode decides the rest: off refuses an AI's label, suggest keeps it waiting for
  *     a person, auto applies a raise at or above the confidence threshold.
@@ -52,6 +55,9 @@
  *   const actor = labelActorOf(req.auth!, config.nodeId);
  *   await setLabel({ storage, config }, actor, memoryTarget(owner, key), { label: 'luottamuksellinen' });
  * @version-history
+ *   v1.16.0 — 2026-12-24 — An agent holding classification:decide lowers a label and reviews a suggestion
+ *     alone; one without it is answered with the permission ask, SCOPE_DENIED, in place of PERSON_REQUIRED
+ *     (security review, item 50.5d; Jouni, 2026-12-24).
  *   v1.15.0 — 2026-12-22 — A row is labelled at its space's namespace, looked up in the workspace
  *     (row-address.ts, row-target.ts), so its label holds whatever the space is called and an unknown
  *     space is refused. With no `row_id` the target is the row space itself, set by the organism's
@@ -136,9 +142,11 @@ import { recordClassificationAudit } from './audit.js';
 import { emitChange } from '../event-bus.js';
 import { recordAutoException } from './exceptions.js';
 import {
-  ClassificationError, isAppActor, isOwnerPerson, appNameOf, rolesOf, labelRaised, type ClassificationDeps, type LabelActor,
+  ClassificationError, isAppActor, isOwnerPerson, appNameOf, rolesOf, labelRaised, decidesAlone, decideRefusal, noteDecision,
+  type ClassificationDeps, type LabelActor,
 } from './label-core.js';
 import { carriedLabel, currentRow, labelAddressOf, memoryTarget, targetId } from './label-rows.js';
+import { assertDecidesOn, decidesOn } from './decides-on.js';
 import { isRowSpaceTarget, parseRowKey } from './row-address.js';
 import { namedRowTarget, NOT_A_READER, type NamedRow } from './row-target.js';
 import {
@@ -405,6 +413,10 @@ async function onFreshRow<R>(decide: () => Promise<R>): Promise<R> {
   }
 }
 
+/** Whose decision a label or a review is: the person's, theirs relayed by an AI, or the agent's own. */
+const sourceOf = (actor: LabelActor, humanSaid: string | null): 'human' | 'human-via-ai' | 'ai' =>
+  (actor.kind === 'human' ? 'human' : humanSaid ? 'human-via-ai' : 'ai');
+
 /** Why a suggestion waits when its writer may not read the record (suggestForHiddenRecord). */
 const PERSON_REVIEWS = 'PERSON_REVIEWS';
 
@@ -511,8 +523,9 @@ async function setLabelOnce(
 
   // An AI relaying a person's words (decided 2026-09-30, "humanSaid saa nostaa luokitusta"): a raise
   // applies as theirs, also over a label a person set, since tightening gives nothing away; a
-  // lowering waits for the person in their own session (PERSON_APPROVES).
-  if (actor.kind === 'ai' && humanSaid && lowering) {
+  // lowering waits for the person (PERSON_APPROVES), unless the agent may decide on it (decides-on.ts).
+  const decides = await decidesOn(deps, actor, target, policy, fromId);
+  if (actor.kind === 'ai' && !decides && humanSaid && lowering) {
     if (next.id === fromId) {
       return { applied: false, label: fromId, from: fromId, source: prev?.source ?? 'default', locked: !!prev?.locked };
     }
@@ -531,7 +544,9 @@ async function setLabelOnce(
     return { applied: false, label: fromId, from: fromId, source: row.source, locked: row.locked, pending };
   }
 
-  const asPerson = actor.kind === 'human' || (actor.kind === 'ai' && !!humanSaid);
+  // An agent that may decide sets its own judgement as a person does, unless the policy lets no AI label.
+  const ownDecision = decides && !humanSaid && (opts.via === 'review' || (policy.aiMode !== 'off' && next.id !== fromId));
+  const asPerson = actor.kind === 'human' || (actor.kind === 'ai' && (!!humanSaid || ownDecision));
   // An app lowers without being refused, and the lowering is recorded as an exception (decided
   // 2026-09-30: "jos se tekee jotain classificationin 'vastaisesti' niin siitä vain merkataan exception").
   const app = isAppActor(actor);
@@ -540,12 +555,16 @@ async function setLabelOnce(
       throw new ClassificationError('JUSTIFICATION_REQUIRED', 400,
         `Lowering from "${from.name.en}" to "${next.name.en}" needs a justification: why this content is less sensitive than its label says.`);
     }
-    const source = actor.kind === 'human' ? 'human' : 'human-via-ai';
+    const source = sourceOf(actor, humanSaid);
     row.label = next.id; row.source = source; row.locked = true; row.suggestion = null;
     row.justification = justification; row.humanSaid = humanSaid; row.setBy = actor.principal; row.updatedAt = at;
-    pushHistory(row, { at, by: actor.principal, source, action: 'set', from: fromId, to: next.id, justification, humanSaid });
+    pushHistory(row, {
+      at, by: actor.principal, source, action: 'set', from: fromId, to: next.id, justification, humanSaid,
+      ...(source === 'ai' ? { confidence, reason: reason ?? undefined } : {}),
+    });
     await putLabel(deps.storage, row, stale, read);
     if (next.id !== fromId) changed(source);
+    if (ownDecision || lowering) noteDecision(actor);
     // A raise lowers content now over its label's audience cap (L3.4, audience-settle.ts).
     if (next.id !== fromId && !lowering) await labelRaised({ target, from: fromId, to: next.id, by: actor.principal });
     if (app && lowering && next.id !== fromId) {
@@ -597,7 +616,8 @@ async function setLabelOnce(
 }
 
 /**
- * A person accepts or rejects the waiting suggestion. Accepting is the person setting the label. The
+ * A person, or an agent that may decide (decidesAlone), accepts or rejects the waiting suggestion;
+ * another AI relays the person's words. Accepting is setting the label. The
  * whole review is decided again on a fresh row when another write landed in between (onFreshRow), so
  * an accept never sets a suggestion that has since changed.
  */
@@ -614,9 +634,9 @@ async function reviewLabelOnce(
 ): Promise<SetLabelResult> {
   const target = await addressOf(deps.storage, named);
   const humanSaid = trimmed(input.humanSaid, 'humanSaid', 2000);
-  if (actor.kind === 'rule' || (actor.kind === 'ai' && !humanSaid)) {
-    throw new ClassificationError('PERSON_REQUIRED', 403, 'A person reviews a suggestion. An AI relays their decision with their own words in humanSaid.');
-  }
+  if (actor.kind === 'rule') throw new ClassificationError('PERSON_REQUIRED', 403, 'A detection rule reviews no suggestion.');
+  const holds = decidesAlone(actor);
+  if (!holds && !humanSaid) throw decideRefusal(actor, "Reviewing a suggestion without the person's own words in humanSaid");
   await assertMayLabel(deps, actor, target, 'write');
   // An AI relaying the person's decision reviews as before, also on a record it may not read with
   // owner_scope; its answer then names none of the record's label, source or lock, as the label read
@@ -628,34 +648,40 @@ async function reviewLabelOnce(
     ...(out.pending ? { pending: out.pending } : {}), note: READ_AS_OWNER_NOTE,
   } : out);
   const { row: prev, stale, read } = await currentRow(deps.storage, policy, target);
+  const nowId = await carriedLabel(deps.storage, policy, target, prev);
+  // Holding the right is not enough: the agent decides on what it may read (decides-on.ts). With the
+  // person's words it relays their decision as an agent without the right does.
+  if (holds && !humanSaid) await assertDecidesOn(deps, actor, target, policy, nowId);
+  const decides = holds && await decidesOn(deps, actor, target, policy, nowId);
   if (prev) await assertInsideCurrent(deps, actor, target, policy, prev.label);
   if (!prev?.suggestion) throw new ClassificationError('NO_SUGGESTION', 404, 'Nothing is waiting for a review on this content.');
   if (input.decision === 'accept') {
-    // A lowering that an AI relayed waits for the person in their own session: an AI accepting it,
-    // even with their words, is the same relay again.
-    if (prev.suggestion.why === 'PERSON_APPROVES' && actor.kind !== 'human') {
-      throw new ClassificationError('PERSON_REQUIRED', 403,
-        'This change lowers the classification, so the person accepts it signed in themselves. Ask them to accept it in their Data Wallet, under the suggestions that wait for them.');
+    // A lowering that an AI relayed waits for a decision: an AI without the right accepting it, even
+    // with the person's words, is the same relay again.
+    if (prev.suggestion.why === 'PERSON_APPROVES' && !decides) {
+      if (holds) await assertDecidesOn(deps, actor, target, policy, nowId);
+      throw decideRefusal(actor, 'Accepting a change that lowers the classification');
     }
     return masked(await setLabelOnce(deps, actor, target, {
       label: prev.suggestion.label, justification: input.justification ?? prev.suggestion.justification ?? null, humanSaid,
     }, { via: 'review' }));
   }
   // Rejecting a suggestion that would protect the content more gives that protection away, so an AI
-  // does not do it with relayed words; the person rejects it signed in themselves (TARGET-082 second
-  // review, S6). A suggestion to lower may be rejected through an AI: that gives nothing away.
-  const now = labelById(policy, await carriedLabel(deps.storage, policy, target, prev));
+  // without the right does not do it with relayed words (TARGET-082 second review, S6). A suggestion
+  // to lower may be rejected through an AI: that gives nothing away.
+  const now = labelById(policy, nowId);
   const suggested = labelById(policy, prev.suggestion.label);
   const raises = !!now && !!suggested && (suggested.rank > now.rank || weakerFields(now, suggested).length > 0);
-  if (raises && actor.kind !== 'human') {
-    throw new ClassificationError('PERSON_REQUIRED', 403,
-      'This suggestion would protect the content more, so the person rejects it signed in themselves. Ask them to review it in their Data Wallet, under the suggestions that wait for them.');
+  if (raises && !decides) {
+    if (holds) await assertDecidesOn(deps, actor, target, policy, nowId);
+    throw decideRefusal(actor, 'Rejecting a suggestion that would protect the content more');
   }
   const at = (deps.now ?? (() => new Date().toISOString()))();
-  const source = actor.kind === 'human' ? 'human' : 'human-via-ai';
+  const source = sourceOf(actor, humanSaid);
   const row: ContentLabelRow = { ...prev, suggestion: null, updatedAt: at, history: [...prev.history] };
   pushHistory(row, { at, by: actor.principal, source, action: 'reject', from: prev.label, to: prev.suggestion.label, humanSaid });
   await putLabel(deps.storage, row, stale, read);
+  if (raises || !humanSaid) noteDecision(actor);
   return masked({ applied: false, label: prev.label, from: prev.label, source: prev.source, locked: prev.locked });
 }
 
@@ -816,7 +842,8 @@ export async function readContentLabel(deps: ClassificationDeps, actor: LabelAct
 /**
  * The label address and current label of content an exception is made for. Whoever makes one must be
  * allowed to change the label (the same test as setLabel) and inside the reader audience of the label
- * the content carries now: an exception moves content past its label, as a lowering would.
+ * the content carries now: an exception moves content past its label, as a lowering would. An agent
+ * makes one only for content it may read (decides-on.ts).
  */
 export async function labelForException(
   deps: ClassificationDeps, actor: LabelActor, named: ContentLabelTarget, opts: { audience?: boolean } = {},
@@ -841,5 +868,6 @@ export async function labelForException(
   if (opts.audience && eff && (labelById(policy, eff.label)?.rank ?? -1) > (labelById(policy, label)?.rank ?? -1)) label = eff.label;
   const labelDetail = labelById(policy, label) ?? null;
   await assertInsideCurrent(deps, actor, target, policy, own, eff?.label ?? null);
+  await assertDecidesOn(deps, actor, target, policy, own);
   return { target, label, labelDetail };
 }

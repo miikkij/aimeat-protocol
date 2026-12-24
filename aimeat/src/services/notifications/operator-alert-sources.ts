@@ -19,6 +19,8 @@
  *   Security page (the live event `event-targets`) when a target starts to fail or takes events again.
  * @structure startOperatorAlertSources · stopOperatorAlertSources · alertOfIncident
  * @version-history
+ *   2026-12-24 — The stop's alert says that whoever may stop the agents starts them again (security
+ *     review, item 50.5c).
  *   v1.0.1 — 2026-12-19 — The live event `event-targets` on a target's failure and recovery. It was in
  *     event-targets/store.ts, where the import of the sender made every reader of the target list
  *     reach the outbound code, and pnpm ready's reach for an unrelated file grew past its share.
@@ -60,8 +62,8 @@ export function startOperatorAlertSources(storage: Storage, config: AimeatConfig
                     type: 'security_agents_stopped',
                     title: reach === 'node' ? 'Every agent on this server was stopped' : 'The agents\' work in a shared place was stopped',
                     body: reach === 'node'
-                        ? `${i.actor} stopped them. They start no new work until a person starts them again. The Security page has the report.`
-                        : `${i.actor} stopped it. The agents start no new work there until a person starts them again. The Security page has the report.`,
+                        ? `${i.actor} stopped them. They start no new work until someone who may stop them starts them again. The Security page has the report.`
+                        : `${i.actor} stopped it. The agents start no new work there until someone who may stop them starts them again. The Security page has the report.`,
                     i18n: { key: reach === 'node' ? 'agents_stopped_node' : 'agents_stopped_place', vars: { by: i.actor } },
                 });
             } else if (alert === 'security_incident') {

@@ -6,10 +6,13 @@
  *   switch on for everyone: the reader hides, refuses and keeps behind what ranks above the agent's
  *   clearance, its own label or its container's; a person, an agent without a clearance and a
  *   classification switched off are not limited; the agent record is read once per reader; and who
- *   may set it: the owner in person any way, an agent of the owner only lower and never its own,
- *   another owner never; an unknown label is refused; a dry run writes nothing; a new agent takes the
- *   node's start value.
+ *   may set it: the owner in person any way, an agent of the owner lower, one holding
+ *   agent:permissions-add higher too and never above its own, no agent its own, another owner never; an
+ *   unknown label is refused; a dry run writes nothing; a new agent takes the node's start value.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — An agent holding agent:permissions-add raises another agent's clearance up to
+ *     its own (security review, item 50.5e; Jouni, 2026-12-24); without it the answer is SCOPE_DENIED
+ *     in place of PERSON_REQUIRED.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L2).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -145,12 +148,29 @@ describe('setAgentClearance: who may set it, and which way', () => {
     const helper = asAgent(storage, HELPER, ['agent:permissions']);
     expect(await setAgentClearance(deps(storage), helper, 'bot', 'luottamuksellinen')).toMatchObject({ ok: true, changed: true });
     expect(await setAgentClearance(deps(storage), helper, 'bot', 'sisainen')).toMatchObject({ ok: true, changed: true });
-    expect(await setAgentClearance(deps(storage), helper, 'bot', 'luottamuksellinen')).toMatchObject({ ok: false, status: 403, code: 'PERSON_REQUIRED' });
-    expect(await setAgentClearance(deps(storage), helper, 'bot', null)).toMatchObject({ ok: false, status: 403, code: 'PERSON_REQUIRED' });
+    expect(await setAgentClearance(deps(storage), helper, 'bot', 'luottamuksellinen')).toMatchObject({ ok: false, status: 403, code: 'SCOPE_DENIED', details: { needed: ['agent:permissions-add'] } });
+    expect(await setAgentClearance(deps(storage), helper, 'bot', null)).toMatchObject({ ok: false, status: 403, code: 'SCOPE_DENIED' });
     const bot = asAgent(storage, BOT, ['*', 'agent:permissions']);
     expect(await setAgentClearance(deps(storage), bot, 'bot', null)).toMatchObject({ ok: false, status: 403, code: 'ACCESS_DENIED' });
     expect(await setAgentClearance(deps(storage), bot, 'bot', 'julkinen')).toMatchObject({ ok: false, status: 403, code: 'ACCESS_DENIED' });
     expect((await storage.getAgent(BOT))?.clearance).toBe('sisainen');
+  });
+
+  it('an agent holding agent:permissions-add raises another agent\'s up to its own, and never its own', async () => {
+    const lead = asAgent(storage, HELPER, ['agent:permissions', 'agent:permissions-add']);
+    await storage.updateAgent(BOT, { clearance: 'julkinen' });
+    await storage.updateAgent(HELPER, { clearance: 'sisainen' });
+    expect(await setAgentClearance(deps(storage), lead, 'bot', 'sisainen')).toMatchObject({ ok: true, changed: true, from: 'julkinen' });
+    expect((await storage.getAgent(BOT))?.clearance).toBe('sisainen');
+    for (const above of ['luottamuksellinen', null]) {
+      expect(await setAgentClearance(deps(storage), lead, 'bot', above)).toMatchObject({ ok: false, status: 403, code: 'CLEARANCE_NOT_HELD', details: { own_clearance: 'sisainen' } });
+    }
+    expect(await setAgentClearance(deps(storage), lead, 'helper', null)).toMatchObject({ ok: false, status: 403, code: 'ACCESS_DENIED' });
+    expect([(await storage.getAgent(BOT))?.clearance, (await storage.getAgent(HELPER))?.clearance]).toEqual(['sisainen', 'sisainen']);
+    // An agent with no limit of its own may lift one.
+    await storage.updateAgent(HELPER, { clearance: null } as never);
+    expect(await setAgentClearance(deps(storage), lead, 'bot', null)).toMatchObject({ ok: true, changed: true });
+    expect((await storage.getAgent(BOT))?.clearance ?? null).toBeNull();
   });
 
   it('refuses another owner, an unknown label, and an app grant', async () => {

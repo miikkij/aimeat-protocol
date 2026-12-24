@@ -8,6 +8,7 @@
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
  *   2026-12-23 -- The emptying statement moved to scripts/lib/e2e-databases.ts emptyDatabase.
+ *   2026-12-24 -- e2e-operator-service-reads joins ANONYMOUS_OFF_SUITES (security review, item 49.5).
  *   2026-12-22 -- e2e-party-access-ends joins ANONYMOUS_OFF_SUITES (security review portion 30).
  *   2026-12-22 -- e2e-realtime-room-rules joins ANONYMOUS_OFF_SUITES (security review portion 32).
  *   2026-12-15 -- AIMEAT_RL_SIGN_IN_LINK_RECIPIENT is pinned high, as the other limiters are.
@@ -286,6 +287,9 @@ export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     // after the operator switched a service off for an account) must not read as the anonymous identity.
     // Not yet measured three times.
     'e2e-operator-service-phase2',
+    // The feed of a request with no sign-in is refused: with the setting on, it would be the anonymous
+    // identity's. Not yet measured three times.
+    'e2e-operator-service-reads',
     // A connection with no credential joins a room opened to visitors and is refused everywhere else:
     // with the setting on, every such connection would join as the anonymous identity and no refusal
     // could be proved. Three green runs alone on each backend with the setting off, 2026-12-04.

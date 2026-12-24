@@ -11,6 +11,8 @@
  * @structure UsageWatchSection({ number, confirm, onOk, onError })
  * @usage html`<${UsageWatchSection} number="09" confirm=${confirm} onOk=${showOk} onError=${showErr} />`
  * @version-history
+ *   v1.1.2 — 2026-12-24 — A finding of an attack or of harmful use from a known source says that it keeps its
+ *     severity (security review, item 49.2).
  *   v1.1.1 — 2026-12-23 — A finding stored without tags opens (security review portion 49, F-542494f5c9).
  *   v1.1.0 — 2026-12-17 — The steps (security-tab.usage-watch-steps.js): the list under the findings,
  *     and on one finding the steps its policy names and a step taken by hand.
@@ -59,7 +61,7 @@ function FindingPanel({ f, busy, decide, openTimeline, run, confirm }) {
       { k: U('f.judged'), v: html`<${Marks}><${Mark} kind="status" tone=${SEVERITY_TONE[f.severity]}>${U('sev.' + f.severity)}<//><${Mark}>${U('class.' + f.class)}<//><//>`,
         sub: f.rule_severity !== f.severity || f.rule_class !== f.class ? U('f.ruleSaid', { severity: U('sev.' + f.rule_severity), cls: U('class.' + f.rule_class) }) : '' },
       { k: U('f.mode'), v: U('mode.' + f.mode) },
-      f.known && { k: U('f.known'), v: f.known, mono: true, sub: U('f.knownWhy') },
+      f.known && { k: U('f.known'), v: f.known, mono: true, sub: U(['info', 'low'].includes(f.severity) ? 'f.knownWhy' : 'f.knownWhyAttack') },
       f.own_automation && { k: U('f.own'), v: U('f.ownWhy') },
       { k: U('f.related'), v: [...f.related.actors, ...f.related.sources].join(', ') || '·', sub: f.related.basis ? U('f.basis', { basis: f.related.basis }) : '' },
       { k: U('f.tags'), v: [...(f.tags?.attack ?? []), ...(f.tags?.atlas ?? []), ...(f.tags?.owasp_llm ?? []), ...(f.tags?.appsensor ?? [])].join(' · ') || '·', mono: true },

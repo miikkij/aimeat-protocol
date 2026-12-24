@@ -17,10 +17,12 @@
  *   agent that could change its own limit would make the limit a request. Another owner, an app, an
  *   ecosystem app and a visitor from another node are refused.
  *
- *   A LOOSENING WAITS FOR THE OWNER IN PERSON. Raising the clearance, or removing it, lets the agent
- *   read more, so only the owner signed in themselves makes that change, as with the other
- *   loosenings (agent scopes, the classification switch). An agent holding agent:permissions may
- *   lower another agent's clearance, or set one where there was none.
+ *   A LOOSENING follows the rule for adding permissions (scope-add.ts; Jouni, 2026-12-24). Raising the
+ *   clearance, or removing it, lets the agent read more: the owner does it, and so does an agent
+ *   holding agent:permissions-add, up to its own clearance and never above it, so an agent passes on
+ *   only what it has. An agent an operator service made raises nothing: it is never an approver. An
+ *   agent holding agent:permissions alone lowers another agent's clearance, or sets one where there
+ *   was none.
  *
  *   THE RECORD. Every change is one row of the owner's classification audit log: action `changed`,
  *   key `agent.clearance:<gaii>`, the new label (or `none`), purpose `<from> → <to>`.
@@ -34,6 +36,8 @@
  *   await storage.createAgent({ ..., ...agentListingTags(config), ...newAgentClearance(config) });
  *   const out = await setAgentClearance({ storage, config }, callerOf(req, config.nodeId, storage), name, 'sisainen');
  * @version-history
+ *   v1.3.0 — 2026-12-24 — An agent holding agent:permissions-add raises another agent's clearance up to its
+ *     own (security review, item 50.5e; Jouni, 2026-12-24).
  *   2026-12-22 — recordClearanceChange, moved unchanged out of setAgentClearance: a confirmed proposal
  *     writes the clearance with its other fields (operator-configure.ts) and records the same row.
  *   v1.2.0 — 2026-11-26 — Lowering the clearance of a required operator service's agent is refused with
@@ -52,10 +56,13 @@ import { recordClassificationAudit } from '../classification/audit.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { requiredAgentRefusal } from '../operator-services/required.js';
+import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
+import { serviceAsk } from '../permission-ask.js';
+import { PERMISSIONS_ADD_SCOPE } from '../../utils/scope-coverage.js';
 
 export type ClearanceOutcome =
   | { ok: true; agent: AgentRecord; from: string | null; changed: boolean }
-  | { ok: false; status: 400 | 403 | 404 | 500; code: 'INVALID_INPUT' | 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'PERSON_REQUIRED' | 'UPDATE_FAILED' | 'OPERATOR_SERVICE_REQUIRED'; message: string };
+  | { ok: false; status: 400 | 403 | 404 | 500; code: 'INVALID_INPUT' | 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'SCOPE_DENIED' | 'CLEARANCE_NOT_HELD' | 'UPDATE_FAILED' | 'OPERATOR_SERVICE_REQUIRED'; message: string; details?: Record<string, unknown> };
 
 /** The clearance a new agent starts with: the node's setting, or nothing (no limit). */
 export function newAgentClearance(config: Pick<AimeatConfig, 'agentClearanceDefault'>): { clearance?: string } {
@@ -71,7 +78,7 @@ function rankOf(policy: ClassificationPolicy, id: string | null): number {
 /**
  * The clearance an agent made or re-approved by ANOTHER agent of the owner gets: the stricter of
  * what it would get anyway (`current`, null for no limit) and the approver's own. An agent never
- * changes its own clearance and only the owner in person raises one, so the agents an agent makes
+ * changes its own clearance and raises another's only up to its own, so the agents an agent makes
  * through same-owner auto-approval read no more than it does (secaudit2026oct22,
  * agent-approver-sibling-skips-clearance). An approver with no clearance passes none on.
  */
@@ -96,10 +103,36 @@ export function clearanceView(policy: ClassificationPolicy, agent: Pick<AgentRec
 }
 
 /**
+ * Why agent `caller` may not raise another agent's clearance to `next`, or null: it holds
+ * agent:permissions-add, no operator service made it, and `next` is within its own clearance.
+ */
+async function raiseRefusal(
+  deps: AgentWriteDeps, caller: CallerContext, policy: ClassificationPolicy, next: string | null,
+): Promise<Extract<ClearanceOutcome, { ok: false }> | null> {
+  if (await isOperatorServiceAgent(deps.storage, deps.config, caller.principal)) {
+    return { ok: false, status: 403, code: 'ACCESS_DENIED',
+      message: 'An agent an operator service set up does not let other agents read more. The owner does that on the other agent\'s page.' };
+  }
+  if (!caller.has(PERMISSIONS_ADD_SCOPE)) {
+    const ask = serviceAsk(caller.principal, [PERMISSIONS_ADD_SCOPE], deps.config.baseUrl);
+    return { ok: false, status: 403, code: 'SCOPE_DENIED',
+      message: `Letting another agent read more needs the ${PERMISSIONS_ADD_SCOPE} permission; without it an agent only lowers it. ${ask?.text ?? 'The owner raises it on the agent\'s page.'}`,
+      details: { needed: [PERMISSIONS_ADD_SCOPE], ...(ask?.allow_url ? { allow_url: ask.allow_url } : {}) } };
+  }
+  const own = (await deps.storage.getAgent(caller.principal))?.clearance ?? null;
+  if (rankOf(policy, next) > rankOf(policy, own)) {
+    return { ok: false, status: 403, code: 'CLEARANCE_NOT_HELD',
+      message: `An agent lets another agent read only as much as it reads itself, which is at most "${own}". The owner raises it further on the agent's page.`,
+      details: { own_clearance: own } };
+  }
+  return null;
+}
+
+/**
  * Set or clear the clearance of `identifier` (a name under the caller's owner, or a whole GAII).
  * Refuses, in this order: a caller that is not the owner or the owner's agent, an agent that is not
  * there, another owner's agent, the agent itself, a label the policy does not have, and a loosening
- * by anyone but the owner in person. Setting the value it already has answers ok with
+ * by an agent that may not make it (raiseRefusal). Setting the value it already has answers ok with
  * `changed: false`. `dryRun` answers what the call would do and writes nothing.
  */
 export async function setAgentClearance(
@@ -138,8 +171,8 @@ export async function setAgentClearance(
   const from = agent.clearance ?? null;
   if (from === next) return { ok: true, agent, from, changed: false };
   if (!caller.inPerson && rankOf(policy, next) > rankOf(policy, from)) {
-    return { ok: false, status: 403, code: 'PERSON_REQUIRED',
-      message: 'Letting an agent read more is the owner\'s decision. The owner raises it or removes the limit on the agent\'s page, signed in themselves. An agent can only lower it.' };
+    const refused = await raiseRefusal(deps, caller, policy, next);
+    if (refused) return refused;
   }
   // Lowering what a required operator service's agent may read narrows it: the operator's to decide.
   // Raising it is the person adding to it, and stays open.

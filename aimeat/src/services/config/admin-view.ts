@@ -6,18 +6,21 @@
  *   shared by the admin Config API (GET and PUT /v1/admin/config) and the MCP tools
  *   aimeat_admin_config and aimeat_admin_config_set. Moved out of routes/admin/config.ts so that an
  *   operator's AI reads the same list the Config tab shows and changes a setting through the same
- *   checks: the sealed paths and the classification switch are refused before anything in the
- *   request is applied, every change goes through applyConfigChanges, and every applied change is
+ *   checks: a sealed path and a sign-in policy nobody could sign in under are refused before anything in
+ *   the request is applied, every change goes through applyConfigChanges, and every applied change is
  *   written to the operator trail.
  *
  *   A secret row is shown as whether it is set (`<path>_configured`), never with its value. It names
  *   the path that sets it (`set_path`) when the operator may set it, so a key can be replaced from
  *   the Config tab or from chat and still never be read back.
  * @structure ConfigViewEntry · buildConfigView(deps) · changeNodeSettings(deps, caller, changes, opts) ·
- *   MAX_CHANGES_PER_REQUEST · resetNodeSettingRefusal(caller, path)
+ *   MAX_CHANGES_PER_REQUEST
  * @usage const view = buildConfigView({ config, storage, provenance });
  *        const r = await changeNodeSettings({ config, storage, provenance }, req.auth!, changes);
  * @version-history
+ *   2026-12-24 — An operator's agent that may change settings changes every one of them either way; the check
+ *     of a looser value and resetNodeSettingRefusal are gone (security review, item 50.5a; Jouni, 2026-12-24).
+ *   2026-12-24 — A seal's refusal names the sealed secret the setting follows (security review, item 50.1).
  *   2026-12-23 — A refusal names the settings it is about (`refusedPaths`; security review portion 50, C4).
  *   2026-12-23 — The checks of a request are made in the turn that saves it (apply.ts), so two requests at the
  *     same time cannot each pass on the settings the other is changing (security review portion 50, C4).
@@ -62,7 +65,7 @@ import type { Storage } from '../../storage/interface.js';
 import { CONFIG_FIELDS, MUTABLE_CONFIG_MAP, readConfigField } from './schema.js';
 import { rangeKindOf } from './schema-validators.js';
 import { applyConfigChanges, normalizedChanges, type ConfigChange, type ConfigApplyResult } from './apply.js';
-import { isSealed, sealRefusal } from './sealing.js';
+import { isSealed, sealFollowedBy, sealRefusal } from './sealing.js';
 import type { ConfigProvenance } from './provenance.js';
 import { recordSettingsChange } from './settings-trail.js';
 import { emitChange } from '../event-bus.js';
@@ -70,18 +73,6 @@ import { CLASSIFICATION_MODE_PATH, recordSwitchChange, type SwitchCaller } from 
 import { offerDefaultCapsWhenSwitchedOn } from '../classification/default-caps.js';
 import { credentialSettingRefusal, OPERATOR_SERVICES_PATH } from '../operator-services/config-write.js';
 import { TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, passwordOffLockoutRefusal, twoStepWithoutTotpRefusal } from '../sign-in-policy.js';
-import { requestLooseningRefusal, resetRefusal, tightenOnlyRank, type TightenRefusal } from './strictness.js';
-
-/**
- * The refusal an AI credential gets for removing the saved value of a setting it may only make stricter
- * (the row's `aiMayOnlyTighten`), or null: the saved value removed falls back to the file, the
- * environment or the default, which can be less strict. DELETE /v1/admin/config/:path asks it through
- * resetConfigValue (config-apply.ts) before storage is touched. The AI may still set a stricter value
- * with PUT; a person's own session is never refused here.
- */
-export function resetNodeSettingRefusal(caller: SwitchCaller, path: string): { status: number; code: string; message: string; details: Record<string, unknown> } | null {
-    return resetRefusal(caller, path);
-}
 
 export interface ConfigViewDeps {
     config: AimeatConfig; storage: Storage; provenance?: ConfigProvenance;
@@ -258,20 +249,22 @@ export async function changeNodeSettings(
         .map(c => c?.path)
         .filter((p): p is string => typeof p === 'string' && isSealed(config, p));
     if (sealedPaths.length > 0) {
-        const refusal = sealRefusal(sealedPaths[0]);
+        const refusal = sealRefusal(sealedPaths[0], config);
+        const followed = [...new Set(sealedPaths.flatMap(p => sealFollowedBy(config, p)))];
         return { ok: false, status: 403, code: refusal.code, sealed: true, details: { sealed: sealedPaths },
             message: sealedPaths.length === 1
                 ? refusal.message
-                : `${sealedPaths.join(', ')} are set by whoever runs this node and cannot be changed here. Nothing in this request was applied.` };
+                : `${sealedPaths.join(', ')} are set by whoever runs this node and cannot be changed here. `
+                    + (followed.length > 0 ? `The seal covers ${followed.join(' and ')} and the settings that decide where it is sent. ` : '')
+                    + 'Nothing in this request was applied.' };
     }
 
     // Every check on the settings in use is made in the turn that saves the request (services/config/apply.ts),
     // so none of them judges a value an earlier request is still replacing.
     let refusal = null as Extract<ChangeSettingsResult, { ok: false }> | null;
     // The loop that checks, persists and applies each change: services/config/apply.ts, shared with
-    // the other door that changes settings (Themes & Styles' who-chooses). It asks the tighten-only rule
-    // for the same caller, and finds nothing more to refuse.
-    const { applied, errors } = await applyConfigChanges({ ...deps, caller }, async () => {
+    // the other route that changes settings (Themes & Styles' who-chooses).
+    const { applied, errors } = await applyConfigChanges(deps, async () => {
         const now = normalizedChanges(changes.map(c => (typeof c?.value === 'function' ? { ...c, value: (c.value as () => unknown)() } : c)));
         refusal = await requestRefusal(config, storage, caller, now);
         return refusal ? [] : now;
@@ -315,18 +308,6 @@ async function requestRefusal(
     const credential = credentialSettingRefusal(config, caller, { changes });
     if (credential) return { ok: false, ...credential, refusedPaths: [OPERATOR_SERVICES_PATH], message: `${credential.message} Nothing in this request was applied.` };
 
-    // A setting an AI may only make stricter (its row's `aiMayOnlyTighten`: the classification switch,
-    // the sign-in policy, who is asked before another account's capability uses a person's sign-in, and
-    // any row that says so later) is refused a looser value from an AI credential, each change from the
-    // value the one before it leaves (secaudit 2026-10-31 inv-14), before anything in the request is
-    // applied (services/config/strictness.ts). The refusals of the groups up to the sign-in policy are
-    // answered before its two cross-checks below and the later groups after them, the order these
-    // checks had when each was written out here, so a request with two refusals gets the same answer.
-    const loosening = requestLooseningRefusal(caller, config, changes);
-    const refusedRequest = (r: TightenRefusal): Extract<ChangeSettingsResult, { ok: false }> => ({ ok: false, status: r.status, code: r.code, refusedPaths: [r.path],
-        ...(r.details ? { details: r.details } : {}), message: `${r.message} Nothing in this request was applied.` });
-    if (loosening && loosening.rank <= tightenOnlyRank(TWO_STEP_REQUIRED_PATH)) return refusedRequest(loosening);
-
     // The sign-in policy's cross-checks (services/sign-in-policy.ts): two-step sign-in required needs
     // TOTP on, and password sign-in off is refused while no operator account has another way in, on the
     // values the whole request leaves. Nothing in the request is applied when either refuses.
@@ -352,6 +333,5 @@ async function requestRefusal(
         const lockout = await passwordOffLockoutRefusal(storage, config.nodeId);
         if (lockout) return { ok: false, status: lockout.status, code: lockout.code, message: `${lockout.message} Nothing in this request was applied.` };
     }
-    // The groups after the sign-in policy (mcp.capability_use_approval, and any later row), as before.
-    return loosening ? refusedRequest(loosening) : null;
+    return null;
 }

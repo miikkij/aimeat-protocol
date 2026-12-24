@@ -13,13 +13,15 @@
  *
  *   THE BUTTONS. "Stop all my agents" asks first and then calls POST /v1/agent-stop { reach: own }.
  *   "Drill: show what would stop" calls it with dry_run and stops nothing. While a stop-all is in
- *   force the first button is "Start my agents again" (POST /v1/agent-stop/start), which only the
- *   person signed in can press; the person's AI can stop and run the drill, and cannot start.
+ *   force the first button is "Start my agents again" (POST /v1/agent-stop/start). The
+ *   person's AI can stop, run the drill and start too, unless the stop holds that AI itself.
  *
  *   It fetches again on the live-update domains `agents` and `agent-stop`, never on a timer.
  * @structure StopAllSection({ id, num, showToast })
  * @usage html`<${StopAllSection} id="fleet-stop-all" num="04" showToast=${showToast} />`
  * @version-history
+ *   v1.1.1 — 2026-12-24 — A comment only: the person's AI starts the agents too (security review, item
+ *     50.5c).
  *   v1.1.0 — 2026-12-12 — The title explains itself (concept.agent_stop): stop all, the preview and
  *     the test stop, in a person's words.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).

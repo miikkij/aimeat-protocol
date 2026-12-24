@@ -27,6 +27,8 @@
  * @usage
  *   const overview = await buildSecurityOverview(config, storage);
  * @version-history
+ *   2026-12-24 -- `now.settings_out_of_range`: the settings running on a Consul or stored value outside
+ *     their range, zone watch when one breaks a limit (security review, item 45.3; Jouni, 2026-12-24).
  *   2026-12-23 -- `now.tool_permissions`: a public node whose agents' tool permissions are not enforced,
  *     zone watch (security review portion 50, F-68dce62546).
  *   2026-12-23 -- `now.log.not_written`: why no refusal is written although the log is on; zone watch
@@ -71,6 +73,7 @@ import { appIsolationStatus, type AppIsolationStatus } from './app/isolation-sta
 import { testMoneyHandlerActive, testMoneyHandlerOnPublicNode } from '../utils/test-money-guard.js';
 import { testSwitchesOnPublicNode, x402TestNetworkOnPublicNode } from '../utils/test-switches.js';
 import { toolPermissionsNotEnforced } from '../config/posture.js';
+import { settingsOutOfRange, type SettingOutOfRange } from './config/out-of-range.js';
 import { partySecurityCounts } from './parties/admin.js';
 import { buildPostQuantumPosture, type PostQuantumPosture } from './security/crypto-posture.js';
 
@@ -148,6 +151,8 @@ export interface SecurityOverview {
     x402_test_network: { active: boolean; network: string | null; zone: Zone; message: string | null };
     /** Agents' tool permissions on a public node: `enforced` false is a warning, `watch` (config/posture.ts). */
     tool_permissions: { enforced: boolean; zone: Zone; message: string | null };
+    /** Settings running on a value outside their range (services/config/out-of-range.ts); `watch` when one breaks a limit. */
+    settings_out_of_range: { zone: Zone; items: SettingOutOfRange[] };
   };
   refusals: RefusalSummary;
   incidents: { items: SecurityIncidentValue[]; open: number; total: number };
@@ -329,6 +334,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
   const testSwitches = testSwitchesOnPublicNode(config);
   const testNetwork = x402TestNetworkOnPublicNode(config);
   const toolPermissions = toolPermissionsNotEnforced(config);
+  const outOfRange = settingsOutOfRange(config);
   const topSource = refusals.by_source[0] ?? null;
   const topShare = topSource && refusals.in_window > 0 ? topSource.count / refusals.in_window : null;
   const postQuantum = await buildPostQuantumPosture(config, storage);
@@ -344,6 +350,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
     testNetwork: (testNetwork ? 'watch' : 'healthy') as Zone,
     toolPermissions: (toolPermissions ? 'watch' : 'healthy') as Zone,
     log: (log.not_written ? 'watch' : 'healthy') as Zone,
+    outOfRange: (outOfRange.some(s => s.range_kind === 'limit') ? 'watch' : 'healthy') as Zone,
   };
   const testMoneyActive = testMoneyHandlerActive(config);
   // A loopback test node (the E2E runner, `pnpm sandbox`) runs with the flag as a matter of course: no warning there.
@@ -368,6 +375,7 @@ export async function buildSecurityOverview(config: AimeatConfig, storage: Stora
       test_switches: { active: testSwitches.map(s => s.env), zone: zones.testSwitches, messages: testSwitches.map(s => s.message) },
       x402_test_network: { active: testNetwork !== null, network: testNetwork ? config.x402Network : null, zone: zones.testNetwork, message: testNetwork },
       tool_permissions: { enforced: config.mcpEnforceScopes, zone: zones.toolPermissions, message: toolPermissions },
+      settings_out_of_range: { zone: zones.outOfRange, items: outOfRange },
     },
     refusals,
     incidents,

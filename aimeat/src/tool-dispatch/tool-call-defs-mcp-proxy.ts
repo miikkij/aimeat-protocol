@@ -88,8 +88,7 @@ export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
                 ...(optionalString(input, 'auth') ? { auth: optionalString(input, 'auth') } : {}),
             };
             const group = optionalString(input, 'organism_id');
-            // `node`: the node's own list. The route asks the operator question and, while the node
-            // takes only its own list, refuses an AI credential (PERSON_REQUIRED); this decides neither.
+            // `node`: the node's own list. The route asks the operator question; this decides nothing.
             if (optionalBoolean(input, 'node')) {
                 if (group) return { ok: false, status: 400, data: { error: "Give node or organism_id, not both: a server is on the node's own list or it is a group's." } } as never;
                 return client.post('/v1/mcp-servers/node', body);

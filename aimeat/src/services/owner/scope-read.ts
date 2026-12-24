@@ -22,14 +22,16 @@
  *   record of the owner or a sibling is left out. A consent or a key-space share the owner gave an
  *   agent is not consulted on this code path, because doing so costs storage reads per record on
  *   listings of thousands; the owner who wants the agent to read those grants the word.
- * @structure readsAsOwner(caller) · visibleToSameOwnerReader(record, principal) · ownerScopeView(records, principal, all) ·
- *   ownerScopeViewAdmitting(storage, records, principal, all, visitor) · sameOwnerReaderView(storage, records, reader) ·
+ * @structure readsAsOwner(caller) · visibleToSameOwnerReader(record, principal) · ReadLogBy · ownerScopeView(records, principal, all, log) ·
+ *   ownerScopeViewAdmitting(storage, records, principal, all, visitor, log) · sameOwnerReaderView(storage, records, reader) ·
  *   hiddenRecordRelabel(record, principal, all, visibility) · READ_AS_OWNER_NOTE · hiddenAsOwnerRows(rows, kept) · hiddenUpToCursor(rows, next) · readAsOwnerOmitted(omitted) ·
  *   READ_AS_OWNER_REQUIRED · hiddenOwnerRecordRefusal(record, principal, baseUrl)
  * @usage
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
  *   const shown = ownerScopeView(records, caller.principal, all);
  * @version-history
+ *   2026-12-24 — The two views note the records they give an agent that reads as the owner, for the
+ *     person's feed line on an operator service's reads (`log`; security review, item 49.5).
  *   2026-12-23 — readsAsOwner writes the owner's feed line for an agent it admits (security review
  *     portion 38, F-910faa33af).
  *   2026-12-15 — hiddenOwnerRecordRefusal and readAsOwnerOmitted: a memory read of a same-owner record only
@@ -58,6 +60,7 @@ import { organismVisibilityAdmits } from '../organism/visibility.js';
 import { isOrganismVisibilityWord } from '../../utils/visibility-words.js';
 import { serviceAsk, oneClickWords } from '../permission-ask.js';
 import { noteStandingUse } from '../ai-standing/use.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 
 export { READ_AS_OWNER_SCOPE };
 
@@ -81,11 +84,25 @@ export function visibleToSameOwnerReader(record: { ownerGaii: string; visibility
   return record.ownerGaii === principal || SAME_OWNER_VISIBLE.has(record.visibility);
 }
 
+/**
+ * Who notes the records a view gave for the person's feed line on an operator service's reads
+ * (services/operator-services/read-log.ts): the view itself (`here`), or the caller, which says so when
+ * it answers with fewer records than it asked about (a page of a list, the hits after another rule).
+ */
+export type ReadLogBy = 'here' | 'caller';
+
+/** The records with the key the feed line names; a row without one (a bare access question) is not a read. */
+function noteView(records: ReadonlyArray<{ ownerGaii: string; visibility: string }>, principal: string, log: ReadLogBy): void {
+  if (log === 'here') noteServiceRead(principal, records.filter((r): r is typeof r & { key: string } => typeof (r as { key?: unknown }).key === 'string'));
+}
+
 /** The records of an owner-scope read this caller may see. Order is kept. */
 export function ownerScopeView<T extends { ownerGaii: string; visibility: string }>(
-  records: readonly T[], principal: string, readsAll: boolean,
+  records: readonly T[], principal: string, readsAll: boolean, log: ReadLogBy = 'here',
 ): T[] {
-  return readsAll ? [...records] : records.filter((r) => visibleToSameOwnerReader(r, principal));
+  if (!readsAll) return records.filter((r) => visibleToSameOwnerReader(r, principal));
+  noteView(records, principal, log);
+  return [...records];
 }
 
 /**
@@ -98,9 +115,9 @@ export function ownerScopeView<T extends { ownerGaii: string; visibility: string
  * the other owner-scope readers keep the plainer ownerScopeView. Order is kept.
  */
 export async function ownerScopeViewAdmitting<T extends { ownerGaii: string; visibility: string }>(
-  storage: Storage, records: readonly T[], principal: string, readsAll: boolean, visitor = false,
+  storage: Storage, records: readonly T[], principal: string, readsAll: boolean, visitor = false, log: ReadLogBy = 'here',
 ): Promise<T[]> {
-  if (readsAll) return [...records];
+  if (readsAll) { noteView(records, principal, log); return [...records]; }
   const admits = new Map<string, boolean>();
   const out: T[] = [];
   for (const r of records) {

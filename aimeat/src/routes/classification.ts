@@ -6,9 +6,9 @@
  *   content, and the policy at the node, owner or organism level. The same service functions as the
  *   MCP tool aimeat_classification; this file names the caller and shapes the envelope.
  *
- *   The review of a policy proposal is here and not on MCP on purpose: an AI's change that gives
- *   something away waits for a person, signed in themselves (decided 2026-09-29), and the service
- *   refuses the review from any credential that is not a person's own session.
+ *   An AI's change that gives something away waits as a proposal (decided 2026-09-29). A person
+ *   reviews it, and so does an agent holding classification:decide (label-core.ts decidesAlone); any
+ *   other AI credential is refused with SCOPE_DENIED and the permission ask in `details`.
  *
  *   EACH ROUTE IS A PLAIN HANDLER that reads its fields from req.body or req.query itself and hands
  *   the services plain values. check:field-reach ties a read to its route only when the read sits in
@@ -18,6 +18,8 @@
  * @structure classificationRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.8.0 — 2026-12-24 — A refusal carries `details` (the permission an agent lacks and where the owner
+ *     gives it); the header says who reviews a proposal (security review, item 50.5d).
  *   v1.7.2 — 2026-11-20 — The label routes name the target through namedTargetOf, so an app named
  *     without `.html` labels the hosted app (services/classification/labels.ts).
  *   v1.7.1 — 2026-11-15 — POST /v1/classification/exceptions passes board_id and app to the service,
@@ -75,7 +77,7 @@ export function classificationRouter(config: AimeatConfig, storage: Storage): Ro
   /** A ClassificationError becomes its own status and code; anything else goes on to Express. */
   const fail = (res: Response, err: unknown): void => {
     if (!(err instanceof ClassificationError)) throw err;
-    res.status(err.status).json(error(config.nodeId, err.code, err.message));
+    res.status(err.status).json(error(config.nodeId, err.code, err.message, undefined, err.details));
   };
 
   router.get('/v1/classification/policy', requireAuth(), requireScope('memory:read'), async (req, res) => {
@@ -150,8 +152,8 @@ export function classificationRouter(config: AimeatConfig, storage: Storage): Ro
     } catch (err) { fail(res, err); }
   });
 
-  // The exceptions list (decided 2026-09-30): a person's own exception with its reason, made in
-  // their own session or by an app; the service refuses an AI credential with PERSON_REQUIRED.
+  // The exceptions list (decided 2026-09-30): an exception with its reason, made by a person, an app
+  // or an agent holding classification:decide; the service asks (exception-admin.ts makeException).
   router.post('/v1/classification/exceptions', requireAuth(), requireScope('memory:write'), async (req, res) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;

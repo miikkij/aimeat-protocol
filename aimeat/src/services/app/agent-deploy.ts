@@ -22,6 +22,8 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-24 — A start asked by an agent that is itself stopped answers 409 AGENT_STOPPED (security
+ *     review, item 50.5c).
  *   2026-12-16 — appAgentInstances lists at most 500 deployed instances (APP_AGENT_INSTANCES_MAX) and
  *     reads the author's agents through loadOwnerAgents (check:unbounded-lists, check:owner-agent-reads).
  *   2026-12-16 — appAgentInstances reads the agents of the two derived names, the author's agents and
@@ -318,7 +320,7 @@ async function actOnOwnAgent(
     }
     const out = await setAgentStopped(deps, callerOwner, callerPrincipal, agent.name, stop);
     if (!out.ok) {
-      return { ok: false, status: out.code === 'AGENT_NOT_FOUND' ? 404 : out.code === 'ACCESS_DENIED' || out.code === 'OPERATOR_SERVICE_REQUIRED' ? 403 : 400, code: out.code, message: out.message };
+      return { ok: false, status: out.code === 'AGENT_NOT_FOUND' ? 404 : out.code === 'AGENT_STOPPED' ? 409 : out.code === 'ACCESS_DENIED' || out.code === 'OPERATOR_SERVICE_REQUIRED' ? 403 : 400, code: out.code, message: out.message };
     }
     return null;
   };

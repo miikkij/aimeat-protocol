@@ -15,6 +15,8 @@
  * @structure SCOPE_VOCABULARY_DOMAINS · SCOPE_VOCABULARY · isVocabularyWord
  * @usage if (!isVocabularyWord(word)) refuse();
  * @version-history
+ *   v1.6.0 — 2026-12-24 — classification:decide and help:decide, as the agent page lists them (security
+ *     review, items 50.5d and 50.5f).
  *   v1.5.0 — 2026-12-23 — matters:write and matters:agree, rules:write and rules:approve, as the agent page lists them.
  *   v1.4.0 — 2026-12-23 — packages:install-code, as the agent page's packages row lists it.
  *   v1.3.0 — 2026-12-05 — packages:publish, as the agent page's packages row lists it.
@@ -55,7 +57,8 @@ export const SCOPE_VOCABULARY_DOMAINS: Readonly<Record<string, readonly string[]
   packages: ['read', 'publish', 'write', 'install-code'],
   skills: ['write'],
   secrets: ['manage', 'share'],
-  help: ['ask', 'answer'],
+  help: ['ask', 'answer', 'decide'],
+  classification: ['decide'],
   matters: ['write', 'agree'],
   rules: ['write', 'approve'],
   publish: ['public'],

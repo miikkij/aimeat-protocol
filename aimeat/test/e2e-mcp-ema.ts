@@ -6,8 +6,8 @@
  *   identity provider this suite starts itself (a JWKS address and a signing key):
  *     1. off by default: the token endpoint answers the jwt-bearer grant plainly, and the metadata
  *        does not list it; an agent of the operator sets the connection's MCP half over MCP while it
- *        is off, is refused switching the setting on (403 PERSON_REQUIRED), and after the operator
- *        in person switched it on changes the MCP half live and removes it; another owner is refused both;
+ *        is off, switches the setting on and off, and after the operator in person switched it on
+ *        changes the MCP half live and removes it; another owner is refused both;
  *     2. the exchange: an assertion (ID-JAG) becomes an access token and no refresh token, an MCP
  *        call and a REST read work with it, a write is refused, and the person sees the agent marked
  *        as managed by their organisation;
@@ -25,6 +25,8 @@
  *   The operator (the suite's first account) puts the two settings back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-ema
  * @version-history
+ *   2026-12-24 — Security review, item 50.5a: 1c, the operator's agent switches the setting on and off;
+ *     it asserted PERSON_REQUIRED.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-12-15 — 1d: the operator's agent changes the MCP half while the grant is on, over MCP and
  *     REST, as the developer decided on 2026-12-15 (F-08df7c65bb, F-6a9f38180e); it asserted PERSON_REQUIRED.
@@ -244,9 +246,9 @@ try {
     const twice = await updateConnection(op.token, { mcp_issuer: ISSUER, mcp_jwks_uri: `${IDP}/jwks` }, OTHER);
     expectRefusal(twice, 409, 'NAME_TAKEN');
   });
-  await test('1c. An agent of the operator cannot switch it on; another owner cannot touch the setting or a connection', async () => {
-    expectRefusal(await setConfig(opAgent.token, SETTING, true), 403, 'PERSON_REQUIRED');
-    assert(await configValue(SETTING) === false, 'still off');
+  await test('1c. An agent of the operator switches it on and off; another owner cannot touch the setting or a connection', async () => {
+    assert((await setConfig(opAgent.token, SETTING, true)).status === 200 && await configValue(SETTING) === true, 'the operator\'s agent switches it on');
+    assert((await setConfig(opAgent.token, SETTING, false)).status === 200 && await configValue(SETTING) === false, 'and off');
     assert((await setConfig(aliceSession, SETTING, true)).status === 403, 'a person who is not the operator is refused the setting');
     assert((await updateConnection(aliceSession, { mcp_issuer: `${IDP}/evil` })).status === 403, 'and the connection');
     assert(await configValue(SETTING) === false, 'still off after both');

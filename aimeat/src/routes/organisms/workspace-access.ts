@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A code key is not made while the usage watch blocks the minter's mail sending and the node
+ *     sends mail: 403 ACTION_BLOCKED (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-23 — A code key makes its account and its membership in the organism's member-list order, where
  *     the member limit is asked again, so two keys at once cannot take the last place together
  *     (security review portion 37, change-prover).
@@ -172,7 +174,7 @@ import { isValidEmail } from '../../utils/email-validator.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { newPasswordRefusal } from '../../services/sign-in-policy.js';
 import { sendMail } from '../../services/mail-gate.js';
-import { takeInviteEmailOnNode } from '../../services/account/limits.js';
+import { mailRefusalStatus, takeInviteEmailOnNode } from '../../services/account/limits.js';
 import { accountMadeBy } from '../../services/key-credentials.js';
 
 /**
@@ -685,7 +687,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     const emailSvc = nodeContext().email;
     const mailTurn = emailSvc?.enabled ? await takeInviteEmailOnNode(`${inviter}@${config.nodeId}`) : null;
     if (mailTurn && !mailTurn.ok) {
-      res.status(429).json(error(config.nodeId, mailTurn.code, mailTurn.message));
+      res.status(mailRefusalStatus(mailTurn)).json(error(config.nodeId, mailTurn.code, mailTurn.message));
       return;
     }
 

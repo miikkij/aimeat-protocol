@@ -9,6 +9,8 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-24 — aimeat_agent_start takes reach, and aimeat_agent_stop drill_minutes (security review, item
+ *     50.5c; Jouni, 2026-12-24).
  *   2026-12-16 — aimeat_task_get reads through services/agent/task-access.ts taskToRead, as GET
  *     /v1/agents/:name/tasks/:id does: a stopped agent's own queued task answers AGENT_STOPPED;
  *     aimeat_task_list asks own-work-reads.ts ownReadHeld (security review portion 19, coherence C5).
@@ -123,7 +125,7 @@ import { setAgentTaskStart, setAgentTaskStartSettings, taskStartView } from '../
 import { narrowOwnAgent } from '../services/agent/narrow-own-agent.js';
 import { setAgentStopped } from '../services/agent/stop.js';
 import { ownTaskPageWhileStopped, ownReadHeld } from '../services/agent/own-work-reads.js';
-import { stopReach } from '../services/agent/stop-all.js';
+import { startReach, stopReach } from '../services/agent/stop-all.js';
 import type { StopReach } from '../services/agent/stop-report.js';
 import { stoppedView } from '../services/agent/stop-rules.js';
 import { toolError } from './tool-error.js';
@@ -551,23 +553,32 @@ export function registerAgentTaskTools(
                 inputSchema: zodShapeFor(tool),
                 annotations: annotationsFor(tool),
             },
-            async (args: { target_agent_name?: string; reach?: string; organism_id?: string; dry_run?: boolean; include_required?: boolean }) => {
+            async (args: { target_agent_name?: string; reach?: string; organism_id?: string; dry_run?: boolean; drill_minutes?: number; include_required?: boolean }) => {
                 const { target_agent_name } = args;
-                // A stop with `reach` (own, place, node) and its dry run: the same implementation as
-                // POST /v1/agent-stop (services/agent/stop-all.ts). A start has no reach: starting
-                // again after a stop-all or a drill is a person's own press.
-                if (stop && args.reach) {
+                // With `reach` (own, place, node): the same implementation as POST /v1/agent-stop and
+                // POST /v1/agent-stop/start (services/agent/stop-all.ts).
+                if (args.reach) {
                     if (target_agent_name) return { ...toolError('INVALID_INPUT', 'Give target_agent_name for one agent, or reach for more than one, not both.') };
+                    const drill = args.drill_minutes !== undefined;
+                    if (drill && args.dry_run === true) return { ...toolError('INVALID_INPUT', 'Give dry_run or drill_minutes, not both: dry_run is a preview that stops nothing, drill_minutes is a test stop for that many minutes.') };
                     const session = caller?.();
                     if (!session) return { ...toolError('INTERNAL', 'This session has no caller to act as.') };
-                    const all = await stopReach({ storage, config },
-                        { principal: session.principal, owner: session.owner, inPerson: session.inPerson, operator: await session.operator('operator:admin') },
-                        { reach: args.reach as StopReach, mode: args.dry_run === true ? 'dry_run' : 'stop',
-                          ...(args.organism_id ? { organismId: args.organism_id } : {}), ...(args.include_required === true ? { includeRequired: true } : {}) });
+                    const who = { principal: session.principal, owner: session.owner, inPerson: session.inPerson, operator: await session.operator('operator:admin') };
+                    const where = { reach: args.reach as StopReach, ...(args.organism_id ? { organismId: args.organism_id } : {}) };
+                    if (!stop) {
+                        const on = await startReach({ storage, config }, who, where);
+                        if (!on.ok) return { ...toolError(on.code, on.message) };
+                        return { content: [{ type: 'text' as const, text: JSON.stringify({
+                            changed: on.changed, reach: on.reach, started_agents: on.started_agents, released_tasks: on.released_tasks, incident_id: on.incident_id,
+                        }) }] };
+                    }
+                    const all = await stopReach({ storage, config }, who,
+                        { ...where, mode: args.dry_run === true ? 'dry_run' : drill ? 'drill' : 'stop',
+                          ...(drill ? { minutes: args.drill_minutes } : {}), ...(args.include_required === true ? { includeRequired: true } : {}) });
                     if (!all.ok) return { ...toolError(all.code, all.message) };
                     return { content: [{ type: 'text' as const, text: JSON.stringify({ changed: all.changed, incident_id: all.incident_id, report: all.report }) }] };
                 }
-                if (!target_agent_name) return { ...toolError('INVALID_INPUT', stop ? 'Give target_agent_name (one agent) or reach ("own", "place" or "node").' : 'Give target_agent_name: the agent to start.') };
+                if (!target_agent_name) return { ...toolError('INVALID_INPUT', 'Give target_agent_name (one agent) or reach ("own", "place" or "node").') };
                 const out = await setAgentStopped({ storage, config }, localAccountName(agentGaii), agentGaii, target_agent_name, stop);
                 if (!out.ok) return { ...toolError(out.code, out.message) };
                 return { content: [{ type: 'text' as const, text: JSON.stringify({

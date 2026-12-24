@@ -15,6 +15,9 @@
  *   switching it off makes every agent's scopes advisory, which whoever runs the node decides.
  * @structure ACCESS_CONFIG_FIELDS
  * @version-history
+ *   2026-12-24 — An operator's agent with the operator permission changes the sign-in policy rows,
+ *     agents.operator_stop_all and mcp.capability_use_approval either way (security review, item 50.5a;
+ *     Jouni, 2026-12-24).
  *   v1.7.0 — 2026-12-02 — auth.sign_in_band (at most 24 characters), auth.sign_in_band_background and
  *     auth.sign_in_band_text_color (#RRGGBB) and auth.sign_in_band_image (a path on this node), mutable:
  *     the vertical band beside the sign-in dialog that names the server, read on every load of
@@ -47,43 +50,11 @@
  */
 // Typed by the keys alone, not AimeatConfig, which would close an import cycle through
 // config-types.ts; config-schema.ts checks each key against AimeatConfig where it spreads the rows.
-import type { ConfigFieldShape, TightenOnly } from './field-def.js';
+import type { ConfigFieldShape } from './field-def.js';
 import { isEmptyOrHttpUrl, oneOf } from './schema-validators.js';
 import { TWO_STEP_REQUIRED_VALUES, PASSWORD_SIGN_IN_VALUES, SIGN_IN_LOCKOUT_VALUES, BAND_COLOR_RE, BAND_IMAGE_RE } from '../../config/types-account-security.js';
-import { MCP_CAPABILITY_USE_APPROVAL_VALUES, CAPABILITY_USE_APPROVAL_LABEL } from '../../config/types-agent-access.js';
+import { MCP_CAPABILITY_USE_APPROVAL_VALUES } from '../../config/types-agent-access.js';
 import { isOperatorServiceList, operatorServiceProblem } from '../../config/operator-services.js';
-
-/**
- * The sign-in policy (services/sign-in-policy.ts): an AI may only make these stricter, and the three are
- * judged as one group, so in a request that weakens two of them the first in the request is answered.
- */
-const signInPolicy = (path: string, order: readonly string[]): TightenOnly => ({
-  order, group: 'sign-in policy',
-  refusal: (from, to) => ({ message: `Changing ${path} from ${from} to ${to} makes signing in to this server less safe, so an AI does not make it. The operator makes it on the admin Config page, signed in themselves.` }),
-});
-
-/** agents.operator_stop_all: on gives the operator a power over every person's agents, so an AI switches it off only. */
-const OPERATOR_STOP_ALL_TIGHTEN: TightenOnly = {
-  order: [],
-  loosens: (from, to) => from !== true && to === true,
-  refusal: () => ({
-    details: { setting: 'agents.operator_stop_all', from: false, to: true },
-    message: 'Switching agents.operator_stop_all on lets the operator stop every agent of every account on this server, so an AI does not make that change. '
-      + 'The operator makes it on the admin Config page, signed in themselves, and every owner then sees that it is on. An AI may still switch it off.',
-  }),
-};
-
-/** mcp.capability_use_approval (services/mcp-client/capability-use-setting.ts): a looser value asks fewer people. */
-const CAPABILITY_USE_APPROVAL_TIGHTEN: TightenOnly = {
-  order: MCP_CAPABILITY_USE_APPROVAL_VALUES,
-  refusal: (from, to) => ({
-    details: { setting: 'mcp.capability_use_approval', from, to },
-    message: `The setting "${CAPABILITY_USE_APPROVAL_LABEL}" decides who is asked before another account's tool acts as a person `
-      + `on a server where each person signs in with their own account. Changing it from ${from} to ${to} asks fewer people, `
-      + 'so an AI does not make that change. The node\'s operator makes it signed in themselves, under Admin, Config. '
-      + 'An AI may make it stricter: from off to operators, or from operators to ask.',
-  }),
-};
 
 const whole = (min: number) => (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v >= min;
 const bool = (v: unknown): boolean => typeof v === 'boolean';
@@ -133,9 +104,9 @@ export const ACCESS_CONFIG_FIELDS: ConfigFieldShape<AccessKey>[] = [
   { key: 'ecoJwtTtlSeconds', dotPath: 'auth.eco_jwt_ttl_seconds', envVar: 'AIMEAT_ECO_JWT_TTL', type: 'number', validate: whole(1), immutable: false, description: 'How long an ecosystem app\'s token lasts, in seconds (default 7776000, 90 days)', range: '60-31536000' },
 
   // ── Which sign-ins a person may use (services/sign-in-policy.ts) ──
-  { key: 'twoStepRequired', dotPath: 'auth.two_step_required', envVar: 'AIMEAT_TWO_STEP_REQUIRED', type: 'string', ...oneOf(...TWO_STEP_REQUIRED_VALUES), aiMayOnlyTighten: signInPolicy('auth.two_step_required', TWO_STEP_REQUIRED_VALUES), immutable: false, description: 'Who must use two-step sign-in: off (nobody is made to), operators (accounts with the operator role) or everyone. A password or emailed-link sign-in of such an account without a code app set up asks the person to set one up before it opens. A passkey and a sign-in through an identity provider count as two-step. A signed-in session of such an account with no code app, passkey or identity provider link ends at its next renewal, so the person signs in again and sets it up. An AI cannot lower it' },
-  { key: 'passwordSignIn', dotPath: 'auth.password_sign_in', envVar: 'AIMEAT_PASSWORD_SIGN_IN', type: 'string', ...oneOf(...PASSWORD_SIGN_IN_VALUES), aiMayOnlyTighten: signInPolicy('auth.password_sign_in', PASSWORD_SIGN_IN_VALUES), immutable: false, description: 'Who may sign in with a password: on (everyone), operators (only accounts with the operator role, as a fallback when the other sign-in methods fail) or off (nobody: people use a passkey, the organisation\'s sign-in or an emailed sign-in link). Off and operators also refuse a new password: password registration, invitations with a password, and password reset. Off is refused while no operator has a passkey or an identity provider link. An AI cannot open it wider' },
-  { key: 'signInLockout', dotPath: 'auth.sign_in_lockout', envVar: 'AIMEAT_SIGN_IN_LOCKOUT', type: 'string', ...oneOf(...SIGN_IN_LOCKOUT_VALUES), aiMayOnlyTighten: signInPolicy('auth.sign_in_lockout', SIGN_IN_LOCKOUT_VALUES), immutable: false, description: 'Whether wrong passwords and wrong two-step codes lock an account for a while: off (default, nothing is counted and nobody is locked out) or on (AIMEAT_PASSWORD_LOCKOUT_ATTEMPTS and _MINUTES, AIMEAT_TOTP_MAX_FAILED and AIMEAT_TOTP_LOCKOUT_SECONDS then decide when and how long). A lock also lets anyone who knows a username keep its owner out; with it off, the per-address delay and the login rate limit bound guessing. An AI cannot switch it off' },
+  { key: 'twoStepRequired', dotPath: 'auth.two_step_required', envVar: 'AIMEAT_TWO_STEP_REQUIRED', type: 'string', ...oneOf(...TWO_STEP_REQUIRED_VALUES), immutable: false, description: 'Who must use two-step sign-in: off (nobody is made to), operators (accounts with the operator role) or everyone. A password or emailed-link sign-in of such an account without a code app set up asks the person to set one up before it opens. A passkey and a sign-in through an identity provider count as two-step. A signed-in session of such an account with no code app, passkey or identity provider link ends at its next renewal, so the person signs in again and sets it up' },
+  { key: 'passwordSignIn', dotPath: 'auth.password_sign_in', envVar: 'AIMEAT_PASSWORD_SIGN_IN', type: 'string', ...oneOf(...PASSWORD_SIGN_IN_VALUES), immutable: false, description: 'Who may sign in with a password: on (everyone), operators (only accounts with the operator role, as a fallback when the other sign-in methods fail) or off (nobody: people use a passkey, the organisation\'s sign-in or an emailed sign-in link). Off and operators also refuse a new password: password registration, invitations with a password, and password reset. Off is refused while no operator has a passkey or an identity provider link' },
+  { key: 'signInLockout', dotPath: 'auth.sign_in_lockout', envVar: 'AIMEAT_SIGN_IN_LOCKOUT', type: 'string', ...oneOf(...SIGN_IN_LOCKOUT_VALUES), immutable: false, description: 'Whether wrong passwords and wrong two-step codes lock an account for a while: off (default, nothing is counted and nobody is locked out) or on (AIMEAT_PASSWORD_LOCKOUT_ATTEMPTS and _MINUTES, AIMEAT_TOTP_MAX_FAILED and AIMEAT_TOTP_LOCKOUT_SECONDS then decide when and how long). A lock also lets anyone who knows a username keep its owner out; with it off, the per-address delay and the login rate limit bound guessing' },
 
   // ── What the sign-in dialog says (sdk-libs/auth/modal.js, carried in the aimeat-auth prelude) ──
   ...DIALOG_TEXT_ROWS,
@@ -176,8 +147,8 @@ export const ACCESS_CONFIG_FIELDS: ConfigFieldShape<AccessKey>[] = [
   { key: 'agentMandates', dotPath: 'agents.mandates', envVar: 'AIMEAT_AGENT_MANDATES', type: 'boolean', validate: bool, immutable: false, description: 'Agent mandates: a person may have this server sign a statement of what their agent may do, in whose name, within which limit and until when, for a counterparty to check at a public address. Off: none is made or shown, and the ones already made can still be checked and withdrawn' },
   { key: 'agentMandateMaxDays', dotPath: 'agents.mandate_max_days', envVar: 'AIMEAT_AGENT_MANDATE_MAX_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 3650, immutable: false, description: 'The longest time an agent mandate may be valid, in days (default 365). Every mandate has an end date', range: '1-3650' },
   { key: 'operatorServices', dotPath: 'agents.operator_services', envVar: 'AIMEAT_OPERATOR_SERVICES', type: 'object', jsonList: true, validate: isOperatorServiceList, refusalFor: operatorServiceProblem, immutable: false, description: 'Outside services every person of this node gets an agent of, without approving it: a JSON list of at most 8 entries {id, display_name, description, credential_agent, scopes, write_prefixes, enabled}. description is required, 20 to 300 characters in the operator\'s own words: what the service does for a person and why it is on, which each person reads as the one explanation of the agent. An entry with memory:write-as-owner names write_prefixes, the 1 to 8 key prefixes under which its agent writes as the person, and nothing else. id is the agent name each person gets; credential_agent is the name of an operator\'s agent that holds operator:service-provision and asks for those agents; scopes are ordinary permissions inside the node\'s maximum, never a wildcard and never a permission each person gives themselves. A person sees the agent marked as set by the operator, is told once, and can turn it off for themselves; their choice is kept. Removing an entry or setting enabled to false removes every agent it made; what they wrote stays with each person. Empty: none' },
-  { key: 'operatorStopAll', dotPath: 'agents.operator_stop_all', envVar: 'AIMEAT_OPERATOR_STOP_ALL', type: 'boolean', validate: bool, aiMayOnlyTighten: OPERATOR_STOP_ALL_TIGHTEN, immutable: false, description: 'The operator may stop every agent on this server at once, and run a drill of it: no agent starts new work until the operator starts them again, signed in themselves. Each stop and each drill is written to the operator\'s action log, to the Security page as an incident, and to the SIEM export. Every owner sees on their Agent status page whether this is on. Off by default: an owner stops their own agents, the lead of a shared place stops the agents\' work in that place, and the operator stops another person\'s agents only by closing the account. Switch it on for an organisation\'s own server; leave it off on a server that many unrelated people share. An AI cannot switch it on' },
+  { key: 'operatorStopAll', dotPath: 'agents.operator_stop_all', envVar: 'AIMEAT_OPERATOR_STOP_ALL', type: 'boolean', validate: bool, immutable: false, description: 'The operator may stop every agent on this server at once, and run a drill of it: no agent starts new work until the operator, or an operator\'s agent that is not stopped, starts them again. Each stop and each drill is written to the operator\'s action log, to the Security page as an incident, and to the SIEM export. Every owner sees on their Agent status page whether this is on. Off by default: an owner stops their own agents, the lead of a shared place stops the agents\' work in that place, and the operator stops another person\'s agents only by closing the account. Switch it on for an organisation\'s own server; leave it off on a server that many unrelated people share' },
   { key: 'mcpEnforceScopes', dotPath: 'mcp.enforce_scopes', envVar: 'AIMEAT_MCP_ENFORCE_SCOPES', type: 'boolean', validate: bool, immutable: true, description: 'Refuse an MCP tool an agent holds no permission for. Off only logs the call, so every agent can use every tool. Set by whoever runs the node, in the environment' },
-  { key: 'mcpCapabilityUseApproval', dotPath: 'mcp.capability_use_approval', envVar: 'AIMEAT_MCP_CAPABILITY_USE_APPROVAL', type: 'string', ...oneOf(...MCP_CAPABILITY_USE_APPROVAL_VALUES), aiMayOnlyTighten: CAPABILITY_USE_APPROVAL_TIGHTEN, immutable: false, description: 'Whether a capability another account published asks first when it runs a tool on an MCP server where each person signs in with their own account, where it acts as the person who uses it. ask: the first use of every other account\'s capability asks that person once, with one press; it costs a press for each new one, the operator\'s own included. operators (default): a capability of an account with the operator role runs without asking and every other account\'s asks once; the operator already holds every right on the node, so this gives no protection away. off: nothing asks, and another account\'s capability runs on the person\'s own sign-in there; it costs the person their say over which tool acts as them. Read on every call. An AI cannot lower it' },
+  { key: 'mcpCapabilityUseApproval', dotPath: 'mcp.capability_use_approval', envVar: 'AIMEAT_MCP_CAPABILITY_USE_APPROVAL', type: 'string', ...oneOf(...MCP_CAPABILITY_USE_APPROVAL_VALUES), immutable: false, description: 'Whether a capability another account published asks first when it runs a tool on an MCP server where each person signs in with their own account, where it acts as the person who uses it. ask: the first use of every other account\'s capability asks that person once, with one press; it costs a press for each new one, the operator\'s own included. operators (default): a capability of an account with the operator role runs without asking and every other account\'s asks once; the operator already holds every right on the node, so this gives no protection away. off: nothing asks, and another account\'s capability runs on the person\'s own sign-in there; it costs the person their say over which tool acts as them. Read on every call' },
   { key: 'mcpTaskAfterMs', dotPath: 'mcp.task_after_ms', envVar: 'AIMEAT_MCP_TASK_AFTER_MS', type: 'number', validate: v => whole(0)(v) && (v as number) <= 600000, immutable: false, description: 'A tool call from an AI client that supports MCP tasks and runs longer than this many milliseconds answers at once with a task the client checks later (0 = every such call)', range: '0-600000' },
 ];

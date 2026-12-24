@@ -44,6 +44,8 @@
  * @usage
  *   const out = await setAgentStopped({ storage, config }, req.auth!.owner, principal, name, true);
  * @version-history
+ *   2026-12-24 — An agent that is not stopped starts also an agent a stop-all or a drill holds; one that is
+ *     stopped is refused AGENT_STOPPED (security review, item 50.5c; Jouni, 2026-12-24).
  *   2026-12-23 — A step's end starts the agent only while the step still holds the stop, and an owner's stop
  *     written while it starts stops it again (change-prover, security review portion 49).
  *   2026-12-23 — An operators' stop step stops a required operator service's agent too; the owner is refused
@@ -238,13 +240,11 @@ export async function leaveToStopStep(deps: AgentWriteDeps, gaii: string): Promi
 export async function setAgentStopped(
   deps: AgentWriteDeps, callerOwner: string, callerPrincipal: string, identifier: string, stop: boolean,
   /**
-   * `inPerson`: the caller is the account holder signed in themselves. A start of an agent that an
-   * owner's stop-all or a drill stopped is a person's own press (./stop-all.ts), so a caller that
-   * does not say it is one is refused for such an agent. `asNode`: the node ends a drill whose
-   * restore the person approved when they started it. `ifStoppedBy`: start only while the record names
-   * this stopper, so the end of a stop step starts nothing somebody else stopped meanwhile.
+   * `asNode`: the node ends a drill whose restore was approved when the drill was started, so the
+   * starter's own state decides nothing. `ifStoppedBy`: start only while the record names this
+   * stopper, so the end of a stop step starts nothing somebody else stopped meanwhile.
    */
-  opts: { inPerson?: boolean; asNode?: boolean; ifStoppedBy?: string } = {},
+  opts: { asNode?: boolean; ifStoppedBy?: string } = {},
 ): Promise<AgentStopOutcome> {
   const gaii = resolveAgentTarget(deps.config, callerOwner, identifier);
   const agent = await deps.storage.getAgent(gaii);
@@ -265,16 +265,14 @@ export async function setAgentStopped(
     if (fenced) return fenced;
   }
 
-  // AFTER A STOP-ALL OR A DRILL, STARTING IS A PERSON'S OWN PRESS. An agent the owner's stop-all
-  // stopped is listed in the stop state until the person starts their agents again; no agent starts
-  // it, the owner's own AI included, or the stop would be a request an agent can undo.
-  if (!stop && !opts.inPerson && !opts.asNode) {
-    const held = stopStateNow().owners[callerOwner];
-    if (held?.agents.includes(gaii)) {
-      return { ok: false, code: 'PERSON_REQUIRED',
-        message: `${agent.displayName ?? agent.name} was stopped with every agent of this account${held.until ? ' for a drill' : ''}. `
-          + 'Only the person starts those again, signed in themselves, on the Agent status page (/v1/profile?tab=fleet). An agent cannot.' };
-    }
+  // AN AGENT THAT A STOP-ALL OR A DRILL HOLDS STARTS NO OTHER ONE IT HOLDS. Two stopped agents could
+  // otherwise start each other and undo the stop. An agent of the owner that is not stopped may start
+  // one, as it may start the whole reach (./stop-all.ts startReach).
+  if (!stop && !opts.asNode && stopStateNow().owners[callerOwner]?.agents.includes(gaii)
+    && isStopped(await deps.storage.getAgent(callerPrincipal))) {
+    return { ok: false, code: 'AGENT_STOPPED',
+      message: `${agent.displayName ?? agent.name} was stopped with every agent of this account, and you are stopped too. `
+        + 'The person, or another of their agents that is not stopped, starts it.' };
   }
 
   // The agent's own record decides here. Under the node's stop a start still clears the agent's own

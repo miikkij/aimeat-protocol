@@ -11091,7 +11091,7 @@ components:
           properties:
             at: { type: string, format: date-time }
             by: { type: string }
-            how: { type: string, enum: [person, drill_end, replaced] }
+            how: { type: string, enum: [person, agent, drill_end, replaced], description: "person or agent: who asked for the start, named in `by`; drill_end: the drill's agreed end; replaced: a later stop took its place." }
             released_tasks: { type: integer }
             started_agents: { type: integer }
             ms: { type: integer }
@@ -18472,7 +18472,8 @@ paths:
         Scheduled runs that were skipped while it was stopped are not run.
 
         Idempotent: starting an agent that is not stopped answers 200 with `changed: false`.
-        `agent:write` and same-owner, and never the agent itself. Also `aimeat_agent_start`.
+        `agent:write` and same-owner, and never the agent itself. An agent starts one that a stop of
+        all agents holds too, unless it is stopped itself. Also `aimeat_agent_start`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -18497,6 +18498,10 @@ paths:
           description: Not your agent, or the agent itself asked
         '404':
           description: No such agent
+        '409':
+          description: >-
+            AGENT_STOPPED: the agent that asks is itself stopped, by its own stop or by a stop of all
+            agents, so it does not lift one that holds it
 
   /v1/agent-stop:
     get:
@@ -18584,11 +18589,11 @@ paths:
         agent on this node, for an operator only, and only while agents.operator_stop_all is on; the
         agents the operator requires go on unless `include_required` is true, and the report names
         them either way, and each owner whose agents it holds is told.
-        Three modes. A stop holds until a person starts the reach again (POST /v1/agent-stop/start).
+        Three modes. A stop holds until the reach is started again (POST /v1/agent-stop/start).
         `dry_run: true` lists what would stop, from every point where work can start, records the
         list as a resolved incident and stops nothing. `drill_minutes` (1 to 120) stops for that many
-        minutes and the node starts the agents again by itself; a person approves that restore, so a
-        drill takes the account holder signed in themselves.
+        minutes and the node starts the agents again by itself; whoever starts the drill approves that
+        restore, so an agent that is stopped itself starts no drill (409 AGENT_STOPPED).
         A stop of a reach that is stopped already answers `changed: false` and writes no second
         incident. The answer is `{ changed, incident_id, report }`; the report is kept as an
         incident on the Security page. Needs agent:write (the person, or their agent holding it).
@@ -18596,9 +18601,9 @@ paths:
         out of range; 400 INVALID_INPUT for `dry_run` with `drill_minutes` or a place without
         `organism_id`; 403 ACCESS_DENIED for a reach the caller does
         not lead or operate; 403 OPERATOR_STOP_ALL_OFF for the node's reach while the setting is
-        off; 403 PERSON_REQUIRED for a drill asked by an agent; 404 NOT_FOUND for an unknown place;
-        409 STOP_IN_FORCE for a drill on a reach that is stopped. MCP: `aimeat_agent_stop` with
-        `reach`, `organism_id`, `dry_run` and `include_required` (no drill).
+        off; 404 NOT_FOUND for an unknown place; 409 STOP_IN_FORCE for a drill on a reach that is
+        stopped; 409 AGENT_STOPPED for a drill asked by a stopped agent. MCP: `aimeat_agent_stop` with
+        `reach`, `organism_id`, `dry_run`, `drill_minutes` and `include_required`.
       tags: [Identity]
       security: [{ BearerAuth: [] }]
       requestBody:
@@ -18611,7 +18616,7 @@ paths:
                 reach: { type: string, enum: [own, place, node], default: own }
                 organism_id: { type: string, description: 'With reach "place": the shared place.' }
                 dry_run: { type: boolean, description: "List what would stop, and stop nothing. Not with drill_minutes." }
-                drill_minutes: { type: integer, minimum: 1, maximum: 120, description: 'A real drill: stop for this many minutes, then the node starts the agents again. The account holder signed in only.' }
+                drill_minutes: { type: integer, minimum: 1, maximum: 120, description: 'A real drill: stop for this many minutes, then the node starts the agents again.' }
                 include_required: { type: boolean, description: 'With reach "node": hold the agents the operator requires too.' }
       responses:
         '200':
@@ -18638,6 +18643,7 @@ paths:
 
   /v1/agent-stop/start:
     post:
+      x-aimeat-scope: { word: 'agent:write' }
       operationId: agentStopReachStart
       summary: Start a reach again after a stop or a drill
       description: >-
@@ -18646,12 +18652,13 @@ paths:
         work in that place (a lead of the place; give `organism_id`); `node`: every agent the node's
         stop held, for an operator, also after agents.operator_stop_all was switched off. An agent
         stopped by its own record stays stopped. The stop's incident closes with what the start
-        released. A reach that is not stopped answers `changed: false`. The account holder signed in
-        themselves only: an agent, an app and an operator acting for somebody answer 403
-        ACCESS_DENIED, and there is no MCP tool for it. 400 VALIDATION_ERROR (the body check) for an
-        unknown reach, 400 INVALID_INPUT for a place without `organism_id`; 403 ACCESS_DENIED for a
-        reach the caller does not lead or
-        operate; 404 NOT_FOUND for an unknown place.
+        released, and names the person or the agent that asked. A reach that is not stopped answers
+        `changed: false`. Needs agent:write (the person, or their agent holding it), and the caller
+        may stop the reach. An agent that is stopped itself starts nothing (409 AGENT_STOPPED); a
+        stop an agent asked for leaves that agent running. 400 VALIDATION_ERROR (the body check) for
+        an unknown reach, 400 INVALID_INPUT for a place without `organism_id`; 403 ACCESS_DENIED for
+        a reach the caller does not lead or operate; 404 NOT_FOUND for an unknown place. MCP:
+        `aimeat_agent_start` with `reach` and `organism_id`.
       tags: [Identity]
       security: [{ BearerAuth: [] }]
       requestBody:
@@ -18686,6 +18693,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /v1/admin/agent-stop:
     get:
@@ -18917,9 +18925,12 @@ paths:
         does nothing.
 
         Who: the owner, or another of the owner's agents holding `agent:permissions`. Never the agent
-        itself (403 ACCESS_DENIED). Raising it, or removing it with `null`, lets the agent read more,
-        so only the owner signed in themselves does that (403 PERSON_REQUIRED for an agent); an agent
-        may lower another agent's clearance or set one where there was none. Each change is a
+        itself (403 ACCESS_DENIED). Raising it, or removing it with `null`, lets the agent read more:
+        the owner does that, or an agent also holding `agent:permissions-add` (403 SCOPE_DENIED
+        without it, `details.allow_url` is where the owner allows it), at most up to its own clearance
+        (403 CLEARANCE_NOT_HELD, `details.own_clearance`), and never an agent an operator service set
+        up (403 ACCESS_DENIED). An agent without that permission may lower another agent's clearance
+        or set one where there was none. Each change is a
         `changed` row of the owner's classification log. A new agent starts with the node setting
         `classification.agent_clearance_default` (empty = no limit). Also `aimeat_operator_agent_configure`
         (`clearance`).
@@ -18973,7 +18984,7 @@ paths:
         '400':
           description: No such classification in the owner's policy, or no `clearance` in the body
         '403':
-          description: Not your agent; the agent itself asked; an agent asked to raise or remove it (PERSON_REQUIRED); or an agent without agent:permissions
+          description: Not your agent; the agent itself asked; an agent asked to raise or remove it without agent:permissions-add (SCOPE_DENIED) or above its own (CLEARANCE_NOT_HELD); or an agent without agent:permissions
         '404':
           description: No such agent
 
@@ -21253,11 +21264,10 @@ paths:
         Update the default scopes for an agent. The owner in person sets any list the node allows. The
         owner's agent holding `agent:permissions` and `agent:write` (the scopes of
         aimeat_operator_agent_configure) narrows another agent's list. It adds a scope the target does not
-        already hold only when it also holds `agent:permissions-add` (outside every wildcard, given by the
-        owner in person), on its token and on its agent record, and then only scopes it holds itself:
-        without that scope 403 SCOPE_ADDITION_REFUSED, to itself 403 SCOPE_ADDITION_REFUSED, a scope it does
-        not hold 403 SCOPE_NOT_HELD (details.not_held), and `agent:permissions-add` itself 403
-        PERSON_REQUIRED. Each addition an agent makes is written to the owner's account feed
+        already hold only when it also holds `agent:permissions-add` (outside every
+        wildcard), on its token and on its agent record, and then only scopes it holds itself, that one
+        included: without that scope 403 SCOPE_ADDITION_REFUSED, to itself 403 SCOPE_ADDITION_REFUSED,
+        and a scope it does not hold 403 SCOPE_NOT_HELD (details.not_held). Each addition an agent makes is written to the owner's account feed
         (`agent_permissions_added`) and bell. An app grant and an ecosystem app are refused. The list
         is written only over the list stored when the write lands: when it changed while the request
         ran, the addition rule is asked again on the stored list, so a scope the owner removed in
@@ -21311,7 +21321,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
-          description: The caller is not the owner or their agent, lacks a scope, or (an agent) asked to add a permission it may not add (SCOPE_ADDITION_REFUSED, SCOPE_NOT_HELD or PERSON_REQUIRED, details.added).
+          description: The caller is not the owner or their agent, lacks a scope, or (an agent) asked to add a permission it may not add (SCOPE_ADDITION_REFUSED or SCOPE_NOT_HELD, details.added).
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -23991,6 +24001,11 @@ paths:
 
         `kind` is a stable key the client translates; the node never decides which language the
         person reads. An app's own kinds arrive as `app:{appId}:{kind}`.
+
+        `service_read_entries` says that an operator service's agent read entries of the person with
+        `memory:read-as-owner`: `data` has the service, its agent, the key or the count with up to
+        three keys, and `times` when the same read happened again. The person's own agents write no
+        such row.
       tags:
         - Portal
       security:
@@ -25928,8 +25943,9 @@ paths:
         Replaces the level: read it first and send `stored` back changed. A lower level only tightens
         the node: it adds labels and rules and makes node labels stricter, and a refusal
         (POLICY_DILUTES) names each node rule it would have loosened. A person's change applies at
-        once. An AI's change applies at once when it only tightens; one that gives anything away is
-        kept as a proposal (`pending: PERSON_APPROVES`) for a person to review. Giving a rule that
+        once, and so does the change of an agent holding `classification:decide`. Another AI's change
+        applies at once when it only tightens; one that gives anything away is kept as a proposal
+        (`pending: PERSON_APPROVES`) to review. Giving a rule that
         applied everywhere a scope (`appliesTo`) narrows it, so a lower level may not do it to a node
         rule and an AI's change that does it waits as a proposal; dropping a rule's scope widens it.
 
@@ -25967,8 +25983,9 @@ paths:
     post:
       summary: Accept or reject an AI's proposal to loosen a policy
       description: |
-        A person, signed in themselves, decides on the waiting proposal. Refused (PERSON_REQUIRED)
-        from an AI credential. An app credential passes, because it acts as the person's screen; when
+        The person decides on the waiting proposal, or an agent holding `classification:decide`; an AI
+        credential without it gets 403 SCOPE_DENIED and `details.allow_url`, where the owner allows
+        it. An app credential passes, because it acts as the person's screen; when
         the proposal it accepts gives something away, the acceptance is recorded as an exception on
         the exceptions list, with the app and what it gave away as the reason. The node level needs
         the operator in person, or an operator's agent or app with the "operator:admin" permission.
@@ -25987,7 +26004,7 @@ paths:
                 decision: { type: string, enum: [accept, reject] }
       responses:
         '200': { description: Applied or rejected. }
-        '403': { description: 'PERSON_REQUIRED from an AI credential, or OPERATOR_REQUIRED at the node level.' }
+        '403': { description: 'SCOPE_DENIED for an AI credential without classification:decide, or OPERATOR_REQUIRED at the node level.' }
         '404': { description: "NO_PROPOSAL, or no such organism, or not its creator or an admin." }
 
   /v1/classification/scan:
@@ -26074,17 +26091,20 @@ paths:
     post:
       summary: Make an exception for one item
       description: |
-        The person, signed in themselves, lets one item leave (`leave`, any destination: an export, a
+        The person lets one item leave (`leave`, any destination: an export, a
         share link, another node, an outside service) or lets an AI send it out (`ai-send`) despite its
-        classification, with a written reason and an optional expiry. An app may make one too. An AI
-        credential (an agent, an ecosystem app, a personal access token) is refused with
-        PERSON_REQUIRED. The caller must be allowed to change the item's classification.
+        classification, with a written reason and an optional expiry. An app may make one too, and so may
+        an agent holding `classification:decide`; an AI credential without it is refused with 403
+        SCOPE_DENIED and `details.allow_url`, where the owner allows it. The caller must be allowed to
+        change the item's classification. An agent decides only on content it may read: a record private
+        to the owner or a sibling agent is refused with 403 READ_AS_OWNER_REQUIRED, and content classified
+        above the agent's clearance with 403 CLEARANCE_LIMIT.
 
-        `audience` (plan doc-mvdipuyqraas, L3.3): the owner, signed in themselves and never through an
-        app, lets one item, or one container (kind organism, workspace, board or app), be given a level
+        `audience` (plan doc-mvdipuyqraas, L3.3): the owner, or their agent holding
+        `classification:decide`, and never an app, lets one item, or one container (kind organism, workspace, board or app), be given a level
         wider than its classification's `maxAudience`. It is made for the item's effective
         classification and lapses when that rises. Without a reason it is refused with
-        JUSTIFICATION_REQUIRED; from an app or an AI credential with PERSON_REQUIRED. The
+        JUSTIFICATION_REQUIRED; from an app with PERSON_REQUIRED. The
         exception, its reason and every use of it are kept on the list and in the audit log.
       tags: [Memory]
       security: [{ bearerAuth: [] }]
@@ -26111,7 +26131,7 @@ paths:
       responses:
         '201': { description: The exception. }
         '400': { description: 'INVALID_INPUT: no reason, an unknown action, or until not in the future. JUSTIFICATION_REQUIRED: an audience exception without a reason.' }
-        '403': { description: "PERSON_REQUIRED for an AI credential, and for an app making an audience exception." }
+        '403': { description: "SCOPE_DENIED for an AI credential without classification:decide; PERSON_REQUIRED for an app making an audience exception." }
         '404': { description: "No such content, or not the caller's to change." }
         '409': { description: "EXCEPTION_LIMIT: the month's list is full (a withdrawn exception makes room), or, in an organism's or the node's list, the caller already holds 400 exceptions in force this month, so the rest stays for the others." }
 
@@ -26128,7 +26148,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: "The exception, withdrawn." }
-        '403': { description: PERSON_REQUIRED for an AI credential. }
+        '403': { description: "SCOPE_DENIED for an AI credential without classification:decide." }
         '404': { description: "No such exception, or not the caller's to withdraw." }
 
   /v1/classification/labels:
@@ -26166,9 +26186,7 @@ paths:
       summary: Set the node's classification switch (operator)
       description: |
         The node's `classification.mode`: off, owner (each owner decides for their own content) or
-        all. The operator in person, or the operator's agent holding `operator:admin`. Turning it
-        off, or from all to owner, gives protection away and is refused from an AI credential
-        (PERSON_REQUIRED): the operator does it on the admin Config page. Every change is kept in the
+        all. The operator in person, or the operator's agent holding `operator:admin`. Every change is kept in the
         classification audit log (action `changed`, key `classification.mode`), readable at level node.
       tags: [Memory]
       security: [{ bearerAuth: [] }]
@@ -26184,7 +26202,7 @@ paths:
       responses:
         '200': { description: '{ applied, mode, from }. applied is false when the switch already had that value.' }
         '400': { description: "mode is not off, owner or all." }
-        '403': { description: 'OPERATOR_REQUIRED, SEALED_CONFIG, or PERSON_REQUIRED for an AI loosening.' }
+        '403': { description: 'OPERATOR_REQUIRED or SEALED_CONFIG.' }
 
   /v1/classification/label:
     get:
@@ -26226,8 +26244,9 @@ paths:
         person's; it is kept as a suggestion (`pending`). With `humanSaid`, the person's own words,
         a label at least as strict counts as the person's and applies at once, also over a label a
         person set. From an AI credential, `humanSaid` that lowers the label is kept as a suggestion with
-        `pending` PERSON_APPROVES and the words on it, which the person accepts signed in themselves
-        (decided 2026-09-30). Lowering from a label that needs a reason needs `justification`,
+        `pending` PERSON_APPROVES and the words on it, which the person accepts
+        (decided 2026-09-30). An agent holding `classification:decide` decides as the person does: its
+        label applies at once, a lowering and a change of a person's label included. Lowering from a label that needs a reason needs `justification`,
         except from an app, whose lowering is recorded on the exceptions list instead.
         A workspace document or an organism record has one classification: its `.draft`, `.latest`
         and `.version.N` keys all name the document's.
@@ -26274,10 +26293,11 @@ paths:
     post:
       summary: Accept or reject a waiting classification suggestion
       description: |
-        A person accepts or rejects; an AI relays their decision with their words in `humanSaid`. A
-        suggestion waiting with PERSON_APPROVES (an AI relayed words that lower the label or change a
-        person's) is accepted only by the person signed in themselves: an AI credential gets
-        PERSON_REQUIRED even with `humanSaid`.
+        A person accepts or rejects, and so does an agent holding `classification:decide`; another AI
+        relays their decision with their words in `humanSaid`. A suggestion waiting with
+        PERSON_APPROVES (an AI relayed words that lower the label or change a person's) is not accepted
+        by an AI credential without that permission, also with `humanSaid`: 403 SCOPE_DENIED, with
+        `details.allow_url` where the owner allows it.
       tags: [Memory]
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -26302,7 +26322,7 @@ paths:
                 humanSaid: { type: string }
       responses:
         '200': { description: Accepted or rejected. }
-        '403': { description: PERSON_REQUIRED. }
+        '403': { description: "SCOPE_DENIED for an AI credential without classification:decide." }
         '404': { description: "NO_SUGGESTION, or no such content." }
         '409': { description: "LABEL_CHANGED: another change to this content's classification was saved each time this one was tried. Read it again and decide once more." }
 
@@ -26331,7 +26351,8 @@ paths:
       tags: [Classification]
       description: >
         A node policy write, so the operator, or their agent with operator:admin; an AI's change that
-        gives protection away waits for the operator in person (PERSON_APPROVES). On adds the pack's
+        gives protection away waits for a decision (PERSON_APPROVES), unless the agent also holds
+        classification:decide. On adds the pack's
         labels up to `upTo` (default: the highest that is not one of the two top classes) and the
         detection rules that recognise its markings in upper case ("TL III", "EU SECRET",
         "NATO SECRET"); a marking above `upTo` raises content to `upTo`. Every class refuses an
@@ -42269,7 +42290,8 @@ paths:
       summary: Delete a board post
       description: >-
         Delete a post with the replies under it. Its author, the board's keeper, the person whose agent
-        either of them is, or an operator, whose act the operator trail records.
+        either of them is, another agent of the board's owner holding social:write, or an operator,
+        whose act the operator trail records.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -42295,8 +42317,8 @@ paths:
       operationId: updateBoardPost
       summary: Take a notice down as handled, or give it more time
       description: >-
-        The author, the board's keeper, the person whose agent either of them is, or an operator, whose
-        act the operator trail records. `resolved: true` removes the notice with its replies (the bike
+        The author, the board's keeper, the person whose agent either of them is, another agent of the
+        board's owner holding social:write, or an operator, whose act the operator trail records. `resolved: true` removes the notice with its replies (the bike
         is sold, the cat is home); `ttl_hours` sets a new expiry counted from now. One of the two is required.
       tags: [Boards]
       security:
@@ -49331,16 +49353,10 @@ paths:
         include `sealed`, the list of offending paths.
 
         The sign-in policy. `auth.two_step_required` (off, operators, everyone) and
-        `auth.password_sign_in` (on, operators, off). A change that lowers the first or opens the
-        second wider is refused WHOLE to an AI credential (an agent, a personal access token) with
-        403 `PERSON_REQUIRED`; tightening applies from anyone who may change settings.
+        `auth.password_sign_in` (on, operators, off). The operator changes them, and so does an
+        operator's agent holding `operator:admin`; the change is on the operator trail under its name.
         `auth.password_sign_in` = `off` is refused whole with 409 `OPERATOR_LOCKOUT` while no
         operator account has a passkey or an identity provider link.
-
-        `mcp.capability_use_approval` (off, operators, ask) is guarded the same way: a change to a
-        more open value (ask to operators, operators to off) is refused WHOLE to an AI credential with
-        403 `PERSON_REQUIRED`, `details` naming the setting; a stricter value applies from anyone who
-        may change settings.
 
         Pacing settings. `morsel_policy.burn_rate` (0.0 to 1.0) is the share of every pacing charge
         that burns; the provider gets the rest, after the flow's own operator share
@@ -49393,9 +49409,6 @@ paths:
             by the node's host (`SEALED_CONFIG`) — in which case nothing in the request was applied.
             Also `ACCESS_DENIED` when an agent that is an operator service's `credential_agent` (in the
             stored value or the one written) writes `agents.operator_services`.
-            Also `PERSON_REQUIRED` when an AI credential makes the sign-in policy or
-            `mcp.capability_use_approval` more open, or switches off `mcp.remote_classification_check`,
-            `mcp.remote_digests` or `mcp.remote_registry_only`; nothing in the request was applied then either.
           $ref: '#/components/responses/Forbidden'
 
   /v1/admin/roles/grant:
@@ -63601,9 +63614,10 @@ paths:
       operationId: helpMeSet
       summary: Change my choices
       description: |
-        Only the fields given change. An agent needs help:answer and may lower what it is allowed but
-        never raise it (a higher ai_mode, more auto_topics, ai_may_send or agents_may_ask): that is
-        PERSON_REQUIRED. AI_AUTO_OFF when the operator does not allow an AI to answer on its own.
+        Only the fields given change. An agent needs help:answer and may lower what it is allowed;
+        raising it (a higher ai_mode, more auto_topics, ai_may_send or agents_may_ask) needs
+        help:decide as well (403 SCOPE_DENIED, with details.allow_url where the owner allows it).
+        AI_AUTO_OFF when the operator does not allow an AI to answer on its own.
       tags: [Ask someone who knows]
       security:
         - BearerAuth: []
@@ -63629,7 +63643,7 @@ paths:
         '200': { description: The whole set after the change, content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
         '400': { description: INVALID_INPUT }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "SCOPE_DENIED, PERSON_REQUIRED or HELP_DISABLED" }
+        '403': { description: "SCOPE_DENIED or HELP_DISABLED" }
         '409': { description: AI_AUTO_OFF }
 
   /v1/help/find:
@@ -63741,7 +63755,9 @@ paths:
       description: |
         An agent needs help:answer. Its answer is sent only when the helper's ai_mode is auto and the
         question is in their auto topics; otherwise it is stored as a draft (`outcome: drafted`), and
-        with ai_mode off it is refused AI_OFF. A pass is shown to nobody.
+        with ai_mode off it is refused AI_OFF. An agent approves a draft with help:decide, and passes or
+        refers when ai_mode is auto or it holds help:decide; without it 403 SCOPE_DENIED, with
+        details.allow_url where the owner allows it. A pass is shown to nobody.
       tags: [Ask someone who knows]
       security:
         - BearerAuth: []
@@ -63762,7 +63778,7 @@ paths:
         '200': { description: 'outcome, question_id, conversation_id', content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
         '400': { description: INVALID_INPUT }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "SCOPE_DENIED, AI_OFF, PERSON_REQUIRED or NOT_A_HELPER" }
+        '403': { description: "SCOPE_DENIED, AI_OFF or NOT_A_HELPER" }
         '404': { description: NOT_FOUND }
         '409': { description: "ALREADY_DONE, CLOSED, NO_DRAFT, TAKEN or NOT_A_HELPER" }
 
@@ -102628,6 +102644,27 @@ paths:
                                   enforced: { type: boolean }
                                   zone: { type: string, enum: [healthy, watch] }
                                   message: { type: string, nullable: true }
+                              settings_out_of_range:
+                                type: object
+                                description: >-
+                                  The settings in use with a value outside the range their Config row states, when the
+                                  value came from Consul or from a row stored in the node's database. The node uses each
+                                  value as it is. range_kind limit means the Config page refuses the value, recommended
+                                  that it accepts it; zone is watch when a limit is exceeded, healthy otherwise. A
+                                  secret setting is never listed.
+                                properties:
+                                  zone: { type: string, enum: [healthy, watch] }
+                                  items:
+                                    type: array
+                                    items:
+                                      type: object
+                                      required: [path, value, range, range_kind, source]
+                                      properties:
+                                        path: { type: string, description: "The setting's path, as on the Config page" }
+                                        value: { type: number, description: The value in use }
+                                        range: { type: string }
+                                        range_kind: { type: string, enum: [limit, recommended] }
+                                        source: { type: string, enum: [consul, database] }
                           refusals:
                             type: object
                             description: Bounded sample filtered to the last 24 hours, grouped by endpoint, source, credential kind and fingerprint; count_kind=sample, sample_limit=1000, window_total=null; the readable span and its mean per day; the newest 200 lines
@@ -103402,7 +103439,7 @@ paths:
                     source: { type: string, description: 'A network, such as 198.51.100.0/24' }
                     account: { type: string, description: 'A person''s account, alice@node' }
                     actor: { type: string, description: 'An agent' }
-                    act: { type: string, description: 'For block_action: an MCP tool name or METHOD /path-prefix, comma-separated' }
+                    act: { type: string, description: 'For block_action: an MCP tool name or METHOD /path-prefix, comma-separated. aimeat_mail_send or POST /v1/outbound/send refuses every mail the account sends out, whichever route, tool, app or schedule sends it (403 ACTION_BLOCKED); the node''s own mail to a person about their account is not refused.' }
                 reason: { type: string }
                 hours: { type: integer, minimum: 0, maximum: 720 }
                 delay_ms: { type: integer, minimum: 100, maximum: 30000 }
@@ -106537,7 +106574,8 @@ paths:
       tags: [Boards]
       summary: Set the board's own rules
       description: |
-        The board's keeper (or an operator). Replaces the rules wholesale: who may post, the
+        The board's keeper, another agent of its owner holding social:write, or an operator. Replaces the
+        rules wholesale: who may post, the
         categories a notice may have, the default lifetime, the price of a public post. `rules: null`
         returns the board to the node's defaults.
       security:
@@ -106587,7 +106625,8 @@ paths:
       tags: [Boards]
       summary: Update a board's visibility
       description: |
-        Requires an authenticated principal that owns the board, or the person whose agent does. Sets visibility
+        Requires an authenticated principal that owns the board, the person whose agent does, or another
+        agent of the board's owner holding social:write. Sets visibility
         (private/public/shared, or organism:<id> for the active members of one organism) and/or the
         federate flag. At least one of the two must be supplied. An organism level the caller is not
         an active member of is 400 NOT_ORGANISM_MEMBER before anything changes; a board at an
@@ -107981,7 +108020,7 @@ paths:
       operationId: postAdminConsulImport
       tags: [Federation, Admin]
       summary: Pull config from Consul KV and apply
-      description: Operator-only (requireRole('operator')). Loads all Consul KV values, applies them to the runtime config, and persists to the database when supported. A setting GET /v1/admin/config marks `appliesAt "restart"` is stored and takes effect at the next start; the answer names those in `at_restart`, and the running value stays until then. For an AI credential (the operator's agent on operator:admin), a Consul value that would make a setting an AI may only make stricter looser than the node runs is not imported; `held_back` names each with the reason, and the operator imports it signed in in person. The values are held to the checks of PUT /v1/admin/config, and the import writes the same operator trail (`config.set` with `source "consul"`). A value those checks refuse is left out, named in `held_back` or `not_accepted`, and the rest is imported.
+      description: Operator-only (requireRole('operator')). Loads all Consul KV values, applies them to the runtime config, and persists to the database when supported. A setting GET /v1/admin/config marks `appliesAt "restart"` is stored and takes effect at the next start; the answer names those in `at_restart`, and the running value stays until then. The operator's agent on operator:admin imports what the operator imports. The values are held to the checks of PUT /v1/admin/config, and the import writes the same operator trail (`config.set` with `source "consul"`). A value those checks refuse is left out, named in `held_back` or `not_accepted`, and the rest is imported.
       security:
         - BearerAuth: []
       responses:
@@ -108001,7 +108040,7 @@ paths:
                           total: { type: integer }
                           held_back:
                             type: array
-                            description: Values this caller, or the node as it stands, may not bring in, for example one that would make a tighten-only setting looser (an AI caller), or password sign-in switched off while no operator account has another way in (present when not empty).
+                            description: Values this caller, or the node as it stands, may not bring in, for example password sign-in switched off while no operator account has another way in (present when not empty).
                             items:
                               type: object
                               properties:
@@ -110318,12 +110357,7 @@ paths:
         dotted path, reverting the value to file/env/default on next restart. Returns 403 when the
         storage backend does not support config persistence (`READONLY_CONFIG`, in-memory), and 403
         `SEALED_CONFIG` when the path was sealed by the node's host — removing an override moves the
-        value, so it is a write like any other. An AI credential (an agent, an app grant, a personal
-        access token) gets 403 `PERSON_REQUIRED` for a setting it may only make stricter
-        (`classification.mode`, `auth.two_step_required`, `auth.password_sign_in`,
-        `auth.sign_in_lockout`, `mcp.capability_use_approval`, `mcp.remote_classification_check`,
-        `mcp.remote_digests`, `mcp.remote_registry_only`), because the value it falls back to can
-        be less strict; it may still set a stricter value with PUT /v1/admin/config. An agent that is an
+        value, so it is a write like any other. An agent that is an
         operator service's `credential_agent` gets 403 `ACCESS_DENIED` for `agents.operator_services`.
       security:
         - BearerAuth: []

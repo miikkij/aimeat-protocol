@@ -39,6 +39,8 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-24 — POST /node takes a server from an operator's agent also while the node takes only its own
+ *     list (security review, item 50.5b; Jouni, 2026-12-24).
  *   2026-12-16 — PUT /v1/mcp-servers/:id/grants writes the grant for that server's id, and DELETE removes
  *     the grant for that server, so a grant no longer decides on another server of the same slug
  *     (services/mcp-client/grants.ts; security review portion 21, coherence C3).
@@ -119,7 +121,6 @@ import { callRemoteTool, listRemoteTools, statusForRemoteRefusal } from '../serv
 import { startMcpOAuth, finishMcpOAuth } from '../services/mcp-client/oauth.js';
 import { requireEncryptionKey } from '../services/mcp-client/credential.js';
 import { ownProxiedCalls } from '../services/mcp-client/gateway-view.js';
-import { registryOnlyAddRefusal } from '../services/mcp-client/registry-only.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
 } from '../services/mcp-client/grants.js';
@@ -346,10 +347,6 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
 
   router.post('/v1/mcp-servers/node', requireAuth(), requireOperatorPrincipal(storage, OPERATOR_ADMIN_SCOPE),
     async (req: Request, res: Response) => {
-      // While the node takes only its own list, a server added to it widens what every AI here may
-      // call: a person adds it, an AI credential does not (services/mcp-client/registry-only.ts).
-      const loosening = registryOnlyAddRefusal(config, req.auth);
-      if (loosening) return res.status(loosening.status).json(error(config.nodeId, loosening.code, loosening.message));
       const applied = applyMcpTemplate((req.body ?? {}) as Record<string, unknown>, 'node');
       if (!applied.ok) return res.status(400).json(error(config.nodeId, 'UNKNOWN_TEMPLATE', applied.message));
       const b = applied.body;
@@ -455,7 +452,7 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
         ...('price' in b ? { price: b.price } : {}),
         ...(typeof b.enabled === 'boolean' ? { enabled: b.enabled } : {}),
         ...(b.exposure === 'gateway' || b.exposure === 'flatten' ? { exposure: b.exposure } : {}),
-      });
+      }, callerPrincipal(req.auth!, config.nodeId));
       if (!set.ok) return res.status(400).json(error(config.nodeId, set.code, set.message));
       return res.json(success(config.nodeId, {
         server: {

@@ -8,6 +8,8 @@
  * @structure boardTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { boardTools } from './tool-call-defs-boards.js';
  * @version-history
+ *   2026-12-24 -- aimeat_board_rules_set forwards visibility and remove_post_id to their routes (security
+ *     review, item 32.6).
  *   2026-12-22 -- aimeat_board_read writes its two paths out, so check:field-reach reads its routes.
  *   2026-12-22 -- aimeat_board_read forwards post_id and cursor, aimeat_board_post max_cost (security
  *     review portion 32, F-ea477821ed, F-b74aa5bba3).
@@ -23,6 +25,7 @@
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
+import { isOneBoardChange, ONE_BOARD_CHANGE } from '../tool-catalog/definitions/boards.js';
 
 export const boardTools: ConnectCliToolDefinition[] = [
     {
@@ -73,12 +76,18 @@ export const boardTools: ConnectCliToolDefinition[] = [
         },
     },
     {
-        // → PATCH /v1/boards/:id/rules. The route's keeper rule decides who may; this door forwards.
+        // → PATCH /v1/boards/:id/rules, PATCH /v1/boards/:id/visibility or DELETE
+        // /v1/boards/:id/posts/:postId, one per call. The routes decide who may; this only forwards.
         name: 'aimeat_board_rules_set',
-        handler: ({ client }, input) => client.patch(
-            `/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}/rules`,
-            { rules: requiredRecord(input, 'rules') },
-        ),
+        handler: ({ client }, input) => {
+            const board = `/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}`;
+            if (!isOneBoardChange(input)) throw new Error(ONE_BOARD_CHANGE);
+            const postId = optionalString(input, 'remove_post_id');
+            if (postId) return client.delete(`${board}/posts/${encodeURIComponent(postId)}`);
+            const visibility = optionalString(input, 'visibility');
+            if (visibility) return client.patch(`${board}/visibility`, { visibility });
+            return client.patch(`${board}/rules`, { rules: requiredRecord(input, 'rules') });
+        },
     },
     {
         name: 'aimeat_board_subscribe',

@@ -12,21 +12,19 @@
  *   stays the person's screen for reading and is not the account holder in person.
  * @usage cd aimeat && pnpm exec vitest run test/unit/pat-is-person.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-24 -- No setting is the person's alone any more, so the cases of that rule are gone;
+ *     who changes a setting is config-operator-answers.test.ts (security review, item 50.5a).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, PAT ruling).
  */
 import { describe, it, expect } from 'vitest';
 import { readerKindOf } from '../../src/services/classification/reader-kind.js';
 import { isOwnerInPerson } from '../../src/utils/gaii.js';
-import { signInPolicyChangeRefusal, TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH } from '../../src/services/sign-in-policy.js';
-import { capabilityUseApprovalChangeRefusal } from '../../src/services/mcp-client/capability-use-setting.js';
-import { resetNodeSettingRefusal } from '../../src/services/config/admin-view.js';
 
 const ownerPat = { roles: ['owner'], scopes: [], via: 'pat' };
 const operatorPat = { roles: ['owner', 'operator'], scopes: [], via: 'pat' };
 const narrowPat = { roles: ['agent'], scopes: ['memory:read'], via: 'pat' };
 const agent = { roles: ['agent'], scopes: ['operator:admin'] };
 const operatorAgent = { roles: ['agent', 'operator'], scopes: ['operator:admin'] };
-const person = { roles: ['owner', 'operator'] };
 
 describe('readerKindOf answers as isOwnerInPerson does for a PAT', () => {
   it('an owner-level or operator-level PAT is the person', () => {
@@ -48,23 +46,5 @@ describe('readerKindOf answers as isOwnerInPerson does for a PAT', () => {
     expect(readerKindOf({ roles: ['operator'] })).toBe('ai');
     expect(readerKindOf({ roles: ['app'] })).toBe('human');
     expect(isOwnerInPerson({ roles: ['owner', 'app'] })).toBe(false);
-  });
-});
-
-describe('a person-only setting', () => {
-  it('an operator-level PAT may loosen it, as the operator in person may', () => {
-    expect(signInPolicyChangeRefusal(operatorPat, TWO_STEP_REQUIRED_PATH, 'everyone', 'off')).toBeNull();
-    expect(signInPolicyChangeRefusal(operatorPat, PASSWORD_SIGN_IN_PATH, 'off', 'on')).toBeNull();
-    expect(capabilityUseApprovalChangeRefusal(operatorPat, 'ask', 'off')).toBeNull();
-    expect(resetNodeSettingRefusal(operatorPat, TWO_STEP_REQUIRED_PATH)).toBeNull();
-    expect(signInPolicyChangeRefusal(person, TWO_STEP_REQUIRED_PATH, 'everyone', 'off')).toBeNull();
-  });
-
-  it('an agent, even one holding operator:admin, and a narrower PAT still may not', () => {
-    for (const ai of [agent, operatorAgent, narrowPat]) {
-      expect(signInPolicyChangeRefusal(ai, TWO_STEP_REQUIRED_PATH, 'everyone', 'off')?.code).toBe('PERSON_REQUIRED');
-      expect(capabilityUseApprovalChangeRefusal(ai, 'ask', 'off')?.code).toBe('PERSON_REQUIRED');
-      expect(resetNodeSettingRefusal(ai, TWO_STEP_REQUIRED_PATH)?.code).toBe('PERSON_REQUIRED');
-    }
   });
 });

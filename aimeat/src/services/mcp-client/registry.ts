@@ -28,6 +28,8 @@
  *   detachMcpServer
  * @usage const server = await requireUsableServer(storage, ownerGhii, idOrSlug);
  * @version-history
+ *   2026-12-24 — A server added to the node's own list and a change of who may use it are on the operator
+ *     trail, with who did it (security review, item 50.5b).
  *   2026-12-05 — With mcp.remote_registry_only on, attachMcpServer and attachOrganismServer refuse
  *     with REGISTRY_ONLY, and requireUsableServer answers the node's server of a name before the
  *     caller's own of the same name, which is not called then (registry-only.ts).
@@ -77,6 +79,7 @@ import { registryOnlyAttachRefusal } from './registry-only.js';
 import { mcpClientPool } from './pool.js';
 import { withPersonalSignIn } from './personal-sign-in.js';
 import { recordAccountEvent } from '../account/events.js';
+import { operatorActor, recordOperatorNodeAct } from '../operator/access-audit.js';
 import { organismOwners } from '../organism/ownership.js';
 import { listWorkspaceMemberRoles } from '../workspace/roles.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
@@ -459,13 +462,17 @@ export async function attachNodeServer(input: Omit<AttachInput, 'ownerGhii'> & {
   };
 
   await storage.createMcpServer(sealServerRowSecrets(row, config));
+  // On the operator trail in the name of who added it: the operator or an operator's agent.
+  const onTrail = (): void => recordOperatorNodeAct({ ...operatorActor(input.createdBy), area: 'mcp-server', action: 'add', meta: { server: slug } });
   // No probe without a credential: the first person's sign-in fills the tool list.
   if (input.deferCredential || input.personalSignIn) {
+    onTrail();
     return { ok: true, server: toPublicMcpServer(row), tools: [] };
   }
 
   const probed = await listRemoteTools(storage, config, row);
   if (!probed.ok) return refusalFromProbe(storage, row.id, probed.code, probed.message);
+  onTrail();
 
   const stored = await storage.getMcpServer(row.id);
   return {
@@ -502,9 +509,11 @@ export interface NodePolicy {
  * The PRICE is checked here and not at the doors, and before anything is written: a morsel price is
  * refused, because morsels are a pacer and buy nothing, and nothing else in the policy is applied
  * when it is.
+ *
+ * `actor` is the exact principal that acted, for the operator trail.
  */
 export async function setNodeServerPolicy(
-  storage: Storage, server: McpServerRecord, policy: NodePolicy,
+  storage: Storage, server: McpServerRecord, policy: NodePolicy, actor: string,
 ): Promise<{ ok: true; server: McpServerRecord } | { ok: false; code: 'BAD_PRICE'; message: string }> {
   const { price, ...rest } = policy;
   const priced = 'price' in policy ? normalizeMcpPrice(price) : null;
@@ -514,6 +523,15 @@ export async function setNodeServerPolicy(
   // Switching it off has to STOP it. Every owner on the node is holding a pooled client that would
   // otherwise keep answering until the idle sweeper noticed.
   if (policy.enabled === false) await mcpClientPool.invalidate(server.id);
+  recordOperatorNodeAct({
+    ...operatorActor(actor), area: 'mcp-server', action: 'set',
+    meta: {
+      server: server.slug,
+      ...(policy.availability ? { availability: policy.availability } : {}),
+      ...(policy.allowlist ? { allowlist: policy.allowlist.length } : {}),
+      ...(policy.enabled !== undefined ? { enabled: String(policy.enabled) } : {}),
+    },
+  });
   return { ok: true, server: (await storage.getMcpServer(server.id)) ?? server };
 }
 

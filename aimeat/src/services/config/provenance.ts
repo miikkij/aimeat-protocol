@@ -10,10 +10,13 @@
  *   - ConfigProvenance: registry with initDefaults + markEnv/markFile/markConsul/markDatabase setters
  *   - getSource / getAll: read a field's source or the whole map
  *   - revertSource: recompute a field's source down the precedence chain after a DB override is removed
+ *   - revertToBelow: the same, from the source the path had before the override · markInUse
  *   - markDatabaseAtRestart: a saved value that takes effect at the next start
  *   - awaitsRestart: whether the running value differs from the one the next start uses
  *
  * @version-history
+ *   v1.3.0 — 2026-12-24 — revertToBelow(): a removed database override goes back to Consul when the value
+ *     under it was Consul's; markInUse() (security review, item 50.2).
  *   v1.2.0 — 2026-10-25 — markDatabaseAtRestart(): a value saved for a row that takes effect at the
  *     next start is the database's, and the running value stays until a restart; markConsulAtRestart
  *     is the same for a value the Consul watch brings while the node runs. bindConfigProvenance
@@ -36,6 +39,8 @@ export function provenanceOf(config: object): ConfigProvenance | undefined { ret
 
 export class ConfigProvenance {
   private sources = new Map<string, ConfigSource>();
+  /** The source each path with a database override had before it. */
+  private below = new Map<string, ConfigSource>();
   /**
    * Paths whose database override was removed since this process started. Removing an override
    * does not change the running value: the node keeps it until a restart reads the value below it
@@ -65,7 +70,25 @@ export class ConfigProvenance {
 
   /** Mark fields that were loaded from database */
   markDatabase(dotPaths: string[]): void {
-    for (const p of dotPaths) { this.sources.set(p, 'database'); this.awaitingRestart.delete(p); }
+    for (const p of dotPaths) { this.noteBelow(p); this.sources.set(p, 'database'); this.awaitingRestart.delete(p); }
+  }
+
+  /** What the path came from before the database override, kept for revertToBelow. */
+  private noteBelow(dotPath: string): void {
+    const now = this.getSource(dotPath);
+    if (now !== 'database') this.below.set(dotPath, now);
+  }
+
+  /** The running value is the one the next start uses: whoever calls this has just written it. */
+  markInUse(dotPath: string): void { this.awaitingRestart.delete(dotPath); }
+
+  /**
+   * revertSource after a database override was removed, with the source the path had before it: the
+   * environment (a file's values are in it too) or Consul, else the default.
+   */
+  revertToBelow(dotPath: string, envVarExists: boolean): void {
+    const below = this.getSource(dotPath) === 'database' ? this.below.get(dotPath) : this.getSource(dotPath);
+    this.revertSource(dotPath, envVarExists, false, below === 'consul');
   }
 
   /**
@@ -74,7 +97,7 @@ export class ConfigProvenance {
    * until the node restarts, which awaitsRestart() reports.
    */
   markDatabaseAtRestart(dotPaths: string[]): void {
-    for (const p of dotPaths) { this.sources.set(p, 'database'); this.awaitingRestart.add(p); }
+    for (const p of dotPaths) { this.noteBelow(p); this.sources.set(p, 'database'); this.awaitingRestart.add(p); }
   }
 
   /** The same for a value the Consul watch brought while the node runs (it is not stored). */

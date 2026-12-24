@@ -15,6 +15,7 @@
  *   getVersion · createBatch · listBatches · getBatch · updateBatch · deleteBatch
  * @usage const out = await createProject(deps, ownerGhii, { name }); if (!out.ok) …
  * @version-history
+ *   v1.0.1 — 2026-12-24 — What a reader is given is noted for the person's feed line (security review, item 49.5).
  *   v1.0.0 — 2026-11-19 — Moved out of routes/calibrator.ts unchanged, keyed by the owner GHII the
  *     caller acts for, so an agent works on the owner's projects (feature audit 2026-11-19, 4.4 item 5).
  */
@@ -25,7 +26,9 @@ import type { Storage } from '../../storage/interface.js';
 import { emitRecordChangePriorUnknown } from '../event-bus.js';
 import { createCalibratorDetailService, type CalibratorDetail } from '../db/calibrator-detail-db-service.js';
 import type { ContentReader } from '../classification/reader.js';
-import { presentMemories, presentMemory } from '../classification/present-memory.js';
+import * as present from '../classification/present-memory.js';
+import type { MemoryRecord } from '../../storage/interface.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import {
   DEFAULT_ANALYSIS_TEMPLATE, DEFAULT_REFLECTION_TEMPLATE, DEFAULT_SELF_REFLECTION_TEMPLATE, DEFAULT_SYNTHESIS_TEMPLATE,
@@ -36,6 +39,19 @@ import {
 export interface CalibratorDeps { storage: Storage; config: AimeatConfig }
 /** An answer in the route's terms: the data (201 for a create), or the status, code and sentence of a refusal. */
 export type CalResult<T> = { ok: true; status?: 201; data: T } | { ok: false; status: number; code: string; message: string };
+
+/**
+ * The records as this reader may see them. An agent reads here only with memory:read-as-owner (the
+ * routes and the tool ask it), so what it is given is noted for the person's feed line on an operator
+ * service's reads (security review, item 49.5).
+ */
+async function presentMemories(reader: ContentReader, records: MemoryRecord[]): Promise<MemoryRecord[]> {
+  const shown = await present.presentMemories(reader, records);
+  noteServiceRead(reader.principal, shown);
+  return shown;
+}
+const presentMemory = async (reader: ContentReader, record: MemoryRecord): Promise<MemoryRecord | null> =>
+  (await presentMemories(reader, [record]))[0] ?? null;
 
 const notFound = (message: string) => ({ ok: false as const, status: 404, code: 'NOT_FOUND', message });
 const invalid = (message: string) => ({ ok: false as const, status: 400, code: 'INVALID_BODY', message });

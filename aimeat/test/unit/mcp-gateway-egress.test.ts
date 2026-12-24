@@ -12,10 +12,12 @@
  *     to these calls alone;
  *   - the keyed digest (services/mcp-client/call-digest.ts): the canonical text is the one
  *     canonicalJson writes, the ceiling cuts it and says so, the key is made once and kept;
- *   - registry-only (services/mcp-client/registry-only.ts) and the three settings' rule that an AI
- *     may only switch them on (services/config/strictness.ts).
+ *   - registry-only (services/mcp-client/registry-only.ts); who changes the three settings is
+ *     config-operator-answers.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-gateway-egress.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The operator's agent switches the three settings either way, so the case of the
+ *     removed rule is gone (security review, item 50.5a; Jouni, 2026-12-24).
  *   v1.1.1 — 2026-12-06 — A pass with a label carries the label's and the rules' names (labelName, ruleNames).
  *   v1.1.0 — 2026-12-05 — The two cases that read long text use one keyword rule, so their time does
  *     not grow with the machine's load; a sign-in to a server outside the node's registry is refused
@@ -35,7 +37,6 @@ import { resetRegexBudgets, runRules } from '../../src/services/classification/d
 import { canonicalJson } from '../../src/utils/memory-content.js';
 import { canonicalJsonUpTo, callDigestKey, digestOf, DIGEST_MAX_CHARS } from '../../src/services/mcp-client/call-digest.js';
 import { registryOnlyAttachRefusal, registryOnlyCallRefusal } from '../../src/services/mcp-client/registry-only.js';
-import { looseningRefusal, resetRefusal, settingLoosens } from '../../src/services/config/strictness.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';
 
 // The real rule runner, wrapped so one case can answer for it: a budget that skipped a rule, or a failure.
@@ -236,7 +237,7 @@ describe('the keyed digest of a proxied call', () => {
   });
 });
 
-describe('registry-only and the settings an AI may only switch on', () => {
+describe('registry-only', () => {
   it('refuses an attach and a call outside the node\'s registry only while the setting is on', () => {
     expect(registryOnlyAttachRefusal({ mcpRemoteRegistryOnly: false })).toBeNull();
     expect(registryOnlyAttachRefusal({ mcpRemoteRegistryOnly: true })).toMatchObject({ ok: false, code: 'REGISTRY_ONLY' });
@@ -245,19 +246,5 @@ describe('registry-only and the settings an AI may only switch on', () => {
     expect(registryOnlyCallRefusal(yes, { ownership: 'owner', slug: 'mine' })).toMatchObject({ code: 'REGISTRY_ONLY' });
     expect(registryOnlyCallRefusal(yes, { ownership: 'organism', slug: 'ours' })?.message).toContain('a group attached');
     expect(registryOnlyCallRefusal({ mcpRemoteRegistryOnly: false }, { ownership: 'owner', slug: 'mine' })).toBeNull();
-  });
-
-  it('an agent may switch each of the three on, and is refused switching one off or removing its saved value', () => {
-    const agentCred = { roles: ['agent'] };
-    const person = { roles: ['owner', 'operator'] };
-    for (const path of ['mcp.remote_classification_check', 'mcp.remote_digests', 'mcp.remote_registry_only']) {
-      expect(settingLoosens(path, true, false)).toBe(true);
-      expect(settingLoosens(path, false, true)).toBe(false);
-      expect(looseningRefusal(agentCred, path, false, true)).toBeNull();
-      expect(looseningRefusal(agentCred, path, true, false)).toMatchObject({ status: 403, code: 'PERSON_REQUIRED', details: { setting: path } });
-      expect(looseningRefusal(person, path, true, false)).toBeNull();
-      expect(resetRefusal(agentCred, path)).toMatchObject({ status: 403, code: 'PERSON_REQUIRED' });
-      expect(resetRefusal(person, path)).toBeNull();
-    }
   });
 });

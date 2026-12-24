@@ -4,14 +4,20 @@
  * SPDX-License-Identifier: MIT
  * @description Tells the usage watch when a settings change touches the watch itself, the refusal log
  *   or the security export: turning one of them off or narrowing it is how monitoring is evaded, and
- *   kind 12 of the brief (B5.12) asks the watch to notice. Called by the one function every settings
- *   change goes through (services/config/admin-view.ts changeNodeSettings and the reset beside it).
+ *   kind 12 of the brief (B5.12) asks the watch to notice. Called for every live settings change, whoever
+ *   made it: a save (services/config/settings-trail.ts), a reset (DELETE /v1/admin/config/:path) and a
+ *   value the Consul watch brings (services/config/consul-watch.ts, actor `consul`). It only records;
+ *   the change stands. The listed event targets send the same signal themselves
+ *   (services/node-admin/event-targets/service.ts).
  *
  *   SWITCHING THE WATCH OFF LEAVES NO FINDING. Off means nothing is recorded (I4), and that holds for
  *   the change that switches it off too. That change is still written where every settings change is:
  *   the operator's log with the old and new value, and the security export's `operator` event.
- * @structure watchConfigChanges(actor, applied)
+ * @structure watchConfigChanges(actor, applied) · watchConfigReset(actor, path, running, nothingBelow)
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A change of usage_watch.auto_steps, usage_watch.step_policy or
+ *     usage_watch.model_assist is signalled, and a reset that takes a monitoring receiver away too
+ *     (security review, item 49.3; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import { watchSignal } from './watch.js';
@@ -21,6 +27,7 @@ interface Applied { path: string; old_value: unknown; new_value: unknown }
 const EXPORT_TARGETS = new Set(['security.siem_syslog', 'security.siem_otlp_url', 'security.siem_webhook_url']);
 const WATCH_SETTINGS = new Set([
   'usage_watch.rule_settings', 'usage_watch.custom_rules', 'usage_watch.known_sources', 'usage_watch.retention_days',
+  'usage_watch.auto_steps', 'usage_watch.step_policy', 'usage_watch.model_assist',
   'security.ip_precision_v4', 'security.ip_precision_v6', 'usage_watch.mode',
 ]);
 const words = (v: unknown) => new Set(String(v ?? '').split(',').map(s => s.trim()).filter(Boolean));
@@ -47,10 +54,22 @@ function codeOf(a: Applied): string | null {
   return null;
 }
 
-/** Signal each change that touches the watch, the refusal log or the export. */
-export function watchConfigChanges(actor: string, applied: readonly Applied[]): void {
+/**
+ * Signal each change that touches the watch, the refusal log or the export. `actorKind: 'node'` says the
+ * actor is a source of the node's settings and no account.
+ */
+export function watchConfigChanges(actor: string, applied: readonly Applied[], actorKind?: 'node'): void {
   for (const a of applied) {
     const code = codeOf(a);
-    if (code) watchSignal({ name: 'watch_config', actor, target: a.path, code, entry: 'config' });
+    if (code) watchSignal({ name: 'watch_config', actor, ...(actorKind ? { actorKind } : {}), target: a.path, code, entry: 'config' });
   }
+}
+
+/**
+ * Signal a reset: the saved value is gone and the setting returns to what lies under it. `nothingBelow`
+ * says that no environment, file or Consul value does, so a monitoring receiver in use is taken away.
+ */
+export function watchConfigReset(actor: string, path: string, running: unknown, nothingBelow: boolean): void {
+  const old_value = EXPORT_TARGETS.has(path) && nothingBelow ? running : undefined;
+  watchConfigChanges(actor, [{ path, old_value, new_value: undefined }]);
 }

@@ -3,12 +3,13 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The classification switch in a batch of setting changes (changeNodeSettings,
- *   services/config/admin-view.ts, behind PUT /v1/admin/config and aimeat_admin_config_set): an AI
- *   credential is refused every loosening step of the switch, also when the batch names the switch
- *   more than once and an earlier change tightens it; nothing of a refused batch is applied. The
- *   same credential still tightens the switch, alone or twice in one batch.
+ *   services/config/admin-view.ts, behind PUT /v1/admin/config and aimeat_admin_config_set): the
+ *   operator's agent moves the switch either way, as the operator does, and a batch that names the
+ *   switch more than once ends at its last value, in the running config and in the saved row.
  * @usage cd aimeat && pnpm exec vitest run test/unit/config-switch-batch.test.ts
  * @version-history
+ *   2026-12-24 — The operator's agent makes the switch looser too (security review, item 50.5a; Jouni,
+ *     2026-12-24): the two refusals became the last value of the batch.
  *   2026-10-31 — Initial (secaudit 2026-10-31 inv-14).
  */
 import { describe, it, expect } from 'vitest';
@@ -33,20 +34,20 @@ function world(mode: 'off' | 'owner' | 'all') {
 const MODE = 'classification.mode';
 
 describe('the classification switch in a batch, from an AI credential', () => {
-    it('owner → all → off in one batch is refused, and nothing is applied', async () => {
+    it('owner → all → off in one batch ends at off, and the saved row says so', async () => {
         const { storage, config, stored } = world('owner');
         const r = await changeNodeSettings({ config, storage }, agent, [{ path: MODE, value: 'all' }, { path: MODE, value: 'off' }]);
-        expect(r.ok).toBe(false);
-        expect(r.ok === false && r.code).toBe('PERSON_REQUIRED');
-        expect(config.classificationMode).toBe('owner');
-        expect(stored[MODE]).toBeUndefined();
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+        expect(config.classificationMode).toBe('off');
+        expect(stored[MODE]).toBe('off');
     });
 
-    it('all → all → owner in one batch is refused', async () => {
-        const { storage, config } = world('all');
+    it('all → all → owner in one batch ends at owner', async () => {
+        const { storage, config, stored } = world('all');
         const r = await changeNodeSettings({ config, storage }, agent, [{ path: MODE, value: 'all' }, { path: MODE, value: 'owner' }]);
-        expect(r.ok === false && r.code).toBe('PERSON_REQUIRED');
-        expect(config.classificationMode).toBe('all');
+        expect(r.ok, JSON.stringify(r)).toBe(true);
+        expect(config.classificationMode).toBe('owner');
+        expect(stored[MODE]).toBe('owner');
     });
 
     it('owner → all alone is applied', async () => {

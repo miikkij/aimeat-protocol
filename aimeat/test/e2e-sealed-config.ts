@@ -21,6 +21,8 @@
  *   suite's own server with the variable unset.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sealed-config.ts
  * @version-history
+ *   2026-12-24 -- The sealed secret's seal covers the chat agent's program, folder and provider
+ *     (5c, 6c, 13d; security review, item 50.1; Jouni, 2026-12-24), so the sealed list holds those three too.
  *   2026-12-23 -- 2c: a provider with no key no longer stops a call that names none (services/ai/route-plan.ts
  *     v1.14.0), so the case asserts that such a call runs on the node's own provider and that a call
  *     naming the saved address is refused for the missing key. Neither sends the node's key there.
@@ -72,8 +74,10 @@ const SEALED = ['quota.memory_mb', 'rate_limits.global', 'seo.indexnow_auto'];
  * with the environment's OpenRouter key in old_value.
  */
 const SEALED_SECRET = 'ai.chat_agent_key';
-const ALL_SEALED = [...SEALED, SEALED_SECRET];
-const SEALED_LIST = ALL_SEALED.join(',');
+/** What the secret's seal covers beside the secret: the settings that decide which program receives it. */
+const SEALED_WITH_SECRET = ['ai.chat_agent_bin', 'ai.chat_agent_path_root', 'ai.chat_agent_provider'];
+const SEALED_LIST = [...SEALED, SEALED_SECRET].join(',');
+const ALL_SEALED = [...SEALED, SEALED_SECRET, ...SEALED_WITH_SECRET];
 /** What the host sets them TO, through the ordinary variables. The seal names paths, not values. */
 const HOST_MEMORY_QUOTA_MB = 1024;
 const HOST_RL_GLOBAL = 5000;
@@ -416,6 +420,35 @@ async function main() {
             assert(e?.value === true && e.source === 'sealed', `the sealed secret after the refusal: ${JSON.stringify(e)}`);
         });
 
+        await test('5c. the settings that decide who receives the sealed secret are sealed with it, and the model is not', async () => {
+            const schema = (await json('/v1/admin/config', { headers: auth(opToken) })).body.data.schema;
+            for (const path of SEALED_WITH_SECRET) {
+                const e = schema[path];
+                assert(e?.sealed === true && e.source === 'sealed' && e.editable === false && e.value !== undefined, `${path}: ${JSON.stringify(e)}`);
+            }
+            assert(schema['ai.chat_agent_model'].sealed === undefined && schema['ai.chat_agent_model'].editable === true,
+                `the model stays the operator's: ${JSON.stringify(schema['ai.chat_agent_model'])}`);
+        });
+
+        await test('6c. →403 SEALED_CONFIG on PUT and DELETE of each of them, and the refusal names the seal it follows', async () => {
+            const read = async () => {
+                const s = (await json('/v1/admin/config', { headers: auth(opToken) })).body.data.schema;
+                return JSON.stringify(SEALED_WITH_SECRET.map(p => s[p].value));
+            };
+            const before = await read();
+            for (const path of SEALED_WITH_SECRET) {
+                const put = await json('/v1/admin/config', {
+                    method: 'PUT', headers: auth(opToken), body: JSON.stringify({ changes: [{ path, value: 'e2e-operator-choice' }] }),
+                });
+                assert(put.status === 403 && put.body.error.code === 'SEALED_CONFIG', `${path} PUT: ${put.status} ${JSON.stringify(put.body.error)}`);
+                assert(put.body.error.message.includes(SEALED_SECRET), `${path}: the refusal names the seal it follows: "${put.body.error.message}"`);
+                const del = await json(`/v1/admin/config/${path}`, { method: 'DELETE', headers: auth(opToken) });
+                assert(del.status === 403 && del.body.error.code === 'SEALED_CONFIG', `${path} DELETE: ${del.status} ${JSON.stringify(del.body.error)}`);
+                assert(del.body.error.message.includes(SEALED_SECRET), `${path}: the DELETE refusal names it too: "${del.body.error.message}"`);
+            }
+            assert(await read() === before, 'the three values stand after the refusals');
+        });
+
         await test('6. →403 SEALED_CONFIG on PUT, for every sealed setting', async () => {
             for (const path of SEALED) {
                 const value = path === 'seo.indexnow_auto' ? true : 99999;
@@ -568,6 +601,19 @@ async function main() {
             const schema = (await json('/v1/admin/config', { headers: auth(opToken) })).body.data.schema;
             assert(schema['usage.hot_days'].value === 45, `the unsealed change in the same request was not applied: ${JSON.stringify(schema['usage.hot_days'])}`);
             assert(schema['quota.memory_mb'].value === HOST_MEMORY_QUOTA_MB, 'the sealed value stands');
+        });
+
+        await test('13d. over MCP the chat agent\'s program follows the sealed key, and its model does not', async () => {
+            const rpc = mcpClient(() => mcpToken);
+            await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'Sealed Config E2E', version: '1.0.0' } });
+            const refused = await rpc('tools/call', { name: 'aimeat_admin_config_set', arguments: { changes: [{ path: 'ai.chat_agent_bin', value: 'e2e-operator-choice' }] } }, 6);
+            const text = String(refused.body?.result?.content?.[0]?.text);
+            assert(refused.body?.result?.isError === true && text.startsWith('SEALED_CONFIG') && text.includes(SEALED_SECRET), `refusal: ${text}`);
+            const set = await rpc('tools/call', { name: 'aimeat_admin_config_set', arguments: { changes: [{ path: 'ai.chat_agent_model', value: 'e2e-model' }] } }, 7);
+            assert(set.body?.result?.isError !== true, `the model is the operator's to set: ${JSON.stringify(set.body?.result)}`);
+            const schema = (await json('/v1/admin/config', { headers: auth(opToken) })).body.data.schema;
+            assert(schema['ai.chat_agent_model'].value === 'e2e-model', `model: ${JSON.stringify(schema['ai.chat_agent_model'])}`);
+            assert(schema['ai.chat_agent_bin'].value !== 'e2e-operator-choice', `program: ${JSON.stringify(schema['ai.chat_agent_bin'])}`);
         });
 
         // ── Phase 5: an agent that is not the operator is refused, seal or no seal ──

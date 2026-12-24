@@ -31,6 +31,8 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-24 — The place stop's refusal names a lead's agent too as one that starts it again (security
+ *     review, item 50.5c).
  *   2026-12-13 — A comment only: placeStopRefusal's doc names which company booking writes pass the stop
  *     (round 2 of F-2bbf6fb531).
  *   2026-12-13 — The place stop's refusal is placeStopRefusal, which an incoming webhook's row and record
@@ -188,7 +190,7 @@ export async function placeStopRefusal(
     return {
         status: 409, code: 'PLACE_AGENTS_STOPPED',
         message: `The agents' work in ${name} is stopped since ${stop.at}, so an agent writes nothing there now. `
-            + `${stop.until ? `It is a drill and ends by itself at ${stop.until}. ` : 'A lead of the place starts it again, signed in themselves, on the Organisms page. '}`
+            + `${stop.until ? `It is a drill and ends by itself at ${stop.until}. ` : 'A lead of the place starts it again on the Organisms page, or a lead\'s agent that is not stopped does. '}`
             + 'Your work elsewhere goes on, and a person signed in can still write there.',
         details: { organism_id: organismId, stopped_at: stop.at, ...(stop.until ? { until: stop.until } : {}) },
     };

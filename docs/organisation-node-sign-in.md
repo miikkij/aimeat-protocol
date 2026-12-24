@@ -184,9 +184,8 @@ account whose holder confirmed an email address on the node can sign in with it 
 mail. Passkeys have their own switch (`AIMEAT_PASSKEY_ENABLED`, on by default), and so do Google and
 Casdoor (section 6).
 
-**Who changes them.** A change that weakens any of the three is refused to an AI credential with 403
-`PERSON_REQUIRED`; the operator makes it signed in in person. A change that tightens works from an AI
-too.
+**Who changes them.** The operator, or an operator's agent holding `operator:admin`. Every change is on
+the operator trail under the name of whoever made it.
 
 For a company node: `AIMEAT_TWO_STEP_REQUIRED=operators` (or `everyone`), `AIMEAT_PASSWORD_SIGN_IN=operators`
 once every operator has a passkey or signs in through Entra, and `AIMEAT_SIGN_IN_LOCKOUT=on` where your
@@ -364,15 +363,17 @@ sensitive a piece of content is. On a company node it also limits who may see th
    `POST /v1/admin/security/incidents/{id}/resolve` and `{ "name": "<classification id>",
    "resolution": "apply" }` (or `"keep"`), or with `aimeat_admin_incident_resolve`. A decision
    changes the policy only; no content changes.
-6. *The owner's written exception.* The owner, signed in themselves, may allow a wider audience for
+6. *The owner's written exception.* The owner may allow a wider audience for
    one item, with a written reason: `POST /v1/classification/exceptions` with `action: "audience"`,
-   or Make an exception in the Data Wallet. An agent or an app cannot make it. The exception is on
+   or Make an exception in the Data Wallet. An agent makes it only when the owner gave it the
+   permission `classification:decide`, and an app never does. The exception is on
    the exceptions list and in the audit log.
 7. *Agents' clearance.* `AIMEAT_AGENT_CLEARANCE_DEFAULT=sisainen` (Config tab:
    `classification.agent_clearance_default`) gives each new agent a clearance: the highest
    classification it may read. Content classified higher is hidden from the agent and counted.
    Agents that exist keep what they have. The owner changes it on the agent's card ("May read at
-   most") or with `PATCH /v1/agents/{name}/clearance`; another agent may only lower it
+   most") or with `PATCH /v1/agents/{name}/clearance`; another agent lowers it with
+   `agent:permissions`, and raises it with `agent:permissions-add`, at most up to its own
    (`aimeat_operator_agent_configure` with `clearance`). Empty means no limit.
 
 **9. Everyone sees each other.** `AIMEAT_MEMBERS_SEE_EACH_OTHER=true` (Config tab:
@@ -472,10 +473,9 @@ identity provider's groups gives; a person in no listed group gets no token, and
 most what the person's groups give. Only an account the connection already knows is matched (by its
 SAML NameID or SCIM identity, never by email address), and no account is created. The first exchange
 makes an agent under the person's account, marked as managed by the organisation, and tells the
-person; the person can narrow or delete it but not widen it. Only the operator in person switches it
-on: an AI credential gets 403 `PERSON_REQUIRED`. The operator's agent holding `operator:admin` sets
-and changes the connection's MCP fields, also while the setting is on, and the change applies at
-once. Whoever controls the identity provider, or its
+person; the person can narrow or delete it but not widen it. The operator switches it on, or an
+operator's agent holding `operator:admin`, which also sets and changes the connection's MCP fields,
+while the setting is on too, and the change applies at once. Whoever controls the identity provider, or its
 signing keys, can then connect an AI to every account of that connection in a listed group. The node
 has not been tested against a real identity provider. Every check is listed on
 [04 Identity and access](it-adoption/04-identity-access.md#mcp-enterprise-managed-authorization-the-identity-provider-decides-who-connects-an-ai)

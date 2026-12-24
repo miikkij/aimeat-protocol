@@ -24,9 +24,9 @@ policy on the admin Security page (`/v1/admin?tab=security`).
   content. Personal content of a person's agents and apps reads the person's switch.
 - `all`: on for everyone.
 
-Only an operator changes it: on the admin Config page, with `PUT /v1/admin/config`, or with
-`PUT /v1/classification/switch`. Turning it off, or from `all` down to `owner`, needs the operator in
-person: an AI credential is refused (`PERSON_REQUIRED`). Every change writes an audit row.
+Only an operator changes it, or an operator's agent holding `operator:admin`: on the admin Config page,
+with `PUT /v1/admin/config`, or with `PUT /v1/classification/switch`. Every change writes an audit row
+that names who made it.
 
 ### Levels
 
@@ -56,9 +56,9 @@ A label can have an audience cap (`maxAudience`): the widest audience its conten
 The levels, narrowest first, are `private`, `organism`, `signed-in`, `link` and `public`. A change that
 makes content wider than its effective label's cap is refused with 409 `LABEL_CAPS_AUDIENCE`, and the
 message names the label and the cap; a change that keeps or narrows the audience is never refused.
-The effective label of a workspace or an organism caps everything in it. The owner in person can make
-an `audience` exception with a written reason for one item; an agent or an app cannot
-(`aimeat/src/services/classification/audience-cap.ts`). On a node closed to visitors, `public` and
+The effective label of a workspace or an organism caps everything in it. The owner, or an agent
+holding `classification:decide`, can make an `audience` exception with a written reason for one item; an
+app cannot (`aimeat/src/services/classification/audience-cap.ts`). On a node closed to visitors, `public` and
 `link` count as `signed-in`. A consent to everyone (recipient `*`) counts as making each record, file
 and board its pattern matches public, so it is refused the same way when one of them is capped; a
 consent to a named reader is not (`aimeat/src/services/consent/everyone-cap.ts`).
@@ -74,8 +74,9 @@ each one (`aimeat/src/services/classification/default-caps.ts`).
 An agent of this node can have a clearance: the highest label it may read
 (`PATCH /v1/agents/:name/clearance`, or `aimeat_operator_agent_configure`). Content whose effective
 label ranks above it is hidden from that agent and counted. No clearance means no limit. The owner,
-or the owner's agent with `agent:permissions`, sets it; the agent never sets its own, and raising or
-removing it needs the owner in person (`PERSON_REQUIRED`). A clearance whose label was deleted hides
+or the owner's agent with `agent:permissions`, sets it; the agent never sets its own. An agent
+raises or removes another's only when it also holds `agent:permissions-add`, and at most up to its
+own clearance (`CLEARANCE_NOT_HELD`). A clearance whose label was deleted hides
 everything that has a label. Only agents have one: a personal access token, an ecosystem app and a
 visitor from another node are not limited this way
 (`aimeat/src/services/classification/clearance.ts`).
@@ -135,13 +136,20 @@ lowering still waits for the person.
 
 A person's change to their policy applies at once. An AI's change applies at once only when it makes
 the policy stricter. A change that gives anything away waits as a proposal until the person accepts it
-in their own session (`POST /v1/classification/policy/review`). The policy keeps its recent history.
+(`POST /v1/classification/policy/review`). The policy keeps its recent history.
+
+The owner may let one of their agents decide on its own with the permission `classification:decide`,
+which "Full access" does not include. That agent then loosens the owner's policy, accepts or rejects a
+proposal or a suggestion, lowers a label, and makes or withdraws an exception, each in the audit log
+under its own name and on the owner's account feed. The node's policy needs `operator:admin` as well.
+An agent without the permission is answered `SCOPE_DENIED` with the address where the owner allows it.
+A detection rule and the node's own classifier never decide.
 
 ### Exceptions
 
 A person can allow one thing the policy refuses: content leaving a group, or being sent to an AI, with a
-reason and an optional end date (`POST /v1/classification/exceptions`). An AI cannot make an exception
-(`PERSON_REQUIRED`). What an app does under the person's credential that gives something away is
+reason and an optional end date (`POST /v1/classification/exceptions`). An agent makes
+one only when it holds `classification:decide`. What an app does under the person's credential that gives something away is
 recorded as an exception automatically. Exceptions are withdrawn with
 `DELETE /v1/classification/exceptions/{id}`, from the Data Wallet or the admin Security page.
 
@@ -219,8 +227,7 @@ holds, so a register can tighten and never loosen. An `ai-send` exception in the
 (`POST /v1/classification/exceptions`) opens `protect` and `drop` (the item goes with its identifying details) and `local`
 for its item, and its use is recorded. It does not open `block`: an attempt on block content while an
 exception is in force is written as an `exception` row. The modes hold whether classification is on
-or off. An AI credential may make the setting only stricter (a looser value answers 403
-`PERSON_REQUIRED`). Section 14 of the compliance report (`regulated_ai`) shows the mode per domain,
+or off. The operator changes the setting, or an operator's agent holding `operator:admin`. Section 14 of the compliance report (`regulated_ai`) shows the mode per domain,
 suggests `local` for health, biometric and genetic, defence-classified and export-controlled data
 while their mode is more open, and counts the period's marks: sent, held back and exceptional. The
 rows read with `GET /v1/classification/audit?action=regulated` or `aimeat_classification`

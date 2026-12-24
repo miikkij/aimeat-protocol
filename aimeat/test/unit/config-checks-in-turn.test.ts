@@ -5,6 +5,8 @@
  * @description Two requests that change settings at the same time: every check of the second one judges the
  *   values the first one leaves, and a refusal made there keeps its own status and code.
  * @version-history
+ *   v1.1.0 — 2026-12-24 — The operator's agent makes a setting looser too (security review, item 50.5a;
+ *     Jouni, 2026-12-24): its change is saved after the one it waits for, and the later one stands.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, C4).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -96,7 +98,7 @@ describe('two requests at the same time', () => {
       expect(config.themesOffered).toBe(ids.slice(0, 2).join(','));
     });
 
-    it(`the answer to an AI's looser value (${together ? 'together' : 'control'})`, async () => {
+    it(`an operator's agent's looser value is saved after the one before it (${together ? 'together' : 'control'})`, async () => {
       const config = node({ classificationMode: 'owner' } as never);
       const { storage, open } = slow();
       const one = changeNodeSettings({ config, storage }, person, [{ path: 'classification.mode', value: 'all' }]);
@@ -104,8 +106,8 @@ describe('two requests at the same time', () => {
       const two = changeNodeSettings({ config, storage }, ai, [{ path: 'classification.mode', value: 'owner' }]);
       await tick(); open();
       await one; const b = await two;
-      expect(config.classificationMode).toBe('all');
-      expect(b.ok ? 'applied' : `${b.status} ${b.code}`).toBe('403 PERSON_REQUIRED');
+      expect(b.ok ? b.applied : `${b.status} ${b.code}`).toEqual([{ path: 'classification.mode', old_value: 'all', new_value: 'owner' }]);
+      expect([config.classificationMode, (await raw.getAllConfigValues())['classification.mode']]).toEqual(['owner', 'owner']);
     });
   }
   it('two rules of the usage watch saved together are both kept', async () => {
@@ -126,7 +128,7 @@ describe('two requests at the same time', () => {
     const one = changeNodeSettings({ config, storage }, person, [{ path: 'agents.operator_services', value: [entry] }]);
     await tick();
     const path = 'agents.operator_services';
-    const two = resetConfigValue({ config, storage, caller: ai, check: () => credentialSettingRefusal(config, ai, { path }) }, path);
+    const two = resetConfigValue({ config, storage, check: () => credentialSettingRefusal(config, ai, { path }) }, path);
     await tick(); open();
     expect((await one).ok).toBe(true);
     expect(await two).toMatchObject({ ok: false, code: 'ACCESS_DENIED' });
@@ -136,12 +138,13 @@ describe('two requests at the same time', () => {
     const config = node({ classificationMode: 'off' } as never);
     const { storage, open } = slow();
     await raw.createOwner({ name: 'alice', displayName: 'alice', publicKey: 'pk', roles: ['owner', 'operator'], createdAt: new Date().toISOString() } as never);
-    const one = applyConfigChanges({ config, storage, caller: person }, [{ path: 'classification.mode', value: 'all' }]);
+    const one = applyConfigChanges({ config, storage }, [{ path: 'classification.mode', value: 'all' }]);
     await tick();
-    const two = setClassificationSwitch({ config, storage }, ai, 'owner').then(() => 'applied', (e: { code: string; httpStatus?: number; status?: number }) => `${e.httpStatus ?? e.status} ${e.code}`);
+    const two = setClassificationSwitch({ config, storage }, ai, 'owner');
     await tick(); open();
     await one;
-    expect(await two).toBe('403 PERSON_REQUIRED');
+    expect(await two).toEqual({ applied: true, mode: 'owner', from: 'all' });
+    expect((await raw.getAllConfigValues())['classification.mode']).toBe('owner');
   });
 });
 
@@ -156,7 +159,7 @@ describe('Consul import beside a save', () => {
       await tick(); if (!together) { open(); await one; }
       const two = importConsulValues({ config, storage }, ai, { 'classification.mode': 'owner', ...others });
       await tick(); open(); await one; const r = await two;
-      expect({ imported: r.imported, held: r.held_back?.map(h => h.path) }).toEqual({ imported: 2, held: ['classification.mode'] });
+      expect({ imported: r.imported, held: r.held_back, mode: config.classificationMode }).toEqual({ imported: 3, held: undefined, mode: 'owner' });
     });
     it(`operator services (${together ? 'together' : 'control'})`, async () => {
       const config = node({ operatorServices: [] } as never); const { storage, open } = slow();

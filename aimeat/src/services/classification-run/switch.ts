@@ -11,20 +11,18 @@
  *   WHO. An operator: the operator in person, or the operator's agent holding the operator:admin
  *   permission (services/operator/principal.ts). A sealed setting is refused before anything else.
  *
- *   WHAT WAITS FOR A PERSON. Turning classification off, or from every owner's content (all) to
- *   each owner's choice (owner), gives protection away. An AI credential (reader-kind.ts: an agent,
- *   a personal access token, an unattended run) is refused that change with PERSON_REQUIRED: the
- *   operator makes it on the admin Config page, signed in themselves. Turning it on, or from owner
- *   to all, applies at once from anyone who may change it.
+ *   Whoever may change it changes it either way, at once: the operator's agent as well as the operator
+ *   (Jouni, 2026-12-24). The record says who it was.
  *
  *   THE RECORD. One audit row per change: action `changed`, key `classification.mode`, label the
  *   new mode, purpose `<from> → <to>`, scope `system@<node>` (the identity that holds the node's
  *   policy), no owner, so the node-level log (an operator's) shows it and no owner's log does.
- * @structure CLASSIFICATION_MODE_PATH · SwitchCaller · switchLoosens() · switchRefusal() ·
- *   recordSwitchChange() · setClassificationSwitch()
+ * @structure CLASSIFICATION_MODE_PATH · SwitchCaller · recordSwitchChange() · setClassificationSwitch()
  * @usage
  *   const out = await setClassificationSwitch({ storage, config }, { auth: req.auth!, scopes }, 'all');
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The operator's agent also turns it off and from all to owner; switchLoosens and
+ *     switchRefusal are removed (security review, item 50.5a; Jouni, 2026-12-24).
  *   v1.2.3 — 2026-12-23 — The value in use and an AI's loosening are judged in the turn that saves the switch,
  *     and a refusal there keeps its own answer (security review portion 50, C4).
  *   v1.2.2 — 2026-12-23 — A switch leaves the operator trail line the Config page leaves (settings-trail.ts;
@@ -47,7 +45,6 @@ import type { Storage } from '../../storage/interface.js';
 import type { ConfigProvenance } from '../config/provenance.js';
 import { applyConfigChanges } from '../config/apply.js';
 import { recordSettingsChange } from '../config/settings-trail.js';
-import { settingLoosens, looseningRefusal } from '../config/strictness.js';
 import { isSealed, sealRefusal } from '../config/sealing.js';
 import { emitChange } from '../event-bus.js';
 import { askOperator } from '../operator/principal.js';
@@ -74,24 +71,6 @@ export interface SwitchCaller {
   app?: string;
 }
 
-/**
- * Whether moving the switch from `from` to `to` gives protection away: off, owner, all from open to
- * strict, the order on the setting's row (config-schema-data-access.ts).
- */
-export function switchLoosens(from: string, to: string): boolean {
-  return settingLoosens(CLASSIFICATION_MODE_PATH, from, to);
-}
-
-/**
- * The refusal an AI credential gets for a loosening switch change, or null when the change may
- * proceed. A person's own session is never refused here. Worded by the row and judged by
- * config-strictness.ts, as every config write path does.
- */
-export function switchRefusal(caller: SwitchCaller, from: string, to: string): ClassificationError | null {
-  const r = looseningRefusal(caller, CLASSIFICATION_MODE_PATH, from, to);
-  return r ? new ClassificationError(r.code, r.status, r.message) : null;
-}
-
 /** Keep one switch change in the audit log. Never throws, never awaits (audit.ts). */
 export function recordSwitchChange(nodeId: string, caller: SwitchCaller, from: string, to: string): void {
   const kind = readerKindOf(caller);
@@ -110,7 +89,7 @@ export interface SwitchResult {
 
 /**
  * Set the node's classification switch. Refuses, in this order: an unknown mode, a caller who is not
- * the operator, a sealed setting, and an AI's loosening. The durable write happens through
+ * the operator, and a sealed setting. The durable write happens through
  * applyConfigChanges, as on the admin Config page, and the change is recorded.
  */
 export async function setClassificationSwitch(
@@ -134,12 +113,9 @@ export async function setClassificationSwitch(
   }
   // Judged in the turn that saves it, from the value in use then (services/config/apply.ts).
   let from = config.classificationMode;
-  const { applied, errors } = await applyConfigChanges({ ...deps, caller }, async () => {
+  const { applied, errors } = await applyConfigChanges(deps, async () => {
     from = config.classificationMode;
-    if (from === next) return [];
-    const refusal = switchRefusal(caller, from, next);
-    if (refusal) throw refusal;
-    return [{ path: CLASSIFICATION_MODE_PATH, value: next }];
+    return from === next ? [] : [{ path: CLASSIFICATION_MODE_PATH, value: next }];
   });
   if (!applied.length && !errors.length) return { applied: false, mode: next, from };
   if (errors.length) {

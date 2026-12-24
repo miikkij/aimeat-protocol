@@ -11,6 +11,8 @@
  *   - a new model on a capability that is switched off leaves it off, and the proposal says so.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-settings-versions.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-24 — A raise by an agent asks for agent:permissions-add in place of the person
+ *     (security review, item 50.5e; Jouni, 2026-12-24); the caller answers has().
  *   v1.3.0 — 2026-12-22 — The two orders of two clearance changes are each forced: which write came first was
  *     left to chance, and the test was red when the lower one did. An empty text and none are one value.
  *   v1.2.0 — 2026-12-22 — Two confirmed changes of one field of an agent side by side: one applies. A save
@@ -219,7 +221,8 @@ const CASES: { name: string; before: () => Promise<unknown>; again?: () => Promi
 
 /** A change of the agent scout by its owner's agent claude, over MCP. */
 async function configureScout(change: Record<string, unknown>, token?: string, by = CLAUDE): Promise<unknown> {
-  const caller = { principal: by, kind: 'agent', owner: 'alice', ownerGhii: ALICE, scopes: ['agent:permissions', 'agent:write'], inPerson: false } as unknown as CallerContext;
+  const scopes = ['agent:permissions', 'agent:write'];
+  const caller = { principal: by, kind: 'agent', owner: 'alice', ownerGhii: ALICE, scopes, has: (w: string) => scopes.includes(w), inPerson: false } as unknown as CallerContext;
   const r = await operatorAgentConfigure({ storage, config }, { agentGaii: by, callerOwner: 'alice', caller: () => caller },
     { agent_name: 'scout', ...change, ...(token ? { confirm_token: token } : {}) });
   if (!r.ok) throw new Error(`${r.code} ${r.message}`);
@@ -317,8 +320,8 @@ describe('an agent\'s confirmed proposal and the owner\'s later change (F-f37e6f
       await CASES.find(c => c.name.startsWith('an agent '))!.before();
       const one = await configureScout({ [field]: a }) as Answer;
       const two = await configureScout({ [field]: b }, undefined, CODEX) as Answer;
-      // A clearance is only lowered by an agent, so the higher one is written first here; the other
-      // order is the next test.
+      // An agent without agent:permissions-add only lowers a clearance, so the higher one is written
+      // first here; the other order is the next test.
       if (field === 'clearance') writeClearanceAfter('julkinen', 'sisainen');
       const answers = await Promise.all([
         configureScout({ [field]: a }, one.confirm_token), configureScout({ [field]: b }, two.confirm_token, CODEX),
@@ -343,7 +346,7 @@ describe('an agent\'s confirmed proposal and the owner\'s later change (F-f37e6f
       configureScout({ clearance: 'julkinen' }, lower.confirm_token, CODEX) as Promise<Answer>,
     ]);
     expect(applied.mode).toBe('applied');
-    expect(refused).toContain('PERSON_REQUIRED');
+    expect(refused).toMatch(/^SCOPE_DENIED .*agent:permissions-add/);
     expect((await storage.getAgent(`scout#${ALICE}`))?.clearance).toBe('julkinen');
   });
 

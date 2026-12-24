@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-24 — A patch whose answer carries the person's record is noted for their feed line (security review, item 49.5).
  *   2026-12-23 — A patched crew model choice (crews.llm.*) passes the crew route's check on the merged
  *     value (crews/llm-guard.ts crewModelWriteRefusal; security review portion 31, D5).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
@@ -106,6 +107,7 @@ import { classifyAfterWrite } from '../classify-on-write.js';
 import { resolveWriteTarget, type WriteTargetAuth } from '../write-target.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
 import { readsAsOwner, visibleToSameOwnerReader, hiddenRecordRelabel, READ_AS_OWNER_SCOPE, READ_AS_OWNER_NOTE } from '../owner/scope-read.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import { memoryWriteAsks, fileMemoryWriteAsks, type MemoryWriteAsk } from '../memory/write-asks.js';
 import { isKeyArchived } from '../archive.js';
 import { undeclaredSpaceForKey } from '../workspace/write-items.js';
@@ -511,6 +513,9 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         publishRequest ??= filed.publishRequest;
         if (filed.warnings.length) publishWarning = filed.warnings[0];
     }
+
+    // The answer carries the whole merged value: a read of the person's record, unless this patch made it.
+    if (!created && writer !== gaii && readsAll) noteServiceRead(writer, [record]);
 
     const data: Record<string, unknown> = {
         ...(publishRequest ? { publish_request: publishRequest } : {}),

@@ -30,6 +30,8 @@
  * @structure registerMcpProxyTools(mcp, storage, config, agentGaii, scopes)
  * @usage registerMcpProxyTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-24 — aimeat_mcp_attach with `node` adds the server also while the node takes only its own list
+ *     (security review, item 50.5b; Jouni, 2026-12-24).
  *   2026-12-16 — aimeat_mcp_grant_set writes the grant for the server's id and aimeat_mcp_grant_revoke
  *     removes the grant for that server, as their REST twins do (services/mcp-client/grants.ts; security
  *     review portion 21, coherence C3).
@@ -88,7 +90,6 @@ import {
 import { callRemoteTool, listRemoteTools } from '../services/mcp-client/invoke.js';
 import { ownProxiedCalls, nodeGatewayView } from '../services/mcp-client/gateway-view.js';
 import { recordOperatorCallsRead } from '../services/usage/calls-read.js';
-import { registryOnlyAddRefusal } from '../services/mcp-client/registry-only.js';
 import { startMcpOAuth } from '../services/mcp-client/oauth.js';
 import {
   listMcpGrants, putMcpGrant, removeMcpGrant, grantCannotNarrow, invalidGrantExpiry, type McpGrant,
@@ -221,10 +222,6 @@ export function registerMcpProxyTools(
         if (group) return toolError('INVALID_INPUT', "Give node or organism_id, not both: a server is on the node's own list or it is a group's.");
         const operator = await resolveOperatorAgentName(storage, getAgentGaii(), scopes);
         if (!operator) return fail(OPERATOR_AGENT_REFUSAL);
-        // While the node takes only its own list, adding to it is a loosening, and this session is an
-        // agent's: the operator adds the server in their own session (registry-only.ts).
-        const loosening = registryOnlyAddRefusal(config, agentSessionCaller(getAgentGaii(), '', scopes, config.nodeId, storage).auth);
-        if (loosening) return toolError(loosening.code, loosening.message);
       }
       // A ready-made server (`template`) fills the address and the sign-in, as on the REST doors.
       const applied = applyMcpTemplate({ ...input }, forNode ? 'node' : group ? 'organism' : 'owner');
@@ -444,7 +441,7 @@ export function registerMcpProxyTools(
         ...(price ? { price: { unit: 'money', ...price } } : {}),
         ...(exposure ? { exposure } : {}),
         ...(enabled !== undefined ? { enabled } : {}),
-      });
+      }, getAgentGaii());
       if (!set.ok) return fail(set.message);
       return ok({
         server: toPublicMcpServer(set.server),

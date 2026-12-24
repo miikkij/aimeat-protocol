@@ -18,6 +18,8 @@
  * @usage const { invitation, acceptUrl, emailSent } = await createEmailInvitation(storage, config, input);
  *   const preview = await previewEmailInvitation(storage, config, input);
  * @version-history
+ *   2026-12-24 — An emailed invitation is refused while the usage watch blocks the inviter's mail sending,
+ *     an install set's included (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-22 — Security review portion 37: the cap and the one per address hold for invitations sent at
  *     once and count only open ones (F-e6dba3cfc2); a person who blocked the inviter gets no notice and no
  *     mail (F-edc6abb451); the answer names no language the inviter did not choose (F-0595825264).
@@ -40,7 +42,7 @@ import { formatForPerson } from '../display-prefs.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { LOCALES } from '../../i18n.js';
 import { emailTemplateLang, inviteEmailHtml, inviteEmailSubject, type InviteEmailArgs } from '../email/templates.js';
-import { takeInviteEmailOnNode } from '../account/limits.js';
+import { mailHeld, mailRefusalStatus, takeInviteEmailOnNode } from '../account/limits.js';
 import { sendMail, type ThirdPartyCount } from '../mail-gate.js';
 import { googleSignInOffered } from '../oidc-providers.js';
 import { readTeamRecord, teamDisplayName } from '../team/record.js';
@@ -181,10 +183,12 @@ async function planEmailInvitation(
 
   // The account's invitation allowance, counted here so the REST route and the MCP tool share one
   // count for the owner and all their agents (services/account/limits.ts; secaudit 2026-10, C5).
-  let count: ThirdPartyCount = { uncounted: 'The node\'s own work (sendLimit exempt): an install set inviting the people it names.' };
+  let count: ThirdPartyCount = { uncounted: 'The node\'s own work (sendLimit exempt): an install set inviting the people it names.', account: inviterGhii };
+  const held = mode === 'send' ? mailHeld(inviterGhii) : null;
+  if (held) throw new InvitationError(mailRefusalStatus(held), held.code, held.message);
   if (mode === 'send' && input.sendLimit !== 'exempt') {
     const turn = await takeInviteEmailOnNode(inviterGhii);
-    if (!turn.ok) throw new InvitationError(429, turn.code, turn.message);
+    if (!turn.ok) throw new InvitationError(mailRefusalStatus(turn), turn.code, turn.message);
     count = { turn };
   }
 

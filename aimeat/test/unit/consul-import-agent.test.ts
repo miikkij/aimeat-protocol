@@ -1,15 +1,15 @@
 /**
- * @file test/unit/consul-import-tighten-only.test.ts
+ * @file test/unit/consul-import-agent.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description POST /v1/admin/consul/import and the settings an AI may only make stricter
- *   (secaudit2026nov08 round 14, admin-config/consul-import-skips-tighten-only-rule-for-ai-caller).
- *   The operator's agent (operator:admin) imports Consul's values, except a value that would make a
- *   tighten-only setting looser than it runs: that one is left as it is, in the running config and the
- *   database, and the answer names it with the reason. A stricter Consul value and every ordinary one
- *   are imported. The use kept: the operator in person imports every value, as before.
- * @usage pnpm exec vitest run test/unit/consul-import-tighten-only.test.ts
+ * @description POST /v1/admin/consul/import by the operator's agent (operator:admin): it imports every
+ *   value the operator does, a looser value of a setting included, into the running config and the
+ *   database. An operator's agent without the permission is refused and nothing changes. The use kept:
+ *   the operator in person imports every value, as before.
+ * @usage pnpm exec vitest run test/unit/consul-import-agent.test.ts
  * @version-history
+ *   v2.0.0 — 2026-12-24 — The agent imports a looser value too, where it was held back; renamed from
+ *     consul-import-tighten-only (security review, item 50.5a; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -42,6 +42,8 @@ let server: http.Server;
 let base = '';
 let opToken = '';
 let agentToken = '';
+/** The same agent on a session whose grant does not hold operator:admin. */
+let plainToken = '';
 let consulValues: Record<string, string> = {};
 
 const consul: ConsulConfigService = {
@@ -76,6 +78,8 @@ beforeAll(async () => {
   opToken = await issueJWT({ sub: OP, owner: OP, node: NODE_ID, roles: ['owner', 'operator'] }, 3600, 's-op');
   await session('s-agent', AGENT);
   agentToken = await issueJWT({ sub: AGENT, owner: OP, node: NODE_ID, roles: ['agent'], scopes: ['operator:admin'] }, 3600, 's-agent');
+  await session('s-plain', AGENT);
+  plainToken = await issueJWT({ sub: AGENT, owner: OP, node: NODE_ID, roles: ['agent'], scopes: ['*'] }, 3600, 's-plain');
 
   const app = express();
   app.use(express.json());
@@ -93,7 +97,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  // The operator set these in person; Consul still holds an older, looser lockout and two-step value.
+  // Consul holds a looser lockout and a stricter two-step value than the node runs with.
   config.signInLockout = 'on';
   config.twoStepRequired = 'operators';
   await storage.setConfigValue('auth.sign_in_lockout', 'on');
@@ -110,15 +114,12 @@ async function importAs(token: string): Promise<{ status: number; data: Record<s
 }
 
 describe('the operator\'s agent imports from Consul', () => {
-  it('does not put back a looser value of a tighten-only setting, and names it', async () => {
+  it('imports a looser value as the operator does, and holds nothing back', async () => {
     const r = await importAs(agentToken);
     expect(r.status).toBe(200);
-    expect(config.signInLockout).toBe('on');
-    expect(await row('auth.sign_in_lockout')).toBe('on');
-    const held = r.data.held_back as Array<{ path: string; reason: string }>;
-    expect(held.map(h => h.path)).toEqual(['auth.sign_in_lockout']);
-    expect(held[0].reason).toContain('an AI does not make it');
-    expect(held[0].reason).toContain('admin Config page');
+    expect(config.signInLockout).toBe('off');
+    expect(await row('auth.sign_in_lockout')).toBe('off');
+    expect(r.data.held_back).toBeUndefined();
   });
 
   it('imports a stricter value and every ordinary one', async () => {
@@ -126,7 +127,14 @@ describe('the operator\'s agent imports from Consul', () => {
     expect(config.twoStepRequired).toBe('everyone');
     expect(await row('auth.two_step_required')).toBe('everyone');
     expect(await row('auth.access_ttl_seconds')).toBe('1800');
-    expect(r.data.imported).toBe(2);
+    expect(r.data.imported).toBe(3);
+  });
+
+  it('without operator:admin the import is refused, and nothing changes', async () => {
+    const r = await importAs(plainToken);
+    expect(r.status).toBe(403);
+    expect([config.signInLockout, config.twoStepRequired]).toEqual(['on', 'operators']);
+    expect([await row('auth.sign_in_lockout'), await row('auth.two_step_required')]).toEqual(['on', 'operators']);
   });
 });
 

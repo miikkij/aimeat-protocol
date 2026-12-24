@@ -24,6 +24,8 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-24 — A send of an account whose mail sending the usage watch blocks is refused with
+ *     ACTION_BLOCKED (403) before anything else, whichever feature asked for it (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-23 — A mailed credit note names the invoice it corrects and asks for no payment; a mail does not
  *     overwrite what the e-invoice operator says of the invoice (security review portion 44: C6, F-226c341a0b).
  *   2026-12-23 — A mail that carried an invoice writes the invoice's delivery status alone, and a refusal of
@@ -135,7 +137,7 @@ import { resolveTheme, isThemeId, themeKey } from './email-theme.js';
 import { disclosureHeaders, isDeclared, type AiDisclosure } from './ai-disclosure.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
-import { takeMailSendOnNode } from '../account/limits.js';
+import { mailHeld, mailRefusalStatus, takeMailSendOnNode } from '../account/limits.js';
 import { sendMail } from '../mail-gate.js';
 import { teamAgentGate } from '../team/action-gate.js';
 import { watchSignal } from '../usage-watch/watch.js';
@@ -545,6 +547,9 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
 }
 
 async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: Storage, ownerGhii: string, input: SendInput): Promise<SendResult> {
+  // A block of mail sending (usage watch), first: a held send asks no lead for approval and writes no row.
+  const held = mailHeld(input.principal ?? ownerGhii) ?? mailHeld(ownerGhii);
+  if (held) throw new OutboundError(held.code, mailRefusalStatus(held), held.message);
   // Whose send this is, before anything is looked up for them (sender-account.ts).
   const accounts = await sendAccounts(storage, ownerGhii);
   // A lead image the caller named but that cannot be shown is a mistake in the request, refused before anything is counted or logged.
@@ -563,7 +568,7 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
     if (teamHeld) throw new OutboundError(teamHeld.code, teamHeld.status, teamHeld.message);
   }
   const turn = await takeMailSendOnNode(input.principal ?? ownerGhii);
-  if (!turn.ok) throw new OutboundError(turn.code, 429, turn.message);
+  if (!turn.ok) throw new OutboundError(turn.code, mailRefusalStatus(turn), turn.message);
 
   // WHICH COMPANY IS SPEAKING, resolved before anything else, because it decides WHOSE BOOK this
   // send belongs to and every gate below reads that book.

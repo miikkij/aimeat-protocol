@@ -17,8 +17,9 @@
  *     the watch's own log switched off, its rules changed and an incident deleted (B5, all twelve).
  *   - Switching the refusal log off on the Config page takes effect at once, and on again too.
  *   - Harmless traffic stays harmless: an uptime monitor on /v1/mcp gives nothing, a person's own agent
- *     repeating a refused call is harmless and never "probing", and a scanner that says it is Googlebot
- *     is recorded at low severity with the entry that matched (B6, C3).
+ *     repeating a refused call is harmless and never "probing". A known source lowers a finding about
+ *     unusual use and never one about an attack; both name the entry that matched (B6, C3).
+ *   - A change of the automatic steps or of the model's second view is a finding, whoever made it.
  *   - From one finding the operator reaches the network's and the caller's timeline and the original
  *     refusal lines, corrects a class, confirms one as an incident and dismisses one (C2, C5, D1 to D4),
  *     over REST, the node MCP and the CLI handler, and every look is in the operator's log (G8).
@@ -26,6 +27,8 @@
  *   - Off again, a new attack adds no finding, and the refusal log keeps only the /24 network (G4).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch
  * @version-history
+ *   v1.1.0 — 2026-12-24 — 14 holds the kept severity of an attack from a known source, 14b the lowered one of
+ *     unusual use, 14c the settings changes (security review, items 49.2 and 49.3).
  *   v1.0.1 — 2026-12-24 — The node's port is in the suites' fixed band; it was the runner's port plus 7000.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
@@ -232,14 +235,56 @@ async function main() {
       assert(probing.length === 0, `no probing finding for one repeated target: ${short(probing)}`);
     });
 
-    await test('14. A scanner that calls itself Googlebot is still recorded, at low severity, naming the entry that matched (H3)', async () => {
-      await pathScanning(sim, '66.249.66.1', 25, 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)');
+    const googlebot = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    await test('14. A scanner that calls itself Googlebot keeps the severity of an attack, and the finding names the entry that matched (H3)', async () => {
+      await pathScanning(sim, '66.249.66.1', 25, googlebot);
       const [f] = await findingsOf(operator.token, 'uw-path-scanning', x => x.source === '66.249.66.0/24');
-      assert(f && f.severity === 'low' && f.known === 'googlebot' && f.rule_severity === 'medium', `capped: ${short(f)}`);
+      assert(f && f.class === 'attack' && f.severity === 'medium' && f.known === 'googlebot' && f.rule_severity === 'medium', `kept: ${short(f)}`);
+    });
+
+    await test('14b. Unusual use from the same known source is lowered to low, and the finding names the entry', async () => {
+      const st = await idEnumeration({ ...sim, ua: googlebot }, carol.token, 30);
+      assert(st.filter(s => s === 404).length >= 25, `missing: ${st.join(',')}`);
+      const [f] = await findingsOf(operator.token, 'uw-id-enumeration', x => x.actor === carol.ghii);
+      assert(f && f.class === 'suspicious' && f.severity === 'low' && f.known === 'googlebot' && f.rule_severity === 'medium', `lowered: ${short(f)}`);
     });
 
     console.log('\nThe watch itself (kind 12)');
     let confirmedIncident = '';
+    await test('14c. A change of the automatic steps and of the model\'s second view is a finding, by the operator, their agent and a reset, and each change stands', async () => {
+      /** The settings findings now name `path` once more than before. */
+      const named = async (path: string) => (await findingsOf(operator.token, 'uw-watch-settings-changed', () => true, 0))
+        .flatMap(x => x.evidence as Array<{ target: string }>).filter(e => e.target === path).length;
+      const more = async (path: string, before: number) => {
+        for (let i = 0; i < 40; i++) { if (await named(path) > before) return true; await new Promise(r => setTimeout(r, 150)); }
+        return false;
+      };
+      const value = async (path: string) => (await api('/v1/admin/config?section=usage_watch', operator.token)).body.data.schema[path]?.value;
+
+      let before = await named('usage_watch.auto_steps');
+      const steps = await setConfig(operator.token, [{ path: 'usage_watch.auto_steps', value: 'mark' }]);
+      assert(steps.status === 200 && await value('usage_watch.auto_steps') === 'mark', `the change holds: ${short(steps.body)}`);
+      assert(await more('usage_watch.auto_steps', before), 'a finding names usage_watch.auto_steps');
+
+      before = await named('usage_watch.model_assist');
+      const s = await openSession(BASE, opAgent.token);
+      const assist = await callTool(s, 'aimeat_admin_config_set', { changes: [{ path: 'usage_watch.model_assist', value: true }] });
+      assert(!assist.isError && await value('usage_watch.model_assist') === true, `the agent's change holds: ${assist.text.slice(0, 300)}`);
+      assert(await more('usage_watch.model_assist', before), 'a finding names usage_watch.model_assist');
+      const [byAgent] = await findingsOf(operator.token, 'uw-watch-settings-changed', x => x.actor === opAgent.gaii);
+      assert(byAgent && byAgent.kind === 12, `the finding names the agent that made the change: ${short(byAgent)}`);
+
+      before = await named('usage_watch.model_assist');
+      const off = await setConfig(operator.token, [{ path: 'usage_watch.model_assist', value: false }]);
+      assert(off.status === 200 && await more('usage_watch.model_assist', before), 'switching it off is a finding too');
+
+      before = await named('usage_watch.auto_steps');
+      const reset = await api('/v1/admin/config/usage_watch.auto_steps', operator.token, { method: 'DELETE' });
+      assert(reset.status === 200 && await more('usage_watch.auto_steps', before), `a reset is a finding too: ${short(reset.body)}`);
+      const back = await setConfig(operator.token, [{ path: 'usage_watch.auto_steps', value: '' }]);
+      assert(back.status === 200, `back: ${back.status}`);
+    });
+
     await test('15. Switching the refusal log off, changing the rules and deleting an incident are each a finding', async () => {
       const [changed] = await findingsOf(operator.token, 'uw-watch-settings-changed');
       assert(changed && changed.class === 'suspicious', `rules changed (test 3): ${short(changed)}`);

@@ -16,6 +16,8 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-24 — The hits given to an operator service's agent are one line on the person's feed
+ *     (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — A record held from the reader for its content risk marks is no hit, unless the query is in
  *     its key: then it is named by its key, `held`, with no snippet. `riskReader` for a caller whose
  *     hits go to a model (security review portion 41).
@@ -57,6 +59,7 @@ import type { ContentReader } from './classification/reader.js';
 import { ownDoorRefusal } from '../utils/own-door-keys.js';
 import { organismKeysCarried } from './group-shares-classification.js';
 import { ownerScopeView } from './owner/scope-read.js';
+import { noteServiceRead } from './operator-services/read-log.js';
 import { organismReadableRecords, type OrganismListCaller } from './organism/namespace-access.js';
 import { withoutFlagHiddenMemory } from './moderation-flags.js';
 import { riskReaderOfContent, type RiskReader } from './content/risk-read.js';
@@ -246,7 +249,7 @@ export async function librarianSearch(
   }
   let omitted = 0;
   if (opts.scope !== 'public' && opts.fanOutOwner) {
-    const shown = new Set(ownerScopeView(candidates.map(h => h.record), opts.viewerGaii, opts.readsAll));
+    const shown = new Set(ownerScopeView(candidates.map(h => h.record), opts.viewerGaii, opts.readsAll, 'caller'));
     omitted = candidates.length - shown.size;
     candidates = candidates.filter(h => shown.has(h.record));
   }
@@ -257,6 +260,8 @@ export async function librarianSearch(
   const heldIds = new Set([...await heldRecords({ storage, config }, opts.riskReader ?? riskReaderOfContent(opts.reader), candidates.map(h => h.record))].map(idOf));
   const presented = (await presentHits(opts.reader, candidates.map(h => h.record)))
     .filter(r => !heldIds.has(idOf(r)) || keyHasQuery(opts.query, r.key));
+  // One line on the person's feed when the searcher is an operator service's agent (security review, item 49.5).
+  if (opts.scope !== 'public' && opts.fanOutOwner && opts.readsAll) noteServiceRead(opts.viewerGaii, presented);
   const hits: LibrarianHit[] = presented.map(record => ({ record, score: scoreOf.get(idOf(record)) ?? 0 })).map(({ record, score }) => {
     const m = ORG_KEY.exec(record.key);
     const pkg = PKG_KEY.exec(record.key);

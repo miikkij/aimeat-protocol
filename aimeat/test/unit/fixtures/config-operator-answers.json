@@ -1,0 +1,980 @@
+{
+ "put classification.mode off->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "off",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode off->owner person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "off",
+    "new_value": "owner"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode off->all person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "off",
+    "new_value": "all"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode off->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "classification.mode",
+     "reason": "Invalid value for classification.mode"
+    }
+   ]
+  }
+ },
+ "put classification.mode owner->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "owner",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode owner->owner person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "owner",
+    "new_value": "owner"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode owner->all person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "owner",
+    "new_value": "all"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode owner->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "classification.mode",
+     "reason": "Invalid value for classification.mode"
+    }
+   ]
+  }
+ },
+ "put classification.mode all->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "all",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode all->owner person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "all",
+    "new_value": "owner"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode all->all person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "all",
+    "new_value": "all"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put classification.mode all->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "classification.mode",
+     "reason": "Invalid value for classification.mode"
+    }
+   ]
+  }
+ },
+ "put auth.two_step_required off->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "off",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required off->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "off",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required off->everyone person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "off",
+    "new_value": "everyone"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required off->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.two_step_required",
+     "reason": "Invalid value for auth.two_step_required"
+    }
+   ]
+  }
+ },
+ "put auth.two_step_required operators->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "operators",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required operators->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "operators",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required operators->everyone person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "operators",
+    "new_value": "everyone"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required operators->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.two_step_required",
+     "reason": "Invalid value for auth.two_step_required"
+    }
+   ]
+  }
+ },
+ "put auth.two_step_required everyone->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required everyone->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required everyone->everyone person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "everyone"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.two_step_required everyone->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.two_step_required",
+     "reason": "Invalid value for auth.two_step_required"
+    }
+   ]
+  }
+ },
+ "put auth.password_sign_in on->on person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "on",
+    "new_value": "on"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.password_sign_in on->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "on",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.password_sign_in on->off person": {
+  "ok": false,
+  "status": 409,
+  "code": "OPERATOR_LOCKOUT",
+  "message": "No operator account has a passkey or an identity provider link, so with password sign-in off nobody could sign in to run this server. Choose \"operators\" to keep the password for operators only, or register a passkey on an operator account first. Nothing in this request was applied."
+ },
+ "put auth.password_sign_in on->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.password_sign_in",
+     "reason": "Invalid value for auth.password_sign_in"
+    }
+   ]
+  }
+ },
+ "put auth.password_sign_in operators->on person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "operators",
+    "new_value": "on"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.password_sign_in operators->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "operators",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.password_sign_in operators->off person": {
+  "ok": false,
+  "status": 409,
+  "code": "OPERATOR_LOCKOUT",
+  "message": "No operator account has a passkey or an identity provider link, so with password sign-in off nobody could sign in to run this server. Choose \"operators\" to keep the password for operators only, or register a passkey on an operator account first. Nothing in this request was applied."
+ },
+ "put auth.password_sign_in operators->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.password_sign_in",
+     "reason": "Invalid value for auth.password_sign_in"
+    }
+   ]
+  }
+ },
+ "put auth.password_sign_in off->on person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "off",
+    "new_value": "on"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.password_sign_in off->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "off",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.password_sign_in off->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "off",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.password_sign_in off->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.password_sign_in",
+     "reason": "Invalid value for auth.password_sign_in"
+    }
+   ]
+  }
+ },
+ "put auth.sign_in_lockout off->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.sign_in_lockout",
+    "old_value": "off",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.sign_in_lockout off->on person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.sign_in_lockout",
+    "old_value": "off",
+    "new_value": "on"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.sign_in_lockout off->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.sign_in_lockout",
+     "reason": "Invalid value for auth.sign_in_lockout"
+    }
+   ]
+  }
+ },
+ "put auth.sign_in_lockout on->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.sign_in_lockout",
+    "old_value": "on",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.sign_in_lockout on->on person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.sign_in_lockout",
+    "old_value": "on",
+    "new_value": "on"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put auth.sign_in_lockout on->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.sign_in_lockout",
+     "reason": "Invalid value for auth.sign_in_lockout"
+    }
+   ]
+  }
+ },
+ "put mcp.capability_use_approval off->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "off",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval off->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "off",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval off->ask person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "off",
+    "new_value": "ask"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval off->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "mcp.capability_use_approval",
+     "reason": "Invalid value for mcp.capability_use_approval"
+    }
+   ]
+  }
+ },
+ "put mcp.capability_use_approval operators->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "operators",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval operators->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "operators",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval operators->ask person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "operators",
+    "new_value": "ask"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval operators->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "mcp.capability_use_approval",
+     "reason": "Invalid value for mcp.capability_use_approval"
+    }
+   ]
+  }
+ },
+ "put mcp.capability_use_approval ask->off person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "ask",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval ask->operators person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "ask",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval ask->ask person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "ask",
+    "new_value": "ask"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "put mcp.capability_use_approval ask->bogus person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "mcp.capability_use_approval",
+     "reason": "Invalid value for mcp.capability_use_approval"
+    }
+   ]
+  }
+ },
+ "batch classification loosen, then two-step loosen person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "all",
+    "new_value": "owner"
+   },
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch two-step loosen, then classification loosen person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "off"
+   },
+   {
+    "path": "classification.mode",
+    "old_value": "all",
+    "new_value": "owner"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch password loosen, then two-step loosen person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "off",
+    "new_value": "on"
+   },
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch two-step loosen, then password loosen person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "off"
+   },
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "off",
+    "new_value": "on"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch lockout off, then password loosen person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.sign_in_lockout",
+    "old_value": "on",
+    "new_value": "off"
+   },
+   {
+    "path": "auth.password_sign_in",
+    "old_value": "off",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch capability loosen, then classification loosen person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "ask",
+    "new_value": "off"
+   },
+   {
+    "path": "classification.mode",
+    "old_value": "all",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch capability loosen, then two-step loosen person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "ask",
+    "new_value": "operators"
+   },
+   {
+    "path": "auth.two_step_required",
+    "old_value": "everyone",
+    "new_value": "operators"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch capability loosen, then two-step required while TOTP is off person": {
+  "ok": false,
+  "status": 409,
+  "code": "TWO_STEP_NEEDS_TOTP",
+  "message": "Two-step sign-in is switched off on this server (totp.enabled is false), so auth.two_step_required cannot require it: people it covers could not set up their app and sign in. Switch totp.enabled on first, or in the same request. Nothing in this request was applied."
+ },
+ "batch capability loosen, then password off with no operator who has another way in person": {
+  "ok": false,
+  "status": 409,
+  "code": "OPERATOR_LOCKOUT",
+  "message": "No operator account has a passkey or an identity provider link, so with password sign-in off nobody could sign in to run this server. Choose \"operators\" to keep the password for operators only, or register a passkey on an operator account first. Nothing in this request was applied."
+ },
+ "batch two-step loosen, then TOTP off while required person": {
+  "ok": false,
+  "status": 409,
+  "code": "TWO_STEP_NEEDS_TOTP",
+  "message": "Two-step sign-in is required (auth.two_step_required is operators), so totp.enabled cannot be switched off: people it covers could not set up their app and sign in. Set auth.two_step_required to off first. Nothing in this request was applied."
+ },
+ "batch stricter, then looser, on one setting person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "operators",
+    "new_value": "ask"
+   },
+   {
+    "path": "mcp.capability_use_approval",
+    "old_value": "ask",
+    "new_value": "off"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch classification stricter, then looser person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "classification.mode",
+    "old_value": "owner",
+    "new_value": "all"
+   },
+   {
+    "path": "classification.mode",
+    "old_value": "all",
+    "new_value": "owner"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch TOTP on and two-step required in one request person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "totp.enabled",
+    "old_value": false,
+    "new_value": true
+   },
+   {
+    "path": "auth.two_step_required",
+    "old_value": "off",
+    "new_value": "everyone"
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch a stricter value and an ordinary setting person": {
+  "ok": true,
+  "applied": [
+   {
+    "path": "auth.sign_in_lockout",
+    "old_value": "off",
+    "new_value": "on"
+   },
+   {
+    "path": "auth.access_ttl_seconds",
+    "old_value": 900,
+    "new_value": 1200
+   }
+  ],
+  "note": "Config updated and persisted to database. Changes survive restart."
+ },
+ "batch a value the setting does not take person": {
+  "ok": false,
+  "status": 400,
+  "code": "INVALID_INPUT",
+  "message": "No valid changes applied",
+  "details": {
+   "errors": [
+    {
+     "path": "auth.two_step_required",
+     "reason": "Invalid value for auth.two_step_required"
+    }
+   ]
+  }
+ },
+ "switch off->off person": {
+  "ok": true,
+  "applied": false,
+  "mode": "off",
+  "from": "off"
+ },
+ "switch off->off anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch off->owner person": {
+  "ok": true,
+  "applied": true,
+  "mode": "owner",
+  "from": "off"
+ },
+ "switch off->owner anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch off->all person": {
+  "ok": true,
+  "applied": true,
+  "mode": "all",
+  "from": "off"
+ },
+ "switch off->all anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch off->bogus person": {
+  "ok": false,
+  "code": "INVALID_INPUT",
+  "status": 400,
+  "message": "mode is off, owner or all."
+ },
+ "switch off->bogus anonymous": {
+  "ok": false,
+  "code": "INVALID_INPUT",
+  "status": 400,
+  "message": "mode is off, owner or all."
+ },
+ "switch owner->off person": {
+  "ok": true,
+  "applied": true,
+  "mode": "off",
+  "from": "owner"
+ },
+ "switch owner->off anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch owner->owner person": {
+  "ok": true,
+  "applied": false,
+  "mode": "owner",
+  "from": "owner"
+ },
+ "switch owner->owner anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch owner->all person": {
+  "ok": true,
+  "applied": true,
+  "mode": "all",
+  "from": "owner"
+ },
+ "switch owner->all anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch owner->bogus person": {
+  "ok": false,
+  "code": "INVALID_INPUT",
+  "status": 400,
+  "message": "mode is off, owner or all."
+ },
+ "switch owner->bogus anonymous": {
+  "ok": false,
+  "code": "INVALID_INPUT",
+  "status": 400,
+  "message": "mode is off, owner or all."
+ },
+ "switch all->off person": {
+  "ok": true,
+  "applied": true,
+  "mode": "off",
+  "from": "all"
+ },
+ "switch all->off anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch all->owner person": {
+  "ok": true,
+  "applied": true,
+  "mode": "owner",
+  "from": "all"
+ },
+ "switch all->owner anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch all->all person": {
+  "ok": true,
+  "applied": false,
+  "mode": "all",
+  "from": "all"
+ },
+ "switch all->all anonymous": {
+  "ok": false,
+  "code": "OPERATOR_REQUIRED",
+  "status": 403,
+  "message": "Only an operator of this server changes the classification switch."
+ },
+ "switch all->bogus person": {
+  "ok": false,
+  "code": "INVALID_INPUT",
+  "status": 400,
+  "message": "mode is off, owner or all."
+ },
+ "switch all->bogus anonymous": {
+  "ok": false,
+  "code": "INVALID_INPUT",
+  "status": 400,
+  "message": "mode is off, owner or all."
+ }
+}

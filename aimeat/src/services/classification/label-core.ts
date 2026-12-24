@@ -8,9 +8,11 @@
  *   (effective.ts) use them without importing labels.ts, which imports both of them; labels.ts
  *   re-exports every name, so no caller changed its import.
  * @structure ClassificationError · ClassificationDeps · LabelActor · rolesOf() · isOwnerPerson() ·
- *   isAppActor() · appNameOf() · LabelRaise · onLabelRaised() · labelRaised()
+ *   isAppActor() · decidesAlone() · noteDecision() · decideRefusal() · appNameOf() · LabelRaise · onLabelRaised() · labelRaised()
  * @usage import { ClassificationError, type LabelActor } from './label-core.js';
  * @version-history
+ *   2026-12-24 — decidesAlone and decideRefusal: an agent holding classification:decide decides as its
+ *     owner does (security review, item 50.5d; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-10-18 — onLabelRaised() and labelRaised(): setLabel tells a registered listener of
  *     every label that rises (plan doc-mvdipuyqraas, L3.4).
  *   v1.0.0 — 2026-10-18 — Extracted unchanged from labels.ts (plan doc-mvdipuyqraas, L1).
@@ -18,10 +20,13 @@
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
+import { CLASSIFICATION_DECIDE_SCOPE, scopeIsCovered } from '../../utils/scope-coverage.js';
+import { noteStandingUse } from '../ai-standing/use.js';
+import { serviceAsk } from '../permission-ask.js';
 import { logger } from '../../utils/logger.js';
 
 export class ClassificationError extends Error {
-  constructor(public code: string, public status: number, message: string) {
+  constructor(public code: string, public status: number, message: string, public details?: Record<string, unknown>) {
     super(message);
     this.name = 'ClassificationError';
   }
@@ -70,6 +75,29 @@ export function isOwnerPerson(actor: LabelActor): boolean {
  */
 export function isAppActor(actor: LabelActor): boolean {
   return actor.kind === 'human' && rolesOf(actor).includes('app');
+}
+
+/**
+ * May this actor decide on a classification alone: lower one, answer a suggestion or a proposal, make
+ * an exception, loosen a policy? The person and their app's screen, and an AI credential whose owner
+ * gave it `classification:decide`. Never a detection rule and never the node's own classifier.
+ */
+export function decidesAlone(actor: LabelActor): boolean {
+  if (actor.kind === 'human') return true;
+  return actor.kind === 'ai' && !actor.nodeOwn && scopeIsCovered(actor.scopes ?? [], CLASSIFICATION_DECIDE_SCOPE);
+}
+
+/** The owner's feed line of an agent's decision made on that word (services/ai-standing/use.ts); nothing for a person or an app. */
+export function noteDecision(actor: LabelActor): void {
+  if (actor.kind === 'ai') noteStandingUse(actor.principal, [CLASSIFICATION_DECIDE_SCOPE]);
+}
+
+/** The refusal of an AI credential without that word: what it may not do yet, and where the owner allows it. */
+export function decideRefusal(actor: LabelActor, act: string): ClassificationError {
+  const ask = serviceAsk(actor.principal, [CLASSIFICATION_DECIDE_SCOPE]);
+  return new ClassificationError('SCOPE_DENIED', 403,
+    `${act} needs the ${CLASSIFICATION_DECIDE_SCOPE} permission. ${ask?.text ?? 'The owner gives it, or does this signed in themselves.'}`,
+    { needed: [CLASSIFICATION_DECIDE_SCOPE], ...(ask?.allow_url ? { allow_url: ask.allow_url } : {}) });
 }
 
 /** How an app is named in the exceptions it records. */

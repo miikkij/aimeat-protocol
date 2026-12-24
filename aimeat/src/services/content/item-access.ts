@@ -22,6 +22,7 @@
  * @structure readWord · ownsPlace · readsRecord · itemsSeen · seesItem · seesWholeAccount
  * @usage if (!(await seesItem(deps, caller, { kind: 'file', owner, key }))) refuse('NOT_FOUND', 404, …);
  * @version-history
+ *   v1.0.1 — 2026-12-24 — Items seen as the owner are noted for the person's feed line (security review, item 49.5).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41, F-833d3bb048, F-311bc316f7, F-c559e30b7b,
  *     F-d52d69b5cf): factsFor, textFor, listFactsFor, correctFor, the proposals and the scan state ask it.
  */
@@ -29,7 +30,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { readsAsOwner, visibleToSameOwnerReader, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import { readerFor } from '../classification/reader.js';
 import { fileTarget, memoryTarget } from '../classification/labels.js';
 import type { ContentSource } from './types.js';
@@ -100,6 +102,10 @@ export async function itemsSeen(deps: Deps, caller: CallerContext, sources: read
   const out = sources.map(() => false);
   if (!stored.length) return out;
   for (const x of await readerFor(deps, caller.auth).show(stored, (y) => y.target, { whole: true })) out[x.i] = true;
+  // The person's records seen as the owner: an operator service's agent writes their feed line.
+  if (caller.kind === 'agent' && caller.has(READ_AS_OWNER_SCOPE)) {
+    noteServiceRead(caller.principal, sources.filter((s, i) => out[i] && s.kind === 'memory').map((s) => ({ key: s.key, ownerGaii: s.owner })));
+  }
   return out;
 }
 

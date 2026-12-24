@@ -12,6 +12,8 @@
  * @structure ContactInvitationError · createContactInvitation · pendingContactInvitation · cancelContactInvitation
  * @usage const { invitation, acceptUrl, emailSent } = await createContactInvitation(storage, config, { inviterName, email, message });
  * @version-history
+ *   2026-12-24 — An invitation is refused while the usage watch blocks the inviter's mail sending
+ *     (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-23 — One person's invitations are checked and written one at a time, so requests that arrive
  *     together stay inside both limits (security review portion 37, change-prover).
  *   2026-12-22 — cancelContactInvitation: the sender withdraws their own open invitation, by its id or
@@ -35,6 +37,7 @@ import type { InvitationRecord } from '../../storage/repositories/invitation.rep
 import { hashInviteToken, inviteEmailHash, INVITE_DEFAULT_EXPIRY_DAYS } from '../invitations.js';
 import { withdrawInvitation } from '../invitation/use.js';
 import { nodeContext } from '../node/context.js';
+import { mailHeld, mailRefusalStatus } from '../account/limits.js';
 import { sendMail } from '../mail-gate.js';
 import { contactInviteEmail } from '../email/templates.js';
 import { takeEmailLookup } from '../email/lookup-limit.js';
@@ -155,6 +158,10 @@ export async function createContactInvitation(
   const emailHash = inviteEmailHash(cleanEmail);
   const inviterGhii = `${input.inviterName}@${config.nodeId}`;
 
+  // The invitation is a mail, so a block of the account's mail sending refuses it before the address is read.
+  const held = nodeContext().email?.enabled ? mailHeld(inviterGhii) : null;
+  if (held) throw new ContactInvitationError(mailRefusalStatus(held), held.code, held.message);
+
   // AN INVITATION IS AN ADDRESS LOOKUP. Its answer says whether the address has an account here
   // (ALREADY_HERE), so it draws on the account's lookups (services/email/lookup-limit.ts) before the
   // address is read, as the resolve door and a save by email do. The REST door and
@@ -188,7 +195,7 @@ export async function createContactInvitation(
     }, input.locale);
     emailSent = await sendMail(emailSvc, {
       kind: 'third-party', to: cleanEmail,
-      count: { uncounted: 'Counted as an address lookup (takeEmailLookup) before the address is read, and at most CONTACT_INVITE_MAX_PENDING_PER_INVITER open at once.' },
+      count: { uncounted: 'Counted as an address lookup (takeEmailLookup) before the address is read, and at most CONTACT_INVITE_MAX_PENDING_PER_INVITER open at once.', account: inviterGhii },
     }, { form: 'html', subject, html, text }) === 'sent';
   }
   return { invitation, rawToken, acceptUrl, emailSent };

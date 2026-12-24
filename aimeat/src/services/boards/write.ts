@@ -46,6 +46,8 @@
  *   const out = await createBoard({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-24 -- deleteBoardById asks managesBoard: any agent of the board's owner holding social:write
+ *     deletes it (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 -- Security review portion 32: the keeper is keeper.ts keepsBoard and an operator's delete
  *     is on the operator trail (C2, F-19c95a291d); a reader list serves a shared board only
  *     (F-27c769e8b8); ceilings for boards, reader lists and marks, counted again after the write
@@ -99,7 +101,7 @@ import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { parseAudience, audienceAllows, formatAudience } from '../audience.js';
-import { keepsBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
+import { keepsBoard, managesBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
 import { boardOrganismAudience, organismBoardAdmits } from './read-access.js';
 import { isOpenBoard } from './read-scope.js';
 import { isRaiseToPublic } from '../publish-gate.js';
@@ -675,7 +677,7 @@ export async function setBoardRules(
 
 export type BoardDeleteResult = { ok: true; boardId: string } | BoardWriteRefusal;
 
-/** Delete a board. Its keeper may, and so may an operator, whose act is a line in the operator trail (F-19c95a291d). */
+/** Delete a board. Whoever manages it may (keeper.ts managesBoard), and so may an operator, whose act is a line in the operator trail (F-19c95a291d). */
 export async function deleteBoardById(
     deps: BoardWriteDeps,
     caller: BoardWriteCaller,
@@ -687,7 +689,7 @@ export async function deleteBoardById(
     if (!board) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
     }
-    if (!keepsBoard(board, caller.gaii) && !(await operatorActsOnBoard(deps, caller.auth, board, 'delete'))) {
+    if (!managesBoard(board, caller) && !(await operatorActsOnBoard(deps, caller.auth, board, 'delete'))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the board owner or operator can delete this board' };
     }
 

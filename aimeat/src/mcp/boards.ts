@@ -11,6 +11,8 @@
  *   import { registerBoardsTools } from './boards.js';
  *   registerBoardsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-24 — aimeat_board_rules_set takes visibility and remove_post_id, so an agent changes and
+ *     moderates its owner's boards here as over REST (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 — The board-posts resource carries the content risk marks and names a missing permission
  *     (security review portion 32: F-a692785ccb, F-6e6b042596).
  *   2026-11-14 — aimeat_board_members passes the session's caller object to setBoardMembersAs.
@@ -78,7 +80,10 @@ import type { Storage, BoardRecord } from '../storage/interface.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { createBoardReply, boardPostPrice, DEFAULT_TTL_HOURS } from '../services/boards/post.js';
+import { createBoardReply, deleteBoardPost, boardPostPrice, DEFAULT_TTL_HOURS } from '../services/boards/post.js';
+import { setBoardVisibilityAs } from '../services/boards/visibility.js';
+import { isOneBoardChange, ONE_BOARD_CHANGE } from '../tool-catalog/definitions/boards.js';
+import { toolError } from './tool-error.js';
 import { boardPostsPage } from '../services/boards/posts-page.js';
 import {
     createBoard, reactToBoardPost, unreactToBoardPost,
@@ -304,7 +309,22 @@ export function registerBoardsTools(
             inputSchema: zodShapeFor('aimeat_board_rules_set'),
             annotations: annotationsFor('aimeat_board_rules_set'),
         },
-        async ({ board_id, rules }) => {
+        async ({ board_id, rules, visibility, remove_post_id }) => {
+            if (!isOneBoardChange({ rules, visibility, remove_post_id })) return toolError('INVALID_INPUT', ONE_BOARD_CHANGE);
+            const done = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
+            if (remove_post_id !== undefined) {
+                // The delete DELETE /v1/boards/:id/posts/:postId runs (services/boards/post.ts).
+                const removed = await deleteBoardPost({ storage, config }, await boardCaller(), { boardId: board_id, postId: remove_post_id });
+                return removed.ok ? done({ deleted: true, post_id: removed.postId }) : toolError(removed.code, removed.message);
+            }
+            if (visibility !== undefined) {
+                // The change PATCH /v1/boards/:id/visibility runs, publish gate included.
+                const changed = await setBoardVisibilityAs({ storage, config }, await boardCaller(), board_id, { visibility, publishGate: { caller: caller() } });
+                return changed.ok
+                    ? done({ id: changed.board.id, visibility: changed.board.visibility, federate: changed.board.federate ?? false,
+                        ...(changed.publishRequest ? { publish_request: changed.publishRequest } : {}), ...(changed.warnings ? { warnings: changed.warnings } : {}) })
+                    : toolError(changed.code, changed.message);
+            }
             // The board read, the keeper rule (services/boards/keeper.ts, or an operator, whose act is
             // on the operator trail) and the write are
             // services/boards/board-rules.ts, which PATCH /v1/boards/:id/rules calls too.

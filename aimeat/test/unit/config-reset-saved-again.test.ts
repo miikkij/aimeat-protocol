@@ -43,7 +43,7 @@ describe('a setting saved and reset here, and saved again on another process', (
     const del = await node.call('DELETE', `/v1/admin/config/${PATH}`, node.opToken);
     expect(del.status).toBe(200);
     const saveThere = async () => {
-      const r = await applyConfigChanges({ config: there, storage: node.storage, caller: { roles: ['owner', 'operator'] } as never }, [{ path: PATH, value: 'invite' }]);
+      const r = await applyConfigChanges({ config: there, storage: node.storage }, [{ path: PATH, value: 'invite' }]);
       expect(r.applied).toHaveLength(1);
       await relay.reload();
     };

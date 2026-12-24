@@ -30,7 +30,10 @@
  *   storage registered both count in one place. The services call the `OnNode` forms, so N processes of
  *   one node allow each limit once, not N times (codebase analysis 2026-11-03, high-availability
  *   report section 2d).
- * @structure AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
+ *   A BLOCK OF MAIL SENDING. The usage watch can block an account's mail (usage-watch/steps-enforce.ts
+ *   mailHold). A mail turn and an emailed-invitation turn are refused with ACTION_BLOCKED while it
+ *   holds, before anything is counted, so every sender that takes a turn is held by the same block.
+ * @structure MailHeldRefusal · MailTurn · mailRefusalStatus · AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
  *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSend · takeMailSendOnNode ·
  *   takeInviteEmail · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
  *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · takeExtensionAiCallOnNode · retryAfterOf
@@ -39,6 +42,8 @@
  *   if (!turn.ok) return refuse(429, turn.code, turn.message);
  *   await requireAiCallTurnOnNode(config, gaii, opts.limit);   // throws AiCompletionError RATE_LIMITED 429
  * @version-history
+ *   2026-12-24 — takeMailSend and takeInviteEmail, in both forms, refuse an account whose mail sending the
+ *     usage watch blocks (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-22 — takeInviteNameOnNode: an organism's named invitations and direct adds, which put a notice
  *     into another person's feed (services/invitations.ts; security review portion 37, F-cd8bb6df68).
  *   2026-12-15 — An extension's AI calls count in a bucket per extension and calling account
@@ -59,6 +64,7 @@ import { rateTakeOf, type RateTake } from '../rate-buckets.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { USAGE_LIMIT_DEFAULTS, usageLimit } from '../../config/usage-limits.js';
+import { holdMessage, mailHold } from '../usage-watch/steps-enforce.js';
 
 /** The answer when the account has used its allowance for this window. */
 export interface AccountLimitRefusal {
@@ -70,6 +76,27 @@ export interface AccountLimitRefusal {
 }
 
 export type AccountTurn = { ok: true; account: string } | AccountLimitRefusal;
+
+/** The answer while a step of the usage watch blocks the account's mail sending. */
+export interface MailHeldRefusal {
+  ok: false;
+  code: 'ACTION_BLOCKED';
+  /** A block ends when the operator says or its time is over, never by waiting out a window. */
+  retryAfterSec?: undefined;
+  message: string;
+}
+
+/** A turn of a mail or of an emailed invitation. */
+export type MailTurn = AccountTurn | MailHeldRefusal;
+
+/** The HTTP status of a refused mail turn: 403 for a block, 429 for a used allowance. */
+export const mailRefusalStatus = (refused: AccountLimitRefusal | MailHeldRefusal): 403 | 429 => (refused.code === 'ACTION_BLOCKED' ? 403 : 429);
+
+/** The refusal when the usage watch blocks this principal's mail sending, or null. */
+export function mailHeld(principal: string): MailHeldRefusal | null {
+  const hold = mailHold(principal);
+  return hold ? { ok: false, code: 'ACTION_BLOCKED', message: holdMessage(hold) } : null;
+}
 
 /**
  * A limiter for one kind of act. Called, it counts one against the principal's account across every
@@ -146,14 +173,14 @@ const inviteNameLimiter = accountLimiter('limit:invite-name', () => usageLimit('
   `This account has invited or added ${max} people by name in the last ten minutes, which is the most one account may. Try again in ${s} seconds. The node's operator sets this number (rate_limits.invite_name).`);
 
 /** One mail sent, counted in this process only. The services count with takeMailSendOnNode. */
-export const takeMailSend = (principal: string): AccountTurn => mailLimiter.here(principal);
+export const takeMailSend = (principal: string): MailTurn => mailHeld(principal) ?? mailLimiter.here(principal);
 /** One mail sent, counted across every process of the node. */
-export const takeMailSendOnNode = (principal: string): Promise<AccountTurn> => mailLimiter(principal);
+export const takeMailSendOnNode = async (principal: string): Promise<MailTurn> => mailHeld(principal) ?? mailLimiter(principal);
 
 /** One emailed invitation, counted in this process only. The services count with takeInviteEmailOnNode. */
-export const takeInviteEmail = (principal: string): AccountTurn => inviteLimiter.here(principal);
+export const takeInviteEmail = (principal: string): MailTurn => mailHeld(principal) ?? inviteLimiter.here(principal);
 /** One emailed invitation, counted across every process of the node. */
-export const takeInviteEmailOnNode = (principal: string): Promise<AccountTurn> => inviteLimiter(principal);
+export const takeInviteEmailOnNode = async (principal: string): Promise<MailTurn> => mailHeld(principal) ?? inviteLimiter(principal);
 /** One person invited to an organism by name or added to it directly, counted across every process of the node. */
 export const takeInviteNameOnNode = (principal: string): Promise<AccountTurn> => inviteNameLimiter(principal);
 

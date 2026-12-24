@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Jouni's decisions of 2026-09-30 on classification, against SqliteStorage(':memory:')
  *   with classification on for everyone:
- *   1. the exceptions list: a person makes an exception for one item with a reason, an AI credential
- *      cannot (PERSON_REQUIRED), another owner neither makes, sees nor withdraws one; an exception in
+ *   1. the exceptions list: a person makes an exception for one item with a reason, and so does an agent
+ *      holding classification:decide; another AI credential is answered with that permission
+ *      (SCOPE_DENIED); another owner neither makes, sees nor withdraws one; an exception in
  *      force lets the item leave and the use is audited; a withdrawn or expired one does not;
  *   2. an AI sending content out leaves behind what a label hides from AI, the person's own content
  *      included, unless an 'ai-send' or 'leave' exception is in force; the reason names the Data
@@ -17,6 +18,9 @@
  *      remove records, and a month with a person's exception in force stays.
  * @usage cd aimeat && pnpm exec vitest run test/unit/classification-exceptions.test.ts
  * @version-history
+ *   v1.5.0 — 2026-12-24 — An agent holding classification:decide makes and withdraws an exception, and
+ *     the refusal without it is SCOPE_DENIED in place of PERSON_REQUIRED (security review, item 50.5d;
+ *     Jouni, 2026-12-24).
  *   v1.4.0 — 2026-11-04 — The owner's owner-level PAT makes an exception as the person (Jouni,
  *     2026-11-04; codebase analysis 2026-11-03, PAT ruling); the agent is still refused.
  *   v1.3.1 — 2026-10-18 — A left-behind item carries `from` (plan doc-mvdipuyqraas, L1.3).
@@ -148,11 +152,23 @@ describe('classification exceptions and apps (decided 2026-09-30)', () => {
       expect(active.map(x => x.target?.key)).toEqual([DOC]);
     });
 
+    it('an agent holding classification:decide makes one and withdraws it, and the record names it', async () => {
+      const decider = labelActorOf({ sub: AGENT, owner: 'alice', roles: ['agent'], scopes: ['classification:decide'] }, N);
+      await storage.setMemory({ key: 'notes.mine', ownerGaii: ALICE, value: 'x', visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: stamp, updatedAt: stamp });
+      const e = await makeException(deps(), decider, { key: 'notes.mine', action: 'leave', reason: 'The owner sends this one.' });
+      expect(e).toMatchObject({ scope: ALICE, ownerGaii: ALICE, by: AGENT, target: { key: 'notes.mine' } });
+      const inForce = async () => (await listExceptions(deps(), { level: 'owner', subject: ALICE, activeOnly: true })).map(x => x.id);
+      expect(await inForce()).toEqual([e.id]);
+      await expect(makeException(deps(), decider, { key: 'notes.mine', action: 'leave' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      await removeException(deps(), decider, e.id);
+      expect(await inForce()).toEqual([]);
+    });
+
     it('is refused for an AI credential, needs a reason and a known action, and refuses another owner', async () => {
       // The owner-level PAT is the person since 2026-11-04 (Jouni; codebase analysis 2026-11-03, PAT
       // ruling): it is asserted at the end of this case.
       for (const ai of [agent]) {
-        await expect(makeException(deps(), ai, { key: DOC, action: 'leave', reason: 'x' })).rejects.toMatchObject({ code: 'PERSON_REQUIRED', status: 403 });
+        await expect(makeException(deps(), ai, { key: DOC, action: 'leave', reason: 'x' })).rejects.toMatchObject({ code: 'SCOPE_DENIED', status: 403 });
       }
       await expect(makeException(deps(), alice, { key: DOC, action: 'leave' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
       await expect(makeException(deps(), alice, { key: DOC, action: 'lower', reason: 'x' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
@@ -166,7 +182,7 @@ describe('classification exceptions and apps (decided 2026-09-30)', () => {
       await expect(readExceptions(deps(), bob, 'organism', ORG)).rejects.toMatchObject({ code: 'NOT_FOUND' });
       await expect(readExceptions(deps(), bob, 'node', null)).rejects.toMatchObject({ code: 'OPERATOR_REQUIRED' });
       await expect(removeException(deps(), bob, e.id)).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
-      await expect(removeException(deps(), agent, e.id)).rejects.toMatchObject({ code: 'PERSON_REQUIRED' });
+      await expect(removeException(deps(), agent, e.id)).rejects.toMatchObject({ code: 'SCOPE_DENIED' });
       // The owner's agent reads the owner's list, as it reads the owner's audit log.
       expect((await readExceptions(deps(), agent, 'owner', null)).exceptions.map(x => x.id)).toEqual([e.id]);
       // The owner's own owner-level PAT makes one, as the owner in person does.
@@ -258,7 +274,7 @@ describe('classification exceptions and apps (decided 2026-09-30)', () => {
       expect(await reviewPolicy(deps(), app, 'owner', null, 'accept')).toMatchObject({ applied: true });
       expect(await appExceptions('review')).toEqual([expect.objectContaining({ reason: expect.stringContaining(`app ${APP} accepted ${AGENT}'s proposal for the owner policy`) })]);
       // An AI's refusals stand.
-      await expect(reviewPolicy(deps(), agent, 'owner', null, 'accept')).rejects.toMatchObject({ code: 'PERSON_REQUIRED' });
+      await expect(reviewPolicy(deps(), agent, 'owner', null, 'accept')).rejects.toMatchObject({ code: 'SCOPE_DENIED' });
     });
 
     it("gives content hidden from AI to its AI call, as an exception; a person's own session is still refused", async () => {

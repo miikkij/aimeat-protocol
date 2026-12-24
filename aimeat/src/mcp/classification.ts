@@ -11,10 +11,13 @@
  *   policy-admin.ts), which the REST route calls too. This file names the caller and turns an answer
  *   into text. The caller here is always an AI: what it sets as its own judgement stays a suggestion
  *   where the policy says so, a person's words relayed in `human_said` make the label theirs, and a
- *   change that loosens a policy waits for the person to accept it in their own session.
+ *   change that loosens a policy waits as a proposal. An agent holding classification:decide decides
+ *   these alone (services/classification/label-core.ts decidesAlone).
  * @structure registerClassificationTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerClassificationTools(mcp, storage, config, agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-24 — policy_review and exception_remove, the routes' twins, for an agent holding
+ *     classification:decide (security review, item 50.5d; Jouni, 2026-12-24).
  *   2026-11-20 — get, set and review name the target through namedTargetOf, so an app named without
  *     `.html` labels the hosted app (services/classification/labels.ts).
  *   2026-11-15 — exception_set passes board_id and app to makeException, as POST
@@ -49,12 +52,12 @@ import { toolError } from './tool-error.js';
 import {
   ClassificationError, labelActorOf, readContentLabel, reviewLabel, setLabel, namedTargetOf,
 } from '../services/classification/labels.js';
-import { readAuditLog, readPolicy, writePolicy } from '../services/classification/policy-admin.js';
+import { readAuditLog, readPolicy, reviewPolicy, writePolicy } from '../services/classification/policy-admin.js';
 import { checkClassificationInput, POLICY_PENDING_NEXT } from '../tool-catalog/definitions/classification.js';
 import { scanContent } from '../services/classification-run/scan.js';
 import { explorerQueryOf, listLabels } from '../services/classification/explorer.js';
 import { setClassificationSwitch } from '../services/classification-run/switch.js';
-import { makeException, readExceptions } from '../services/classification/exception-admin.js';
+import { makeException, readExceptions, removeException } from '../services/classification/exception-admin.js';
 import { activatePack, deactivatePack, packStatus } from '../services/classification/packs.js';
 import { readNodePolicy } from '../services/classification/policy.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -62,7 +65,7 @@ import type { CallerContext } from '../services/caller-context.js';
 
 const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
 
-const WRITES = new Set(['set', 'review', 'policy_set', 'scan', 'switch_set', 'exception_set', 'pack_set']);
+const WRITES = new Set(['set', 'review', 'policy_set', 'policy_review', 'scan', 'switch_set', 'exception_set', 'exception_remove', 'pack_set']);
 
 export function registerClassificationTools(
   mcp: McpServer,
@@ -122,6 +125,9 @@ export function registerClassificationTools(
               ? { ...out, next: POLICY_PENDING_NEXT }
               : out);
           }
+          case 'policy_review':
+            if (!args.decision) return toolError('INVALID_INPUT', 'decision is accept or reject.');
+            return text(await reviewPolicy(deps, actor, args.level ?? 'owner', args.organism_id, args.decision));
           case 'explorer':
             return text(await listLabels(deps, actor, explorerQueryOf({
               level: args.level, organism_id: args.organism_id, label: args.label, pending: args.pending,
@@ -136,13 +142,16 @@ export function registerClassificationTools(
             return text(await readExceptions(deps, actor, args.level ?? 'owner', args.organism_id,
               { action: args.exception_action, since: args.since, limit: args.limit }));
           case 'exception_set':
-            // The same service as POST /v1/classification/exceptions, which refuses an AI with
-            // PERSON_REQUIRED: the exception is the person's to make, in their Data Wallet.
+            // The same service as POST /v1/classification/exceptions, which asks classification:decide
+            // from an agent.
             return text(await makeException(deps, actor, {
               kind: args.kind, key: args.key, owner: args.owner, organism_id: args.organism_id, ws: args.ws,
               space: args.space, row_id: args.row_id, board_id: args.board_id, app: args.app,
               action: args.exception_action, reason: args.reason, until: args.until,
             }));
+          case 'exception_remove':
+            if (!args.exception_id) return toolError('INVALID_INPUT', 'exception_id is required: the `id` of a row from exception_list.');
+            return text(await removeException(deps, actor, args.exception_id));
           case 'pack_list':
             return text({ packs: packStatus(await readNodePolicy(storage, config.nodeId)) });
           case 'pack_set': {

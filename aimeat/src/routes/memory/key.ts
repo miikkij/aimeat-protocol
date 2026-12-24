@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A read by an operator service's agent as the owner is one line on the person's feed
+ *     (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
  *   2026-12-22 — PUT, DELETE, restore and the bin listing take `?agent=`: the owner in person acts on that
  *     agent's record alone, by POST /v1/memory's rule on `agent`. An edit in an agent's view changed the
@@ -100,6 +102,7 @@
  */
 
 import { recordValueRead } from '../../services/value/signal-buffer.js';
+import { noteServiceRead } from '../../services/operator-services/read-log.js';
 import type { Request, Response, Router } from 'express';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory/bin.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
@@ -247,7 +250,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // A record kept at organism:<id> passes when that organism admits this caller.
     let hiddenAsOwner: typeof record = null;
     if (record && (ownerScopeRead || agentParam)
-      && !(await ownerScopeViewAdmitting(storage, [record], resolve(req), readsAsOwner(callerOf(req, config.nodeId, storage)), isForeignPrincipal(req.auth))).length) {
+      && !(await ownerScopeViewAdmitting(storage, [record], resolve(req), readsAsOwner(callerOf(req, config.nodeId, storage)), isForeignPrincipal(req.auth), 'caller')).length) {
       hiddenAsOwner = record;
       // A hidden owner copy shadowed the caller's own record of the same key: the caller still reads its own.
       record = ownerScopeRead ? await storage.getMemory(resolve(req), key) : null;
@@ -288,6 +291,8 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
     record = shown;
+    // An operator service's agent that reads as the owner writes the person's feed line (security review, item 49.5).
+    if ((ownerScopeRead || agentParam) && readsAsOwner(callerOf(req, config.nodeId, storage))) noteServiceRead(resolve(req), [record]);
 
     stats?.increment('memory_reads');
     // A reader other than the maker opened an AI-made record: a use (services/value/signal-buffer.ts).

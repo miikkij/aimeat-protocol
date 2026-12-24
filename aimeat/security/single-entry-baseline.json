@@ -649,7 +649,7 @@
     "config-write": {
       "src/services/config/apply.ts": {
         "count": 2,
-        "why": "The one writer and the one reset: storeConfigValue and resetConfigValue, behind the tighten-only rule of applyConfigChanges and resetRefusal."
+        "why": "The one writer and the one reset: storeConfigValue and resetConfigValue, behind the checks of applyConfigChanges and the reset route."
       },
       "src/services/config/at-rest-rows.ts": {
         "count": 1,
@@ -661,7 +661,7 @@
       },
       "src/services/owner/session.ts": {
         "count": 1,
-        "why": "settleRefreshCookieWindowAtStart stores auth.refresh_cookie_legacy_until once at start when no source set it: the node's own write, no caller, and the row has no tighten-only rule."
+        "why": "settleRefreshCookieWindowAtStart stores auth.refresh_cookie_legacy_until once at start when no source set it: the node's own write, with no caller."
       }
     },
     "mail-send": {},

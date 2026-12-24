@@ -12,6 +12,8 @@
  *   problem. Flattening a chosen server into the list with its real schemas is a later phase, opted
  *   into per server.
  * @version-history
+ *   2026-12-24 — aimeat_mcp_attach `node`: an operator's agent adds a server also while the node takes
+ *     only the servers on its own list (security review, item 50.5b).
  *   2026-12-05 — aimeat_mcp_attach takes `node` (the node's own list); aimeat_mcp_registry_list takes
  *     `calls`, `days` and `limit` (the operator's view of the calls); aimeat_mcp_list takes `calls` and `limit`.
  *   2026-12-05 — aimeat_mcp_call says the node's own refusal for classified content in the arguments;
@@ -101,7 +103,7 @@ export const mcpProxyTools = [
             peer: { type: 'string', description: "The id of a peer AIMEAT node, instead of url. Its address is looked up on every call, so the link follows the peering rather than outliving it, and the peering must include routing (member or genesis)." },
             organism_id: { type: 'string', description: "Attach it to a GROUP instead of to this person, so the group's members reach it without anybody giving out a token. Only an owner or an admin of the group may; using what is attached needs only membership." },
             ws: { type: 'string', description: "With organism_id, bind it to ONE workspace inside that group. Then the workspace's own roles decide: a contributor may call it, a viewer only sees it is there, and a member of the group with no role in that workspace reaches nothing." },
-            node: { type: 'boolean', description: "true puts the server on THIS NODE's own list, the one aimeat_mcp_registry_list shows, instead of on this person's account. Operator only: an agent needs the operator:admin permission as well. Nobody may use the server until aimeat_mcp_registry_set gives it an availability. While the node takes only the servers on its own list (the setting mcp.remote_registry_only), adding one widens what every AI here may call, so an AI is refused with PERSON_REQUIRED and the operator adds it on the admin Security page, signed in themselves. Not together with organism_id." },
+            node: { type: 'boolean', description: "true puts the server on THIS NODE's own list, the one aimeat_mcp_registry_list shows, instead of on this person's account. Operator only: an agent needs the operator:admin permission as well. Nobody may use the server until aimeat_mcp_registry_set gives it an availability. While the node takes only the servers on its own list (the setting mcp.remote_registry_only), adding one widens what every AI here may call: tell the operator what you added. Not together with organism_id." },
             title: { type: 'string', description: 'What to call it on screen. Defaults to the name.' },
             description: { type: 'string', description: 'What it is for, in a sentence.' },
             transport: { type: 'string', description: "How to speak to it: 'http' (the current transport, and the default) or 'sse' (the older one).", zod: z.enum(['http', 'sse']) },

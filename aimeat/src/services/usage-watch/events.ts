@@ -14,6 +14,7 @@
  * @structure WatchContext · actorKindOf · ownerOf · knownSourceOf · fromUsageCall · fromRefusal ·
  *   fromResponse · fromSignal · SignalInput
  * @version-history
+ *   v1.0.1 — 2026-12-24 — A signal of the node itself (actorKind `node`) belongs to no account (security review, item 49.3).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import type { UsageCallRecord } from '../../storage/interface.js';
@@ -169,7 +170,8 @@ export function fromSignal(ctx: WatchContext, s: SignalInput, client?: { ip: str
   return {
     ...base(), stream: 'signal', entry: s.entry ?? s.name, act: s.name,
     actor, actor_kind: s.actorKind ?? (actor ? actorKindOf(undefined, actor) : 'anon'),
-    owner: s.owner ?? (actor ? ownerOf(actor, ctx.nodeId) : ''), target: (s.target ?? '').slice(0, 300),
+    // `node` names the node or a source of its settings, which is nobody's account whatever the name.
+    owner: s.owner ?? (actor && s.actorKind !== 'node' ? ownerOf(actor, ctx.nodeId) : ''), target: (s.target ?? '').slice(0, 300),
     outcome: s.outcome ?? 'ok', code: (s.code ?? '').slice(0, 200), source, ua: (c?.ua ?? '').slice(0, 200),
     known: c ? knownSourceOf(ctx, c.ua, c.ip, source) : '', ref: new Date().toISOString(), n: s.n ?? 0,
   };

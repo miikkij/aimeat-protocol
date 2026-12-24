@@ -11,6 +11,9 @@
  *   TOTP and open the session with the link's return address. A covered account with TOTP keeps the
  *   code step it had; an uncovered account keeps its session from the link.
  * @version-history
+ *   v1.3.0 — 2026-12-24 — The operator's agent makes the policy less strict too, so the cases of the
+ *     removed rule are gone; who changes a setting is config-operator-answers.test.ts (security review,
+ *     item 50.5a; Jouni, 2026-12-24).
  *   v1.2.1 — 2026-12-01 — A link is opened by its GET and the press (openLink): the GET spends nothing.
  *   v1.2.0 — 2026-11-04 — The operator's owner-level PAT may loosen the policy, as the person in person
  *     may (Jouni, 2026-11-04; codebase analysis 2026-11-03, PAT ruling); the agent is still refused.
@@ -32,8 +35,8 @@ import { registerLoginLinkOpenRoute } from '../../src/routes/ghii/login-link-ope
 import { registerLoginTwoStepRoutes } from '../../src/routes/ghii/login-two-step.js';
 import { issueSetupToken, readSetupTicket, spendSetupTicket, SETUP_TOKEN_TYPE } from '../../src/services/two-step-setup.js';
 import {
-  signInPolicyLoosens, signInPolicyChangeRefusal, passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal,
-  twoStepCovers, hasIdentityProviderLink, TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH,
+  passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal,
+  twoStepCovers, hasIdentityProviderLink, TWO_STEP_REQUIRED_PATH,
   TOTP_ENABLED_PATH, twoStepWithoutTotpRefusal, twoStepWithoutTotpWarning,
 } from '../../src/services/sign-in-policy.js';
 
@@ -69,28 +72,6 @@ const hasRefreshCookie = (setCookie: string[]) => setCookie.some(c => /^(__Host-
 const codeOf = (base32: string) => new TOTP({ secret: Secret.fromBase32(base32), algorithm: 'SHA1', digits: 6, period: 30 }).generate();
 
 describe('the sign-in policy rules', () => {
-  it('orders both settings from open to strict, and only a move down the order loosens', () => {
-    expect(signInPolicyLoosens(TWO_STEP_REQUIRED_PATH, 'everyone', 'operators')).toBe(true);
-    expect(signInPolicyLoosens(TWO_STEP_REQUIRED_PATH, 'operators', 'off')).toBe(true);
-    expect(signInPolicyLoosens(TWO_STEP_REQUIRED_PATH, 'off', 'everyone')).toBe(false);
-    expect(signInPolicyLoosens(PASSWORD_SIGN_IN_PATH, 'off', 'operators')).toBe(true);
-    expect(signInPolicyLoosens(PASSWORD_SIGN_IN_PATH, 'operators', 'on')).toBe(true);
-    expect(signInPolicyLoosens(PASSWORD_SIGN_IN_PATH, 'on', 'off')).toBe(false);
-    // A value the setting does not take is the validator's to refuse, not a loosening.
-    expect(signInPolicyLoosens(PASSWORD_SIGN_IN_PATH, 'off', 'maybe')).toBe(false);
-  });
-
-  it('refuses a loosening to an AI credential and to no person', () => {
-    const pat = { roles: ['owner', 'operator'], via: 'pat' };
-    const agent = { roles: ['agent'] };
-    const person = { roles: ['owner', 'operator'] };
-    // An owner-level PAT is the person (Jouni, 2026-11-04; codebase analysis 2026-11-03, PAT ruling).
-    expect(signInPolicyChangeRefusal(pat, TWO_STEP_REQUIRED_PATH, 'everyone', 'off')).toBeNull();
-    expect(signInPolicyChangeRefusal(agent, PASSWORD_SIGN_IN_PATH, 'off', 'on')?.code).toBe('PERSON_REQUIRED');
-    expect(signInPolicyChangeRefusal(pat, TWO_STEP_REQUIRED_PATH, 'off', 'everyone')).toBeNull();
-    expect(signInPolicyChangeRefusal(person, TWO_STEP_REQUIRED_PATH, 'everyone', 'off')).toBeNull();
-  });
-
   it('reads who a password and the two-step policy cover', () => {
     const op = { roles: ['owner', 'operator'] };
     const member = { roles: ['owner'] };

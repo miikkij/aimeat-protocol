@@ -28,6 +28,8 @@
  *   const recs = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer);
  *   const file = await readAiFile({ storage, config }, reader, ownerGhii, key, { capability: 'text' });
  * @version-history
+ *   v1.7.1 -- 2026-12-24 -- What a viewer that reads as the owner gives a model is noted for the person's feed
+ *     line on an operator service's reads (operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-24 -- A viewer that lacks memory:read (an app grant) is refused the record it names, unless the record
  *     is public or the same app wrote it (security review portion 33, F-a2e515a103).
  *   v1.7.0 -- 2026-12-24 -- A record held for its content risk marks is left out and says so.
@@ -59,6 +61,7 @@ import { presentMemories } from '../classification/present-memory.js';
 import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import { aiFileRefusal, fileWordError, hiddenRecordError, recordWordError, AiInputHiddenError, type AiReadViewer } from './read-viewer.js';
 import { storedFileShownTo } from '../datapackage/source-labels.js';
 import { heldRecords } from '../content/risk-titles.js';
@@ -128,6 +131,8 @@ export async function readAiRecords(
   const given = present.filter(r => !held.has(r));
   const aiUse = await reader.useForAi(given.map(r => memoryTarget(r.ownerGaii, r.key)), { ...use, redacts: true });
   const shown = await presentMemories(reader, given);
+  // Read as the owner for a model: an operator service's agent writes the person's feed line.
+  if (viewer?.readsAll) noteServiceRead(viewer.principal, shown);
   const byId = new Map(shown.map(r => [`${r.ownerGaii}\u0000${r.key}`,
     aiUse ? aiUse.protect(memoryTarget(r.ownerGaii, r.key), r.value) : r.value]));
   return keys.map((k, i) => {
@@ -191,6 +196,7 @@ export async function readAiFile(
     if (refusal) throw new AiInputHiddenError(refusal);
   }
   await reader.useForAi([fileTarget(ownerGaii, storageKey, file.workspaceRef)], use);
+  if (fence?.viewer?.readsAll) noteServiceRead(fence.viewer.principal, [file]);
   if (!config) {
     const [shown] = await reader.show([file], () => fileTarget(ownerGaii, storageKey, file.workspaceRef));
     return shown ?? null;

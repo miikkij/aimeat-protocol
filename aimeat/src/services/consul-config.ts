@@ -9,10 +9,13 @@
  * @structure
  *   - ConsulConfigService interface: loadAll / startWatching / stopWatching / set / health
  *   - createConsulConfigService(config): returns an instance, or null when Consul is disabled
- *   - consulValuesForCaller(caller, config, values): the values the import route applies, and the held-back ones
  *   - polling watcher compares each read with the last one applied to detect and dispatch config changes
  *
  * @version-history
+ *   2026-12-24 — applyConsulValues marks the source of what it wrote before the rate limits are copied
+ *     (security review, item 50.2).
+ *   2026-12-24 — consulValuesForCaller is removed: an operator's agent imports what the operator imports
+ *     (security review, item 50.5a; Jouni, 2026-12-24).
  *   2026-12-23 — The watch starts from the values applied at start and keeps its last state when a read
  *     fails, so a start or an outage is no change; on a running node a value is taken by the Config
  *     page's rule, and applyConsulValues returns what changed (security review portion 45, F-eb7cb6faf8, C4).
@@ -43,9 +46,8 @@ import { isImmutable, MUTABLE_CONFIG_MAP, parseConfigValue, writeConfigField, re
 import { acceptsWrite } from './config/schema-validators.js';
 import { settingChange, type ConfigApplyResult } from './config/apply.js';
 import { syncRateLimitTiers } from './config/rate-limit-sync.js';
+import { provenanceOf } from './config/provenance.js';
 import { isSealed } from './config/sealing.js';
-import { looseningRefusal, tightenOnlyOf } from './config/strictness.js';
-import type { ReaderCredential } from './classification/reader-kind.js';
 import { logger, setLogLevel } from '../utils/logger.js';
 
 export interface ConsulConfigService {
@@ -226,31 +228,7 @@ export function applyConsulValues(
   }
   // A rate limit that Consul changed reaches the running limiters (config-rate-limit-sync.ts), and a
   // log level the running logger.
-  if (applied.length > 0) { syncRateLimitTiers(config); setLogLevel(config.logLevel); }
+  // The source is marked first: a rate limit Consul gives does not follow the global one.
+  if (applied.length > 0) { provenanceOf(config)?.markConsul(applied); syncRateLimitTiers(config); setLogLevel(config.logLevel); }
   return { applied, skipped, sealed, atRestart, changes };
-}
-
-/**
- * The Consul values a caller may import (POST /v1/admin/consul/import), and the ones held back: a
- * value that would make a tighten-only setting (`aiMayOnlyTighten`, config-strictness.ts) looser than
- * the node runs is held back for an AI credential, with the reason the Config page gives. The operator
- * in person is held back nothing. The boot load and the watch take no caller and do not ask this.
- */
-export function consulValuesForCaller(
-  caller: ReaderCredential | null | undefined, config: AimeatConfig, values: Record<string, string>,
-): { values: Record<string, string>; heldBack: { path: string; reason: string }[] } {
-  const kept: Record<string, string> = {};
-  const heldBack: { path: string; reason: string }[] = [];
-  for (const [dotPath, raw] of Object.entries(values)) {
-    const field = MUTABLE_CONFIG_MAP[dotPath];
-    if (field && tightenOnlyOf(dotPath)) {
-      let next: unknown;
-      // A value the setting does not read is left to applyConsulValues, which skips it.
-      try { next = parseConfigValue(field, raw); } catch (err) { logger.debug('consul import: a value the setting does not read', { dotPath, error: String(err) }); next = undefined; }
-      const refusal = next === undefined ? null : looseningRefusal(caller, dotPath, readConfigField(config, field), next);
-      if (refusal) { heldBack.push({ path: dotPath, reason: refusal.message }); continue; }
-    }
-    kept[dotPath] = raw;
-  }
-  return { values: kept, heldBack };
 }

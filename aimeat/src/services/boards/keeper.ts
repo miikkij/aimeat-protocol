@@ -7,23 +7,32 @@
  *   THE RULE (2026-09-08): a person sees and manages what their own agents hold. So the keeper is the
  *   exact identity that made the board, or the person whose agent made it. One direction: another
  *   agent of the same person is not the keeper, and an agent is not the keeper of its person's board.
+ *   The keeper is what the READS ask: a private board is read by its keeper alone.
+ *
+ *   WHO MANAGES IT (Jouni, 2026-12-24). Changing a board's rules or visibility, moderating its posts and
+ *   deleting it is done by the keeper and by any agent of the same person that holds social:write, the
+ *   permission those acts ask on every surface. An app, an ecosystem app and another person's agent get
+ *   nothing from it.
  *
  *   Each action wrote its own test before 2026-12-22, and only the read and the reader list had the
  *   person in it: a person could add readers to a board their agent made and was refused when they
  *   changed its visibility or deleted it (security review portion 32, coherence C2).
  *
  *   THE OPERATOR is not the keeper. operatorActsOnBoard() asks operatorOverride, which writes the act
- *   to the operator trail before it happens; it is asked after keepsBoard has said no.
- * @structure BoardSessionAuth · keepsBoard(board, identity) · wrotePost(post, identity) ·
- *   operatorActsOnBoard(deps, auth, board, action)
+ *   to the operator trail before it happens; it is asked after managesBoard has said no.
+ * @structure BoardSessionAuth · keepsBoard(board, identity) · managesBoard(board, caller) ·
+ *   wrotePost(post, identity) · operatorActsOnBoard(deps, auth, board, action)
  * @usage
- *   if (!keepsBoard(board, caller.gaii) && !(await operatorActsOnBoard(deps, caller.auth, board, 'delete'))) return refuse();
+ *   if (!managesBoard(board, caller) && !(await operatorActsOnBoard(deps, caller.auth, board, 'delete'))) return refuse();
  * @version-history
+ *   v1.1.0 — 2026-12-24 — managesBoard: any agent of the board's owner holding social:write changes,
+ *     moderates and deletes the board (security review, item 32.6; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32, C2, F-19c95a291d).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardPostRecord, BoardRecord } from '../../storage/interface.js';
-import { personOwnsPrincipal } from '../../utils/gaii.js';
+import { isSameOwner, parseGAII, personOwnsPrincipal } from '../../utils/gaii.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import type { AudienceAuth } from '../audience.js';
 import { operatorOverride } from '../operator/override.js';
 
@@ -40,6 +49,16 @@ const isOrOwns = (identity: string | undefined, holder: string): boolean =>
 /** Is `identity` this board's keeper: the identity that made it, or the person whose agent did? */
 export function keepsBoard(board: Pick<BoardRecord, 'ownerGaii'>, identity: string | undefined): boolean {
     return isOrOwns(identity, board.ownerGaii);
+}
+
+/** May this caller change, moderate and delete the board: its keeper, or the same person's agent holding social:write? */
+export function managesBoard(
+    board: Pick<BoardRecord, 'ownerGaii'>, caller: { gaii: string | undefined; auth?: BoardSessionAuth | null },
+): boolean {
+    if (keepsBoard(board, caller.gaii)) return true;
+    // parseGAII knows an agent's identity only: an ecosystem app is of the same person and is no agent.
+    return !!caller.gaii && parseGAII(caller.gaii) !== null && isSameOwner(caller.gaii, board.ownerGaii)
+        && scopeIsCovered(caller.auth?.scopes ?? [], 'social:write');
 }
 
 /** Did `identity` write this post: the author, or the person whose agent is the author? */

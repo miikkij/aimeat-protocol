@@ -18,6 +18,8 @@
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-24 — classification:decide and help:decide, outside every wildcard (security review, items
+ *     50.5d and 50.5f).
  *   2026-12-23 — rules:write, and rules:approve outside every wildcard: the rules every AI follows.
  *   2026-12-23 — matters:write and matters:agree, outside every wildcard: shared matters.
  *   2026-12-05 — packages:publish, split out of packages:write: publishing packages without installing them.
@@ -185,6 +187,12 @@ export const NOT_IN_WILDCARD = [
   // to other people for the owner, as send-as-owner does, so each costs its own tick.
   'help:ask',
   'help:answer',
+  // ── Added 2026-12-24 ─────────────────────────────────────────────────────────────────────────
+  // Deciding for the owner instead of leaving a draft or a proposal: an answer in Ask someone who
+  // knows and how freely their AI answers there, and the classification of their content. Each was
+  // the person's own act before, so "Full access" does not give it to agents that already hold it.
+  'help:decide',
+  'classification:decide',
   // ── Added 2026-12-23 ─────────────────────────────────────────────────────────────────────────
   // Shared matters: working on one with another person in the owner's name, and saying yes to a
   // proposal or sending work for them. The second binds the owner, so it is a tick of its own.
@@ -403,7 +411,11 @@ export const SCOPE_DOMAINS = [
   // help:ask — ask another member of this node a question in the owner's name (Ask someone who knows).
   // help:answer — answer a question sent to the owner, write a draft, pass or refer one. Both outside
   //   every wildcard (NOT_IN_WILDCARD above); the owner's own choices on the page still apply on top.
-  { key: 'help',     permissions: ['ask', 'answer'] },
+  // help:decide — approve, pass or refer an answer whatever the owner's AI level says, and raise that level.
+  { key: 'help',     permissions: ['ask', 'answer', 'decide'] },
+  // classification:decide — set, lower and review labels on the owner's content, make exceptions and
+  //   loosen the owner's classification rules, without the owner's approval. Outside every wildcard.
+  { key: 'classification', permissions: ['decide'] },
   // matters:write — start and answer a shared matter with another person in the owner's name.
   // matters:agree — say yes to a proposal in the owner's name. Both outside every wildcard.
   { key: 'matters',  permissions: ['write', 'agree'] },

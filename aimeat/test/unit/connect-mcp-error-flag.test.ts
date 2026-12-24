@@ -22,6 +22,8 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-24 — PROBE_SETUP for aimeat_agent_start (one agent; a reach is the other form) and
+ *     aimeat_board_rules_set (one change a call), as aimeat_agent_stop has it (security review, items 50.5c and 32.6).
  *   2026-12-23 — PROBE_SETUP for aimeat_finance_voucher (a voucher id).
  *   2026-12-22 — PROBE_SETUP for aimeat_admin_federation_join (an address).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_organism (an action and an app).
@@ -102,6 +104,9 @@ const PROBE_SETUP: Record<string, Record<string, unknown>> = {
   aimeat_app_organism: { action: 'status', app_id: 'app_probe' },
   // One agent or a reach, never neither: the handler refuses an empty stop before any call.
   aimeat_agent_stop: { target_agent_name: 'probe' },
+  aimeat_agent_start: { target_agent_name: 'probe' },
+  // One change a call: the rules, the visibility or a post to remove.
+  aimeat_board_rules_set: { rules: { posting: 'owner' } },
   // An action and its required fields (tool-catalog/definitions/mandate.ts checkMandateInput).
   aimeat_mandate: { action: 'prepare', agent: 'probe', what: 'Order office supplies', valid_until: '2027-03-31' },
   // instance_id or set_id, one of the two.

@@ -62,6 +62,7 @@
  *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
+ *   2026-12-24 — A comment only: a stop holds until the reach is started again (security review, item 50.5c).
  *   2026-12-23 — stopIsOwners: whether a stop is the owner's or a usage watch step's (security review
  *     portion 49, C2).
  *   2026-12-20 — `agent.message` (an inbound agent message, ./message-push.ts) is a wake delivery: a
@@ -88,7 +89,7 @@ export interface ReachStop {
   by: string;
   /** The incident record that reports this stop (services/agent/stop-report.ts). */
   incident: string;
-  /** A real drill: when the node restores. Absent: it holds until a person starts again. */
+  /** A real drill: when the node restores. Absent: it holds until the reach is started again. */
   until?: string;
 }
 /** The node's stop. `except`: the required operator service agents it left running. */

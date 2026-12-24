@@ -21,6 +21,10 @@
  *   review a label suggestion or a policy proposal, a non-operator does not move the switch.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification
  * @version-history
+ *   2026-12-24 — Security review, items 50.5a and 50.5d: the operator's agent holding operator:admin
+ *     moves the switch every way on MCP, REST and the connector (it was refused a loosening with
+ *     PERSON_REQUIRED), and an agent without classification:decide is answered SCOPE_DENIED on a
+ *     review and an exception (it was PERSON_REQUIRED).
  *   2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), which has one limit for every suite.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: a loosening refused over the connector leaves the switch at 'all' on read.
@@ -240,7 +244,7 @@ await test('Setup: the operator (first owner), two owners, their agents, and the
 });
 
 // ─── 1. The switch ───
-console.log('\nThe switch: an operator sets it, every change is recorded, an AI does not loosen it');
+console.log('\nThe switch: an operator sets it, or their agent holding operator:admin, and every change is recorded');
 
 await test('DENIAL: a non-operator moves the switch neither over REST nor through their agent over MCP', async () => {
   const rest = await json('/v1/classification/switch', { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ mode: 'all' }) });
@@ -258,27 +262,24 @@ await test('NODE MCP: the operator\'s agent turns classification on (off → own
   assert(await modeNow(op.token) === 'all', 'the switch reads all');
 });
 
-await test('NODE MCP: the operator\'s agent may not turn it off or back to owner (PERSON_REQUIRED)', async () => {
-  for (const mode of ['off', 'owner']) {
+await test('NODE MCP: the operator\'s agent turns it off and back to owner too (off → owner → all)', async () => {
+  for (const mode of ['off', 'owner', 'all']) {
     const r = await nodeTool(opAgent.mcp, 'aimeat_classification', { action: 'switch_set', mode });
-    assert(r.isError && r.text.startsWith('PERSON_REQUIRED') && /admin Config page/.test(r.text), `${mode}: ${r.text.slice(0, 200)}`);
+    assert(!r.isError && r.payload?.applied === true, `${mode}: ${r.text.slice(0, 200)}`);
+    assert(await modeNow(op.token) === mode, `the switch reads ${mode}`);
   }
-  assert(await modeNow(op.token) === 'all', 'the switch stayed at all');
 });
 
-await test('DENIAL: on the Config endpoint, the operator\'s agent without operator:admin and the operator\'s agent with it do not loosen the switch; the operator in person does', async () => {
+await test('DENIAL: on the Config endpoint, the operator\'s agent without operator:admin does not move the switch; the operator\'s agent with it and the operator in person do', async () => {
   const plain = await agent(op, 'clsopplain', ['*']);
   const byAgent = await setSwitchInPerson(plain.token, 'off');
   assert(byAgent.status === 403, `the agent without operator:admin: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
-  // The operator's agent holding operator:admin passes the operator gate (requireOperator), so the
-  // switch guard itself is what refuses it. Until 2026-11-04 the operator's access token stood here;
-  // it is the person since then (Jouni; codebase analysis 2026-11-03, PAT ruling), proven below.
-  for (const mode of ['off', 'owner']) {
+  assert(await modeNow(op.token) === 'all', 'the refused change moved the switch');
+  // The operator's agent holding operator:admin decides as the operator does (Jouni, 2026-12-24).
+  for (const mode of ['off', 'owner', 'all']) {
     const r = await setSwitchInPerson(opAgent.token, mode);
-    assert(r.status === 403 && r.body?.error?.code === 'PERSON_REQUIRED' && /Nothing in this request was applied/.test(r.body.error.message ?? ''),
-      `the operator's agent, ${mode}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(r.status === 200 && await modeNow(op.token) === mode, `the operator's agent, ${mode}: ${r.status} ${JSON.stringify(r.body?.error)}`);
   }
-  assert(await modeNow(op.token) === 'all', 'the switch stayed at all');
   const down = await setSwitchInPerson(op.token, 'owner');
   assert(down.status === 200 && await modeNow(op.token) === 'owner', `POSITIVE CONTROL, the operator in person: ${down.status} ${JSON.stringify(down.body?.error)}`);
   const up = await setSwitchInPerson(op.token, 'all');
@@ -314,7 +315,7 @@ await test('AUDIT: every switch change is a row at level node, with who, how and
   const byAgent = rows.filter(x => x.reader === opAgent.gaii);
   const inPerson = rows.filter(x => x.readerKind === 'human');
   assert(byAgent.length > 0 && byAgent.every(x => x.readerKind === 'ai'), `the agent's changes: ${JSON.stringify(rows)}`);
-  assert(byAgent.reduce((n, x) => n + x.count, 0) === 2, `two changes by the agent, got ${JSON.stringify(byAgent)}`);
+  assert(byAgent.reduce((n, x) => n + x.count, 0) === 8, `the agent's eight changes (five on MCP, three on the Config endpoint), got ${JSON.stringify(byAgent)}`);
   // The setup's "off" moved nothing on a node that starts off, so it is not a change; the two moves
   // the operator made in person are. Two changes in one minute may share a row with a count of 2,
   // which keeps the last purpose.
@@ -596,18 +597,19 @@ await test('CONNECTOR /local/call explorer: the same waiting suggestion, through
   assert(no.body?.ok === false && no.body?.error?.code === 'INVALID_INPUT', `a field explorer does not take: ${JSON.stringify(no.body).slice(0, 200)}`);
 });
 
-await test('CONNECTOR /local/call switch_set: the operator\'s agent reaches the switch; a loosening is refused', async () => {
+await test('CONNECTOR /local/call switch_set: the operator\'s agent reaches the switch, and moves it off and back to all', async () => {
   const q = `?agent=${encodeURIComponent(opAgent.gaii)}`;
   const same = await json(`/local/call/aimeat_classification${q}`, { method: 'POST', body: JSON.stringify({ action: 'switch_set', mode: 'all' }) }, loopback);
   assert(same.body?.ok === true && same.body.data.applied === false && same.body.data.mode === 'all', `all again: ${JSON.stringify(same.body).slice(0, 200)}`);
   const off = await json(`/local/call/aimeat_classification${q}`, { method: 'POST', body: JSON.stringify({ action: 'switch_set', mode: 'off' }) }, loopback);
-  assert(off.body?.ok === false && off.body?.error?.code === 'PERSON_REQUIRED', `off: ${JSON.stringify(off.body).slice(0, 200)}`);
-  assert(await modeNow(op.token) === 'all', 'a refused loosening moved the switch');
+  assert(off.body?.ok === true && off.body.data.applied === true && await modeNow(op.token) === 'off', `off: ${JSON.stringify(off.body).slice(0, 200)}`);
+  const back = await json(`/local/call/aimeat_classification${q}`, { method: 'POST', body: JSON.stringify({ action: 'switch_set', mode: 'all' }) }, loopback);
+  assert(back.body?.ok === true && await modeNow(op.token) === 'all', `back to all: ${JSON.stringify(back.body).slice(0, 200)}`);
 });
 
-await test('DENIAL: the agent does not review the suggestion without the person\'s words (PERSON_REQUIRED)', async () => {
+await test('DENIAL: the agent without classification:decide does not review the suggestion without the person\'s words (SCOPE_DENIED)', async () => {
   const r = await json('/v1/classification/label/review', { method: 'POST', headers: auth(bot.token), body: JSON.stringify({ key: OWN.allowed, decision: 'accept' }) });
-  assert(r.status === 403 && r.body?.error?.code === 'PERSON_REQUIRED', `agent review: ${r.status} ${JSON.stringify(r.body?.error)}`);
+  assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED' && r.body.error.message.includes('classification:decide'),`agent review: ${r.status} ${JSON.stringify(r.body?.error)}`);
 });
 
 await test('DENIAL: another owner neither rejects nor accepts the suggestion on this owner\'s item (404), and it still waits', async () => {
@@ -687,13 +689,13 @@ await test('DENIAL: another owner neither reads nor writes the organism\'s polic
   assert(log.status === 200 && log.body.data.subject === orgId, `POSITIVE CONTROL, the creator reads the log: ${log.status}`);
 });
 
-await test('DENIAL: an agent\'s loosening of the owner policy waits, and the agent cannot accept it (PERSON_REQUIRED)', async () => {
+await test('DENIAL: an agent\'s loosening of the owner policy waits, and the agent without classification:decide cannot accept it (SCOPE_DENIED)', async () => {
   const on = await json('/v1/classification/policy', { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ level: 'owner', policy: { enabled: true } }) });
   assert(on.status === 200 && on.body.data.applied === true, `owner turns it on: ${on.status} ${JSON.stringify(on.body?.error)}`);
   const off = await nodeTool(bot.mcp, 'aimeat_classification', { action: 'policy_set', level: 'owner', policy: { enabled: false } });
   assert(!off.isError && off.payload?.pending === 'PERSON_APPROVES', `agent proposes: ${off.text.slice(0, 200)}`);
   const accept = await json('/v1/classification/policy/review', { method: 'POST', headers: auth(bot.token), body: JSON.stringify({ level: 'owner', decision: 'accept' }) });
-  assert(accept.status === 403 && accept.body?.error?.code === 'PERSON_REQUIRED', `agent accepts: ${accept.status} ${JSON.stringify(accept.body?.error)}`);
+  assert(accept.status === 403 && accept.body?.error?.code === 'SCOPE_DENIED' && accept.body.error.message.includes('classification:decide'),`agent accepts: ${accept.status} ${JSON.stringify(accept.body?.error)}`);
   const reject = await json('/v1/classification/policy/review', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ level: 'owner', decision: 'reject' }) });
   assert(reject.status === 200 && reject.body.data.applied === false, `owner rejects: ${reject.status} ${JSON.stringify(reject.body?.error)}`);
 });
@@ -738,7 +740,7 @@ await test('HUMAN_SAID: the agent relays a raise and it applies; a lowering wait
   const down = await json('/v1/classification/label', { method: 'PUT', headers: auth(bot.token), body: JSON.stringify({ key, owner: bot.gaii, label: 'julkinen', humanSaid: 'Tämä voi olla julkinen.', justification: 'The minutes were published.' }) });
   assert(down.status === 200 && down.body.data.applied === false && down.body.data.pending === 'PERSON_APPROVES', `lowering: ${down.status} ${JSON.stringify(down.body)}`);
   const agentAccept = await json('/v1/classification/label/review', { method: 'POST', headers: auth(bot.token), body: JSON.stringify({ key, owner: bot.gaii, decision: 'accept', humanSaid: 'Hyväksyn.' }) });
-  assert(agentAccept.status === 403 && agentAccept.body?.error?.code === 'PERSON_REQUIRED', `agent accepts: ${agentAccept.status} ${JSON.stringify(agentAccept.body?.error)}`);
+  assert(agentAccept.status === 403 && agentAccept.body?.error?.code === 'SCOPE_DENIED',`agent accepts: ${agentAccept.status} ${JSON.stringify(agentAccept.body?.error)}`);
   const view = await json(`/v1/classification/label?key=${key}&owner=${encodeURIComponent(bot.gaii)}`, { headers: auth(alice.token) });
   assert(view.body?.data?.label === 'luottamuksellinen' && view.body.data.suggestion?.why === 'PERSON_APPROVES'
     && view.body.data.suggestion?.humanSaid === 'Tämä voi olla julkinen.', `the owner sees it waiting: ${JSON.stringify(view.body?.data)}`);
@@ -798,13 +800,13 @@ await test('EXCEPTION: the ordinary export names the Data Wallet; with the perso
   assert(list.status === 200 && (list.body.data.exceptions as any[]).some(e => e.id === orgException && e.reason === 'The board approved sending the note to the auditor.'), `list: ${JSON.stringify(list.body?.data)}`);
 });
 
-await test('DENIAL: an agent makes no exception over REST, the node MCP or the connector (PERSON_REQUIRED)', async () => {
+await test('DENIAL: an agent without classification:decide makes no exception over REST, the node MCP or the connector (SCOPE_DENIED)', async () => {
   const rest = await json('/v1/classification/exceptions', { method: 'POST', headers: auth(bot.token), body: JSON.stringify({ key: OWN.hidden, action: 'ai-send', reason: 'I need it.' }) });
-  assert(rest.status === 403 && rest.body?.error?.code === 'PERSON_REQUIRED', `REST: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
+  assert(rest.status === 403 && rest.body?.error?.code === 'SCOPE_DENIED', `REST: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
   const mcp = await nodeTool(bot.mcp, 'aimeat_classification', { action: 'exception_set', key: OWN.hidden, exception_action: 'ai-send', reason: 'I need it.' });
-  assert(mcp.isError && mcp.text.startsWith('PERSON_REQUIRED') && /Data Wallet/.test(mcp.text), `node MCP: ${mcp.text.slice(0, 200)}`);
+  assert(mcp.isError && mcp.text.startsWith('SCOPE_DENIED') && mcp.text.includes('classification:decide'), `node MCP: ${mcp.text.slice(0, 200)}`);
   const cli = await json('/local/call/aimeat_classification', { method: 'POST', body: JSON.stringify({ action: 'exception_set', key: OWN.hidden, exception_action: 'ai-send', reason: 'I need it.' }) }, loopback);
-  assert(cli.body?.ok === false && cli.body?.error?.code === 'PERSON_REQUIRED', `connector: ${JSON.stringify(cli.body).slice(0, 200)}`);
+  assert(cli.body?.ok === false && cli.body?.error?.code === 'SCOPE_DENIED', `connector: ${JSON.stringify(cli.body).slice(0, 200)}`);
   const own = await json('/v1/classification/exceptions', { headers: auth(alice.token) });
   assert(!(own.body.data.exceptions as any[]).some(e => e.by === bot.gaii), 'nothing was stored for the agent');
 });

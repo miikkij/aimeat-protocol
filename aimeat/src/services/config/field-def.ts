@@ -6,9 +6,11 @@
  *   every field. Moved out of config-schema.ts when that file reached the 800-line ceiling. It
  *   imports nothing: the key's type is a parameter, and config-schema.ts, which already reads the
  *   config types, names it (`ConfigFieldDef`), so this file adds no import cycle.
- * @structure TightenOnly · ConfigFieldShape<K>
+ * @structure ConfigFieldShape<K>
  * @usage import type { ConfigFieldDef } from './schema.js';
  * @version-history
+ *   2026-12-24 — `aiMayOnlyTighten` is removed: every setting follows the one permission of settings, for an
+ *     agent that holds it and for a person (security review, item 50.5a; Jouni, 2026-12-24).
  *   2026-12-23 — `writeRefusalFor`: a reason only a write is refused with; a stored value still loads at
  *     the start (security review portion 49, F-2c8241e70d).
  *   2026-12-22 — `keepValid` and `defaultMeans`: the start keeps the valid part of a list that limits
@@ -25,30 +27,6 @@
  *   v1.1.0 — 2026-09-29 — `choices`: the fixed values of a string setting, for the Config tab's pick.
  *   v1.0.0 — 2026-09-24 — Moved from config-schema.ts; the key's type became a parameter.
  */
-
-/**
- * A setting an AI credential may only make stricter. A person's own session (classification/
- * reader-kind.ts answers 'human') changes it either way; an agent, a narrow personal access token, an
- * unattended run, a visitor and a write that names nobody are refused a looser value and the removal of
- * its saved value, with PERSON_REQUIRED, on every path that writes settings (services/config/strictness.ts).
- */
-export interface TightenOnly {
-  /** The values from the most open to the strictest. A value outside the list is left to `validate`. */
-  order: readonly string[];
-  /**
-   * Settings judged as one: in a request that changes several of them, the first looser one in the
-   * request's order is the one answered. Without it the setting is its own group. Groups are asked in
-   * the order their first setting stands in the schema.
-   */
-  group?: string;
-  /**
-   * Judges a change itself, in place of `order`: true when moving from `from` to `to` makes the setting
-   * less strict. For a list whose entries each have an order (compliance.regulated_ai_modes).
-   */
-  loosens?: (from: unknown, to: unknown) => boolean;
-  /** What the AI is told when a change from `from` to `to` is refused; a general sentence when absent. */
-  refusal?: (from: string, to: string) => { message: string; details?: Record<string, unknown> };
-}
 
 export interface ConfigFieldShape<K extends string> {
   /** AimeatConfig property name (e.g. 'welcomeBonus'), or a site link as 'siteLinks.<name>'. */
@@ -121,8 +99,6 @@ export interface ConfigFieldShape<K extends string> {
    * `.includes(x)` on it became a substring test.
    */
   list?: boolean;
-  /** An AI credential may only make this setting stricter (TightenOnly above). */
-  aiMayOnlyTighten?: TightenOnly;
   /**
    * Admin API display mode:
    * - undefined / 'visible': shown with actual value

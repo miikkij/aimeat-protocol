@@ -18,6 +18,8 @@
  * @structure registerStopStartRoutes(router, config, storage)
  * @usage registerStopStartRoutes(router, config, storage);
  * @version-history
+ *   2026-12-24 — An agent may start one that a stop-all holds; AGENT_STOPPED answers 409 when the caller is
+ *     stopped too (security review, item 50.5c; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-11-26 — OPERATOR_SERVICE_REQUIRED answers 403: a required operator service's agent.
  *   v1.0.0 — 2026-10-11 — Initial (wish-pys-yt-agentti-agentille-pys-ytetty-tila-ja-k-ynnistys-uudel).
  */
@@ -27,19 +29,15 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { callerOf } from '../../middleware/caller.js';
 import { setAgentStopped } from '../../services/agent/stop.js';
 import { stoppedView } from '../../services/agent/stop-rules.js';
 
-const STATUS: Record<string, number> = { AGENT_NOT_FOUND: 404, ACCESS_DENIED: 403, INVALID_INPUT: 400, OPERATOR_SERVICE_REQUIRED: 403, PERSON_REQUIRED: 403 };
+const STATUS: Record<string, number> = { AGENT_NOT_FOUND: 404, ACCESS_DENIED: 403, INVALID_INPUT: 400, OPERATOR_SERVICE_REQUIRED: 403, AGENT_STOPPED: 409 };
 
 export function registerStopStartRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const handle = (stop: boolean): RequestHandler => async (req, res) => {
-    // Whether the account holder asks in person decides one case: starting an agent that a stop-all
-    // or a drill stopped (services/agent/stop.ts).
     const outcome = await setAgentStopped({ storage, config }, req.auth!.owner as string,
-      resolveIdentity(req.auth!, config.nodeId), req.params.name as string, stop,
-      { inPerson: callerOf(req, config.nodeId, storage).inPerson });
+      resolveIdentity(req.auth!, config.nodeId), req.params.name as string, stop);
     if (!outcome.ok) {
       res.status(STATUS[outcome.code] ?? 500).json(error(config.nodeId, outcome.code, outcome.message));
       return;

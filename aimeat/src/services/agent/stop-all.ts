@@ -21,14 +21,14 @@
  *     write of the operator: the operator's action log, an account event for each owner it holds,
  *     and the SIEM export.
  *
- *   THREE MODES. `stop` holds until a person starts again. `dry_run` lists what would stop, from
+ *   THREE MODES. `stop` holds until the reach is started again. `dry_run` lists what would stop, from
  *   every point where work can start, and stops nothing. `drill` stops for an agreed time and the
- *   node restores (./stop-drill.ts); the restore is approved in advance by the person who starts the
- *   drill, so a drill is started by a person signed in, never by an AI.
+ *   node restores (./stop-drill.ts); whoever starts the drill approves the restore in advance.
  *
- *   STARTING AGAIN IS A PERSON'S OWN PRESS. startReach refuses every caller that is not the person
- *   signed in (PERSON_REQUIRED), and there is no tool for it. The one start that no person presses
- *   is the end of a drill, which that person approved when they started it.
+ *   WHO STARTS A REACH AGAIN, AND WHO STARTS A DRILL. Whoever may stop that reach: the person, or
+ *   their agent holding `agent:write`, on the same admission (admit). An agent that is stopped itself
+ *   does neither (stoppedCaller, AGENT_STOPPED), so no agent undoes a stop that holds it. The report
+ *   and the operator's log name the agent that acted.
  *
  *   STOPPING TWICE DOES NO HARM. A stop of a reach that is already stopped answers ok with
  *   `changed: false` and writes no second incident.
@@ -36,6 +36,8 @@
  * @usage
  *   const out = await stopReach({ storage, config }, caller, { reach: 'own', mode: 'dry_run' });
  * @version-history
+ *   2026-12-24 — An agent that may stop a reach starts it again and starts a drill, unless it is stopped
+ *     itself (security review, item 50.5c; Jouni, 2026-12-24).
  *   2026-12-23 — A stop-all holds also the agents a usage watch step had stopped, and its start leaves an
  *     agent such a step holds still to the step (security review portion 49, C2).
  *   v1.0.1 — 2026-12-06 — The node's agents are read a page at a time (nodeAgents), an account's through loadOwnerAgents.
@@ -51,7 +53,7 @@ import { siemEmit } from '../node-admin/siem-export.js';
 import { recordOperatorNodeAct, recordOperatorAction } from '../operator/access-audit.js';
 import { logger } from '../../utils/logger.js';
 import { leaveToStopStep, setAgentStopped, wakeStartedAgent } from './stop.js';
-import { ownStopped, stopIsOwners, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
+import { isStopped, ownStopped, stopIsOwners, stopStateNow, type ReachStop, type NodeStop, type OwnStop } from './stop-rules.js';
 import { changeStopState } from './stop-state.js';
 import { surveyAgents, surveyPlace, nodeAgents, type StopSurvey } from './stop-survey.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
@@ -88,7 +90,14 @@ export type StopAllOutcome = { ok: true; changed: boolean; incident_id: string |
 const DRILL_MINUTES_DEFAULT = 10;
 const DRILL_MINUTES_MAX = 120;
 
-const PERSON_START = 'Starting agents again after a stop or a test stop is a person\'s own press: the account holder does it signed in themselves, on the page. An AI cannot start them.';
+/**
+ * The refusal of a caller that is an agent stopped now, by its own record or by the node's stop; null for
+ * every other caller. A stopped agent keeps its key, so a start or a drill it asks is refused here.
+ */
+export async function stoppedCaller(deps: StopAllDeps, principal: string): Promise<StopAllRefusal | null> {
+  if (!isStopped(await deps.storage.getAgent(principal))) return null;
+  return refuse(409, 'AGENT_STOPPED', 'You are stopped, so you cannot start agents or a test stop. The person, or another of their agents that is not stopped, does it.');
+}
 
 function refuse(status: number, code: string, message: string, details?: Record<string, unknown>): StopAllRefusal {
   return { ok: false, status, code, message, ...(details ? { details } : {}) };
@@ -108,7 +117,7 @@ async function admit(deps: StopAllDeps, caller: StopCaller, reach: StopReach, or
     if (!forStart && !deps.config.operatorStopAll) {
       return refuse(403, 'OPERATOR_STOP_ALL_OFF',
         'On this node the operator does not stop other people\'s agents: the setting agents.operator_stop_all is off. '
-        + 'An operator switches it on signed in themselves, on the admin Config page, and every owner then sees on their Agent status page that it is on. '
+        + 'An operator, or an operator\'s agent, switches it on (the admin Config page, or aimeat_admin_config_set), and every owner then sees on their Agent status page that it is on. '
         + 'Until then each owner stops their own agents, a lead stops the agents\' work in a shared place, and closing an account stops everything in it. Nothing was stopped.',
         { setting: 'agents.operator_stop_all', value: false });
     }
@@ -160,9 +169,9 @@ export async function stopReach(deps: StopAllDeps, caller: StopCaller, input: St
   if (!admitted.ok) return admitted;
   let minutes: number | undefined;
   if (mode === 'drill') {
-    if (!caller.inPerson) {
-      return refuse(403, 'PERSON_REQUIRED', 'A test stop stops agents for an agreed time and the node then starts them again by itself. A person approves that restart in advance, so a person starts the test stop, signed in themselves, on the page. An AI can run the preview (dry_run), which lists what would stop and stops nothing.');
-    }
+    // The end of a drill starts agents again, so a stopped agent starts no drill.
+    const stopped = await stoppedCaller(deps, caller.principal);
+    if (stopped) return stopped;
     const m = drillMinutes(input);
     if (typeof m !== 'number') return m;
     minutes = m;
@@ -275,17 +284,18 @@ export interface StartOutcomeOk { ok: true; changed: boolean; reach: StopReach; 
 export type StartOutcome = StartOutcomeOk | StopAllRefusal;
 
 /**
- * Start a reach again. `how` 'person': the account holder's own press, refused for every other
- * caller. 'drill_end': the node ends a drill at its agreed time (./stop-drill.ts), which the person
- * approved when they started it; `caller` is then the person who started the drill.
+ * Start a reach again. `how` 'asked': a caller asks for it, on the admission of the stop, and never an
+ * agent that is stopped itself. 'drill_end': the node ends a drill at its agreed time (./stop-drill.ts);
+ * `caller` is then who started the drill and approved its end.
  */
 export async function startReach(
-  deps: StopAllDeps, caller: StopCaller, input: { reach: StopReach; organismId?: string }, how: 'person' | 'drill_end' = 'person',
+  deps: StopAllDeps, caller: StopCaller, input: { reach: StopReach; organismId?: string }, how: 'asked' | 'drill_end' = 'asked',
 ): Promise<StartOutcome> {
   const { storage } = deps;
   const { reach } = input;
-  if (how === 'person') {
-    if (!caller.inPerson) return refuse(403, 'PERSON_REQUIRED', PERSON_START);
+  if (how === 'asked') {
+    const stopped = await stoppedCaller(deps, caller.principal);
+    if (stopped) return stopped;
     const admitted = await admit(deps, caller, reach, input.organismId, true);
     if (!admitted.ok) return admitted;
   }
@@ -313,7 +323,7 @@ export async function startReach(
       const agent = await storage.getAgent(gaii);
       if (!agent || !ownStopped(agent)) continue;   // removed, or the person started it one by one meanwhile
       if (await leaveToStopStep(deps, gaii)) continue;   // a usage watch step holds it still, and its end starts it
-      const out = await setAgentStopped(deps, caller.owner, caller.principal, gaii, false, how === 'person' ? { inPerson: true } : { asNode: true });
+      const out = await setAgentStopped(deps, caller.owner, caller.principal, gaii, false, how === 'drill_end' ? { asNode: true } : {});
       if (out.ok && out.changed) { started++; released += out.released; }
       else if (!out.ok) logger.warn('agent stop: an agent of a stop-all was not started', { gaii, code: out.code });
     }
@@ -330,7 +340,7 @@ export async function startReach(
     });
   }
   const by = how === 'drill_end' ? `node (the drill's end, approved by ${prior.by})` : caller.principal;
-  await endStopReport(deps, prior.incident, { at: new Date().toISOString(), by, how, released_tasks: released, started_agents: started, ms: Date.now() - t0 });
+  await endStopReport(deps, prior.incident, { at: new Date().toISOString(), by, how: how === 'drill_end' ? how : caller.inPerson ? 'person' : 'agent', released_tasks: released, started_agents: started, ms: Date.now() - t0 });
   siemEmit('stop', {
     act: how === 'drill_end' ? 'drill_end' : 'start', reach, by, agents: started,
     ...(reach === 'own' ? { account: localAccountName(key) } : {}), ...(reach === 'place' ? { organism: key } : {}),

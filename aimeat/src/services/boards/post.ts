@@ -30,6 +30,8 @@
  *   const out = await createBoardPost({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-24 — ownPost asks managesBoard: any agent of the board's owner holding social:write moderates
+ *     its posts (security review, item 32.6; Jouni, 2026-12-24).
  *   v1.8.0 — 2026-12-22 — Security review portion 32: a reply asks the pre_board_post hook, answers only
  *     a post its writer may read, and has a pace per account (F-b4ba54b93d, F-6f00d84816, F-353e343968);
  *     its notice carries the category and tags of the post above (C7). A post removed takes its replies
@@ -68,7 +70,7 @@ import { dropPersonRiskEntry } from '../content/risk-keys.js';
 import { emitChange } from '../event-bus.js';
 import { notifyBoardSubscribers } from './subscribers.js';
 import { boardOrganismAudience, organismBoardAdmits, boardReadRefusal } from './read-access.js';
-import { keepsBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from './keeper.js';
+import { keepsBoard, managesBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from './keeper.js';
 import { postForReader } from './posts-page.js';
 import { BOARD_RULE_LIMITS } from './write.js';
 import { accountLimiter } from '../account/limits.js';
@@ -341,8 +343,8 @@ function lifetimeRefusal(hours: number): PostRefusal | null {
 }
 
 /**
- * A post this caller may change or remove: its author, the board's keeper (each with the person whose
- * agent they are, keeper.ts), or an operator, whose `action` is then on the operator trail.
+ * A post this caller may change or remove: its author (with the person whose agent they are), whoever
+ * manages the board (keeper.ts managesBoard), or an operator, whose `action` is then on the operator trail.
  */
 async function ownPost(
     deps: { storage: Storage; config: AimeatConfig }, caller: BoardPostCaller,
@@ -352,7 +354,7 @@ async function ownPost(
     if (!post) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Post not found: ${at.postId}` };
     const board = await deps.storage.getBoard(at.boardId);
     if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${at.boardId}` };
-    if (!wrotePost(post, caller.gaii) && !keepsBoard(board, caller.gaii)
+    if (!wrotePost(post, caller.gaii) && !managesBoard(board, caller)
         && !(await operatorActsOnBoard(deps, caller.auth, board, action))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: refusal };
     }

@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The end of a real drill. A drill stops a reach for an agreed time (./stop-all.ts);
- *   when that time is over the node starts the reach again, which the person who started the drill
- *   approved in advance. Nothing else on the node starts agents without a person's own press.
+ *   when that time is over the node starts the reach again, which whoever started the drill
+ *   approved in advance.
  *
  *   HOW IT IS FOUND. Every process holds the stop state in memory (./stop-rules.ts), so a timer
  *   reads it without a query, every DRILL_TICK_MS. When a drill's `until` has passed, startReach
@@ -14,6 +14,7 @@
  * @structure startAgentStop(deps) · endDueDrills(deps, now?)
  * @usage const stop = await startAgentStop({ storage, config });   // once, at boot
  * @version-history
+ *   2026-12-24 — A drill may be started by an agent too (./stop-all.ts); wording only (security review, item 50.5c).
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
@@ -35,7 +36,7 @@ export async function endDueDrills(deps: StopAllDeps, now: number = Date.now()):
   for (const [owner, s] of Object.entries(state.owners)) if (isDue(s)) due.push({ reach: 'own', key: owner, stop: s });
   let ended = 0;
   for (const d of due) {
-    // The caller of the restore is the person who started the drill and approved its end.
+    // The caller of the restore is who started the drill and approved its end.
     const caller: StopCaller = {
       principal: d.stop.by, owner: d.reach === 'own' ? d.key : localAccountName(ownerGhiiOf(d.stop.by)), inPerson: false, operator: false,
     };

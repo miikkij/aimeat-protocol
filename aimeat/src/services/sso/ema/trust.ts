@@ -23,15 +23,16 @@
  *   WHO MAY CHANGE IT. Anyone who may manage SSO connections, the operator's agent holding
  *   operator:admin included, sets, changes and removes these fields, live, with no approval step,
  *   as for a connection's identity provider and domains (Jouni, 2026-12-15). While
- *   mcp.enterprise_managed_auth is off the fields do nothing. Switching that setting on stays the
- *   operator's own act, signed in themselves (schema-enterprise-managed-auth.ts): it is a node
- *   setting, not a connection change.
+ *   mcp.enterprise_managed_auth is off the fields do nothing. Switching that setting on is a
+ *   node setting's change (schema-enterprise-managed-auth.ts), not a connection change: the operator
+ *   makes it, or their agent holding operator:admin.
  * @structure McpAccessInput · McpAccessRefusal · mcpAccessFromInput · viewMcpAccess · mcpAccessLive
  * @usage
  *   const next = await mcpAccessFromInput({ config, storage }, existing, input);
  *   if (next.refusal) return refuse(next.refusal.status, next.refusal.code, next.refusal.message);
  *   if (next.changed) updates.mcpAccess = next.value;
  * @version-history
+ *   2026-12-24 — The header says who switches the setting on now (security review, item 50.5a).
  *   2026-12-15 — An agent that may manage connections changes the MCP half while the grant is on, as a
  *     person does: the PERSON_REQUIRED refusal is gone (decision-an-agent-that-holds-the-permission-
  *     changes-an-sso-connection; F-08df7c65bb, F-6a9f38180e).

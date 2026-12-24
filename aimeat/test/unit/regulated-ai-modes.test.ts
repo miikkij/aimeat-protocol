@@ -1,10 +1,12 @@
 /**
  * @file test/unit/regulated-ai-modes.test.ts
  * @description The pure parts of a regulated data domain's mode for an outside AI model (feature audit
- *   item 1.3): the operator's entries, the strictest mode of a piece of content, the rule that an AI may
- *   only tighten the setting, and the stand-ins of protect mode.
+ *   item 1.3): the operator's entries, the strictest mode of a piece of content, and the stand-ins of
+ *   protect mode.
  * @usage cd aimeat && pnpm exec vitest run test/unit/regulated-ai-modes.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-24 — The operator's agent makes the setting looser too, so the case of the removed
+ *     rule is gone (security review, item 50.5a; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-11-21 — The drop mode: its order, and the details it removes.
  *   v1.0.0 — 2026-11-21 — Initial (plan doc-mwnnp9xz9814, feature audit item 1.3).
  */
@@ -13,10 +15,8 @@ import { aiModesOf, parseAiModeEntry, stricterAiMode } from '../../src/data/comp
 import { parseRegulatedAiModes } from '../../src/config/data-access.js';
 import { modeOfDomains } from '../../src/services/compliance/regulated-ai.js';
 import { protectValue } from '../../src/services/classification/pseudonymise.js';
-import { settingLoosens } from '../../src/services/config/strictness.js';
 
 const KEY = Buffer.alloc(32, 7);
-const PATH = 'compliance.regulated_ai_modes';
 
 describe('the operator\'s entries', () => {
     it('read domain=mode, and drop an unknown domain or mode', () => {
@@ -38,18 +38,6 @@ describe('the mode of a piece of content', () => {
         expect(stricterAiMode('protect', 'drop')).toBe('drop');
         expect(stricterAiMode('drop', 'local')).toBe('local');
         expect(modeOfDomains(['health'], ['drop'], ['health=protect'])).toBe('drop');
-    });
-});
-
-describe('an AI may only tighten the setting', () => {
-    it('a change that leaves any domain more open loosens; a stricter or equal one does not', () => {
-        expect(settingLoosens(PATH, ['health=local'], ['health=block'])).toBe(false);
-        expect(settingLoosens(PATH, ['health=local'], ['health=protect'])).toBe(true);
-        expect(settingLoosens(PATH, ['health=local'], [])).toBe(true);
-        expect(settingLoosens(PATH, [], ['children=protect'])).toBe(false);
-        expect(settingLoosens(PATH, ['health=local', 'children=block'], ['health=block', 'children=local'])).toBe(true);
-        expect(settingLoosens(PATH, ['health=protect'], ['health=drop'])).toBe(false);
-        expect(settingLoosens(PATH, ['health=drop'], ['health=protect'])).toBe(true);
     });
 });
 

@@ -10,6 +10,7 @@
  * @structure readAboutRecord()
  * @usage const stored = await readAboutRecord({ storage, config }, caller, input);
  * @version-history
+ *   v1.0.1 -- 2026-12-24 -- A record read as the owner is noted for the person's feed line (security review, item 49.5).
  *   v1.0.0 -- 2026-12-23 -- Initial: the REST list gave an agent with workflow:read its owner's private record
  *     (security review portion 40, F-2c7b8f8bad).
  */
@@ -17,6 +18,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import type { PendingHumanInput } from './lifecycle.js';
 import { resolveTeamKey } from './team-data.js';
 import { wsKeyRoot } from './team-rules.js';
@@ -32,5 +34,9 @@ export async function readAboutRecord(
     return input.aboutKey.startsWith(wsKeyRoot(where)) && await readsWorkspace(deps, who)(where) ? resolveTeamKey(deps.storage, input.aboutKey) : null;
   }
   const stored = await deps.storage.getMemory(who.ownerGhii, input.aboutKey);
-  return stored && (visibleToSameOwnerReader(stored, who.principal) || readsAsOwner(who)) ? stored : null;
+  if (!stored) return null;
+  if (visibleToSameOwnerReader(stored, who.principal)) return stored;
+  if (!readsAsOwner(who)) return null;
+  noteServiceRead(who.principal, [stored]);
+  return stored;
 }

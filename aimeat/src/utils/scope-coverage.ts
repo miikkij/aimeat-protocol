@@ -31,6 +31,9 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2026-12-24 — classification:decide and help:decide, outside the wildcard: an agent decides on
+ *     classifications, or on its owner's help questions, alone. agent:permissions-add may be passed on
+ *     by an agent that holds it (security review, items 50.5d, 50.5e and 50.5f; Jouni, 2026-12-24).
  *   2026-12-23 — rules:write (covered by memory:write) and rules:approve (outside the wildcard): learned rules.
  *   2026-12-23 — matters:write and matters:agree (MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE), outside the
  *     wildcard: an agent works on a shared matter, or agrees to a proposal, in its owner's name.
@@ -305,6 +308,23 @@ export const HELP_ASK_SCOPE = 'help:ask';
 export const HELP_ANSWER_SCOPE = 'help:answer';
 
 /**
+ * Decide on the owner's help questions as the owner does: approve a drafted answer, pass or refer
+ * whatever the owner's AI level says, and widen that level (services/help/). Beside help:answer, whose
+ * reach the level sets; so an owner who chose drafts keeps drafts until they tick this one. Outside every
+ * wildcard and not grandfathered: until 2026-12-24 only the person in person did these (Jouni, 2026-12-24).
+ */
+export const HELP_DECIDE_SCOPE = 'help:decide';
+
+/**
+ * Decide on classifications as the owner does (services/classification/): lower one, accept or reject a
+ * suggestion, make or withdraw an exception, and loosen a policy or answer a proposal to. memory:write
+ * sets one at least as strict and suggests the rest. The node's policy asks operator:admin as well. A
+ * lowered classification lets content reach readers it was kept from, so "Full access" does not carry
+ * the word, and nobody is grandfathered onto it (Jouni, 2026-12-24).
+ */
+export const CLASSIFICATION_DECIDE_SCOPE = 'classification:decide';
+
+/**
  * A shared matter (services/matters/): one thing two people settle together, each through their own AI.
  * matters:write starts and answers one in the owner's name; matters:agree says yes to a proposal, or
  * sends work, in their name, which binds them, so it is a word apart. Both act toward another person,
@@ -350,10 +370,10 @@ export const MCP_MANAGE_SCOPE = 'mcp:manage';
 export const PUBLISH_PUBLIC_SCOPE = 'publish:public';
 
 /**
- * Add permissions to another of the owner's agents: from the words this agent holds itself, never
- * this word, and never to itself (services/agent/scope-add.ts). Without it an agent holding
- * agent:permissions only narrows a sibling's list. The owner gives it on the agent's page, signed in
- * themselves, because no agent may pass it on; every addition made with it is written to the
+ * Add permissions to another of the owner's agents: from the words this agent holds itself, this word
+ * among them, and never to itself (services/agent/scope-add.ts). Without it an agent holding
+ * agent:permissions only narrows a sibling's list. The owner gives it on the agent's page; every
+ * addition made with it is written to the
  * owner's account feed and bell (wish-omistajan-ai-voi-lis-t-agenttien-oikeuksia-kun-omistaja-niin,
  * 2026-10-29). Outside every wildcard and not grandfathered: the capability did not exist before.
  */
@@ -466,6 +486,7 @@ export const SCOPES_OUTSIDE_WILDCARD: readonly string[] = [
     WRITE_RESERVED_SCOPE, ACCOUNT_SECURITY_SCOPE, OPERATOR_ORGANISM_REPAIR_SCOPE, OPERATOR_ADMIN_SCOPE,
     OPERATOR_SERVICE_PROVISION_SCOPE, COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, SURFACE_LAYOUT_WRITE_SCOPE, THEME_WRITE_SCOPE, SECRETS_MANAGE_SCOPE,
     SECRETS_SHARE_SCOPE, MCP_MANAGE_SCOPE, HELP_ASK_SCOPE, HELP_ANSWER_SCOPE, MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE, RULES_APPROVE_SCOPE,
+    HELP_DECIDE_SCOPE, CLASSIFICATION_DECIDE_SCOPE,
     ...OWN_TICK_SCOPES,
 ];
 

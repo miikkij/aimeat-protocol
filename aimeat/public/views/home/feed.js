@@ -11,6 +11,8 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-24: service_read_entries, the entries the agent of a service the operator set up read as you
+ *     (security review, item 49.5).
  *   2026-12-24: operator_acted for a verification level the operator changed by hand names the level before
  *     and after (Jouni, 2026-12-24).
  *   2026-12-22: ai_key_changed says what happened to which provider's key, for which agent, and who did
@@ -196,6 +198,20 @@ export function line(item) {
       if (d.action === 'restore') return tr('home.feed.operatorRestoredEntry', 'An operator restored your entry {key}.').replace('{key}', d.key || '');
       if (d.action === 'export') return tr('home.feed.operatorExportedEntries', 'An operator took a backup of this installation. It holds {count} of your entries.').replace('{count}', d.count || '');
       return tr('home.feed.operatorOpenedEntry', 'An operator opened your entry {key}.').replace('{key}', d.key || '');
+    case 'service_read_entries': {
+      // An operator service's agent read with memory:read-as-owner. One entry is named; a list or a
+      // search says how many and names a few; `times` is how many calls the line stands for.
+      const again = Number(d.times) > 1;
+      const say = d.key
+        ? (again
+          ? tr('home.feed.serviceReadEntryTimes', 'The service {service} read your entry {key} {times} times. It did so with its agent {name}.')
+          : tr('home.feed.serviceReadEntry', 'The service {service} read your entry {key}. It did so with its agent {name}.'))
+        : (again
+          ? tr('home.feed.serviceReadEntriesTimes', 'The service {service} read {count} of your entries in {times} requests, for example {keys}. It did so with its agent {name}.')
+          : tr('home.feed.serviceReadEntries', 'The service {service} read {count} of your entries at once, for example {keys}. It did so with its agent {name}.'));
+      const values = { service: d.service_name || d.service || '', key: d.key || '', keys: d.keys || '', count: d.count || '', times: d.times || '', name: d.name || '' };
+      return say.replace(/\{(\w+)\}/g, (whole, k) => values[k] ?? whole);
+    }
     case 'operator_acted':
       if (d.area === 'install-set') {
         return tr('home.feed.operatorInstalledSet', 'An operator installed the install package {set} in your account: {packages} packages, and {apps} apps got permissions. You can see and change the permissions of your apps in your settings.')
@@ -513,7 +529,7 @@ export function kindCategory(kind) {
     'contract_started', 'contract_ended', 'contracts_stopped'].includes(k)) return 'money';
   if (['consent_granted', 'consent_revoked', 'dataspace_request', 'app_granted', 'app_revoked', 'organism_joined',
     'organism_left', 'organism_member_joined', 'two_factor_armed', 'two_factor_removed',
-    'passkey_added', 'passkey_removed', 'password_changed', 'account_backed_up', 'memory_accessed_by_operator', 'operator_acted', 'operator_admin_granted', 'scope_words_kept', 'app_scope_words_kept', 'agent_permissions_added', 'ai_acted_without_asking', 'ai_standing_changed'].includes(k)) return 'access';
+    'passkey_added', 'passkey_removed', 'password_changed', 'account_backed_up', 'memory_accessed_by_operator', 'service_read_entries', 'operator_acted', 'operator_admin_granted', 'scope_words_kept', 'app_scope_words_kept', 'agent_permissions_added', 'ai_acted_without_asking', 'ai_standing_changed'].includes(k)) return 'access';
   return 'system';
 }
 

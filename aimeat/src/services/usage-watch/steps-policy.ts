@@ -10,14 +10,17 @@
  *   The built-in rows: mark what is not harmless at medium or more; slow a flood or a scan for an
  *   hour; block for a day a network that attacks at high severity with no account among its acts
  *   (on the demo node the one block it takes by itself, decision 2 of 2026-12-17); refuse mail
- *   sending to an account whose mail does not arrive or goes out in a burst; stop an agent that keeps
- *   trying what it was not given; and propose to limit an account that attacks at high severity to
- *   reading and exporting for three days.
+ *   sending, on every way the account sends mail out (steps-enforce.ts mailHold), to an account whose
+ *   mail does not arrive or goes out in a burst; stop an agent that keeps trying
+ *   what it was not given; and propose to limit an account that attacks at high severity to reading
+ *   and exporting for three days.
  *
  *   NEVER THE NODE'S OWN LOOPBACK. A network block or a slow on 127.0.0.0/8 or ::1 is never taken or
  *   accepted: behind a proxy the node does not trust, every caller seems to come from there.
  * @structure DEFAULT_STEP_POLICY · validateStepPolicy · stepPolicyOf · autoStepsOf · stepsFor · isLoopbackNetwork
  * @version-history
+ *   2026-12-24 — The mail row's two act names cover every way an account sends mail out; the row itself
+ *     is unchanged (security review, item 49.4).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  */
 import { CLASSES, NEVER_AUTOMATIC, SEVERITIES, SEVERITY_RANK, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding } from './types.js';

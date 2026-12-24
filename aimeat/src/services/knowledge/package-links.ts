@@ -32,6 +32,7 @@
  *   linkSourceCopies(storage, config, rows) · isCloneRow(row, source, targetKey)
  * @usage const out = await packageLinksFor(storage, config, { caller, auth: req.auth }, id, { direction: 'both' });
  * @version-history
+ *   v1.3.1 — 2026-12-24 — A source package read as the owner is noted for the person's feed line (security review, item 49.5).
  *   v1.3.0 — 2026-12-13 — The package is found by readablePackageCopy (package-copy.ts), the rule
  *     GET /v1/knowledge/:id reads by: an owner's agent with memory:read reads the owner's package kept at
  *     `owner` (decision 1), and another account's younger copy at a private package's key is never the
@@ -51,6 +52,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
+import { noteServiceRead } from '../operator-services/read-log.js';
 import type { AudienceAuth } from '../audience.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { presentMemory } from '../classification/present-memory.js';
@@ -152,10 +154,14 @@ async function incomingOnSourceTerms(
     if (incoming.length === 0) return rows;
     const sources = await linkSourceCopies(storage, config, incoming);
     const { caller } = reader;
-    const ownAccount = (copy: MemoryRecord) => !!caller && !caller.visitor && !!caller.owner
-        && (copy.ownerGaii === caller.principal
-            || (localAccountOf(copy.ownerGaii) === caller.owner
-                && (readsAsOwner(caller) || visibleToSameOwnerReader(copy, caller.principal))));
+    const ownAccount = (copy: MemoryRecord) => {
+        if (!caller || caller.visitor || !caller.owner) return false;
+        if (copy.ownerGaii === caller.principal) return true;
+        if (localAccountOf(copy.ownerGaii) !== caller.owner) return false;
+        // Read as the owner: an operator service's agent writes the person's feed line.
+        if (readsAsOwner(caller)) { noteServiceRead(caller.principal, [copy]); return true; }
+        return visibleToSameOwnerReader(copy, caller.principal);
+    };
     const out: PackageLink[] = [];
     for (const row of rows) {
         if (!incoming.includes(row)) { out.push(row); continue; }

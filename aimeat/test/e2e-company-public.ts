@@ -10,12 +10,14 @@
  *   MCP tool), and a caller with no sign-in reads them as JSON, as Markdown, as llms.txt, as an A2A
  *   agent card and through the card's JSON-RPC interface; the company origin answers /llms.txt and
  *   /.well-known/agent-card.json with the same facts.
- *   Refusals: switched off answers FEATURE_DISABLED; an AI may not switch it on; a field the schema does
+ *   Refusals: switched off answers FEATURE_DISABLED; an agent without operator:admin does not switch it on; a field the schema does
  *   not know is refused by name; another owner and an agent without company:write write nothing; a
  *   record written past the company endpoint is served through the schema only and switches no
  *   booking on; a record that is not public is not served; the public routes take no write.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=company-public
  * @version-history
+ *   2026-12-24 — Security review, item 50.5a: the operator's agent holding operator:admin switches the
+ *     feature on; the suite asserted PERSON_REQUIRED.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -165,11 +167,16 @@ async function run(): Promise<void> {
         assert(!origin.body.includes('Rye bread'), `the company origin's llms.txt while off: ${origin.body.slice(0, 200)}`);
     });
 
-    await test('An AI may not switch it on: the operator\'s agent is refused PERSON_REQUIRED, and the operator in person switches it on', async () => {
+    await test('An agent of the operator without operator:admin is refused it; one that holds it switches it on, off and on, and the operator in person does too', async () => {
+        const without = await makeAgent(BASE, OP, ['memory:read']);
+        assert((await setConfig(without.token, 'features.company_public', true)).status === 403, 'an agent without the word is refused');
+        assert((await call(pub())).status === 503, 'the refused change took effect');
         const agent = await makeAgent(BASE, OP, ['operator:admin']);
-        const refused = await setConfig(agent.token, 'features.company_public', true);
-        assert(refused.text.includes('PERSON_REQUIRED'), `an agent switching it on: ${show(refused)}`);
-        assert((await call(pub())).status === 503, 'the agent\'s change took effect');
+        const byAgent = await setConfig(agent.token, 'features.company_public', true);
+        assert(byAgent.status === 200 && !(byAgent.body.data?.errors ?? []).length, `an agent switching it on: ${show(byAgent)}`);
+        assert((await call(pub())).status === 200, 'the facts are served');
+        const off = await setConfig(agent.token, 'features.company_public', false);
+        assert(off.status === 200 && (await call(pub())).status === 503, `the agent switches it off: ${show(off)}`);
         const on = await setConfig(OP.token, 'features.company_public', true);
         assert(on.status === 200 && !(on.body.data?.errors ?? []).length, `the operator: ${show(on)}`);
     });

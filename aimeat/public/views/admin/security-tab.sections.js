@@ -10,6 +10,8 @@
  * @structure HeldSection · IncidentsSection (CapOffers, EntryActions, SubdomainChoices) · AccountsSection · SettingsSection · AskAiSection ·
  *   isHeldIncident · entryLine
  * @version-history
+ *   2026-12-24 -- The settings section starts with the settings in use outside their range: name, value,
+ *     range and where the value came from (security review, item 45.3; Jouni, 2026-12-24).
  *   2026-12-23 -- The log row says when no refusal is written (security review portion 50, F-9ba4f4fe37).
  *   2026-12-23 -- An incident of a deleted account says so in place of its pseudonym (security review portion 45).
  *   2026-12-23 -- A refused upload that was not kept says why (security review portion 45, F-be8aec3479).
@@ -72,6 +74,7 @@ import { date as fmtDate } from '/js/format.js';
 import { num, dt, fmtBytes } from './shared.js';
 import { getNodeUrl } from '/js/services/auth.js';
 import { buildSecurityPrompt } from './security-tab.prompt.js';
+import { configLabel } from './config-tab.js';
 import { Section } from '/components/Section.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Note } from '/components/Note.js';
@@ -427,6 +430,11 @@ export function SettingsSection({ ov, number, switchPage }) {
       doors=${html`<${Action} small soft onClick=${toConfig}>${t('dashboard.config')}<//>`}>
       <${Note} kind="lead">${S('settings.lead')}<//>
       <${Readings} rows=${[
+        ...(ov.now.settings_out_of_range?.items || []).map(i => doorRow('range-' + i.path, {
+          title: S('settings.outOfRange.title', { setting: configLabel(i.path), value: num(i.value) }),
+          why: S('settings.outOfRange.' + i.range_kind, { range: i.range }) + ' ' + S('settings.outOfRange.' + i.source) + ' (' + i.path + ')',
+          door: t('dashboard.config'), onClick: toConfig,
+        })),
         apps ? doorRow('apps', { title: apps.title, why: apps.why }) : null,
         doorRow('login', {
           title: S('settings.login', { max: num(s.login_rate_limit.max), window: windowWord(s.login_rate_limit.window_ms) }),

@@ -15,6 +15,8 @@
  *   _profile_set · _report_data · _report_write
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   v1.1.0 — 2026-12-24 — help:decide in aimeat_help_respond and aimeat_help_profile_set (security review,
+ *     item 50.5f).
  *   v1.0.1 — 2026-12-12 — aimeat_help_ask names the ASK_LIMIT refusal (F-9b33ff16f1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
@@ -92,7 +94,7 @@ export const helpTools = [
     },
     {
         name: 'aimeat_help_respond',
-        description: 'Act on a question sent to your owner. action "answer" (the default): send `answer` into the question\'s thread in your owner\'s name. The node decides by your owner\'s AI level: with "auto" and the question in their auto topics it is sent and marked as written by you; otherwise it is stored as a DRAFT your owner approves (the answer says `outcome: "drafted"`), and with "off" it is refused. Write the answer from your owner\'s own memory and knowledge only. "approve": your owner approves the draft (a person only). "pass": your owner has no time; it goes to the next helper and nobody is told who passed. "refer": send it to member `to`, who must have chosen to receive questions. "take": take a question from the shared list. "confirm_kept": your owner confirms that a kept answer of theirs still holds. `keep_allowed: true` on an answer lets the asker keep it for the next person who asks. '
+        description: 'Act on a question sent to your owner. action "answer" (the default): send `answer` into the question\'s thread in your owner\'s name. The node decides by your owner\'s AI level: with "auto" and the question in their auto topics it is sent and marked as written by you; otherwise it is stored as a DRAFT your owner approves (the answer says `outcome: "drafted"`), and with "off" it is refused. Write the answer from your owner\'s own memory and knowledge only. "approve": approve the draft, on your owner\'s word; it needs help:decide, and with "off" no answer is sent. "pass": your owner has no time; it goes to the next helper and nobody is told who passed. "refer": send it to member `to`, who must have chosen to receive questions. You pass and refer within what your owner\'s AI level allows, and always with help:decide. "take": take a question from the shared list. "confirm_kept": your owner confirms that a kept answer of theirs still holds. `keep_allowed: true` on an answer lets the asker keep it for the next person who asks. '
             + ANSWER_NOTE,
         caller: 'agent',
         visibility: agentEverywhere,
@@ -127,7 +129,7 @@ export const helpTools = [
     },
     {
         name: 'aimeat_help_profile_set',
-        description: 'Change your owner\'s choices in Ask someone who knows; only the fields given change, and the answer is the whole set. `helper`: others may ask them. `topics`: what they may be asked about, in their words; suggest them from their business card (the card\'s knowsAbout and skills), never from their private interview answers, and set them only on their yes. `audience`: "node" (every member) or "organisms" (only members of their shared places). `cap_per_week`: at most this many questions in seven days (1 to 50). `status`: available, busy or away, with `status_until`. `asker`: they may ask. You may lower what you are allowed (a lower AI level, fewer auto topics) but not raise it: a higher `ai_mode`, more `auto_topics`, `ai_may_send` or `agents_may_ask` is the person\'s own change, on the page Ask someone who knows. The answer\'s `participant` names the same choices in camelCase (aiMode, autoTopics, capPerWeek, statusUntil, aiMaySend, agentsMayAsk). '
+        description: 'Change your owner\'s choices in Ask someone who knows; only the fields given change, and the answer is the whole set. `helper`: others may ask them. `topics`: what they may be asked about, in their words; suggest them from their business card (the card\'s knowsAbout and skills), never from their private interview answers, and set them only on their yes. `audience`: "node" (every member) or "organisms" (only members of their shared places). `cap_per_week`: at most this many questions in seven days (1 to 50). `status`: available, busy or away, with `status_until`. `asker`: they may ask. You may lower what you are allowed (a lower AI level, fewer auto topics) with help:answer; a higher `ai_mode`, more `auto_topics`, `ai_may_send` or `agents_may_ask` needs help:decide, and without it the answer says where your owner allows it, or they change it on the page Ask someone who knows. The answer\'s `participant` names the same choices in camelCase (aiMode, autoTopics, capPerWeek, statusUntil, aiMaySend, agentsMayAsk). '
             + ANSWER_NOTE,
         caller: 'agent',
         visibility: agentEverywhere,

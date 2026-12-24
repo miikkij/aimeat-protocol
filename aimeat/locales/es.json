@@ -3567,6 +3567,7 @@
         "lineOpenMany": "Hay {n} incidentes abiertos que te esperan en la sección 03.",
         "lineTestMoneyPublic": "AIMEAT_TEST_MONEY_HANDLER está activada y este es un servidor público. Mientras esté activada, cualquier comprador puede completar una compra en euros o dólares sin pagar. Para desactivarla, elimina la variable del entorno del servidor y reinicia el servidor.",
         "lineToolPermissionsOff": "El servidor no comprueba los permisos de los agentes cuando usan herramientas (AIMEAT_MCP_ENFORCE_SCOPES=false), así que un agente recibe también herramientas que su dueño no ha permitido. Este es un servidor público, y el ajuste está pensado para una medición corta. Para activar la comprobación, elimina el ajuste del entorno del servidor y reinicia el servidor.",
+        "lineOutOfRange": "Ajustes en uso con un valor fuera del intervalo permitido: {n}. Aparecen los primeros en Ajustes de seguridad, en esta página.",
         "lineX402TestNetwork":"Los pagos x402 están activados y funcionan en la red de pruebas {network}. Este es un servidor público, así que los compradores pagan precios reales con monedas de prueba que no valen nada. Para cobrar de verdad, define AIMEAT_X402_NETWORK=base en el entorno del servidor y reinicia el servidor. Si no quieres vender de esta forma, desactiva los pagos x402 en la configuración.",
         "lineTestSwitchesPublic":"Hay ajustes solo para pruebas activados y este es un servidor público: {names}. Cada uno cambia cómo trata el servidor a personas reales, y el registro de arranque explica qué hace cada uno. Para desactivar uno, elimínalo del entorno del servidor y reinicia el servidor.",
         "lineWalledOne": "Una dirección IP, {source}, fue bloqueada en un endpoint de inicio de sesión {n} veces en las últimas 24 horas.",
@@ -3930,6 +3931,13 @@
         "logNotWritten": "Registro de rechazos: activo, pero no se escribe",
         "logWhy": "{path}, {bytes} de {max}; rota al pasar de ahí y conserva un archivo anterior.",
         "logOffWhy": "No se escribe nada cuando se rechaza una solicitud. Define una ruta de archivo para registrar los rechazos.",
+        "outOfRange": {
+          "title": "{setting}: {value}",
+          "limit": "El intervalo permitido es {range}. El servidor usa este valor tal como está. Para cambiarlo, pon un valor dentro del intervalo en la página Configuración.",
+          "recommended": "El intervalo recomendado es {range}. El servidor usa este valor tal como está, y no hace falta cambiar nada si lo elegiste a propósito.",
+          "consul": "El valor viene de Consul.",
+          "database": "El valor está guardado en la base de datos de este servidor."
+        },
         "apps": {
           "appOrigin": "Dirección de las aplicaciones: una para cada una",
           "appOriginWhy": "Las aplicaciones funcionan bajo {host}. Ahí una aplicación no tiene acceso a la sesión de quien la abre.",
@@ -3968,9 +3976,9 @@
           "off": "Clasificación por IA: desactivada",
           "offWhy": "Ninguna IA le pone clasificación al contenido. Las reglas de abajo siguen funcionando.",
           "suggest": "Clasificación por IA: una persona confirma",
-          "suggestWhy": "La clasificación que pone una IA espera hasta que una persona la acepta.",
+          "suggestWhy": "La clasificación que pone una IA espera hasta que una persona la acepta, salvo que el propietario permita a esa IA decidir sobre las clasificaciones.",
           "auto": "Clasificación por IA: automática cuando la IA está segura",
-          "autoWhy": "Cuando una IA sube una clasificación con al menos {pct} % de confianza, se aplica de inmediato. Todo lo demás, incluso bajar una clasificación, espera a una persona."
+          "autoWhy": "Cuando una IA sube una clasificación con al menos {pct} % de confianza, se aplica de inmediato. Todo lo demás, incluso bajar una clasificación, espera a una persona, salvo que el propietario permita a esa IA decidir sobre las clasificaciones."
         },
         "classifierJev": "Clasificador de contenido: el modelo de decisión",
         "classifierLlm": "Clasificador de contenido: un modelo de texto",
@@ -4012,7 +4020,7 @@
           "saved": "Configuración del clasificador de contenido guardada."
         },
         "proposalTitle": "Una IA propone relajar la política de clasificación de este servidor.",
-        "proposalBody": "Lo propuso {by} el {date}. Espera a un operador que haya iniciado sesión en persona: una IA no puede aceptarlo.",
+        "proposalBody": "Lo propuso {by} el {date}. Espera a un operador, o a la IA de un operador que pueda decidir sobre las clasificaciones.",
         "proposalSaid": "Como motivo, cita a una persona: «{said}».",
         "proposalGives": "Cambios propuestos",
         "dropped": "Estos cambios guardados ya no se aplican, porque la política del servidor ya los cubre:",
@@ -16185,9 +16193,9 @@
   "notiftext.security_incident_opened.title": "Se abrió un incidente de seguridad: {type}",
   "notiftext.security_incident_opened.body": "Código {code}. No se eliminó nada. Léelo y decide en la página de Seguridad.",
   "notiftext.agents_stopped_node.title": "Se detuvieron todos los agentes de este servidor",
-  "notiftext.agents_stopped_node.body": "Los detuvo {by}. No empiezan trabajo nuevo hasta que una persona los arranque otra vez. El informe está en la página de Seguridad.",
+  "notiftext.agents_stopped_node.body": "Los detuvo {by}. No empiezan trabajo nuevo hasta que alguien que puede detenerlos los arranque otra vez. El informe está en la página de Seguridad.",
   "notiftext.agents_stopped_place.title": "Se detuvo el trabajo de los agentes en un lugar compartido",
-  "notiftext.agents_stopped_place.body": "Lo detuvo {by}. Los agentes no empiezan trabajo nuevo allí hasta que una persona los arranque otra vez. El informe está en la página de Seguridad.",
+  "notiftext.agents_stopped_place.body": "Lo detuvo {by}. Los agentes no empiezan trabajo nuevo allí hasta que alguien que puede detenerlos los arranque otra vez. El informe está en la página de Seguridad.",
   "notiftext.export_failed.title": "El destino de eventos {name} dejó de recibir eventos",
   "notiftext.export_failed.body": "{error}. Este servidor guarda hasta {max} eventos para ese destino y lo intenta de nuevo por su cuenta. Lo que llegue después de ese límite se descarta.",
   "notiftext.finance_reminder_failed.title": "El recordatorio de pago no se envió: factura {invoices}",
@@ -16663,7 +16671,7 @@
   "dashboard.cfgDesc_usage_watch_mode": "Desactivada (predeterminada): no se lee ni se guarda nada. Modo de prueba: el servidor evalúa lo que hacen quienes lo usan y registra lo que parece un ataque o un uso dañino, sin tomar ninguna medida. Activa: lo mismo, y se aplican las medidas que permitas. Antes de activarla, deja constancia de por qué vigila el servidor, con qué base jurídica y con qué prueba de ponderación, e informa a tus usuarios.",
   "dashboard.cfgDesc_usage_watch_parts": "Las partes en marcha, separadas por comas: track (lee los actos), assess (los evalúa y registra hallazgos), act (aplica las medidas que permitas), export (envía los hallazgos a la exportación de seguridad). Vacío: las cuatro.",
   "dashboard.cfgDesc_usage_watch_retention_days": "Días que se guarda un hallazgo; después se elimina solo. Un hallazgo que confirmaste como incidente se queda con el incidente hasta que lo elimines. Predeterminado: 14, de 1 a 365.",
-  "dashboard.cfgDesc_usage_watch_known_sources": "Una por línea: una palabra del agente de usuario (fixtermonitoring, glama, googlebot) o una dirección o red (198.51.100.0/24). Lo que llega de una nunca se evalúa con más gravedad que baja, y el hallazgo nombra la línea. Aun así se registra, porque quien llama elige su agente de usuario.",
+  "dashboard.cfgDesc_usage_watch_known_sources": "Una por línea: una palabra del agente de usuario (fixtermonitoring, glama, googlebot) o una dirección o red (198.51.100.0/24). Un hallazgo sobre el volumen o un uso poco habitual de una de ellas nunca pasa de gravedad baja. Un hallazgo de ataque o de uso dañino conserva su gravedad, porque quien llama elige su agente de usuario. El hallazgo nombra la línea.",
   "dashboard.cfgDesc_usage_watch_rule_settings": "Una lista JSON de {rule, enabled, mode, gte, timespan, severity, class}. rule es el id de una regla incluida, gte cuántos actos producen un hallazgo, timespan la ventana en segundos, y mode shadow registra sin actuar. Vacío: todas las reglas tal como vienen.",
   "dashboard.cfgDesc_usage_watch_custom_rules": "Una lista JSON de reglas con la forma de las incluidas (un subconjunto de una regla Sigma y su correlación): {id, title, kind, class, severity, reason, tags, detection, correlation, mode}. Un nuevo tipo de uso no necesita una versión nueva.",
   "dashboard.cfgDesc_security_ip_precision_v4": "Define cuántos bits iniciales de una dirección IPv4 guarda el servidor dondequiera que la escriba: el registro de rechazos, la exportación de seguridad y la supervisión del uso. 32 guarda la dirección entera (predeterminado); 24 guarda la red y quita la última parte.",
@@ -18176,8 +18184,8 @@
   "admin.sso.mcp.markOff": "sin usar",
   "admin.sso.mcp.lead": "El programa de IA de un empleado (por ejemplo, Claude) pide al proveedor de identidad de la empresa una declaración breve y firmada, y aquí la cambia por acceso. El empleado no ve ninguna página de aprobación. El estándar es MCP Enterprise-Managed Authorization.",
   "admin.sso.mcp.switchLabel": "Aceptar el acceso que concede el proveedor de identidad",
-  "admin.sso.mcp.switchOff": "Desactivado. Cuando lo actives, un programa de IA que presente a este servidor una declaración del proveedor de identidad de una empresa iniciará sesión como ese empleado, y al empleado no se le pregunta. Vale para todas las empresas de esta página que nombran un proveedor de identidad. Solo tú, con tu propia sesión, puedes activarlo. Una IA no puede.",
-  "admin.sso.mcp.switchOn": "Activado para todas las empresas de esta página que nombran un proveedor de identidad. Si lo desactivas, este acceso termina al momento, también para los programas de IA que ya están conectados. Una IA puede desactivarlo, y solo tú puedes activarlo.",
+  "admin.sso.mcp.switchOff": "Desactivado. Cuando lo actives, un programa de IA que presente a este servidor una declaración del proveedor de identidad de una empresa iniciará sesión como ese empleado, y al empleado no se le pregunta. Vale para todas las empresas de esta página que nombran un proveedor de identidad. Puedes activarlo tú, y también una IA a la que diste el permiso de administración.",
+  "admin.sso.mcp.switchOn": "Activado para todas las empresas de esta página que nombran un proveedor de identidad. Si lo desactivas, este acceso termina al momento, también para los programas de IA que ya están conectados.",
   "admin.sso.mcp.switchConfirm": "¿Activar esto? A partir de ahora, un programa de IA que presente una declaración del proveedor de identidad de {name}, o de cualquier otra empresa de esta página que nombre uno, iniciará sesión como ese empleado, y el empleado no lo aprueba. El empleado ve el agente, puede quitarle permisos y puede eliminarlo.",
   "admin.sso.mcp.stateNone": "Esta empresa todavía no nombra un proveedor de identidad, así que no se acepta nada para ella.",
   "admin.sso.mcp.stateLive": "Ahora se aceptan las declaraciones del proveedor de identidad de esta empresa.",
@@ -18192,7 +18200,6 @@
   "admin.sso.mcp.save": "Guardar",
   "admin.sso.mcp.remove": "Quitar el proveedor de identidad",
   "admin.sso.mcp.removeConfirm": "¿Quitar el proveedor de identidad de {name}? Los programas de IA que conectó dejan de funcionar al momento. Sus agentes siguen en las páginas de sus propietarios y no pueden hacer nada.",
-  "admin.sso.mcp.personOnly": "El ajuste está activado, así que solo tú, con tu propia sesión, puedes cambiar estos campos. Una IA todavía puede quitarlos.",
   "admin.sso.mcp.groupsLead": "Cada grupo del proveedor de identidad da un conjunto de permisos ya preparado. Un empleado que está en varios grupos de la lista recibe sus conjuntos juntos.",
   "admin.sso.mcp.groupRow": "Grupo {group}",
   "admin.sso.mcp.groupRemove": "Quitar",
@@ -21189,7 +21196,7 @@
     "cfgDesc_metrics_access": "Visibilidad de las métricas: public, authenticated u operator.",
     "cfgDesc_mcp_session_idle_minutes": "Cerrar una sesión MCP tras estos minutos sin solicitudes (se admiten fracciones; un cliente cerrado se reinicializa).",
     "cfgDesc_mcp_task_after_ms": "Cuando un cliente de IA que admite tareas MCP llama a una herramienta que sigue en curso tras estos milisegundos, AIMEAT responde enseguida con una tarea MCP y el cliente pide el resultado más tarde. Con 0, cada llamada de este tipo se responde con una tarea.",
-    "cfgDesc_mcp_capability_use_approval": "En algunos servidores MCP cada persona inicia sesión con su propia cuenta. Allí, una capacidad que publicó otra cuenta actúa como la persona que la usa. Preguntar siempre: el primer uso de cada capacidad de otra cuenta le pregunta una vez a esa persona, con un clic; cada capacidad nueva cuesta un clic, también las del operador. Preguntar, salvo las herramientas de los operadores (predeterminado): la capacidad de un operador se ejecuta sin preguntar, y la de cualquier otra cuenta pregunta una vez; el operador ya tiene todos los permisos aquí, así que no se pierde protección. Desactivado: no se pregunta nada, y la persona ya no decide qué herramienta actúa en su nombre. El cambio se aplica enseguida. Una IA puede hacerlo más estricto, nunca menos.",
+    "cfgDesc_mcp_capability_use_approval": "En algunos servidores MCP cada persona inicia sesión con su propia cuenta. Allí, una capacidad que publicó otra cuenta actúa como la persona que la usa. Preguntar siempre: el primer uso de cada capacidad de otra cuenta le pregunta una vez a esa persona, con un clic; cada capacidad nueva cuesta un clic, también las del operador. Preguntar, salvo las herramientas de los operadores (predeterminado): la capacidad de un operador se ejecuta sin preguntar, y la de cualquier otra cuenta pregunta una vez; el operador ya tiene todos los permisos aquí, así que no se pierde protección. Desactivado: no se pregunta nada, y la persona ya no decide qué herramienta actúa en su nombre. El cambio se aplica enseguida.",
     "cfgDesc_mcp_unused_client_days": "Un registro de cliente MCP con el que nadie inició sesión se elimina pasados estos días. Un cliente con el que alguien inició sesión se conserva. 0 conserva todos los registros.",
     "cfgDesc_mcp_legacy_sessions_per_principal": "Define cuántas sesiones abiertas del protocolo MCP antiguo puede tener una IA o una persona. Al pasar el límite, una sesión nueva cierra la que lleva más tiempo sin usarse, y esa aplicación vuelve a conectarse sola. 0 significa sin límite.",
     "cfgDesc_mcp_legacy_sessions_per_owner": "Define cuántas sesiones abiertas del protocolo MCP antiguo pueden tener en total una persona y todas sus IA. Al pasar el límite, una sesión nueva cierra la suya que lleva más tiempo sin usarse, y esa aplicación vuelve a conectarse sola. 0 significa sin límite.",
@@ -22915,12 +22922,12 @@
     "cfgDesc_quota_memory_delete_grace_days": "Días durante los que una entrada de memoria eliminada todavía se puede recuperar antes de eliminarse para siempre.",
     "cfgDesc_mcp_stdio_enabled": "Permite servidores MCP que se ejecutan como procesos locales en la máquina de este servidor. Desactivado de forma predeterminada, porque ejecuta código que escribió otra persona.",
     "cfgDesc_mcp_stdio_allowed_commands": "Los comandos exactos con los que se puede arrancar un servidor MCP local, comparados enteros. Vacío: no se ejecuta nada.",
-    "cfgDesc_mcp_remote_classification_check": "Antes de pasar la llamada de una IA a un servidor MCP conectado, este servidor lee el texto de la llamada con las reglas de la política de clasificación. Si alguna regla coincide, la clasificación decide como en cualquier otro sitio: el contenido que la IA no puede leer o enviar no se envía, la IA recibe el motivo y la llamada detenida queda registrada. El servidor solo ve el texto de la llamada. El contenido con el que no coincide ninguna regla pasa, y también la llamada que hace una persona con su propia sesión. El ajuste no hace nada mientras la clasificación está desactivada. Una IA puede activarlo, pero no desactivarlo.",
-    "cfgDesc_mcp_remote_digests": "Cada llamada que este servidor pasa a un servidor MCP conectado se registra con una huella de lo enviado y una huella de la respuesta, así se pueden comparar dos registros sin guardar el contenido. Las huellas se calculan con una clave secreta que no sale de este servidor, de modo que nadie puede averiguar un valor corto probando. Una IA puede activarlo, pero no desactivarlo.",
-    "cfgDesc_mcp_remote_registry_only": "Solo se pueden conectar y llamar los servidores MCP que el operador agregó a la lista propia de este servidor. Una persona o un grupo no puede conectar un servidor suyo. Uno conectado antes sigue en su lista, pero no se llama, y la llamada dice por qué. Desactivado de forma predeterminada. Una IA puede activarlo, pero no desactivarlo.",
-    "cfgDesc_mcp_enterprise_managed_auth": "El proveedor de identidad de una organización decide quién puede conectar una IA a este servidor por MCP. El programa de IA presenta una declaración firmada por el proveedor de identidad de una conexión de acceso de organización, y este servidor lo deja iniciar sesión como esa persona sin que la persona lo apruebe. El grupo de la persona en el proveedor de identidad elige un conjunto de permisos ya preparado. La persona ve el agente y puede limitarlo o eliminarlo, y nadie puede darle más de lo que permite el conjunto del grupo. Solo funciona mientras el acceso de organización está activado y una conexión nombra al proveedor de identidad. Desactivado de forma predeterminada. Una IA puede desactivarlo, pero no activarlo.",
-    "cfgDesc_agents_approved_clients": "Solo los programas de IA de la lista de programas aprobados pueden iniciar sesión en este servidor por MCP. Cualquier otro programa se rechaza cuando se registra, inicia sesión o renueva su conexión, y el mensaje dice a quién pedir permiso. El servidor decide por el nombre que el propio programa declara: el ajuste mantiene el uso normal en los programas aprobados, pero no detiene a un programa que declara un nombre falso. Un agente que pide a su propietario que lo apruebe (device authorization) no declara ningún programa y no se rechaza. Desactivado de forma predeterminada. Una IA puede activarlo, pero no desactivarlo.",
-    "cfgDesc_agents_approved_client_list": "Los programas que pueden conectarse mientras la lista de programas aprobados está activada. Escribe el identificador de cada programa tal como lo muestra el inventario de herramientas de IA, por ejemplo claude, claude-code, chatgpt o cursor. Si la lista está activada y vacía, ningún programa puede iniciar sesión por MCP. Una IA puede quitar un programa de la lista, pero no agregar uno.",
+    "cfgDesc_mcp_remote_classification_check": "Antes de pasar la llamada de una IA a un servidor MCP conectado, este servidor lee el texto de la llamada con las reglas de la política de clasificación. Si alguna regla coincide, la clasificación decide como en cualquier otro sitio: el contenido que la IA no puede leer o enviar no se envía, la IA recibe el motivo y la llamada detenida queda registrada. El servidor solo ve el texto de la llamada. El contenido con el que no coincide ninguna regla pasa, y también la llamada que hace una persona con su propia sesión. El ajuste no hace nada mientras la clasificación está desactivada.",
+    "cfgDesc_mcp_remote_digests": "Cada llamada que este servidor pasa a un servidor MCP conectado se registra con una huella de lo enviado y una huella de la respuesta, así se pueden comparar dos registros sin guardar el contenido. Las huellas se calculan con una clave secreta que no sale de este servidor, de modo que nadie puede averiguar un valor corto probando.",
+    "cfgDesc_mcp_remote_registry_only": "Solo se pueden conectar y llamar los servidores MCP que el operador agregó a la lista propia de este servidor. Una persona o un grupo no puede conectar un servidor suyo. Uno conectado antes sigue en su lista, pero no se llama, y la llamada dice por qué. Desactivado de forma predeterminada.",
+    "cfgDesc_mcp_enterprise_managed_auth": "El proveedor de identidad de una organización decide quién puede conectar una IA a este servidor por MCP. El programa de IA presenta una declaración firmada por el proveedor de identidad de una conexión de acceso de organización, y este servidor lo deja iniciar sesión como esa persona sin que la persona lo apruebe. El grupo de la persona en el proveedor de identidad elige un conjunto de permisos ya preparado. La persona ve el agente y puede limitarlo o eliminarlo, y nadie puede darle más de lo que permite el conjunto del grupo. Solo funciona mientras el acceso de organización está activado y una conexión nombra al proveedor de identidad. Desactivado de forma predeterminada.",
+    "cfgDesc_agents_approved_clients": "Solo los programas de IA de la lista de programas aprobados pueden iniciar sesión en este servidor por MCP. Cualquier otro programa se rechaza cuando se registra, inicia sesión o renueva su conexión, y el mensaje dice a quién pedir permiso. El servidor decide por el nombre que el propio programa declara: el ajuste mantiene el uso normal en los programas aprobados, pero no detiene a un programa que declara un nombre falso. Un agente que pide a su propietario que lo apruebe (device authorization) no declara ningún programa y no se rechaza. Desactivado de forma predeterminada.",
+    "cfgDesc_agents_approved_client_list": "Los programas que pueden conectarse mientras la lista de programas aprobados está activada. Escribe el identificador de cada programa tal como lo muestra el inventario de herramientas de IA, por ejemplo claude, claude-code, chatgpt o cursor. Si la lista está activada y vacía, ningún programa puede iniciar sesión por MCP.",
     "cfgDesc_agents_migrate_max_per_press": "El máximo de agentes que una solicitud puede pasar a su propio par de claves. El botón divide una lista más larga en lotes de este tamaño.",
     "cfgDesc_connect_tunnel_max_inflight_per_identity": "Llamadas que un agente puede tener en curso a la vez en una conexión del conector que comparten varios agentes. Pasado ese límite, se rechaza la siguiente llamada de ese agente y los demás no se frenan.",
     "cfgDesc_connect_tunnel_max_response_bytes": "La respuesta individual más grande, en bytes, que un agente puede enviar por una conexión del conector que comparten varios agentes. Una mayor se rechaza para que no retrase a los demás.",
@@ -23033,8 +23040,8 @@
     "cfg_features_company_booking": "Reservas sin cuenta",
     "cfg_features_company_booking_hold_minutes": "Espera de una solicitud de reserva (minutos)",
     "cfg_features_company_booking_contact_days": "Conservación de los datos de quien reserva (días)",
-    "cfgDesc_features_company_public": "Los datos públicos de una empresa (horario, servicios, precios) se dan a cualquiera, también a una IA sin cuenta aquí. La respuesta sale del registro que escribió el propietario de la empresa. No se llama a ningún modelo de IA y no se cambia nada. Desactivado de forma predeterminada. Una IA puede desactivarlo, pero no activarlo.",
-    "cfgDesc_features_company_booking": "Una persona sin cuenta puede reservar hora con una empresa que activó las reservas. La reserva se guarda solo cuando la persona abre el enlace enviado a su correo. Necesita los datos públicos de las empresas y el correo saliente. Desactivado de forma predeterminada. Una IA puede desactivarlo, pero no activarlo.",
+    "cfgDesc_features_company_public": "Los datos públicos de una empresa (horario, servicios, precios) se dan a cualquiera, también a una IA sin cuenta aquí. La respuesta sale del registro que escribió el propietario de la empresa. No se llama a ningún modelo de IA y no se cambia nada. Desactivado de forma predeterminada.",
+    "cfgDesc_features_company_booking": "Una persona sin cuenta puede reservar hora con una empresa que activó las reservas. La reserva se guarda solo cuando la persona abre el enlace enviado a su correo. Necesita los datos públicos de las empresas y el correo saliente. Desactivado de forma predeterminada.",
     "cfgDesc_features_company_booking_hold_minutes": "Minutos que una solicitud de reserva espera a que la persona abra el enlace de su correo. Después la solicitud desaparece, y no se guardó nada.",
     "cfgDesc_features_company_booking_contact_days": "Días después de la hora reservada que se guardan el nombre y el correo de quien reservó. Después se eliminan, y la reserva queda sin ellos.",
     "cfg_mcp_enterprise_managed_auth": "Acceso por MCP mediante el proveedor de identidad de la organización",
@@ -25296,6 +25303,10 @@
       "operatorDeletedEntry": "Quien gestiona este servicio eliminó tu entrada {key}.",
       "operatorRestoredEntry": "Quien gestiona este servicio restauró tu entrada {key}.",
       "operatorExportedEntries": "Quien gestiona este servicio hizo una copia de seguridad de esta instalación. Incluye {count} de tus entradas.",
+      "serviceReadEntry": "El servicio {service} leyó tu entrada {key}. Lo hizo con su agente {name}.",
+      "serviceReadEntryTimes": "El servicio {service} leyó tu entrada {key} {times} veces. Lo hizo con su agente {name}.",
+      "serviceReadEntries": "El servicio {service} leyó de una vez {count} de tus entradas, por ejemplo {keys}. Lo hizo con su agente {name}.",
+      "serviceReadEntriesTimes": "El servicio {service} leyó {count} de tus entradas en {times} consultas, por ejemplo {keys}. Lo hizo con su agente {name}.",
       "operatorInstalledSet": "Quien gestiona este servicio instaló el paquete de instalación {set} en tu cuenta: {packages} paquetes, y {apps} aplicaciones recibieron permisos. Puedes ver y cambiar los permisos de tus aplicaciones en tus ajustes.",
       "operatorActed": "Quien gestiona este servicio hizo un cambio en tu cuenta ({area}: {action}).",
       "operatorLevelChanged": "Quien gestiona este servicio cambió el nivel de verificación de tu cuenta. Antes: {from}. Ahora: {to}.",
@@ -29548,6 +29559,8 @@
         "domainExt": "Extensiones (activación de extensiones del servidor)",
         "domainSecrets": "Secretos (las claves que usan tus extensiones)",
         "domainHelp": "Pregunta a quien sabe",
+        "domainClassification": "Clasificación de tu contenido",
+        "permDecide": "Decidir",
         "domainMatters": "Asuntos compartidos",
         "domainRules": "Reglas para tu IA",
         "permAsk": "Preguntar",
@@ -29682,7 +29695,7 @@
             "read": "Ver la lista de tus agentes: sus nombres, ajustes y permisos, y si cada uno puede iniciar sesión.",
             "write": "Cambiar los ajustes de tus OTROS agentes: en qué modo funcionan y cómo están etiquetados.",
             "permissions": "Quitar permisos a tus OTROS agentes. Va aparte de sus ajustes, porque esto es la lista de permisos en sí.",
-            "permissions-add": "Dar a tus OTROS agentes permisos que este agente tiene. Nunca se da más a sí mismo, y se te avisa de cada uno. Solo tú puedes dar esto.",
+            "permissions-add": "Dar a tus OTROS agentes permisos que este agente tiene. También puede pasar este mismo permiso y dejar que otro agente lea más de tu contenido, nunca más de lo que lee él. Nunca se da más a sí mismo, y se te avisa de cada permiso que agrega. No forma parte del acceso total.",
             "delete": "Eliminar los agentes que ha creado él mismo, y ninguno más. Para un entorno que te construye agentes y luego tiene que retirarlos."
           },
           "app": {
@@ -29704,7 +29717,11 @@
           },
           "help": {
             "ask": "Preguntar en tu nombre a quienes saben aquí: buscar una respuesta guardada, enviar una pregunta después de mostrártela y cerrarla con tu agradecimiento. Lo que elijas en la página Pregunta a quien sabe sigue decidiendo si puede enviarla. No forma parte del acceso total.",
-            "answer": "Responder en tu nombre a las preguntas que te envían: escribir un borrador para ti, responder por sí solo solo en los temas que elegiste, pasar o derivar una pregunta y reducir tus propias opciones. No forma parte del acceso total."
+            "answer": "Responder en tu nombre a las preguntas que te envían: escribir un borrador para ti, responder por sí solo solo en los temas que elegiste, pasar o derivar una pregunta y reducir tus propias opciones. No forma parte del acceso total.",
+            "decide": "Decidir sobre tus respuestas sin preguntarte antes: aprobar un borrador, pasar o derivar una pregunta de cualquier tema y dejar que tu IA responda con más libertad. Si desactivaste las respuestas de la IA, no envía ninguna. No forma parte del acceso total."
+          },
+          "classification": {
+            "decide": "Decidir la clasificación de tu contenido sin preguntarte antes: poner y bajar una clasificación, aceptar o rechazar una sugerencia, hacer una excepción y hacer menos estrictas tus propias reglas de clasificación. Solo decide sobre el contenido que él mismo puede leer. Ves cada decisión en el historial. Para las reglas de este servidor necesita además el permiso de administración. No forma parte del acceso total."
           },
           "matters": {
             "write": "Llevar en tu nombre tus asuntos compartidos con otras personas: empezar uno, contar y preguntar lo que permitas, responder, hacer una propuesta y marcar tus tareas como hechas. La otra persona lee lo que escribe. Con esto no puede aprobar un acuerdo. No forma parte del acceso total.",
@@ -31039,7 +31056,7 @@
         "saved": "Este agente ahora puede leer como máximo: {label}.",
         "cleared": "Este agente ahora puede leer todo lo que sus permisos le dejan leer.",
         "failed": "El cambio no se guardó.",
-        "hint": "El agente no ve el contenido con una clasificación más alta. Tus otros agentes pueden bajar este límite, y solo tú puedes subirlo."
+        "hint": "El agente no ve el contenido con una clasificación más alta. Lo cambias aquí. Otro de tus agentes solo lo cambia con tu permiso, y nunca por encima de lo que lee él mismo."
       }
     },
     "scopes": {
@@ -39142,7 +39159,7 @@
         "high": "El agente lee todo lo que permiten sus permisos, como antes.",
         "ex1": "Interno: un agente de atención al cliente lee tus notas de producto, pero no los contratos confidenciales.",
         "ex2": "Confidencial: un agente de investigación lee tus planes confidenciales, pero no los altamente confidenciales.",
-        "tip": "Otro de tus agentes puede bajar este límite si le diste el permiso de cambiar los permisos de los agentes. Solo tú, con tu propia sesión, puedes subirlo o quitar el límite, y un agente nunca puede cambiar el suyo."
+        "tip": "Otro de tus agentes puede bajar este límite si le diste el permiso de cambiar los permisos de los agentes. También puede subirlo, hasta su propio nivel, si le diste el permiso de agregar permisos a tus otros agentes. Tú puedes quitar el límite, y un agente nunca puede cambiar el suyo."
       },
       "mandate": {
         "title": "Mandatos",
@@ -40447,7 +40464,7 @@
           "range": "Uno de tres: Desactivado (el valor predeterminado), Operadores o Todos.",
           "ex1": "Operadores: primero se protegen las cuentas que gestionan este servidor, y los demás inician sesión como antes.",
           "ex2": "Todos: un servidor de empresa donde cada persona debe iniciar sesión en dos pasos.",
-          "tip": "Avisa a la gente antes de elegir Todos: el inicio de sesión les pide instalar una aplicación de autenticación. Una IA puede hacerlo más estricto, pero no puede relajarlo; lo relajas tú aquí, con tu propia sesión. Si alguien pierde su teléfono, un operador restablece su verificación en dos pasos (aimeat_admin_totp_reset) y la persona la activa de nuevo en el siguiente inicio de sesión."
+          "tip": "Avisa a la gente antes de elegir Todos: el inicio de sesión les pide instalar una aplicación de autenticación. Si alguien pierde su teléfono, un operador restablece su verificación en dos pasos (aimeat_admin_totp_reset) y la persona la activa de nuevo en el siguiente inicio de sesión."
         },
         "password_sign_in": {
           "title": "Inicio de sesión con contraseña",
@@ -40456,7 +40473,7 @@
           "range": "Uno de tres: Activado (el valor predeterminado), Solo operadores o Desactivado.",
           "ex1": "Solo operadores: un servidor de empresa donde la gente inicia sesión con el acceso de la organización, y los operadores conservan una contraseña por si ese servicio no funciona.",
           "ex2": "Desactivado: un servidor donde cada operador tiene una llave de acceso.",
-          "tip": "No puedes guardar Desactivado hasta que una cuenta de operador tenga una llave de acceso o un vínculo con un proveedor de identidad, para que alguien pueda seguir iniciando sesión para gestionar este servidor. El enlace de acceso necesita que el servidor envíe correo. Una IA puede hacerlo más estricto, pero no puede abrirlo más."
+          "tip": "No puedes guardar Desactivado hasta que una cuenta de operador tenga una llave de acceso o un vínculo con un proveedor de identidad, para que alguien pueda seguir iniciando sesión para gestionar este servidor. El enlace de acceso necesita que el servidor envíe correo."
         },
         "refresh_cookie_legacy_until": {
           "title": "Fecha límite de la cookie de sesión anterior",
@@ -40601,7 +40618,7 @@
           "ex1": "health=local: el servidor de una clínica con su propio modelo, donde los datos de pacientes no pueden salir de la máquina.",
           "ex2": "employment=protect: un espacio de trabajo de recursos humanos donde un modelo externo puede ayudar con el texto, pero no debe ver de quién se trata.",
           "ex3": "export-controlled=block: un proveedor de defensa mantiene los datos técnicos controlados lejos de todos los modelos.",
-          "tip": "La sección 14 del informe de cumplimiento sugiere local para los datos de salud, los datos biométricos y genéticos, la información de defensa y los datos sujetos a control de exportaciones mientras su modo sea más abierto. Los modos protect y drop no encuentran un nombre dentro de un texto libre, y un archivo guardado que se envía a la IA en cualquiera de los dos se rechaza. Una IA solo puede hacer este ajuste más estricto; una persona lo hace más abierto. Es una ayuda para el cumplimiento, no asesoría legal."
+          "tip": "La sección 14 del informe de cumplimiento sugiere local para los datos de salud, los datos biométricos y genéticos, la información de defensa y los datos sujetos a control de exportaciones mientras su modo sea más abierto. Los modos protect y drop no encuentran un nombre dentro de un texto libre, y un archivo guardado que se envía a la IA en cualquiera de los dos se rechaza. Es una ayuda para el cumplimiento, no asesoría legal."
         }
       },
       "app_domains": {
@@ -42754,8 +42771,8 @@
   "explain.concept.agent_identity.tipLabel": "Conviene saber",
   "explain.concept.agent_identity.tip": "El identificador no cambia aunque el agente pase a otra computadora.",
   "explain.concept.agent_stop.title": "Detener todos los agentes",
-  "explain.concept.agent_stop.short": "Una pulsación que detiene todos tus agentes. El trabajo en curso se termina, no se empieza nada nuevo y tú vuelves a iniciarlos.",
-  "explain.concept.agent_stop.what": "Cuando algo va mal, detienes todos tus agentes a la vez. Las claves y los permisos se mantienen, y las tareas dadas a los agentes esperan. Volver a iniciarlos siempre lo haces tú en esta página; una IA no puede hacerlo. La vista previa muestra qué se detendría y no detiene nada. La parada de prueba detiene los agentes durante un tiempo acordado, de 1 a 120 minutos, y después se inician solos. Así compruebas de antemano que la detención funciona.",
+  "explain.concept.agent_stop.short": "Una pulsación que detiene todos tus agentes. El trabajo en curso se termina, no se empieza nada nuevo y los agentes esperan hasta que se inician de nuevo.",
+  "explain.concept.agent_stop.what": "Cuando algo va mal, detienes todos tus agentes a la vez. Las claves y los permisos se mantienen, y las tareas dadas a los agentes esperan. Los inicias de nuevo en esta página, o los inicia por ti una IA que puede detenerlos y que no está detenida. Un agente detenido nunca se inicia a sí mismo. La vista previa muestra qué se detendría y no detiene nada. La parada de prueba detiene los agentes durante un tiempo acordado, de 1 a 120 minutos, y después se inician solos. Así compruebas de antemano que la detención funciona.",
   "explain.concept.agent_stop.ex1": "Un agente envía mensajes equivocados a clientes. Detienes todos los agentes y buscas la causa con calma.",
   "explain.concept.agent_stop.ex2": "Antes de empezar a usarlos, haces una vista previa y ves qué agentes y horarios se detendrían.",
   "explain.concept.agent_stop.ex3": "Haces una parada de prueba de 10 minutos y compruebas que después los agentes siguen trabajando.",
@@ -43483,7 +43500,7 @@
   "dashboard.cfgDesc_site_ai_credit_eur_per_usd": "En un servidor comprado en la tienda: euros de saldo de IA por cada dólar estadounidense del límite de la clave de IA de este servidor, para que el propietario vea su saldo de IA en euros. El servicio de la tienda que gestiona los servidores lo escribe cuando crea la clave y de nuevo en cada recarga: el saldo de IA en euros después de la comisión de la tienda, dividido por el límite en dólares de la clave (al tipo de cambio EUR/USD del día con el que convirtió). Vacío: un dólar se muestra como un euro.",
   "dashboard.cfgDesc_agents_mandates": "Una persona puede pedir a este servidor que firme una declaración de lo que su agente puede hacer, en nombre de quién, con qué límite y hasta cuándo, para que la otra parte la compruebe en una dirección pública. Desactivado: no se crea ni se muestra ningún mandato, y los que ya existen se pueden seguir comprobando y retirando.",
   "dashboard.cfgDesc_agents_mandate_max_days": "El tiempo más largo que puede estar vigente un mandato de agente, en días (predeterminado 365). Cada mandato tiene una fecha de fin.",
-  "dashboard.cfgDesc_agents_operator_stop_all": "El operador puede detener todos los agentes de este servidor a la vez y hacer un simulacro: ningún agente empieza trabajo nuevo hasta que el operador, con su propia sesión iniciada, los vuelve a arrancar. Cada detención y cada simulacro queda en el registro de acciones del operador, en la página Seguridad como incidente y en la exportación SIEM. Cada propietario ve en su página Estado de los agentes si esto está activado. Desactivado de forma predeterminada: un propietario detiene sus propios agentes, quien dirige un lugar compartido detiene el trabajo de los agentes en ese lugar, y el operador solo detiene los agentes de otra persona cerrando su cuenta. Actívalo en el servidor propio de una organización; déjalo desactivado en un servidor que comparten muchas personas sin relación entre sí. Una IA no puede activarlo.",
+  "dashboard.cfgDesc_agents_operator_stop_all": "El operador puede detener todos los agentes de este servidor a la vez y hacer un simulacro: ningún agente empieza trabajo nuevo hasta que el operador, o un agente suyo que no está detenido, los vuelve a arrancar. Cada detención y cada simulacro queda en el registro de acciones del operador, en la página Seguridad como incidente y en la exportación SIEM. Cada propietario ve en su página Estado de los agentes si esto está activado. Desactivado de forma predeterminada: un propietario detiene sus propios agentes, quien dirige un lugar compartido detiene el trabajo de los agentes en ese lugar, y el operador solo detiene los agentes de otra persona cerrando su cuenta. Actívalo en el servidor propio de una organización; déjalo desactivado en un servidor que comparten muchas personas sin relación entre sí.",
   "dashboard.cfgDesc_packages_repository_url": "El repositorio de paquetes cuyo catálogo muestra la vista Aplicaciones y cuyos paquetes gratuitos puede instalar cualquiera en este servidor (predeterminado https://repository.aimeat.io; http solo en esta máquina, para un repositorio local). Vacío: ningún repositorio.",
   "dashboard.cfgDesc_packages_repository_node_id": "El identificador de servidor de ese repositorio. Este servidor lo compara con la tarjeta que publica el propio repositorio.",
   "dashboard.cfgDesc_packages_repository_public_key": "La clave Ed25519 de ese repositorio (base64). Cada paquete instalado desde él debe estar firmado con esta clave.",
@@ -47017,7 +47034,7 @@
   "agentStop.own.nodeDrill": "Quien gestiona este servicio hace una parada de prueba: todos los agentes de aquí están detenidos desde el {when}, y se inician por sí solos a las {until}.",
   "agentStop.own.lastTitle": "La última vista previa o detención",
   "agentStop.own.noReport": "Todavía no hay ninguna vista previa. Haz una para ver qué se detendría.",
-  "agentStop.own.chat": "Prompt para tu IA: «Detén todos mis agentes» o «Muéstrame qué se detendría si detuviera mis agentes». Tu IA puede detener los agentes y hacer la vista previa. Solo tú puedes iniciarlos de nuevo, en esta página.",
+  "agentStop.own.chat": "Prompt para tu IA: «Detén todos mis agentes» o «Muéstrame qué se detendría si detuviera mis agentes». Tu IA puede detener los agentes y hacer la vista previa. También puede iniciarlos de nuevo, salvo que ella misma esté entre los detenidos: entonces los inicias tú en esta página.",
   "agentStop.place.title": "Detener el trabajo de los agentes en este lugar",
   "agentStop.place.lead": "Un responsable del lugar detiene las escrituras de los agentes en este lugar. Los agentes siguen en otras partes, y los agentes propios de los miembros no se desactivan.",
   "agentStop.place.stop": "Detener el trabajo de los agentes aquí",
@@ -47072,7 +47089,7 @@
   "admin.agentStop.inForceDrill": "Una parada de prueba mantiene detenidos todos los agentes de este servidor desde el {when}. Se inician por sí solos a las {until}.",
   "admin.agentStop.offHint": "La detención, la vista previa y la parada de prueba funcionan cuando el ajuste está activado.",
   "admin.agentStop.reportTitle": "El último informe",
-  "admin.agentStop.chat": "Prompt para tu IA: «Detén todos los agentes ahora» o «Muéstrame qué se detendría si detuviera todos los agentes». Tu IA te pide confirmación y los detiene. Solo tú puedes iniciarlos de nuevo, en esta página.",
+  "admin.agentStop.chat": "Prompt para tu IA: «Detén todos los agentes ahora» o «Muéstrame qué se detendría si detuviera todos los agentes». Tu IA te pide confirmación y los detiene. La IA que los detuvo sigue en marcha y los inicia de nuevo cuando se lo pides. También puedes iniciarlos en esta página.",
   "admin.usageWatch.title": "Supervisión del uso",
   "admin.usageWatch.lead": "La supervisión del uso lee lo que hacen quienes llaman a este servidor (llamadas, solicitudes rechazadas, rutas que no existen, solicitudes por encima de un límite) y marca lo que parece un ataque o un uso dañino: adivinar contraseñas, escanear, tantear datos ajenos, enviar spam, dirigir la IA de otra persona. Registra hallazgos para que los leas. Cuando su modo es Activa, el servidor también toma las medidas que permitas.",
   "admin.usageWatch.unknown": "desconocido",
@@ -47214,6 +47231,7 @@
   "admin.usageWatch.f.mode": "Modo",
   "admin.usageWatch.f.known": "Origen conocido",
   "admin.usageWatch.f.knownWhy": "Coincidió con tu lista de automatizaciones inofensivas conocidas, así que la gravedad es como mucho baja. El agente de usuario es un texto que elige quien llama.",
+  "admin.usageWatch.f.knownWhyAttack": "Coincidió con tu lista de automatizaciones inofensivas conocidas. El hallazgo trata de un ataque o de un uso dañino, así que conserva su gravedad: quien llama elige su agente de usuario.",
   "admin.usageWatch.f.own": "Automatización propia",
   "admin.usageWatch.f.ownWhy": "Cada acto vino de un agente o una aplicación de una persona de este servidor: lo más probable es que su configuración necesite arreglo.",
   "admin.usageWatch.f.related": "Vinculado",

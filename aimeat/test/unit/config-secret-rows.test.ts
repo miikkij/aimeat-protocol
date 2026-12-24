@@ -12,12 +12,14 @@
  *   setting the operator's, and `aimeat config` prints the public settings as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/config-secret-rows.test.ts
  * @version-history
+ *   2026-12-24 — The chat agent's key seals the program, its folder and its provider, and a refusal
+ *     names the seal it follows (security review, item 50.1; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, F-73f2226d91 and C7).
  */
 import { describe, expect, it } from 'vitest';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { ALL_CONFIG_MAP, CONFIG_FIELDS, readConfigField, writeConfigField } from '../../src/services/config/schema.js';
-import { isSecretField, sealedKeysFromEnv, sealedView, SECRET_DESTINATIONS } from '../../src/services/config/sealing.js';
+import { isSecretField, sealedKeysFromEnv, sealedView, sealRefusal, SECRET_DESTINATIONS } from '../../src/services/config/sealing.js';
 import { formatConfig } from '../../src/utils/env-config.js';
 
 const PROVIDER_ADDRESS = 'sent only to the provider\'s own sign-in service, whose address is in the code';
@@ -47,7 +49,6 @@ const NO_DESTINATION: Readonly<Record<string, string>> = {
   'realtime.turn_credential': 'given to every signed-in client, the operator\'s own included',
   'realtime.turn_secret': 'signs a client\'s credential and is never sent',
   'consul.token': 'goes to consul.url, which only the environment sets',
-  'ai.chat_agent_key': 'goes to the program ai.chat_agent_bin names; test/e2e-sealed-config.ts holds that this seal covers the key alone, and widening it is the owner\'s decision',
   'ai.instance_key': 'goes to OpenRouter; the addresses of the fixed providers are in the code or the environment',
   'decide.instance_key': 'goes to decide.base_url, which only the environment sets',
   'decide.jeff_key': 'goes to a built-in example on this machine, which only the environment switches on',
@@ -95,6 +96,18 @@ describe('where a secret goes', () => {
 
   it('a one-time support invite is sealed together with the address it goes to', () => {
     expect(sealedKeysFromEnv('support.upstream_invite').sort()).toEqual(['support.upstream_invite', 'support.upstream_url']);
+  });
+
+  it('the chat agent\'s key seals the program that receives it, its folder and its provider, not the model', () => {
+    expect(sealedKeysFromEnv('ai.chat_agent_key').sort())
+      .toEqual(['ai.chat_agent_bin', 'ai.chat_agent_key', 'ai.chat_agent_path_root', 'ai.chat_agent_provider']);
+  });
+
+  it('a refusal names the seal it follows, and a setting the host sealed by name keeps the plain one', () => {
+    const config = { sealedConfigKeys: sealedKeysFromEnv('ai.chat_agent_key,quota.memory_mb') };
+    expect(sealRefusal('ai.chat_agent_bin', config).message).toContain('locked together with ai.chat_agent_key');
+    expect(sealRefusal('ai.chat_agent_key', config).message).toBe(sealRefusal('ai.chat_agent_key').message);
+    expect(sealRefusal('quota.memory_mb', config).message).not.toContain('together with');
   });
 
   it('a node that seals nothing, or another setting, keeps these the operator\'s', () => {
