@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.6.0 — 2026-12-24 — Three more members, the full backup and its restore (Postgres): a sequence's
+ *     position, the row count of a table just written, and the migration ledger; no name is a request's.
  *   v1.5.0 — 2026-12-23 — One more member, the money calls of federated use (SQLite), whose table is the
  *     hot usage table or its archive, never input.
  *   v1.4.0 — 2026-12-04 — One more member, the AIMEAT group reads by a list of ids (SQLite), whose table
@@ -96,6 +98,19 @@ const ALLOWED: Record<string, string> = {
         + 'type, never input; the owner and the page cursor are bound parameters. No NAMED_OPEN filter '
         + 'on purpose: the export hands the person every row held about them. Written 2026-12-14 (M4 '
         + 'security review decision 4).',
+    'src/storage/backup/pg-schema.ts:readPgSchema':
+        'A full backup reads the position of every sequence of the node\'s own schema. The names come from '
+        + 'this database\'s catalog in the same function and pass through quoteIdent(), never input; a '
+        + 'sequence holds a counter and no person\'s row. Written 2026-12-24.',
+    'src/storage/backup/pg-restore.ts:written':
+        'A restore counts the rows of the table it has just filled and compares them with the count in '
+        + 'the backup. The table is one the restore itself created in the same transaction, quoted with '
+        + 'quoteIdent(); only the operator restores. No deletedAt filter on purpose: a backup holds '
+        + 'every row, deleted ones too, and only the number is read. Written 2026-12-24.',
+    'src/storage/backup/pg-restore.ts:names':
+        'A restore reads the migration ledger it has just written, to refuse a backup from a newer '
+        + 'version. The table is the constant LEDGER of the same file (_kysely_migrations), never '
+        + 'input; the ledger holds file names. Written 2026-12-24.',
 };
 
 export function main(): boolean {
