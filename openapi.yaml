@@ -31738,7 +31738,7 @@ paths:
   /v1/admin/compliance/usecases/{id}:
     patch:
       operationId: patchComplianceUseCase
-      summary: Change, add from the draft, or remove one use case
+      summary: Change, add, or remove one use case
       tags: [Compliance, Admin]
       description: >
         Node operator only, and `compliance:write` specifically. Changes one use case of the register
@@ -31748,11 +31748,13 @@ paths:
         (human, ai, evidence, proposed or maker). `id`, `updatedAt` and `updatedBy` are the node's.
 
         An id the register does not hold but the node's draft (GET /v1/admin/compliance/draft) does
-        adds that drafted entry with `set` applied. `{ "set": { "remove": true } }` removes the entry.
+        adds that drafted entry with `set` applied. An id neither of them holds is added when `set`
+        holds `"add": true` and a title: 409 ALREADY_EXISTS when the register holds the id, and 404
+        for an unknown id without `add`. `{ "set": { "remove": true } }` removes the entry.
         The change is written on the register's version, so two writers at once keep both changes.
 
-        Response `data`: `{ usecase, risk, added_from_draft?, removed?, stored, total, unknown_answers?,
-        unknown_note? }`, the last two as in PUT /v1/admin/compliance/usecases. `?dry_run=true`
+        Response `data`: `{ usecase, risk, added_from_draft?, added?, removed?, stored, total,
+        unknown_answers?, unknown_note? }`, the last two as in PUT /v1/admin/compliance/usecases. `?dry_run=true`
         answers what would be stored and stores nothing.
       security:
         - BearerAuth: []
@@ -31780,7 +31782,8 @@ paths:
                   additionalProperties: true
                   description: >
                     The fields to change, e.g. `{ "answers": { "q-publishes-publicly": false },
-                    "answerSources": { "q-publishes-publicly": "human" } }`, or `{ "remove": true }`.
+                    "answerSources": { "q-publishes-publicly": "human" } }`, `{ "add": true, "title":
+                    "Drafting replies" }`, or `{ "remove": true }`.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -31792,6 +31795,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/admin/compliance/questionnaire:
     get:

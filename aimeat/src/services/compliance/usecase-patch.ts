@@ -2,8 +2,8 @@
  * @file src/services/compliance/usecase-patch.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description One entry of the EU AI Act use-case register changed in place, added from the node's
- *   draft, or removed, without sending the whole register.
+ * @description One entry of the EU AI Act use-case register changed in place, added (from the node's
+ *   draft or as a new one), or removed, without sending the whole register.
  *
  *   WHY IT EXISTS. The register was written only as a whole document (PUT
  *   /v1/admin/compliance/usecases, aimeat_compliance_register_write part "usecases" with value). On a
@@ -22,6 +22,9 @@
  *
  *   AN ID THE REGISTER DOES NOT HOLD is looked up in the node's draft (draft.ts): the drafted entry,
  *   with `set` applied, is added. That is how a draft is taken into the register one entry at a time.
+ *   A use the node does not draft, such as a feature of the node itself, is added with
+ *   `{ "add": true, "title": … }`: without `add` an unknown id is refused, so a mistyped id adds nothing,
+ *   and with it an id the register already holds is refused, so an entry is never replaced by accident.
  *
  *   ON ITS VERSION. The register is one record; the change is read and written on its version
  *   (record-cas.ts updateRecord), so two writers at once do not lose each other's entry.
@@ -30,6 +33,8 @@
  *   await patchUseCase(storage, config, { id: 'uc-app-alice-shop-html', set: { answers: { 'q-publishes-publicly': false },
  *     answerSources: { 'q-publishes-publicly': 'human' } }, by: 'alice@node' });
  * @version-history
+ *   v1.2.0 — 2026-12-24 — `{ "add": true }` adds a use case that neither the register nor the draft holds.
+ *     Until now that took a write of the whole register.
  *   v1.1.0 — 2026-12-24 — Security review portion 52: who sent an answer the node cannot confirm is stored
  *     beside its source (F-fdc741c9cb), an entry that did not change keeps its stamp (F-cc64fdb73d), and
  *     an entry is added only while the register has room for it (coherence C7). An answer its question
@@ -69,6 +74,8 @@ export interface UseCasePatchResult {
   risk?: ComplianceRiskVerdict;
   /** True when the entry came from the node's draft. */
   added_from_draft?: true;
+  /** True when the entry is new and the node's draft does not hold it (`set` with `add`). */
+  added?: true;
   removed?: true;
   stored: boolean;
   total: number;
@@ -96,6 +103,9 @@ function checkSet(set: unknown): Record<string, unknown> {
     }
     return set;
   }
+  if ('add' in set && set.add !== true) {
+    throw new UseCasePatchError(400, 'INVALID_INPUT', 'add takes true: { "add": true, "title": "Drafting replies" } adds a new use case.');
+  }
   const fixed = Object.keys(set).filter(k => FIXED.has(k));
   if (fixed.length) throw new UseCasePatchError(400, 'INVALID_INPUT', `set cannot change ${fixed.join(', ')}: the node keeps them.`);
   for (const k of PER_QUESTION) {
@@ -120,6 +130,7 @@ function checkSet(set: unknown): Record<string, unknown> {
 function applySet(entry: ComplianceUseCase, set: Record<string, unknown>): Record<string, unknown> {
   const next: Record<string, unknown> = { ...entry };
   for (const [k, v] of Object.entries(set)) {
+    if (k === 'add') continue; // what the call does, not a field of the entry
     if (PER_QUESTION.has(k)) {
       if (v === null) { delete next[k]; continue; }
       const merged: Record<string, unknown> = { ...(isObject(next[k]) ? next[k] as Record<string, unknown> : {}) };
@@ -160,10 +171,14 @@ const parseRegister = (v: unknown): { usecases: ComplianceUseCase[] } => {
   return { usecases: list };
 };
 
+const alreadyThere = (id: string): UseCasePatchError => new UseCasePatchError(409, 'ALREADY_EXISTS',
+  `The register already holds a use case ${id}. Leave add out to change it, or choose another id.`);
+
 /**
- * Change, add from the draft, or remove one use case of the node's register.
+ * Change, add, or remove one use case of the node's register.
  * Refuses with UseCasePatchError: 400 for a wrong `set`, and for an added entry the full register has no
- * room for, 404 for an id neither the register nor the draft holds. `forSomeone` says that the writer
+ * room for, 404 for an id neither the register nor the draft holds when `set` has no `add`, 409 for
+ * `add` with an id the register holds. `forSomeone` says that the writer
  * acts for a person (an agent, an app); without it the writer's name decides.
  */
 export async function patchUseCase(
@@ -178,19 +193,25 @@ export async function patchUseCase(
 
   const stored = await readUseCases(storage, nodeId);
   const inRegister = stored.some(u => u.id === id);
-  let drafted: ComplianceUseCase | null = null;
+  const add = set.add === true;
+  if (add && inRegister) throw alreadyThere(id);
+  // The entry an id outside the register starts from: the node's draft of it, or an empty one.
+  let fresh: ComplianceUseCase | null = null;
+  let fromDraft = false;
   if (!inRegister) {
     if (remove) throw new UseCasePatchError(404, 'NOT_FOUND', `The register holds no use case ${id}.`);
     const draft = await draftRegisterFromActivity(storage, config);
     const found = draft.usecases.find(u => u.id === id);
-    if (!found) {
-      throw new UseCasePatchError(404, 'NOT_FOUND', `Neither the register nor the node's draft holds a use case ${id}. part "usecases" lists the register, part "draft" the draft.`);
+    if (!found && !add) {
+      throw new UseCasePatchError(404, 'NOT_FOUND', `Neither the register nor the node's draft holds a use case ${id}. part "usecases" lists the register, part "draft" the draft. To add a new one under this id, put "add": true and a title in set.`);
     }
     // The draft's verdict is not part of an entry; the classification is computed again after the change.
-    const entry: Record<string, unknown> = { ...found };
+    const entry: Record<string, unknown> = found ? { ...found } : { id };
     delete entry.risk;
-    drafted = entry as unknown as ComplianceUseCase;
+    fresh = entry as unknown as ComplianceUseCase;
+    fromDraft = !!found;
   }
+  const how = fromDraft ? { added_from_draft: true as const } : { added: true as const };
 
   const questionnaire = await effectiveQuestionnaire(storage, nodeId);
   const now = new Date().toISOString();
@@ -218,11 +239,11 @@ export async function patchUseCase(
 
   if (input.dryRun) {
     if (remove) return { removed: true, stored: false, total: stored.length - 1 };
-    if (drafted) roomFor(stored.length + 1);
-    const next = await build(drafted ?? stored.find(u => u.id === id)!, !drafted);
+    if (fresh) roomFor(stored.length + 1);
+    const next = await build(fresh ?? stored.find(u => u.id === id)!, !fresh);
     return {
-      usecase: next, risk: classifyUseCase(next, questionnaire), ...(drafted ? { added_from_draft: true as const } : {}),
-      stored: false, total: stored.length + (drafted ? 1 : 0), ...unknownReply(unknown),
+      usecase: next, risk: classifyUseCase(next, questionnaire), ...(fresh ? how : {}),
+      stored: false, total: stored.length + (fresh ? 1 : 0), ...unknownReply(unknown),
     };
   }
 
@@ -236,8 +257,10 @@ export async function patchUseCase(
       gone = true;
       return { usecases: cur.usecases.filter((_, i) => i !== at) };
     }
-    // The draft entry is added only while the register still lacks it; one written meanwhile is changed instead.
-    const base = at >= 0 ? cur.usecases[at]! : drafted;
+    // The draft entry is added only while the register still lacks it; one written meanwhile is changed
+    // instead, unless the call asked for a new entry.
+    if (add && at >= 0) throw alreadyThere(id);
+    const base = at >= 0 ? cur.usecases[at]! : fresh;
     if (!base) return UNCHANGED;
     if (at < 0) roomFor(cur.usecases.length + 1);
     result = await build(base, at >= 0);
@@ -253,7 +276,7 @@ export async function patchUseCase(
   if (!result) throw new UseCasePatchError(404, 'NOT_FOUND', `The register holds no use case ${id}.`);
   emitChange('compliance');
   return {
-    usecase: result, risk: classifyUseCase(result, questionnaire), ...(added ? { added_from_draft: true as const } : {}),
+    usecase: result, risk: classifyUseCase(result, questionnaire), ...(added ? how : {}),
     stored: true, total: saved.usecases.length, ...unknownReply(unknown),
   };
 }

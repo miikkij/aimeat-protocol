@@ -8,6 +8,7 @@
  *   MCP and the CLI handler; this holds the merge rules and the removal rule one by one.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-usecase-patch.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A new entry under an id of the caller's choice, with set { add: true }.
  *   v1.0.0 — 2026-12-16 — Initial (wish-compliance-register-edit-one-ai-use-case-at-a-time-drop-dele).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -94,6 +95,59 @@ describe('patchUseCase', () => {
     await expect(patchUseCase(storage, CONFIG, { id: 'uc-nowhere', by: 'op', set: { title: 'x' } }))
       .rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
     expect((await readUseCases(storage, NODE)).length).toBe(4);
+  });
+
+  it('adds a new entry with { add: true }, keeps the others, and never stores the word itself', async () => {
+    const out = await patchUseCase(storage, CONFIG, {
+      id: 'uc-new', by: 'claude#op@test-node',
+      set: {
+        add: true, title: 'New', models: ['m/one'],
+        answers: { 'q-annex3-area': 'none' }, answerSources: { 'q-annex3-area': 'ai' },
+      },
+    });
+    expect(out).toMatchObject({ added: true, stored: true, total: 5 });
+    expect(out.added_from_draft).toBeUndefined();
+    const e = await byId('uc-new');
+    expect(e).toMatchObject({
+      id: 'uc-new', title: 'New', models: ['m/one'], answers: { 'q-annex3-area': 'none' },
+      answerSources: { 'q-annex3-area': 'ai' }, updatedBy: 'claude#op@test-node',
+    });
+    expect(e).not.toHaveProperty('add');
+    expect((await readUseCases(storage, NODE)).map(u => u.id)).toEqual(['uc-a', 'uc-shop', 'uc-two', 'uc-other', 'uc-new']);
+  });
+
+  it('a dry run of an added entry answers it and stores nothing', async () => {
+    const out = await patchUseCase(storage, CONFIG, { id: 'uc-new', by: 'op', set: { add: true, title: 'New' }, dryRun: true });
+    expect(out).toMatchObject({ added: true, stored: false, total: 5, usecase: { id: 'uc-new', title: 'New' } });
+    expect((await readUseCases(storage, NODE)).length).toBe(4);
+  });
+
+  it('refuses to add an id the register holds, and the stored entry stays', async () => {
+    const before = await byId('uc-a');
+    for (const dryRun of [true, false]) {
+      await expect(patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { add: true, title: 'Taken over' }, dryRun }))
+        .rejects.toMatchObject({ code: 'ALREADY_EXISTS', status: 409 });
+    }
+    expect(await byId('uc-a')).toEqual(before);
+  });
+
+  it('refuses a new entry with no title, an answer with no source, add beside remove, and add that is not true', async () => {
+    const refused = (set: Record<string, unknown>, code: string) =>
+      expect(patchUseCase(storage, CONFIG, { id: 'uc-new', by: 'op', set })).rejects.toMatchObject({ code, status: 400 });
+    await refused({ add: true }, 'VALIDATION_ERROR');
+    await refused({ add: true, title: 'New', answers: { 'q-annex3-area': 'none' } }, 'INVALID_INPUT');
+    await refused({ add: true, remove: true }, 'INVALID_INPUT');
+    await refused({ add: 'yes', title: 'New' }, 'INVALID_INPUT');
+    expect((await readUseCases(storage, NODE)).length).toBe(4);
+  });
+
+  it('two adds of the same id at once: one lands, the other is refused', async () => {
+    const both = await Promise.allSettled(['First', 'Second'].map(title =>
+      patchUseCase(storage, CONFIG, { id: 'uc-new', by: 'op', set: { add: true, title } })));
+    const refused = both.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(refused).toHaveLength(1);
+    expect(refused[0]!.reason).toMatchObject({ code: 'ALREADY_EXISTS', status: 409 });
+    expect((await readUseCases(storage, NODE)).filter(u => u.id === 'uc-new')).toHaveLength(1);
   });
 
   it('two changes at once to different entries both land', async () => {

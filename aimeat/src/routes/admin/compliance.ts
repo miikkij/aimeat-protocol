@@ -228,8 +228,8 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
       ]));
     });
 
-  // One use case changed, added from the node's draft, or removed with { set: { remove: true } }
-  // (services/compliance/usecase-patch.ts), so a caller need not send the whole register for one answer.
+  // One use case changed, added from the node's draft or as a new one with { set: { add: true, … } },
+  // or removed with { set: { remove: true } } (services/compliance/usecase-patch.ts), so a caller need not send the whole register for one answer.
   router.patch('/v1/admin/compliance/usecases/:id', ...canWrite,
     validateBody(UseCasePatchBodySchema, config.nodeId),
     async (req: Request, res: Response) => {
@@ -238,7 +238,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
         ...senderOf(req), dryRun: req.query.dry_run === 'true',
       }));
       if (!out) return;
-      if (out.stored) logger.info('admin-compliance: one use case changed', { operator: operatorOf(req), id: req.params.id, removed: !!out.removed, fromDraft: !!out.added_from_draft });
+      if (out.stored) logger.info('admin-compliance: one use case changed', { operator: operatorOf(req), id: req.params.id, removed: !!out.removed, added: !!out.added, fromDraft: !!out.added_from_draft });
       res.json(success(config.nodeId, out, [
         { description: 'See what the report makes of it', method: 'GET', url: '/v1/admin/compliance/report' },
       ]));

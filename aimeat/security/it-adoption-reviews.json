@@ -266,7 +266,7 @@
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/admin-view.ts"
       ],
-      "digest": "sha256:a9606a71fe293583b789b426"
+      "digest": "sha256:3ee38a7211ba86a8e57508fb"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-24",
@@ -633,7 +633,7 @@
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "e46a1190ef81526a",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "a9a60e73533fe475",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "c9fa9cbeaf0f360f",
       "aimeat/src/services/compliance/ai-act-status.ts": "5d0ae41859d5e20f",
       "aimeat/src/services/config/admin-view.ts": "7b626374b69fe3a8"
     },

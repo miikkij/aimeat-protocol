@@ -25,6 +25,8 @@
  *   WHAT IT LEAVES BEHIND. The register is written back empty; the app it publishes is deleted.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=compliance-usecase-patch
  * @version-history
+ *   v1.1.0 — 2026-12-24 — A use case the node does not draft is added with set { add: true } (node MCP dry
+ *     run, CLI handler write, REST read-back), and refused for an id in the register and a non-operator.
  *   v1.0.0 — 2026-12-16 — Initial.
  */
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
@@ -153,6 +155,49 @@ await test('An id in neither the register nor the draft answers 404 on REST and 
     const m = await callTool(opWrite, 'aimeat_compliance_register_write', { part: 'usecases', item_id: `uc-nowhere-${STAMP}`, set: { title: 'x' } });
     assert(m.isError && /^NOT_FOUND/.test(m.text), `MCP: ${m.text.slice(0, 200)}`);
     assert((await register()).length === 2, 'nothing was added');
+});
+
+const NEW_ID = `uc-new-${STAMP}`;
+
+await test('{ add: true } adds a use case the node does not draft: node MCP dry run, CLI handler write, REST read', async () => {
+    const set = {
+        add: true, title: 'Asking answer services about the company', models: ['m/three'],
+        answers: { 'q-annex3-area': 'none' }, answerSources: { 'q-annex3-area': 'ai' },
+    };
+    const dry = await callTool(opWrite, 'aimeat_compliance_register_write', { part: 'usecases', item_id: NEW_ID, set, dry_run: true });
+    assert(!dry.isError && dry.data.added === true && dry.data.stored === false, `dry run: ${dry.text.slice(0, 300)}`);
+    assert((await register()).length === 2, 'the dry run stored nothing');
+
+    const cli = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_compliance_register_write');
+    const agent = await makeAgent(BASE, op, ['compliance:read', 'compliance:write']);
+    const out = await cli!.handler({ client: new AimeatClient(BASE, agent.token), config: {} as never, agentPath: 'e2e' }, {
+        part: 'usecases', item_id: NEW_ID, set,
+    }) as any;
+    assert(out?.data?.added === true && out.data.stored === true && out.data.total === 3, `the CLI handler's answer: ${show(out)}`);
+    const e = await entry(NEW_ID);
+    assert(e?.title === set.title && e.models[0] === 'm/three' && e.answers['q-annex3-area'] === 'none', `REST reads it back: ${show(e)}`);
+    assert(!('add' in e), `the word add is not stored: ${show(e)}`);
+});
+
+await test('{ add: true } on an id the register holds answers 409 on REST and the node MCP, and the entry stays', async () => {
+    const before = await entry(NEW_ID);
+    const r = await json(`${USECASES}/${NEW_ID}`, { method: 'PATCH', headers: auth(op.token), body: JSON.stringify({ set: { add: true, title: 'Taken over' } }) });
+    assert(r.status === 409 && r.body.error?.code === 'ALREADY_EXISTS', `REST: ${r.status} ${show(r.body)}`);
+    const m = await callTool(opWrite, 'aimeat_compliance_register_write', { part: 'usecases', item_id: NEW_ID, set: { add: true, title: 'Taken over' } });
+    assert(m.isError && /^ALREADY_EXISTS/.test(m.text), `MCP: ${m.text.slice(0, 200)}`);
+    const after = await entry(NEW_ID);
+    assert(after.title === before.title && after.updatedAt === before.updatedAt, `unchanged: ${show(after)}`);
+});
+
+await test("A NON-operator cannot add a use case, and REST removes the added one", async () => {
+    const id = `uc-foreign-${STAMP}`;
+    const r = await json(`${USECASES}/${id}`, { method: 'PATCH', headers: auth(plain.token), body: JSON.stringify({ set: { add: true, title: 'Foreign' } }) });
+    assert(r.status === 403, `REST answers 403: ${r.status} ${show(r.body)}`);
+    const m = await callTool(plainBoth, 'aimeat_compliance_register_write', { part: 'usecases', item_id: id, set: { add: true, title: 'Foreign' } });
+    assert(m.isError, `MCP refuses: ${m.text.slice(0, 200)}`);
+    assert(!(await entry(id)), 'nothing was added');
+    const gone = await json(`${USECASES}/${NEW_ID}`, { method: 'PATCH', headers: auth(op.token), body: JSON.stringify({ set: { remove: true } }) });
+    assert(gone.status === 200 && (await register()).length === 2, `the added entry is removed: ${gone.status} ${show(gone.body)}`);
 });
 
 let draftedId = '';

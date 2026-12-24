@@ -3144,7 +3144,7 @@ const ALL_SUITES = [
     'test/e2e-mcp-memory-misc-tools.ts',
     'test/e2e-mcp-operator-site-tools.ts',
     'test/e2e-mcp-compliance-tools.ts',
-    // One use case changed, added from the draft or removed on REST, the node MCP and the CLI handler,
+    // One use case changed, added (from the draft or as a new one) or removed on REST, the node MCP and the CLI handler,
     // and an app's delete taking its entry with it.
     'test/e2e-compliance-usecase-patch.ts',
     // The compliance records keep what somebody stored: the version of a whole write, who sent an answer,

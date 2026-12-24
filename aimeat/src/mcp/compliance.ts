@@ -246,7 +246,7 @@ export function registerComplianceTools(
       const denied = await gate(COMPLIANCE_WRITE_SCOPE);
       if (denied) return refuse(denied);
 
-      // One use case changed, added from the draft or removed (services/compliance/usecase-patch.ts),
+      // One use case changed, added or removed (services/compliance/usecase-patch.ts),
       // the same function PATCH /v1/admin/compliance/usecases/:id calls.
       if (part === 'usecases' && (item_id !== undefined || set !== undefined)) {
         return registerWrite(async () => ({ ...await patchUseCase(storage, config, { id: item_id, set, by: agentGaii, dryRun: !!dry_run }) }));
