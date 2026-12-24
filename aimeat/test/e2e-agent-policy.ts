@@ -11,11 +11,12 @@
  *   before a delete until every always-ask box is off; a publish, a reopen or a delete that cannot
  *   happen is answered and files no approval, and a real publish still waits; a change of structure is
  *   free until a person turns that rule on, and then waits on every code path that makes one.
- * @structure t01..t16 in order; each later test reads what the earlier ones made.
+ * @structure t01..t17 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
  * @version-history
  *   v1.4.0 — 2026-12-24 — t15, t16: a change of structure waits only where the rule is on, and there for
  *     `schemas` alone, a space added and a lock over the memory route too; t11 expects that box off.
+ *     t17: a lock whose pattern reaches the workspace waits, and an approval holds the lock's mode.
  *   2026-12-15 — Rule 2b: t09 reads back the write alice makes in person.
  *   v1.3.0 — 2026-12-07 — t13: agent_policy { level: null } over REST removes the level, and a held act
  *     then runs (wish-agent-policy-level-null-removes-the-ai-level-as-documented).
@@ -378,6 +379,40 @@ await test('t16 with the structure rule on, every way to change the fields or ad
     const still = await callTool(ai, 'aimeat_workspace_read', where);
     const fields = still.data?.schemas?.['meta.goals']?.properties;
     assert(fields?.budget && !fields.other, `the refused change is not there: ${JSON.stringify(fields)}`);
+});
+
+await test('t17 a lock whose pattern reaches a workspace with the rule waits too, and an approval holds the lock\'s mode', async () => {
+    assert(project, 't15 did not make the project');
+    const { org, ws } = project;
+    const lock = (pattern: string, schema_mode: string, who = agent.token, method = 'PUT') => json(`/v1/memory/${encodeURIComponent(pattern)}/schema`, {
+        method, headers: auth(who), ...(method === 'PUT' ? { body: JSON.stringify({ schema: goalSchema('forced'), apply_to: 'prefix', schema_mode }) } : {}),
+    });
+    const governs = async () => (await json(`/v1/memory/${encodeURIComponent(`organism.${org}.w.${ws}.shared.locked.r1`)}/schema`, { headers: auth(alice.token) })).body?.data;
+    for (const pattern of [`organism.${org}.w.*.shared.locked.*`, `organism.${org}.w`, `organism.${org}.w.**`]) {
+        const wide = await lock(pattern, 'strict');
+        assert(wide.status === 403 && wide.body.error?.code === 'AGENT_APPROVAL_REQUIRED', `${pattern}: ${wide.status} ${JSON.stringify(wide.body.error ?? wide.body.data)}`);
+    }
+    assert(!JSON.stringify(await governs() ?? null).includes('forced'), `no lock was set: ${JSON.stringify(await governs())}`);
+
+    const one = `organism.${org}.w.${ws}.shared.locked`;
+    const asked = await lock(one, 'open');
+    assert(asked.status === 403, `the open lock waits: ${asked.status}`);
+    const waiting = ((await json(`/v1/organisms/${org}/approvals?status=pending`, { headers: auth(alice.token) })).body?.data?.approvals ?? []) as any[];
+    const mine = waiting.find(a => a.id === asked.body.error?.details?.approval_id) ?? waiting.find(a => JSON.stringify(a).includes('allows other fields too'));
+    assert(mine, `the approval says what the lock does: ${JSON.stringify(waiting.map(a => a.context ?? a.summary))}`);
+    const ok = await json(`/v1/organisms/${org}/approvals/${mine.id}`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(ok.status === 200, `alice approves ${ok.status} ${JSON.stringify(ok.body.error ?? '')}`);
+    const stricter = await lock(one, 'strict');
+    assert(stricter.status === 403 && stricter.body.error?.code === 'AGENT_APPROVAL_REQUIRED', `another mode asks again: ${stricter.status} ${JSON.stringify(stricter.body.error ?? stricter.body.data)}`);
+    const run = await lock(one, 'open');
+    assert(run.status === 200 && run.body.data?.schema_mode === 'open', `the approved lock is set: ${run.status} ${JSON.stringify(run.body.error ?? '')}`);
+
+    // The person herself, and a workspace nobody made a rule for, are not asked.
+    const other = await callTool(ai, 'aimeat_workspace_create', { organism_id: org, name: 'No rule here', manifest: notesManifest });
+    const otherWs = other.data?.ws ?? other.data?.id ?? other.data?.workspace?.id;
+    assert(!other.isError && otherWs, `a second workspace: ${other.text.slice(0, 300)}`);
+    const free = await lock(`organism.${org}.w.${otherWs}.shared.locked`, 'strict');
+    assert(free.status === 200, `no rule, no question: ${free.status} ${JSON.stringify(free.body.error ?? '')}`);
 });
 
 finish();

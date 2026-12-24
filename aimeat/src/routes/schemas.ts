@@ -168,7 +168,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
     // Where an organism's or a workspace's rule on structure changes is on, an agent's lock on its
     // keys waits for a person (services/organism/agent-policy-set.ts). The same lock again changes nothing.
     if (!existing || existing.schemaMode !== mode || valueDigest(existing.schemaJson) !== valueDigest(schema)) {
-      const held = await agentSchemaLockHold({ storage, config }, holdCallerOf(req), key, apply_to, schema);
+      const held = await agentSchemaLockHold({ storage, config }, holdCallerOf(req), key, apply_to, { schema, mode });
       if (held) {
         res.status(held.status).json(error(config.nodeId, held.code, held.message, held.status, held.details));
         return;

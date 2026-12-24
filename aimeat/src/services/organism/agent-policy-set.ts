@@ -21,7 +21,8 @@
  * @version-history
  *   v1.2.0 — 2026-12-24 — agentPolicyChangeHold takes the record schemas a call locks: with the rule on,
  *     a change of `schemas` alone was written without the approval. agentSchemaLockHold asks the same
- *     for a lock set or removed on a space's keys over the memory schema routes.
+ *     for a lock set or removed on a space's keys over the memory schema routes: a pattern that names no
+ *     single workspace asks the rule of every workspace it reaches, and the approval holds the mode too.
  *   v1.1.0 — 2026-12-12 — agentPolicyChangeHold fingerprints the whole manifest after the change, not
  *     its policy alone, and stores and summarises what the change does (services/organism/manifest-change.ts;
  *     wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
@@ -31,7 +32,9 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { gatePolicyFromManifest, loosensPolicy, AGENT_RULE_MAX_CHARS, AGENT_RULES_MAX } from '../gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
-import { agentActHold, actOfKey, AGENT_ACTS, type AgentActCaller } from './agent-policy.js';
+import { agentActHold, actOfKey, decideAgentAct, readAgentPolicy, AGENT_ACTS, type AgentActCaller } from './agent-policy.js';
+import { lockReachesUnder } from '../schema-lock/reach.js';
+import { listWorkspaces } from '../structure/workspace-list.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import type { HeldRefusal } from './held-approval.js';
 import { describeManifestChange, manifestChangeSummary, valueDigest } from './manifest-change.js';
@@ -130,25 +133,39 @@ export async function agentPolicyChangeHold(
 
 /**
  * The hold on an agent's lock on an organism's or a workspace's keys (PUT and DELETE
- * /v1/memory/:key/schema): the fields a space's records must have are its structure. `schema` is null
- * for a removal. Null for a key outside the organism namespace and for the caller's own member
+ * /v1/memory/:key/schema): the fields a space's records must have are its structure. `lock` is null
+ * for a removal. A pattern may reach several workspaces (`organism.<id>.w.*.meta.goals.*`): the
+ * organism's rule is asked first, then that of each workspace it reaches, and the first that asks
+ * files the one approval, whose summary says that the lock reaches further. Null for a key outside the organism namespace and for the caller's own member
  * namespace (actOfKey), and for a person in person.
  */
 export async function agentSchemaLockHold(
-    deps: Deps, caller: AgentActCaller & { owner: string }, keyPattern: string, applyTo: string, schema: unknown,
+    deps: Deps, caller: AgentActCaller & { owner: string }, keyPattern: string, applyTo: string, lock: { schema: unknown; mode: string } | null,
 ): Promise<HeldRefusal | null> {
     const m = /^organism\.([^.*]+)(?:\.w\.([^.*]+))?(?:\.(.+))?$/.exec(keyPattern);
     if (!m || (m[3] && !actOfKey(keyPattern, caller.owner))) return null;
-    const [, orgId, wsId = null, rest] = m;
-    const manifest = wsId
-        ? (await readWorkspaceMetaRecord(deps.storage, orgId!, wsId, 'meta.manifest', deps.config.nodeId))?.value
-        : await readOrganismMetaValue(deps.storage, orgId!, 'meta.manifest');
-    const change = describeManifestChange(manifest, manifest, [rest ?? keyPattern]);
-    return agentActHold(deps, caller, {
-        orgId: orgId!, wsId, act: 'structure', change,
-        parts: { key: keyPattern, applyTo, schema: schema === null ? 'removed' : valueDigest(schema) },
-        summary: manifestChangeSummary(change, wsId ? 'workspace' : 'organism'),
-    });
+    const [, orgId, named = null, rest] = m;
+    const parts = { key: keyPattern, applyTo, ...(lock ? { schema: valueDigest(lock.schema), mode: lock.mode } : { schema: 'removed' }) };
+    const effect = !lock ? 'removes the fixed fields' : lock.mode === 'strict' ? 'refuses a record with other fields' : 'allows other fields too';
+    const ask = async (wsId: string | null, reach = ''): Promise<HeldRefusal | null> => {
+        const manifest = wsId
+            ? (await readWorkspaceMetaRecord(deps.storage, orgId!, wsId, 'meta.manifest', deps.config.nodeId))?.value
+            : await readOrganismMetaValue(deps.storage, orgId!, 'meta.manifest');
+        const change = describeManifestChange(manifest, manifest, [rest ?? keyPattern]);
+        return agentActHold(deps, caller, {
+            orgId: orgId!, wsId, act: 'structure', change, parts,
+            summary: `${manifestChangeSummary(change, wsId ? 'workspace' : 'organism')}, ${effect}${reach}`,
+        });
+    };
+    if (named) return ask(named);
+    // Where the organism's own rule asks, its approval covers the workspaces too: an admin of the
+    // organism decides for all of them.
+    if (decideAgentAct(await readAgentPolicy(deps, orgId!), 'structure').hold) return ask(null);
+    for (const ws of await listWorkspaces(deps.storage, orgId!)) {
+        if (ws.archived || !lockReachesUnder(keyPattern, applyTo, `organism.${orgId}.w.${ws.id}`)) continue;
+        if (decideAgentAct(await readAgentPolicy(deps, orgId!, ws.id), 'structure').hold) return ask(ws.id, ', and the same in every workspace the lock reaches');
+    }
+    return null;
 }
 
 export type SetPolicyResult =

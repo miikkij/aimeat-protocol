@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:b463bed580795e18ee682e1d"
+      "digest": "sha256:ac9e24d7fcfb51673a080526"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-24",

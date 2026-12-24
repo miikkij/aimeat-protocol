@@ -47,6 +47,7 @@
  *   const refusal = await schemaLockRefusal({ storage, config }, caller, key, applyTo, ownerOf => operatorPass(ownerOf));
  *   if (refusal) return res.status(refusal.status).json(error(nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
  * @version-history
+ *   2026-12-24 — How two key patterns meet moved unchanged to services/schema-lock/reach.ts.
  *   2026-11-08 — Rule 5 asks isRegisteringAccount (services/csm/readers.ts), so a later account of an
  *     erased author's name no longer locks that author's CSM; a CSM the caller may not read gives the
  *     reason a name nobody registered gets; csmLockRemovalRefusal keeps a CSM's own lock row from being
@@ -63,6 +64,7 @@ import type { Storage, SchemaRecord, CsmRecord } from '../storage/interface.js';
 import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from './organism/namespace-access.js';
 import { isOwnersLock } from './packages/compose/package-component-collisions.js';
 import { isRegisteringAccount, csmMayReadAs } from './csm/readers.js';
+import { WILDCARD, shapeOf, shapesMeet, type PatternShape } from './schema-lock/reach.js';
 
 /** What rule 5 answers, on PUT and on DELETE alike. */
 const CSM_FAMILY_MESSAGE = 'Keys under "csm." carry the structure of a registered CSM, so only the account that registered it, its agents, or whoever runs the node can lock them. Change your own CSM with PUT /v1/csm/{name}; the name of a CSM of yours starts with your account name and a dot.';
@@ -79,9 +81,6 @@ export interface SchemaLockRefusal {
     message: string;
     details?: Record<string, unknown>;
 }
-
-/** A key-pattern segment that matches more than one value (storage/pattern-utils.ts). */
-const WILDCARD = /\*/;
 
 /** The key that stands for "this organism namespace's meta" in the organism rule, or a refusal. */
 function organismProbe(keyPattern: string): { probe: string } | { operatorOnly: true } | null {
@@ -108,46 +107,6 @@ function reachesWholeNode(keyPattern: string): boolean {
         return !(literal.length > 1 && literal.endsWith(':'));
     }
     return false;
-}
-
-/**
- * A key pattern as the lock lookup reads it (storage/pattern-utils.ts matchWildcardPattern): the
- * trailing-star form is a text prefix, every other pattern a list of dot-segments in which `*` is
- * one segment and `**` one or more to the end.
- */
-type PatternShape = { glued: string } | { parts: string[] };
-
-function shapeOf(pattern: string): PatternShape {
-    const star = pattern.indexOf('*');
-    if (star > 0 && star === pattern.length - 1 && pattern[star - 1] !== '.') return { glued: pattern.slice(0, -1) };
-    return { parts: pattern.split('.') };
-}
-
-/** Whether some key matches both segment lists. */
-function partsMeet(a: string[], b: string[], i = 0, j = 0): boolean {
-    if (i < a.length && a[i] === '**') return j < b.length;
-    if (j < b.length && b[j] === '**') return i < a.length;
-    if (i === a.length || j === b.length) return i === a.length && j === b.length;
-    if (a[i] === '*' || b[j] === '*' || a[i] === b[j]) return partsMeet(a, b, i + 1, j + 1);
-    return false;
-}
-
-/** The text every key of a segment pattern starts with, and whether the key goes on past it. */
-function leadOf(parts: string[]): { lead: string; more: boolean } {
-    const i = parts.findIndex(p => p === '*' || p === '**');
-    if (i < 0) return { lead: parts.join('.'), more: false };
-    return { lead: i > 0 ? `${parts.slice(0, i).join('.')}.` : '', more: true };
-}
-
-/** Whether some key matches both patterns. Errs towards yes on the trailing-star form. */
-function shapesMeet(a: PatternShape, b: PatternShape): boolean {
-    if ('glued' in a && 'glued' in b) return a.glued.startsWith(b.glued) || b.glued.startsWith(a.glued);
-    if ('glued' in a || 'glued' in b) {
-        const glued = 'glued' in a ? a.glued : (b as { glued: string }).glued;
-        const { lead, more } = leadOf('parts' in a ? a.parts : (b as { parts: string[] }).parts);
-        return more ? lead.startsWith(glued) || glued.startsWith(lead) : lead.startsWith(glued);
-    }
-    return partsMeet(a.parts, b.parts);
 }
 
 /**
