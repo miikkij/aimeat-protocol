@@ -437,7 +437,7 @@ export function verificationRouter(
       const name = verifiedNameOfClaims(claims);
       if (!config.ftnTestProvider && isTestAcr(claims.acr)) {
         res.status(400).json(error(config.nodeId, 'IDENTITY_TEST_SERVICE',
-          'You signed in with the test service of a bank, which does not prove who you are, so nothing was saved. Start again and sign in with your own bank credentials. If you did that, tell the operator of this server.'));
+          'The test service of a bank does not prove who you are, so nothing was saved. Start again with your own bank. If you did that, tell the operator.'));
         return;
       }
       const level = assuranceOfBank(config, claims.acr);

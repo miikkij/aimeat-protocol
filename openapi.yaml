@@ -47222,7 +47222,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '400':
-          description: INVALID_INPUT, `support` is not true or false. Nothing is written.
+          description: VALIDATION_ERROR, `support` is not true or false. Nothing is written.
         '403':
           description: Not an operator
         '404':

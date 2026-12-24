@@ -83,6 +83,7 @@ export interface StatusDeps {
 
 // process-local: a copy of a list its issuer publishes; another process or a restart reads it again
 const kept = new Map<string, Kept>();
+// process-local: the reads under way here, so two checks at once fetch a list once; another process fetches its own
 const running = new Map<string, Promise<ListRead>>();
 
 /** Forget every kept list (unit tests). */

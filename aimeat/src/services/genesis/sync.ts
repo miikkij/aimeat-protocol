@@ -486,6 +486,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
       // each round sends them again. With an interval that long, they are sent every third day as well
       // (federation/replica-life.ts).
       if (baseMs * 1.25 > REPLICA_RENEW_AFTER_MS) {
+        // process-local: a second process renews the same records once more, and the peer keeps one copy of each
         renewalTimer = setInterval(() => {
           renewSubscribed().catch(err => { logger.warn('Genesis memory renewal failed', { error: String(err) }); });
         }, REPLICA_RENEW_AFTER_MS);

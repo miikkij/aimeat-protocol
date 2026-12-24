@@ -1183,6 +1183,22 @@
       "count": 1,
       "reason": "The order of this process's own requests for one owner, so they do not all try the lock at once. A second process has its own order; the lock itself is takeLock (services/ephemeral-claims.ts), which holds between processes, so nothing breaks (2026-12-23)."
     },
+    "src/services/dataspace/status-list.ts :: map :: kept": {
+      "count": 1,
+      "reason": "A copy of a revocation list its issuer publishes, kept until the list says it is old. A second process or a restart reads the list again; nothing breaks (2026-12-24)."
+    },
+    "src/services/dataspace/status-list.ts :: map :: running": {
+      "count": 1,
+      "reason": "The reads of a revocation list under way in this process, so two checks at once fetch it once. A second process fetches its own copy; nothing breaks (2026-12-24)."
+    },
+    "src/services/genesis/sync.ts :: interval :: start": {
+      "count": 1,
+      "reason": "Sends the subscribed records again every third day, before the peer's copies run out, when the sync interval is longer than that. A second process sends the same versions once more, which the peer takes as one (2026-12-24)."
+    },
+    "src/services/sync-scheduler.ts :: interval :: startSyncScheduler": {
+      "count": 1,
+      "reason": "Renews the copies this node's records have at its peers, when the scheduled round is too far apart for that. A second process sends the same versions once more, which the peer takes as one (2026-12-24)."
+    },
     "src/services/dataspace/store.ts :: map :: lastSweep": {
       "count": 1,
       "reason": "DEBT"

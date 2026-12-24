@@ -134,7 +134,8 @@ describe('changing the support server says what waits for the old one', () => {
 
   it('refused: a person who is no operator, a word that is no true or false, a node that is no peer', async () => {
     expect((await put(`${NEW}/support`, { support: true }, bobToken)).status).toBe(403);
-    expect((await put(`${NEW}/support`, {})).error?.code).toBe('INVALID_INPUT');
+    const noWord = await put(`${NEW}/support`, {});
+    expect({ status: noWord.status, code: noWord.error?.code }).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
     expect((await put('aimeat-none-001/support', { support: true })).status).toBe(404);
     expect(peers.get(OLD)?.supportUpstream).toBe(true);
   });

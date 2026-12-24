@@ -15,6 +15,7 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-24 — PeerSupportSchema for PUT /v1/federation/peers/:nodeId/support.
  *   2026-12-23 — PeeringDecisionSchema takes `replace_key`, the key of the held peer an approval replaces.
  *   2026-12-23 — OfferAnswerSchema: the number of the partial offer a requester accepts or rejects.
  *   2026-12-21 — GhiiLoginSchema takes `key`, a code key alone, in place of username and password.
@@ -388,6 +389,9 @@ export const PeeringDecisionSchema = z.object({
 export const PeerSettlementCeilingSchema = z.object({
     settlement_ceiling: z.union([z.number(), z.string().max(INPUT_LIMITS.id), z.null()]),
 });
+
+/** PUT /v1/federation/peers/:nodeId/support: whether this peer answers support here. */
+export const PeerSupportSchema = z.object({ support: z.boolean() });
 
 /** POST /v1/package-entitlements/:nodeId/rebind: the node's new public key, and its address when the
  *  rebind also registers the node. Loose like the hand-read body it replaced: an unnamed field passes

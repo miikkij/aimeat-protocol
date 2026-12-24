@@ -321,7 +321,8 @@ await test('11b. an obliged organism reads the signatories on its customer card 
 
   // The switch: an agent that only reads and another owner are refused; MCP, the CLI and REST each work it.
   const path = `/v1/companies/${co.id}/signatories/visibility`;
-  assert((await rest(path, readerToken, { method: 'PUT', body: { shown: false } })).status === 403, 'an agent without company:write used the switch');
+  const byReader = await rest(`/v1/companies/${co.id}/signatories/visibility`, readerToken, { method: 'PUT', body: { shown: false } });
+  assert(byReader.status === 403, 'an agent without company:write used the switch');
   expectRefusal(await rest(path, bob.token, { method: 'PUT', body: { shown: false } }), 404);
   expectRefusal(await rest(path, alice.token, { method: 'PUT', body: { shown: 'no' } }), 400);
   assert((await visibility()).on === true, 'a refused call changed the switch');

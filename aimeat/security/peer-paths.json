@@ -42,7 +42,7 @@
       "why": "Key exchange (no sign-in): admits only on an approved peering request, at the approved address and with the approved key, or a key the card at that operator-approved address publishes; a key change needs a signature by the current key. Ping and the de-peering grace change status only. 2026-12-24: a ping from a home computer writes softwareVersion only, on a row that is still there; its status is written with its connection (services/home-link/hub.ts)."
     },
     "src/routes/federation-peer/peers.ts": {
-      "count": 5,
+      "count": 4,
       "why": "Operator routes (requireRole('operator')): add, approve, activate (key exchange that must answer as the peer's id), update flags and tier (clamped to the tier ceiling), promote. Every write is the operator's decision."
     },
     "src/routes/federation-sync/catalogue-trust.ts": {
@@ -52,6 +52,10 @@
     "src/services/federation/peer-remove.ts": {
       "count": 2,
       "why": "removePeer, behind the operator role on REST and operator:admin on MCP: sets de-peering status with its grace end, once on the grace path and once at the start of an emergency removal, so one that stops part way stays refused (2026-12-23). Status and the grace end only."
+    },
+    "src/services/federation/support-switch.ts": {
+      "count": 2,
+      "why": "Which peer answers support here, chosen by the operator (requireOperator on REST, operator:admin on MCP). Both writes store supportUpstream and no other field, on a peer that is held already: off on the peers that had it, and the choice itself on the named one. Never the url or the key (2026-12-24; the first moved from routes/federation-peer/peers.ts)."
     },
     "src/services/federation/support-upstream.ts": {
       "count": 2,

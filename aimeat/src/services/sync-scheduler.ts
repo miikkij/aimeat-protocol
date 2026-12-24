@@ -275,6 +275,7 @@ export function startSyncScheduler(
   // The copies this node's records have at its peers run out 168 hours after they arrived. The scheduled
   // round renews them, and with an interval longer than a day it comes too late for that, so the renewals
   // have a round of their own (services/federation/replica-life.ts).
+  // process-local: a second process renews the same records once more, and the peer keeps one copy of each
   const renewalTimer = BASE_INTERVAL_MS > RENEWAL_ROUND_MS ? setInterval(() => {
     if (roundRuns || renewalRuns) return;
     renewalRuns = peersAtOnce(config, storage)

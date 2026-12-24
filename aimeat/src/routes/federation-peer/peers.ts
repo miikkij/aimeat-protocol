@@ -91,7 +91,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
-import { PeeringDecisionSchema, PeerSettlementCeilingSchema, validateBody } from '../../models/schemas.js';
+import { PeeringDecisionSchema, PeerSettlementCeilingSchema, PeerSupportSchema, validateBody } from '../../models/schemas.js';
 import { LIVENESS_RECOVERABLE, type PeerInfo } from '../../services/federation.js';
 import { verify, ed25519PublicKeyProblem } from '../../auth/keypair.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../../services/signed-node-request.js';
@@ -652,7 +652,7 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
     // PUT /v1/federation/peers/:nodeId/support — point this node's support at this peer, or take it back
     // to this node's own operators (operator only). aimeat_admin_federation_support_set does the same;
     // services/federation/support-switch.ts does the work for both and for the PUT above.
-    router.put('/v1/federation/peers/:nodeId/support', requireAuth(), requireOperator(storage), async (req, res) => {
+    router.put('/v1/federation/peers/:nodeId/support', requireAuth(), requireOperator(storage), validateBody(PeerSupportSchema, config.nodeId), async (req, res) => {
         const out = await setSupportUpstream({ config, storage, peers }, req.params.nodeId as string, req.body?.support);
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));
