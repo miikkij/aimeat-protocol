@@ -159,7 +159,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:0fe697c603acb79a5f336ecc"
+      "digest": "sha256:f884fab04637ab944d787355"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-11-08",
@@ -676,7 +676,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:68774c152dc9d4838c9cbc19"
+      "digest": "sha256:3f02d4306836debba61d5930"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-24",
@@ -1015,7 +1015,7 @@
     },
     "node:diagnose-a-workflow": {
       "aimeat/src/models/workflow-schemas.ts": "fdb3bdcf7c0d4ee1",
-      "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
+      "aimeat/src/mcp/agent-schedules.ts": "fdd966615aa5c11e",
       "aimeat/src/services/scheduler.ts": "a926e891d73b65c4",
       "aimeat/src/services/ai/route-plan.ts": "44118ab2e0295c4a",
       "aimeat/src/services/workflow/team-doer.ts": "27e81202e42b0f64",
@@ -1082,9 +1082,9 @@
     },
     "node:aimeat-recurring-work": {
       "aimeat/src/services/schedule/gate.ts": "6b0887e3812ee3a0",
-      "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
+      "aimeat/src/mcp/agent-schedules.ts": "fdd966615aa5c11e",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "8e19c1f7046e6342",
-      "aimeat/src/services/schedule/write.ts": "f589d8b2767abd14"
+      "aimeat/src/services/schedule/write.ts": "583a9cd3d029c956"
     },
     "node:aimeat-decide": {
       "aimeat/src/static/sdk-libs/decide/index.js": "a355e01ed1ccf54a",

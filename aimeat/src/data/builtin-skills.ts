@@ -13,6 +13,7 @@
  * @version-history
  *   2026-12-24 -- aimeat-node-guide, register: a new account keeps an address another account confirmed,
  *     unconfirmed, as it keeps a free one (security review, item 37.4; Jouni, 2026-12-24).
+ *   2026-12-24 -- diagnose-a-workflow, step 3: a workflow's timer is in aimeat_schedule_list for an agent with workflow:read.
  *   2026-12-23 -- diagnose-a-workflow: a \`function\` schedule waits for the owner as an \`ai\` one does, and a trigger's
  *     start refused by the definition itself (security review portions 39 and 40).
  *   2026-12-23 -- diagnose-a-workflow: the waiting reasons not-reader and holder-left (security review portion 40).
@@ -825,9 +826,9 @@ metadata:
 2. **Dry-run the signals:** \`aimeat_workflow_run\` with \`mode: "signals-only"\` — evaluates each
    step's signals against current memory WITHOUT dispatching work. A step whose signal never
    becomes true is usually the stall point.
-3. **Check the trigger:** \`aimeat_workflow_get\` returns the trigger and the recent runs. A
-   workflow's backing cron is not in \`aimeat_schedule_list\`, which returns only the schedules an
-   agent created. Every user schedule logs each run; only the node's internal \`core\` ticks leave
+3. **Check the trigger:** \`aimeat_workflow_get\` returns the trigger and the recent runs. With
+   \`workflow:read\`, \`aimeat_schedule_list\` has the workflow's timer too: whether it is paused, when it
+   last ran and when it runs next. Every user schedule logs each run; only the node's internal \`core\` ticks leave
    their successes out of the log. A run that does not end within its time limit is logged as an
    error and the next run goes ahead. A schedule that fails five times in a row is paused, and its
    owner is told in the notifications. A one-shot (max_runs 1) that fails is turned off at once and

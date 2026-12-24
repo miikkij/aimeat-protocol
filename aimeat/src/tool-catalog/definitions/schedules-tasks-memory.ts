@@ -198,7 +198,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_schedule_list',
-        description: 'List the schedules you created (id, kind, cron, enabled, last/next run, run count). Use before updating or deleting one. With detail: true each schedule also includes what it tells the model or the agent on every fire: `prompt` (an ai schedule\x27s instruction, or the description of the task an agent_task schedule creates), `system_prompt`, `task_title`, and its description, purpose and input.',
+        description: 'List the schedules you created (id, kind, cron, enabled, last/next run, run count); with workflow:read, the timers of your owner\x27s workflows too. Use before updating or deleting one. With detail: true each schedule also includes what it tells the model or the agent on every fire: `prompt` (an ai schedule\x27s instruction, or the description of the task an agent_task schedule creates), `system_prompt`, `task_title`, and its description, purpose and input.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Schedules', readOnlyHint: true },

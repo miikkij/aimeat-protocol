@@ -31,6 +31,8 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-24 -- A workflow's timer: workflow:read lists it, workflow:write pauses and resumes it, and its time is
+ *     changed by saving the workflow.
  *   2026-12-23 — Section 5: a sibling's function schedule waits for the owner too (security review portion 40).
  *   2026-12-23 — Section 5: `ai` and `function` need memory:write-as-owner when `output_key` holds a record no AI wrote (security review portion 33).
  *   2026-12-20 — Section 4: a connected crew runtime counts what each tool of the crew_def needs.
@@ -279,12 +281,16 @@ that still called notify would send the result twice, or have the call refused a
 
 It answers \`schedule_id\`. \`aimeat_schedule_list\` lists the schedules you and your owner's other
 agents made and the ones that target you (\`detail: true\` adds each one's prompt); with
-\`workflow:read\` it also lists the ones an app or a connected outside app made. \`aimeat_schedule_update\` pauses (\`enabled: false\`), resumes, or changes the
+\`workflow:read\` it also lists the ones an app or a connected outside app made, and the timers of your
+owner's workflows. \`aimeat_schedule_update\` pauses (\`enabled: false\`), resumes, or changes the
 cron, the timezone, the name or the prompt, \`aimeat_schedule_trigger\` runs one now, and
 \`aimeat_schedule_delete\` removes it. These three reach any schedule an agent of your owner made, a
 sibling's included, and no further: a schedule an app or a connected outside app made is that
 maker's own, and so is one the owner made. An app and a connected outside app each reach only the
-ones they made themselves. Changing what a schedule does (its prompt, input, cron or timezone, or resuming it) and
+ones they made themselves. The timer of your owner's workflow has its time in the workflow: with
+\`workflow:write\` you change the time, or take the timer off, with \`aimeat_workflow_save\` and another
+trigger, pause and resume it with \`aimeat_schedule_update\`, and run the workflow now with
+\`aimeat_workflow_run\`. Nobody is asked. Changing what a schedule does (its prompt, input, cron or timezone, or resuming it) and
 running it now need the same permission as creating it, the last column above; pausing, renaming and
 deleting need none. When you change the prompt or input of a sibling's \`ai\` schedule that reads
 your owner's records you may not read yourself, or the input of a sibling's \`function\` schedule while
