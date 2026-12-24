@@ -4,6 +4,28 @@
     {
       "date": "2026-12-25",
       "kind": "feature",
+      "id": "2026-12-25-share-a-folder-from-your-own-computer-and-keep-your-material-up-to-date",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Share a folder from your own computer and keep your material up to date",
+        "fi": "Jaa kansio omalta koneeltasi ja pidä aineisto ajan tasalla"
+      },
+      "body": {
+        "en": "Share a folder from AIMEAT Desktop: the files stay on your computer, and others find and download them while it is on. You choose the licence and who can find it. Save a search to hear when matching material appears. When material you use gets a new version, you are told, or your project fetches it by itself.",
+        "fi": "Jaa kansio AIMEAT Desktopista: tiedostot pysyvät koneellasi, ja muut löytävät ja lataavat ne, kun koneesi on päällä. Valitset lisenssin ja sen, kuka kansion löytää. Tallenna haku, niin saat tiedon, kun sopivaa aineistoa tulee. Kun käyttämästäsi aineistosta tulee uusi versio, saat ilmoituksen, tai projekti hakee sen itse."
+      },
+      "summary": {
+        "en": "Share a folder from your own computer, and hear when the material you use gets a new version.",
+        "fi": "Jaa kansio omalta koneeltasi ja saat tiedon, kun käyttämäsi aineisto saa uuden version."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "feature",
       "id": "2026-12-25-delete-your-own-account",
       "highlight": false,
       "audience": [

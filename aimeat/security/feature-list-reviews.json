@@ -347,7 +347,7 @@
       "digest": "sha256:56f3207459db877ca933aec7"
     },
     "18. Federation and your own node": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/routes/federation.ts",
         "aimeat/src/services/federation.ts",
@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:1a00cf37490fe4b25463ef41"
+      "digest": "sha256:3ffa5aac0363d28ac76bbc11"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-24",
@@ -1371,7 +1371,7 @@
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
       "aimeat/src/routes/federation-peer/directory.ts": "955fd1d1e66efebd",
       "aimeat/src/routes/federation-peer/home-computers.ts": "caf1feb0f314a791",
-      "aimeat/src/routes/federation-peer/home-folders.ts": "e022ee380b3218fe",
+      "aimeat/src/routes/federation-peer/home-folders.ts": "3b3a23cba3086062",
       "aimeat/src/routes/federation-peer/introduce.ts": "f0835b53dcd1aae7",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "3b9194401ebd9f03",
       "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
