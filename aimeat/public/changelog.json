@@ -4,6 +4,29 @@
     {
       "date": "2026-12-24",
       "kind": "feature",
+      "id": "2026-12-24-atelier-the-data-model-comes-first",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Atelier: the data model comes first",
+        "fi": "Atelier: tietomalli ensin"
+      },
+      "body": {
+        "en": "Your AI first defines what the app stores. Ready-made components and the data map follow from it, and you can see where each piece of data appears.",
+        "fi": "Tekoäly määrittelee ensin, mitä sovellus tallentaa. Valmiit komponentit ja datakartta syntyvät siitä, ja näet, missä kukin tieto näkyy."
+      },
+      "summary": {
+        "en": "Your AI first defines what an app stores, and you can see where each piece of data appears.",
+        "fi": "Tekoäly määrittelee ensin, mitä sovellus tallentaa, ja näet, missä kukin tieto näkyy."
+      }
+    },
+    {
+      "date": "2026-12-24",
+      "kind": "feature",
       "id": "2026-12-24-bring-the-material-you-find-straight-into-a-project",
       "highlight": true,
       "audience": [
